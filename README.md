@@ -13,7 +13,12 @@ Thinking, specs, and application drafts for the YC application. Company name TBD
 >
 > **And ideas 2 and 3 may be the same company.** Four independent agents converged on one thesis: *generation collapsed in cost, verification did not.* When generation is free, the only thing with value is **accountability**, and the business is making it **costly to be wrong**. That is the mechanism in HUMAN-PROVENANCE, aimed at humans — and in TOLL, aimed at agents. Often the buyer is the same drowning platform.
 >
-> Nothing here has been validated with a single customer conversation. That remains the actual next step. `AGENT-ECONOMY.md` ends with two experiments that settle real questions with data, not opinions.
+> 4. **The batch-theme ideas** ([`docs/BATCH-THEMES.md`](docs/BATCH-THEMES.md)) — from ~800 YC companies (W25–S26). **PARITY** (SAP ECC→S/4HANA cutover assurance: sell the *proof*, not the migration) and **MDR** (the AI-native EU medtech regulatory department). Both German, both with a hard deadline doing the selling.
+>
+> **THE RULE, derived independently by two agents in different lanes — run every idea through it:**
+> **Where an external oracle issues a binding written verdict on every unit of work, AI cracks the incumbent, and the accumulated corpus of past verdicts is the moat. Where correctness rests on human judgement, AI does not crack the incumbent — it becomes a feature the incumbent ships for free.**
+>
+> Nothing here has been validated with a single customer conversation. That remains the actual next step. `AGENT-ECONOMY.md` and `BATCH-THEMES.md` each end with experiments that settle real questions with data, not opinions.
 
 ## Where the thinking stands (as of 2026-07-14)
 
