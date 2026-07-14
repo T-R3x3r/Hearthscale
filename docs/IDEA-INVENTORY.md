@@ -4,6 +4,8 @@ _Last updated 2026-07-14. Written so a person **or a coding agent** can get full
 
 **How to read this:** the scoreboard is the summary. The sections after it give the argument for each verdict. If you disagree with a verdict, the reasoning is written out so you can attack it — please do.
 
+> **Update (2026-07-14):** ideas #6, #7 and #10 below have been merged and developed into a full second company idea — **the accountable authorship layer**. It now has its own doc: **[`HUMAN-PROVENANCE.md`](HUMAN-PROVENANCE.md)**. It is currently the strongest alternative to DELEGATE, and it's the one idea here that gets *stronger* if AGI arrives.
+
 ---
 
 ## The scoreboard

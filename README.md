@@ -5,6 +5,12 @@ Thinking, specs, and application drafts for the YC application. Company name TBD
 > **Start with [`docs/IDEA-INVENTORY.md`](docs/IDEA-INVENTORY.md)** — every idea we've had, with an honest verdict on each and the reasoning behind it. It's written so a person *or a coding agent* can get fully up to speed from that one file.
 >
 > Then [`docs/STRATEGY-DECISION.md`](docs/STRATEGY-DECISION.md) for the full argument. Both supersede parts of the older docs: an adversarial review found a company-critical flaw in the feed-in/marketplace economics, and the recommended direction has changed.
+>
+> **There are now two live company ideas**, not one:
+> 1. **DELEGATE** ([`docs/DELEGATE-LAYER-SPEC.md`](docs/DELEGATE-LAYER-SPEC.md)) — the AI-compute direction. Most shippable.
+> 2. **The accountable authorship layer** ([`docs/HUMAN-PROVENANCE.md`](docs/HUMAN-PROVENANCE.md)) — proving human authorship, sold to platforms drowning in AI slop, then to the labs running out of human data. Bigger, more daring, and the only idea that gets *stronger* if AGI arrives.
+>
+> Neither has been validated with a single customer conversation. That is the actual next step for both.
 
 ## Where the thinking stands (as of 2026-07-14)
 
