@@ -6,11 +6,14 @@ Thinking, specs, and application drafts for the YC application. Company name TBD
 >
 > Then [`docs/STRATEGY-DECISION.md`](docs/STRATEGY-DECISION.md) for the full argument. Both supersede parts of the older docs: an adversarial review found a company-critical flaw in the feed-in/marketplace economics, and the recommended direction has changed.
 >
-> **There are now two live company ideas**, not one:
+> **There are now three live company ideas**, not one:
 > 1. **DELEGATE** ([`docs/DELEGATE-LAYER-SPEC.md`](docs/DELEGATE-LAYER-SPEC.md)) — the AI-compute direction. Most shippable.
 > 2. **The accountable authorship layer** ([`docs/HUMAN-PROVENANCE.md`](docs/HUMAN-PROVENANCE.md)) — proving human authorship, sold to platforms drowning in AI slop, then to the labs running out of human data. Bigger, more daring, and the only idea that gets *stronger* if AGI arrives.
+> 3. **The agent-economy ideas** ([`docs/AGENT-ECONOMY.md`](docs/AGENT-ECONOMY.md)) — **TOLL** (make agent submissions post a refundable stake), **RESCUE → ATTEST** (catch agents when they fail, then sign for them when they succeed), and the **Verification Exchange**.
 >
-> Neither has been validated with a single customer conversation. That is the actual next step for both.
+> **And ideas 2 and 3 may be the same company.** Four independent agents converged on one thesis: *generation collapsed in cost, verification did not.* When generation is free, the only thing with value is **accountability**, and the business is making it **costly to be wrong**. That is the mechanism in HUMAN-PROVENANCE, aimed at humans — and in TOLL, aimed at agents. Often the buyer is the same drowning platform.
+>
+> Nothing here has been validated with a single customer conversation. That remains the actual next step. `AGENT-ECONOMY.md` ends with two experiments that settle real questions with data, not opinions.
 
 ## Where the thinking stands (as of 2026-07-14)
 
