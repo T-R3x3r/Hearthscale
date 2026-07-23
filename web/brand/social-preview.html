@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0a0908; --line:#2a2622; --line2:#3c342c;
+    --fg:#f2ede7; --fg2:#9a938a; --fg3:#645d54; --gold:#ff9d2e;
+    --disp:"Space Grotesk",system-ui,sans-serif; --mono:"JetBrains Mono",monospace;
+  }
+  *{box-sizing:border-box;margin:0}
+  body{background:#000}
+  #card{width:1280px;height:640px;background:var(--ink);position:relative;overflow:hidden;
+    font-family:var(--disp);color:var(--fg);padding:80px}
+  .frame{position:absolute;inset:32px;border:1px solid var(--line)}
+  .kick{position:absolute;top:64px;right:64px;font:600 13px var(--mono);letter-spacing:.2em;color:var(--gold)}
+  .stack{position:absolute;top:64px;left:64px;font:600 12px var(--mono);letter-spacing:.16em;color:var(--fg3)}
+  .center{position:absolute;top:50%;left:80px;transform:translateY(-58%)}
+  .lock{display:flex;align-items:flex-end;gap:26px}
+  .lock .wm{font-weight:700;font-size:92px;letter-spacing:-.03em;line-height:.8}
+  .tag{margin-top:34px;font-weight:500;font-size:34px;color:var(--fg2);letter-spacing:-.01em}
+  .tag b{color:var(--fg);font-weight:600}
+  .rule{width:64px;height:3px;background:var(--gold);margin-top:30px}
+  .cmd{position:absolute;bottom:70px;left:80px;font:500 20px var(--mono);color:var(--fg3);letter-spacing:.02em}
+  .cmd .p{color:var(--gold)}
+  .dom{position:absolute;bottom:70px;right:64px;font:600 18px var(--mono);color:var(--fg2);letter-spacing:.04em}
+</style>
+</head>
+<body>
+<div id="card">
+  <div class="frame"></div>
+  <div class="stack">◢ HEARTHSCALE</div>
+  <div class="kick">LOCAL-AI NETWORKING</div>
+  <div class="center">
+    <div class="lock">
+      <svg width="120" height="94" viewBox="9 14 46 36" fill="none">
+        <g stroke="url(#g)" stroke-width="6" stroke-linecap="round">
+          <path d="M14 46V31"/><path d="M23 46V24"/><path d="M32 46V19"/><path d="M41 46V24"/><path d="M50 46V31"/></g>
+        <defs><linearGradient id="g" x1="32" y1="19" x2="32" y2="46" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#ffd074"/><stop offset="1" stop-color="#ff9d2e"/></linearGradient></defs>
+      </svg>
+      <span class="wm">Hearthscale</span>
+    </div>
+    <div class="rule"></div>
+    <div class="tag">One click to bring your <b>local AI</b> online.</div>
+  </div>
+  <div class="cmd"><span class="p">$</span> curl -fsSL hearthscale.com/install | sh</div>
+  <div class="dom">hearthscale.com</div>
+</div>
+</body>
+</html>
