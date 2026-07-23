@@ -1,0 +1,49 @@
+# Plan: Broker Backend (`apps/broker`)
+
+## Context
+
+The broker is the rendezvous point that makes "your hardware, cloud UX" work: devices hold a persistent outbound WebSocket to it, browsers connect to it for streaming, and it relays inference requests and token streams between them. It also owns device pairing and presence. Depends on [`packages/protocol`](01-protocol.md); independent of the web app and client beyond the shared Postgres schema.
+
+## Stack
+
+- Node 22 + TypeScript, `ws` for WebSockets, Fastify for HTTP (health, pairing, internal REST)
+- Drizzle for Postgres access (schema/migrations owned by `apps/web`)
+- Structured logging with pino
+- **Single instance, in-memory presence map** — no Redis. Accepted MVP constraint; horizontal scaling is a later problem.
+
+## Milestones
+
+### 1. Scaffold
+Fastify + ws server, env-based config, `/healthz`, graceful shutdown (close device sockets cleanly), pino logging.
+
+### 2. Device plane
+- WSS endpoint for devices; validate device token (hashed lookup) on `device.hello`
+- Presence map: deviceId → socket + status + installed models
+- Mirror online/offline + model list to Postgres so the web app can render the device dashboard without talking to broker memory
+- Heartbeat timeout (e.g. 30 s) → mark offline, clean up
+
+### 3. Pairing flow
+- Issue short single-use codes with 10-minute TTL
+- Poll endpoint for the client; confirmation endpoint called by the web app after the user enters the code
+- Mint long-lived device tokens, store only the hash
+
+### 4. Relay plane
+- WSS endpoint for browsers, authenticated by validating the Better Auth session cookie against the shared sessions table
+- Route `chat.send` to the target user's chosen online device (ownership check: device must belong to the session's user)
+- Stream `inference.chunk` back to the originating browser socket
+- Request lifecycle: per-request timeout, device disconnect mid-stream → `inference.error` to browser, browser disconnect → `inference.cancel` to device
+
+### 5. Fake device harness (`packages/fake-device`)
+CLI that speaks the full device side of the protocol: pairs with a code, reports fake hardware + models, answers inference requests with scripted or lorem-ipsum token streams at a configurable rate. This unblocks all web app development and becomes the permanent integration-test fixture.
+
+### 6. Deploy
+Dockerfile; Hetzner VPS (or Fly.io) behind Caddy for TLS at `broker.hearthscale.com`.
+
+## Verification
+
+- Integration test (docker-compose Postgres): fake-device pairs → shows online → scripted chat streams end-to-end → heartbeat stops → marked offline.
+- Lifecycle tests: disconnect mid-stream, cancel, timeout, invalid token, expired pairing code.
+
+## Exit criterion
+
+`fake-device` can pair, appear online in Postgres, and answer a chat streamed end-to-end (browser-side test client → broker → fake device → back), with all failure paths returning protocol errors rather than hanging.

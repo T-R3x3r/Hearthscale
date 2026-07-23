@@ -1,0 +1,35 @@
+export {
+  ERROR_CODES,
+  errorCodeSchema,
+  wireErrorCodeSchema,
+  type ErrorCode,
+  type WireErrorCode,
+} from "./errors.js";
+export {
+  PROTOCOL_VERSION,
+  MESSAGE_TYPES,
+  payloadSchemas,
+  messageSchema,
+  chatMessageSchema,
+  installedModelSchema,
+  hardwareInfoSchema,
+  inferenceParamsSchema,
+  type Message,
+  type MessageType,
+  type ChatMessage,
+  type InstalledModel,
+  type HardwareInfo,
+  type InferenceParams,
+} from "./messages.js";
+export {
+  parseMessage,
+  createMessage,
+  serializeMessage,
+  type ParseResult,
+} from "./envelope.js";
+export {
+  pairInitResponseSchema,
+  pairPollResponseSchema,
+  type PairInitResponse,
+  type PairPollResponse,
+} from "./pairing.js";

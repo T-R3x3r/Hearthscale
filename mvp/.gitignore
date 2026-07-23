@@ -1,0 +1,45 @@
+# Node / pnpm
+node_modules/
+.pnpm-store/
+*.tsbuildinfo
+
+# Next.js
+.next/
+out/
+.vercel/
+
+# Rust / Cargo / Tauri
+target/
+client/macos/gen/
+
+# Build artifacts & packaging
+dist/
+build/
+*.dmg
+*.app
+
+# Model weights & inference binaries (never commit these)
+*.gguf
+models/
+sidecar-bin/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+
+# Logs & test output
+*.log
+coverage/
+playwright-report/
+test-results/
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+!.vscode/extensions.json

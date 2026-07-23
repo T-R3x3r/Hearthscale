@@ -1,0 +1,139 @@
+# Hearthscale Wire Protocol — v1
+
+Normative spec for all Hearthscale wire communication. The TypeScript implementation in [`packages/protocol`](../packages/protocol) is the reference; the Rust client mirrors this document with serde structs.
+
+## Envelope
+
+Every WebSocket message is a JSON object:
+
+```json
+{ "v": 1, "type": "<message type>", "id": "<uuid v4>", "payload": { } }
+```
+
+- `v` — protocol version. Receivers MUST reject other versions (`UNSUPPORTED_VERSION`) without crashing or closing the connection.
+- `type` — one of the message types below. Unknown types MUST be rejected (`UNKNOWN_MESSAGE_TYPE`) without closing the connection, so newer peers can talk to older ones.
+- `id` — fresh UUID per message, for logging/correlation. Request/response correlation uses `payload.requestId`, not `id`.
+
+## Edge 1: Device ↔ Broker
+
+The device opens an **outbound** WSS connection to the broker and MUST send `device.hello` first. The broker closes the socket if the token is invalid.
+
+### `device.hello` (device → broker)
+
+```json
+{
+  "deviceToken": "tok_abc123",
+  "deviceName": "Mac mini (living room)",
+  "hardware": { "platform": "macos", "chip": "Apple M4", "memoryBytes": 34359738368 },
+  "models": [
+    { "id": "qwen3-8b-q4_k_m", "name": "Qwen3 8B", "contextLength": 32768, "sizeBytes": 5030000000 }
+  ]
+}
+```
+
+`deviceName` is optional. `platform` ∈ `macos | windows | linux`.
+
+### `device.heartbeat` (device → broker)
+
+```json
+{ "activeRequests": 1, "memoryUsedBytes": 9000000000 }
+```
+
+Sent every 10 s. The broker marks a device offline after 30 s without a heartbeat.
+
+### `inference.request` (broker → device)
+
+```json
+{
+  "requestId": "0f8a…",
+  "model": "qwen3-8b-q4_k_m",
+  "messages": [
+    { "role": "system", "content": "You are helpful." },
+    { "role": "user", "content": "Hello!" }
+  ],
+  "params": { "temperature": 0.7, "topP": 0.9, "maxTokens": 512 }
+}
+```
+
+`messages` is the full conversation (device is stateless). `role` ∈ `system | user | assistant`. `params` and each of its fields are optional.
+
+### `inference.chunk` (device → broker)
+
+```json
+{ "requestId": "0f8a…", "delta": "Hel" }
+```
+
+One per token batch, in order. `delta` may be empty.
+
+### `inference.done` (device → broker)
+
+```json
+{ "requestId": "0f8a…", "finishReason": "stop", "usage": { "promptTokens": 12, "completionTokens": 34 } }
+```
+
+`finishReason` ∈ `stop | length | cancelled`. `usage` optional. Terminal: no further messages for this `requestId`.
+
+### `inference.error` (device → broker)
+
+```json
+{ "requestId": "0f8a…", "code": "MODEL_NOT_LOADED", "message": "model qwen3-8b is not loaded" }
+```
+
+Terminal for the request. `code` MUST be a wire error code (see catalog).
+
+### `inference.cancel` (broker → device)
+
+```json
+{ "requestId": "0f8a…" }
+```
+
+Device SHOULD stop generating and reply with `inference.done` (`finishReason: "cancelled"`). Cancelling an unknown/finished request is a no-op.
+
+## Edge 2: Browser ↔ Broker
+
+The browser opens a WSS connection authenticated by the Better Auth session cookie; the broker validates the session before accepting messages.
+
+### `chat.send` (browser → broker)
+
+```json
+{
+  "requestId": "0f8a…",
+  "deviceId": "9d2c…",
+  "model": "qwen3-8b-q4_k_m",
+  "messages": [ { "role": "user", "content": "Hi" } ],
+  "params": { "temperature": 0.7 }
+}
+```
+
+The `requestId` is minted by the browser and reused verbatim in the relayed stream. The broker MUST verify the device belongs to the session's user, then forwards as `inference.request` and relays `inference.chunk` / `inference.done` / `inference.error` back unchanged. If the device is offline, the broker itself answers with `inference.error` (`DEVICE_OFFLINE`).
+
+Chat persistence is the web app's job, not the broker's.
+
+## Pairing (HTTPS, device-code flow)
+
+1. `POST /pair/init` (client → broker) → `200`:
+   ```json
+   { "code": "7GX-K4P", "expiresAt": "2026-07-23T21:10:00Z", "pollIntervalSeconds": 5 }
+   ```
+2. User enters the code at `hearthscale.com/pair`; the web app confirms it with the broker, binding the code to the user's account.
+3. `POST /pair/poll` with the code (client → broker) → one of:
+   ```json
+   { "status": "pending" }
+   { "status": "complete", "deviceId": "9d2c…", "deviceToken": "tok_…" }
+   { "status": "expired" }
+   ```
+
+Codes are single-use with a 10-minute TTL. The broker stores only a hash of the device token.
+
+## Error-code catalog
+
+**Wire codes** (valid in `inference.error`): `DEVICE_OFFLINE`, `MODEL_NOT_LOADED`, `TIMEOUT`, `CANCELLED`, `UNAUTHORIZED`, `INTERNAL`.
+
+**Parse-level codes** (returned locally by parsers, never sent): `MALFORMED_MESSAGE`, `UNSUPPORTED_VERSION`, `UNKNOWN_MESSAGE_TYPE`.
+
+## Conformance rules
+
+1. Parsers MUST NOT throw/crash on any input; all failures map to a parse-level code.
+2. Senders MUST validate payloads before sending (fail at the source).
+3. After a terminal message (`inference.done` / `inference.error`), peers MUST ignore further messages for that `requestId`.
+4. Unknown *fields* in a payload are ignored (forward compatibility); unknown *types* and *versions* are rejected as above.

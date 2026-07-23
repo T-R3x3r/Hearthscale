@@ -1,0 +1,132 @@
+import { z } from "zod";
+import { wireErrorCodeSchema } from "./errors.js";
+
+export const PROTOCOL_VERSION = 1;
+
+// ---------- Shared fragments ----------
+
+export const chatMessageSchema = z.object({
+  role: z.enum(["system", "user", "assistant"]),
+  content: z.string(),
+});
+export type ChatMessage = z.infer<typeof chatMessageSchema>;
+
+export const installedModelSchema = z.object({
+  /** Catalog identifier, e.g. "qwen3-8b-q4_k_m" */
+  id: z.string().min(1),
+  /** Human-readable name shown in the model picker */
+  name: z.string().min(1),
+  contextLength: z.int().positive().optional(),
+  sizeBytes: z.int().positive().optional(),
+});
+export type InstalledModel = z.infer<typeof installedModelSchema>;
+
+export const hardwareInfoSchema = z.object({
+  platform: z.enum(["macos", "windows", "linux"]),
+  /** e.g. "Apple M4" */
+  chip: z.string().min(1),
+  memoryBytes: z.int().positive(),
+});
+export type HardwareInfo = z.infer<typeof hardwareInfoSchema>;
+
+export const inferenceParamsSchema = z.object({
+  temperature: z.number().min(0).max(2).optional(),
+  topP: z.number().min(0).max(1).optional(),
+  maxTokens: z.int().positive().optional(),
+});
+export type InferenceParams = z.infer<typeof inferenceParamsSchema>;
+
+// ---------- Payloads: device ↔ broker ----------
+
+export const deviceHelloPayload = z.object({
+  deviceToken: z.string().min(1),
+  deviceName: z.string().min(1).optional(),
+  hardware: hardwareInfoSchema,
+  models: z.array(installedModelSchema),
+});
+
+export const deviceHeartbeatPayload = z.object({
+  activeRequests: z.int().nonnegative(),
+  memoryUsedBytes: z.int().nonnegative().optional(),
+});
+
+export const inferenceRequestPayload = z.object({
+  requestId: z.uuid(),
+  model: z.string().min(1),
+  messages: z.array(chatMessageSchema).min(1),
+  params: inferenceParamsSchema.optional(),
+});
+
+export const inferenceChunkPayload = z.object({
+  requestId: z.uuid(),
+  delta: z.string(),
+});
+
+export const inferenceDonePayload = z.object({
+  requestId: z.uuid(),
+  finishReason: z.enum(["stop", "length", "cancelled"]),
+  usage: z
+    .object({
+      promptTokens: z.int().nonnegative(),
+      completionTokens: z.int().nonnegative(),
+    })
+    .optional(),
+});
+
+export const inferenceErrorPayload = z.object({
+  requestId: z.uuid(),
+  code: wireErrorCodeSchema,
+  message: z.string(),
+});
+
+export const inferenceCancelPayload = z.object({
+  requestId: z.uuid(),
+});
+
+// ---------- Payloads: browser ↔ broker ----------
+
+export const chatSendPayload = z.object({
+  requestId: z.uuid(),
+  deviceId: z.uuid(),
+  model: z.string().min(1),
+  messages: z.array(chatMessageSchema).min(1),
+  params: inferenceParamsSchema.optional(),
+});
+
+// ---------- Message registry ----------
+
+export const payloadSchemas = {
+  "device.hello": deviceHelloPayload,
+  "device.heartbeat": deviceHeartbeatPayload,
+  "inference.request": inferenceRequestPayload,
+  "inference.chunk": inferenceChunkPayload,
+  "inference.done": inferenceDonePayload,
+  "inference.error": inferenceErrorPayload,
+  "inference.cancel": inferenceCancelPayload,
+  "chat.send": chatSendPayload,
+} as const;
+
+export type MessageType = keyof typeof payloadSchemas;
+export const MESSAGE_TYPES = Object.keys(payloadSchemas) as MessageType[];
+
+const messageVariants = MESSAGE_TYPES.map((type) =>
+  z.object({
+    v: z.literal(PROTOCOL_VERSION),
+    type: z.literal(type),
+    id: z.uuid(),
+    payload: payloadSchemas[type],
+  }),
+);
+
+export const messageSchema = z.discriminatedUnion("type", [
+  messageVariants[0]!,
+  ...messageVariants.slice(1),
+]);
+
+/** A fully validated protocol message of a specific type. */
+export type Message<T extends MessageType = MessageType> = {
+  v: typeof PROTOCOL_VERSION;
+  type: T;
+  id: string;
+  payload: z.infer<(typeof payloadSchemas)[T]>;
+};
