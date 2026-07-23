@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Hearthscale">
+  <title>Hearthscale — Spark Trail</title>
+  <path d="M13 46V42a11 11 0 0 1 22 0v4Z" fill="currentColor"/>
+  <circle cx="43" cy="30" r="3.6" fill="currentColor"/>
+  <circle cx="50.5" cy="22" r="2.6" fill="currentColor"/>
+  <circle cx="56" cy="15.5" r="1.8" fill="currentColor"/>
+</svg>

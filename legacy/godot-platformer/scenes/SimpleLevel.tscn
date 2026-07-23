@@ -1,0 +1,343 @@
+[gd_scene load_steps=10 format=3 uid="uid://simple_level_uid"]
+
+[ext_resource type="Script" path="res://scripts/Player.gd" id="1_0"]
+[ext_resource type="Script" path="res://scripts/Camera2D.gd" id="2_0"]
+[ext_resource type="Script" path="res://scripts/GameUI.gd" id="3_0"]
+[ext_resource type="Script" path="res://scripts/PauseMenu.gd" id="4_0"]
+[ext_resource type="Script" path="res://scripts/Collectible.gd" id="5_0"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_1"]
+size = Vector2(32, 32)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_2"]
+size = Vector2(800, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_3"]
+size = Vector2(200, 32)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_4"]
+size = Vector2(150, 32)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_5"]
+size = Vector2(100, 32)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_1"]
+radius = 16.0
+
+[node name="SimpleLevel" type="Node2D"]
+
+[node name="Background" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.2, 0.4, 0.8, 1)
+
+[node name="Player" type="CharacterBody2D" parent="." groups=["player"]]
+position = Vector2(100, 200)
+script = ExtResource("1_0")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Player"]
+shape = SubResource("RectangleShape2D_1")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="Player"]
+
+[node name="PlayerVisual" type="ColorRect" parent="Player"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -16.0
+offset_top = -16.0
+offset_right = 16.0
+offset_bottom = 16.0
+color = Color(1, 0.5, 0, 1)
+
+[node name="CoyoteTimer" type="Timer" parent="Player"]
+one_shot = true
+
+[node name="JumpBufferTimer" type="Timer" parent="Player"]
+one_shot = true
+
+[node name="Camera2D" type="Camera2D" parent="."]
+script = ExtResource("2_0")
+
+[node name="UI" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("3_0")
+
+[node name="CoinLabel" type="Label" parent="UI"]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 200.0
+offset_bottom = 46.0
+text = "Coins: 0/0"
+
+[node name="HealthLabel" type="Label" parent="UI"]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 50.0
+offset_right = 200.0
+offset_bottom = 76.0
+text = "Health: ∞"
+
+[node name="TimerLabel" type="Label" parent="UI"]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 80.0
+offset_right = 200.0
+offset_bottom = 106.0
+text = "Time: 00:00"
+
+[node name="LevelLabel" type="Label" parent="UI"]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 110.0
+offset_right = 200.0
+offset_bottom = 136.0
+text = "Simple Level"
+
+[node name="PauseMenu" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("4_0")
+
+[node name="PausePanel" type="Panel" parent="PauseMenu"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = -100.0
+offset_right = 150.0
+offset_bottom = 100.0
+
+[node name="VBoxContainer" type="VBoxContainer" parent="PauseMenu/PausePanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = 20.0
+offset_right = -20.0
+offset_bottom = -20.0
+
+[node name="ResumeButton" type="Button" parent="PauseMenu/PausePanel/VBoxContainer"]
+layout_mode = 2
+text = "Resume"
+
+[node name="RestartButton" type="Button" parent="PauseMenu/PausePanel/VBoxContainer"]
+layout_mode = 2
+text = "Restart"
+
+[node name="ResetButton" type="Button" parent="PauseMenu/PausePanel/VBoxContainer"]
+layout_mode = 2
+text = "Reset"
+
+[node name="QuitButton" type="Button" parent="PauseMenu/PausePanel/VBoxContainer"]
+layout_mode = 2
+text = "Quit"
+
+[node name="Platforms" type="Node2D" parent="."]
+
+[node name="Ground" type="StaticBody2D" parent="Platforms"]
+position = Vector2(400, 400)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Platforms/Ground"]
+shape = SubResource("RectangleShape2D_2")
+
+[node name="GroundVisual" type="ColorRect" parent="Platforms/Ground"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -400.0
+offset_top = -32.0
+offset_right = 400.0
+offset_bottom = 32.0
+color = Color(0.1, 0.5, 0.1, 1)
+
+[node name="Platform1" type="StaticBody2D" parent="Platforms"]
+position = Vector2(600, 300)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Platforms/Platform1"]
+shape = SubResource("RectangleShape2D_3")
+
+[node name="PlatformVisual" type="ColorRect" parent="Platforms/Platform1"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -100.0
+offset_top = -16.0
+offset_right = 100.0
+offset_bottom = 16.0
+color = Color(0.1, 0.5, 0.1, 1)
+
+[node name="Platform2" type="StaticBody2D" parent="Platforms"]
+position = Vector2(900, 250)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Platforms/Platform2"]
+shape = SubResource("RectangleShape2D_4")
+
+[node name="PlatformVisual" type="ColorRect" parent="Platforms/Platform2"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -75.0
+offset_top = -16.0
+offset_right = 75.0
+offset_bottom = 16.0
+color = Color(0.1, 0.5, 0.1, 1)
+
+[node name="Platform3" type="StaticBody2D" parent="Platforms"]
+position = Vector2(1200, 200)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Platforms/Platform3"]
+shape = SubResource("RectangleShape2D_5")
+
+[node name="PlatformVisual" type="ColorRect" parent="Platforms/Platform3"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -50.0
+offset_top = -16.0
+offset_right = 50.0
+offset_bottom = 16.0
+color = Color(0.1, 0.5, 0.1, 1)
+
+[node name="Platform4" type="StaticBody2D" parent="Platforms"]
+position = Vector2(1500, 150)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Platforms/Platform4"]
+shape = SubResource("RectangleShape2D_5")
+
+[node name="PlatformVisual" type="ColorRect" parent="Platforms/Platform4"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -50.0
+offset_top = -16.0
+offset_right = 50.0
+offset_bottom = 16.0
+color = Color(0.1, 0.5, 0.1, 1)
+
+[node name="Platform5" type="StaticBody2D" parent="Platforms"]
+position = Vector2(1800, 100)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Platforms/Platform5"]
+shape = SubResource("RectangleShape2D_5")
+
+[node name="PlatformVisual" type="ColorRect" parent="Platforms/Platform5"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -50.0
+offset_top = -16.0
+offset_right = 50.0
+offset_bottom = 16.0
+color = Color(0.1, 0.5, 0.1, 1)
+
+[node name="Collectibles" type="Node2D" parent="."]
+
+[node name="Coin1" type="Area2D" parent="Collectibles" groups=["collectibles"]]
+position = Vector2(600, 250)
+script = ExtResource("5_0")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Collectibles/Coin1"]
+shape = SubResource("CircleShape2D_1")
+
+[node name="CoinVisual" type="ColorRect" parent="Collectibles/Coin1"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -8.0
+offset_right = 8.0
+offset_bottom = 8.0
+color = Color(1, 1, 0, 1)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Collectibles/Coin1"]
+
+[node name="Coin2" type="Area2D" parent="Collectibles" groups=["collectibles"]]
+position = Vector2(900, 200)
+script = ExtResource("5_0")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Collectibles/Coin2"]
+shape = SubResource("CircleShape2D_1")
+
+[node name="CoinVisual" type="ColorRect" parent="Collectibles/Coin2"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -8.0
+offset_right = 8.0
+offset_bottom = 8.0
+color = Color(1, 1, 0, 1)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Collectibles/Coin2"]
+
+[node name="Coin3" type="Area2D" parent="Collectibles" groups=["collectibles"]]
+position = Vector2(1200, 150)
+script = ExtResource("5_0")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Collectibles/Coin3"]
+shape = SubResource("CircleShape2D_1")
+
+[node name="CoinVisual" type="ColorRect" parent="Collectibles/Coin3"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -8.0
+offset_right = 8.0
+offset_bottom = 8.0
+color = Color(1, 1, 0, 1)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Collectibles/Coin3"]
+
+[node name="Coin4" type="Area2D" parent="Collectibles" groups=["collectibles"]]
+position = Vector2(1500, 100)
+script = ExtResource("5_0")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Collectibles/Coin4"]
+shape = SubResource("CircleShape2D_1")
+
+[node name="CoinVisual" type="ColorRect" parent="Collectibles/Coin4"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -8.0
+offset_right = 8.0
+offset_bottom = 8.0
+color = Color(1, 1, 0, 1)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Collectibles/Coin4"] 

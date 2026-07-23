@@ -1,0 +1,6 @@
+# Normalize line endings across macOS / Linux / Windows.
+* text=auto eol=lf
+
+# Binary assets — never touch.
+*.png binary
+*.ico binary

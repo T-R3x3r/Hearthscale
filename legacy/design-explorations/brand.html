@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearthscale — brand</title>
+<style>
+  :root{
+    --bg:#0c0b0a; --bg-2:#141210; --line:#272320;
+    --fg:#f2ede7; --fg-2:#a29a90; --fg-3:#6e675f; --ember:#ff7a3d;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);line-height:1.55;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1000px;margin:0 auto;padding:44px 28px 72px}
+  h1{font-size:26px;font-weight:650;letter-spacing:-.02em;margin:0}
+  .sub{color:var(--fg-2);margin:8px 0 30px;font-size:15px}
+  h2{font:600 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ember);margin:36px 0 14px}
+  .row{display:flex;gap:16px;flex-wrap:wrap}
+  .panel{background:var(--bg-2);border:1px solid var(--line);border-radius:14px;padding:26px;display:flex;align-items:center;justify-content:center;gap:22px}
+  .panel.light{background:#f6f2ec}
+  .panel.mono-d{background:#0c0b0a}
+  .cap{font:10.5px var(--mono);color:var(--fg-3);margin-top:9px;text-align:center}
+  svg{display:block}
+  .grad{color:transparent}
+  .ember{color:var(--ember)}
+  .cream{color:#171310}
+  .lockup{display:flex;align-items:center;gap:13px}
+  .wm{font-size:22px;font-weight:640;letter-spacing:-.025em}
+  .favrow{display:flex;align-items:flex-end;gap:26px;flex-wrap:wrap}
+  .favrow .item{display:flex;flex-direction:column;align-items:center}
+  .favrow img{display:block;image-rendering:auto;border-radius:0}
+  .chip{display:inline-flex;align-items:center;gap:8px;background:var(--bg-2);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font:12px var(--mono);color:var(--fg-2)}
+  .browser{display:flex;align-items:center;gap:9px;background:#1b1815;border:1px solid var(--line);border-radius:9px;padding:8px 13px;max-width:340px}
+  .browser .u{font:12px var(--mono);color:var(--fg-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .swatches{display:flex;gap:12px;flex-wrap:wrap}
+  .sw{border:1px solid var(--line);border-radius:11px;overflow:hidden;width:150px}
+  .sw .cap2{padding:9px 11px;font:11px var(--mono);color:var(--fg-2);background:var(--bg-2)}
+  .sw .fill{height:64px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Hearthscale</h1>
+  <p class="sub">Mark F — the grate. Final brand sheet.</p>
+
+  <!-- inline symbols -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="m" viewBox="0 0 64 64" fill="none">
+      <g stroke="currentColor" stroke-width="6" stroke-linecap="round">
+        <path d="M14 46V31"/><path d="M23 46V24"/><path d="M32 46V19"/><path d="M41 46V24"/><path d="M50 46V31"/>
+      </g>
+    </symbol>
+  </svg>
+
+  <h2>Primary mark</h2>
+  <div class="row">
+    <div class="panel">
+      <svg width="120" height="120" viewBox="0 0 64 64" fill="none">
+        <g stroke="url(#g1)" stroke-width="6" stroke-linecap="round">
+          <path d="M14 46V31"/><path d="M23 46V24"/><path d="M32 46V19"/><path d="M41 46V24"/><path d="M50 46V31"/>
+        </g>
+        <defs><linearGradient id="g1" x1="32" y1="19" x2="32" y2="46" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#ffb066"/><stop offset="1" stop-color="#ff7a3d"/></linearGradient></defs>
+      </svg>
+    </div>
+    <div class="panel"><svg class="ember" width="120" height="120"><use href="#m"/></svg></div>
+    <div class="panel mono-d"><svg style="color:#f2ede7" width="120" height="120"><use href="#m"/></svg></div>
+    <div class="panel light"><svg class="cream" width="120" height="120"><use href="#m"/></svg></div>
+  </div>
+
+  <h2>Lockup</h2>
+  <div class="row">
+    <div class="panel">
+      <div class="lockup"><svg class="ember" width="40" height="40"><use href="#m"/></svg><span class="wm">Hearthscale</span></div>
+    </div>
+    <div class="panel light">
+      <div class="lockup"><svg class="cream" width="40" height="40"><use href="#m"/></svg><span class="wm cream">Hearthscale</span></div>
+    </div>
+  </div>
+
+  <h2>Favicon &amp; app icon (real PNGs)</h2>
+  <div class="panel" style="justify-content:flex-start">
+    <div class="favrow">
+      <div class="item"><img src="icon-16.png" width="16" height="16"><div class="cap">16</div></div>
+      <div class="item"><img src="icon-32.png" width="32" height="32"><div class="cap">32</div></div>
+      <div class="item"><img src="icon-180.png" width="90" height="90"><div class="cap">180 · apple-touch</div></div>
+      <div class="item"><img src="icon-512.png" width="120" height="120"><div class="cap">512 · PWA</div></div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <div class="browser">
+      <img src="icon-16.png" width="16" height="16">
+      <span class="u">hearthscale.com</span>
+    </div>
+    <div class="chip"><img src="icon-32.png" width="18" height="18"> as a taskbar / dock tile</div>
+  </div>
+
+  <h2>Palette</h2>
+  <div class="swatches">
+    <div class="sw"><div class="fill" style="background:#ff7a3d"></div><div class="cap2">Ember · #ff7a3d</div></div>
+    <div class="sw"><div class="fill" style="background:#ffb066"></div><div class="cap2">Ember light · #ffb066</div></div>
+    <div class="sw"><div class="fill" style="background:#141210"></div><div class="cap2">Hearth · #141210</div></div>
+    <div class="sw"><div class="fill" style="background:#0c0b0a"></div><div class="cap2">Ink · #0c0b0a</div></div>
+    <div class="sw"><div class="fill" style="background:#f6f2ec"></div><div class="cap2">Ash · #f6f2ec</div></div>
+  </div>
+
+  <h2>Files</h2>
+  <div class="panel" style="justify-content:flex-start;display:block;font:13px var(--mono);color:var(--fg-2);line-height:1.9">
+    web/brand/mark.svg &nbsp;— monochrome, currentColor<br>
+    web/brand/icon.svg &nbsp;— ember on dark, rounded tile<br>
+    web/brand/wordmark.svg &nbsp;— mark + wordmark lockup<br>
+    web/brand/icon-{16,32,180,512}.png &nbsp;— rasterized icon set<br>
+    web/favicon.svg &nbsp;— site favicon (wired into index.html)
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearthscale — F mark, colour study</title>
+<style>
+  :root{
+    --bg:#0b0b0d; --bg-2:#151519; --line:#26262c;
+    --fg:#f0eee9; --fg-2:#9a988f; --fg-3:#65635c;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);line-height:1.5;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:44px 28px 72px}
+  h1{font-size:25px;font-weight:650;letter-spacing:-.02em;margin:0}
+  .sub{color:var(--fg-2);margin:8px 0 32px;font-size:15px;max-width:680px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .card{background:var(--bg-2);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .card.pick{border-color:#3a3a42}
+  .stage{position:relative;height:150px;display:flex;align-items:center;justify-content:center;gap:20px}
+  .tile{width:46px;height:46px;border-radius:11px;display:flex;align-items:center;justify-content:center;position:absolute;right:16px;bottom:14px}
+  .meta{padding:14px 18px 18px;border-top:1px solid var(--line)}
+  .nm{font-size:15px;font-weight:640;display:flex;align-items:center;gap:9px}
+  .dot{width:11px;height:11px;border-radius:50%}
+  .hex{font:11px var(--mono);color:var(--fg-3);margin-top:4px}
+  .why{color:var(--fg-2);font-size:13px;margin-top:8px}
+  .pilltag{margin-left:auto;font:9.5px var(--mono);letter-spacing:.1em;color:var(--fg-3);border:1px solid var(--line);border-radius:5px;padding:2px 6px}
+  svg{display:block}
+  .wmrow{display:flex;align-items:center;gap:10px}
+  .wm{font-size:16px;font-weight:640;letter-spacing:-.02em}
+  @media(max-width:860px){.grid{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:560px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>The F mark in nine colourways</h1>
+  <p class="sub">Same neutral-dark tile under every one so warm colours don't get a free advantage.
+  Each card: the mark, a favicon tile, the wordmark lockup, and where the colour points the brand.
+  Fire logic says orange, but the mark also reads as "live / signal / online," which opens up cooler routes.</p>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="m" viewBox="0 0 64 64" fill="none">
+      <g stroke="currentColor" stroke-width="6" stroke-linecap="round">
+        <path d="M14 46V31"/><path d="M23 46V24"/><path d="M32 46V19"/><path d="M41 46V24"/><path d="M50 46V31"/>
+      </g>
+    </symbol>
+  </svg>
+
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+  const marks = [
+    {id:'ember',   name:'Ember',        a:'#ffb066', b:'#ff7a3d', dot:'#ff7a3d', tag:'current',
+     why:'The obvious one. Fire, warmth, hearth — says the whole story and nobody has to think.'},
+    {id:'molten',  name:'Molten gold',  a:'#ffd074', b:'#ff9d2e', dot:'#ff9d2e', tag:'',
+     why:'Orange dialled toward gold. Still fire, but reads more premium and less “developer tool default”.'},
+    {id:'signal',  name:'Signal green', a:'#6ee7b7', b:'#22c98a', dot:'#22c98a', tag:'',
+     why:'Green = online, live, self-hosted, terminal. The mark already looks like an activity meter — this leans in.'},
+    {id:'teal',    name:'Teal',         a:'#5eead4', b:'#14b8c4', dot:'#14b8c4', tag:'',
+     why:'Cool, calm, trustworthy infrastructure. Reads “your data is safe here” without warmth.'},
+    {id:'cobalt',  name:'Electric blue',a:'#7cb0ff', b:'#3b74f6', dot:'#3b74f6', tag:'',
+     why:'Classic dev-infra blue. Safe, credible, a little expected — the Stripe/Twilio lane.'},
+    {id:'iris',    name:'Iris violet',  a:'#b3a3ff', b:'#7c6cff', dot:'#7c6cff', tag:'',
+     why:'The AI-native colour right now (Anthropic-adjacent, Linear). Signals “this is an AI company”.'},
+    {id:'magenta', name:'Magenta',      a:'#ff9ad2', b:'#ff4fa8', dot:'#ff4fa8', tag:'',
+     why:'Bold and modern. Stands out hardest in a lineup, but drifts furthest from “hearth”.'},
+    {id:'crimson', name:'Crimson',      a:'#ff8a8a', b:'#ff3d3d', dot:'#ff3d3d', tag:'',
+     why:'Still in the fire family, more urgent and aggressive. Can read as “error/alert” in dev tools.'},
+    {id:'mono',    name:'Bone (mono)',  a:'#f4efe8', b:'#cbc4b8', dot:'#e8e2d8', tag:'',
+     why:'No colour at all. Maximally flexible, works on anything, lets the wordmark carry the warmth.'},
+  ];
+
+  const grid = document.getElementById('grid');
+  const TILE = '#101014';
+  marks.forEach(m => {
+    const gid = 'g_' + m.id;
+    grid.insertAdjacentHTML('beforeend', `
+      <div class="card ${m.tag==='current'?'pick':''}">
+        <div class="stage">
+          <svg width="104" height="104" viewBox="0 0 64 64" fill="none">
+            <g stroke="url(#${gid})" stroke-width="6" stroke-linecap="round">
+              <path d="M14 46V31"/><path d="M23 46V24"/><path d="M32 46V19"/><path d="M41 46V24"/><path d="M50 46V31"/>
+            </g>
+            <defs><linearGradient id="${gid}" x1="32" y1="19" x2="32" y2="46" gradientUnits="userSpaceOnUse">
+              <stop stop-color="${m.a}"/><stop offset="1" stop-color="${m.b}"/></linearGradient></defs>
+          </svg>
+          <div class="tile" style="background:${TILE}">
+            <svg width="30" height="30" style="color:${m.b}"><use href="#m"/></svg>
+          </div>
+        </div>
+        <div class="meta">
+          <div class="nm"><span class="dot" style="background:${m.dot}"></span>${m.name}
+            ${m.tag?`<span class="pilltag">${m.tag.toUpperCase()}</span>`:''}</div>
+          <div class="hex">${m.a} → ${m.b}</div>
+          <div class="wmrow" style="margin-top:12px">
+            <svg width="24" height="24" style="color:${m.b}"><use href="#m"/></svg>
+            <span class="wm">Hearthscale</span>
+          </div>
+          <div class="why">${m.why}</div>
+        </div>
+      </div>`);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearthscale — type study</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Sora:wght@600;700&family=Manrope:wght@600;700;800&family=Hanken+Grotesk:wght@500;600;700&family=Figtree:wght@600;700&family=DM+Sans:opsz,wght@9..40,600;9..40,700&family=Outfit:wght@600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Unbounded:wght@600;700&family=Instrument+Serif:ital@0;1&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@500;600;700&family=IBM+Plex+Mono:wght@500;600&family=Space+Mono:wght@700&family=Inter:wght@600;700&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b0b0d; --bg-2:#151519; --line:#26262c;
+    --fg:#f2ede7; --fg-2:#9a988f; --fg-3:#65635c;
+    --molten:#ff9d2e; --gold:#ffd074;
+    --sysmono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:"Hanken Grotesk",system-ui,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1120px;margin:0 auto;padding:44px 30px 80px}
+  h1{font-size:26px;font-weight:700;letter-spacing:-.02em;margin:0}
+  .sub{color:var(--fg-2);margin:9px 0 0;font-size:15px;max-width:740px}
+  .sec{font:600 11px var(--sysmono);letter-spacing:.16em;text-transform:uppercase;color:var(--molten);margin:44px 0 16px}
+
+  /* wordmark grid */
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .row{background:var(--bg-2);border:1px solid var(--line);border-radius:12px;padding:20px 22px;display:flex;align-items:center;gap:20px}
+  .row.star{border-color:#4a4033;background:linear-gradient(180deg,rgba(255,157,46,.05),transparent)}
+  .lock{display:flex;align-items:center;gap:12px;min-width:0}
+  .wm{font-size:31px;line-height:1;white-space:nowrap}
+  .rt{margin-left:auto;text-align:right;flex:none;padding-left:14px}
+  .fn{font:600 11px var(--sysmono);color:var(--fg);letter-spacing:.02em}
+  .pers{font-size:11.5px;color:var(--fg-2);margin-top:3px;max-width:210px}
+  .badge{display:inline-block;font:9px var(--sysmono);letter-spacing:.1em;color:var(--molten);border:1px solid #4a4033;border-radius:4px;padding:1px 5px;margin-bottom:5px}
+  svg{display:block;flex:none}
+
+  /* systems */
+  .sys{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .card{background:var(--bg-2);border:1px solid var(--line);border-radius:14px;padding:22px;overflow:hidden}
+  .card h3{margin:0;font:600 13px var(--sysmono);letter-spacing:.06em;color:var(--gold)}
+  .card .tagline{color:var(--fg-3);font-size:12px;margin:5px 0 16px}
+  .spec{border-top:1px solid var(--line);padding-top:13px;margin-top:13px}
+  .lab{font:9px var(--sysmono);letter-spacing:.14em;text-transform:uppercase;color:var(--fg-3);margin-bottom:6px}
+  .h-demo{font-size:23px;letter-spacing:-.02em;line-height:1.1}
+  .b-demo{font-size:13px;color:var(--fg-2);line-height:1.55;margin-top:4px}
+  .c-demo{font-size:12px;color:var(--fg);background:#100f0d;border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+  .c-demo .p{color:var(--molten)}
+  .use{font-size:11.5px;color:var(--fg-2);margin-top:14px;border-top:1px solid var(--line);padding-top:11px}
+  @media(max-width:840px){.grid,.sys{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Typography — the mark is locked, this is the type</h1>
+  <p class="sub">The grate mark in molten gold stays exactly as chosen. What changes is the font it sits
+  next to. Below: <b>Hearthscale</b> set in the mark's lockup across proper typefaces, then three full
+  type systems (wordmark · headings · body · code) for the site. Inter is included only as the “before”
+  — that's roughly the generic system-sans we had.</p>
+
+  <!-- mark symbol, molten gold -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="m" viewBox="0 0 64 64" fill="none">
+    <g stroke="url(#gg)" stroke-width="6" stroke-linecap="round">
+      <path d="M14 46V31"/><path d="M23 46V24"/><path d="M32 46V19"/><path d="M41 46V24"/><path d="M50 46V31"/></g>
+    <defs><linearGradient id="gg" x1="32" y1="19" x2="32" y2="46" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffd074"/><stop offset="1" stop-color="#ff9d2e"/></linearGradient></defs>
+  </symbol></svg>
+
+  <div class="sec">Wordmark · “Hearthscale”</div>
+  <div class="grid" id="grid"></div>
+
+  <div class="sec">Three complete type systems for the site</div>
+  <div class="sys" id="sys"></div>
+
+  <p style="color:var(--fg-3);font-size:13px;margin-top:34px;border-top:1px solid #1c1a18;padding-top:20px">
+    <b style="color:var(--fg)">My pick:</b> System A — <b>Space Grotesk</b> wordmark + headings, <b>Hanken
+    Grotesk</b> body, <b>JetBrains Mono</b> for code. Space Grotesk has real character (it looks engineered,
+    not defaulted), pairs naturally with a terminal, and its slightly quirky letterforms make the wordmark
+    feel designed. If you want warmer/editorial instead, System B leans on Bricolage Grotesque; if you want
+    to commit to the terminal identity, System C sets the wordmark itself in mono.
+  </p>
+</div>
+
+<script>
+  const WM = [
+    {f:"'Space Grotesk'", w:700, ls:'-.02em', name:'Space Grotesk', star:1, badge:'top pick',
+     pers:'Engineered, distinctive, a little quirky. The “dev tool with taste” default.'},
+    {f:"'Bricolage Grotesque'", w:700, ls:'-.02em', name:'Bricolage Grotesque', star:1, badge:'warm + characterful',
+     pers:'Editorial warmth with personality. Feels human and designed, not corporate.'},
+    {f:"'JetBrains Mono'", w:700, ls:'-.03em', name:'JetBrains Mono', star:1, badge:'dev-native',
+     pers:'Sets the name in code. On-brand with the terminal, unmistakably a dev tool.'},
+    {f:"'Space Grotesk'", w:500, ls:'-.01em', name:'Space Grotesk Medium', pers:'The same face, lighter — softer, less shouty.'},
+    {f:"Sora", w:700, ls:'-.02em', name:'Sora', pers:'Clean geometric with subtle character. Safe-modern.'},
+    {f:"Manrope", w:800, ls:'-.03em', name:'Manrope', pers:'Rounded, friendly, approachable. Consumer-leaning.'},
+    {f:"'Hanken Grotesk'", w:700, ls:'-.02em', name:'Hanken Grotesk', pers:'Warm neutral workhorse. Great body face, decent wordmark.'},
+    {f:"Outfit", w:700, ls:'-.02em', name:'Outfit', pers:'Even, geometric, very clean. A touch anonymous.'},
+    {f:"Unbounded", w:700, ls:'-.02em', name:'Unbounded', pers:'Loud display face. Big personality, risky at small sizes.'},
+    {f:"Fraunces", w:600, ls:'0', name:'Fraunces', pers:'Warm “old-style” serif. Softens the tech, feels premium.'},
+    {f:"'Instrument Serif'", w:400, ls:'0', name:'Instrument Serif', pers:'Elegant editorial serif. Unexpected for infra — stands out.'},
+    {f:"'IBM Plex Mono'", w:500, ls:'-.01em', name:'IBM Plex Mono', pers:'Mono with a humanist edge. Softer than JetBrains.'},
+    {f:"'Space Mono'", w:700, ls:'-.02em', name:'Space Mono', pers:'Retro-terminal quirk. Characterful but divisive.'},
+    {f:"Inter", w:700, ls:'-.02em', name:'Inter', badge:'the “before”',
+     pers:'The generic default. Fine, but says nothing — this is what we had.'},
+  ];
+  const grid = document.getElementById('grid');
+  WM.forEach(x=>{
+    grid.insertAdjacentHTML('beforeend', `
+      <div class="row ${x.star?'star':''}">
+        <div class="lock">
+          <svg width="34" height="34"><use href="#m"/></svg>
+          <span class="wm" style="font-family:${x.f};font-weight:${x.w};letter-spacing:${x.ls}">Hearthscale</span>
+        </div>
+        <div class="rt">
+          ${x.badge?`<span class="badge">${x.badge.toUpperCase()}</span><br>`:''}
+          <span class="fn">${x.name}</span>
+          <div class="pers">${x.pers}</div>
+        </div>
+      </div>`);
+  });
+
+  const SYS = [
+    {t:'System A · Terminal-warm', tag:'distinctive + dev-native',
+     wm:{f:"'Space Grotesk'",w:700}, h:{f:"'Space Grotesk'",w:600}, b:{f:"'Hanken Grotesk'",w:500}, c:{f:"'JetBrains Mono'",w:500},
+     names:['Space Grotesk','Space Grotesk','Hanken Grotesk','JetBrains Mono'],
+     use:'The safe-but-characterful choice. Reads as a serious dev tool with a point of view.'},
+    {t:'System B · Editorial-warm', tag:'brand-forward, human',
+     wm:{f:"'Bricolage Grotesque'",w:700}, h:{f:"'Bricolage Grotesque'",w:600}, b:{f:"'Hanken Grotesk'",w:500}, c:{f:"'IBM Plex Mono'",w:500},
+     names:['Bricolage Grotesque','Bricolage Grotesque','Hanken Grotesk','IBM Plex Mono'],
+     use:'Warmest and most unique. Feels like a product with a soul, not infrastructure.'},
+    {t:'System C · Mono-forward', tag:'commit to the terminal',
+     wm:{f:"'IBM Plex Mono'",w:600}, h:{f:"'IBM Plex Sans'",w:600}, b:{f:"'IBM Plex Sans'",w:400}, c:{f:"'IBM Plex Mono'",w:500},
+     names:['IBM Plex Mono','IBM Plex Sans','IBM Plex Sans','IBM Plex Mono'],
+     use:'One family, head to toe. Cohesive, unmistakably dev, zero pairing risk.'},
+  ];
+  const sys = document.getElementById('sys');
+  SYS.forEach(s=>{
+    sys.insertAdjacentHTML('beforeend', `
+      <div class="card">
+        <h3>${s.t}</h3>
+        <div class="tagline">${s.tag}</div>
+        <div class="lock" style="gap:9px">
+          <svg width="26" height="26"><use href="#m"/></svg>
+          <span style="font-family:${s.wm.f};font-weight:${s.wm.w};font-size:22px;letter-spacing:-.02em">Hearthscale</span>
+        </div>
+        <div class="spec"><div class="lab">Heading · ${s.names[1]}</div>
+          <div class="h-demo" style="font-family:${s.h.f};font-weight:${s.h.w}">Bring your local AI online.</div></div>
+        <div class="spec"><div class="lab">Body · ${s.names[2]}</div>
+          <div class="b-demo" style="font-family:${s.b.f};font-weight:${s.b.w}">A secure HTTPS endpoint for the model already running on your machine — reachable from anywhere, in one command.</div></div>
+        <div class="spec"><div class="lab">Code · ${s.names[3]}</div>
+          <div class="c-demo" style="font-family:${s.c.f};font-weight:${s.c.w}"><span class="p">$</span> curl -fsSL hearthscale.com/install | sh</div></div>
+        <div class="use">${s.use}</div>
+      </div>`);
+  });
+</script>
+</body>
+</html>

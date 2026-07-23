@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Hearthscale">
+  <title>Hearthscale — Fire Lay</title>
+  <g stroke="currentColor" stroke-width="6" stroke-linecap="round">
+    <path d="M17 47 32 19"/>
+    <path d="M47 47 32 19"/>
+    <path d="M15 35h34"/>
+  </g>
+  <circle cx="32" cy="43" r="4.5" fill="currentColor"/>
+</svg>

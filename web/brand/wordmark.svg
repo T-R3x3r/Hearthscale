@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 372 52" fill="none" role="img" aria-label="Hearthscale">
+  <title>Hearthscale</title>
+  <!-- Horizontal lockup: tight-crop mark, bottom-aligned with the wordmark baseline.
+       Wordmark is sized so its cap height reaches roughly the second-tallest bar of the mark.
+       Type is Space Grotesk 700. For distribution to external vendors, convert the <text>
+       below to outlines (the live font is only guaranteed where Space Grotesk is loaded). -->
+  <svg x="2" y="4" width="56" height="44" viewBox="9 14 46 36">
+    <g stroke="url(#hs)" stroke-width="6" stroke-linecap="round" fill="none">
+      <path d="M14 46V31"/><path d="M23 46V24"/><path d="M32 46V19"/><path d="M41 46V24"/><path d="M50 46V31"/>
+    </g>
+    <defs>
+      <linearGradient id="hs" x1="32" y1="19" x2="32" y2="46" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#ffd074"/><stop offset="1" stop-color="#ff9d2e"/>
+      </linearGradient>
+    </defs>
+  </svg>
+  <text x="70" y="46" font-family="'Space Grotesk', system-ui, sans-serif" font-size="48"
+        font-weight="700" letter-spacing="-1" fill="#f2ede7">Hearthscale</text>
+</svg>

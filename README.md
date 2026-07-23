@@ -1,54 +1,69 @@
-# YC Project — working repo
+# Hearthscale
 
-Thinking, specs, and application drafts for the YC application. Company name TBD.
+**One click to bring your local AI online.**
 
-> **Start with [`docs/IDEA-INVENTORY.md`](docs/IDEA-INVENTORY.md)** — every idea we've had, with an honest verdict on each and the reasoning behind it. It's written so a person *or a coding agent* can get fully up to speed from that one file.
->
-> Then [`docs/STRATEGY-DECISION.md`](docs/STRATEGY-DECISION.md) for the full argument. Both supersede parts of the older docs: an adversarial review found a company-critical flaw in the feed-in/marketplace economics, and the recommended direction has changed.
->
-> **There are now three live company ideas**, not one:
-> 1. **DELEGATE** ([`docs/DELEGATE-LAYER-SPEC.md`](docs/DELEGATE-LAYER-SPEC.md)) — the AI-compute direction. Most shippable.
-> 2. **The accountable authorship layer** ([`docs/HUMAN-PROVENANCE.md`](docs/HUMAN-PROVENANCE.md)) — proving human authorship, sold to platforms drowning in AI slop, then to the labs running out of human data. Bigger, more daring, and the only idea that gets *stronger* if AGI arrives.
-> 3. **The agent-economy ideas** ([`docs/AGENT-ECONOMY.md`](docs/AGENT-ECONOMY.md)) — **TOLL** (make agent submissions post a refundable stake), **RESCUE → ATTEST** (catch agents when they fail, then sign for them when they succeed), and the **Verification Exchange**.
->
-> **And ideas 2 and 3 may be the same company.** Four independent agents converged on one thesis: *generation collapsed in cost, verification did not.* When generation is free, the only thing with value is **accountability**, and the business is making it **costly to be wrong**. That is the mechanism in HUMAN-PROVENANCE, aimed at humans — and in TOLL, aimed at agents. Often the buyer is the same drowning platform.
->
-> 4. **The batch-theme ideas** ([`docs/BATCH-THEMES.md`](docs/BATCH-THEMES.md)) — from ~800 YC companies (W25–S26). **PARITY** (SAP ECC→S/4HANA cutover assurance: sell the *proof*, not the migration) and **MDR** (the AI-native EU medtech regulatory department). Both German, both with a hard deadline doing the selling.
->
-> **THE RULE, derived independently by two agents in different lanes — run every idea through it:**
-> **Where an external oracle issues a binding written verdict on every unit of work, AI cracks the incumbent, and the accumulated corpus of past verdicts is the moat. Where correctness rests on human judgement, AI does not crack the incumbent — it becomes a feature the incumbent ships for free.**
->
-> Nothing here has been validated with a single customer conversation. That remains the actual next step. `AGENT-ECONOMY.md` and `BATCH-THEMES.md` each end with experiments that settle real questions with data, not opinions.
+## What it is
 
-## Where the thinking stands (as of 2026-07-14)
+Hearthscale takes the AI model already running on your own machine — on your
+laptop, workstation, or the GPU box in the corner — and gives it a secure,
+reachable endpoint. One command, and that local model works from your phone, your
+teammates' machines, and any app that speaks the OpenAI API. No port forwarding,
+no firewall changes, no VPN.
 
-**The original thesis:** *"The grid for AI compute: route it or sell it back."* An OpenAI/Anthropic-compatible router sits in front of a company's AI traffic and routes each task to the cheapest source that's provably good enough (cheap cloud model / their own local hardware / frontier only when needed), taking a share of the savings. Endgame: hardware owners feed idle capacity back into a grid, like selling solar.
+It's for the people and companies keeping inference **local** — for privacy,
+regulation, or proprietary data — who then need it available beyond the one box
+it's running on.
 
-**What survived scrutiny:**
-- ✅ **The router** — routing each task to the cheapest capable source.
-- ✅ **DELEGATE** — making a coding agent's orchestrator (e.g. Opus in Claude Code) cost-aware, so it delegates grunt subtasks to a cheap model or **your own idle GPU, free**, while keeping the hard reasoning. This is now the recommended product.
-- ✅ **Local hardware as *self-consumption*** — running your own work on hardware you already paid for.
+> The name and the brand are locked. The product itself isn't built yet — the
+> checklist below is the plan. Product scope, architecture, and pricing are still
+> open (see [`AGENTS.md`](AGENTS.md)); don't treat the mockup as a decision.
 
-**What did not survive:**
-- ❌ **The feed-in marketplace** (selling idle GPU time to strangers) — dies on arithmetic. See the strategy memo. A well-batched 4090 nets roughly **$0.57/night at 100% utilisation** and is **negative in Germany**, because hyperscale batched inference gets ~25× better tokens/watt. Idle consumer GPUs are structurally the *most expensive* way to serve commodity tokens.
-- ❌ **The "on-prem app platform → grid supply" bridge** — inverted. Compliance-driven buyers purchase local hardware *precisely because* outsiders must not run on it.
+---
 
-## Layout
+## Roadmap
+
+The state of the company, at a glance. This is the main thing to keep current.
+
+### Done
+
+- [x] **Company name** — Hearthscale (rationale in [`docs/NAMING.md`](docs/NAMING.md))
+- [x] **Domain found** — `hearthscale.com` is available at standard price
+- [x] **Brand & design guidelines** — mark, Molten Gold palette, Space Grotesk +
+      JetBrains Mono, industrial art direction ([`docs/BRAND.md`](docs/BRAND.md))
+- [x] **Brand assets** — logo, wordmark, favicon + full app-icon set ([`web/brand/`](web/brand/))
+- [x] **Landing-page mockup** — ([`web/index.html`](web/index.html))
+
+### Next
+
+- [ ] **Buy `hearthscale.com`** (available now, ~$11/yr — grab it before anything ships)
+- [ ] **Define the MVP** — decide what the first shippable version actually does
+- [ ] **Build the MVP** — the downloadable product / application
+- [ ] **Host the website** — turn the mockup into the live, hosted site (self-hosted fonts, real copy, working links)
+- [ ] **Decide pricing** — the numbers on the mockup are placeholders
+- [ ] **Talk to customers** — line up design partners / early users
+- [ ] **Write the YC application** — the written answers
+- [ ] **Film the YC video** — the founder video
+- [ ] **Submit the YC application**
+
+---
+
+## Repo layout
 
 ```
+README.md                  You are here — roadmap + what this is.
+AGENTS.md                  How to work here (for people and coding agents).
 docs/
-  STRATEGY-DECISION.md      ← start here. The verdict + open experiments.
-  DESIGN-schnapsidee.md     The original long-form thesis.
-  YC-APPLICATION-ANSWERS.md Paste-ready application answers (needs rewriting per the memo).
-  MVP-BUILD-SPEC.md         3-week engineering spec: router + local node + dashboard.
-  DELEGATE-LAYER-SPEC.md    The DELEGATE feature — now the recommended product.
-assets/                     Earlier decks, PDFs, video script.
+  BRAND.md                 Design guidelines — mark, colour, type, art direction. CANON.
+  NAMING.md                Why "Hearthscale", domain evidence, alternates.
+web/
+  index.html               Marketing site — MOCKUP (placeholder copy, unwired links).
+  favicon.svg / .ico       Site icons.
+  site.webmanifest         PWA metadata.
+  brand/                   Production brand assets (mark, icon, wordmark, icon set).
+legacy/                    Archived; do not build on (past explorations, old files).
 ```
 
-## Open questions
+## Status
 
-- [ ] Company name + .com.
-- [ ] Run the three validation experiments in the strategy memo (all cheap, one takes 10 minutes).
-- [ ] Rewrite `YC-APPLICATION-ANSWERS.md` around DELEGATE with the honest economics.
-- [ ] Fill in the team / domain-expertise section (still `[FILL IN]`).
-- [ ] Pull the real number: what % of our own AI spend is frontier models doing work a cheap model handles?
+Clean starting point, 2026-07-23. Brand and name locked; product not yet started —
+work the roadmap top to bottom.

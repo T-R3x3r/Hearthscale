@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearthscale — design language v1 (industrial)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0a0908; --panel:#121010; --panel2:#171413;
+    --line:#2a2622; --line2:#3c342c;
+    --fg:#f2ede7; --fg2:#9a938a; --fg3:#645d54;
+    --gold:#ff9d2e; --gold2:#ffd074;
+    --disp:"Space Grotesk",system-ui,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#050505;color:var(--fg);font-family:var(--disp);-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:44px 28px 80px}
+  .kicker{font:600 11px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+  h1.title{font-size:25px;font-weight:700;letter-spacing:-.02em;margin:8px 0 0}
+  .intro{color:var(--fg2);font-weight:500;font-size:15px;margin:9px 0 0;max-width:720px}
+  .sec{font:600 11px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--fg3);margin:40px 0 14px;display:flex;align-items:center;gap:10px}
+  .sec::after{content:"";flex:1;height:1px;background:var(--line)}
+
+  svg{display:block;flex:none}
+
+  /* ---------- LOCKUPS ---------- */
+  .locks{display:grid;grid-template-columns:1.3fr 1fr;gap:14px}
+  .lbox{background:var(--panel);border:1px solid var(--line);padding:30px;display:flex;align-items:center;justify-content:center;position:relative}
+  .lbox .tick{position:absolute;top:8px;left:8px;font:9px var(--mono);color:var(--fg3);letter-spacing:.1em}
+  /* horizontal, bottom-aligned */
+  .lh{display:flex;align-items:flex-end;gap:13px}
+  .lh .wm{font-family:var(--disp);font-weight:700;letter-spacing:-.02em;font-size:34px;line-height:.82}
+  /* stacked caps */
+  .ls{display:flex;flex-direction:column;align-items:center;gap:14px}
+  .ls .wm{font-family:var(--disp);font-weight:600;font-size:16px;letter-spacing:.34em;text-transform:uppercase;padding-left:.34em}
+
+  /* ---------- MOCK SITE ---------- */
+  .frame{border:1px solid var(--line2);background:var(--ink);overflow:hidden}
+  .chrome{display:flex;align-items:center;gap:7px;padding:9px 12px;background:#0d0b0a;border-bottom:1px solid var(--line)}
+  .chrome i{width:9px;height:9px;background:#2a2622}
+  .chrome .a{margin-left:10px;font:11px var(--mono);color:var(--fg3)}
+
+  /* nav */
+  .nav{display:flex;align-items:center;padding:16px 26px;border-bottom:1px solid var(--line)}
+  .nav .brand{display:flex;align-items:flex-end;gap:11px}
+  .nav .brand .wm{font-family:var(--disp);font-weight:700;font-size:20px;letter-spacing:-.02em;line-height:.82}
+  .nav .links{margin-left:auto;display:flex;align-items:center;gap:22px;font:500 13px var(--mono);color:var(--fg2);letter-spacing:.02em}
+  .nav .links .dl{background:var(--gold);color:#1a0f03;font-weight:700;padding:8px 14px;letter-spacing:.04em}
+
+  /* hero */
+  .hero{display:grid;grid-template-columns:1.5fr 1fr;gap:0;border-bottom:1px solid var(--line)}
+  .hL{padding:40px 26px 34px;border-right:1px solid var(--line);position:relative}
+  .hL .idx{position:absolute;bottom:12px;left:26px;font:600 10px var(--mono);color:var(--fg3);letter-spacing:.14em}
+  .hL h2{font-family:var(--disp);font-weight:700;font-size:44px;line-height:1.0;letter-spacing:-.03em;margin:14px 0 0}
+  .hL h2 .u{box-shadow:inset 0 -.18em 0 var(--gold)}
+  .hL .lede{color:var(--fg2);font-weight:500;font-size:15px;margin:16px 0 0;max-width:400px}
+  .cmd{display:flex;margin-top:24px;border:1px solid var(--line2);max-width:440px}
+  .cmd code{flex:1;font:13px var(--mono);color:var(--fg);padding:12px 14px;white-space:nowrap;overflow:hidden}
+  .cmd code .p{color:var(--gold)}
+  .cmd .copy{background:var(--gold);color:#1a0f03;font:700 11px var(--mono);letter-spacing:.12em;padding:0 16px;display:flex;align-items:center}
+  .meta{margin-top:12px;font:500 11px var(--mono);color:var(--fg3);letter-spacing:.08em}
+
+  /* right spec panel */
+  .hR{padding:22px 24px;background:var(--panel)}
+  .hR .lab{font:600 10px var(--mono);letter-spacing:.16em;color:var(--fg3);text-transform:uppercase;margin-bottom:12px;display:flex;justify-content:space-between}
+  .hR .lab .ok{color:var(--gold)}
+  .rt{border-top:1px solid var(--line)}
+  .rt .r{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font:500 12px var(--mono);color:var(--fg2)}
+  .rt .r b{color:var(--fg);font-weight:600}
+  .rt .r .d{width:6px;height:6px;background:var(--gold);align-self:center}
+  .rt .r.off .d{background:var(--fg3)}
+
+  /* how it works */
+  .how{display:grid;grid-template-columns:repeat(3,1fr)}
+  .cell{padding:24px;border-right:1px solid var(--line);position:relative}
+  .cell:last-child{border-right:0}
+  .cell .n{font:700 12px var(--mono);color:var(--gold);letter-spacing:.1em}
+  .cell h4{font-family:var(--disp);font-weight:600;font-size:16px;margin:12px 0 0;letter-spacing:-.01em}
+  .cell p{color:var(--fg2);font-weight:500;font-size:12.5px;margin:7px 0 0;line-height:1.55}
+
+  /* footer band */
+  .foot{display:flex;align-items:center;padding:20px 26px;border-top:1px solid var(--line);gap:14px}
+  .foot .ls2{display:flex;align-items:flex-end;gap:10px}
+  .foot .ls2 .wm{font-family:var(--disp);font-weight:700;font-size:15px;letter-spacing:-.02em;line-height:.82}
+  .foot .c{margin-left:auto;font:500 11px var(--mono);color:var(--fg3);letter-spacing:.06em}
+
+  .note{color:var(--fg3);font-weight:500;font-size:13px;margin-top:26px;border-top:1px solid var(--line);padding-top:18px;font-family:var(--disp)}
+  .note b{color:var(--fg)}
+  @media(max-width:820px){.locks,.hero,.how{grid-template-columns:1fr}.hL{border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">Design language · v1</div>
+  <h1 class="title">Industrial — flat, angular, solid colour</h1>
+  <p class="intro">No gradient backgrounds, no glows, no soft shadows. Hard hairlines, square corners,
+  one hot accent (Molten Gold) on flat neutrals, Space Grotesk set tight with JetBrains Mono for the
+  technical labels. The mark uses the tight crop; the lockup is bottom-aligned at 1.35×.</p>
+
+  <!-- symbols -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="mk" viewBox="9 14 46 36" fill="none">
+      <g stroke="url(#g)" stroke-width="6" stroke-linecap="round">
+        <path d="M14 46V31"/><path d="M23 46V24"/><path d="M32 46V19"/><path d="M41 46V24"/><path d="M50 46V31"/></g>
+      <defs><linearGradient id="g" x1="32" y1="19" x2="32" y2="46" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#ffd074"/><stop offset="1" stop-color="#ff9d2e"/></linearGradient></defs>
+    </symbol>
+  </svg>
+
+  <div class="sec">Locked lockups</div>
+  <div class="locks">
+    <div class="lbox"><span class="tick">HORIZONTAL · 1.35× · BOTTOM-ALIGNED</span>
+      <div class="lh"><svg width="46" height="36"><use href="#mk"/></svg><span class="wm">Hearthscale</span></div>
+    </div>
+    <div class="lbox"><span class="tick">STACKED · SPACED CAPS</span>
+      <div class="ls"><svg width="72" height="56"><use href="#mk"/></svg><span class="wm">Hearthscale</span></div>
+    </div>
+  </div>
+
+  <div class="sec">The site in this language</div>
+  <div class="frame">
+    <div class="chrome"><i></i><i></i><i></i><span class="a">hearthscale.com</span></div>
+
+    <!-- nav -->
+    <div class="nav">
+      <div class="brand"><svg width="34" height="27"><use href="#mk"/></svg><span class="wm">Hearthscale</span></div>
+      <div class="links"><span>HOW IT WORKS</span><span>DOCS</span><span>PRICING</span><span class="dl">DOWNLOAD</span></div>
+    </div>
+
+    <!-- hero -->
+    <div class="hero">
+      <div class="hL">
+        <div class="kicker">◢ LOCAL-AI NETWORKING</div>
+        <h2>Bring your local AI <span class="u">online.</span></h2>
+        <p class="lede">A secure HTTPS endpoint for the model already running on your machine. One command. Reachable from anywhere.</p>
+        <div class="cmd"><code><span class="p">$</span> curl -fsSL hearthscale.com/install | sh</code><span class="copy">COPY</span></div>
+        <div class="meta">MACOS · LINUX · WINDOWS &nbsp;//&nbsp; OLLAMA · LM STUDIO · LLAMA.CPP · VLLM</div>
+        <div class="idx">01 / HERO</div>
+      </div>
+      <div class="hR">
+        <div class="lab"><span>RUNTIMES</span><span class="ok">● DETECTED</span></div>
+        <div class="rt">
+          <div class="r"><span><b>Ollama</b> :11434</span><span class="d"></span></div>
+          <div class="r"><span><b>LM Studio</b> :1234</span><span class="d"></span></div>
+          <div class="r"><span><b>llama.cpp</b> :8080</span><span class="d"></span></div>
+          <div class="r off"><span><b>vLLM</b> :8000</span><span class="d"></span></div>
+        </div>
+        <div class="lab" style="margin-top:20px"><span>ENDPOINT</span></div>
+        <div style="font:600 11px var(--mono);color:var(--gold);word-break:break-all;line-height:1.6">simon-desktop<br>.hearthscale.com/v1</div>
+      </div>
+    </div>
+
+    <!-- how it works -->
+    <div class="how">
+      <div class="cell"><div class="n">01</div><h4>It finds your model</h4>
+        <p>Ollama, LM Studio, llama.cpp or vLLM — detected on localhost, no config.</p></div>
+      <div class="cell"><div class="n">02</div><h4>It opens the line</h4>
+        <p>One outbound connection to the edge. No inbound ports, no firewall changes.</p></div>
+      <div class="cell"><div class="n">03</div><h4>You get an endpoint</h4>
+        <p>A stable HTTPS URL with a key. OpenAI-compatible, streaming included.</p></div>
+    </div>
+
+    <!-- footer -->
+    <div class="foot">
+      <div class="ls2"><svg width="26" height="20"><use href="#mk"/></svg><span class="wm">Hearthscale</span></div>
+      <span class="c">© 2026 // ONE CLICK TO BRING YOUR LOCAL AI ONLINE</span>
+    </div>
+  </div>
+
+  <p class="note"><b>What makes it industrial:</b> visible structure — every region is bordered, not floated.
+  Molten Gold appears only as solid fills (the DOWNLOAD button, the COPY block, the underline, status dots),
+  never as a glow. Mono carries all the technical metadata (ports, section indices, platform lists). If you
+  want it even harder, I can drop all corner radius to 0 (already near-square), add registration ticks to the
+  page corners, and set the headline in a heavier cut.</p>
+</div>
+</body>
+</html>

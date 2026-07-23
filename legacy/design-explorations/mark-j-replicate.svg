@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Hearthscale">
+  <title>Hearthscale — Replicated Arch</title>
+  <g stroke="currentColor" stroke-width="5">
+    <path d="M37 32v-7a8 8 0 0 1 16 0v7"/>
+    <path d="M24 40v-7a8 8 0 0 1 16 0v7"/>
+  </g>
+  <path d="M11 48v-7a8 8 0 0 1 16 0v7Z" fill="currentColor"/>
+</svg>

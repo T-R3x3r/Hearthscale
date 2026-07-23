@@ -1,0 +1,296 @@
+[gd_scene load_steps=12 format=3 uid="uid://bqxvhxqxqxqxq"]
+
+[ext_resource type="Script" path="res://scripts/LevelManager.gd" id="1_0"]
+[ext_resource type="PackedScene" uid="uid://player_uid" path="res://scenes/Player.tscn" id="2_0"]
+[ext_resource type="PackedScene" uid="uid://camera2d_uid" path="res://scenes/Camera.tscn" id="3_0"]
+[ext_resource type="PackedScene" uid="uid://gameui_uid" path="res://scenes/GameUI.tscn" id="4_0"]
+[ext_resource type="Script" path="res://scripts/Collectible.gd" id="5_0"]
+[ext_resource type="Script" path="res://scripts/Enemy.gd" id="6_0"]
+[ext_resource type="Script" path="res://scripts/Checkpoint.gd" id="7_0"]
+[ext_resource type="Script" path="res://scripts/Door.gd" id="8_0"]
+[ext_resource type="Script" path="res://scripts/PauseMenu.gd" id="9_0"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_1"]
+size = Vector2(1280, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_2"]
+size = Vector2(200, 32)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_3"]
+size = Vector2(100, 32)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_1"]
+radius = 16.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_4"]
+size = Vector2(32, 32)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_2"]
+radius = 20.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_5"]
+size = Vector2(32, 64)
+
+[node name="Level" type="Node2D"]
+
+[node name="LevelManager" type="Node" parent="." groups=["level_manager"]]
+script = ExtResource("1_0")
+
+[node name="Player" parent="." instance=ExtResource("2_0")]
+position = Vector2(100, 300)
+
+[node name="Camera2D" parent="." instance=ExtResource("3_0")]
+
+[node name="UI" parent="." instance=ExtResource("4_0")]
+
+[node name="PauseMenu" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("9_0")
+
+[node name="PausePanel" type="Panel" parent="PauseMenu"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = -100.0
+offset_right = 150.0
+offset_bottom = 100.0
+
+[node name="VBoxContainer" type="VBoxContainer" parent="PauseMenu/PausePanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = 20.0
+offset_right = -20.0
+offset_bottom = -20.0
+
+[node name="ResumeButton" type="Button" parent="PauseMenu/PausePanel/VBoxContainer"]
+layout_mode = 2
+text = "Resume"
+
+[node name="RestartButton" type="Button" parent="PauseMenu/PausePanel/VBoxContainer"]
+layout_mode = 2
+text = "Restart"
+
+[node name="QuitButton" type="Button" parent="PauseMenu/PausePanel/VBoxContainer"]
+layout_mode = 2
+text = "Quit"
+
+[node name="Platforms" type="Node2D" parent="."]
+
+[node name="Ground" type="StaticBody2D" parent="Platforms"]
+position = Vector2(640, 600)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Platforms/Ground"]
+shape = SubResource("RectangleShape2D_1")
+
+[node name="GroundVisual" type="ColorRect" parent="Platforms/Ground"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -640.0
+offset_top = -32.0
+offset_right = 640.0
+offset_bottom = 32.0
+color = Color(0.5, 0.5, 0.5, 1)
+
+[node name="Platform1" type="StaticBody2D" parent="Platforms"]
+position = Vector2(400, 500)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Platforms/Platform1"]
+shape = SubResource("RectangleShape2D_2")
+
+[node name="PlatformVisual" type="ColorRect" parent="Platforms/Platform1"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -100.0
+offset_top = -16.0
+offset_right = 100.0
+offset_bottom = 16.0
+color = Color(0.3, 0.3, 0.3, 1)
+
+[node name="Platform2" type="StaticBody2D" parent="Platforms"]
+position = Vector2(800, 450)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Platforms/Platform2"]
+shape = SubResource("RectangleShape2D_2")
+
+[node name="PlatformVisual" type="ColorRect" parent="Platforms/Platform2"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -100.0
+offset_top = -16.0
+offset_right = 100.0
+offset_bottom = 16.0
+color = Color(0.3, 0.3, 0.3, 1)
+
+[node name="Platform3" type="StaticBody2D" parent="Platforms"]
+position = Vector2(600, 350)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Platforms/Platform3"]
+shape = SubResource("RectangleShape2D_3")
+
+[node name="PlatformVisual" type="ColorRect" parent="Platforms/Platform3"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -50.0
+offset_top = -16.0
+offset_right = 50.0
+offset_bottom = 16.0
+color = Color(0.3, 0.3, 0.3, 1)
+
+[node name="Collectibles" type="Node2D" parent="."]
+
+[node name="Coin1" type="Area2D" parent="Collectibles" groups=["collectibles"]]
+position = Vector2(400, 450)
+script = ExtResource("5_0")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Collectibles/Coin1"]
+shape = SubResource("CircleShape2D_1")
+
+[node name="CoinVisual" type="ColorRect" parent="Collectibles/Coin1"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -8.0
+offset_right = 8.0
+offset_bottom = 8.0
+color = Color(1, 1, 0, 1)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Collectibles/Coin1"]
+
+[node name="Coin2" type="Area2D" parent="Collectibles" groups=["collectibles"]]
+position = Vector2(800, 400)
+script = ExtResource("5_0")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Collectibles/Coin2"]
+shape = SubResource("CircleShape2D_1")
+
+[node name="CoinVisual" type="ColorRect" parent="Collectibles/Coin2"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -8.0
+offset_right = 8.0
+offset_bottom = 8.0
+color = Color(1, 1, 0, 1)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Collectibles/Coin2"]
+
+[node name="Coin3" type="Area2D" parent="Collectibles" groups=["collectibles"]]
+position = Vector2(600, 300)
+script = ExtResource("5_0")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Collectibles/Coin3"]
+shape = SubResource("CircleShape2D_1")
+
+[node name="CoinVisual" type="ColorRect" parent="Collectibles/Coin3"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -8.0
+offset_right = 8.0
+offset_bottom = 8.0
+color = Color(1, 1, 0, 1)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Collectibles/Coin3"]
+
+[node name="Enemies" type="Node2D" parent="."]
+
+[node name="Enemy1" type="CharacterBody2D" parent="Enemies"]
+position = Vector2(500, 550)
+script = ExtResource("6_0")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Enemies/Enemy1"]
+shape = SubResource("RectangleShape2D_4")
+
+[node name="EnemyVisual" type="ColorRect" parent="Enemies/Enemy1"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -16.0
+offset_top = -16.0
+offset_right = 16.0
+offset_bottom = 16.0
+color = Color(1, 0, 0, 1)
+
+[node name="DetectionArea" type="Area2D" parent="Enemies/Enemy1"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Enemies/Enemy1/DetectionArea"]
+shape = SubResource("CircleShape2D_2")
+
+[node name="Checkpoints" type="Node2D" parent="."]
+
+[node name="Checkpoint1" type="Area2D" parent="Checkpoints" groups=["checkpoints"]]
+position = Vector2(300, 500)
+script = ExtResource("7_0")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Checkpoints/Checkpoint1"]
+shape = SubResource("CircleShape2D_2")
+
+[node name="CheckpointVisual" type="ColorRect" parent="Checkpoints/Checkpoint1"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -10.0
+offset_top = -10.0
+offset_right = 10.0
+offset_bottom = 10.0
+color = Color(0, 0, 1, 1)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Checkpoints/Checkpoint1"]
+
+[node name="Doors" type="Node2D" parent="."]
+
+[node name="ExitDoor" type="Area2D" parent="Doors" groups=["doors"]]
+position = Vector2(1200, 550)
+script = ExtResource("8_0")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Doors/ExitDoor"]
+shape = SubResource("RectangleShape2D_5")
+
+[node name="DoorVisual" type="ColorRect" parent="Doors/ExitDoor"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -16.0
+offset_top = -32.0
+offset_right = 16.0
+offset_bottom = 32.0
+color = Color(0.8, 0.4, 0.2, 1)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Doors/ExitDoor"] 
