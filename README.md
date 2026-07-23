@@ -36,8 +36,10 @@ The state of the company, at a glance. This is the main thing to keep current.
 ### Next
 
 - [ ] **Buy `hearthscale.com`** (available now, ~$11/yr — grab it before anything ships)
-- [ ] **Define the MVP** — decide what the first shippable version actually does
-- [ ] **Build the MVP** — the downloadable product / application
+- [ ] **Proof of concept** — the working demo for the YC application:
+  - [ ] Installer for Windows and/or macOS
+  - [ ] Server with login
+  - [ ] Basic chat UI
 - [ ] **Host the website** — turn the mockup into the live, hosted site (self-hosted fonts, real copy, working links)
 - [ ] **Decide pricing** — the numbers on the mockup are placeholders
 - [ ] **Talk to customers** — line up design partners / early users
