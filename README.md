@@ -60,7 +60,7 @@ web/
   favicon.svg / .ico       Site icons.
   site.webmanifest         PWA metadata.
   brand/                   Production brand assets (mark, icon, wordmark, icon set).
-legacy/                    Archived; do not build on (past explorations, old files).
+legacy/design-explorations/  Archived logo/colour/type/layout studies (do not build on).
 ```
 
 ## Status

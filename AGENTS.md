@@ -32,9 +32,8 @@ surface it for a human decision instead of guessing.
   to "decided", write it down there and update `README.md`'s decided/open list.
 - **Brand changes go through `docs/BRAND.md` first**, then the assets. Everything
   visual is regenerable from `web/brand/mark.svg` plus the two gradient stops.
-- **`legacy/` is archived.** It holds past design explorations, an early
-  (non-binding) architecture sketch, and unrelated old files. Don't build on it,
-  import from it, or cite it as intent.
+- **`legacy/` is archived.** It holds past design explorations (logo, colour,
+  type, and layout studies). Don't build on it, import from it, or cite it as intent.
 - **`web/` is a mockup.** Keep it that way unless a human asks to make it real.
   Fonts load from a CDN today; self-host before any deployment.
 

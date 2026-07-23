@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://particle_effect_uid"]
-
-[ext_resource type="Script" path="res://scripts/ParticleEffect.gd" id="1_0"]
-
-[node name="ParticleEffect" type="GPUParticles2D" parent="."]
-script = ExtResource("1_0") 
