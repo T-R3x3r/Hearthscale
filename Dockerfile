@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # App container: builds the pnpm monorepo, then ships a lean runner with only
-# site-api's production deps + the built SPA. One Node process serves both.
+# apps/api's production deps + the built SPA. One Node process serves both.
 
 # ── Builder: install all deps and build both workspaces ────────────────────────
 FROM node:22-alpine AS builder
@@ -9,15 +9,15 @@ WORKDIR /app
 
 # Copy manifests first so the install layer caches until dependencies change.
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
-COPY site-frontend/package.json ./site-frontend/
-COPY site-api/package.json ./site-api/
+COPY apps/web/package.json ./apps/web/
+COPY apps/api/package.json ./apps/api/
 RUN pnpm install --frozen-lockfile
 
 # Build the SPA (vite) and compile the API (tsc).
 COPY . .
 RUN pnpm -r run build
 
-# Produce a self-contained, production-only copy of site-api (deps de-symlinked).
+# Produce a self-contained, production-only copy of apps/api (deps de-symlinked).
 RUN pnpm --filter @hearthscale/api deploy --prod /prod/api
 
 # ── Runner: prod deps + built artifacts only ───────────────────────────────────
@@ -25,9 +25,9 @@ FROM node:22-alpine AS runner
 ENV NODE_ENV=production
 WORKDIR /app
 
-# site-api (dist + node_modules), and the built SPA where the API serves it from.
+# apps/api (dist + node_modules), and the built SPA where the API serves it from.
 COPY --from=builder /prod/api ./
-COPY --from=builder /app/site-frontend/dist ./public
+COPY --from=builder /app/apps/web/dist ./public
 ENV FRONTEND_DIST=/app/public
 
 USER node

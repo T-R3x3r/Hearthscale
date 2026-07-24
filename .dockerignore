@@ -2,7 +2,6 @@
 **/dist
 .git
 .github
-legacy
 docs
 web
 *.md

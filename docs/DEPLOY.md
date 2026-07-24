@@ -5,9 +5,7 @@ Vite/React SPA) → AWS Lightsail Container Service → Cloudflare Tunnel → `h
 
 Scope right now is a **static site** — no database, no auth. The build/deploy is
 automated in [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml).
-Architecture background: [`ARCHITECTURE-HANDOFF.md`](ARCHITECTURE-HANDOFF.md) and
-[`HOSTING-HANDOFF.md`](HOSTING-HANDOFF.md). (PlanetScale + Better Auth wiring lived
-here in git history on the `webapp` branch — pull it back when the dashboard lands.)
+Architecture and the DB/auth build plans: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 
@@ -61,7 +59,7 @@ Health check: `curl http://localhost:8080/api/health` → 200.
 
 ---
 
-## Gotchas (from HOSTING-HANDOFF §6 — real)
+## Gotchas (real — learned the hard way)
 
 - **A Lightsail deployment replaces the ENTIRE service.** Keep all of this project's
   containers in this one workflow, and give it its **own** service.

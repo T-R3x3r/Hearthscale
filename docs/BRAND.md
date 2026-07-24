@@ -248,5 +248,4 @@ tokens in one place, so it stays cheap to revisit.
 Everything is
 regenerable from `web/brand/mark.svg` and the two gradient stops, so a later change
 is cheap. The full exploration that led here — alternate marks, colourways, type
-studies, website directions — is archived under
-[`legacy/design-explorations/`](../legacy/design-explorations/).
+studies, website directions — is preserved in git history.

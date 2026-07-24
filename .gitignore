@@ -20,6 +20,3 @@ npm-debug.log*
 # Build output
 dist/
 *.tsbuildinfo
-
-# Vite
-site-frontend/dist/

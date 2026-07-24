@@ -27,7 +27,7 @@ importers:
         specifier: ^8.11.0
         version: 8.65.0(eslint@9.39.5(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
 
-  site-api:
+  apps/api:
     dependencies:
       express:
         specifier: ^4.21.1
@@ -46,7 +46,7 @@ importers:
         specifier: ^5.6.3
         version: 5.9.3
 
-  site-frontend:
+  apps/web:
     dependencies:
       react:
         specifier: ^18.3.1

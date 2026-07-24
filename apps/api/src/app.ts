@@ -13,7 +13,7 @@ function resolveFrontendDist(): string | null {
   // Container: FRONTEND_DIST is set explicitly by the Dockerfile.
   if (config.frontendDist && fs.existsSync(config.frontendDist)) return config.frontendDist;
   // Fallback: sibling build (useful if run outside the container).
-  const sibling = path.resolve(process.cwd(), '../site-frontend/dist');
+  const sibling = path.resolve(process.cwd(), '../web/dist');
   if (fs.existsSync(sibling)) return sibling;
   return null;
 }

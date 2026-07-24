@@ -53,18 +53,21 @@ The state of the company, at a glance. This is the main thing to keep current.
 ```
 README.md                  You are here — roadmap + what this is.
 AGENTS.md                  How to work here (for people and coding agents).
+apps/
+  web/                     Vite + React SPA — the site (dashboard later).
+  api/                     Express — serves the SPA + /api.
+packages/ · client/        Reserved for the product (protocol, broker, desktop client).
+infra/caddy/               Public router container.
 docs/
-  BRAND.md                 Design guidelines — mark, colour, type, art direction. CANON.
+  ARCHITECTURE.md          How the site + web app are built. CANON.
+  DEPLOY.md                How it ships — Lightsail + Cloudflare tunnel.
+  BRAND.md                 Design guidelines — mark, colour, type. CANON.
   NAMING.md                Why "Hearthscale", domain evidence, alternates.
-web/
-  index.html               Marketing site — MOCKUP (placeholder copy, unwired links).
-  favicon.svg / .ico       Site icons.
-  site.webmanifest         PWA metadata.
-  brand/                   Production brand assets (mark, icon, wordmark, icon set).
-legacy/design-explorations/  Archived logo/colour/type/layout studies (do not build on).
+web/                       Brand assets + the original marketing mockup (BRAND.md source).
 ```
 
 ## Status
 
-Clean starting point, 2026-07-23. Brand and name locked; product not yet started —
-work the roadmap top to bottom.
+Brand and name locked; the website + web app foundation is built (static site, on
+the deploy pipeline — see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)). Work the
+roadmap top to bottom.
