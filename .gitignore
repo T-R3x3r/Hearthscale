@@ -9,9 +9,14 @@ desktop.ini
 *.swp
 *~
 
-# Node (in case tooling is added later)
+# Node
 node_modules/
 npm-debug.log*
 .env
 .env.local
+.env.*.local
 .gstack/
+
+# Build output
+dist/
+*.tsbuildinfo

@@ -1,0 +1,10 @@
+# Hearthscale monorepo. apps/* are the deployable services (web = the site,
+# api = the Express server). packages/* and client/* are reserved for the product
+# pieces that slot in later (the shared wire protocol, the broker, the desktop
+# client) — see docs/ARCHITECTURE.md.
+packages:
+  - apps/*
+  - packages/*
+# esbuild (via Vite/tsx) needs its install script to fetch its native binary.
+allowBuilds:
+  esbuild: true

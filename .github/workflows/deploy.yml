@@ -1,0 +1,141 @@
+name: Deploy (AWS Lightsail)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-lightsail
+  cancel-in-progress: false
+
+# Service + region are literals (not secret). Everything secret is a repo secret
+# (see docs/DEPLOY.md) — for the static site that's just the AWS credentials and
+# the Cloudflare tunnel token.
+env:
+  AWS_REGION: eu-west-2
+  SERVICE_NAME: hearthscale
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Install Lightsail control plugin
+        run: |
+          sudo curl -sL "https://s3.us-west-2.amazonaws.com/lightsailctl/latest/linux-amd64/lightsailctl" -o /usr/local/bin/lightsailctl
+          sudo chmod +x /usr/local/bin/lightsailctl
+
+      - name: Ensure container service exists (Nano, scale 1)
+        run: |
+          set -euo pipefail
+          if ! aws lightsail get-container-services --service-name "$SERVICE_NAME" >/dev/null 2>&1; then
+            echo "Creating container service $SERVICE_NAME (nano, scale 1)…"
+            aws lightsail create-container-service \
+              --service-name "$SERVICE_NAME" --power nano --scale 1
+            for _ in $(seq 1 40); do
+              state=$(aws lightsail get-container-services --service-name "$SERVICE_NAME" \
+                --query 'containerServices[0].state' --output text)
+              echo "service state: $state"
+              [ "$state" = "READY" ] && break
+              sleep 15
+            done
+          fi
+
+      - name: Build images
+        run: |
+          set -euo pipefail
+          docker build -t app:latest .
+          docker build -t caddy:latest infra/caddy
+
+      - name: Prune old Lightsail images (keep latest 4)
+        run: |
+          set -euo pipefail
+          images=$(aws lightsail get-container-images --service-name "$SERVICE_NAME" \
+            --query 'containerImages[*].image' --output text || true)
+          count=$(echo "$images" | wc -w)
+          if [ "$count" -ge 5 ]; then
+            for img in $(echo "$images" | tr '\t' '\n' | tail -n +5); do
+              aws lightsail delete-container-image --service-name "$SERVICE_NAME" --image "$img" || true
+            done
+          fi
+
+      - name: Push images to Lightsail
+        id: push
+        run: |
+          set -euo pipefail
+          parse_ref() { grep -oP '(?<=Refer to this image as ")[^"]+(?=" in deployments)' "$1"; }
+          aws lightsail push-container-image --service-name "$SERVICE_NAME" \
+            --label app --image app:latest 2>&1 | tee /tmp/app.txt
+          aws lightsail push-container-image --service-name "$SERVICE_NAME" \
+            --label caddy --image caddy:latest 2>&1 | tee /tmp/caddy.txt
+          app_ref=$(parse_ref /tmp/app.txt); caddy_ref=$(parse_ref /tmp/caddy.txt)
+          if [ -z "$app_ref" ] || [ -z "$caddy_ref" ]; then echo "Could not parse image refs"; exit 1; fi
+          echo "app_ref=$app_ref"     >> "$GITHUB_OUTPUT"
+          echo "caddy_ref=$caddy_ref" >> "$GITHUB_OUTPUT"
+
+      - name: Create deployment
+        env:
+          APP_IMAGE: ${{ steps.push.outputs.app_ref }}
+          CADDY_IMAGE: ${{ steps.push.outputs.caddy_ref }}
+          CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Build the container set with jq so values are treated as data
+          # (safe against quotes/newlines and shell/expression injection).
+          # Static site for now — no DB or auth env. Those come back when the API does.
+          containers=$(jq -n \
+            --arg caddy_image "$CADDY_IMAGE" \
+            --arg app_image "$APP_IMAGE" \
+            '{
+              caddy: {
+                image: $caddy_image,
+                ports: { "80": "HTTP" },
+                environment: { SITE_DOMAIN: "hearthscale.com", SITE_UPSTREAM: "localhost:3001" }
+              },
+              app: {
+                image: $app_image,
+                ports: { "3001": "HTTP" },
+                environment: {
+                  NODE_ENV: "production",
+                  PORT: "3001"
+                }
+              }
+            }')
+
+          # Add the cloudflared container only once the tunnel token secret is set.
+          # It dials OUT to Cloudflare (no ports). Until then the deploy still works;
+          # the site is reachable via the raw *.cs.amazonlightsail.com URL.
+          if [ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]; then
+            containers=$(echo "$containers" | jq \
+              --arg tunnel_token "$CLOUDFLARE_TUNNEL_TOKEN" \
+              '. + {
+                cloudflared: {
+                  image: "cloudflare/cloudflared:latest",
+                  command: ["tunnel", "--no-autoupdate", "run"],
+                  environment: { TUNNEL_TOKEN: $tunnel_token }
+                }
+              }')
+            echo "cloudflared container included."
+          else
+            echo "CLOUDFLARE_TUNNEL_TOKEN not set — deploying without the tunnel."
+          fi
+
+          endpoint=$(jq -n '{ containerName: "caddy", containerPort: 80,
+                              healthCheck: { path: "/api/health", successCodes: "200" } }')
+          aws lightsail create-container-service-deployment \
+            --service-name "$SERVICE_NAME" \
+            --containers "$containers" \
+            --public-endpoint "$endpoint"
+          echo "Deployment triggered. Service URL:"
+          aws lightsail get-container-services --service-name "$SERVICE_NAME" \
+            --query 'containerServices[0].url' --output text

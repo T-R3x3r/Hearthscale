@@ -1,0 +1,156 @@
+# Architecture
+
+How the Hearthscale website and web app are built. This is the decided
+architecture — follow it. Deploy specifics live in [`DEPLOY.md`](DEPLOY.md);
+brand/visual rules in [`BRAND.md`](BRAND.md).
+
+> **Current scope: a static marketing site.** The database, auth, and dashboard
+> are designed but not yet built — their plans are in §5–§7 below so they can be
+> added without re-architecting. Nothing here is a guess; each piece is a decision.
+
+---
+
+## 1. Stack (decided)
+
+| Layer | Choice |
+|---|---|
+| Monorepo | **pnpm workspaces**, Node ≥ 22, TypeScript 5.6 strict everywhere |
+| Frontend | **Vite 5 + React 18** SPA (`apps/web`) |
+| Backend | **Express** (`apps/api`) — one Node process serves the SPA *and* `/api` |
+| Hosting | **AWS Lightsail Container Service** (nano) behind **Caddy** + a **Cloudflare Tunnel** |
+| Database *(planned)* | **Drizzle ORM + node-postgres → PlanetScale Postgres**, in a dedicated `hearthscale` schema |
+| Auth *(planned)* | **Better Auth** (Google) |
+| Product *(planned, Andi)* | **Zod** wire protocol, a **WebSocket broker**, a **Rust/Tauri** desktop client |
+
+Deliberately few, boring dependencies — no Next.js/Nest, no state library. Add
+libraries only when a real need appears.
+
+## 2. Repo layout
+
+```
+apps/
+  web/            Vite + React SPA — the site (and the dashboard later)   @hearthscale/web
+  api/            Express — serves the SPA + /api                          @hearthscale/api
+  broker/         WebSocket relay (planned — Andi)                         @hearthscale/broker
+packages/
+  protocol/       Zod wire protocol shared by broker + client (planned — Andi)
+client/
+  core/           Rust daemon (planned — Andi)
+  macos/          Tauri "Hearth" app (planned — Andi)
+infra/caddy/      public router container (Caddyfile + Dockerfile)
+Dockerfile        builds apps/web + apps/api into one image
+docker-compose.yml  local mirror: caddy → app
+.github/workflows/  ci.yml (typecheck+lint+build) · deploy.yml (Lightsail)
+```
+
+The `apps/` · `packages/` · `client/` split mirrors Andi's `mvp` scaffold, so his
+protocol/broker/client drop straight in. Brand assets and the original marketing
+mockup live in `web/` at the repo root (source of truth for [`BRAND.md`](BRAND.md));
+`apps/web` is the actual shipped site.
+
+## 3. What's built vs. what's next
+
+**Built (static site):**
+- pnpm monorepo, strict TS, ESLint + Prettier, CI.
+- `apps/api`: Express factory with security headers, `/api/health`, an `/api`
+  JSON-404 that sits *before* the SPA fallback, static SPA serving, graceful shutdown.
+- `apps/web`: on-brand React landing page (navy + Molten Gold), full favicon set.
+- Container + deploy pipeline (Dockerfile, Caddy, cloudflared, Lightsail workflow).
+
+**Next, in order:** real marketing content → the database (§5) → auth (§6) → the
+dashboard → the product layer (§7).
+
+## 4. Conventions (load-bearing — match these)
+
+- **Strict TypeScript**, the exact flags in `tsconfig.base.json`. Don't loosen them
+  (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, etc.).
+- **Import extensions differ by side.** Backend (`NodeNext`): relative imports use
+  the **`.js`** output name (`import { x } from './config.js'`) even though the file
+  is `.ts` — getting this wrong crashes the container with `ERR_MODULE_NOT_FOUND`.
+  Frontend (`bundler`): import with `.ts`/`.tsx`. Don't mix.
+- **`import type`** for type-only imports.
+- **Prefix intentionally-unused params with `_`** — unused non-prefixed vars are build errors.
+- **Env access is centralized** in `apps/api/src/config.ts`. Nothing else reads `process.env`.
+- **Result objects, not exceptions**, for expected failures: `{ ok: true, … } | { ok: false, error }`.
+- **Fail soft on reads.** No backend / no DB ⇒ return a fallback; the static site
+  must always work. This is why the app boots and serves with no `DATABASE_URL`.
+- **One process serves the SPA + API.** The `/api` catch-all 404 comes *before* the
+  SPA fallback so unknown API routes return JSON, never HTML.
+- **Security headers on every response** (`nosniff`, `X-Frame-Options: DENY`, referrer
+  policy); `x-powered-by` off.
+- **Forward-only migrations** — regenerate, never edit shipped SQL.
+
+## 5. Adding the database (Drizzle → PlanetScale) — the plan
+
+We share Simon's existing **PlanetScale Postgres** instance, isolated in a dedicated
+`hearthscale` schema (so this project can never see another project's tables). When
+persistence is needed:
+
+1. **Deps** in `apps/api`: `drizzle-orm`, `pg`, and dev `drizzle-kit`, `@types/pg`.
+2. **Schema** — `apps/api/src/db/schema.ts`. Define a schema handle and put every
+   table under it, so all tables are schema-qualified:
+   ```ts
+   import { pgSchema } from 'drizzle-orm/pg-core';
+   export const hs = pgSchema('hearthscale');
+   export const example = hs.table('example', { /* … */ });
+   ```
+3. **Client** — `apps/api/src/db/client.ts`: a memoised, lazy `pg.Pool` that returns
+   `null` when `DATABASE_URL` is unset (keeps the site fail-soft). For PlanetScale:
+   strip `sslmode`/`sslcert`/… from the URL and pass `ssl: { rejectUnauthorized: false }`
+   as a client option instead; and pin the schema with `options: '-c search_path=hearthscale'`.
+4. **`drizzle.config.ts`** with `dialect: 'postgresql'`, `schema: './src/db/schema.ts'`,
+   `out: './drizzle'`, and **`schemaFilter: ['hearthscale']`** — this is what stops
+   `drizzle-kit` from ever seeing (or offering to drop) a co-tenant project's tables.
+5. **Migrations**: `pnpm db:generate` writes versioned SQL into `apps/api/drizzle/`
+   (committed). Apply them on container startup — memoised, idempotent, a no-op with
+   no DB — using Drizzle's migrator with `migrationsSchema: 'hearthscale'` so its
+   journal also lands in our schema.
+6. **Env/secret**: `DATABASE_URL` = the connection string for the dedicated
+   `hearthscale_app` role (the schema + role SQL is in [`DEPLOY.md`](DEPLOY.md)).
+
+## 6. Adding auth (Better Auth) — the plan
+
+1. **Deps**: `better-auth`. Use its **Drizzle adapter** over the client from §5, with
+   the `user` / `session` / `account` / `verification` tables defined in the
+   `hearthscale` schema.
+2. Configure the **Google** social provider; `secret` = `BETTER_AUTH_SECRET`;
+   `baseURL` = the site's public origin.
+3. **Mount before `express.json()`** — Better Auth reads the raw body:
+   `app.all('/api/auth/*', toNodeHandler(auth))`.
+4. **Fail-soft guard**: build `auth` only when DB + secret + Google client are all
+   set; otherwise leave it `null` and don't mount the routes (static site still boots).
+5. **Env/secrets**: `BETTER_AUTH_SECRET` (`openssl rand -hex 32`), `GOOGLE_CLIENT_ID`,
+   `GOOGLE_CLIENT_SECRET`, `ADMIN_EMAILS` (privileged-action allowlist). Google
+   redirect URI: `https://hearthscale.com/api/auth/google/callback`.
+6. When auth returns, re-add to `deploy.yml`'s app env: `PUBLIC_URL` (builds the OAuth
+   redirect) and `SITE_DOMAIN` (scopes the session cookie across subdomains).
+
+> A prior revision of this branch had §5 and §6 fully wired; recover the exact code
+> from git history (the `webapp` branch) rather than re-deriving it.
+
+## 7. The product layer (Andi's domain)
+
+- **`packages/protocol`** — the Zod wire protocol; single source of truth shared by
+  the broker, the client, and (later) the API. Already implemented on Andi's `mvp` branch.
+- **`apps/broker`** — a Node WebSocket relay. It deploys as a **second container**
+  behind the same Caddy + tunnel on `broker.hearthscale.com`: add that public hostname
+  (→ `http://localhost:80`) and uncomment the broker block already stubbed in
+  `infra/caddy/Caddyfile`. Cloudflare Tunnel + Caddy carry WebSockets natively.
+- **`client/core` + `client/macos`** — the Rust daemon and Tauri "Hearth" app.
+
+These merge in from `mvp`; this repo's `apps/*` · `packages/*` · `client/*` layout is
+set up to receive them without moving anything.
+
+## 8. Develop
+
+```bash
+pnpm install
+pnpm dev         # Express :3001 + Vite :5173 (proxies /api)
+pnpm typecheck   # both workspaces, strict
+pnpm lint
+pnpm build       # SPA (vite) + API (tsc)
+# full container mirror (needs Docker running):
+docker compose up --build   # → http://localhost:8080
+```
+
+Ship: see [`DEPLOY.md`](DEPLOY.md).

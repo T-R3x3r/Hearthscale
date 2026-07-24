@@ -1,0 +1,23 @@
+# Local production mirror: caddy → app, at http://localhost:8080.
+# In compose each container has its own network namespace, so Caddy reaches the
+# app by SERVICE NAME (app:3001) instead of the localhost it uses inside Lightsail.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: '3001'
+      PUBLIC_URL: http://localhost:8080
+
+  caddy:
+    build:
+      context: ./infra/caddy
+    environment:
+      SITE_DOMAIN: localhost
+      SITE_UPSTREAM: app:3001
+    ports:
+      - '8080:80'
+    depends_on:
+      - app
