@@ -14,11 +14,11 @@ It's for the people and companies keeping inference **local** — for privacy,
 regulation, or proprietary data — who then need it available beyond the one box
 it's running on.
 
-> The name, the brand, and the website's architecture are locked, and the site
-> itself is built (a static site on the deploy pipeline — see
-> [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)). The **product** — the local-AI
-> client and broker — and pricing are still open (see [`AGENTS.md`](AGENTS.md));
-> don't treat the mockup copy as a decision.
+> The name and the brand are locked, and **the site is live at
+> [hearthscale.com](https://hearthscale.com)** — a static site auto-deploying to AWS
+> Lightsail behind a Cloudflare tunnel (see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)).
+> The **product** — the local-AI client and broker — and pricing are still open
+> (see [`AGENTS.md`](AGENTS.md)); don't treat the mockup copy as a decision.
 
 ---
 
@@ -34,10 +34,11 @@ The state of the company, at a glance. This is the main thing to keep current.
       JetBrains Mono, industrial art direction ([`docs/BRAND.md`](docs/BRAND.md))
 - [x] **Brand assets** — logo, wordmark, favicon + full app-icon set ([`web/brand/`](web/brand/))
 - [x] **Landing-page mockup** — ([`web/index.html`](web/index.html))
-- [x] **Website + web app foundation** — pnpm monorepo (Vite/React + Express),
-      on-brand static site with the full favicon set, and the whole Lightsail +
-      Cloudflare-tunnel deploy pipeline (Docker, Caddy, CI/CD)
-      ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md))
+- [x] **Website live** — [hearthscale.com](https://hearthscale.com) is up: an
+      on-brand static site (pnpm monorepo, Vite/React + Express, full favicon set)
+      deployed to AWS Lightsail behind a Cloudflare tunnel, auto-deploying on push
+      to `main` ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
+      [`docs/DEPLOY.md`](docs/DEPLOY.md))
 
 ### Next
 
@@ -45,9 +46,8 @@ The state of the company, at a glance. This is the main thing to keep current.
   - [ ] Installer for Windows and/or macOS
   - [ ] Server with login
   - [ ] Basic chat UI
-- [ ] **Ship the website live** — foundation is built ([`docs/DEPLOY.md`](docs/DEPLOY.md));
-      remaining: add the AWS deploy secrets → merge to bring `hearthscale.com` up,
-      then real copy + self-hosted fonts
+- [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
+      self-hosted fonts, and the `www` redirect
 - [ ] **Decide pricing** — the numbers on the mockup are placeholders
 - [ ] **Talk to customers** — line up design partners / early users
 - [ ] **Write the YC application** — the written answers
@@ -76,6 +76,6 @@ web/                       Brand assets + the original marketing mockup (BRAND.m
 
 ## Status
 
-Brand and name locked; the website + web app foundation is built (static site, on
-the deploy pipeline — see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)). Work the
-roadmap top to bottom.
+Brand and name locked; the website is **live at
+[hearthscale.com](https://hearthscale.com)** and auto-deploys on push to `main`.
+Next up is the proof-of-concept product. Work the roadmap top to bottom.
