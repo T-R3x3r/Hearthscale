@@ -89,26 +89,17 @@ jobs:
           CADDY_IMAGE: ${{ steps.push.outputs.caddy_ref }}
           PUBLIC_URL: ${{ secrets.PUBLIC_URL }}
           SITE_DOMAIN: ${{ secrets.SITE_DOMAIN }}
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
           CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
         run: |
           set -euo pipefail
-          # Build the container set with jq so secret values are treated as data
+          # Build the container set with jq so values are treated as data
           # (safe against quotes/newlines and shell/expression injection).
+          # Static site for now — no DB or auth env. Those come back when the API does.
           containers=$(jq -n \
             --arg caddy_image "$CADDY_IMAGE" \
             --arg app_image "$APP_IMAGE" \
             --arg site_domain "$SITE_DOMAIN" \
             --arg public_url "$PUBLIC_URL" \
-            --arg db_url "$DATABASE_URL" \
-            --arg auth_secret "$BETTER_AUTH_SECRET" \
-            --arg google_id "$GOOGLE_CLIENT_ID" \
-            --arg google_secret "$GOOGLE_CLIENT_SECRET" \
-            --arg admin_emails "$ADMIN_EMAILS" \
             '{
               caddy: {
                 image: $caddy_image,
@@ -122,12 +113,7 @@ jobs:
                   NODE_ENV: "production",
                   PORT: "3001",
                   PUBLIC_URL: $public_url,
-                  SITE_DOMAIN: $site_domain,
-                  DATABASE_URL: $db_url,
-                  BETTER_AUTH_SECRET: $auth_secret,
-                  GOOGLE_CLIENT_ID: $google_id,
-                  GOOGLE_CLIENT_SECRET: $google_secret,
-                  ADMIN_EMAILS: $admin_emails
+                  SITE_DOMAIN: $site_domain
                 }
               }
             }')

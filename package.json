@@ -13,9 +13,7 @@
     "typecheck": "pnpm -r run typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "db:generate": "pnpm --filter @hearthscale/api run db:generate",
-    "db:migrate": "pnpm --filter @hearthscale/api run db:migrate"
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@eslint/js": "^9.13.0",
