@@ -27,7 +27,7 @@ The state of the company, at a glance. This is the main thing to keep current.
 ### Done
 
 - [x] **Company name** — Hearthscale (rationale in [`docs/NAMING.md`](docs/NAMING.md))
-- [x] **Domain found** — `hearthscale.com` is available at standard price
+- [x] **Domain** — `hearthscale.com` bought and owned
 - [x] **Brand & design guidelines** — mark, Molten Gold palette, Space Grotesk +
       JetBrains Mono, industrial art direction ([`docs/BRAND.md`](docs/BRAND.md))
 - [x] **Brand assets** — logo, wordmark, favicon + full app-icon set ([`web/brand/`](web/brand/))
@@ -35,7 +35,6 @@ The state of the company, at a glance. This is the main thing to keep current.
 
 ### Next
 
-- [ ] **Buy `hearthscale.com`** (available now, ~$11/yr — grab it before anything ships)
 - [ ] **Proof of concept** — the working demo for the YC application:
   - [ ] Installer for Windows and/or macOS
   - [ ] Server with login
