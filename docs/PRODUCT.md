@@ -14,6 +14,23 @@ existing runtimes (the developer story the mockup hints at) is roadmap, not MVP.
 "One click to bring your local AI online" stands as the tagline: install the
 client, sign in, and the models on your hardware are usable from any browser.
 
+**The goal is agent-level AI on your own hardware — chat is only the MVP's
+surface, not the product's ceiling.** Marketing speaks to the vision (assistants
+and agents doing real work), not to the proof-of-concept's feature list.
+
+## Positioning vs. MVP
+
+The marketing site describes the **target product**, and MVP shortcuts are
+internal, not messaging:
+
+- **Privacy promise (public): nothing is stored** — inference on the user's
+  hardware, pass-through relay, and any sync end-to-end encrypted. For companies
+  this is non-negotiable. The MVP's server-side encrypted-at-rest chat history is
+  a proof-of-concept compromise only; it must never be marketed as the design,
+  and E2EE (or client-side history) is required before broad launch.
+- Company/team features described on the site (seats, on-prem servers, access
+  control) are the stage-2 product, not MVP scope.
+
 ## Surfaces
 
 - **Chat is web-UI-only for the MVP** — a ChatGPT-style app at
