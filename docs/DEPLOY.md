@@ -27,23 +27,14 @@ Zero Trust → Networks → Tunnels → **Create a tunnel** → **Cloudflared** 
 → **Save**. Copy the **tunnel token**. Then **Public Hostname** → Add:
 - Subdomain *(blank)* · Domain `hearthscale.com` · Service **HTTP** → `localhost:80`
 
-### 4. GitHub repo variables + secrets
-Repo → Settings → Secrets and variables → Actions.
-
-**Variables** (this is why `deploy.yml` needs no editing):
-
-| Variable | Value |
-|---|---|
-| `SERVICE_NAME` | your new Lightsail container-service name |
-| `AWS_REGION` | its region, e.g. `eu-central-1` |
-
-**Secrets:**
+### 4. GitHub secrets
+Repo → Settings → Secrets and variables → Actions. The service name (`hearthscale`)
+and region (`eu-west-2`) are hardcoded in `deploy.yml` — not secret, no variables
+needed. So the only secrets are:
 
 | Secret | Value |
 |---|---|
 | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | from step 1 |
-| `PUBLIC_URL` | `https://hearthscale.com` |
-| `SITE_DOMAIN` | `hearthscale.com` |
 | `CLOUDFLARE_TUNNEL_TOKEN` | from step 3 ✅ (already added) |
 
 ### 5. Deploy

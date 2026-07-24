@@ -9,12 +9,12 @@ concurrency:
   group: deploy-lightsail
   cancel-in-progress: false
 
-# SERVICE_NAME and AWS_REGION come from GitHub repo variables
-# (Settings → Secrets and variables → Actions → Variables), so this file needs
-# no editing. Everything secret is a repo secret (see docs/DEPLOY.md).
+# Service + region are literals (not secret). Everything secret is a repo secret
+# (see docs/DEPLOY.md) — for the static site that's just the AWS credentials and
+# the Cloudflare tunnel token.
 env:
-  AWS_REGION: ${{ vars.AWS_REGION }}
-  SERVICE_NAME: ${{ vars.SERVICE_NAME }}
+  AWS_REGION: eu-west-2
+  SERVICE_NAME: hearthscale
 
 jobs:
   deploy:
@@ -87,8 +87,6 @@ jobs:
         env:
           APP_IMAGE: ${{ steps.push.outputs.app_ref }}
           CADDY_IMAGE: ${{ steps.push.outputs.caddy_ref }}
-          PUBLIC_URL: ${{ secrets.PUBLIC_URL }}
-          SITE_DOMAIN: ${{ secrets.SITE_DOMAIN }}
           CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
         run: |
           set -euo pipefail
@@ -98,22 +96,18 @@ jobs:
           containers=$(jq -n \
             --arg caddy_image "$CADDY_IMAGE" \
             --arg app_image "$APP_IMAGE" \
-            --arg site_domain "$SITE_DOMAIN" \
-            --arg public_url "$PUBLIC_URL" \
             '{
               caddy: {
                 image: $caddy_image,
                 ports: { "80": "HTTP" },
-                environment: { SITE_DOMAIN: $site_domain, SITE_UPSTREAM: "localhost:3001" }
+                environment: { SITE_DOMAIN: "hearthscale.com", SITE_UPSTREAM: "localhost:3001" }
               },
               app: {
                 image: $app_image,
                 ports: { "3001": "HTTP" },
                 environment: {
                   NODE_ENV: "production",
-                  PORT: "3001",
-                  PUBLIC_URL: $public_url,
-                  SITE_DOMAIN: $site_domain
+                  PORT: "3001"
                 }
               }
             }')
