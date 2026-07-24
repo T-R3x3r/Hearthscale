@@ -1,0 +1,24 @@
+# Public router. Cloudflare terminates TLS at its edge and carries traffic through a
+# Cloudflare Tunnel to this Caddy over localhost:80, preserving the real Host header.
+# Caddy holds no certificates of its own (auto_https off). Containers in the same
+# Lightsail service share localhost, so upstreams are localhost:<port> in prod;
+# docker-compose overrides SITE_UPSTREAM to the service name for local dev.
+
+{
+	auto_https off
+	admin off
+}
+
+# ── The broker (WebSocket relay) goes live here once apps/broker is deployed as a
+#    second container. Uncomment then. reverse_proxy handles WS upgrades natively. ──
+# http://broker.{$SITE_DOMAIN} {
+# 	encode zstd gzip
+# 	reverse_proxy localhost:3002
+# }
+
+# ── Everything else: the web app + its API + the Lightsail health check + the raw
+#    *.cs.amazonlightsail.com URL (whose Host header isn't a custom domain). ──────
+:80 {
+	encode zstd gzip
+	reverse_proxy {$SITE_UPSTREAM:localhost:3001}
+}

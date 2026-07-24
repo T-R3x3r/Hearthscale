@@ -1,0 +1,11 @@
+# Hearthscale monorepo. The website + web app live in site-frontend / site-api.
+# packages/* and apps/* are reserved for the product pieces that slot in later
+# (the shared wire protocol, the broker) — see docs/PRODUCT.md.
+packages:
+  - site-frontend
+  - site-api
+  - packages/*
+  - apps/*
+# esbuild (via Vite/tsx) needs its install script to fetch its native binary.
+allowBuilds:
+  esbuild: true
