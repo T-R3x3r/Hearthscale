@@ -18,7 +18,9 @@ COPY . .
 RUN pnpm -r run build
 
 # Produce a self-contained, production-only copy of apps/api (deps de-symlinked).
-RUN pnpm --filter @hearthscale/api deploy --prod /prod/api
+# --legacy: pnpm v10+ otherwise refuses to deploy a workspace that doesn't set
+# inject-workspace-packages. apps/api has no workspace deps, so legacy is correct.
+RUN pnpm --filter @hearthscale/api deploy --prod --legacy /prod/api
 
 # ── Runner: prod deps + built artifacts only ───────────────────────────────────
 FROM node:22-alpine AS runner
