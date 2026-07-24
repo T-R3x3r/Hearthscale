@@ -1,12 +1,14 @@
 # Hearthscale MVP — Overview
 
+Product canon lives in the parent repo: scope in [`docs/PRODUCT.md`](../../docs/PRODUCT.md), visual identity in [`docs/BRAND.md`](../../docs/BRAND.md), naming in [`docs/NAMING.md`](../../docs/NAMING.md). These plans implement that canon.
+
 ## What we're building
 
-Hearthscale ("Plex for AI") lets users run AI models on their own hardware with cloud UX: the web app at hearthscale.com looks and works like chatgpt.com, but inference runs on the user's Mac mini / gaming PC via a lightweight installed daemon. Devices connect *outbound* to a broker, so there is no port forwarding or network setup — install the client, sign in, and your hardware appears in your account, usable from any browser including your phone.
+**One click to bring your local AI online.** Hearthscale lets users run AI models on their own hardware with cloud UX: the web app at app.hearthscale.com looks and works like chatgpt.com, but inference runs on the user's Mac mini / gaming PC via a lightweight installed daemon ("Hearth"). The client is zero-knowledge: it installs and manages its own inference engine — no existing Ollama/LM Studio setup required or assumed. Devices connect *outbound* to a broker, so there is no port forwarding or network setup — install the client, sign in, and your hardware appears in your account, usable from any browser including your phone.
 
 The MVP exists to support a YC application. The demo is:
 
-> Sign up → download the client on a Mac → open hearthscale.com on a phone (cellular) → chat with a model running at home.
+> Sign up → download the client on a Mac → open app.hearthscale.com on a phone (cellular) → chat with a model running at home.
 
 The same architecture later scales to the corporate on-prem per-seat product (a company GPU server is just another device on an org account) and eventually to cost-based routing across local and frontier models.
 
@@ -15,11 +17,15 @@ The same architecture later scales to the corporate on-prem per-seat product (a 
 | Decision | Choice |
 |---|---|
 | MVP components | macOS client, web app, broker backend |
+| Product thesis | One-click zero-knowledge; client bundles its own engine (no detection of existing Ollama/LM Studio/vLLM — that's roadmap) |
+| Chat surface | Web UI only at `app.hearthscale.com`; marketing site separate at the root domain (made from `web/` mockup) |
+| API surface | None in MVP; post-MVP: OpenAI-compatible `api.hearthscale.com/v1` with per-device keys routed through the broker |
 | Broker stack | Node + TypeScript (shares types with web app) |
 | Auth | Better Auth, self-hosted (data-sovereignty consistent) |
 | Chat history | Server-side Postgres, encrypted at rest; E2EE is roadmap |
-| Client stack | Tauri 2 + Rust; llama.cpp `llama-server` sidecar (Metal) |
+| Client | GUI tray app named "Hearth"; Tauri 2 + Rust; llama.cpp `llama-server` sidecar (Metal); `hearth` CLI is roadmap |
 | Transport | Relay-only through broker (no P2P/WebRTC in MVP) |
+| Styling | All user-facing UI follows parent [`BRAND.md`](../../docs/BRAND.md) — Space Grotesk + JetBrains Mono, flat/industrial, square corners, Molten Gold accents |
 
 ## Component plans
 
@@ -76,4 +82,6 @@ The **fake-device harness is the key derisking move**: the web app and broker re
 
 ## Explicitly out of scope for MVP
 
-Windows/Linux clients, Docker/headless packaging, P2P/WebRTC transport, E2EE chat history, multi-user orgs/per-seat billing, model routing, auto-update. Each is roadmap; none blocks the demo.
+Windows/Linux clients, Docker/headless packaging, P2P/WebRTC transport, E2EE chat history, multi-user orgs/per-seat billing, model routing, auto-update, the `hearth` CLI, detection of existing runtimes (Ollama/LM Studio/vLLM adapters), and the OpenAI-compatible API. Each is roadmap; none blocks the demo.
+
+**First post-MVP commitment** (shape decided, see [`PRODUCT.md`](../../docs/PRODUCT.md)): the OpenAI-compatible endpoint at `api.hearthscale.com/v1` — per-device API keys, requests routed through the existing broker relay to the device. The broker's relay plane should stay transport-agnostic so this bolts on without a rewrite.

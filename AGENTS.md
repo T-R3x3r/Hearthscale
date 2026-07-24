@@ -5,13 +5,13 @@ purpose.
 
 ## What this is
 
-Hearthscale — "one click to bring your local AI online." Right now the repo holds
-a **locked brand identity** and a **mockup marketing site**. The product itself
-does not exist yet.
+Hearthscale — "one click to bring your local AI online." The repo holds a
+**locked brand identity**, a **mockup marketing site**, and the **MVP
+implementation** in [`mvp/`](mvp/).
 
 ## The one rule that matters
 
-**Only three things are decided. Respect them; don't invent the rest.**
+**Only four things are decided. Respect them; don't invent the rest.**
 
 1. **Name** — Hearthscale (short form "Hearth"). Don't rename anything.
 2. **Design & brand** — everything in [`docs/BRAND.md`](docs/BRAND.md) is canon:
@@ -19,12 +19,16 @@ does not exist yet.
    JetBrains Mono, and the flat/industrial art direction (no gradient backgrounds,
    no glows, hard hairlines, square corners, gold only as solid fills).
 3. **Naming rationale** — [`docs/NAMING.md`](docs/NAMING.md).
+4. **Product scope & MVP architecture** — [`docs/PRODUCT.md`](docs/PRODUCT.md):
+   one-click zero-knowledge, own bundled engine, web-UI-only chat for the MVP,
+   OpenAI-compatible API post-MVP. Implementation plans in
+   [`mvp/docs/`](mvp/docs/00-overview.md).
 
-**Everything else is open and must not be assumed** — product architecture, tech
-stack, hosting, how inference is actually exposed, pricing, legal. The mockup site
-contains placeholder copy and invented pricing; do **not** treat anything in it as a
-product or architecture decision. If a task requires choosing in an open area,
-surface it for a human decision instead of guessing.
+**Everything else is open and must not be assumed** — pricing, hosting/infra
+vendors, legal. The mockup site contains placeholder copy and invented pricing;
+do **not** treat anything in it as a product decision where it conflicts with
+`docs/PRODUCT.md`. If a task requires choosing in an open area, surface it for a
+human decision instead of guessing.
 
 ## Conventions
 

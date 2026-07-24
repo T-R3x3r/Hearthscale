@@ -1,12 +1,14 @@
-# Hearthscale
+# Hearthscale MVP
 
-Run AI models on your own hardware with cloud UX. Install a lightweight client on your Mac mini, gaming PC, or laptop — then chat with your models from any browser at hearthscale.com, as if they ran in the cloud.
+**One click to bring your local AI online.** Install the Hearth client on your Mac mini, gaming PC, or laptop — then chat with your own models from any browser at app.hearthscale.com, as if they ran in the cloud.
 
-## Repository layout
+Product canon: [`../docs/PRODUCT.md`](../docs/PRODUCT.md) · brand: [`../docs/BRAND.md`](../docs/BRAND.md) · plans: [`docs/`](docs/00-overview.md)
+
+## Layout
 
 ```
 apps/
-  web/            # Next.js — UI + REST API + Better Auth        (planned)
+  web/            # Next.js app at app.hearthscale.com           (planned)
   broker/         # Node/TS WebSocket relay service              (planned)
 packages/
   protocol/       # Wire protocol: Zod schemas + TS types

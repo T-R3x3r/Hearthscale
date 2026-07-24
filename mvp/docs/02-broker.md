@@ -4,6 +4,8 @@
 
 The broker is the rendezvous point that makes "your hardware, cloud UX" work: devices hold a persistent outbound WebSocket to it, browsers connect to it for streaming, and it relays inference requests and token streams between them. It also owns device pairing and presence. Depends on [`packages/protocol`](01-protocol.md); independent of the web app and client beyond the shared Postgres schema.
 
+**Design constraint for later:** the post-MVP OpenAI-compatible endpoint (`api.hearthscale.com/v1`, per-device API keys — see [`PRODUCT.md`](../../docs/PRODUCT.md)) will reuse this relay. Keep the request pipeline (route to device → stream chunks → lifecycle/timeouts) decoupled from the browser-WSS entry point, so an HTTP/SSE entry point with API-key auth can attach to the same pipeline without a rewrite.
+
 ## Stack
 
 - Node 22 + TypeScript, `ws` for WebSockets, Fastify for HTTP (health, pairing, internal REST)
