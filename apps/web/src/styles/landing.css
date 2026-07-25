@@ -28,6 +28,7 @@
  */
 .hero {
   --s: var(--hero-s, 1);
+  --sw: var(--hero-sw, 1);
   position: relative;
   height: var(--hero-h, 640px);
   overflow: hidden;
@@ -106,16 +107,18 @@
 }
 
 /*
- * Hard-clipped blueprint triangle. Authored 228 → 1063 on the 1200 canvas. It
- * is anchored to both edges rather than given a fixed width, so it keeps
- * bridging the ring pill and the gold disc however wide the band gets.
+ * Hard-clipped blueprint triangle, anchored top-right (authored right edge sits
+ * 137px in from the canvas edge). It keeps its authored 835x769 proportions:
+ * anchoring it to both edges instead stretched it, which both skewed the
+ * clip-path's hypotenuse and smeared its dense 4px hatch across the whole right
+ * of the band, reading as a dark vertical mass.
  */
 .hero-tri {
   position: absolute;
-  top: calc(-108px * var(--s));
-  left: calc(228px * var(--s));
-  right: calc(137px * var(--s));
-  height: calc(769px * var(--s));
+  top: calc(-108px * var(--sw));
+  right: calc(137px * var(--sw));
+  width: calc(835px * var(--sw));
+  height: calc(769px * var(--sw));
   clip-path: polygon(100% 0, 0 100%, 100% 100%);
   background: repeating-linear-gradient(
     52deg,
@@ -183,9 +186,11 @@
 
 .hero-copy {
   position: absolute;
-  left: 64px;
-  top: 78px;
+  left: calc(64px * var(--s));
+  top: calc(78px * var(--s));
   max-width: 560px;
+  transform: scale(var(--s));
+  transform-origin: 0 0;
 }
 .hero-kick {
   font: 800 11px var(--font-mono);
@@ -200,8 +205,10 @@
 }
 .hero-actions {
   position: absolute;
-  left: 64px;
-  bottom: 56px;
+  left: calc(64px * var(--s));
+  bottom: calc(56px * var(--s));
+  transform: scale(var(--s));
+  transform-origin: 0 100%;
   display: flex;
   gap: 12px;
   align-items: center;
@@ -218,6 +225,22 @@
   grid-template-columns: repeat(3, 1fr);
   border-top: var(--hairline);
 }
+/*
+ * Inset grids share the gutter so their outer edge lines up with the section
+ * headings above them. No outer left/right rule — the seams between cells are
+ * enough structure. The strip stays full-bleed: it belongs to the hero poster,
+ * not to the scrolled content.
+ */
+.caps-grid,
+.tiers {
+  margin-inline: var(--gutter);
+}
+/*
+ * The strip closes the hero poster, so it stays fully edge-to-edge — the three
+ * cells span the whole band and the rule under them (`.how`'s border-top) runs
+ * the full width too. It deliberately does not take the content gutter that the
+ * scrolled sections below share.
+ */
 .strip-cell {
   padding: 26px 36px;
 }
@@ -249,7 +272,7 @@
 
 .how {
   border-top: var(--hairline);
-  padding: 56px 64px 0;
+  padding: 56px var(--gutter) 0;
   background: var(--paper);
 }
 .how-head {
@@ -306,7 +329,7 @@
   background: var(--paper);
 }
 .caps-head {
-  padding: 52px 64px 34px;
+  padding: 52px var(--gutter) 34px;
 }
 .caps-head h2 {
   margin: 14px 0 0;
@@ -357,7 +380,7 @@
   border-top: var(--hairline);
   background: var(--ink);
   color: var(--on-ink);
-  padding: 58px 64px 54px;
+  padding: 58px var(--gutter) 54px;
   position: relative;
   overflow: hidden;
 }
@@ -404,7 +427,7 @@
   background: var(--paper);
 }
 .pricing-head {
-  padding: 52px 64px 34px;
+  padding: 52px var(--gutter) 34px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -495,7 +518,7 @@
 .faq {
   border-top: var(--hairline);
   background: var(--paper);
-  padding: 52px 64px 20px;
+  padding: 52px var(--gutter) 20px;
 }
 .faq-grid {
   display: grid;
@@ -521,7 +544,7 @@
   border-top: var(--hairline);
   background: var(--ember);
   color: var(--on-ink);
-  padding: 48px 64px;
+  padding: 48px var(--gutter);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -655,15 +678,6 @@
     border-top: var(--hairline);
   }
 
-  .how,
-  .caps-head,
-  .pricing-head,
-  .faq,
-  .privacy,
-  .cta {
-    padding-left: var(--gutter-mobile);
-    padding-right: var(--gutter-mobile);
-  }
   .how {
     padding-top: 44px;
   }

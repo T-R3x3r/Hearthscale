@@ -86,6 +86,16 @@
   );
 
   /* layout */
+  /*
+   * Below the hero every band is full-bleed but its CONTENT is capped and
+   * centred, so sections share one left edge and wide screens leave margin at
+   * the edges rather than a hole in the middle. `--gutter` resolves per element
+   * (the 100% is the element's own containing block), so it can be used for
+   * padding-inline on text bands and margin-inline on bordered grids.
+   */
+  --content-max: 1200px;
+  --content-inset: 40px;
+  --gutter: max(var(--content-inset), (100% - var(--content-max)) / 2);
   --nav-h: 63px; /* 62px bar + 1px rule */
   --nav-h-mobile: 60px;
   --gutter-mobile: 20px;
@@ -706,7 +716,7 @@ body:has(.sheet) {
 .site-footer {
   border-top: var(--hairline);
   background: var(--paper);
-  padding: 30px 36px;
+  padding: 30px var(--gutter);
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -740,6 +750,9 @@ body:has(.sheet) {
 /* ── below the canvas: reflow (docs/DESIGN.md §3) ────────────────────────── */
 
 @media (max-width: 1199px) {
+  :root {
+    --content-inset: var(--gutter-mobile);
+  }
   /* sticky needs a scrollable ancestor — the sheet must not clip here */
   .sheet {
     overflow: visible;

@@ -16,7 +16,8 @@
  */
 import { useEffect } from 'react';
 
-/** The authored canvas height the shape offsets are expressed against. */
+/** The authored canvas the shape offsets are expressed against. */
+const CANVAS_W = 1200;
 const CANVAS_H = 640;
 /** Keeps the composition sane on very short or very tall windows. */
 const MIN_H = 460;
@@ -35,6 +36,7 @@ export function useHeroFit(): void {
       if (root.clientWidth < REFLOW_W) {
         root.style.removeProperty('--hero-h');
         root.style.removeProperty('--hero-s');
+        root.style.removeProperty('--hero-sw');
         return;
       }
       const bandH = (sel: string, fallback: number) => {
@@ -43,8 +45,20 @@ export function useHeroFit(): void {
       };
       const available = root.clientHeight - bandH('.site-nav', 63) - bandH('.strip', 134);
       const heroH = Math.max(available, MIN_H);
+      const s = clamp(heroH / CANVAS_H, MIN_S, MAX_S);
       root.style.setProperty('--hero-h', `${heroH}px`);
-      root.style.setProperty('--hero-s', String(clamp(heroH / CANVAS_H, MIN_S, MAX_S)));
+      root.style.setProperty('--hero-s', String(s));
+      /*
+       * The blueprint triangle spans the band rather than sitting inside the
+       * composition, so it scales off width — uniformly, so its clip-path angle
+       * and hatch density are untouched — and never smaller than the shapes it
+       * has to reach. Scaling it by height alone left it short of the
+       * bottom-left circle on a wide window.
+       */
+      root.style.setProperty(
+        '--hero-sw',
+        String(clamp(Math.max(s, root.clientWidth / CANVAS_W), MIN_S, MAX_S)),
+      );
     };
 
     fit();
