@@ -714,7 +714,6 @@ body:has(.sheet) {
 /* ── site chrome: footer ─────────────────────────────────────────────────── */
 
 .site-footer {
-  border-top: var(--hairline);
   background: var(--paper);
   padding: 30px var(--gutter);
   display: flex;

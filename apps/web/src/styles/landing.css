@@ -270,6 +270,7 @@
 
 /* ── § 01 how it works ───────────────────────────────────────────────────── */
 
+/* the one rule kept between bands: it closes the three-box strip above */
 .how {
   border-top: var(--hairline);
   padding: 56px var(--gutter) 0;
@@ -325,7 +326,6 @@
 /* ── § 02 what you get ───────────────────────────────────────────────────── */
 
 .caps {
-  border-top: var(--hairline);
   background: var(--paper);
 }
 .caps-head {
@@ -377,7 +377,6 @@
 /* ── § 03 privacy — the one ink panel ────────────────────────────────────── */
 
 .privacy {
-  border-top: var(--hairline);
   background: var(--ink);
   color: var(--on-ink);
   padding: 58px var(--gutter) 54px;
@@ -423,7 +422,6 @@
 /* ── § 04 pricing ────────────────────────────────────────────────────────── */
 
 .pricing {
-  border-top: var(--hairline);
   background: var(--paper);
 }
 .pricing-head {
@@ -516,7 +514,6 @@
 /* ── § 05 questions ──────────────────────────────────────────────────────── */
 
 .faq {
-  border-top: var(--hairline);
   background: var(--paper);
   padding: 52px var(--gutter) 20px;
 }
@@ -541,7 +538,6 @@
 /* ── closing CTA ─────────────────────────────────────────────────────────── */
 
 .cta {
-  border-top: var(--hairline);
   background: var(--ember);
   color: var(--on-ink);
   padding: 48px var(--gutter);
