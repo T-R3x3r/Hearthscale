@@ -16,9 +16,10 @@ The broker is the rendezvous point that makes "your hardware, cloud UX" work: de
 ## Status — implemented and deployed (2026-07-25)
 
 Live at `broker.hearthscale.com` as a third container on the Lightsail service.
-One relay path is still unproven end-to-end: no browser has opened a relay
-socket, because `apps/web` does not yet open one. See
-[`DEPLOY.md`](../DEPLOY.md) for what the rollout did and did not verify.
+A signed-in browser opens a relay socket against it in production, which is the
+end-to-end proof that the cross-subdomain session cookie reaches the broker and
+verifies. See [`DEPLOY.md`](../DEPLOY.md) for what the rollout verified, and for
+two Cloudflare behaviours that will otherwise be re-learned the hard way.
 
 Milestones 1–5 and 7 are implemented in
 [`apps/broker`](../../apps/broker),

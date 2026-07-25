@@ -45,12 +45,15 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
       through Cloudflare → Caddy → broker.
 - [x] Push the full-stack chat commit and confirm its Postgres + broker +
       `fake-device` Chromium run on GitHub Actions.
-- [ ] Verify the cross-subdomain cookie on a real relay socket.
+- [x] Verify the cross-subdomain cookie on a real relay socket: a signed-in
+      browser at `/app/chat` reports **Relay connected**, which is only possible
+      if the `hearthscale.com`-scoped session cookie reached
+      `broker.hearthscale.com` and the broker verified its HMAC.
 
-Automated tests never contact Google. Playwright uses a real seeded Better Auth
-session and an HMAC-signed cookie with no production bypass, which is why it
-cannot stand in for the external consent/callback check. The unchecked item is
-therefore a real release requirement, not a ceremonial smoke test.
+The Google auth and broker rollouts are complete. Automated tests never contact
+Google, and Playwright uses a real seeded Better Auth session and HMAC-signed
+cookie with no production bypass — which is why it could not stand in for the
+external consent/callback check, or for the live relay handshake above.
 
 ---
 
@@ -196,8 +199,18 @@ the `localhost:8080` callback listed in Google Cloud.
   answers 401/403/429 during the upgrade, which is exactly what it does behind
   Caddy locally, but a non-101 response to a WS request reaches the browser as
   `502`. The control still holds — no socket is established — but a client
-  cannot distinguish "signed out" from "broker down" by status code, so the
-  chat UI must not drive re-auth off a 401 here.
+  cannot distinguish "signed out" from "broker down" by status code.
+
+  This has a live consequence in `useRelay`: it treats every close code except
+  `4401` as transient and retries forever. The broker only sends `4401` on an
+  _established_ socket (the session recheck), so a **rejected handshake** — the
+  401 during upgrade — arrives as close `1006` and shows "Reconnecting to
+  relay" indefinitely, never the "Relay session rejected" state the UI already
+  has. Browsers never expose the handshake's HTTP status to JavaScript, so the
+  only way to tell the two apart is to re-check `/api/auth/get-session` after
+  repeated failures. Worth doing before a demo: if the cookie ever stops
+  reaching the broker, every user retries silently with no diagnostic.
+
 - **The health check gates deployment.** It intentionally stays 200 when DB or
   auth is absent so the marketing site remains fail-soft; inspect the `db` and
   `auth` fields, not only the status code.
