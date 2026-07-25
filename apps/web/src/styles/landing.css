@@ -13,21 +13,41 @@
 
 /* ── hero ────────────────────────────────────────────────────────────────── */
 
+/*
+ * The hero band is full-bleed and its height is whatever is left of the first
+ * screen after the nav and the three-box strip (set by `useHeroFit`), so the
+ * boxes always close the fold.
+ *
+ * The decorative shapes are anchored to the band's own edges — disc and numeral
+ * right, ring pill and circle left, rails at the very edges — and every offset
+ * and size below is multiplied by `--hero-s` so they scale with that height
+ * rather than being cropped. `--s` is a local shorthand for readability.
+ *
+ * The headline, the jump link and all copy stay at their authored size: they
+ * are content, not art, so they must keep responding to browser zoom.
+ */
 .hero {
+  --s: var(--hero-s, 1);
+  --sw: var(--hero-sw, 1);
   position: relative;
-  height: 640px;
+  height: var(--hero-h, 640px);
   overflow: hidden;
   background: var(--hatch-ember-strong), var(--paper);
 }
+.hero-canvas {
+  display: contents;
+}
 
-/* the gold disc CTA — z2. 560px disc + 62px inner padding */
+/* the gold disc CTA — z2. 560px disc + 62px inner padding, anchored top-right */
 .hero-disc {
   position: absolute;
   z-index: 2;
-  right: -140px;
-  top: 70px;
+  right: calc(-140px * var(--s));
+  top: calc(70px * var(--s));
   width: 622px;
   height: 560px;
+  transform: scale(var(--s));
+  transform-origin: 100% 0;
   border-radius: 50%;
   background:
     repeating-linear-gradient(-38deg, rgba(226, 85, 30, 0.5) 0 1px, transparent 1px 5px),
@@ -71,26 +91,34 @@
   margin-top: 12px;
 }
 
-/* hatched circle, bottom left */
+/* hatched circle, anchored bottom-left */
 .hero-circle {
   position: absolute;
-  left: -120px;
-  bottom: -260px;
+  left: calc(-120px * var(--s));
+  bottom: calc(-260px * var(--s));
   width: 640px;
   height: 640px;
+  transform: scale(var(--s));
+  transform-origin: 0 100%;
   border-radius: 50%;
   background:
     repeating-radial-gradient(circle at 50% 50%, rgba(226, 85, 30, 0.5) 0 1px, transparent 1px 6px),
     radial-gradient(circle at 50% 50%, #ffdf9e, #ffb95c);
 }
 
-/* hard-clipped blueprint triangle */
+/*
+ * Hard-clipped blueprint triangle, anchored top-right (authored right edge sits
+ * 137px in from the canvas edge). It keeps its authored 835x769 proportions:
+ * anchoring it to both edges instead stretched it, which both skewed the
+ * clip-path's hypotenuse and smeared its dense 4px hatch across the whole right
+ * of the band, reading as a dark vertical mass.
+ */
 .hero-tri {
   position: absolute;
-  top: -108px;
-  left: 228px;
-  width: 835px;
-  height: 769px;
+  top: calc(-108px * var(--sw));
+  right: calc(137px * var(--sw));
+  width: calc(835px * var(--sw));
+  height: calc(769px * var(--sw));
   clip-path: polygon(100% 0, 0 100%, 100% 100%);
   background: repeating-linear-gradient(
     52deg,
@@ -99,13 +127,15 @@
   );
 }
 
-/* concentric-ring pill */
+/* concentric-ring pill, anchored top-left */
 .hero-rings {
   position: absolute;
-  left: -70px;
-  top: -120px;
+  left: calc(-70px * var(--s));
+  top: calc(-120px * var(--s));
   width: 820px;
   height: 470px;
+  transform: scale(var(--s));
+  transform-origin: 0 0;
   border-radius: 999px;
   background: var(--paper-2);
   box-shadow: 0 0 0 1px #e07a1f; /* a border, not a glow — docs/DESIGN.md §3 */
@@ -142,13 +172,13 @@
   border-left: 1px solid var(--ink-25);
 }
 
-/* oversized numeral — z3 */
+/* oversized numeral — z3, anchored top-right */
 .hero-num {
   position: absolute;
   z-index: 3;
-  right: 60px;
-  top: 34px;
-  font: 700 150px var(--font-display);
+  right: calc(60px * var(--s));
+  top: calc(34px * var(--s));
+  font: 700 calc(150px * var(--s)) var(--font-display);
   letter-spacing: -0.05em;
   color: var(--ember);
   line-height: 1;
@@ -156,9 +186,11 @@
 
 .hero-copy {
   position: absolute;
-  left: 64px;
-  top: 78px;
+  left: calc(64px * var(--s));
+  top: calc(78px * var(--s));
   max-width: 560px;
+  transform: scale(var(--s));
+  transform-origin: 0 0;
 }
 .hero-kick {
   font: 800 11px var(--font-mono);
@@ -173,8 +205,10 @@
 }
 .hero-actions {
   position: absolute;
-  left: 64px;
-  bottom: 56px;
+  left: calc(64px * var(--s));
+  bottom: calc(56px * var(--s));
+  transform: scale(var(--s));
+  transform-origin: 0 100%;
   display: flex;
   gap: 12px;
   align-items: center;
@@ -191,6 +225,22 @@
   grid-template-columns: repeat(3, 1fr);
   border-top: var(--hairline);
 }
+/*
+ * Inset grids share the gutter so their outer edge lines up with the section
+ * headings above them. No outer left/right rule — the seams between cells are
+ * enough structure. The strip stays full-bleed: it belongs to the hero poster,
+ * not to the scrolled content.
+ */
+.caps-grid,
+.tiers {
+  margin-inline: var(--gutter);
+}
+/*
+ * The strip closes the hero poster, so it stays fully edge-to-edge — the three
+ * cells span the whole band and the rule under them (`.how`'s border-top) runs
+ * the full width too. It deliberately does not take the content gutter that the
+ * scrolled sections below share.
+ */
 .strip-cell {
   padding: 26px 36px;
 }
@@ -220,9 +270,10 @@
 
 /* ── § 01 how it works ───────────────────────────────────────────────────── */
 
+/* the one rule kept between bands: it closes the three-box strip above */
 .how {
   border-top: var(--hairline);
-  padding: 56px 64px 0;
+  padding: 56px var(--gutter) 0;
   background: var(--paper);
 }
 .how-head {
@@ -275,11 +326,10 @@
 /* ── § 02 what you get ───────────────────────────────────────────────────── */
 
 .caps {
-  border-top: var(--hairline);
   background: var(--paper);
 }
 .caps-head {
-  padding: 52px 64px 34px;
+  padding: 52px var(--gutter) 34px;
 }
 .caps-head h2 {
   margin: 14px 0 0;
@@ -327,10 +377,9 @@
 /* ── § 03 privacy — the one ink panel ────────────────────────────────────── */
 
 .privacy {
-  border-top: var(--hairline);
   background: var(--ink);
   color: var(--on-ink);
-  padding: 58px 64px 54px;
+  padding: 58px var(--gutter) 54px;
   position: relative;
   overflow: hidden;
 }
@@ -373,11 +422,10 @@
 /* ── § 04 pricing ────────────────────────────────────────────────────────── */
 
 .pricing {
-  border-top: var(--hairline);
   background: var(--paper);
 }
 .pricing-head {
-  padding: 52px 64px 34px;
+  padding: 52px var(--gutter) 34px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -466,9 +514,8 @@
 /* ── § 05 questions ──────────────────────────────────────────────────────── */
 
 .faq {
-  border-top: var(--hairline);
   background: var(--paper);
-  padding: 52px 64px 20px;
+  padding: 52px var(--gutter) 20px;
 }
 .faq-grid {
   display: grid;
@@ -491,10 +538,9 @@
 /* ── closing CTA ─────────────────────────────────────────────────────────── */
 
 .cta {
-  border-top: var(--hairline);
   background: var(--ember);
   color: var(--on-ink);
-  padding: 48px 64px;
+  padding: 48px var(--gutter);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -539,7 +585,7 @@
 
 /* ── below the canvas: reflow ────────────────────────────────────────────── */
 
-@media (max-width: 1023px) {
+@media (max-width: 1199px) {
   /*
    * Hero: the decorative layer is dropped (it is composed for the 1200px
    * canvas and cannot be cropped without breaking) and the composition
@@ -628,15 +674,6 @@
     border-top: var(--hairline);
   }
 
-  .how,
-  .caps-head,
-  .pricing-head,
-  .faq,
-  .privacy,
-  .cta {
-    padding-left: var(--gutter-mobile);
-    padding-right: var(--gutter-mobile);
-  }
   .how {
     padding-top: 44px;
   }
