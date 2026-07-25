@@ -205,8 +205,13 @@ session is gone.
 expiry. A leaked token grants access to that user's device indefinitely, with
 no remedy the broker can offer.
 
-**Fix:** add `revokedAt` to the device row, check it on `device.hello`, and give
-the web app an endpoint to unpair. Rotation on reconnect is a good follow-up.
+**Fix — mechanism decided 2026-07-25, not yet built:** `revokedAt` on the device
+row is authoritative and checked at `device.hello` (which already loads the device,
+so it is free), plus `POST /internal/devices/:id/disconnect` to close a live socket
+immediately. The web app sets the column *first*, so a failed endpoint call
+degrades to "revoked on next connect" rather than "not revoked at all". Token
+rotation on reconnect is a good follow-up. See
+[`02-broker.md`](02-broker.md#7-device-revocation--designed-2026-07-25-not-built).
 
 ### 3.6 Pairing codes have no per-code attempt limit — **Medium**
 
@@ -355,9 +360,11 @@ double quotes throughout (including the pre-existing protocol package) and has
 no linter or formatter of its own. Running the root `pnpm format` over the repo
 would rewrite every file in `mvp/`.
 
-**Fix:** decide whether `mvp/` folds into the root toolchain or keeps its own,
-then make it explicit — a `.prettierignore` entry or a config in `mvp/`. Right
-now it's ambiguous rather than decided.
+**Resolved by decision, pending execution (2026-07-25):** `mvp/` merges into the
+root workspace, so the root ESLint and Prettier configs become the answer. Expect
+a one-time formatting pass over the product code as part of that move — do it in
+its own commit so it doesn't bury real changes in a diff. This also collapses the
+two CI jobs from §6.1 back into one.
 
 ### 6.4 Observability is one health endpoint — **Medium**
 

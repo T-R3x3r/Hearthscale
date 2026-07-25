@@ -40,10 +40,16 @@ Each of these is independently executable once the protocol (the shared contract
 
 ## Repo layout (monorepo: pnpm workspaces + Cargo workspace)
 
+> Superseded 2026-07-25 — `mvp/` merges into the root workspace, and the product
+> UI folds into the existing `apps/web` SPA rather than being a Next.js app. The
+> layout below is kept for context; the live one is in
+> [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §2.
+
 ```
 hearthscale/
   apps/
-    web/            # Next.js — UI + REST API + Better Auth
+    web/            # Vite + React SPA — marketing site + product UI
+    api/            # Express — /api, Better Auth, chat CRUD
     broker/         # Node/TS WebSocket relay service
   packages/
     protocol/       # Wire protocol: TS types + Zod schemas (single source of truth)
@@ -95,15 +101,22 @@ pulls two problems forward — a deploy of *anything* restarts the broker and
 disconnects every device, and Cloudflare will drop idle browser sockets, which
 nothing currently pings ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1, §2.6).
 
-Two threads still need a decision, not just implementation:
+**The remaining open questions were settled 2026-07-25**, so nothing now blocks
+starting the web app:
 
-- **`apps/web` is specified twice, incompatibly.** [`03-web-app.md`](03-web-app.md)
-  wants Next.js at `app.hearthscale.com`; the root repo's
-  [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) has `apps/web` as a Vite + React
-  SPA served by Express, deployed and live today. Same path, two stacks, and now
-  one host. This blocks starting the web app.
-- **Device revocation** ([`02-broker.md`](02-broker.md#7-device-revocation--not-designed))
-  — "remove device" doesn't currently disconnect anything.
+- **Product UI folds into the existing Vite + React SPA**, not a Next.js app —
+  auth and CRUD in `apps/api` (Express), `app.hearthscale.com` routed to the same
+  container ([`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §7).
+- **`mvp/` merges into the root workspace first.** The web app is built there, not
+  here. One lockfile, one CI job, one Dockerfile.
+- **Auth is Google only** for the MVP; email/password is dropped.
+- **Device revocation** = `revokedAt` column (authoritative, checked at
+  `device.hello`) **plus** an internal disconnect endpoint for immediacy, set in
+  that order ([`02-broker.md`](02-broker.md#7-device-revocation--designed-2026-07-25-not-built)).
+
+> **Note on this directory.** Once `mvp/` merges into the root workspace these
+> plans move with it. Treat the code layout described here as historical; the
+> decisions and the exit criteria still stand.
 
 Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SHORTCUTS.md).
 

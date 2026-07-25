@@ -45,6 +45,10 @@ The state of the company, at a glance. This is the main thing to keep current.
       (decided 2026-07-25 — [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §7).
       Note the trade: a Lightsail deploy replaces the whole service, so shipping
       the site disconnects every paired device.
+- [x] **Product stack** — the product UI folds into the existing Vite + React SPA
+      (no Next.js), auth is **Better Auth with Google only**, and `mvp/` merges
+      into the root pnpm workspace (decided 2026-07-25 —
+      [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §2, §7)
 
 ### Next
 
@@ -56,10 +60,11 @@ The state of the company, at a glance. This is the main thing to keep current.
         `fake-device` harness that stands in for the real client so the web app
         can be built now ([`mvp/apps/broker`](mvp/apps/broker)). Not yet durable:
         it needs the Postgres schema that comes with the web app.
-  - [ ] Server with login + basic chat UI — the web app. **Blocked on one
-        decision:** `apps/web` is specified as a Vite SPA in
-        [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and as a Next.js app in
-        [`mvp/docs/03-web-app.md`](mvp/docs/03-web-app.md) — same path, two stacks
+  - [ ] **Merge `mvp/` into the root workspace** — one lockfile, one CI job, one
+        Dockerfile; do this before the web app so it isn't built in the wrong place
+  - [ ] Server with login + basic chat UI — the product UI folds into the existing
+        `apps/web` SPA, auth + CRUD in `apps/api`, Google-only sign-in
+        ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §7)
   - [ ] Installer for Windows and/or macOS
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect

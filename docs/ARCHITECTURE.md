@@ -15,11 +15,11 @@ brand/visual rules in [`BRAND.md`](BRAND.md).
 | Layer | Choice |
 |---|---|
 | Monorepo | **pnpm workspaces**, Node ≥ 22, TypeScript 5.6 strict everywhere |
-| Frontend | **Vite 5 + React 18** SPA (`apps/web`) |
+| Frontend | **Vite 5 + React 18** SPA (`apps/web`) — marketing site **and** the product UI (decided 2026-07-25, §7). Adds **react-router** and **Tailwind** for the app surface |
 | Backend | **Express** (`apps/api`) — one Node process serves the SPA *and* `/api` |
 | Hosting | **AWS Lightsail Container Service** (nano) behind **Caddy** + a **Cloudflare Tunnel** — **the whole MVP, product included** (decided 2026-07-25; see §7) |
 | Database *(planned)* | **Drizzle ORM + node-postgres → PlanetScale Postgres**, in a dedicated `hearthscale` schema |
-| Auth *(planned)* | **Better Auth** (Google) |
+| Auth *(planned)* | **Better Auth**, **Google only** — no email/password for the MVP (decided 2026-07-25) |
 | Product *(planned, Andi)* | **Zod** wire protocol, a **WebSocket broker**, a **Rust/Tauri** desktop client |
 
 Deliberately few, boring dependencies — no Next.js/Nest, no state library. Add
@@ -29,24 +29,41 @@ libraries only when a real need appears.
 
 ```
 apps/
-  web/            Vite + React SPA — the site (and the dashboard later)   @hearthscale/web
-  api/            Express — serves the SPA + /api                          @hearthscale/api
-  broker/         WebSocket relay (planned — Andi)                         @hearthscale/broker
+  web/            Vite + React SPA — marketing site + product UI            @hearthscale/web
+  api/            Express — serves the SPA + /api + Better Auth             @hearthscale/api
+  broker/         WebSocket relay — built, merging in from mvp/             @hearthscale/broker
 packages/
-  protocol/       Zod wire protocol shared by broker + client (planned — Andi)
+  protocol/       Zod wire protocol — built, merging in from mvp/           @hearthscale/protocol
+  fake-device/    Device emulator / test fixture — built, merging in        @hearthscale/fake-device
 client/
-  core/           Rust daemon (planned — Andi)
-  macos/          Tauri "Hearth" app (planned — Andi)
+  core/           Rust daemon (planned)
+  macos/          Tauri "Hearth" app (planned)
 infra/caddy/      public router container (Caddyfile + Dockerfile)
 Dockerfile        builds apps/web + apps/api into one image
 docker-compose.yml  local mirror: caddy → app
 .github/workflows/  ci.yml (typecheck+lint+build) · deploy.yml (Lightsail)
 ```
 
-The `apps/` · `packages/` · `client/` split mirrors Andi's `mvp` scaffold, so his
+The `apps/` · `packages/` · `client/` split mirrors the `mvp` scaffold, so the
 protocol/broker/client drop straight in. Brand assets and the original marketing
 mockup live in `web/` at the repo root (source of truth for [`BRAND.md`](BRAND.md));
 `apps/web` is the actual shipped site.
+
+### `mvp/` merges into this workspace — decided 2026-07-25
+
+`mvp/` is currently a **separate nested pnpm workspace** with its own lockfile, its
+own CI job, and no linter of its own. It merges into this one **before the web app
+is built**, because the web app is precisely the code that would otherwise be
+written in the wrong place and moved later.
+
+What it resolves: one lockfile, one CI job instead of two, one Dockerfile spanning
+one workspace, root ESLint/Prettier applying to product code, and the duplicate
+`apps/web` path stops being ambiguous. Mostly file moves plus a lockfile
+regeneration; `mvp/docs/*` moves to `docs/mvp/` or merges into `docs/`.
+
+Watch for: `mvp/` was written with double quotes and no linter, so expect a
+formatting pass under the root Prettier config (`singleQuote: true`), and the
+broker's `tsconfig` path aliases need repointing at the merged layout.
 
 ## 3. What's built vs. what's next
 
@@ -171,12 +188,40 @@ Four consequences fall out of it, and they are not obvious:
 4. **Nano is a demo size.** Thousands of long-lived sockets on 512 MB and a shared
    vCPU is not a launch configuration; it is fine for the YC demo.
 
-**Open — needs a decision before the web app is built:** the `mvp` plan specifies
-`apps/web` as a **Next.js App Router** app at `app.hearthscale.com`, while §1–§2 of
-this document specify `apps/web` as a **Vite + React SPA** served by Express at the
-root domain. Same path, two stacks. Either the product UI becomes a third app
-(`apps/app`?) or it folds into the existing SPA — but it can't quietly be both, and
-co-hosting them makes the collision immediate rather than theoretical.
+### The product UI — decided 2026-07-25
+
+**The product UI folds into the existing `apps/web` SPA.** Not a Next.js app —
+that would have contradicted §1's explicit "no Next.js", run two frontend stacks,
+and added a third container to a Nano box. The `mvp` plan's Next.js choice is
+superseded.
+
+```
+apps/web/    Vite SPA + react-router + Tailwind
+  /              marketing site (live today)
+  /app/*         chat, devices, pair
+apps/api/    Express — /api, Better Auth, chat CRUD
+apps/broker/ WebSocket relay (its own container)
+```
+
+- **`app.hearthscale.com`** stays the product surface per [`PRODUCT.md`](PRODUCT.md);
+  Caddy routes that hostname to the same app container, and the SPA renders the
+  product shell for it. One image, two app containers (app + broker).
+- **Auth lives in `apps/api`**, mounted per §6 — the Express app is already the
+  place for it, and now there is no competing Next.js route handler.
+- **Tailwind is added for the app surface**, since hand-rolling a full chat UI in
+  plain CSS is slow. shadcn/ui is optional; if used, theme it away from its
+  defaults on day one — [`BRAND.md`](BRAND.md) is canon and the shadcn default look
+  is explicitly the "before".
+- **No SSR is lost.** The product is behind a login; SEO and first-paint SSR are
+  irrelevant there, and token streaming happens over the WebSocket regardless.
+
+### Auth scope — decided 2026-07-25
+
+**Google only** for the MVP. The `mvp` plan's additional email/password is dropped:
+it needs an email provider (an undecided vendor) for verification and reset flows,
+which is real scope for no demo benefit. Revisit if design partners push back on
+Google SSO — a plausible objection for a privacy-positioned product, and the
+reason this is worth re-examining rather than settled forever.
 
 ## 8. Develop
 

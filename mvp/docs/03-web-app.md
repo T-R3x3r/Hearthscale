@@ -4,26 +4,28 @@
 
 The web app *is* the product surface: a ChatGPT-quality chat UI at **app.hearthscale.com** that talks to the user's own devices, plus signup, device management, pairing, and the client download page. The marketing site is a separate deliverable at the root domain (built from the parent repo's `web/` mockup) — this app carries no landing/marketing pages. Developed entirely against the `fake-device` harness so it reaches demo quality before the macOS client exists. Depends on [`packages/protocol`](01-protocol.md) and the broker's pairing/presence APIs ([broker plan](02-broker.md)).
 
+> **Stack superseded 2026-07-25.** This plan originally specified Next.js at a
+> standalone `apps/web`. The product UI now **folds into the existing Vite + React
+> SPA** that already serves the marketing site, with auth and CRUD in `apps/api`
+> (Express). See [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §7. The milestones
+> below still hold — only the framework underneath them changed.
+
 ## Stack
 
-- Next.js (App Router) + TypeScript
+- **Vite 5 + React 18 SPA** (`apps/web`), the same app that serves the marketing
+  site, with **react-router**; the product shell renders under `/app/*` and Caddy
+  points `app.hearthscale.com` at the same container. *(Was: Next.js App Router.)*
+- **`apps/api`** (Express) owns Better Auth, chat CRUD, and the device REST
+  endpoints. *(Was: Next.js API routes.)*
 - Tailwind + shadcn/ui, **themed to [`BRAND.md`](../../docs/BRAND.md)**: Space Grotesk + JetBrains Mono (never Inter/system sans), flat/industrial, square corners (radius ≤2px), hard 1px hairlines instead of card shadows, Molten Gold `#ff9d2e` as the sole accent (solid fills only — no gradients or glows). The shadcn default look is explicitly the "before"; theme it away from day one.
 - Drizzle + Postgres — owns the schema and migrations for the whole system (users, sessions, devices, chats, messages)
-- Better Auth: email/password + Google OAuth, self-hosted
-- Streaming: browser ↔ broker WSS (per protocol); CRUD via Next.js API routes
+- Better Auth: **Google only** for the MVP, self-hosted (decided 2026-07-25 — email/password is dropped; it needs an email provider for verification and reset, which is scope for no demo benefit)
+- Streaming: browser ↔ broker WSS (per protocol); CRUD via `apps/api` routes
 - Deploy: **AWS Lightsail, same container service as the marketing site and the
   broker** (decided 2026-07-25 — *not* Vercel as this plan originally said).
   Postgres is **PlanetScale**, per [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §5.
-
-> **Unresolved before this plan can start.** This plan specifies Next.js (App
-> Router) at `apps/web`. The root repo's [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md)
-> §1–§2 specifies `apps/web` as a **Vite + React SPA served by Express**, and that
-> is what is deployed and live today. Same path, two stacks — and now the same
-> Lightsail service. Someone has to decide whether the product UI is a third app,
-> folds into the existing SPA, or replaces it. Co-hosting makes this immediate.
-> Auth placement rides on the answer: `ARCHITECTURE.md` §6 mounts Better Auth in
-> `apps/api` (Express) at `hearthscale.com/api/auth/*`, which is not where a
-> Next.js app at `app.hearthscale.com` would put it.
+- **Built in the root workspace, not `mvp/`** — `mvp/` merges into it first
+  (decided 2026-07-25). Don't start this plan inside `mvp/`.
 
 ## What the broker already provides
 
@@ -92,11 +94,13 @@ than at milestone 3 means chat streaming works the first time it's wired up.
 
 Two things the broker's current behaviour forces here:
 
-- **"Remove" does not actually disconnect a device.** The device token is
-  checked only at `device.hello`, so a removed device keeps its live socket and
-  stays usable until it reconnects. The broker has no revocation mechanism at
-  all yet — mechanism still to be decided in [`02-broker.md`](02-broker.md#7-device-revocation--not-designed).
-  Don't ship a remove button that silently doesn't remove.
+- **"Remove" must do two things, in this order.** Set `revokedAt` on the device
+  row, *then* call `POST /internal/devices/:id/disconnect` on the broker. The
+  column is authoritative and is checked at `device.hello`; the endpoint makes it
+  immediate by closing the live socket. Doing it in that order means a failed
+  endpoint call degrades to "revoked on next connect" rather than "not revoked".
+  Neither exists in the broker yet — see
+  [`02-broker.md`](02-broker.md#7-device-revocation--designed-2026-07-25-not-built).
 - **The presence columns can drift.** Mirror writes from the broker are
   fire-and-forget, so a database blip leaves a device showing the wrong status
   with nothing to correct it ([`SHORTCUTS.md`](SHORTCUTS.md) §1.3). Worth a

@@ -96,18 +96,29 @@ front of it (detail and severity in [`SHORTCUTS.md`](SHORTCUTS.md) §3.1–3.3):
   the sessions table but ignores Better Auth's cookie signature. Needs the
   shared `BETTER_AUTH_SECRET` (see [`03-web-app.md`](03-web-app.md)).
 
-### 7. Device revocation — **not designed**
+### 7. Device revocation — **designed 2026-07-25, not built**
 Surfaced by the web-app plan: its device dashboard offers **rename/remove**
 ([`03-web-app.md`](03-web-app.md) milestone 2), and the broker has no answer for
 removal today. The device token is checked only at `device.hello`, so a device
 removed in the dashboard keeps its live socket and stays fully usable until it
 happens to reconnect. `Store` also has no revoke or delete method.
 
-Needs a decision on the mechanism — either the broker re-checks a `revokedAt`
-column periodically, or the web app calls an internal endpoint that closes the
-socket. The second is immediate and fits the existing `/internal/*` pattern;
-the first survives the broker not being reachable. See
-[`SHORTCUTS.md`](SHORTCUTS.md) §3.5.
+**Mechanism: database state as the source of truth, plus an internal endpoint for
+immediacy.** Both halves, because either alone is wrong — an endpoint alone leaves
+a valid token behind if the call fails, and a column alone lets a revoked device
+keep streaming until the next poll.
+
+1. **`revokedAt` on the device row**, set by the web app. The broker checks it in
+   `device.hello`, which already loads the device by token hash — so this costs
+   nothing and is authoritative even if the broker restarts or was unreachable.
+2. **`POST /internal/devices/:id/disconnect`**, called by the web app after it sets
+   the column. Closes the live socket immediately and fails that device's in-flight
+   requests. Same `x-hearthscale-internal-key` auth as `/internal/pair/confirm`.
+
+Ordering matters: **set the column first, then call the endpoint.** That way a
+failed or lost endpoint call degrades to "revoked when it next connects" rather
+than "not revoked at all". Add `revokeDevice`/`getDevice` revocation state to the
+`Store` port. Roughly 20 lines in the broker. See [`SHORTCUTS.md`](SHORTCUTS.md) §3.5.
 
 ## Verification
 
