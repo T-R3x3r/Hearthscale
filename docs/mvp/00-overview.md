@@ -65,7 +65,7 @@ One Postgres database, migrations owned by `apps/web` (Drizzle); the broker read
 ## Build order
 
 1. ~~Protocol package + spec~~ ✅ done — `packages/protocol` (18 tests passing) + normative spec at [protocol.md](protocol.md)
-2. ~~Broker (milestones 1–5) + `fake-device` harness~~ ✅ done — `apps/broker` + `packages/fake-device` (58 tests passing, including 12 end-to-end over real sockets). Milestone 6 (deploy) and device revocation are outstanding. See [`apps/broker/README.md`](../../apps/broker/README.md).
+2. ~~Broker (milestones 1–5) + `fake-device` harness~~ ✅ done — `apps/broker` + `packages/fake-device` (59 tests passing, including 13 end-to-end over real sockets). Milestone 6 (deploy) and device revocation are outstanding. See [`apps/broker/README.md`](../../apps/broker/README.md).
 3. Web app, developed entirely against `fake-device` — **next**
 4. macOS client
 5. Integration hardening

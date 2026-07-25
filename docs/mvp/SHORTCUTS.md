@@ -4,7 +4,9 @@ Every deliberate compromise made to get the MVP working, and what it costs if
 Hearthscale becomes a real product. This is **not** a list of bugs: everything
 here works as intended for the YC demo. It's the bill.
 
-Scope: the MVP implementation in [`mvp/`](../). Items the product canon has
+Scope: the product implementation — [`apps/broker`](../../apps/broker),
+[`packages/protocol`](../../packages/protocol) and
+[`packages/fake-device`](../../packages/fake-device). Items the product canon has
 already deferred (Windows client, P2P, orgs, billing…) are listed once at the
 bottom rather than repeated — see [`00-overview.md`](00-overview.md#explicitly-out-of-scope-for-mvp).
 
@@ -90,22 +92,6 @@ relay hop. Worth doing before the first customer, not before the demo — but in
 the meantime, know that "deploy the site" and "drop every device" are the same
 action.
 
-### 2.6 Nothing keeps an idle browser socket alive — **High**
-
-Cloudflare closes idle proxied WebSocket connections, and the relay path is
-Cloudflare → tunnel → Caddy → broker. Device sockets stay warm because
-`device.heartbeat` flows every 10 seconds — that heartbeat is now load-bearing
-for the _transport_, not just for liveness detection. The **browser** relay
-socket sends nothing at all while a user reads a long answer, and neither `ws`
-server nor the browser pings by default.
-
-_What breaks:_ the phone demo. A user reads a reply, pauses, types again — and
-the socket is gone. `03-web-app.md` milestone 3 plans reconnect handling, which
-covers it, but only after a visible stall.
-
-**Fix:** WebSocket ping/pong on the relay plane (`ws` supports it directly),
-sized under the idle timeout. Do this before the demo, not after.
-
 ### 2.2 Shutdown kills in-flight streams instead of draining — **Medium**
 
 `close()` calls `router.failAll()` immediately
@@ -144,6 +130,22 @@ account can open. One user can exhaust the broker for everyone.
 
 **Fix:** per-user concurrent-request and connection caps, enforced in
 `InferenceRouter.dispatch`.
+
+### 2.6 Nothing keeps an idle browser socket alive — **High**
+
+Cloudflare closes idle proxied WebSocket connections, and the relay path is
+Cloudflare → tunnel → Caddy → broker. Device sockets stay warm because
+`device.heartbeat` flows every 10 seconds — that heartbeat is now load-bearing
+for the _transport_, not just for liveness detection. The **browser** relay
+socket sends nothing at all while a user reads a long answer, and neither `ws`
+server nor the browser pings by default.
+
+_What breaks:_ the phone demo. A user reads a reply, pauses, types again — and
+the socket is gone. `03-web-app.md` milestone 3 plans reconnect handling, which
+covers it, but only after a visible stall.
+
+**Fix:** WebSocket ping/pong on the relay plane (`ws` supports it directly),
+sized under the idle timeout. Do this before the demo, not after.
 
 ---
 
@@ -334,7 +336,7 @@ web app's job — so this lands with `apps/web`.
 `.github/workflows/ci.yml` ran `install / typecheck / lint / build` at the
 repository root only. `mvp/` was a **separate nested pnpm workspace** with its
 own lockfile, outside the root workspace (`apps/*`, `packages/*`), so CI never
-installed, built, typechecked or tested any of it — all 76 tests ran only when
+installed, built, typechecked or tested any of it — all 77 tests ran only when
 someone remembered to run them locally.
 
 **Fixed** first by a second CI job scoped to `mvp/`, then properly when that

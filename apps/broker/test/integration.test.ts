@@ -119,6 +119,36 @@ describe('broker end-to-end', () => {
     expect(result.done?.usage?.completionTokens).toBeGreaterThan(0);
   });
 
+  it('receives real device.heartbeat frames and keeps the device alive', async () => {
+    const paired = await pair();
+    // The default 10s cadence never elapses inside a test, which is why this
+    // is the one message type the rest of the suite exercises only in-process.
+    const device = new FakeDevice({
+      url: wsUrl('/ws/device'),
+      deviceToken: paired.deviceToken,
+      heartbeatIntervalMs: 50,
+      responder: scriptedResponder(REPLY),
+    });
+    openDevices.push(device);
+    await device.connect();
+    await waitFor(() => broker.registry.isOnline(paired.deviceId));
+
+    const connectedAt = broker.registry.get(paired.deviceId)!.connectedAt.getTime();
+    await waitFor(() => {
+      const live = broker.registry.get(paired.deviceId);
+      return live !== undefined && live.lastHeartbeatAt.getTime() > connectedAt;
+    });
+
+    // Having actually heartbeated, the device survives a sweep that would
+    // otherwise evict it — liveness is driven by the wire, not by connect time.
+    // The sweep instant is anchored to the last beat, not to now: the beat
+    // landed milliseconds ago, and `now + timeout` would already be past it.
+    const lastBeat = broker.registry.get(paired.deviceId)!.lastHeartbeatAt.getTime();
+    broker.registry.sweep(lastBeat + config.heartbeatTimeoutMs - 1);
+    expect(broker.registry.isOnline(paired.deviceId)).toBe(true);
+    expect(broker.registry.get(paired.deviceId)?.activeRequests).toBe(0);
+  });
+
   it('marks a device offline once its heartbeats stop', async () => {
     const paired = await pair();
     await connectDevice(paired.deviceToken);

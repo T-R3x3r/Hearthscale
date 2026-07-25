@@ -3,12 +3,12 @@
 > **Status (2026-07-23): ✅ implemented.** All three milestones done; verification passing (18 tests: round-trips for every message type, malformed-input rejection, version/type handling). Spec lives at [protocol.md](protocol.md). The exit criterion (broker + fake-device exchanging every message type) is deferred to the broker phase by design, since it requires those components to exist.
 >
 > **Exit criterion met (2026-07-25)** with the broker phase. `apps/broker` and
-> `packages/fake-device` both import this package and exchange every message
-> type across the broker suite. One caveat worth knowing: seven of the eight
-> types are exchanged over real sockets in `test/integration.test.ts`, but
-> `device.heartbeat` is covered in `test/device-plane.test.ts` instead — the
-> harness's 10-second heartbeat interval never elapses inside a one-second
-> integration test.
+> `packages/fake-device` both import this package and exchange **all eight**
+> message types over real sockets in `apps/broker/test/integration.test.ts`.
+> (`device.heartbeat` initially had no socket-level coverage — the harness's
+> 10-second cadence never elapses inside a one-second test — so that test drives
+> the device at a 50 ms interval and asserts the beat both lands and keeps the
+> device alive across a sweep.)
 >
 > **One v1 gap has since been proven necessary**, not just theorised: the web
 > app's stop-generation button needs a browser → broker cancel, which v1 does

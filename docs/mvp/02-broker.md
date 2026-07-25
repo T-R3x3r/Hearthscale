@@ -16,7 +16,7 @@ The broker is the rendezvous point that makes "your hardware, cloud UX" work: de
 ## Status — built (2026-07-25)
 
 Milestones 1–5 are implemented in [`apps/broker`](../../apps/broker) and
-[`packages/fake-device`](../../packages/fake-device); 56 tests pass, 12 of them
+[`packages/fake-device`](../../packages/fake-device); 59 tests pass, 13 of them
 end to end over real sockets. Milestone 6 has a Dockerfile; the VPS and TLS
 hostname are not provisioned. Implementation notes live in
 [`apps/broker/README.md`](../../apps/broker/README.md).

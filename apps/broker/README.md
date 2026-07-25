@@ -5,9 +5,9 @@ persistent **outbound** WebSocket to it, browsers connect to it for streaming,
 and it relays inference requests and token streams between them. It also owns
 device pairing and presence.
 
-Plan: [`../../docs/02-broker.md`](../../docs/mvp/02-broker.md) · wire protocol:
-[`../../docs/protocol.md`](../../docs/mvp/protocol.md) · known debt:
-[`../../docs/SHORTCUTS.md`](../../docs/mvp/SHORTCUTS.md)
+Plan: [`docs/mvp/02-broker.md`](../../docs/mvp/02-broker.md) · wire protocol:
+[`docs/mvp/protocol.md`](../../docs/mvp/protocol.md) · known debt:
+[`docs/mvp/SHORTCUTS.md`](../../docs/mvp/SHORTCUTS.md)
 
 > **Not production-ready.** Several things here are knowingly wrong for a public
 > deployment — rate limiting counts the proxy rather than the client, the origin
@@ -57,7 +57,7 @@ knows nothing about WebSockets — it takes a request and an `InferenceSink`.
 `BrowserPlane` is one implementation of that sink; the post-MVP
 OpenAI-compatible endpoint at `api.hearthscale.com/v1` attaches an HTTP/SSE
 entry point with API-key auth to the same pipeline, which is what
-[`02-broker.md`](../../docs/mvp/02-broker.md) asks for.
+[`docs/mvp/02-broker.md`](../../docs/mvp/02-broker.md) asks for.
 
 **Presence is in-memory, single-instance.** No Redis — the accepted MVP
 constraint. Postgres holds a _mirror_ so the web app can render the device
