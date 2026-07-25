@@ -5,10 +5,10 @@ architecture — follow it. Deploy specifics live in [`DEPLOY.md`](DEPLOY.md);
 brand/visual rules in [`BRAND.md`](BRAND.md).
 
 > **Current state:** the marketing site, shared Postgres layer, Google auth
-> implementation, broker, pairing flow, and device dashboard are built. The
-> Google OAuth client/secrets and live login verification are not; neither are
-> the chat UI, broker rollout, or desktop client. Plans in §5–§7 record both
-> the decisions and what landed.
+> implementation, broker, pairing flow, device dashboard, and chat persistence
+> API are built. The Google OAuth client/secrets and live login verification
+> are not; neither are the chat UI, broker rollout, or desktop client. Plans in
+> §5–§7 record both the decisions and what landed.
 
 ---
 
@@ -46,7 +46,7 @@ Dockerfile        builds apps/web + apps/api into one image (the site container)
 apps/broker/Dockerfile   the broker container — build context is the REPO ROOT
 docker-compose.yml  local mirror: caddy → app
 docs/mvp/         product implementation plans + the wire-protocol spec
-.github/workflows/  ci.yml (typecheck+lint+test+build) · deploy.yml (Lightsail)
+.github/workflows/  ci.yml (typecheck+lint+test+build+Playwright) · deploy.yml (Lightsail)
 ```
 
 The `apps/` · `packages/` · `client/` split mirrors the `mvp` scaffold, so the
@@ -79,7 +79,8 @@ Two things the merge forced, worth knowing because they are load-bearing:
 - `packages/db`: shared Drizzle schema, migrations, and pool factory; Postgres
   persistence for the broker and API.
 - `apps/api`: Express + Better Auth (Google only), device/pairing routes,
-  security headers, static SPA serving, and fail-soft database handling.
+  ownership-safe conversation/message persistence, security headers, static
+  SPA serving, and fail-soft database handling.
 - `apps/web`: on-brand landing page plus the authenticated `/app` shell, core
   device dashboard, and pairing form. The rename API exists; its UI control
   remains.
@@ -87,14 +88,17 @@ Two things the merge forced, worth knowing because they are load-bearing:
 - App container + deploy pipeline (Dockerfile, Caddy, cloudflared, Lightsail
   workflow); the broker image exists but is not yet in the live container set.
 
-**Next:** provision the Google OAuth client in the live environment, then build
-the chat UI and desktop client. Real marketing content remains separate work.
+**Next code work:** build the chat UI against the completed broker and
+persistence layers, then the desktop client. Google OAuth provisioning is
+deliberately deferred but remains the external blocker for the live-user demo.
+Real marketing content remains separate work.
 
-**Verification boundary:** 152 tests pass locally (117 broker, 19 protocol, 16
-API), including real-Postgres store/API suites and signed-session behavior;
-typecheck, lint, build, and the production app image are clean. Google itself
-has not been called, `apps/web` has no browser/Playwright coverage, and the
-exact auth commit still needs its GitHub-runner result before deployment.
+**Verification boundary:** 172 Vitest tests pass locally (117 broker, 19
+protocol, 36 API), including real-Postgres store/API suites, conversation
+lifecycle constraints, and signed-session behavior. Two Playwright tests cover
+the browser auth gate and a real signed seeded session; the exact auth-harness
+commit passed on the GitHub runner. Google itself has not been called, and the
+full broker + fake-device browser loop is still pending.
 
 ## 4. Conventions (load-bearing — match these)
 
@@ -138,6 +142,9 @@ tables:
    export const hs = pgSchema('hearthscale');
    export const example = hs.table('example', {/* … */});
    ```
+   It contains Better Auth, device/pairing, and conversation/message tables.
+   Message ordering, request idempotency, stream revisions, and terminal-state
+   constraints are durable database invariants rather than UI conventions.
 2. **Client** — `packages/db/src/client.ts` strips PlanetScale's libpq TLS
    parameters, configures `pg` TLS, and pins
    `search_path=hearthscale`. `apps/api/src/db/client.ts` wraps it lazily and
@@ -179,8 +186,10 @@ Production uses:
 Automated implementation coverage is complete: API tests exercise Better
 Auth's session endpoint, the Google authorization URL, real-Postgres sessions,
 and signed/tampered-cookie behavior; broker tests cover signature, expiry, and
-the production cookie name. This does **not** prove Google's external callback,
-the browser gate, or the cross-subdomain cookie on the real hosts.
+the production cookie name. Playwright proves the browser gate with both no
+cookie and a correctly signed seeded Better Auth session. This does **not**
+prove Google's external callback or the cross-subdomain cookie on the real
+hosts.
 
 Remaining operator work is to create the Google OAuth web client, add its
 credentials to GitHub, deploy, and execute the live callback/cookie/sign-out
@@ -235,7 +244,7 @@ superseded.
 apps/web/    Vite SPA + react-router + Tailwind
   /              marketing site (live today)
   /app/*         auth gate, devices, pair; chat planned
-apps/api/    Express — /api, Better Auth; chat CRUD planned
+apps/api/    Express — /api, Better Auth, device + conversation/message CRUD
 apps/broker/ WebSocket relay (separate image/container; rollout pending)
 ```
 

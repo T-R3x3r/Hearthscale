@@ -12,6 +12,7 @@ import { config } from './config.js';
 import { healthRouter } from './routes/health.js';
 import { devicesRouter } from './routes/devices.js';
 import { pairRouter } from './routes/pair.js';
+import { conversationsRouter } from './routes/conversations.js';
 
 function resolveFrontendDist(): string | null {
   // Container: FRONTEND_DIST is set explicitly by the Dockerfile.
@@ -43,11 +44,15 @@ export function createApp(): Express {
 
   // JSON body parsing for the product routes. Mounted here rather than
   // globally so the static-site path stays untouched.
-  app.use('/api', express.json({ limit: '64kb' }));
+  // Stream checkpoints send the full accumulated assistant message. One
+  // Unicode character can occupy four UTF-8 bytes, so this byte ceiling sits
+  // above the route's explicit 200k-character limit.
+  app.use('/api', express.json({ limit: '1mb' }));
 
   app.use('/api', healthRouter);
   app.use('/api', devicesRouter);
   app.use('/api', pairRouter);
+  app.use('/api', conversationsRouter);
   // …more routers mount here as the API grows…
 
   // Unknown /api routes → JSON 404 (must come before the SPA fallback).
@@ -63,8 +68,23 @@ export function createApp(): Express {
   // Error handler LAST.
   app.use(
     (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+      const status =
+        typeof err === 'object' &&
+        err !== null &&
+        'status' in err &&
+        typeof err.status === 'number' &&
+        err.status >= 400 &&
+        err.status < 500
+          ? err.status
+          : null;
+      if (status) {
+        return res.status(status).json({
+          ok: false,
+          error: status === 413 ? 'Request body too large' : 'Invalid request body',
+        });
+      }
       console.error('[api] unhandled error:', err);
-      res.status(500).json({ ok: false, error: 'Internal server error' });
+      return res.status(500).json({ ok: false, error: 'Internal server error' });
     },
   );
 

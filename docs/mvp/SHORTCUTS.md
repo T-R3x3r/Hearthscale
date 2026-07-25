@@ -276,10 +276,13 @@ timestamped requests between web app and broker.
 `ws` is created with default options, so its 100 MB frame limit applies, and
 `chat.send` puts no cap on conversation length or message count
 ([`packages/protocol/src/messages.ts`](../../packages/protocol/src/messages.ts)).
-One client can make the broker allocate a lot of memory.
+One client can make the broker allocate a lot of memory. The persistence API
+does cap individual user/assistant messages (32k/200k characters) and its JSON
+body at 1 MB, but a conversation's total message count and full-history read
+remain unbounded alongside the wire payload.
 
-**Fix:** set `maxPayload` on both WebSocket servers, and bound `messages` in the
-protocol schema.
+**Fix:** set `maxPayload` on both WebSocket servers, bound `messages` in the
+protocol schema, and apply the same total-history/window rule to persistence.
 
 ### 3.9 The device plane has no connection rate limiting — **Medium**
 
@@ -362,8 +365,10 @@ resolves 5.2. Until then, be precise in messaging about what the relay can see.
 
 Canon-acknowledged: Postgres, encrypted at rest, E2EE on the roadmap
 ([`00-overview.md`](00-overview.md)). Listed here so the privacy debt is in one
-place. Note that the broker itself stores no chat history — persistence is the
-web app's job — so this lands with `apps/web`.
+place. Note that the broker itself stores no chat history. The shared
+`conversation`/`message` schema and `apps/api` persistence routes now implement
+the server-side design; this item remains open because the privacy tradeoff is
+inherent until E2EE replaces it.
 
 ---
 
@@ -389,12 +394,13 @@ Separate from 6.1 and easy to conflate with it: before product testing landed,
 `apps/web` and `apps/api` — the code actually deployed with hearthscale.com —
 were covered by typecheck, lint and build, and nothing else.
 
-**Partly fixed 2026-07-25:** `apps/api` now has 16 route/auth tests running
+**Partly fixed 2026-07-25:** `apps/api` now has 36 route/auth tests running
 against real Postgres, covering ownership, revocation ordering, Better Auth's
-session endpoint, Google authorization URL generation, and signed/tampered
-session rejection. `apps/web` has a Playwright harness that starts the real API
-and Vite app against Postgres. Its two browser tests prove the unauthenticated
-gate and an authenticated session made from a real Better Auth HMAC cookie.
+session endpoint, Google authorization URL generation, signed/tampered session
+rejection, and the conversation/message lifecycle. `apps/web` has a Playwright
+harness that starts the real API and Vite app against Postgres. Its two browser
+tests prove the unauthenticated gate and an authenticated session made from a
+real Better Auth HMAC cookie.
 
 The harness seeds only a test user/session in global setup and deletes that
 exact identity in teardown; it adds no production route, flag, or auth bypass.
@@ -482,9 +488,10 @@ checked manually per [`DEPLOY.md`](../DEPLOY.md).
 
 `03-web-app.md` milestone 3 — the streaming chat pane, model/device selector and
 stop-generation button — is not built. What exists is the shell, the device
-dashboard's core flows, and pairing. The broker side it needs is ready
-(`chat.send`, `chat.cancel`, streaming, error codes), so this is UI work rather
-than protocol work.
+dashboard's core flows, pairing, and the durable conversation/message API. The
+broker side it needs is ready (`chat.send`, `chat.cancel`, streaming, error
+codes), so this is UI/transport integration rather than protocol or persistence
+work.
 
 ### 6.11 The store tests require Docker — **Low**
 
@@ -539,8 +546,9 @@ are not enabled yet. The target is decided: the existing Lightsail service at
 5. ~~**1.1** — the Postgres adapter.~~ Done.
 6. ~~**3.3 + the code half of 6.9** — wire Better Auth and verify its cookie.~~ Done.
 7. **6.9 operator setup** — provision the Google OAuth client and three missing
-   GitHub secrets. This remains the **Blocker**.
-8. **6.10** — the chat UI. The broker side it needs is already built.
+   GitHub secrets. This remains the **Blocker** for a real-user demo, but is
+   deliberately deferred while code work continues.
+8. **6.10** — the chat UI. Its broker and persistence layers are now built.
 9. Everything else, roughly by severity.
 
 **Where things stand (2026-07-25):** the broker is durable and every **High**

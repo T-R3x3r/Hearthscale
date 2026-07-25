@@ -35,7 +35,9 @@ Each of these is independently executable once the protocol (the shared contract
 
 1. [Wire protocol](01-protocol.md) — build first; contract between all components — **✅ done (2026-07-23)**
 2. [Broker backend](02-broker.md) — WebSocket relay + device registry + pairing — **implementation ✅ done (2026-07-25); deployment pending**
-3. [Web app](03-web-app.md) — auth + core device dashboard **implemented**; rename control, Google provisioning, live verification, and chat UI **pending**
+3. [Web app](03-web-app.md) — auth + core device dashboard + chat persistence
+   API **implemented**; rename control, Google provisioning, live verification,
+   and chat UI **pending**
 4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models
 
 ## Repo layout (monorepo: pnpm workspaces + Cargo workspace)
@@ -49,7 +51,7 @@ Each of these is independently executable once the protocol (the shared contract
 hearthscale/
   apps/
     web/            # Vite + React SPA — marketing site + product UI
-    api/            # Express — /api, Better Auth; chat CRUD planned
+    api/            # Express — /api, Better Auth, devices + chat persistence
     broker/         # Node/TS WebSocket relay service
   packages/
     db/             # Shared Drizzle schema, migrations, and pool factory
@@ -75,10 +77,11 @@ from another.
    keepalive, and production config hardening are built. Milestone 6
    (deploying the broker container and hostname) remains.
 3. Web app — **in progress.** The shared database, Google-only Better Auth,
-   signed-in shell, core device dashboard, pairing, and unpair flow are built. The
-   16 API tests and two real-session Chromium tests run against Postgres. A
-   human must still provision Google OAuth and live-test the callback/cookie;
-   the chat UI is not built. See
+   signed-in shell, core device dashboard, pairing, unpair, and
+   conversation/message persistence API are built. The 36 API tests and two
+   real-session Chromium tests run against Postgres. A human must still
+   provision Google OAuth and live-test the callback/cookie; the chat UI is not
+   built. See
    [`SHORTCUTS.md`](SHORTCUTS.md) §6.9–6.10.
 4. macOS client
 5. Integration hardening
@@ -149,7 +152,7 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 **Automated and complete locally:**
 
-- 152 Vitest tests: 117 broker, 19 protocol, and 16 API, plus two Playwright
+- 172 Vitest tests: 117 broker, 19 protocol, and 36 API, plus two Playwright
   browser tests for the auth gate and a correctly signed seeded session.
 - Store-contract and API-route suites use real Postgres; they fail rather than
   skip when Docker/Postgres is unavailable.
@@ -168,7 +171,7 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 - The real Google consent/callback and cross-subdomain production cookie over
   `app.hearthscale.com` → `broker.hearthscale.com`.
 - The full Playwright pair → chat → stop/reconnect → reload loop. The auth-only
-  harness exists; chat UI/history are not implemented yet.
+  harness and history API exist; the chat UI has not wired them together yet.
 - **Manual (the real test):** physical Mac on home Wi-Fi behind NAT, phone on
   cellular, full demo loop and failure states.
 - **Demo dry-run:** record the YC application demo flow end to end as the final

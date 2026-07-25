@@ -1,4 +1,15 @@
-import { boolean, index, jsonb, pgSchema, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgSchema,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 
 /**
  * Everything lives in a dedicated `hearthscale` Postgres schema.
@@ -114,3 +125,140 @@ export const pairingCode = hs.table('pairing_code', {
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const conversation = hs.table(
+  'conversation',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /**
+     * Nullable only so deleting a device later does not delete its chat
+     * history. New conversations always require an owned, non-revoked device.
+     */
+    deviceId: text('device_id').references(() => device.id, { onDelete: 'set null' }),
+    model: text('model').notNull(),
+    title: text('title').notNull(),
+    /**
+     * Claimed two at a time inside a transaction (user + assistant), avoiding
+     * `max(sequence) + 1` races when two turns land together.
+     */
+    nextSequence: integer('next_sequence').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('conversation_user_updated_idx').on(table.userId, table.updatedAt, table.id),
+    check('conversation_model_not_empty', sql`length(${table.model}) > 0`),
+    check('conversation_title_not_empty', sql`length(${table.title}) > 0`),
+    check('conversation_next_sequence_nonnegative', sql`${table.nextSequence} >= 0`),
+  ],
+);
+
+export type PersistedMessageRole = 'system' | 'user' | 'assistant';
+export type PersistedMessageStatus = 'streaming' | 'complete' | 'cancelled' | 'error';
+export type PersistedFinishReason = 'stop' | 'length' | 'cancelled';
+export type PersistedErrorCode =
+  'DEVICE_OFFLINE' | 'MODEL_NOT_LOADED' | 'TIMEOUT' | 'CANCELLED' | 'UNAUTHORIZED' | 'INTERNAL';
+
+export const message = hs.table(
+  'message',
+  {
+    id: text('id').primaryKey(),
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => conversation.id, { onDelete: 'cascade' }),
+    /**
+     * The target that actually answered this turn. It is null for user/system
+     * rows and may become null after device deletion; `model` preserves what
+     * was selected even then.
+     */
+    deviceId: text('device_id').references(() => device.id, { onDelete: 'set null' }),
+    model: text('model'),
+    role: text('role').notNull().$type<PersistedMessageRole>(),
+    content: text('content').notNull(),
+    status: text('status').notNull().default('complete').$type<PersistedMessageStatus>(),
+    /** Broker request id, present on assistant messages only. */
+    requestId: text('request_id'),
+    finishReason: text('finish_reason').$type<PersistedFinishReason>(),
+    errorCode: text('error_code').$type<PersistedErrorCode>(),
+    errorMessage: text('error_message'),
+    sequence: integer('sequence').notNull(),
+    /**
+     * The browser sends full accumulated content plus a monotonic revision.
+     * SQL only accepts a higher revision, so delayed saves cannot move a
+     * streamed answer backwards.
+     */
+    revision: integer('revision').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('message_conversation_sequence_idx').on(table.conversationId, table.sequence),
+    uniqueIndex('message_request_id_idx').on(table.requestId),
+    check('message_sequence_nonnegative', sql`${table.sequence} >= 0`),
+    check('message_revision_nonnegative', sql`${table.revision} >= 0`),
+    check('message_model_not_empty', sql`${table.model} is null or length(${table.model}) > 0`),
+    check('message_role_valid', sql`${table.role} in ('system', 'user', 'assistant')`),
+    check(
+      'message_status_valid',
+      sql`${table.status} in ('streaming', 'complete', 'cancelled', 'error')`,
+    ),
+    check(
+      'message_finish_reason_valid',
+      sql`${table.finishReason} is null or ${table.finishReason} in ('stop', 'length', 'cancelled')`,
+    ),
+    check(
+      'message_error_code_valid',
+      sql`${table.errorCode} is null or ${table.errorCode} in ('DEVICE_OFFLINE', 'MODEL_NOT_LOADED', 'TIMEOUT', 'CANCELLED', 'UNAUTHORIZED', 'INTERNAL')`,
+    ),
+    check(
+      'message_state_consistent',
+      sql`
+        (
+          ${table.role} in ('system', 'user')
+          and ${table.status} = 'complete'
+          and ${table.deviceId} is null
+          and ${table.model} is null
+          and ${table.requestId} is null
+          and ${table.finishReason} is null
+          and ${table.errorCode} is null
+          and ${table.errorMessage} is null
+        )
+        or
+        (
+          ${table.role} = 'assistant'
+          and ${table.model} is not null
+          and ${table.requestId} is not null
+          and (
+            (
+              ${table.status} = 'streaming'
+              and ${table.finishReason} is null
+              and ${table.errorCode} is null
+              and ${table.errorMessage} is null
+            )
+            or (
+              ${table.status} = 'complete'
+              and ${table.finishReason} in ('stop', 'length')
+              and ${table.errorCode} is null
+              and ${table.errorMessage} is null
+            )
+            or (
+              ${table.status} = 'cancelled'
+              and ${table.finishReason} = 'cancelled'
+              and ${table.errorCode} is null
+              and ${table.errorMessage} is null
+            )
+            or (
+              ${table.status} = 'error'
+              and ${table.finishReason} is null
+              and ${table.errorCode} is not null
+              and ${table.errorMessage} is not null
+            )
+          )
+        )
+      `,
+    ),
+  ],
+);

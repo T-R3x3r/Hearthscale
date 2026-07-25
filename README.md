@@ -72,6 +72,8 @@ The state of the company, at a glance. This is the main thing to keep current.
     - [x] Test-only Playwright authentication with a real seeded Better Auth
           session and signed cookie; no production bypass
     - [x] Core device dashboard and pairing, wired to Postgres
+    - [x] Conversation/message schema and ownership-safe persistence API,
+          including incremental stream saves, resume, rename, and delete
     - [ ] Add the dashboard rename control (the API/client method is already
           implemented and tested)
     - [ ] Provision the Google OAuth client and its three GitHub secrets, then
@@ -121,7 +123,7 @@ the Chromium suite.
 **Tests need Postgres** — `docker compose up -d postgres` first. The broker's
 store adapter and the API's routes are tested against a real database on
 purpose, so the suite fails with an actionable message rather than skipping.
-The current local run is 152 Vitest tests (117 broker, 19 protocol, 16 API) plus
+The current local run is 172 Vitest tests (117 broker, 19 protocol, 36 API) plus
 two Playwright browser tests, with typecheck, lint and build also clean. The
 browser suite seeds a real Better Auth session and signed cookie without adding
 a production bypass. It does not cover Google's external callback/token
@@ -131,5 +133,7 @@ exchange; that remains in [`docs/DEPLOY.md`](docs/DEPLOY.md)'s manual checklist.
 
 Brand and name locked; the website is **live at
 [hearthscale.com](https://hearthscale.com)** and auto-deploys on push to `main`.
-Next up is provisioning and live-verifying Google OAuth, then the chat UI and
-desktop client. Work the roadmap top to bottom.
+The next code work is the chat UI against the completed persistence and broker
+layers. Google OAuth provisioning/live verification is deliberately deferred,
+but remains the external blocker for a real-user demo; the desktop client
+follows the web loop.
