@@ -2,10 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [main, webapp]
+    branches: [main, webapp, feature/mvp]
   pull_request:
 
 jobs:
+  # The site: apps/web + apps/api, the root pnpm workspace.
   check:
     runs-on: ubuntu-latest
     steps:
@@ -18,4 +19,24 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
+      - run: pnpm build
+
+  # The product: mvp/ is a separate nested pnpm workspace with its own lockfile,
+  # so it needs its own install — the root job above never touches it.
+  mvp:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mvp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: mvp/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
       - run: pnpm build

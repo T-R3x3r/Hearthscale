@@ -294,22 +294,31 @@ web app's job — so this lands with `apps/web`.
 
 ## 6. Engineering hygiene
 
-### 6.1 None of this runs in CI — **High**
+### 6.1 None of this ran in CI — ~~**High**~~ **resolved 2026-07-25**
 
-`.github/workflows/ci.yml` runs `pnpm install / typecheck / lint / build` at the
-repository root. `mvp/` is a **separate nested pnpm workspace** and is not part
-of the root workspace (`apps/*`, `packages/*` at the root), so CI never
-installs, builds, typechecks or lints any of it. The root CI also has **no test
-step at all**.
+`.github/workflows/ci.yml` ran `install / typecheck / lint / build` at the
+repository root only. `mvp/` is a **separate nested pnpm workspace** with its
+own lockfile, and is not part of the root workspace (`apps/*`, `packages/*` at
+the root), so CI never installed, built, typechecked or tested any of it — all
+76 tests ran only when someone remembered to run them locally.
 
-*What breaks:* all 76 tests — the entire safety net for the broker and protocol
-— only ever run when someone remembers to run them locally.
+**Fixed** by an `mvp` job in `ci.yml` with `working-directory: mvp`, its own
+`cache-dependency-path`, running `pnpm install --frozen-lockfile / typecheck /
+test / build`. Verified against a fresh clone of the committed tree, not just
+the working directory.
 
-**Fix:** add a CI job with `working-directory: mvp` running `pnpm typecheck`,
-`pnpm test` and `pnpm build`, and add a `test` step to the root job. This is the
-cheapest high-value item on this list.
+### 6.2 The website and API have no tests at all — **Medium**
 
-### 6.2 `mvp/` follows different formatting conventions to the root — **Low**
+Separate from 6.1 and easy to conflate with it: the root workspace has no test
+script and no test files. `apps/web` and `apps/api` — the thing that is
+actually deployed and live at hearthscale.com — are covered by typecheck, lint
+and build, and nothing else.
+
+**Fix:** decide what's worth testing there (the API's routes, at least) and add
+a `test` script so the root CI job has something to run. Right now adding a
+test step to that job would just fail on a missing script.
+
+### 6.3 `mvp/` follows different formatting conventions to the root — **Low**
 
 The root Prettier config sets `singleQuote: true`; `mvp/` was written with
 double quotes throughout (including the pre-existing protocol package) and has
@@ -320,7 +329,7 @@ would rewrite every file in `mvp/`.
 then make it explicit — a `.prettierignore` entry or a config in `mvp/`. Right
 now it's ambiguous rather than decided.
 
-### 6.3 Observability is one health endpoint — **Medium**
+### 6.4 Observability is one health endpoint — **Medium**
 
 `/healthz` reports devices online and requests in flight. There are no metrics,
 no tracing, and no alerting, so the first sign of trouble in production will be
@@ -329,14 +338,14 @@ a user complaint.
 **Fix:** Prometheus metrics for the obvious counters (connections, dispatches,
 error codes by type, stream duration), then alerts.
 
-### 6.4 No end-to-end correlation id — **Low**
+### 6.5 No end-to-end correlation id — **Low**
 
 `requestId` correlates the inference stream, but there's no id threaded from
 browser socket → broker → device that ties logs together across the hop.
 
 **Fix:** propagate a trace id in the envelope.
 
-### 6.5 The relay plane can't be exercised by hand — **Low**
+### 6.6 The relay plane can't be exercised by hand — **Low**
 
 `main.ts` builds a `MemoryStore` with no way to create a session, so the browser
 side is only reachable from the integration test. Manual testing of the relay
@@ -345,7 +354,7 @@ waits on `apps/web`.
 **Fix:** a dev-only flag that seeds a session, or just accept it once the web
 app exists.
 
-### 6.6 The integration suite mostly sleeps — **Low**
+### 6.7 The integration suite mostly sleeps — **Low**
 
 ~10 of its 11 seconds are spent waiting out the pairing poll interval, whose
 minimum is 1 second because the protocol schema requires a positive integer.
@@ -353,7 +362,7 @@ minimum is 1 second because the protocol schema requires a positive integer.
 **Fix:** allow sub-second poll intervals in test config, or have the client poll
 once immediately before backing off.
 
-### 6.7 `PlaneSocket.on` is typed with `any` — **Low**
+### 6.8 `PlaneSocket.on` is typed with `any` — **Low**
 
 A deliberate loosening so both `ws.WebSocket` and a small fake satisfy the
 interface ([`ws/socket.ts`](../apps/broker/src/ws/socket.ts)).
@@ -381,7 +390,7 @@ an open decision per [`AGENTS.md`](../../AGENTS.md).
 
 ## Suggested order
 
-1. **6.1** — put `mvp/` in CI. Everything below is safer once the tests run automatically.
+1. ~~**6.1** — put `mvp/` in CI.~~ Done; everything below is safer now that the tests run automatically.
 2. **1.1** — the Postgres adapter, with `apps/web`. Without it there is no demo.
 3. **3.1, 3.2, 3.3** — the three that are actively wrong the moment the broker is public.
 4. **4.1** — `chat.cancel`, because the web app needs it on day one.
