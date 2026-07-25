@@ -35,12 +35,15 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - [x] Complete a real Google login in a browser. A successful login is also the
       only proof the client _secret_ is right: it is used solely at the token
       exchange after Google redirects back.
-- [ ] Verify sign-out clears the database session.
+- [x] Verify sign-out: `/api/auth/get-session` returns `null` afterwards in the
+      live browser, and an API test on real Postgres asserts the `session` row
+      itself is deleted — the browser check alone cannot tell a deleted row
+      from a merely cleared cookie.
 - [ ] Deploy the broker and verify the cross-subdomain cookie/relay path.
 
 Automated tests never contact Google and there is no browser/Playwright auth
-test, so the unchecked items remain real release requirements rather than
-ceremonial smoke tests.
+test, so the unchecked item remains a real release requirement rather than a
+ceremonial smoke test.
 
 ---
 

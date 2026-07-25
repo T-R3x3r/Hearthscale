@@ -126,6 +126,23 @@ describe('device + pairing routes', () => {
     expect(body.url).toContain('accounts.google.com');
   });
 
+  // The broker's revocation story rests on this: it rechecks the session and
+  // closes the relay socket when it is gone. A sign-out that only cleared the
+  // browser cookie would leave the row usable by anyone holding a copy of it,
+  // and would look identical from the browser.
+  it('deletes the database session on sign-out, not just the cookie', async () => {
+    const response = await fetch(`${baseUrl}/api/auth/sign-out`, {
+      method: 'POST',
+      headers: { cookie: COOKIE, 'content-type': 'application/json' },
+    });
+    expect(response.status).toBe(200);
+
+    expect(await db.select().from(session)).toHaveLength(0);
+
+    // The old cookie must not work even though the browser was told to drop it.
+    expect((await get('/api/devices')).status).toBe(401);
+  });
+
   it('lists only the signed-in account devices', async () => {
     const mine = await addDevice('user-1', 'Mine');
     await addDevice('user-2', 'Theirs');
