@@ -17,6 +17,7 @@ export {
 export {
   createDatabase,
   createPool,
+  isLocalConnection,
   normalizeConnectionString,
   type ConnectOptions,
   type Database,

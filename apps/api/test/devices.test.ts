@@ -7,6 +7,7 @@ import {
   createDatabase,
   createPool,
   device,
+  isLocalConnection,
   migrateToLatest,
   session,
   user,
@@ -15,6 +16,16 @@ import type { Database, DbPool } from '@hearthscale/db';
 
 const DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgres://postgres:postgres@127.0.0.1:5433/hearthscale';
+
+// This suite truncates the `hearthscale` schema between cases, and production is
+// an instance shared with another project (`docs/DATABASE-SETUP.md`). An
+// inherited production DATABASE_URL must fail here, not delete rows.
+if (!isLocalConnection(DATABASE_URL)) {
+  throw new Error(
+    `refusing to run destructive tests against ${DATABASE_URL.replace(/\/\/[^@]*@/, '//***@')}: ` +
+      'unset DATABASE_URL, or point it at the local docker-compose Postgres (127.0.0.1:5433).',
+  );
+}
 
 // The app reads config at import time, so the environment has to be set before
 // the module graph loads.

@@ -8,6 +8,32 @@ It lives in a package rather than inside `apps/api` — where
 [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §5 originally put it — because
 the broker needs the same tables and one app must not import another.
 
+## ⚠ The instance is shared, and the boundary is not enforced
+
+Production is a **PlanetScale Postgres instance shared with another live site**,
+whose data sits in `public`. The connection authenticates as a PlanetScale-managed
+role with broad rights across every schema; it **cannot** be locked down. Nothing
+at the database will stop a stray query from reading or dropping the other site's
+tables — the isolation is entirely in this code. Five rules hold it up:
+
+1. **Every table is schema-qualified** via `pgSchema('hearthscale')` (`schema.ts`),
+   so the SQL says `hearthscale.user` and can never resolve to `public.user`.
+2. **`search_path` is pinned** to `hearthscale` on every connection, so a
+   hand-written unqualified query also lands inside our schema.
+3. **`schemaFilter: ['hearthscale']`** in `drizzle.config.ts`. Without it
+   `drizzle-kit` introspects every schema and offers to drop the co-tenant's tables.
+4. **`migrationsSchema: 'hearthscale'`**, so the migrator's journal cannot collide
+   with the other project's default `drizzle` journal.
+5. **Never reference `public`, and never point `db:generate` at the production URL.**
+
+Pool `max` defaults to 5 rather than `pg`'s 10 for the same reason: the connection
+budget belongs to both projects.
+
+Suites that write must refuse a non-local `DATABASE_URL` — see `isLocalConnection`
+and the guards in `apps/broker/test/support/postgres.ts` and
+`apps/api/test/devices.test.ts`. They `truncate` the `hearthscale` tables between
+cases.
+
 ## Tables
 
 Everything is in a dedicated `hearthscale` Postgres schema. That is not
@@ -41,9 +67,12 @@ into the SQL file — don't revert it.
 
 ## Connecting
 
-`createPool()` handles two PlanetScale details that otherwise bite:
+`createPool()` handles three PlanetScale details that otherwise bite:
 
 - Its connection strings carry `sslmode`/`sslcert` parameters that `pg` does not
   understand, so they're stripped and TLS is set through the client option.
+- **TLS is decided by the host, not by the presence of `sslmode`** — otherwise
+  trimming the query string silently dials a shared production database in
+  plaintext. `sslmode=disable` still wins; localhost still connects without TLS.
 - `search_path` is pinned to `hearthscale`, so an unqualified query cannot
   reach outside our schema.

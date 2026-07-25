@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   createDatabase,
   createPool,
+  isLocalConnection,
   migrateToLatest,
   user,
   type Database,
@@ -17,6 +18,26 @@ import {
  */
 export const TEST_DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgres://postgres:postgres@127.0.0.1:5433/hearthscale';
+
+/**
+ * Refuse to run against anything but a local database.
+ *
+ * These tests `truncate` every table in the `hearthscale` schema between cases.
+ * Production is a PlanetScale instance shared with another project
+ * (`docs/DATABASE-SETUP.md`), and exporting the production `DATABASE_URL` is the
+ * only way to apply a migration by hand today — so a developer who then runs
+ * `pnpm test` would wipe real data. The default above is local; this makes an
+ * inherited environment variable fail loudly instead of destructively.
+ */
+export function assertLocalDatabase(url: string): void {
+  if (isLocalConnection(url)) return;
+  const host = URL.canParse(url) ? new URL(url).hostname : '(unparseable)';
+  throw new Error(
+    `refusing to run destructive tests against ${host}: these tests truncate the ` +
+      'hearthscale schema. Unset DATABASE_URL, or point it at the local ' +
+      'docker-compose Postgres (127.0.0.1:5433).',
+  );
+}
 
 export interface TestDatabase {
   db: Database;
@@ -36,6 +57,7 @@ export interface TestDatabase {
  * says how to fix it.
  */
 export async function connectTestDatabase(): Promise<TestDatabase> {
+  assertLocalDatabase(TEST_DATABASE_URL);
   const pool = createPool({ connectionString: TEST_DATABASE_URL, max: 4 });
 
   try {
