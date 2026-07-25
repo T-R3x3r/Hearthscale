@@ -123,10 +123,19 @@ export const messageSchema = z.discriminatedUnion("type", [
   ...messageVariants.slice(1),
 ]);
 
-/** A fully validated protocol message of a specific type. */
+/**
+ * A fully validated protocol message.
+ *
+ * Written as a mapped type indexed by `T` so it expands to a *union* of
+ * per-type shapes rather than one shape with a union payload. That is what
+ * lets receivers narrow: after `if (msg.type === "inference.chunk")`,
+ * `msg.payload.delta` is known to exist.
+ */
 export type Message<T extends MessageType = MessageType> = {
-  v: typeof PROTOCOL_VERSION;
-  type: T;
-  id: string;
-  payload: z.infer<(typeof payloadSchemas)[T]>;
-};
+  [K in T]: {
+    v: typeof PROTOCOL_VERSION;
+    type: K;
+    id: string;
+    payload: z.infer<(typeof payloadSchemas)[K]>;
+  };
+}[T];
