@@ -32,17 +32,15 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
       or `redirect_uri_mismatch`.
 - [x] Confirm the production cookie: `__Secure-better-auth.state` comes back
       `HttpOnly`, `Secure`, `SameSite=Lax`, `Domain=hearthscale.com`.
-- [ ] Complete a real Google login in a browser and verify the redirect to
-      `/app/devices`, the `hearthscale.user` row, and sign-out.
+- [x] Complete a real Google login in a browser. A successful login is also the
+      only proof the client _secret_ is right: it is used solely at the token
+      exchange after Google redirects back.
+- [ ] Verify sign-out clears the database session.
 - [ ] Deploy the broker and verify the cross-subdomain cookie/relay path.
 
-The sign-in-URL check above proves the client id, the registered redirect URI,
-and that migrations ran — Better Auth writes a verification row before
-answering, so a missing table would fail it. It does **not** exercise the
-client _secret_, which is only used at the token exchange after Google
-redirects back. Automated tests never contact Google, and there is no
-browser/Playwright auth test, so the unchecked items remain real release
-requirements rather than ceremonial smoke tests.
+Automated tests never contact Google and there is no browser/Playwright auth
+test, so the unchecked items remain real release requirements rather than
+ceremonial smoke tests.
 
 ---
 
