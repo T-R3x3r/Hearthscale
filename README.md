@@ -62,9 +62,12 @@ The state of the company, at a glance. This is the main thing to keep current.
         it needs the Postgres schema that comes with the web app.
   - [x] **Merged `mvp/` into the root workspace** — one lockfile, one CI job
         (typecheck + lint + test + build), root ESLint/Prettier over everything
-  - [ ] Server with login + basic chat UI — the product UI folds into the existing
-        `apps/web` SPA, auth + CRUD in `apps/api`, Google-only sign-in
-        ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §7)
+  - [x] **Database** — Drizzle schema + migrations in [`packages/db`](packages/db);
+        the broker is durable and survives a restart with devices still paired
+  - [ ] **Server with login + basic chat UI** — in progress. Device dashboard and
+        pairing are built and wired to Postgres; **sign-in (Better Auth) and the
+        chat UI are not**, so the demo can't yet be performed by a real user
+        ([`docs/mvp/SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §6.9–6.10)
   - [ ] Installer for Windows and/or macOS
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
@@ -102,6 +105,10 @@ web/                       Brand assets + the original marketing mockup (BRAND.m
 
 One pnpm workspace: `pnpm install`, then `pnpm typecheck` · `pnpm test` ·
 `pnpm lint` · `pnpm build` at the root cover everything.
+
+**Tests need Postgres** — `docker compose up -d postgres` first. The broker's
+store adapter and the API's routes are tested against a real database on
+purpose, so the suite fails with an actionable message rather than skipping.
 
 ## Status
 

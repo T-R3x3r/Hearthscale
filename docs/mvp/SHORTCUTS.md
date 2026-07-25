@@ -5,8 +5,9 @@ Hearthscale becomes a real product. This is **not** a list of bugs: everything
 here works as intended for the YC demo. It's the bill.
 
 Scope: the product implementation — [`apps/broker`](../../apps/broker),
-[`packages/protocol`](../../packages/protocol) and
-[`packages/fake-device`](../../packages/fake-device). Items the product canon has
+[`apps/api`](../../apps/api), the `/app` surface of
+[`apps/web`](../../apps/web), and [`packages/`](../../packages)
+(protocol, db, fake-device). Items the product canon has
 already deferred (Windows client, P2P, orgs, billing…) are listed once at the
 bottom rather than repeated — see [`00-overview.md`](00-overview.md#explicitly-out-of-scope-for-mvp).
 
@@ -23,21 +24,31 @@ bottom rather than repeated — see [`00-overview.md`](00-overview.md#explicitly
 
 ## 1. Persistence and state
 
-### 1.1 There is no database — **Blocker**
+### 1.1 There is no database — ~~**Blocker**~~ **fixed 2026-07-25**
 
-The broker keeps devices, pairing codes and presence in process memory
-([`apps/broker/src/store/memory.ts`](../../apps/broker/src/store/memory.ts)).
-Restart the broker and every paired device is gone; the user must re-pair.
+The broker kept devices, pairing codes and presence in process memory. Restart
+it and every paired device was gone; the user had to re-pair.
 
-_Why it was acceptable:_ the MVP plan gives Postgres schema and migration
-ownership to `apps/web`, which doesn't exist yet. Rather than invent tables it
-doesn't own, the broker talks to a `Store` port
-([`store/types.ts`](../../apps/broker/src/store/types.ts)).
+**Fixed:** [`packages/db`](../../packages/db) owns the Drizzle schema and
+migrations, and [`DrizzleStore`](../../apps/broker/src/store/drizzle.ts)
+implements the broker's `Store` port against Postgres.
+[`main.ts`](../../apps/broker/src/main.ts) selects it whenever `DATABASE_URL` is
+set, runs migrations on startup, and **refuses to start without one in
+production** — a broker that silently loses every pairing on deploy is worse
+than one that won't boot.
 
-**Fix:** write the Drizzle adapter for `Store` when `apps/web` lands the schema.
-The interface is deliberately small and fully async so this is a drop-in. This
-is already recorded as part of the web app's work in
-[`00-overview.md`](00-overview.md).
+Two things make this more than "it compiles":
+
+- **A contract test runs the same assertions against `MemoryStore` and
+  `DrizzleStore`** ([`store-contract.test.ts`](../../apps/broker/test/store-contract.test.ts)),
+  against a real Postgres in both local runs and CI. It immediately earned its
+  keep: the two disagreed on whether an expired session could be returned, which
+  is now pinned in the port's contract.
+- **Verified by restart**, not by inspection: a device paired, the broker was
+  killed and restarted, and the device reconnected on its original token with no
+  re-pairing.
+
+`MemoryStore` stays for tests and for local development without Docker.
 
 ### 1.2 Startup marks _every_ device offline — **High**
 
@@ -386,9 +397,11 @@ script and no test files. `apps/web` and `apps/api` — the thing that is
 actually deployed and live at hearthscale.com — are covered by typecheck, lint
 and build, and nothing else.
 
-**Fix:** decide what's worth testing there (the API's routes, at least) and add
-a `test` script so the root CI job has something to run. Right now adding a
-test step to that job would just fail on a missing script.
+**Partly fixed 2026-07-25:** `apps/api` now has 13 route tests running against a
+real Postgres, covering ownership, revocation ordering and auth rejection.
+`apps/web` still has none — no component or end-to-end tests exist for the
+dashboard or the pair form. Playwright is what
+[`03-web-app.md`](03-web-app.md) asks for and remains outstanding.
 
 ### 6.3 `mvp/` follows different formatting conventions to the root — **Low**
 
@@ -443,6 +456,49 @@ interface ([`ws/socket.ts`](../../apps/broker/src/ws/socket.ts)).
 **Fix:** a properly overloaded event-map interface, if it ever causes a real
 mistake.
 
+### 6.9 Nobody can sign in yet — **Blocker (web app)**
+
+Added 2026-07-25 with the web app. The device dashboard, the pair form and every
+`/api` product route authenticate by reading Better Auth's `session` table — but
+**Better Auth itself is not wired**, so nothing can create a session. Rows have
+to be inserted by hand, which is how the tests and the end-to-end run work.
+
+_Why:_ Google is the only sign-in method (decided 2026-07-25) and no OAuth client
+exists yet. That's a credential and console step, not code.
+
+**Fix:** wire Better Auth per [`ARCHITECTURE.md`](../ARCHITECTURE.md) §6 —
+including the cookie-signature verification deferred in §3.3 and the
+cross-subdomain cookie the relay socket needs. Until then the product surface is
+reachable only with a hand-made session, and **the demo cannot be performed by a
+real user.**
+
+### 6.10 The chat UI does not exist — **High (web app)**
+
+`03-web-app.md` milestone 3 — the streaming chat pane, model/device selector and
+stop-generation button — is not built. What exists is the shell, the device
+dashboard and pairing. The broker side it needs is ready (`chat.send`,
+`chat.cancel`, streaming, error codes), so this is UI work rather than protocol
+work.
+
+### 6.11 The store tests require Docker — **Low**
+
+The store contract and API route tests connect to Postgres and **fail with an
+actionable message** rather than skipping when it is absent
+(`docker compose up -d postgres`). Deliberate: a suite that silently skips the
+Postgres adapter would prove nothing, and §1.1 is exactly the thing that needs
+proving. The cost is that `pnpm test` needs Docker running.
+
+### 6.12 Session-cookie parsing exists twice — **Low**
+
+`apps/broker/src/auth/session.ts` and `apps/api/src/auth/session.ts` both parse
+the cookie and look up the session row. They read the same table through
+different data layers (the broker's `Store` port vs. Drizzle directly), and
+neither app should depend on the other — but it is still duplicated security
+logic, and a fix to one can miss the other.
+
+**Fix:** if it grows any subtler than "split on the dot, look up the token",
+move it to a shared package.
+
 ---
 
 ## 7. Deferred by canon, not by us
@@ -467,12 +523,14 @@ an open decision per [`AGENTS.md`](../../AGENTS.md).
 2. ~~**3.1, 3.2** — actively wrong the moment the broker is public.~~ Done.
 3. ~~**4.1, 2.6** — `chat.cancel` and socket keepalive, both needed for the phone demo.~~ Done.
 4. ~~**3.4, 3.5, 2.5** — session re-validation, device revocation, quotas.~~ Done.
-5. **1.1** — the Postgres adapter, with `apps/web`. Still the one **Blocker**: without it there is no demo.
-6. **3.3** — verify the session cookie signature. Deliberately left until Better Auth is actually wired in `apps/api`; implementing against an assumed signing scheme would be guesswork.
-7. Everything else, roughly by severity.
+5. ~~**1.1** — the Postgres adapter.~~ Done.
+6. **6.9 + 3.3** — wire Better Auth. This is now the **Blocker**: no one can sign in, so the product surface is reachable only with a hand-inserted session, and the cookie-signature check lands in the same pass.
+7. **6.10** — the chat UI. The broker side it needs is already built.
+8. Everything else, roughly by severity.
 
-**Where things stand (2026-07-25):** every **High** that can be fixed inside the
-broker has been. What remains at Blocker/High is blocked on other work rather
-than deferred by choice — §1.1 needs the web app's schema, §3.3 needs Better Auth
-wired, §1.2 and §2.1 only bite with more than one broker instance, and §5.1 is
-the E2EE roadmap item in [`PRODUCT.md`](../PRODUCT.md).
+**Where things stand (2026-07-25):** the broker is durable and every **High**
+fixable inside it is fixed. The remaining **Blocker** moved: it is no longer
+persistence (§1.1, done) but sign-in (§6.9) — Better Auth is unwired, so the
+demo cannot be performed by a real user. §3.3 rides along with it. §1.2 and §2.1
+only bite with more than one broker instance, and §5.1 is the E2EE roadmap item
+in [`PRODUCT.md`](../PRODUCT.md).

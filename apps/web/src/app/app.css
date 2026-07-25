@@ -1,0 +1,31 @@
+/*
+ * Tailwind for the product surface (/app/*). The marketing page keeps its
+ * hand-written CSS in styles.css — this file does not replace it.
+ *
+ * The theme below is derived from the SAME brand tokens, so there is one source
+ * of truth for colour and type rather than two. Anything here that drifts from
+ * docs/BRAND.md is a bug: navy neutrals, Molten Gold as the only accent (solid
+ * fills, never gradients or glows), square corners, hard 1px hairlines instead
+ * of shadows.
+ */
+@import 'tailwindcss';
+
+@theme {
+  --color-ink: #050a13;
+  --color-panel: #0c162b;
+  --color-line: #1d2740;
+  --color-line-strong: #2b3852;
+  --color-fg: #eaeff7;
+  --color-fg-muted: #94a1b8;
+  --color-fg-faint: #5e6b83;
+  --color-gold: #ff9d2e;
+  --color-gold-light: #ffd074;
+  --color-gold-ink: #08101f;
+
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+
+  /* BRAND.md: square corners. 2px is the ceiling, not a starting point. */
+  --radius-none: 0px;
+  --radius-sm: 2px;
+}

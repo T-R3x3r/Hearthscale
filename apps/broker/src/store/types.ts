@@ -39,6 +39,11 @@ export interface Store {
   deletePairingCode(code: string): Promise<void>;
 
   // --- Auth (read-only; Better Auth owns these rows) ---
+  /**
+   * Look up a live session. Implementations MUST NOT return an expired one —
+   * an expired session should never leave the data layer, so no caller can
+   * forget to check. Callers may still re-check; that is belt and braces.
+   */
   findSessionByToken(sessionToken: string): Promise<SessionRecord | null>;
 }
 

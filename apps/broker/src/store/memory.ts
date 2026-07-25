@@ -105,7 +105,10 @@ export class MemoryStore implements Store {
 
   async findSessionByToken(sessionToken: string): Promise<SessionRecord | null> {
     const found = this.#sessions.get(sessionToken);
-    return found ? { ...found } : null;
+    // Expiry is filtered here, not just by callers — the Postgres adapter does
+    // it in SQL, and the two must not disagree.
+    if (!found || found.expiresAt.getTime() <= Date.now()) return null;
+    return { ...found };
   }
 
   // --- Test/dev seeding (not part of the Store port) ---

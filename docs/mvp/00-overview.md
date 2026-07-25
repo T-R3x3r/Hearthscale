@@ -66,7 +66,7 @@ One Postgres database, migrations owned by `apps/web` (Drizzle); the broker read
 
 1. ~~Protocol package + spec~~ ✅ done — `packages/protocol` (18 tests passing) + normative spec at [protocol.md](protocol.md)
 2. ~~Broker (milestones 1–5) + `fake-device` harness~~ ✅ done — `apps/broker` + `packages/fake-device` (59 tests passing, including 13 end-to-end over real sockets). Milestone 6 (deploy) and device revocation are outstanding. See [`apps/broker/README.md`](../../apps/broker/README.md).
-3. Web app, developed entirely against `fake-device` — **next**
+3. Web app — **in progress.** Shell, device dashboard and pairing are built and wired to Postgres; sign-in (Better Auth) and the chat UI are not. See [`SHORTCUTS.md`](SHORTCUTS.md) §6.9–6.10.
 4. macOS client
 5. Integration hardening
 
@@ -80,12 +80,10 @@ Building the broker surfaced work that lands in `apps/web` rather than in the
 broker, and none of it was written down in the original plans. Detail is in
 [`03-web-app.md`](03-web-app.md#what-the-broker-already-provides); in short:
 
-1. **The Drizzle adapter for the broker's `Store` port.** Persistence sits
-   behind an interface with only an in-memory implementation, because this plan
-   gives schema and migration ownership to `apps/web` and the broker shouldn't
-   invent tables it doesn't own. Until the adapter lands the broker loses every
-   paired device on restart — fine against `fake-device`, blocking for the real
-   demo.
+1. ~~**The Drizzle adapter for the broker's `Store` port.**~~ **Done 2026-07-25.**
+   The schema lives in `packages/db` (not `apps/web` — the broker needs the same
+   tables and one app must not import another), and `DrizzleStore` is held to the
+   same contract test as `MemoryStore` against a real Postgres.
 2. **Cross-subdomain session cookies.** The relay socket to
    `broker.hearthscale.com` carries the cookie set by `app.hearthscale.com`; a
    host-only cookie is silently not sent, and chat fails at the upgrade with a

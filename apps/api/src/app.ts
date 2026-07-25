@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import express, { type Express } from 'express';
 import { config } from './config.js';
 import { healthRouter } from './routes/health.js';
+import { devicesRouter } from './routes/devices.js';
+import { pairRouter } from './routes/pair.js';
 
 function resolveFrontendDist(): string | null {
   // Container: FRONTEND_DIST is set explicitly by the Dockerfile.
@@ -31,7 +33,13 @@ export function createApp(): Express {
     next();
   });
 
+  // JSON body parsing for the product routes. Mounted here rather than
+  // globally so the static-site path stays untouched.
+  app.use('/api', express.json({ limit: '64kb' }));
+
   app.use('/api', healthRouter);
+  app.use('/api', devicesRouter);
+  app.use('/api', pairRouter);
   // …more routers mount here as the API grows…
 
   // Unknown /api routes → JSON 404 (must come before the SPA fallback).

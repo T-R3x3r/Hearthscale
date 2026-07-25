@@ -103,6 +103,19 @@ dashboard → the product layer (§7).
 
 ## 5. Adding the database (Drizzle → PlanetScale) — the plan
 
+> **Built 2026-07-25**, with one deviation from the steps below: the schema does
+> **not** live in `apps/api/src/db/schema.ts`. It lives in
+> [`packages/db`](../packages/db), because `apps/broker` needs the same tables
+> and one app must not import another. `apps/api` and `apps/broker` both depend
+> on that package; it owns the schema, the migrations and the pool factory.
+> Everything else below — the `hearthscale` schema, `schemaFilter`, the
+> PlanetScale connection handling, migrating on startup — is as written.
+>
+> One further note for whoever regenerates migrations: the first migration's
+> `CREATE SCHEMA` is hand-edited to `IF NOT EXISTS`, because Drizzle's migrator
+> creates that schema itself to hold its journal before applying it. The reason
+> is written into the SQL file; don't "fix" it back.
+
 We share Simon's existing **PlanetScale Postgres** instance, isolated in a dedicated
 `hearthscale` schema (so this project can never see another project's tables). When
 persistence is needed:

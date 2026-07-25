@@ -15,6 +15,7 @@
     // resolves through package.json, which is what the emitted JS needs.
     "paths": {
       "@hearthscale/protocol": ["../../packages/protocol/src/index.ts"],
+      "@hearthscale/db": ["../../packages/db/src/index.ts"],
       "@hearthscale/fake-device": ["../../packages/fake-device/src/index.ts"]
     }
   },

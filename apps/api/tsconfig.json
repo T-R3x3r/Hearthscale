@@ -5,9 +5,16 @@
     "moduleResolution": "NodeNext",
     "verbatimModuleSyntax": false,
     "types": ["node"],
-    "outDir": "dist",
-    "rootDir": "src",
-    "sourceMap": true
+    // No `rootDir`: this config emits nothing, and the path below deliberately
+    // pulls in the db package's sources.
+    "noEmit": true,
+    "baseUrl": ".",
+    // Typecheck against the db package's source so `pnpm typecheck` doesn't
+    // depend on having built first. `tsconfig.build.json` has no paths and
+    // resolves through package.json, which is what the emitted JS needs.
+    "paths": {
+      "@hearthscale/db": ["../../packages/db/src/index.ts"]
+    }
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts"]
 }
