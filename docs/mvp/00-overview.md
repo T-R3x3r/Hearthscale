@@ -38,7 +38,7 @@ Each of these is independently executable once the protocol (the shared contract
 3. [Web app](03-web-app.md) — auth, core device dashboard, chat persistence,
    streaming UI, device rename, and full-stack browser loop **implemented**;
    Google auth is live, mobile pass **pending**
-4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models
+4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models — **not started; plan corrected 2026-07-26 with three open decisions**
 
 ## Repo layout (monorepo: pnpm workspaces + Cargo workspace)
 
