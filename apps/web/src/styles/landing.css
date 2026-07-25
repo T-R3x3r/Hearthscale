@@ -1,0 +1,712 @@
+/**
+ * Landing page (`/`) — page-specific styles only.
+ *
+ * Everything shared (tokens, base, type roles, grids, buttons, fields, status,
+ * panels, figures, nav, drawer, footer) lives in `design-system.css`. Add new
+ * pages the same way: compose the shared classes, keep page-only rules here.
+ *
+ * The hero is an absolutely-positioned canvas; every offset below is the value
+ * authored in the Claude Design composition on its 1200px canvas. Where the
+ * source renders content-box, the value here is the summed border-box size and
+ * the authored number is in the comment.
+ */
+
+/* ── hero ────────────────────────────────────────────────────────────────── */
+
+.hero {
+  position: relative;
+  height: 640px;
+  overflow: hidden;
+  background: var(--hatch-ember-strong), var(--paper);
+}
+
+/* the gold disc CTA — z2. 560px disc + 62px inner padding */
+.hero-disc {
+  position: absolute;
+  z-index: 2;
+  right: -140px;
+  top: 70px;
+  width: 622px;
+  height: 560px;
+  border-radius: 50%;
+  background:
+    repeating-linear-gradient(-38deg, rgba(226, 85, 30, 0.5) 0 1px, transparent 1px 5px),
+    linear-gradient(160deg, var(--gold-2), var(--gold));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 0 0 0 62px;
+  color: var(--ink);
+}
+.hero-disc-kick {
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.3em;
+  color: var(--ember-deep);
+}
+.hero-disc-title {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  margin-top: 12px;
+  max-width: 300px;
+}
+.hero-disc-btn {
+  font: 700 12px var(--font-mono);
+  letter-spacing: 0.1em;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 15px 26px;
+  margin-top: 22px;
+  transition: background-color var(--t);
+}
+.hero-disc:hover .hero-disc-btn {
+  background: var(--ember);
+}
+.hero-disc-note {
+  font: 600 9px var(--font-mono);
+  letter-spacing: 0.24em;
+  color: var(--ember-deep);
+  margin-top: 12px;
+}
+
+/* hatched circle, bottom left */
+.hero-circle {
+  position: absolute;
+  left: -120px;
+  bottom: -260px;
+  width: 640px;
+  height: 640px;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle at 50% 50%, rgba(226, 85, 30, 0.5) 0 1px, transparent 1px 6px),
+    radial-gradient(circle at 50% 50%, #ffdf9e, #ffb95c);
+}
+
+/* hard-clipped blueprint triangle */
+.hero-tri {
+  position: absolute;
+  top: -108px;
+  left: 228px;
+  width: 835px;
+  height: 769px;
+  clip-path: polygon(100% 0, 0 100%, 100% 100%);
+  background: repeating-linear-gradient(
+    52deg,
+    rgba(101, 150, 183, 0.75) 0 1px,
+    transparent 1px 4px
+  );
+}
+
+/* concentric-ring pill */
+.hero-rings {
+  position: absolute;
+  left: -70px;
+  top: -120px;
+  width: 820px;
+  height: 470px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  box-shadow: 0 0 0 1px #e07a1f; /* a border, not a glow — docs/DESIGN.md §3 */
+  overflow: hidden;
+}
+
+/* vertical ticker rails — z4. 26px rail + 1px rule */
+.rail {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  bottom: 0;
+  width: 27px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rail span {
+  writing-mode: vertical-rl;
+  font: 600 8.5px var(--font-mono);
+  letter-spacing: 0.3em;
+  color: var(--rust);
+  white-space: nowrap;
+}
+.rail-l {
+  left: 0;
+  border-right: 1px solid var(--ink-25);
+}
+.rail-l span {
+  transform: rotate(180deg);
+}
+.rail-r {
+  right: 0;
+  border-left: 1px solid var(--ink-25);
+}
+
+/* oversized numeral — z3 */
+.hero-num {
+  position: absolute;
+  z-index: 3;
+  right: 60px;
+  top: 34px;
+  font: 700 150px var(--font-display);
+  letter-spacing: -0.05em;
+  color: var(--ember);
+  line-height: 1;
+}
+
+.hero-copy {
+  position: absolute;
+  left: 64px;
+  top: 78px;
+  max-width: 560px;
+}
+.hero-kick {
+  font: 800 11px var(--font-mono);
+  letter-spacing: 0.3em;
+  color: var(--ember);
+}
+.hero-copy h1 {
+  margin: 14px 0 0;
+  font-size: 66px;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.hero-actions {
+  position: absolute;
+  left: 64px;
+  bottom: 56px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.hero-actions .btn-secondary {
+  padding: 14px 22px;
+  font-weight: 700;
+}
+
+/* ── strip: three hatched claims ─────────────────────────────────────────── */
+
+.strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: var(--hairline);
+}
+.strip-cell {
+  padding: 26px 36px;
+}
+.strip-cell + .strip-cell {
+  border-left: var(--hairline);
+}
+.strip-cell:nth-child(1) {
+  background: var(--hatch-ember);
+}
+.strip-cell:nth-child(2) {
+  background: var(--hatch-blueprint);
+}
+.strip-cell:nth-child(3) {
+  background: var(--hatch-ember-vert);
+}
+.strip-title {
+  font-weight: 700;
+  font-size: 16px;
+  margin-top: 9px;
+}
+.strip-copy {
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 500;
+  margin-top: 5px;
+}
+
+/* ── § 01 how it works ───────────────────────────────────────────────────── */
+
+.how {
+  border-top: var(--hairline);
+  padding: 56px 64px 0;
+  background: var(--paper);
+}
+.how-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 40px;
+}
+.how-head-l {
+  max-width: 620px;
+}
+.how-head h2 {
+  margin: 14px 0 0;
+  font-size: 44px;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+}
+.how-head-r {
+  max-width: 300px;
+}
+.how-grid {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 44px;
+}
+.how-cell {
+  padding: 28px 28px 32px;
+}
+.how-cell:nth-child(2) {
+  background: var(--hatch-ember);
+}
+.how-num {
+  font: 700 46px var(--font-display);
+  letter-spacing: -0.05em;
+  line-height: 1;
+  color: var(--ember);
+}
+.how-cell .label {
+  display: block;
+  margin-top: 16px;
+}
+.how-cell h3 {
+  font-size: 19px;
+  margin-top: 8px;
+  letter-spacing: -0.01em;
+}
+.how-cell .copy {
+  margin-top: 8px;
+}
+
+/* ── § 02 what you get ───────────────────────────────────────────────────── */
+
+.caps {
+  border-top: var(--hairline);
+  background: var(--paper);
+}
+.caps-head {
+  padding: 52px 64px 34px;
+}
+.caps-head h2 {
+  margin: 14px 0 0;
+  max-width: 700px;
+}
+.caps-grid {
+  grid-template-columns: 1fr 1fr;
+}
+.caps-grid > * {
+  border-bottom: var(--hairline);
+}
+.caps-grid > *:nth-child(odd) {
+  border-right: var(--hairline);
+}
+.caps-cell {
+  padding: 30px 34px;
+}
+.caps-cell:nth-child(4) {
+  background: var(--hatch-blueprint);
+}
+.caps-tag {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  background: var(--ember);
+  flex: none;
+}
+.caps-cell h3 {
+  font-size: 18px;
+  margin-top: 10px;
+  letter-spacing: -0.01em;
+}
+.caps-cell .copy {
+  margin-top: 6px;
+}
+.caps-cell .endpoint {
+  display: block;
+  margin-top: 14px;
+}
+
+/* ── § 03 privacy — the one ink panel ────────────────────────────────────── */
+
+.privacy {
+  border-top: var(--hairline);
+  background: var(--ink);
+  color: var(--on-ink);
+  padding: 58px 64px 54px;
+  position: relative;
+  overflow: hidden;
+}
+.privacy-hatch {
+  position: absolute;
+  inset: 0;
+  background: var(--hatch-on-ink);
+  pointer-events: none;
+}
+.privacy-inner {
+  position: relative;
+  display: flex;
+  gap: 56px;
+  align-items: flex-start;
+}
+.privacy-l {
+  flex: 1;
+}
+.privacy h2 {
+  margin: 14px 0 0;
+  font-size: 42px;
+  letter-spacing: -0.03em;
+  line-height: 1.04;
+  max-width: 520px;
+}
+.privacy-copy {
+  color: var(--on-ink-2);
+  font-size: 15px;
+  font-weight: 500;
+  margin-top: 16px;
+  max-width: 480px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.privacy .spec-list {
+  width: 400px;
+  flex: none;
+}
+
+/* ── § 04 pricing ────────────────────────────────────────────────────────── */
+
+.pricing {
+  border-top: var(--hairline);
+  background: var(--paper);
+}
+.pricing-head {
+  padding: 52px 64px 34px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 40px;
+}
+.pricing-head h2 {
+  margin: 14px 0 0;
+}
+.pricing-note {
+  font: 600 9.5px var(--font-mono);
+  letter-spacing: 0.22em;
+  color: var(--blueprint);
+  text-align: right;
+}
+.tiers {
+  grid-template-columns: repeat(3, 1fr);
+}
+.tiers > *:not(:last-child) {
+  border-right: var(--hairline);
+}
+.tier {
+  padding: 30px 32px 34px;
+  display: flex;
+  flex-direction: column;
+}
+.tier-pro {
+  background: var(--hatch-ember-pro);
+}
+.tier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tier-badge {
+  font: 700 9px var(--font-mono);
+  letter-spacing: 0.2em;
+  background: var(--ember);
+  color: var(--paper);
+  padding: 5px 8px;
+}
+.tier-price {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  margin-top: 14px;
+}
+.tier-price b {
+  font-size: 46px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+}
+.tier-per {
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.12em;
+  color: var(--ink-soft);
+  padding-bottom: 4px;
+}
+.tier-desc {
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 500;
+  margin-top: 12px;
+  line-height: 1.55;
+}
+.tier-feats {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  font: 500 12.5px var(--font-mono);
+  color: var(--ink);
+}
+.tier-cta {
+  margin-top: auto;
+  padding-top: 26px;
+}
+.tier-cta .btn {
+  display: flex;
+  width: 100%;
+  padding: 14px 0;
+}
+
+/* ── § 05 questions ──────────────────────────────────────────────────────── */
+
+.faq {
+  border-top: var(--hairline);
+  background: var(--paper);
+  padding: 52px 64px 20px;
+}
+.faq-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 56px;
+  margin-top: 26px;
+}
+.faq-item {
+  padding: 22px 0;
+  border-top: 1px solid var(--ink-30);
+}
+.faq-item h3 {
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+.faq-item .copy {
+  margin-top: 7px;
+}
+
+/* ── closing CTA ─────────────────────────────────────────────────────────── */
+
+.cta {
+  border-top: var(--hairline);
+  background: var(--ember);
+  color: var(--on-ink);
+  padding: 48px 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 40px;
+}
+.cta-kick {
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.28em;
+  color: var(--paper);
+  opacity: 0.75;
+}
+.cta h2 {
+  font-size: 38px;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  margin-top: 12px;
+}
+.cta-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex: none;
+}
+.btn-on-ember-solid {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 16px 26px;
+}
+.btn-on-ember-solid:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+.btn-on-ember-ghost {
+  border: 1px solid var(--paper);
+  color: var(--paper);
+  padding: 15px 22px;
+}
+.btn-on-ember-ghost:hover {
+  background: var(--paper);
+  color: var(--ember);
+}
+
+/* ── below the canvas: reflow ────────────────────────────────────────────── */
+
+@media (max-width: 1023px) {
+  /*
+   * Hero: the decorative layer is dropped (it is composed for the 1200px
+   * canvas and cannot be cropped without breaking) and the composition
+   * becomes a stack — headline, the gold panel, then the jump link.
+   */
+  .hero {
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 28px;
+    padding: 40px var(--gutter-mobile) 44px;
+  }
+  .hero-circle,
+  .hero-tri,
+  .hero-rings,
+  .hero-num,
+  .rail {
+    display: none;
+  }
+  .hero-copy,
+  .hero-actions,
+  .hero-disc {
+    position: static;
+    max-width: 100%;
+  }
+  .hero-copy {
+    order: 1;
+  }
+  .hero-disc {
+    order: 2;
+    width: 100%;
+    height: auto;
+    border-radius: 0;
+    align-items: flex-start;
+    padding: 26px 22px 28px;
+    border: var(--hairline);
+  }
+  .hero-actions {
+    order: 3;
+  }
+  .hero-kick {
+    letter-spacing: 0.24em;
+  }
+  .hero-copy h1 {
+    font-size: clamp(38px, 11.5vw, 60px);
+    margin-top: 12px;
+  }
+  .hero-disc-title {
+    font-size: clamp(26px, 7.5vw, 32px);
+  }
+  .hero-disc-btn {
+    align-self: stretch;
+    text-align: center;
+    padding: 16px 20px;
+  }
+  .hero-disc-note {
+    letter-spacing: 0.18em;
+  }
+  .hero-actions .btn-secondary {
+    width: 100%;
+    padding: 16px 22px;
+  }
+
+  /* collapse this page's own grid tracks — see the note in design-system.css */
+  .strip,
+  .how-grid,
+  .caps-grid,
+  .tiers,
+  .faq-grid {
+    grid-template-columns: 1fr;
+  }
+  .caps-grid > *:nth-child(odd) {
+    border-right: 0;
+  }
+  .tiers > *:not(:last-child) {
+    border-right: 0;
+    border-bottom: var(--hairline);
+  }
+
+  .strip-cell {
+    padding: 22px var(--gutter-mobile);
+  }
+  .strip-cell + .strip-cell {
+    border-left: 0;
+    border-top: var(--hairline);
+  }
+
+  .how,
+  .caps-head,
+  .pricing-head,
+  .faq,
+  .privacy,
+  .cta {
+    padding-left: var(--gutter-mobile);
+    padding-right: var(--gutter-mobile);
+  }
+  .how {
+    padding-top: 44px;
+  }
+  .caps-head,
+  .pricing-head,
+  .faq {
+    padding-top: 44px;
+  }
+  .how-head,
+  .privacy-inner,
+  .pricing-head,
+  .cta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 22px;
+  }
+  .how-head h2,
+  .privacy h2 {
+    font-size: clamp(26px, 7vw, 34px);
+  }
+  .how-head-l,
+  .how-head-r,
+  .privacy h2,
+  .privacy-copy {
+    max-width: 100%;
+  }
+  .how-grid {
+    margin-top: 32px;
+  }
+  .how-cell,
+  .caps-cell {
+    padding: 24px var(--gutter-mobile) 26px;
+  }
+  .how-num {
+    font-size: 38px;
+  }
+
+  .privacy {
+    padding-top: 44px;
+    padding-bottom: 40px;
+  }
+  .privacy .spec-list {
+    width: 100%;
+  }
+
+  .tier {
+    padding: 26px var(--gutter-mobile) 30px;
+  }
+  .pricing-note {
+    text-align: left;
+  }
+
+  .faq-grid {
+    margin-top: 18px;
+  }
+
+  .cta {
+    padding-top: 40px;
+    padding-bottom: 40px;
+    align-items: stretch;
+  }
+  .cta h2 {
+    font-size: clamp(28px, 8vw, 34px);
+  }
+  .cta-actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+  .cta-actions .btn {
+    width: 100%;
+  }
+}
