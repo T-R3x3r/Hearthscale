@@ -28,10 +28,13 @@ export const config = {
   publicUrl,
   /** Apex domain used to share the session with `broker.<domain>`. */
   siteDomain,
+  // Trimmed: these three are pasted by hand into secret stores, and a stray
+  // leading space in GOOGLE_CLIENT_ID reaches Google as a different client
+  // ("invalid_client"), which is expensive to diagnose from the outside.
   auth: {
-    secret: process.env.BETTER_AUTH_SECRET ?? '',
-    googleClientId: process.env.GOOGLE_CLIENT_ID ?? '',
-    googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
+    secret: (process.env.BETTER_AUTH_SECRET ?? '').trim(),
+    googleClientId: (process.env.GOOGLE_CLIENT_ID ?? '').trim(),
+    googleClientSecret: (process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
   },
   /** Both public surfaces may initiate auth and receive its final redirect. */
   trustedOrigins: [
