@@ -15,7 +15,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Mark } from './Mark.tsx';
 
 /** Matches the reflow breakpoint in `design-system.css`. */
-const DESKTOP_MQ = '(min-width: 1024px)';
+const DESKTOP_MQ = '(min-width: 1200px)';
 
 export interface NavLink {
   label: string;

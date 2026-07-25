@@ -86,7 +86,6 @@
   );
 
   /* layout */
-  --sheet-w: 1200px;
   --nav-h: 63px; /* 62px bar + 1px rule */
   --nav-h-mobile: 60px;
   --gutter-mobile: 20px;
@@ -139,8 +138,8 @@ body:has(.sheet) {
   background: var(--paper);
   color: var(--ink);
   /*
-   * Absorbs sub-pixel rounding on the zoomed sheet. Must be `hidden`, not
-   * `clip`: `clip` on one axis forces the other to `clip` too, which would
+   * Belt-and-braces against art that bleeds past the band. Must be `hidden`,
+   * not `clip`: `clip` on one axis forces the other to `clip` too, which would
    * kill vertical scrolling. `hidden` leaves overflow-y resolving to `auto`.
    */
   overflow-x: hidden;
@@ -214,13 +213,20 @@ body:has(.sheet) {
 /* ── layout primitives (docs/DESIGN.md §3) ───────────────────────────────── */
 
 /*
- * The sheet is the 1200px design canvas, scaled uniformly by `zoom` (set by
- * `useSheetScale`) to the viewport width — full-bleed, no side rules, no
- * letterboxing, every authored proportion preserved exactly.
+ * The sheet is full-bleed and renders at natural size — nothing is scaled.
+ *
+ * An earlier revision scaled it with `zoom: viewportWidth / 1200`. That was
+ * wrong twice over: on a wide monitor the factor ran to ~2x and pushed the
+ * hero's jump link below the fold, and because browser zoom *reduces*
+ * clientWidth in CSS pixels, the two cancelled exactly — the page did not
+ * respond to zoom at all.
+ *
+ * Bands are now full-bleed and sized in real pixels. Where a band carries art
+ * authored on the 1200px canvas (see `.hero`), only the decorative layer is
+ * scaled — text keeps its authored size, so browser zoom works normally.
  */
 .sheet {
-  width: var(--sheet-w);
-  zoom: var(--sheet-zoom, 1);
+  width: 100%;
   background: var(--paper);
   color: var(--ink);
   overflow: hidden;
@@ -733,12 +739,9 @@ body:has(.sheet) {
 
 /* ── below the canvas: reflow (docs/DESIGN.md §3) ────────────────────────── */
 
-@media (max-width: 1023px) {
+@media (max-width: 1199px) {
   /* sticky needs a scrollable ancestor — the sheet must not clip here */
   .sheet {
-    width: auto;
-    max-width: 100%;
-    zoom: 1;
     overflow: visible;
   }
 

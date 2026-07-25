@@ -2,11 +2,12 @@
  * Hearthscale landing page — a 1:1 implementation of the "Hearthscale Landing"
  * Claude Design composition (paper/industrial direction, docs/DESIGN.md).
  *
- * The page is authored on a 1200px canvas and every shape in the hero sits at
- * its exact pixel offset inside it. `useSheetScale` scales that canvas
- * uniformly to the viewport width, so the page is full-bleed and the
- * composition holds its authored proportions exactly. Below 1024px the hero's
- * decorative layer drops and the structural grids reflow to one column.
+ * The hero is authored on a 1200px canvas. The band is full-bleed and its
+ * height is whatever the first screen has left after the nav and the three-box
+ * strip, so those boxes always close the fold. The decorative shapes anchor to
+ * the band's edges and scale with that height (`useHeroFit`); the headline and
+ * copy stay at authored size so browser zoom still works. Below 1200px the
+ * decorative layer drops and the grids reflow.
  *
  * Chrome (header, drawer, footer) and every reusable class come from the shared
  * design system — see `components/` and `styles/design-system.css`.
@@ -16,7 +17,7 @@
  */
 import { SiteFooter } from './components/SiteFooter.tsx';
 import { SiteHeader } from './components/SiteHeader.tsx';
-import { useSheetScale } from './useSheetScale.ts';
+import { useHeroFit } from './useHeroFit.ts';
 
 /** 23 concentric hairline rounded rects filling the hero's pill. */
 function Rings() {
@@ -131,54 +132,57 @@ const FAQ = [
 ] as const;
 
 export function App() {
-  useSheetScale();
+  useHeroFit();
 
   return (
     <div className="sheet">
       <SiteHeader />
 
       <main>
-        {/* Hero. DOM order carries the stacking: disc (z2) → circle → triangle
-            → rings → rails (z4) → numeral (z3) → copy → actions. */}
+        {/* Hero. The band is full-bleed and carries the rails at its edges.
+            DOM order carries the stacking: rails (z4) → disc (z2) → circle →
+            triangle → rings → numeral (z3) → copy → actions. */}
         <section className="hero">
-          <a className="hero-disc" href="#download">
-            <span className="hero-disc-kick">ONE STEP · NO SETUP</span>
-            <span className="hero-disc-title">
-              Online in
-              <br />
-              90 seconds
-            </span>
-            <span className="hero-disc-btn">DOWNLOAD FOR MACOS</span>
-            <span className="hero-disc-note">FREE · APPLE SILICON · 14 MB</span>
-          </a>
-          <div className="hero-circle" aria-hidden="true" />
-          <div className="hero-tri" aria-hidden="true" />
-          <div className="hero-rings" aria-hidden="true">
-            <Rings />
-          </div>
           <div className="rail rail-l" aria-hidden="true">
             <span>{RAIL_L}</span>
           </div>
           <div className="rail rail-r" aria-hidden="true">
             <span>{RAIL_R}</span>
           </div>
-          <div className="hero-num" aria-hidden="true">
-            90
-          </div>
-          <div className="hero-copy">
-            <div className="hero-kick">YOUR MODEL · YOUR HARDWARE</div>
-            <h1>
-              Your AI.
-              <br />
-              Your machine.
-              <br />
-              Anywhere.
-            </h1>
-          </div>
-          <div className="hero-actions">
-            <a className="btn btn-secondary" href="#how">
-              HOW IT WORKS ↓
+          <div className="hero-canvas">
+            <a className="hero-disc" href="#download">
+              <span className="hero-disc-kick">ONE STEP · NO SETUP</span>
+              <span className="hero-disc-title">
+                Online in
+                <br />
+                90 seconds
+              </span>
+              <span className="hero-disc-btn">DOWNLOAD FOR MACOS</span>
+              <span className="hero-disc-note">FREE · APPLE SILICON · 14 MB</span>
             </a>
+            <div className="hero-circle" aria-hidden="true" />
+            <div className="hero-tri" aria-hidden="true" />
+            <div className="hero-rings" aria-hidden="true">
+              <Rings />
+            </div>
+            <div className="hero-num" aria-hidden="true">
+              90
+            </div>
+            <div className="hero-copy">
+              <div className="hero-kick">YOUR MODEL · YOUR HARDWARE</div>
+              <h1>
+                Your AI.
+                <br />
+                Your machine.
+                <br />
+                Anywhere.
+              </h1>
+            </div>
+            <div className="hero-actions">
+              <a className="btn btn-secondary" href="#how">
+                HOW IT WORKS ↓
+              </a>
+            </div>
           </div>
         </section>
 

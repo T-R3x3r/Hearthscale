@@ -13,21 +13,40 @@
 
 /* ── hero ────────────────────────────────────────────────────────────────── */
 
+/*
+ * The hero band is full-bleed and its height is whatever is left of the first
+ * screen after the nav and the three-box strip (set by `useHeroFit`), so the
+ * boxes always close the fold.
+ *
+ * The decorative shapes are anchored to the band's own edges — disc and numeral
+ * right, ring pill and circle left, rails at the very edges — and every offset
+ * and size below is multiplied by `--hero-s` so they scale with that height
+ * rather than being cropped. `--s` is a local shorthand for readability.
+ *
+ * The headline, the jump link and all copy stay at their authored size: they
+ * are content, not art, so they must keep responding to browser zoom.
+ */
 .hero {
+  --s: var(--hero-s, 1);
   position: relative;
-  height: 640px;
+  height: var(--hero-h, 640px);
   overflow: hidden;
   background: var(--hatch-ember-strong), var(--paper);
 }
+.hero-canvas {
+  display: contents;
+}
 
-/* the gold disc CTA — z2. 560px disc + 62px inner padding */
+/* the gold disc CTA — z2. 560px disc + 62px inner padding, anchored top-right */
 .hero-disc {
   position: absolute;
   z-index: 2;
-  right: -140px;
-  top: 70px;
+  right: calc(-140px * var(--s));
+  top: calc(70px * var(--s));
   width: 622px;
   height: 560px;
+  transform: scale(var(--s));
+  transform-origin: 100% 0;
   border-radius: 50%;
   background:
     repeating-linear-gradient(-38deg, rgba(226, 85, 30, 0.5) 0 1px, transparent 1px 5px),
@@ -71,26 +90,32 @@
   margin-top: 12px;
 }
 
-/* hatched circle, bottom left */
+/* hatched circle, anchored bottom-left */
 .hero-circle {
   position: absolute;
-  left: -120px;
-  bottom: -260px;
+  left: calc(-120px * var(--s));
+  bottom: calc(-260px * var(--s));
   width: 640px;
   height: 640px;
+  transform: scale(var(--s));
+  transform-origin: 0 100%;
   border-radius: 50%;
   background:
     repeating-radial-gradient(circle at 50% 50%, rgba(226, 85, 30, 0.5) 0 1px, transparent 1px 6px),
     radial-gradient(circle at 50% 50%, #ffdf9e, #ffb95c);
 }
 
-/* hard-clipped blueprint triangle */
+/*
+ * Hard-clipped blueprint triangle. Authored 228 → 1063 on the 1200 canvas. It
+ * is anchored to both edges rather than given a fixed width, so it keeps
+ * bridging the ring pill and the gold disc however wide the band gets.
+ */
 .hero-tri {
   position: absolute;
-  top: -108px;
-  left: 228px;
-  width: 835px;
-  height: 769px;
+  top: calc(-108px * var(--s));
+  left: calc(228px * var(--s));
+  right: calc(137px * var(--s));
+  height: calc(769px * var(--s));
   clip-path: polygon(100% 0, 0 100%, 100% 100%);
   background: repeating-linear-gradient(
     52deg,
@@ -99,13 +124,15 @@
   );
 }
 
-/* concentric-ring pill */
+/* concentric-ring pill, anchored top-left */
 .hero-rings {
   position: absolute;
-  left: -70px;
-  top: -120px;
+  left: calc(-70px * var(--s));
+  top: calc(-120px * var(--s));
   width: 820px;
   height: 470px;
+  transform: scale(var(--s));
+  transform-origin: 0 0;
   border-radius: 999px;
   background: var(--paper-2);
   box-shadow: 0 0 0 1px #e07a1f; /* a border, not a glow — docs/DESIGN.md §3 */
@@ -142,13 +169,13 @@
   border-left: 1px solid var(--ink-25);
 }
 
-/* oversized numeral — z3 */
+/* oversized numeral — z3, anchored top-right */
 .hero-num {
   position: absolute;
   z-index: 3;
-  right: 60px;
-  top: 34px;
-  font: 700 150px var(--font-display);
+  right: calc(60px * var(--s));
+  top: calc(34px * var(--s));
+  font: 700 calc(150px * var(--s)) var(--font-display);
   letter-spacing: -0.05em;
   color: var(--ember);
   line-height: 1;
@@ -539,7 +566,7 @@
 
 /* ── below the canvas: reflow ────────────────────────────────────────────── */
 
-@media (max-width: 1023px) {
+@media (max-width: 1199px) {
   /*
    * Hero: the decorative layer is dropped (it is composed for the 1200px
    * canvas and cannot be cropped without breaking) and the composition
