@@ -416,19 +416,19 @@ were covered by typecheck, lint and build, and nothing else.
 against real Postgres, covering ownership, revocation ordering, Better Auth's
 session endpoint, Google authorization URL generation, signed/tampered session
 rejection, and the conversation/message lifecycle. `apps/web` has a Playwright
-harness with six Chromium tests. It starts the real API and Vite app against
+harness with seven Chromium tests. It starts the real API and Vite app against
 Postgres, then the production broker entrypoint and the repository's
 `fake-device`; WebSockets are not mocked. It proves the unauthenticated gate, a
 real Better Auth HMAC session, live device/model selection, streamed chat,
-per-request cancellation, relay session rejection/re-authentication, and
-history reload.
+per-request cancellation, relay session rejection/re-authentication, history
+reload, and inline device rename.
 
 The harness seeds only one test user/session and one hashed device credential in
 global setup, then deletes that exact identity in teardown; it adds no
-production route, flag, or auth bypass. Remaining browser gaps are the dashboard
-rename control (§6.13), pairing-code UI, destructive unpair, mobile browsers,
-and the external Google/proxy path. Those are real gaps, so this item remains
-open rather than claiming end-to-end completeness.
+production route, flag, or auth bypass. Remaining browser gaps are the
+pairing-code UI, destructive unpair, mobile browsers, and the external
+Google/proxy path. Those are real gaps, so this item remains open rather than
+claiming end-to-end completeness.
 
 ### 6.3 `mvp/` follows different formatting conventions to the root — **Low**
 
@@ -533,15 +533,12 @@ Better Auth's `getSession`. The broker is the only custom parser because it
 authenticates a WebSocket upgrade in a separate process, and its signature
 operation comes directly from `better-auth/crypto`.
 
-### 6.13 Device rename has an API but no UI — **Low (web app)**
+### 6.13 Device rename has an API but no UI — ~~**Low (web app)**~~ **fixed 2026-07-25**
 
-`PATCH /api/devices/:id` enforces ownership and is covered against real
-Postgres, but `/app/devices` exposes only unpair. The original dashboard
-milestone includes rename, so it is mostly complete rather than complete.
-
-**Fix:** add a small inline rename control that calls the existing client/API
-method. This does not block the core pair/unpair demo, but it should not vanish
-from the plan merely because the backend is ready.
+**Fixed:** `/app/devices` now exposes an inline rename form with save/cancel,
+validation, busy state, and API errors. It calls the existing
+ownership-predicated route; Playwright renames the real seeded device and
+reloads the page to prove the new name is durable.
 
 ---
 
@@ -574,12 +571,13 @@ are not enabled yet. The target is decided: the existing Lightsail service at
    GitHub secrets. This remains the **Blocker** for a real-user demo, but is
    deliberately deferred while code work continues.
 8. ~~**6.10** — build and full-stack-test the chat UI.~~ Done.
-9. Everything else, roughly by severity.
+9. ~~**6.13** — expose the already-built device rename route.~~ Done.
+10. Everything else, roughly by severity.
 
 **Where things stand (2026-07-25):** the broker is durable and every **High**
 fixable inside it is fixed. Better Auth is implemented and its cookie is
 verified, but the live Google client and secrets still need provisioning
 (§6.9), so the demo cannot yet be performed by a real user. The seeded-session
-chat loop now works through the real stack; the device rename UI (§6.13) is the
-remaining small web gap. §1.2 and §2.1 only bite with more than one broker
-instance, and §5.1 is the E2EE roadmap item in [`PRODUCT.md`](../PRODUCT.md).
+web loop now works through the real stack, including persistent device rename.
+§1.2 and §2.1 only bite with more than one broker instance, and §5.1 is the
+E2EE roadmap item in [`PRODUCT.md`](../PRODUCT.md).

@@ -28,3 +28,4 @@ export const E2E_DEVICE = {
 
 export const E2E_DEVICE_REPLY =
   'This answer streamed from the fake device through the real Hearthscale broker and into the browser.';
+export const E2E_RENAMED_DEVICE_NAME = 'Renamed Playwright Mac mini';

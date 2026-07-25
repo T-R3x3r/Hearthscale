@@ -79,8 +79,8 @@ The state of the company, at a glance. This is the main thing to keep current.
           resume/rename/delete
     - [x] Full-stack Playwright coverage against Postgres + the real broker +
           `fake-device`; no mocked relay
-    - [ ] Add the dashboard rename control (the API/client method is already
-          implemented and tested)
+    - [x] Inline device rename, persisted through the ownership-safe API and
+          covered through browser reload
     - [ ] Provision the Google OAuth client and its three GitHub secrets, then
           run the real Google callback and production-cookie checklist; until
           then the live demo still cannot sign in
@@ -128,17 +128,17 @@ the Chromium suite.
 store adapter and the API's routes are tested against a real database on
 purpose, so the suite fails with an actionable message rather than skipping.
 The current local run is 173 Vitest tests (117 broker, 19 protocol, 37 API) plus
-six Playwright browser tests, with typecheck, lint and build also clean. The
+seven Playwright browser tests, with typecheck, lint and build also clean. The
 browser suite seeds a real Better Auth session and signed cookie without adding
 a production bypass, then runs Postgres + broker + `fake-device` for streaming,
-stop, relay re-authentication, and history reload. It does not cover Google's
-external callback/token exchange; that remains in
+stop, relay re-authentication, history reload, and persistent device rename. It
+does not cover Google's external callback/token exchange; that remains in
 [`docs/DEPLOY.md`](docs/DEPLOY.md)'s manual checklist.
 
 ## Status
 
 Brand and name locked; the website is **live at
 [hearthscale.com](https://hearthscale.com)** and auto-deploys on push to `main`.
-The next small web task is the missing device-rename control; the next major
-component is the desktop client. Google OAuth provisioning/live verification is
-deliberately deferred, but remains the external blocker for a real-user demo.
+The next major component is the desktop client. Google OAuth provisioning/live
+verification is deliberately deferred, but remains the external blocker for a
+real-user demo.

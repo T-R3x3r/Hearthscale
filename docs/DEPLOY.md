@@ -19,11 +19,11 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - [x] Cross-subdomain cookie configuration and broker HMAC verification.
 - [x] Local automated verification: 173 Vitest tests, including 37 API tests on
       real Postgres and broker coverage for signed/tampered/expired cookies,
-      plus six Chromium tests.
+      plus seven Chromium tests.
 - [x] Typecheck, lint, build, formatting, peer checks, and production app image.
 - [x] Push the auth/session-harness commits and confirm their GitHub Actions
       runs.
-- [ ] Push the full-stack chat commit and confirm its Postgres + broker +
+- [x] Push the full-stack chat commit and confirm its Postgres + broker +
       `fake-device` Chromium run on GitHub Actions.
 - [ ] Create the Google OAuth client and add demo test users.
 - [ ] Store `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, and

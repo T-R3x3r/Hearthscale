@@ -17,22 +17,22 @@ so it can reach demo quality before the macOS client exists. Depends on
 > (Express). See [`ARCHITECTURE.md`](../ARCHITECTURE.md) §7. The milestones
 > below still hold — only the framework underneath them changed.
 
-## Status — web chat loop built; live auth and device rename pending (2026-07-25)
+## Status — web product loop built; live auth and final polish pending (2026-07-25)
 
 | Milestone               | Status                                                                                                                                                                                                                                                                        |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Foundation           | **Code complete:** shared Drizzle schema, Google-only Better Auth, `/app` auth gate, brand theme, cross-subdomain cookie configuration, broker signature verification, and a real-session Playwright harness. **Manual:** provision Google and live-test the callback/cookie. |
-| 2. Device dashboard     | **Mostly complete:** list, pair, unpair, ownership enforcement, presence, and immediate broker disconnect are built. The rename API exists and is tested; its UI control is still missing.                                                                                    |
+| 2. Device dashboard     | **Built:** list, inline rename, pair, unpair, ownership enforcement, presence, and immediate broker disconnect.                                                                                                                                                               |
 | 3. Chat UI              | **Built:** route/sidebar, online device and model selection, streamed Markdown, stop, reconnect without implicit replay, error/empty states, and prompt reuse.                                                                                                                |
-| 4. Persistence & polish | **Core loop built:** conversation/message tables and ownership-safe APIs are wired to stream checkpoints, resume, rename/delete, and keyset pagination in the UI. The device-rename control, manual mobile pass, and download page remain.                                    |
+| 4. Persistence & polish | **Core loop built:** conversation/message tables and ownership-safe APIs are wired to stream checkpoints, resume, rename/delete, and keyset pagination in the UI. The manual mobile pass and download page remain.                                                            |
 | 5. Deploy               | The app image/workflow exist. Auth credentials and live verification are pending; the broker container/hostname are also not deployed.                                                                                                                                        |
 
 The current automated boundary is 37 API tests against real Postgres, the
-broker's signed-session tests, and six Chromium tests. The browser suite covers
+broker's signed-session tests, and seven Chromium tests. The browser suite covers
 the unauthenticated gate, a correctly signed seeded Better Auth session, a live
 device/model, real broker streaming, stop, relay session re-authentication, and
-history reload against Postgres + `fake-device`. There is no real Google token
-exchange yet.
+history reload and device rename against Postgres + `fake-device`. There is no
+real Google token exchange yet.
 
 ## Stack
 
@@ -125,11 +125,10 @@ execute the local and production checks in [`DEPLOY.md`](../DEPLOY.md). Do not
 mark the live login complete until Google returns a real user session and the
 production cookie reaches the broker hostname.
 
-### 2. Device dashboard — **mostly built**
+### 2. Device dashboard — **built**
 
 - `/app/devices`: device list with live online/offline status, hardware summary,
-  installed models, and remove. The API supports rename, but the dashboard does
-  not expose that control yet.
+  installed models, inline rename, and remove.
 - `/app/pair`: enter the device code shown by the client → confirm via broker
   API → device appears in the list.
 
@@ -227,10 +226,11 @@ the web app also restarts the broker and disconnects every device
   states, pagination, rename/delete, and database constraints.
 - Broker tests independently cover Better Auth HMAC verification, the
   production `__Secure-` cookie name, session expiry/recheck, and socket close.
-- Six Playwright/Chromium tests start the real API, Vite app, production broker
+- Seven Playwright/Chromium tests start the real API, Vite app, production broker
   entrypoint, Postgres adapter, and `fake-device`. They prove the auth boundary,
   live device/model selection, streamed response, stop + persisted
-  cancellation, relay-session rejection/re-authentication, and history reload.
+  cancellation, relay-session rejection/re-authentication, history reload, and
+  persistent inline device rename.
 - `apps/web` typechecks and builds with chat code split from the landing bundle;
   root lint is clean.
 
@@ -240,17 +240,13 @@ the web app also restarts the broker and disconnects every device
   locally and at `app.hearthscale.com`.
 - Verify the production cookie is `HttpOnly`, `Secure`, scoped to
   `hearthscale.com`, and accepted by `broker.hearthscale.com`.
-- Add the device-dashboard rename control and cover it in the same real-stack
-  Playwright harness.
 - Manual mobile pass on a real phone (Safari iOS at minimum) for login, pairing,
   chat, sign-out, and revoked-session behavior.
-- Confirm the Playwright-enabled commit on the GitHub runner, including its
-  Postgres service and downloaded Chromium.
 
 ## Exit criterion
 
 **Not met.** The seeded-session desktop loop works against real Postgres,
-broker, and `fake-device` and looks like Hearthscale. The device-rename control,
-real Google login/cross-subdomain production handshake, broker rollout, and a
-manual physical-phone pass remain before the deployed demo meets this
-criterion.
+broker, and `fake-device` and looks like Hearthscale, including persistent
+device rename. The real Google login/cross-subdomain production handshake,
+broker rollout, and a manual physical-phone pass remain before the deployed
+demo meets this criterion.

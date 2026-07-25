@@ -7,9 +7,8 @@ brand/visual rules in [`BRAND.md`](BRAND.md).
 > **Current state:** the marketing site, shared Postgres layer, Google auth
 > implementation, broker, pairing flow, device dashboard, and chat persistence
 > API plus streaming chat UI are built. The Google OAuth client/secrets and live
-> login verification are not; neither are the device-rename control, broker
-> rollout, or desktop client. Plans in §5–§7 record both the decisions and what
-> landed.
+> login verification are not; neither are the broker rollout or desktop client.
+> Plans in §5–§7 record both the decisions and what landed.
 
 ---
 
@@ -83,24 +82,23 @@ Two things the merge forced, worth knowing because they are load-bearing:
   ownership-safe conversation/message persistence, security headers, static
   SPA serving, and fail-soft database handling.
 - `apps/web`: on-brand landing page plus the authenticated `/app` shell, core
-  device dashboard, pairing form, and persisted streaming chat. The rename API
-  exists; its device-dashboard UI control remains.
+  device dashboard with inline rename, pairing form, and persisted streaming
+  chat.
 - `apps/broker` + `packages/protocol`: durable WebSocket relay and wire protocol.
 - App container + deploy pipeline (Dockerfile, Caddy, cloudflared, Lightsail
   workflow); the broker image exists but is not yet in the live container set.
 
-**Next code work:** add the small device-rename control, then build the desktop
-client. Google OAuth provisioning is deliberately deferred but remains the
-external blocker for the live-user demo. Real marketing content remains
-separate work.
+**Next code work:** build the desktop client. Google OAuth provisioning is
+deliberately deferred but remains the external blocker for the live-user demo.
+Real marketing content remains separate work.
 
 **Verification boundary:** 173 Vitest tests pass locally (117 broker, 19
 protocol, 37 API), including real-Postgres store/API suites, conversation
-lifecycle constraints, and signed-session behavior. Six Playwright tests cover
+lifecycle constraints, and signed-session behavior. Seven Playwright tests cover
 the browser auth gate, a real signed seeded session, and the full Postgres +
-broker + `fake-device` stream/stop/re-authenticate/reload path; the earlier
-auth-harness commit passed on the GitHub runner. Google itself has not been
-called, and this new full-stack commit still needs its runner confirmation.
+broker + `fake-device` stream/stop/re-authenticate/reload path plus persistent
+device rename. The chat/full-stack harness commit passed on the GitHub runner.
+Google itself has not been called.
 
 ## 4. Conventions (load-bearing — match these)
 

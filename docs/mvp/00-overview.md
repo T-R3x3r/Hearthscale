@@ -36,8 +36,8 @@ Each of these is independently executable once the protocol (the shared contract
 1. [Wire protocol](01-protocol.md) — build first; contract between all components — **✅ done (2026-07-23)**
 2. [Broker backend](02-broker.md) — WebSocket relay + device registry + pairing — **implementation ✅ done (2026-07-25); deployment pending**
 3. [Web app](03-web-app.md) — auth, core device dashboard, chat persistence,
-   streaming UI, and full-stack browser loop **implemented**; device rename
-   control, Google provisioning/live verification, and mobile pass **pending**
+   streaming UI, device rename, and full-stack browser loop **implemented**;
+   Google provisioning/live verification and mobile pass **pending**
 4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models
 
 ## Repo layout (monorepo: pnpm workspaces + Cargo workspace)
@@ -80,10 +80,11 @@ from another.
    signed-in shell, core device dashboard, pairing, unpair, and
    conversation/message persistence API are built. The chat route now streams
    through the real broker, persists/resumes history, stops one request, and
-   reconnects without automatic replay. The 37 API tests and six Chromium tests
-   run against Postgres; the browser suite also starts `fake-device`. A human
-   must still provision Google OAuth and live-test the callback/cookie. See
-   [`SHORTCUTS.md`](SHORTCUTS.md) §6.9 and §6.13.
+   reconnects without automatic replay. Device rename is also exposed inline.
+   The 37 API tests and seven Chromium tests run against Postgres; the browser
+   suite also starts `fake-device`. A human must still provision Google OAuth
+   and live-test the callback/cookie. See
+   [`SHORTCUTS.md`](SHORTCUTS.md) §6.9.
 4. macOS client
 5. Integration hardening
 
@@ -153,7 +154,7 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 **Automated and complete locally:**
 
-- 173 Vitest tests: 117 broker, 19 protocol, and 37 API, plus six Playwright
+- 173 Vitest tests: 117 broker, 19 protocol, and 37 API, plus seven Playwright
   browser tests for the auth gate, a correctly signed seeded session, and the
   Postgres + broker + `fake-device` chat loop.
 - Store-contract and API-route suites use real Postgres; they fail rather than
