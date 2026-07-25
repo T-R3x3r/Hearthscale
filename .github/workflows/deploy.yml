@@ -50,10 +50,21 @@ jobs:
             done
           fi
 
+      - name: Report service capacity
+        run: |
+          set -euo pipefail
+          aws lightsail get-container-services --service-name "$SERVICE_NAME" \
+            --query 'containerServices[0].{power:power,scale:scale,state:state,ram:powerId}' \
+            --output table
+          echo "Containers in this deployment: caddy, app, broker, cloudflared."
+          echo "If the broker crash-loops on memory, bump with:"
+          echo "  aws lightsail update-container-service --service-name $SERVICE_NAME --power micro"
+
       - name: Build images
         run: |
           set -euo pipefail
           docker build -t app:latest .
+          docker build -t broker:latest -f apps/broker/Dockerfile .
           docker build -t caddy:latest infra/caddy
 
       - name: Prune old Lightsail images (keep latest 4)
@@ -62,8 +73,10 @@ jobs:
           images=$(aws lightsail get-container-images --service-name "$SERVICE_NAME" \
             --query 'containerImages[*].image' --output text || true)
           count=$(echo "$images" | wc -w)
-          if [ "$count" -ge 5 ]; then
-            for img in $(echo "$images" | tr '\t' '\n' | tail -n +5); do
+          # Three images per deploy now (app, broker, caddy), so keep six: the
+          # live set plus the previous one, which is what a rollback needs.
+          if [ "$count" -ge 7 ]; then
+            for img in $(echo "$images" | tr '\t' '\n' | tail -n +7); do
               aws lightsail delete-container-image --service-name "$SERVICE_NAME" --image "$img" || true
             done
           fi
@@ -76,20 +89,28 @@ jobs:
           aws lightsail push-container-image --service-name "$SERVICE_NAME" \
             --label app --image app:latest 2>&1 | tee /tmp/app.txt
           aws lightsail push-container-image --service-name "$SERVICE_NAME" \
+            --label broker --image broker:latest 2>&1 | tee /tmp/broker.txt
+          aws lightsail push-container-image --service-name "$SERVICE_NAME" \
             --label caddy --image caddy:latest 2>&1 | tee /tmp/caddy.txt
           app_ref=$(parse_ref /tmp/app.txt); caddy_ref=$(parse_ref /tmp/caddy.txt)
-          if [ -z "$app_ref" ] || [ -z "$caddy_ref" ]; then echo "Could not parse image refs"; exit 1; fi
-          echo "app_ref=$app_ref"     >> "$GITHUB_OUTPUT"
-          echo "caddy_ref=$caddy_ref" >> "$GITHUB_OUTPUT"
+          broker_ref=$(parse_ref /tmp/broker.txt)
+          if [ -z "$app_ref" ] || [ -z "$caddy_ref" ] || [ -z "$broker_ref" ]; then
+            echo "Could not parse image refs"; exit 1
+          fi
+          echo "app_ref=$app_ref"       >> "$GITHUB_OUTPUT"
+          echo "broker_ref=$broker_ref" >> "$GITHUB_OUTPUT"
+          echo "caddy_ref=$caddy_ref"   >> "$GITHUB_OUTPUT"
 
       - name: Create deployment
         env:
           APP_IMAGE: ${{ steps.push.outputs.app_ref }}
+          BROKER_IMAGE: ${{ steps.push.outputs.broker_ref }}
           CADDY_IMAGE: ${{ steps.push.outputs.caddy_ref }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          INTERNAL_API_SECRET: ${{ secrets.INTERNAL_API_SECRET }}
           CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
         run: |
           set -euo pipefail
@@ -98,10 +119,12 @@ jobs:
           containers=$(jq -n \
             --arg caddy_image "$CADDY_IMAGE" \
             --arg app_image "$APP_IMAGE" \
+            --arg broker_image "$BROKER_IMAGE" \
             --arg database_url "$DATABASE_URL" \
             --arg auth_secret "$BETTER_AUTH_SECRET" \
             --arg google_client_id "$GOOGLE_CLIENT_ID" \
             --arg google_client_secret "$GOOGLE_CLIENT_SECRET" \
+            --arg internal_secret "$INTERNAL_API_SECRET" \
             '{
               caddy: {
                 image: $caddy_image,
@@ -119,7 +142,25 @@ jobs:
                   DATABASE_URL: $database_url,
                   BETTER_AUTH_SECRET: $auth_secret,
                   GOOGLE_CLIENT_ID: $google_client_id,
-                  GOOGLE_CLIENT_SECRET: $google_client_secret
+                  GOOGLE_CLIENT_SECRET: $google_client_secret,
+                  BROKER_URL: "http://localhost:3002",
+                  INTERNAL_API_SECRET: $internal_secret
+                }
+              },
+              broker: {
+                image: $broker_image,
+                ports: { "3002": "HTTP" },
+                environment: {
+                  NODE_ENV: "production",
+                  PORT: "3002",
+                  DATABASE_URL: $database_url,
+                  # Same value as the app: this is how the broker verifies the
+                  # session cookie HMAC without calling back into the API.
+                  BETTER_AUTH_SECRET: $auth_secret,
+                  INTERNAL_API_SECRET: $internal_secret,
+                  # Both public origins serve the SPA, and the broker refuses to
+                  # start in production with an empty allowlist.
+                  ALLOWED_ORIGINS: "https://app.hearthscale.com,https://hearthscale.com"
                 }
               }
             }')

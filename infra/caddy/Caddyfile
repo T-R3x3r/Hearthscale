@@ -9,12 +9,12 @@
 	admin off
 }
 
-# ── The broker (WebSocket relay) goes live here once apps/broker is deployed as a
-#    second container. Uncomment then. reverse_proxy handles WS upgrades natively. ──
-# http://broker.{$SITE_DOMAIN} {
-# 	encode zstd gzip
-# 	reverse_proxy localhost:3002
-# }
+# ── The broker (WebSocket relay). reverse_proxy handles WS upgrades natively.
+#    No `encode` here: compressing a relay stream buys nothing and interferes
+#    with the incremental token frames the whole product is built on. ──────────
+http://broker.{$SITE_DOMAIN} {
+	reverse_proxy {$BROKER_UPSTREAM:localhost:3002}
+}
 
 # ── Everything else: the web app + its API + the Lightsail health check + the raw
 #    *.cs.amazonlightsail.com URL (whose Host header isn't a custom domain). ──────

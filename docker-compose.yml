@@ -15,6 +15,25 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
+      BROKER_URL: http://broker:3002
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  broker:
+    build:
+      context: .
+      dockerfile: apps/broker/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: '3002'
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/hearthscale
+      # The same value the app gets: the broker verifies the session cookie's
+      # HMAC itself rather than calling back into the API.
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
+      # Production refuses an empty allowlist, so the mirror sets one too.
+      ALLOWED_ORIGINS: http://localhost:8080
     depends_on:
       postgres:
         condition: service_healthy
@@ -25,10 +44,12 @@ services:
     environment:
       SITE_DOMAIN: localhost
       SITE_UPSTREAM: app:3001
+      BROKER_UPSTREAM: broker:3002
     ports:
       - '8080:80'
     depends_on:
       - app
+      - broker
 
   # Local Postgres for development and for the store tests. Production uses
   # PlanetScale (docs/ARCHITECTURE.md §5); this exists so DrizzleStore is tested

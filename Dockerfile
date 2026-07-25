@@ -35,8 +35,11 @@ ENV FRONTEND_DIST=/app/public
 
 USER node
 EXPOSE 3001
+# 127.0.0.1, not localhost: that name resolves to ::1 first in this image and the
+# server binds IPv4, so `localhost` here fails with "connection refused" forever.
+# Lightsail runs its own endpoint health check, which is why this went unnoticed.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
-  CMD wget -qO- http://localhost:3001/api/health || exit 1
+  CMD wget -qO- "http://127.0.0.1:${PORT:-3001}/api/health" || exit 1
 
 # One process: migrate on startup (no-op without a DB), then serve.
 CMD ["node", "dist/server.js"]
