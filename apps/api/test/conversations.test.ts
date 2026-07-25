@@ -8,6 +8,7 @@ import {
   createDatabase,
   createPool,
   device,
+  isLocalConnection,
   message,
   migrateToLatest,
   session,
@@ -19,6 +20,16 @@ import { eq } from 'drizzle-orm';
 
 const DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgres://postgres:postgres@127.0.0.1:5433/hearthscale';
+
+// This suite truncates the `hearthscale` schema between cases, and production is
+// an instance shared with another project (`docs/DATABASE-SETUP.md`). An
+// inherited production DATABASE_URL must fail here, not delete rows.
+if (!isLocalConnection(DATABASE_URL)) {
+  throw new Error(
+    `refusing to run destructive tests against ${DATABASE_URL.replace(/\/\/[^@]*@/, '//***@')}: ` +
+      'unset DATABASE_URL, or point it at the local docker-compose Postgres (127.0.0.1:5433).',
+  );
+}
 
 process.env.DATABASE_URL = DATABASE_URL;
 process.env.INTERNAL_API_SECRET = 'test-internal-secret-0123456789';

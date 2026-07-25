@@ -30,9 +30,12 @@ Pool `max` defaults to 5 rather than `pg`'s 10 for the same reason: the connecti
 budget belongs to both projects.
 
 Suites that write must refuse a non-local `DATABASE_URL` — see `isLocalConnection`
-and the guards in `apps/broker/test/support/postgres.ts` and
-`apps/api/test/devices.test.ts`. They `truncate` the `hearthscale` tables between
-cases.
+and the guards in `apps/broker/test/support/postgres.ts`,
+`apps/api/test/devices.test.ts`, `apps/api/test/conversations.test.ts` and
+`apps/web/e2e/support/constants.ts`. The first three `truncate` the `hearthscale`
+tables between cases; the e2e fixtures forge a signed-in identity. **A new suite
+that touches the database needs the same guard** — the default connection string
+is local, but an inherited environment variable silently overrides it.
 
 ## Tables
 
