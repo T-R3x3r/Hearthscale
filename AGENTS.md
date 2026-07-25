@@ -12,6 +12,10 @@ the broker ([`apps/broker`](apps/broker/)), and a device emulator
 ([`packages/fake-device`](packages/fake-device/)). One pnpm workspace — the
 former nested `mvp/` workspace was merged in on 2026-07-25.
 
+The marketing site, the signed-in web app, and the broker are all deployed and
+verified in production as of 2026-07-25. The desktop client (`client/`) does not
+exist yet and is the only missing MVP component.
+
 ## The one rule that matters
 
 **These are decided. Respect them; don't invent the rest.**

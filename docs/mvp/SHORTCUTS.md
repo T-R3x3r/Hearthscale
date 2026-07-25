@@ -426,8 +426,10 @@ reload, and inline device rename.
 The harness seeds only one test user/session and one hashed device credential in
 global setup, then deletes that exact identity in teardown; it adds no
 production route, flag, or auth bypass. Remaining browser gaps are the
-pairing-code UI, destructive unpair, mobile browsers, and the external
-Google/proxy path. Those are real gaps, so this item remains open rather than
+pairing-code UI, destructive unpair, and mobile browsers. The external
+Google/proxy path is no longer a gap in practice — it was verified by hand
+against production on 2026-07-25 ([`../DEPLOY.md`](../DEPLOY.md)) — but it is
+still not covered by any automated test, so this item remains open rather than
 claiming end-to-end completeness.
 
 ### 6.3 `mvp/` follows different formatting conventions to the root — **Low**
@@ -484,7 +486,7 @@ interface ([`ws/socket.ts`](../../apps/broker/src/ws/socket.ts)).
 **Fix:** a properly overloaded event-map interface, if it ever causes a real
 mistake.
 
-### 6.9 Google OAuth is not provisioned yet — **Blocker (web app)**
+### 6.9 Google OAuth is not provisioned yet — ~~**Blocker (web app)**~~ **fixed 2026-07-25**
 
 The code side is complete as of 2026-07-25: Google-only Better Auth is mounted
 before JSON parsing, uses the shared Drizzle tables, gates `/app`, scopes its
@@ -497,14 +499,16 @@ authorization URL, reject tampered cookies, and run the sign-in gate plus a
 correctly signed seeded session in Chromium. They do not call Google, exchange
 an authorization code, or prove the production cross-subdomain cookie.
 
-What remains is external state: create the Google OAuth web client, add the
-authorised origins/callbacks from [`DEPLOY.md`](../DEPLOY.md), and store
-`BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET` in GitHub.
-The repo currently has none of those three secrets. Until they exist, the
-fail-soft guard deliberately leaves `/api/auth/*` unmounted and **the live demo
-still cannot be performed by a real user.** After provisioning, the callback,
-cookie attributes, database session, sign-out, and broker handshake must be
-checked manually per [`DEPLOY.md`](../DEPLOY.md).
+**Fixed:** the OAuth web client exists, all secrets are stored, and the callback,
+cookie attributes, database session, sign-out, and broker handshake were checked
+by hand against production on 2026-07-25 per [`DEPLOY.md`](../DEPLOY.md).
+
+Two things are worth carrying forward. A stray leading space in the stored
+`GOOGLE_CLIENT_ID` made Google answer `invalid_client — The OAuth client was not
+found`, which is indistinguishable from never having created the client;
+`config.ts` now trims all three credentials. And the consent screen is still an
+External app in **Testing** mode, so only explicitly added test users can sign
+in — publishing and verification remain a pre-launch decision, not a bug.
 
 ### 6.10 The chat UI does not exist — ~~**High (web app)**~~ **fixed 2026-07-25**
 
@@ -567,17 +571,17 @@ are not enabled yet. The target is decided: the existing Lightsail service at
 4. ~~**3.4, 3.5, 2.5** — session re-validation, device revocation, quotas.~~ Done.
 5. ~~**1.1** — the Postgres adapter.~~ Done.
 6. ~~**3.3 + the code half of 6.9** — wire Better Auth and verify its cookie.~~ Done.
-7. **6.9 operator setup** — provision the Google OAuth client and three missing
-   GitHub secrets. This remains the **Blocker** for a real-user demo, but is
-   deliberately deferred while code work continues.
+7. ~~**6.9 operator setup** — provision the Google OAuth client and secrets.~~
+   Done; verified live.
 8. ~~**6.10** — build and full-stack-test the chat UI.~~ Done.
 9. ~~**6.13** — expose the already-built device rename route.~~ Done.
 10. Everything else, roughly by severity.
 
 **Where things stand (2026-07-25):** the broker is durable and every **High**
-fixable inside it is fixed. Better Auth is implemented and its cookie is
-verified, but the live Google client and secrets still need provisioning
-(§6.9), so the demo cannot yet be performed by a real user. The seeded-session
-web loop now works through the real stack, including persistent device rename.
+fixable inside it is fixed. Google auth, the broker, and the chat surface are
+all deployed, and a real user can sign in and reach a connected relay socket —
+but not complete the demo, because no desktop client exists for their hardware
+to join. The seeded-session web loop works through the real stack, including
+persistent device rename.
 §1.2 and §2.1 only bite with more than one broker instance, and §5.1 is the
 E2EE roadmap item in [`PRODUCT.md`](../PRODUCT.md).

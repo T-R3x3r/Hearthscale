@@ -16,7 +16,7 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - [x] React `/app` auth gate and sign-in/sign-out controls.
 - [x] Shared Drizzle auth tables and startup migrations.
 - [x] Cross-subdomain cookie configuration and broker HMAC verification.
-- [x] Local automated verification: 173 Vitest tests, including 37 API tests on
+- [x] Local automated verification: 174 Vitest tests, including 38 API tests on
       real Postgres and broker coverage for signed/tampered/expired cookies,
       plus seven Chromium tests.
 - [x] Typecheck, lint, build, formatting, peer checks, and production app image.
@@ -118,9 +118,9 @@ by `deploy.yml`:
 | `GOOGLE_CLIENT_SECRET`                        | OAuth web client secret from step 3                      |
 | `INTERNAL_API_SECRET`                         | `openssl rand -base64 32`; shared by the app and broker  |
 
-`BETTER_AUTH_SECRET` must be stable and at least 32 characters. When the broker
-container joins the workflow, pass this **same production value** to it; that is
-how it verifies Better Auth's session-cookie HMAC.
+`BETTER_AUTH_SECRET` must be stable and at least 32 characters. The workflow
+passes this **same production value** to the broker container; that is how it
+verifies Better Auth's session-cookie HMAC without calling back into the API.
 
 The deployment sets the non-secret values directly:
 
@@ -150,8 +150,10 @@ or run the workflow manually and verify:
    `hearthscale.user` table, and `/api/auth/get-session` returns that user.
 4. The browser's session cookie is `HttpOnly`, `Secure`, and scoped to
    `hearthscale.com`.
-5. Sign out removes the database session; once the broker is deployed, its next
-   session recheck closes any open relay socket.
+5. Sign out removes the database session, and the broker's next session recheck
+   closes any open relay socket.
+6. A signed-in browser at `/app/chat` reports **Relay connected**, which proves
+   the `hearthscale.com`-scoped cookie reached `broker.hearthscale.com`.
 
 The raw `*.cs.amazonlightsail.com` URL remains useful for health debugging, but
 Google OAuth must use the configured `app.hearthscale.com` callback.

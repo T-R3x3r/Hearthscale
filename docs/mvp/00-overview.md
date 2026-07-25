@@ -81,7 +81,7 @@ from another.
    conversation/message persistence API are built. The chat route now streams
    through the real broker, persists/resumes history, stops one request, and
    reconnects without automatic replay. Device rename is also exposed inline.
-   The 37 API tests and seven Chromium tests run against Postgres; the browser
+   The 38 API tests and seven Chromium tests run against Postgres; the browser
    suite also starts `fake-device`. Google OAuth is provisioned and a real
    login and sign-out were verified live on 2026-07-25. See
    [`SHORTCUTS.md`](SHORTCUTS.md) §6.9.
@@ -154,7 +154,7 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 **Automated and complete locally:**
 
-- 173 Vitest tests: 117 broker, 19 protocol, and 37 API, plus seven Playwright
+- 174 Vitest tests: 117 broker, 19 protocol, and 38 API, plus seven Playwright
   browser tests for the auth gate, a correctly signed seeded session, and the
   Postgres + broker + `fake-device` chat loop.
 - Store-contract and API-route suites use real Postgres; they fail rather than
@@ -166,15 +166,18 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 - Typecheck, lint, build, formatting, peer-dependency checks, and the production
   app Docker build are clean.
 
+**Proven live on 2026-07-25** (see [`../DEPLOY.md`](../DEPLOY.md)):
+
+- The real Google consent → callback → token exchange, plus sign-out.
+- The cross-subdomain production cookie over `app.hearthscale.com` →
+  `broker.hearthscale.com`, via a browser reporting "Relay connected".
+
 **Not yet proven:**
 
-- The real Google consent → callback → token exchange. No OAuth client or
-  credentials are provisioned yet; automated tests deliberately do not call
-  Google.
-- The real Google consent/callback and cross-subdomain production cookie over
-  `app.hearthscale.com` → `broker.hearthscale.com`.
 - The pairing-code UI and device rename/unpair controls inside the full-stack
   browser suite. Chat → stop → relay re-authentication → reload is covered.
+- Any real device: there is no desktop client, so nothing but `fake-device` has
+  ever connected to the broker.
 - **Manual (the real test):** physical Mac on home Wi-Fi behind NAT, phone on
   cellular, full demo loop and failure states.
 - **Demo dry-run:** record the YC application demo flow end to end as the final

@@ -4,11 +4,13 @@ How the Hearthscale website and web app are built. This is the decided
 architecture — follow it. Deploy specifics live in [`DEPLOY.md`](DEPLOY.md);
 brand/visual rules in [`BRAND.md`](BRAND.md).
 
-> **Current state:** the marketing site, shared Postgres layer, Google auth
-> implementation, broker, pairing flow, device dashboard, and chat persistence
-> API plus streaming chat UI are built. The Google OAuth client/secrets and live
-> login verification are not; neither are the broker rollout or desktop client.
-> Plans in §5–§7 record both the decisions and what landed.
+> **Current state:** the marketing site, shared Postgres layer, Google auth,
+> broker, pairing flow, device dashboard, and chat persistence API plus
+> streaming chat UI are built **and deployed**. Google sign-in, sign-out, and
+> the browser → broker relay handshake were verified against production on
+> 2026-07-25. The desktop client does not exist yet, which is the one thing
+> keeping a real user from completing the demo. Plans in §5–§7 record both the
+> decisions and what landed.
 
 ---
 
@@ -85,20 +87,21 @@ Two things the merge forced, worth knowing because they are load-bearing:
   device dashboard with inline rename, pairing form, and persisted streaming
   chat.
 - `apps/broker` + `packages/protocol`: durable WebSocket relay and wire protocol.
-- App container + deploy pipeline (Dockerfile, Caddy, cloudflared, Lightsail
-  workflow); the broker image exists but is not yet in the live container set.
+- App **and broker** containers + deploy pipeline (Dockerfile, Caddy,
+  cloudflared, Lightsail workflow), all live in the same container set.
 
-**Next code work:** build the desktop client. Google OAuth provisioning is
-deliberately deferred but remains the external blocker for the live-user demo.
+**Next code work:** build the desktop client. It is the last missing component;
+everything it will connect to is deployed and verified.
 Real marketing content remains separate work.
 
-**Verification boundary:** 173 Vitest tests pass locally (117 broker, 19
-protocol, 37 API), including real-Postgres store/API suites, conversation
+**Verification boundary:** 174 Vitest tests pass locally (117 broker, 19
+protocol, 38 API), including real-Postgres store/API suites, conversation
 lifecycle constraints, and signed-session behavior. Seven Playwright tests cover
 the browser auth gate, a real signed seeded session, and the full Postgres +
 broker + `fake-device` stream/stop/re-authenticate/reload path plus persistent
 device rename. The chat/full-stack harness commit passed on the GitHub runner.
-Google itself has not been called.
+Automated tests never call Google; that path was verified by hand in production
+instead ([`DEPLOY.md`](DEPLOY.md)).
 
 ## 4. Conventions (load-bearing — match these)
 
@@ -211,7 +214,7 @@ operationally complete.
 ### Hosting the MVP here — decided 2026-07-25
 
 The whole MVP targets **this one Lightsail service, alongside the marketing
-site**. The app runs there today; the broker rollout is still pending.
+site**. Both the app and the broker run there as of 2026-07-25.
 That settles a contradiction: the `mvp` plans had previously named Hetzner/Fly.io
 for the broker and Vercel for the web app. Postgres stays **PlanetScale** per §5 —
 Lightsail container services are stateless, so the database was never going to live
@@ -220,7 +223,7 @@ on the box anyway.
 Four consequences fall out of it, and they are not obvious:
 
 1. **A deployment replaces the ENTIRE service** ([`DEPLOY.md`](DEPLOY.md) gotchas).
-   Once the broker is a container here, shipping a one-word marketing copy change
+   The broker is a container here now, so shipping a one-word marketing copy change
    disconnects **every paired device** and kills every in-flight answer. There is no
    independent deploy of the site and the relay, and no zero-downtime path, because
    broker presence is in-memory and single-instance.
@@ -245,13 +248,13 @@ apps/web/    Vite SPA + react-router + Tailwind
   /              marketing site (live today)
   /app/*         auth gate, devices, pair, persisted streaming chat
 apps/api/    Express — /api, Better Auth, device + conversation/message CRUD
-apps/broker/ WebSocket relay (separate image/container; rollout pending)
+apps/broker/ WebSocket relay (separate image/container, live at broker.hearthscale.com)
 ```
 
 - **`app.hearthscale.com`** stays the product surface per [`PRODUCT.md`](PRODUCT.md);
   Caddy routes that hostname to the same app container, and the SPA renders the
   product shell for it. The app and broker are separate images/containers in
-  the same service once broker rollout is complete.
+  the same service, with Caddy routing `broker.hearthscale.com` to the latter.
 - **Auth lives in `apps/api`**, mounted per §6 — the Express app is already the
   place for it, and now there is no competing Next.js route handler.
 - **Browser relay discovery is runtime configuration, not a Vite build-time

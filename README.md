@@ -43,9 +43,9 @@ The state of the company, at a glance. This is the main thing to keep current.
       service** as the marketing site: broker at `broker.hearthscale.com` as a
       second container behind the existing Caddy + tunnel, Postgres on
       PlanetScale (decided 2026-07-25 —
-      [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §7). The app container is
-      deployed; adding the broker container and hostname is still operator work.
-      Once it is present, any Lightsail deploy will disconnect paired devices.
+      [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §7). Both containers are
+      deployed as of 2026-07-25, so every Lightsail deploy now disconnects
+      paired devices and in-flight chats.
 - [x] **Product stack** — the product UI folds into the existing Vite + React SPA
       (no Next.js), auth is **Better Auth with Google only**, and `mvp/` merges
       into the root pnpm workspace (decided 2026-07-25 —
@@ -65,7 +65,8 @@ The state of the company, at a glance. This is the main thing to keep current.
         (typecheck + lint + test + build), root ESLint/Prettier over everything
   - [x] **Database** — Drizzle schema + migrations in [`packages/db`](packages/db);
         the broker is durable and survives a restart with devices still paired
-  - [ ] **Server with login + basic chat UI** — in progress:
+  - [x] **Server with login + basic chat UI** — live at
+        [app.hearthscale.com](https://app.hearthscale.com/app):
     - [x] Google-only Better Auth, the `/app` auth gate, cross-subdomain session
           cookie, broker-side signature verification, and automated Postgres
           integration coverage
@@ -81,10 +82,10 @@ The state of the company, at a glance. This is the main thing to keep current.
           `fake-device`; no mocked relay
     - [x] Inline device rename, persisted through the ownership-safe API and
           covered through browser reload
-    - [ ] Provision the Google OAuth client and its three GitHub secrets, then
-          run the real Google callback and production-cookie checklist; until
-          then the live demo still cannot sign in
-          ([`docs/mvp/SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §6.9)
+    - [x] Google OAuth client and secrets provisioned; a real login, sign-out,
+          production cookie, and the broker relay handshake were verified
+          against the live site on 2026-07-25
+          ([`docs/DEPLOY.md`](docs/DEPLOY.md))
   - [ ] Installer for Windows and/or macOS
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
@@ -127,7 +128,7 @@ the Chromium suite.
 **Tests need Postgres** — `docker compose up -d postgres` first. The broker's
 store adapter and the API's routes are tested against a real database on
 purpose, so the suite fails with an actionable message rather than skipping.
-The current local run is 173 Vitest tests (117 broker, 19 protocol, 37 API) plus
+The current local run is 174 Vitest tests (117 broker, 19 protocol, 38 API) plus
 seven Playwright browser tests, with typecheck, lint and build also clean. The
 browser suite seeds a real Better Auth session and signed cookie without adding
 a production bypass, then runs Postgres + broker + `fake-device` for streaming,
@@ -137,8 +138,11 @@ does not cover Google's external callback/token exchange; that remains in
 
 ## Status
 
-Brand and name locked; the website is **live at
-[hearthscale.com](https://hearthscale.com)** and auto-deploys on push to `main`.
-The next major component is the desktop client. Google OAuth provisioning/live
-verification is deliberately deferred, but remains the external blocker for a
-real-user demo.
+Brand and name locked. The website, the signed-in web app, and the broker are
+all **live** and auto-deploy on push to `main`: Google sign-in, chat
+persistence, and the browser → broker relay were verified against production on
+2026-07-25.
+
+The next major component is the desktop client, and it is now the only thing
+standing between this and the demo — `client/` does not exist yet, so no real
+hardware can join an account.

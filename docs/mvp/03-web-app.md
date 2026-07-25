@@ -17,22 +17,23 @@ so it can reach demo quality before the macOS client exists. Depends on
 > (Express). See [`ARCHITECTURE.md`](../ARCHITECTURE.md) §7. The milestones
 > below still hold — only the framework underneath them changed.
 
-## Status — web product loop built; live auth and final polish pending (2026-07-25)
+## Status — web product loop built and live; mobile pass pending (2026-07-25)
 
-| Milestone               | Status                                                                                                                                                                                                                                                                        |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Foundation           | **Code complete:** shared Drizzle schema, Google-only Better Auth, `/app` auth gate, brand theme, cross-subdomain cookie configuration, broker signature verification, and a real-session Playwright harness. **Manual:** provision Google and live-test the callback/cookie. |
-| 2. Device dashboard     | **Built:** list, inline rename, pair, unpair, ownership enforcement, presence, and immediate broker disconnect.                                                                                                                                                               |
-| 3. Chat UI              | **Built:** route/sidebar, online device and model selection, streamed Markdown, stop, reconnect without implicit replay, error/empty states, and prompt reuse.                                                                                                                |
-| 4. Persistence & polish | **Core loop built:** conversation/message tables and ownership-safe APIs are wired to stream checkpoints, resume, rename/delete, and keyset pagination in the UI. The manual mobile pass and download page remain.                                                            |
-| 5. Deploy               | The app image/workflow exist. Auth credentials and live verification are pending; the broker container/hostname are also not deployed.                                                                                                                                        |
+| Milestone               | Status                                                                                                                                                                                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Foundation           | **Done and live:** shared Drizzle schema, Google-only Better Auth, `/app` auth gate, brand theme, cross-subdomain cookie configuration, broker signature verification, and a real-session Playwright harness. Google is provisioned; login, sign-out, and the relay cookie were verified in production. |
+| 2. Device dashboard     | **Built:** list, inline rename, pair, unpair, ownership enforcement, presence, and immediate broker disconnect.                                                                                                                                                                                         |
+| 3. Chat UI              | **Built:** route/sidebar, online device and model selection, streamed Markdown, stop, reconnect without implicit replay, error/empty states, and prompt reuse.                                                                                                                                          |
+| 4. Persistence & polish | **Core loop built:** conversation/message tables and ownership-safe APIs are wired to stream checkpoints, resume, rename/delete, and keyset pagination in the UI. The manual mobile pass and download page remain.                                                                                      |
+| 5. Deploy               | **Done:** app and broker containers are both live behind Caddy + the tunnel, with all secrets installed and the auth and relay paths verified against production.                                                                                                                                       |
 
-The current automated boundary is 37 API tests against real Postgres, the
+The current automated boundary is 38 API tests against real Postgres, the
 broker's signed-session tests, and seven Chromium tests. The browser suite covers
 the unauthenticated gate, a correctly signed seeded Better Auth session, a live
 device/model, real broker streaming, stop, relay session re-authentication, and
-history reload and device rename against Postgres + `fake-device`. There is no
-real Google token exchange yet.
+history reload and device rename against Postgres + `fake-device`. No automated
+test performs a real Google token exchange; that was verified by hand against
+production instead.
 
 ## Stack
 
@@ -66,7 +67,7 @@ This is the contract it exposes and the wiring this app has to get right.
 | Endpoint                      | Notes                                                                                                                                                                                                                          |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `POST /internal/pair/confirm` | Called server-side from `/pair` with `{ code, userId, deviceName }` and the `x-hearthscale-internal-key` header. `404` = no such code, `409` = expired or already claimed — surface those differently, the user typed the code |
-| `WS /ws/browser`              | Relay socket. Authenticated during the HTTP upgrade; an unauthenticated browser gets a `401`, not an open socket                                                                                                               |
+| `WS /ws/browser`              | Relay socket. Authenticated during the HTTP upgrade; an unauthenticated browser gets a `401`, not an open socket — though Cloudflare rewrites that to `502` in production ([`DEPLOY.md`](../DEPLOY.md) gotchas)                |
 | `GET /healthz`                | devices online, requests in flight                                                                                                                                                                                             |
 
 `POST /pair/init` and `/pair/poll` are the client's, not this app's. The broker
@@ -82,16 +83,15 @@ let people type `7gx k4p`.
   relay WebSocket handshake**, so chat fails with a `401` at upgrade while
   everything else works fine. Better Auth now enables cross-subdomain cookies
   when `SITE_DOMAIN=hearthscale.com`; the broker accepts the HTTPS
-  `__Secure-` prefix. Unit/integration coverage proves configuration and
-  parsing, but the real browser handshake across both production hosts remains
-  in [`DEPLOY.md`](../DEPLOY.md)'s manual checklist.
+  `__Secure-` prefix. **Verified in production 2026-07-25:** a signed-in browser
+  reports "Relay connected" across both hosts.
 - **`ALLOWED_ORIGINS`** on the broker must include this app's origin. It
   permits allow-any for local development but now refuses to start with an
   empty list in production.
 - **`INTERNAL_API_SECRET`** shared with the broker for `/internal/*`.
 - ~~**`BETTER_AUTH_SECRET`** must be shared with the broker and used for cookie
-  signature verification.~~ **Implemented and tested.** Production still needs
-  one stable value supplied to both containers.
+  signature verification.~~ **Implemented, tested, and live.** `deploy.yml`
+  passes one stable value to both containers.
 
 ### The database handoff — complete
 
@@ -105,7 +105,7 @@ closed.
 
 ## Milestones
 
-### 1. Foundation — **code complete; operator verification pending**
+### 1. Foundation — **complete and verified in production**
 
 The Vite/React routes, shared Drizzle schema and migrations, Google-only Better
 Auth, sign-in gate, brand tokens, and broker cookie verification are built.
@@ -202,24 +202,21 @@ answer through the real broker; no WebSocket is mocked. See
 - Mobile-responsive pass — **the phone demo must feel native-quality**, this is the money shot of the YC video
 - Download page serving the signed DMG (static link for MVP)
 
-### 5. Deploy — **app pipeline built; product rollout pending**
+### 5. Deploy — **complete**
 
-The app container and Lightsail workflow exist at `app.hearthscale.com`.
-The workflow now passes PlanetScale and Google/Better Auth configuration, but
-the three auth secrets have not been installed and the real login has not been
-verified. The broker is not yet in the container set; its hostname, Caddy route,
-environment, and health check remain milestone 6 of
-[`02-broker.md`](02-broker.md).
+The app and broker containers both run on the Lightsail service, at
+`app.hearthscale.com` and `broker.hearthscale.com`. All secrets are installed,
+and a real Google login, sign-out, and browser relay handshake were verified
+against production on 2026-07-25.
 
-Remember the service-wide deploy: once the broker container is added, shipping
-the web app also restarts the broker and disconnects every device
-([`SHORTCUTS.md`](SHORTCUTS.md) §2.1).
+Remember the service-wide deploy: shipping the web app also restarts the broker
+and disconnects every device ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1).
 
 ## Verification status
 
 **Complete:**
 
-- 37 API tests against real Postgres: health/config state, Better Auth session
+- 38 API tests against real Postgres: health/config state, Better Auth session
   endpoint, Google authorization URL generation, signed/tampered session
   rejection, device ownership/pairing/revocation, plus conversation ownership,
   atomic and concurrent turns, request idempotency, stream revisions, terminal
@@ -234,14 +231,16 @@ the web app also restarts the broker and disconnects every device
 - `apps/web` typechecks and builds with chat code split from the landing bundle;
   root lint is clean.
 
+- **Verified live 2026-07-25:** a real Google consent → callback → database
+  session, sign-out, and the production cookie — `HttpOnly`, `Secure`, scoped to
+  `hearthscale.com` — accepted by `broker.hearthscale.com` on a relay socket.
+
 **Pending:**
 
-- Provision Google OAuth and verify a real consent → callback → database session
-  locally and at `app.hearthscale.com`.
-- Verify the production cookie is `HttpOnly`, `Secure`, scoped to
-  `hearthscale.com`, and accepted by `broker.hearthscale.com`.
 - Manual mobile pass on a real phone (Safari iOS at minimum) for login, pairing,
   chat, sign-out, and revoked-session behavior.
+- A rejected relay handshake is reported as an endless reconnect rather than
+  "Relay session rejected"; see [`../DEPLOY.md`](../DEPLOY.md) gotchas.
 
 ## Exit criterion
 
