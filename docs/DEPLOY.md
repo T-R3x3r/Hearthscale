@@ -2,8 +2,7 @@
 
 The target stack, in one line: **one pnpm monorepo → the app and broker
 containers on one AWS Lightsail Container Service → Caddy → Cloudflare Tunnel
-→ Postgres on PlanetScale.** The app is deployed today; broker rollout remains
-pending.
+→ Postgres on PlanetScale.** The app and the broker are both deployed.
 
 The workflow lives in
 [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml). Architecture
@@ -39,7 +38,14 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
       live browser, and an API test on real Postgres asserts the `session` row
       itself is deleted — the browser check alone cannot tell a deleted row
       from a merely cleared cookie.
-- [ ] Deploy the broker and verify the cross-subdomain cookie/relay path.
+- [x] Deploy the broker. `broker.hearthscale.com/healthz` serves the broker,
+      `/api/health` reports `broker: configured`, `/internal/*` refuses an
+      unkeyed call, and a real WebSocket upgrade to `/ws/device` completes
+      through Cloudflare → Caddy → broker.
+- [ ] Verify the cross-subdomain cookie on a real relay socket. This cannot be
+      done yet: `apps/web` opens no relay socket, so no browser has ever
+      presented the shared cookie to the broker. It is verifiable the moment
+      the chat UI lands.
 
 Automated tests never contact Google and there is no browser/Playwright auth
 test, so the unchecked item remains a real release requirement rather than a
@@ -63,10 +69,11 @@ the project's Cloudflare Tunnel, point these public hostnames to
 
 - `hearthscale.com`
 - `app.hearthscale.com`
-- `broker.hearthscale.com` when the broker container is added to the deployment
+- `broker.hearthscale.com`
 
-The existing Caddy catch-all already sends the first two hosts to the app
-container. Cloudflare terminates TLS; Caddy intentionally has `auto_https off`.
+The Caddy catch-all sends the first two hosts to the app container; a dedicated
+vhost sends the third to the broker. Cloudflare terminates TLS; Caddy
+intentionally has `auto_https off`.
 
 ### 3. Google OAuth client
 
@@ -105,6 +112,7 @@ by `deploy.yml`:
 | `BETTER_AUTH_SECRET`                          | `openssl rand -base64 32`                                |
 | `GOOGLE_CLIENT_ID`                            | OAuth web client from step 3                             |
 | `GOOGLE_CLIENT_SECRET`                        | OAuth web client secret from step 3                      |
+| `INTERNAL_API_SECRET`                         | `openssl rand -base64 32`; shared by the app and broker  |
 
 `BETTER_AUTH_SECRET` must be stable and at least 32 characters. When the broker
 container joins the workflow, pass this **same production value** to it; that is
@@ -170,8 +178,21 @@ the `localhost:8080` callback listed in Google Cloud.
 
 ## Gotchas
 
-- **A Lightsail deployment replaces the entire service.** Once the broker is in
-  the container set, every site deploy disconnects devices and in-flight chats.
+- **A Lightsail deployment replaces the entire service.** The broker is now in
+  the container set, so every site deploy disconnects devices and in-flight
+  chats.
+- **A deploy serves a mix of old and new for a few minutes.** Both container
+  sets run until the new one is healthy, and both dial the _same_ Cloudflare
+  tunnel, so requests round-robin between them. Symptom: `broker.hearthscale.com`
+  intermittently returns the marketing HTML, and `/api/health` flips between
+  `broker: configured` and `not-configured`. Wait for it to settle before
+  concluding a deploy is broken — verify repeatedly, not once.
+- **Cloudflare turns a rejected WebSocket upgrade into a 502.** The broker
+  answers 401/403/429 during the upgrade, which is exactly what it does behind
+  Caddy locally, but a non-101 response to a WS request reaches the browser as
+  `502`. The control still holds — no socket is established — but a client
+  cannot distinguish "signed out" from "broker down" by status code, so the
+  chat UI must not drive re-auth off a 401 here.
 - **The health check gates deployment.** It intentionally stays 200 when DB or
   auth is absent so the marketing site remains fail-soft; inspect the `db` and
   `auth` fields, not only the status code.

@@ -34,7 +34,7 @@ The same architecture later scales to the corporate on-prem per-seat product (a 
 Each of these is independently executable once the protocol (the shared contract) exists:
 
 1. [Wire protocol](01-protocol.md) — build first; contract between all components — **✅ done (2026-07-23)**
-2. [Broker backend](02-broker.md) — WebSocket relay + device registry + pairing — **implementation ✅ done (2026-07-25); deployment pending**
+2. [Broker backend](02-broker.md) — WebSocket relay + device registry + pairing — **✅ done and deployed (2026-07-25)**
 3. [Web app](03-web-app.md) — auth + core device dashboard **implemented**; rename control, Google provisioning, live verification, and chat UI **pending**
 4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models
 

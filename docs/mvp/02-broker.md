@@ -13,7 +13,12 @@ The broker is the rendezvous point that makes "your hardware, cloud UX" work: de
 - Structured logging with pino
 - **Single instance, in-memory presence map** — no Redis. Accepted MVP constraint; horizontal scaling is a later problem.
 
-## Status — implementation built, rollout pending (2026-07-25)
+## Status — implemented and deployed (2026-07-25)
+
+Live at `broker.hearthscale.com` as a third container on the Lightsail service.
+One relay path is still unproven end-to-end: no browser has opened a relay
+socket, because `apps/web` does not yet open one. See
+[`DEPLOY.md`](../DEPLOY.md) for what the rollout did and did not verify.
 
 Milestones 1–5 and 7 are implemented in
 [`apps/broker`](../../apps/broker),
