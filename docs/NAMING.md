@@ -8,10 +8,10 @@ Short form **Hearth**. CLI binary `hearth`. Endpoints read
 
 ## Why
 
-- *Hearth* — your own fire, in your own house. Private, local, yours, warm. It
+- _Hearth_ — your own fire, in your own house. Private, local, yours, warm. It
   carries the "your data never leaves your building" half of the pitch without
   saying the word "private" like every other security vendor.
-- *Scale* — it reaches everywhere, and it goes from one machine to an org. That
+- _Scale_ — it reaches everywhere, and it goes from one machine to an org. That
   is the second half: local **and** available.
 - It reads as networking infrastructure to the audience that has to trust it,
   and it survives the pivot to routing — a hearth network is exactly what a
@@ -43,16 +43,16 @@ Other TLDs for the same name: `.io`, `.co`, `.sh` all unregistered too.
 Kept because switching later is a find-and-replace, and because they hedge the
 one real risk below.
 
-| Domain | Read |
-|---|---|
-| `hearthbeam.com` | Same family, friendlier, slightly more consumer |
-| `hearthrelay.com` | Same family, most literal about the mechanism |
-| `inferbeacon.com` | Clearest meaning, but jargon-y and clunky to say |
-| `inferharbor.com` | Same |
+| Domain            | Read                                                         |
+| ----------------- | ------------------------------------------------------------ |
+| `hearthbeam.com`  | Same family, friendlier, slightly more consumer              |
+| `hearthrelay.com` | Same family, most literal about the mechanism                |
+| `inferbeacon.com` | Clearest meaning, but jargon-y and clunky to say             |
+| `inferharbor.com` | Same                                                         |
 | `localuplink.com` | Maximally descriptive, minimal brand — sounds like a feature |
-| `cinderport.com` | Evocative, meaning is opaque |
-| `homingwire.com` | Nice image (homing pigeon), weaker as infra |
-| `nimbleport.com` | Generic |
+| `cinderport.com`  | Evocative, meaning is opaque                                 |
+| `homingwire.com`  | Nice image (homing pigeon), weaker as infra                  |
+| `nimbleport.com`  | Generic                                                      |
 
 Also available: `inferanchor.com`, `inferhouse.com`, `inferspan.com`,
 `tensoranchor.com`, `beaconanchor.com`, `beamhold.com`, `weightport.com`,
@@ -60,7 +60,7 @@ Also available: `inferanchor.com`, `inferhouse.com`, `inferspan.com`,
 
 ## One thing to check with a lawyer
 
-Blizzard holds *Hearthstone* as a mark for computer game software. Different
+Blizzard holds _Hearthstone_ as a mark for computer game software. Different
 word, different class of goods, and dev-infrastructure buyers will never confuse
 the two — but Blizzard enforces aggressively, so it's worth 30 minutes of a
 trademark attorney's time before the name goes on a logo. `hearthbeam` and

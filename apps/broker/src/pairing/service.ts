@@ -1,7 +1,7 @@
-import type { PairInitResponse, PairPollResponse } from "@hearthscale/protocol";
-import type { Logger } from "../logger.js";
-import type { Store } from "../store/index.js";
-import { hashToken, mintDeviceToken, mintPairingCode } from "../tokens.js";
+import type { PairInitResponse, PairPollResponse } from '@hearthscale/protocol';
+import type { Logger } from '../logger.js';
+import type { Store } from '../store/index.js';
+import { hashToken, mintDeviceToken, mintPairingCode } from '../tokens.js';
 
 export interface PairingServiceOptions {
   store: Store;
@@ -11,8 +11,7 @@ export interface PairingServiceOptions {
 }
 
 export type ConfirmResult =
-  | { ok: true; code: string }
-  | { ok: false; reason: "not_found" | "expired" | "already_confirmed" };
+  { ok: true; code: string } | { ok: false; reason: 'not_found' | 'expired' | 'already_confirmed' };
 
 /**
  * Device-code pairing. The client asks for a short code, the user types it
@@ -31,7 +30,7 @@ export class PairingService {
 
   constructor(options: PairingServiceOptions) {
     this.#store = options.store;
-    this.#log = options.logger.child({ component: "pairing" });
+    this.#log = options.logger.child({ component: 'pairing' });
     this.#codeTtlMs = options.codeTtlMs;
     this.#pollIntervalSeconds = options.pollIntervalSeconds;
   }
@@ -43,14 +42,14 @@ export class PairingService {
 
     await this.#store.createPairingCode({
       code,
-      status: "pending",
+      status: 'pending',
       userId: null,
       deviceName: null,
       createdAt: now,
       expiresAt,
     });
 
-    this.#log.info({ code, expiresAt }, "issued pairing code");
+    this.#log.info({ code, expiresAt }, 'issued pairing code');
     return {
       code,
       expiresAt: expiresAt.toISOString(),
@@ -67,23 +66,23 @@ export class PairingService {
   ): Promise<ConfirmResult> {
     const code = normalizeCode(rawCode);
     const record = await this.#store.getPairingCode(code);
-    if (!record) return { ok: false, reason: "not_found" };
+    if (!record) return { ok: false, reason: 'not_found' };
 
     if (record.expiresAt.getTime() <= now.getTime()) {
       await this.#store.deletePairingCode(code);
-      return { ok: false, reason: "expired" };
+      return { ok: false, reason: 'expired' };
     }
     // Single-use in both directions: a code already claimed by one account
     // can't be re-pointed at another.
-    if (record.status === "confirmed") return { ok: false, reason: "already_confirmed" };
+    if (record.status === 'confirmed') return { ok: false, reason: 'already_confirmed' };
 
     await this.#store.updatePairingCode(code, {
-      status: "confirmed",
+      status: 'confirmed',
       userId,
       deviceName: deviceName ?? null,
     });
 
-    this.#log.info({ code, userId }, "pairing code confirmed");
+    this.#log.info({ code, userId }, 'pairing code confirmed');
     return { ok: true, code };
   }
 
@@ -98,14 +97,14 @@ export class PairingService {
 
     // Unknown and consumed codes are reported the same way: a caller can't
     // learn whether a code it doesn't own ever existed.
-    if (!record) return { status: "expired" };
+    if (!record) return { status: 'expired' };
 
     if (record.expiresAt.getTime() <= now.getTime()) {
       await this.#store.deletePairingCode(code);
-      return { status: "expired" };
+      return { status: 'expired' };
     }
 
-    if (record.status === "pending" || !record.userId) return { status: "pending" };
+    if (record.status === 'pending' || !record.userId) return { status: 'pending' };
 
     const deviceToken = mintDeviceToken();
     const device = await this.#store.createDevice({
@@ -115,8 +114,8 @@ export class PairingService {
     });
     await this.#store.deletePairingCode(code);
 
-    this.#log.info({ code, deviceId: device.id, userId: record.userId }, "device paired");
-    return { status: "complete", deviceId: device.id, deviceToken };
+    this.#log.info({ code, deviceId: device.id, userId: record.userId }, 'device paired');
+    return { status: 'complete', deviceId: device.id, deviceToken };
   }
 
   /** Codes are short, so a collision is unlikely but not impossible. */
@@ -125,7 +124,7 @@ export class PairingService {
       const candidate = mintPairingCode();
       if (!(await this.#store.getPairingCode(candidate))) return candidate;
     }
-    throw new Error("could not allocate an unused pairing code");
+    throw new Error('could not allocate an unused pairing code');
   }
 }
 
@@ -134,7 +133,7 @@ export class PairingService {
  * "7gx k4p" and "7GXK4P" are the same code as "7GX-K4P".
  */
 export function normalizeCode(input: string): string {
-  const cleaned = input.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const cleaned = input.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (cleaned.length !== 6) return cleaned;
   return `${cleaned.slice(0, 3)}-${cleaned.slice(3)}`;
 }

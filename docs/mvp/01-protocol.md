@@ -24,7 +24,7 @@ The protocol is the contract between browser, broker, and device client. It is b
 JSON messages over WebSocket. Every message has the envelope:
 
 ```json
-{ "v": 1, "type": "inference.chunk", "id": "<uuid>", "payload": { } }
+{ "v": 1, "type": "inference.chunk", "id": "<uuid>", "payload": {} }
 ```
 
 `v` is present from day one so the protocol can evolve without breaking installed clients.
@@ -33,19 +33,19 @@ JSON messages over WebSocket. Every message has the envelope:
 
 The device opens an **outbound** WSS connection to the broker — this is the NAT-traversal trick; no port forwarding, ever.
 
-| Message | Direction | Payload |
-|---|---|---|
-| `device.hello` | device → broker | device token, hardware info (chip, RAM), installed models |
-| `device.heartbeat` | device → broker | load status |
-| `inference.request` | broker → device | requestId, model, chat messages, params |
-| `inference.chunk` | device → broker | requestId, token delta |
-| `inference.done` | device → broker | requestId, usage stats |
-| `inference.error` | device → broker | requestId, error code + message |
-| `inference.cancel` | broker → device | requestId |
+| Message             | Direction       | Payload                                                   |
+| ------------------- | --------------- | --------------------------------------------------------- |
+| `device.hello`      | device → broker | device token, hardware info (chip, RAM), installed models |
+| `device.heartbeat`  | device → broker | load status                                               |
+| `inference.request` | broker → device | requestId, model, chat messages, params                   |
+| `inference.chunk`   | device → broker | requestId, token delta                                    |
+| `inference.done`    | device → broker | requestId, usage stats                                    |
+| `inference.error`   | device → broker | requestId, error code + message                           |
+| `inference.cancel`  | broker → device | requestId                                                 |
 
 ### Edge 2: Browser ↔ Broker
 
-Browser opens a WSS connection authenticated via the Better Auth session cookie. Sends `chat.send` (target device, model, messages) and receives the relayed `inference.chunk` / `done` / `error` stream. Chat persistence is *not* the broker's job — the web app's API stores messages.
+Browser opens a WSS connection authenticated via the Better Auth session cookie. Sends `chat.send` (target device, model, messages) and receives the relayed `inference.chunk` / `done` / `error` stream. Chat persistence is _not_ the broker's job — the web app's API stores messages.
 
 ### Pairing (device-code flow, like a smart TV)
 

@@ -1,4 +1,4 @@
-import { WebSocket } from "ws";
+import { WebSocket } from 'ws';
 import {
   createMessage,
   parseMessage,
@@ -6,17 +6,17 @@ import {
   type HardwareInfo,
   type InstalledModel,
   type Message,
-} from "@hearthscale/protocol";
-import { loremResponder, type Responder } from "./responder.js";
+} from '@hearthscale/protocol';
+import { loremResponder, type Responder } from './responder.js';
 
 export const DEFAULT_HARDWARE: HardwareInfo = {
-  platform: "macos",
-  chip: "Apple M4",
+  platform: 'macos',
+  chip: 'Apple M4',
   memoryBytes: 34_359_738_368,
 };
 
 export const DEFAULT_MODELS: InstalledModel[] = [
-  { id: "qwen3-8b-q4_k_m", name: "Qwen3 8B", contextLength: 32_768, sizeBytes: 5_030_000_000 },
+  { id: 'qwen3-8b-q4_k_m', name: 'Qwen3 8B', contextLength: 32_768, sizeBytes: 5_030_000_000 },
 ];
 
 export interface FakeDeviceOptions {
@@ -43,8 +43,8 @@ export interface FakeDeviceOptions {
  * afterwards as the integration-test fixture.
  */
 export class FakeDevice {
-  readonly #options: Required<Omit<FakeDeviceOptions, "deviceName" | "onLog">> &
-    Pick<FakeDeviceOptions, "deviceName" | "onLog">;
+  readonly #options: Required<Omit<FakeDeviceOptions, 'deviceName' | 'onLog'>> &
+    Pick<FakeDeviceOptions, 'deviceName' | 'onLog'>;
   #socket: WebSocket | null = null;
   #heartbeat: ReturnType<typeof setInterval> | null = null;
   /** requestId → cancellation flag for streams currently being emitted. */
@@ -75,19 +75,19 @@ export class FakeDevice {
 
     await new Promise<void>((resolve, reject) => {
       const onOpen = () => {
-        socket.off("error", onError);
+        socket.off('error', onError);
         resolve();
       };
       const onError = (err: Error) => {
-        socket.off("open", onOpen);
+        socket.off('open', onOpen);
         reject(err);
       };
-      socket.once("open", onOpen);
-      socket.once("error", onError);
+      socket.once('open', onOpen);
+      socket.once('error', onError);
     });
 
     this.#send(
-      createMessage("device.hello", {
+      createMessage('device.hello', {
         deviceToken: this.#options.deviceToken,
         ...(this.#options.deviceName !== undefined ? { deviceName: this.#options.deviceName } : {}),
         hardware: this.#options.hardware,
@@ -95,14 +95,14 @@ export class FakeDevice {
       }),
     );
 
-    socket.on("message", (data) => this.#onMessage(String(data)));
-    socket.on("close", (code, reason) => {
+    socket.on('message', (data) => this.#onMessage(String(data)));
+    socket.on('close', (code, reason) => {
       this.#stopHeartbeat();
-      this.#log("closed", { code, reason: reason.toString() });
+      this.#log('closed', { code, reason: reason.toString() });
     });
 
     this.#startHeartbeat();
-    this.#log("connected");
+    this.#log('connected');
   }
 
   async close(): Promise<void> {
@@ -115,8 +115,8 @@ export class FakeDevice {
     if (socket.readyState === WebSocket.CLOSED) return;
 
     await new Promise<void>((resolve) => {
-      socket.once("close", () => resolve());
-      socket.close(1000, "client shutting down");
+      socket.once('close', () => resolve());
+      socket.close(1000, 'client shutting down');
       // Don't hang a test suite on a broker that never sends the close frame.
       setTimeout(() => {
         socket.terminate();
@@ -128,34 +128,34 @@ export class FakeDevice {
   #onMessage(raw: string): void {
     const parsed = parseMessage(raw);
     if (!parsed.ok) {
-      this.#log("rejected-message", parsed.error);
+      this.#log('rejected-message', parsed.error);
       return;
     }
     const message = parsed.message;
 
-    if (message.type === "inference.request") {
+    if (message.type === 'inference.request') {
       void this.#respond(message);
       return;
     }
-    if (message.type === "inference.cancel") {
+    if (message.type === 'inference.cancel') {
       const state = this.#active.get(message.payload.requestId);
       if (state) state.cancelled = true;
-      this.#log("cancel", { requestId: message.payload.requestId });
+      this.#log('cancel', { requestId: message.payload.requestId });
       return;
     }
-    this.#log("ignored-message", { type: message.type });
+    this.#log('ignored-message', { type: message.type });
   }
 
-  async #respond(request: Message<"inference.request">): Promise<void> {
+  async #respond(request: Message<'inference.request'>): Promise<void> {
     const { requestId, model, messages } = request.payload;
 
     // A real device answers this way too, and the web app needs the path
     // exercised — it's the most likely error a user actually hits.
     if (!this.#options.models.some((m) => m.id === model)) {
       this.#send(
-        createMessage("inference.error", {
+        createMessage('inference.error', {
           requestId,
-          code: "MODEL_NOT_LOADED",
+          code: 'MODEL_NOT_LOADED',
           message: `model ${model} is not installed on this device`,
         }),
       );
@@ -164,7 +164,7 @@ export class FakeDevice {
 
     const state = { cancelled: false };
     this.#active.set(requestId, state);
-    this.#log("request", { requestId, model });
+    this.#log('request', { requestId, model });
 
     try {
       const tokens = await this.#options.responder({
@@ -181,14 +181,14 @@ export class FakeDevice {
         // The cancel may have landed while we slept.
         if (state.cancelled) break;
         if (this.#socket?.readyState !== WebSocket.OPEN) return;
-        this.#send(createMessage("inference.chunk", { requestId, delta: token }));
+        this.#send(createMessage('inference.chunk', { requestId, delta: token }));
         emitted += 1;
       }
 
       this.#send(
-        createMessage("inference.done", {
+        createMessage('inference.done', {
           requestId,
-          finishReason: state.cancelled ? "cancelled" : "stop",
+          finishReason: state.cancelled ? 'cancelled' : 'stop',
           usage: {
             promptTokens: messages.reduce((sum, m) => sum + estimateTokens(m.content), 0),
             completionTokens: emitted,
@@ -197,10 +197,10 @@ export class FakeDevice {
       );
     } catch (err) {
       this.#send(
-        createMessage("inference.error", {
+        createMessage('inference.error', {
           requestId,
-          code: "INTERNAL",
-          message: err instanceof Error ? err.message : "responder failed",
+          code: 'INTERNAL',
+          message: err instanceof Error ? err.message : 'responder failed',
         }),
       );
     } finally {
@@ -217,7 +217,7 @@ export class FakeDevice {
     this.#stopHeartbeat();
     this.#heartbeat = setInterval(() => {
       this.#send(
-        createMessage("device.heartbeat", {
+        createMessage('device.heartbeat', {
           activeRequests: this.#active.size,
           memoryUsedBytes: 9_000_000_000,
         }),

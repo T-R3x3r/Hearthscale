@@ -1,4 +1,4 @@
-import { pino, type Logger } from "pino";
+import { pino, type Logger } from 'pino';
 
 export type { Logger };
 
@@ -8,13 +8,13 @@ export function createLogger(level: string): Logger {
     // Device tokens and session cookies must never reach the log stream.
     redact: {
       paths: [
-        "deviceToken",
-        "*.deviceToken",
-        "payload.deviceToken",
-        "headers.cookie",
-        "headers.authorization",
+        'deviceToken',
+        '*.deviceToken',
+        'payload.deviceToken',
+        'headers.cookie',
+        'headers.authorization',
       ],
-      censor: "[redacted]",
+      censor: '[redacted]',
     },
   });
 }

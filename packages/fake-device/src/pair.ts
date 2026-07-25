@@ -2,7 +2,7 @@ import {
   pairInitResponseSchema,
   pairPollResponseSchema,
   type PairInitResponse,
-} from "@hearthscale/protocol";
+} from '@hearthscale/protocol';
 
 export interface PairedDevice {
   deviceId: string;
@@ -24,17 +24,19 @@ export interface PairOptions {
  * the harness fails loudly if the broker ever drifts from the spec.
  */
 export async function pairDevice(options: PairOptions): Promise<PairedDevice> {
-  const base = options.brokerUrl.replace(/\/+$/, "");
+  const base = options.brokerUrl.replace(/\/+$/, '');
 
-  const init = pairInitResponseSchema.parse(await postJson(`${base}/pair/init`, {}, options.signal));
+  const init = pairInitResponseSchema.parse(
+    await postJson(`${base}/pair/init`, {}, options.signal),
+  );
   options.onCode?.(init);
 
   const expiresAt = new Date(init.expiresAt).getTime();
   const intervalMs = init.pollIntervalSeconds * 1000;
 
   for (;;) {
-    if (options.signal?.aborted) throw new Error("pairing aborted");
-    if (Date.now() >= expiresAt) throw new Error("pairing code expired before it was confirmed");
+    if (options.signal?.aborted) throw new Error('pairing aborted');
+    if (Date.now() >= expiresAt) throw new Error('pairing code expired before it was confirmed');
 
     await sleep(intervalMs, options.signal);
 
@@ -42,17 +44,17 @@ export async function pairDevice(options: PairOptions): Promise<PairedDevice> {
       await postJson(`${base}/pair/poll`, { code: init.code }, options.signal),
     );
 
-    if (result.status === "complete") {
+    if (result.status === 'complete') {
       return { deviceId: result.deviceId, deviceToken: result.deviceToken };
     }
-    if (result.status === "expired") throw new Error("pairing code expired");
+    if (result.status === 'expired') throw new Error('pairing code expired');
   }
 }
 
 async function postJson(url: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
   const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
     ...(signal ? { signal } : {}),
   });
@@ -68,14 +70,14 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     // this timer is the only thing holding the event loop. Unref it and the
     // CLI exits mid-flow with "unsettled top-level await" instead of pairing.
     const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
+      signal?.removeEventListener('abort', onAbort);
       resolve();
     }, ms);
 
     const onAbort = () => {
       clearTimeout(timer);
-      reject(new Error("aborted"));
+      reject(new Error('aborted'));
     };
-    signal?.addEventListener("abort", onAbort, { once: true });
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
 }

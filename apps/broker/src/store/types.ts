@@ -1,4 +1,4 @@
-import type { HardwareInfo, InstalledModel } from "@hearthscale/protocol";
+import type { HardwareInfo, InstalledModel } from '@hearthscale/protocol';
 
 /**
  * The broker's persistence port.
@@ -71,7 +71,7 @@ export interface DevicePresenceUpdate {
  */
 export interface PairingCodeRecord {
   code: string;
-  status: "pending" | "confirmed";
+  status: 'pending' | 'confirmed';
   /** Set by `/pair/confirm` — the account the device will belong to. */
   userId: string | null;
   /** Optional name the user typed while confirming. */

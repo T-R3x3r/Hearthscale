@@ -10,12 +10,12 @@ bottom rather than repeated — see [`00-overview.md`](00-overview.md#explicitly
 
 **Severity** is about the product, not the demo:
 
-| | Meaning |
-|---|---|
-| **Blocker** | The demo doesn't actually work end to end until this is done |
-| **High** | Must be fixed before anyone outside the team relies on it |
-| **Medium** | Fix before it hurts — a real user or a second engineer will hit it |
-| **Low** | Papercut; fix when convenient |
+|             | Meaning                                                            |
+| ----------- | ------------------------------------------------------------------ |
+| **Blocker** | The demo doesn't actually work end to end until this is done       |
+| **High**    | Must be fixed before anyone outside the team relies on it          |
+| **Medium**  | Fix before it hurts — a real user or a second engineer will hit it |
+| **Low**     | Papercut; fix when convenient                                      |
 
 ---
 
@@ -27,7 +27,7 @@ The broker keeps devices, pairing codes and presence in process memory
 ([`apps/broker/src/store/memory.ts`](../../apps/broker/src/store/memory.ts)).
 Restart the broker and every paired device is gone; the user must re-pair.
 
-*Why it was acceptable:* the MVP plan gives Postgres schema and migration
+_Why it was acceptable:_ the MVP plan gives Postgres schema and migration
 ownership to `apps/web`, which doesn't exist yet. Rather than invent tables it
 doesn't own, the broker talks to a `Store` port
 ([`store/types.ts`](../../apps/broker/src/store/types.ts)).
@@ -37,7 +37,7 @@ The interface is deliberately small and fully async so this is a drop-in. This
 is already recorded as part of the web app's work in
 [`00-overview.md`](00-overview.md).
 
-### 1.2 Startup marks *every* device offline — **High**
+### 1.2 Startup marks _every_ device offline — **High**
 
 `markAllDevicesOffline()` is called on boot and shutdown. With one broker that's
 correct — a restart really does invalidate every socket. With two, an instance
@@ -74,14 +74,14 @@ actually changes), or keep liveness in Redis and persist only transitions.
 The accepted MVP constraint, stated in the plan: no Redis. The routing map
 lives in one process ([`devices/registry.ts`](../../apps/broker/src/devices/registry.ts)).
 
-*What breaks:* you cannot run two brokers. A device connected to instance A and
+_What breaks:_ you cannot run two brokers. A device connected to instance A and
 a browser connected to instance B will get `DEVICE_OFFLINE` — the failure is
 silent and looks like a client bug. It also means **no failover and no
 zero-downtime deploys**: every deploy disconnects every device.
 
-*Sharper since the hosting decision (2026-07-25):* the broker ships as a second
+_Sharper since the hosting decision (2026-07-25):_ the broker ships as a second
 container on the **same Lightsail service as the marketing site**, and a
-Lightsail deployment replaces the *entire* service. So a one-word marketing copy
+Lightsail deployment replaces the _entire_ service. So a one-word marketing copy
 change disconnects every paired device and kills every in-flight answer. Site
 and relay cannot be deployed independently.
 
@@ -95,11 +95,11 @@ action.
 Cloudflare closes idle proxied WebSocket connections, and the relay path is
 Cloudflare → tunnel → Caddy → broker. Device sockets stay warm because
 `device.heartbeat` flows every 10 seconds — that heartbeat is now load-bearing
-for the *transport*, not just for liveness detection. The **browser** relay
+for the _transport_, not just for liveness detection. The **browser** relay
 socket sends nothing at all while a user reads a long answer, and neither `ws`
 server nor the browser pings by default.
 
-*What breaks:* the phone demo. A user reads a reply, pauses, types again — and
+_What breaks:_ the phone demo. A user reads a reply, pauses, types again — and
 the socket is gone. `03-web-app.md` milestone 3 plans reconnect handling, which
 covers it, but only after a visible stall.
 
@@ -154,11 +154,11 @@ account can open. One user can exhaust the broker for everyone.
 `RateLimiter` keys on `request.ip`, and Fastify is constructed without
 `trustProxy` ([`server.ts`](../../apps/broker/src/server.ts),
 [`pairing/routes.ts`](../../apps/broker/src/pairing/routes.ts)). Behind Caddy or
-Cloudflare — which is the deployment plan — *every* request appears to come
+Cloudflare — which is the deployment plan — _every_ request appears to come
 from the proxy's address, so all clients share a single bucket. The pairing
 limiter becomes a global denial-of-service switch rather than a protection.
 
-*Concrete since the hosting decision:* the chain is Cloudflare → Cloudflare
+_Concrete since the hosting decision:_ the chain is Cloudflare → Cloudflare
 Tunnel → Caddy → broker over localhost, so `request.ip` will be `127.0.0.1` for
 every caller on earth.
 
@@ -169,7 +169,7 @@ This must land before the broker is exposed publicly.
 
 ### 3.2 The origin allowlist fails open — **High**
 
-`ALLOWED_ORIGINS` empty means *any* origin may open a relay socket. It logs a
+`ALLOWED_ORIGINS` empty means _any_ origin may open a relay socket. It logs a
 warning at startup and continues ([`server.ts`](../../apps/broker/src/server.ts)).
 WebSocket handshakes aren't covered by CORS but do carry cookies, so this is
 the check standing between a signed-in user and another site driving their
@@ -208,7 +208,7 @@ no remedy the broker can offer.
 **Fix — mechanism decided 2026-07-25, not yet built:** `revokedAt` on the device
 row is authoritative and checked at `device.hello` (which already loads the device,
 so it is free), plus `POST /internal/devices/:id/disconnect` to close a live socket
-immediately. The web app sets the column *first*, so a failed endpoint call
+immediately. The web app sets the column _first_, so a failed endpoint call
 degrades to "revoked on next connect" rather than "not revoked at all". Token
 rotation on reconnect is a good follow-up. See
 [`02-broker.md`](02-broker.md#7-device-revocation--designed-2026-07-25-not-built).
@@ -273,7 +273,7 @@ equivalent ([`protocol.md`](protocol.md)). The only way a browser can stop a
 generation is to close its socket, which cancels **all** of that socket's
 in-flight requests.
 
-*What breaks:* the "stop generating" button. The web app will hit this
+_What breaks:_ the "stop generating" button. The web app will hit this
 immediately — it's the first thing a ChatGPT-style UI needs.
 
 **Fix:** add `chat.cancel` to the protocol; `InferenceRouter.cancel()` already
@@ -311,7 +311,7 @@ This is worth stating plainly because
 [`docs/PRODUCT.md`](../PRODUCT.md) makes the public promise "**nothing
 is stored** — inference on the user's hardware, pass-through relay, and any
 sync end-to-end encrypted", and says MVP compromises "must never be marketed as
-the design". The MVP is consistent with *not storing* prompts, but a
+the design". The MVP is consistent with _not storing_ prompts, but a
 pass-through relay that can read them is not the same as one that can't, and a
 regulated buyer will ask precisely this question.
 

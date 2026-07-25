@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID } from 'node:crypto';
 import type {
   DevicePresenceUpdate,
   DeviceRecord,
@@ -6,7 +6,7 @@ import type {
   PairingCodeRecord,
   SessionRecord,
   Store,
-} from "./types.js";
+} from './types.js';
 
 /**
  * In-process implementation of {@link Store}. It is the development and
@@ -58,10 +58,7 @@ export class MemoryStore implements Store {
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   }
 
-  async updateDevicePresence(
-    deviceId: string,
-    presence: DevicePresenceUpdate,
-  ): Promise<void> {
+  async updateDevicePresence(deviceId: string, presence: DevicePresenceUpdate): Promise<void> {
     const device = this.#devices.get(deviceId);
     if (!device) return;
     device.online = presence.online;

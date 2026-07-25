@@ -1,5 +1,5 @@
-import { z } from "zod";
-import type { ErrorCode } from "./errors.js";
+import { z } from 'zod';
+import type { ErrorCode } from './errors.js';
 import {
   MESSAGE_TYPES,
   PROTOCOL_VERSION,
@@ -7,7 +7,7 @@ import {
   payloadSchemas,
   type Message,
   type MessageType,
-} from "./messages.js";
+} from './messages.js';
 
 /** Loose envelope check used to distinguish version/type problems from garbage. */
 const looseEnvelope = z.object({
@@ -18,8 +18,7 @@ const looseEnvelope = z.object({
 });
 
 export type ParseResult =
-  | { ok: true; message: Message }
-  | { ok: false; error: { code: ErrorCode; message: string } };
+  { ok: true; message: Message } | { ok: false; error: { code: ErrorCode; message: string } };
 
 /**
  * Parse and validate an incoming wire message. Never throws: malformed
@@ -28,39 +27,34 @@ export type ParseResult =
  */
 export function parseMessage(input: string | unknown): ParseResult {
   let raw: unknown = input;
-  if (typeof input === "string") {
+  if (typeof input === 'string') {
     try {
       raw = JSON.parse(input);
     } catch {
-      return fail("MALFORMED_MESSAGE", "not valid JSON");
+      return fail('MALFORMED_MESSAGE', 'not valid JSON');
     }
   }
 
   const envelope = looseEnvelope.safeParse(raw);
   if (!envelope.success) {
-    return fail(
-      "MALFORMED_MESSAGE",
-      "missing or invalid envelope fields (v, type, id, payload)",
-    );
+    return fail('MALFORMED_MESSAGE', 'missing or invalid envelope fields (v, type, id, payload)');
   }
 
   if (envelope.data.v !== PROTOCOL_VERSION) {
     return fail(
-      "UNSUPPORTED_VERSION",
+      'UNSUPPORTED_VERSION',
       `unsupported protocol version ${envelope.data.v} (expected ${PROTOCOL_VERSION})`,
     );
   }
 
   if (!(MESSAGE_TYPES as string[]).includes(envelope.data.type)) {
-    return fail("UNKNOWN_MESSAGE_TYPE", `unknown message type "${envelope.data.type}"`);
+    return fail('UNKNOWN_MESSAGE_TYPE', `unknown message type "${envelope.data.type}"`);
   }
 
   const parsed = messageSchema.safeParse(raw);
   if (!parsed.success) {
-    const detail = parsed.error.issues
-      .map((i) => `${i.path.join(".")}: ${i.message}`)
-      .join("; ");
-    return fail("MALFORMED_MESSAGE", `invalid payload for "${envelope.data.type}": ${detail}`);
+    const detail = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    return fail('MALFORMED_MESSAGE', `invalid payload for "${envelope.data.type}": ${detail}`);
   }
 
   return { ok: true, message: parsed.data as Message };
@@ -73,7 +67,7 @@ function fail(code: ErrorCode, message: string): ParseResult {
 /** Construct a valid message with a fresh id and the current protocol version. */
 export function createMessage<T extends MessageType>(
   type: T,
-  payload: Message<T>["payload"],
+  payload: Message<T>['payload'],
 ): Message<T> {
   // Validate on construction so bad outbound messages fail at the source,
   // not on the receiving end.
@@ -82,7 +76,7 @@ export function createMessage<T extends MessageType>(
     v: PROTOCOL_VERSION,
     type,
     id: crypto.randomUUID(),
-    payload: checked as Message<T>["payload"],
+    payload: checked as Message<T>['payload'],
   };
 }
 

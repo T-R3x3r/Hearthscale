@@ -1,12 +1,12 @@
-import { z } from "zod";
-import { wireErrorCodeSchema } from "./errors.js";
+import { z } from 'zod';
+import { wireErrorCodeSchema } from './errors.js';
 
 export const PROTOCOL_VERSION = 1;
 
 // ---------- Shared fragments ----------
 
 export const chatMessageSchema = z.object({
-  role: z.enum(["system", "user", "assistant"]),
+  role: z.enum(['system', 'user', 'assistant']),
   content: z.string(),
 });
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
@@ -22,7 +22,7 @@ export const installedModelSchema = z.object({
 export type InstalledModel = z.infer<typeof installedModelSchema>;
 
 export const hardwareInfoSchema = z.object({
-  platform: z.enum(["macos", "windows", "linux"]),
+  platform: z.enum(['macos', 'windows', 'linux']),
   /** e.g. "Apple M4" */
   chip: z.string().min(1),
   memoryBytes: z.int().positive(),
@@ -64,7 +64,7 @@ export const inferenceChunkPayload = z.object({
 
 export const inferenceDonePayload = z.object({
   requestId: z.uuid(),
-  finishReason: z.enum(["stop", "length", "cancelled"]),
+  finishReason: z.enum(['stop', 'length', 'cancelled']),
   usage: z
     .object({
       promptTokens: z.int().nonnegative(),
@@ -96,14 +96,14 @@ export const chatSendPayload = z.object({
 // ---------- Message registry ----------
 
 export const payloadSchemas = {
-  "device.hello": deviceHelloPayload,
-  "device.heartbeat": deviceHeartbeatPayload,
-  "inference.request": inferenceRequestPayload,
-  "inference.chunk": inferenceChunkPayload,
-  "inference.done": inferenceDonePayload,
-  "inference.error": inferenceErrorPayload,
-  "inference.cancel": inferenceCancelPayload,
-  "chat.send": chatSendPayload,
+  'device.hello': deviceHelloPayload,
+  'device.heartbeat': deviceHeartbeatPayload,
+  'inference.request': inferenceRequestPayload,
+  'inference.chunk': inferenceChunkPayload,
+  'inference.done': inferenceDonePayload,
+  'inference.error': inferenceErrorPayload,
+  'inference.cancel': inferenceCancelPayload,
+  'chat.send': chatSendPayload,
 } as const;
 
 export type MessageType = keyof typeof payloadSchemas;
@@ -118,7 +118,7 @@ const messageVariants = MESSAGE_TYPES.map((type) =>
   }),
 );
 
-export const messageSchema = z.discriminatedUnion("type", [
+export const messageSchema = z.discriminatedUnion('type', [
   messageVariants[0]!,
   ...messageVariants.slice(1),
 ]);

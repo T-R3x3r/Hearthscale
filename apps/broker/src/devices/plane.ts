@@ -1,10 +1,10 @@
-import { parseMessage, type Message } from "@hearthscale/protocol";
-import type { Logger } from "../logger.js";
-import type { Store } from "../store/index.js";
-import type { InferenceRouter } from "../relay/router.js";
-import { CLOSE, toText, type PlaneSocket } from "../ws/socket.js";
-import { hashToken } from "../tokens.js";
-import type { DeviceRegistry } from "./registry.js";
+import { parseMessage, type Message } from '@hearthscale/protocol';
+import type { Logger } from '../logger.js';
+import type { Store } from '../store/index.js';
+import type { InferenceRouter } from '../relay/router.js';
+import { CLOSE, toText, type PlaneSocket } from '../ws/socket.js';
+import { hashToken } from '../tokens.js';
+import type { DeviceRegistry } from './registry.js';
 
 export interface DevicePlaneOptions {
   registry: DeviceRegistry;
@@ -40,7 +40,7 @@ export class DevicePlane {
     this.#registry = options.registry;
     this.#store = options.store;
     this.#router = options.router;
-    this.#log = options.logger.child({ component: "device-plane" });
+    this.#log = options.logger.child({ component: 'device-plane' });
     this.#helloTimeoutMs = options.helloTimeoutMs;
   }
 
@@ -49,8 +49,8 @@ export class DevicePlane {
     // trivial way to exhaust the server), so it gets a short deadline.
     let helloTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
       helloTimer = null;
-      this.#log.warn("closing device socket: no device.hello before deadline");
-      socket.close(CLOSE.HELLO_TIMEOUT, "expected device.hello");
+      this.#log.warn('closing device socket: no device.hello before deadline');
+      socket.close(CLOSE.HELLO_TIMEOUT, 'expected device.hello');
     }, this.#helloTimeoutMs);
     helloTimer.unref?.();
 
@@ -69,22 +69,22 @@ export class DevicePlane {
     // hello would be judged against a not-yet-authenticated connection.
     let queue: Promise<void> = Promise.resolve();
 
-    socket.on("message", (data: unknown) => {
+    socket.on('message', (data: unknown) => {
       queue = queue.then(() =>
         this.#handleMessage(state, data).catch((err: unknown) => {
-          this.#log.error({ err, deviceId: state.deviceId }, "device message handler failed");
+          this.#log.error({ err, deviceId: state.deviceId }, 'device message handler failed');
         }),
       );
     });
 
-    socket.on("close", () => {
+    socket.on('close', () => {
       state.closed = true;
       state.clearHelloTimer();
-      if (state.deviceId) this.#registry.unregister(state.deviceId, "closed", socket);
+      if (state.deviceId) this.#registry.unregister(state.deviceId, 'closed', socket);
     });
 
-    socket.on("error", (err: Error) => {
-      this.#log.warn({ err, deviceId: state.deviceId }, "device socket error");
+    socket.on('error', (err: Error) => {
+      this.#log.warn({ err, deviceId: state.deviceId }, 'device socket error');
     });
   }
 
@@ -95,15 +95,15 @@ export class DevicePlane {
     if (!parsed.ok) {
       // Conformance rule 1: never crash, never close on bad input — an old
       // client talking to a new broker must stay connected.
-      this.#log.warn({ deviceId: state.deviceId, error: parsed.error }, "rejected device message");
+      this.#log.warn({ deviceId: state.deviceId, error: parsed.error }, 'rejected device message');
       return;
     }
     const message = parsed.message;
 
     if (state.deviceId === null) {
-      if (message.type !== "device.hello") {
-        this.#log.warn({ type: message.type }, "device sent a message before device.hello");
-        state.socket.close(CLOSE.PROTOCOL_VIOLATION, "device.hello must be first");
+      if (message.type !== 'device.hello') {
+        this.#log.warn({ type: message.type }, 'device sent a message before device.hello');
+        state.socket.close(CLOSE.PROTOCOL_VIOLATION, 'device.hello must be first');
         return;
       }
       state.clearHelloTimer();
@@ -113,44 +113,47 @@ export class DevicePlane {
 
     const deviceId = state.deviceId;
     switch (message.type) {
-      case "device.heartbeat":
+      case 'device.heartbeat':
         this.#registry.recordHeartbeat(deviceId, message.payload.activeRequests);
         await this.#store
           .updateDevicePresence(deviceId, { online: true, lastSeenAt: new Date() })
-          .catch((err: unknown) => this.#log.error({ err, deviceId }, "presence mirror failed"));
+          .catch((err: unknown) => this.#log.error({ err, deviceId }, 'presence mirror failed'));
         break;
-      case "inference.chunk":
-      case "inference.done":
-      case "inference.error":
+      case 'inference.chunk':
+      case 'inference.done':
+      case 'inference.error':
         this.#router.handleDeviceMessage(deviceId, message);
         break;
-      case "device.hello":
-        this.#log.warn({ deviceId }, "ignoring duplicate device.hello");
+      case 'device.hello':
+        this.#log.warn({ deviceId }, 'ignoring duplicate device.hello');
         break;
       default:
         // Broker → device types (inference.request/cancel) and browser types
         // arriving from a device are protocol violations, but harmless.
-        this.#log.warn({ deviceId, type: message.type }, "ignoring message sent in wrong direction");
+        this.#log.warn(
+          { deviceId, type: message.type },
+          'ignoring message sent in wrong direction',
+        );
     }
   }
 
   /** Authenticate the token, then publish the device as online. */
   async #onHello(
     state: ConnectionState,
-    payload: Message<"device.hello">["payload"],
+    payload: Message<'device.hello'>['payload'],
   ): Promise<string | null> {
     let device;
     try {
       device = await this.#store.getDeviceByTokenHash(hashToken(payload.deviceToken));
     } catch (err) {
-      this.#log.error({ err }, "device token lookup failed");
-      state.socket.close(CLOSE.UNAUTHORIZED, "internal error");
+      this.#log.error({ err }, 'device token lookup failed');
+      state.socket.close(CLOSE.UNAUTHORIZED, 'internal error');
       return null;
     }
 
     if (!device) {
-      this.#log.warn("rejected device: unknown token");
-      state.socket.close(CLOSE.UNAUTHORIZED, "invalid device token");
+      this.#log.warn('rejected device: unknown token');
+      state.socket.close(CLOSE.UNAUTHORIZED, 'invalid device token');
       return null;
     }
 
@@ -174,7 +177,7 @@ export class DevicePlane {
         platform: payload.hardware.platform,
         models: payload.models.length,
       },
-      "device online",
+      'device online',
     );
     return device.id;
   }

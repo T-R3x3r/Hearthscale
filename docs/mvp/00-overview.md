@@ -6,7 +6,7 @@ Every deliberate compromise made to reach the demo is tracked in [`SHORTCUTS.md`
 
 ## What we're building
 
-**One click to bring your local AI online.** Hearthscale lets users run AI models on their own hardware with cloud UX: the web app at app.hearthscale.com looks and works like chatgpt.com, but inference runs on the user's Mac mini / gaming PC via a lightweight installed daemon ("Hearth"). The client is zero-knowledge: it installs and manages its own inference engine — no existing Ollama/LM Studio setup required or assumed. Devices connect *outbound* to a broker, so there is no port forwarding or network setup — install the client, sign in, and your hardware appears in your account, usable from any browser including your phone.
+**One click to bring your local AI online.** Hearthscale lets users run AI models on their own hardware with cloud UX: the web app at app.hearthscale.com looks and works like chatgpt.com, but inference runs on the user's Mac mini / gaming PC via a lightweight installed daemon ("Hearth"). The client is zero-knowledge: it installs and manages its own inference engine — no existing Ollama/LM Studio setup required or assumed. Devices connect _outbound_ to a broker, so there is no port forwarding or network setup — install the client, sign in, and your hardware appears in your account, usable from any browser including your phone.
 
 The MVP exists to support a YC application. The demo is:
 
@@ -16,18 +16,18 @@ The same architecture later scales to the corporate on-prem per-seat product (a 
 
 ## Locked decisions
 
-| Decision | Choice |
-|---|---|
-| MVP components | macOS client, web app, broker backend |
-| Product thesis | One-click zero-knowledge; client bundles its own engine (no detection of existing Ollama/LM Studio/vLLM — that's roadmap) |
-| Chat surface | Web UI only at `app.hearthscale.com`; marketing site separate at the root domain (made from `web/` mockup) |
-| API surface | None in MVP; post-MVP: OpenAI-compatible `api.hearthscale.com/v1` with per-device keys routed through the broker |
-| Broker stack | Node + TypeScript (shares types with web app) |
-| Auth | Better Auth, self-hosted (data-sovereignty consistent) |
-| Chat history | Server-side Postgres, encrypted at rest; E2EE is roadmap |
-| Client | GUI tray app named "Hearth"; Tauri 2 + Rust; llama.cpp `llama-server` sidecar (Metal); `hearth` CLI is roadmap |
-| Transport | Relay-only through broker (no P2P/WebRTC in MVP) |
-| Styling | All user-facing UI follows parent [`BRAND.md`](../BRAND.md) — Space Grotesk + JetBrains Mono, flat/industrial, square corners, Molten Gold accents |
+| Decision       | Choice                                                                                                                                             |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MVP components | macOS client, web app, broker backend                                                                                                              |
+| Product thesis | One-click zero-knowledge; client bundles its own engine (no detection of existing Ollama/LM Studio/vLLM — that's roadmap)                          |
+| Chat surface   | Web UI only at `app.hearthscale.com`; marketing site separate at the root domain (made from `web/` mockup)                                         |
+| API surface    | None in MVP; post-MVP: OpenAI-compatible `api.hearthscale.com/v1` with per-device keys routed through the broker                                   |
+| Broker stack   | Node + TypeScript (shares types with web app)                                                                                                      |
+| Auth           | Better Auth, self-hosted (data-sovereignty consistent)                                                                                             |
+| Chat history   | Server-side Postgres, encrypted at rest; E2EE is roadmap                                                                                           |
+| Client         | GUI tray app named "Hearth"; Tauri 2 + Rust; llama.cpp `llama-server` sidecar (Metal); `hearth` CLI is roadmap                                     |
+| Transport      | Relay-only through broker (no P2P/WebRTC in MVP)                                                                                                   |
+| Styling        | All user-facing UI follows parent [`BRAND.md`](../BRAND.md) — Space Grotesk + JetBrains Mono, flat/industrial, square corners, Molten Gold accents |
 
 ## Component plans
 
@@ -97,7 +97,7 @@ broker, and none of it was written down in the original plans. Detail is in
 with the marketing site**, broker at `broker.hearthscale.com` behind the
 existing Caddy + Cloudflare Tunnel; Postgres stays PlanetScale. That replaces
 the Hetzner/Fly.io and Vercel guesses these plans previously carried. It also
-pulls two problems forward — a deploy of *anything* restarts the broker and
+pulls two problems forward — a deploy of _anything_ restarts the broker and
 disconnects every device, and Cloudflare will drop idle browser sockets, which
 nothing currently pings ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1, §2.6).
 

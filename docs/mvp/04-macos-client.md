@@ -13,27 +13,32 @@ The client — named **"Hearth"** per [`NAMING.md`](../NAMING.md) — is a tray 
 ## Milestones
 
 ### 1. Core crate — hardware & models
+
 - Apple Silicon detection via `sysctl` (chip family, unified memory size)
 - Curated model catalog: static JSON fetched from the web app; GGUF models keyed to RAM tiers (e.g. 8 GB → 4B-class, 16 GB → 8B-class, 32 GB+ → 14–30B-class), with quant recommendations
 - Resumable downloader from Hugging Face with checksum verification and progress reporting
 
 ### 2. Core crate — inference
+
 - `llama-server` lifecycle: spawn with model + Metal flags, health check, restart on crash
 - Model load/swap; streaming completion passthrough
 
 ### 3. Core crate — broker link
+
 - Device-code pairing: request code, open browser to `hearthscale.com/pair`, poll for token, store in Keychain
 - Persistent WSS to broker with exponential-backoff reconnect
 - Translate `inference.request` → local `llama-server` call → stream `inference.chunk` upstream; handle `inference.cancel`
 - `device.hello` + heartbeats with hardware info and installed models
 
 ### 4. Tauri shell
+
 - Onboarding window: sign-in/pair → hardware summary → "we recommend model X" → download with progress → done. Styled per [`BRAND.md`](../BRAND.md) (flat/industrial, Space Grotesk + JetBrains Mono).
 - Tray menu: status dot (online/offline/serving), active model, pause serving, open dashboard, quit
 - Launch-at-login
 - Sleep prevention via IOKit power assertion, exposed as a "keep this Mac available" toggle — critical for the Mac-mini-as-home-server story
 
 ### 5. Packaging
+
 - App icon: build the `.icns` from the existing brand icon set (`web/brand/icon-1024.png` down through 16, per [`BRAND.md`](../BRAND.md) §4 — `iconutil`)
 - Developer ID codesigning + notarization, DMG build, CI script
 - Auto-update via Tauri updater: stretch goal, not MVP-blocking

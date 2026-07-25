@@ -1,5 +1,5 @@
-import type { HardwareInfo, InstalledModel, Message } from "@hearthscale/protocol";
-import { serializeMessage } from "@hearthscale/protocol";
+import type { HardwareInfo, InstalledModel, Message } from '@hearthscale/protocol';
+import { serializeMessage } from '@hearthscale/protocol';
 
 /**
  * The transport a connected device is reachable on. Narrow on purpose: the
@@ -24,7 +24,7 @@ export interface ConnectedDevice {
   activeRequests: number;
 }
 
-export type DisconnectReason = "replaced" | "closed" | "heartbeat-timeout" | "shutdown";
+export type DisconnectReason = 'replaced' | 'closed' | 'heartbeat-timeout' | 'shutdown';
 
 export interface RegistryOptions {
   heartbeatTimeoutMs: number;
@@ -55,7 +55,7 @@ export class DeviceRegistry {
    * which needs the registry — so the cycle is broken here rather than by
    * making any of the three reach for a global.
    */
-  setListeners(listeners: Pick<RegistryOptions, "onOnline" | "onOffline">): void {
+  setListeners(listeners: Pick<RegistryOptions, 'onOnline' | 'onOffline'>): void {
     this.#options = { ...this.#options, ...listeners };
   }
 
@@ -64,12 +64,14 @@ export class DeviceRegistry {
    * previous socket is closed — a client that reconnects after a network blip
    * must not be shut out by its own half-dead socket.
    */
-  register(device: Omit<ConnectedDevice, "connectedAt" | "lastHeartbeatAt" | "activeRequests">): void {
+  register(
+    device: Omit<ConnectedDevice, 'connectedAt' | 'lastHeartbeatAt' | 'activeRequests'>,
+  ): void {
     const existing = this.#devices.get(device.deviceId);
     if (existing) {
       this.#devices.delete(device.deviceId);
-      this.#options.onOffline?.(existing, "replaced");
-      existing.link.close(4000, "replaced by a newer connection");
+      this.#options.onOffline?.(existing, 'replaced');
+      existing.link.close(4000, 'replaced by a newer connection');
     }
 
     const now = new Date();
@@ -136,7 +138,8 @@ export class DeviceRegistry {
   startSweeping(): void {
     if (this.#sweeper) return;
     const interval =
-      this.#options.sweepIntervalMs ?? Math.max(1_000, Math.floor(this.#options.heartbeatTimeoutMs / 3));
+      this.#options.sweepIntervalMs ??
+      Math.max(1_000, Math.floor(this.#options.heartbeatTimeoutMs / 3));
     this.#sweeper = setInterval(() => this.sweep(), interval);
     // Never hold the process open just to check for dead devices.
     this.#sweeper.unref?.();
@@ -152,16 +155,16 @@ export class DeviceRegistry {
   sweep(now: number = Date.now()): void {
     for (const device of [...this.#devices.values()]) {
       if (now - device.lastHeartbeatAt.getTime() <= this.#options.heartbeatTimeoutMs) continue;
-      this.unregister(device.deviceId, "heartbeat-timeout");
-      device.link.close(4001, "heartbeat timeout");
+      this.unregister(device.deviceId, 'heartbeat-timeout');
+      device.link.close(4001, 'heartbeat timeout');
     }
   }
 
   /** Close every device socket — used by graceful shutdown. */
   closeAll(): void {
     for (const device of [...this.#devices.values()]) {
-      this.unregister(device.deviceId, "shutdown");
-      device.link.close(1001, "broker shutting down");
+      this.unregister(device.deviceId, 'shutdown');
+      device.link.close(1001, 'broker shutting down');
     }
   }
 }

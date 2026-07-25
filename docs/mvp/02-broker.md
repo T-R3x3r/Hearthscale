@@ -21,7 +21,7 @@ end to end over real sockets. Milestone 6 has a Dockerfile; the VPS and TLS
 hostname are not provisioned. Implementation notes live in
 [`apps/broker/README.md`](../../apps/broker/README.md).
 
-**One deviation from the stack below.** Drizzle/Postgres is *not* wired up yet.
+**One deviation from the stack below.** Drizzle/Postgres is _not_ wired up yet.
 This plan gives schema and migration ownership to `apps/web`, which doesn't
 exist, so rather than invent tables it doesn't own the broker talks to a
 `Store` port (`apps/broker/src/store/types.ts`) with an in-memory
@@ -32,29 +32,35 @@ broker is not durable.
 ## Milestones
 
 ### 1. Scaffold
+
 Fastify + ws server, env-based config, `/healthz`, graceful shutdown (close device sockets cleanly), pino logging.
 
 ### 2. Device plane
+
 - WSS endpoint for devices; validate device token (hashed lookup) on `device.hello`
 - Presence map: deviceId → socket + status + installed models
 - Mirror online/offline + model list to Postgres so the web app can render the device dashboard without talking to broker memory
 - Heartbeat timeout (e.g. 30 s) → mark offline, clean up
 
 ### 3. Pairing flow
+
 - Issue short single-use codes with 10-minute TTL
 - Poll endpoint for the client; confirmation endpoint called by the web app after the user enters the code
 - Mint long-lived device tokens, store only the hash
 
 ### 4. Relay plane
+
 - WSS endpoint for browsers, authenticated by validating the Better Auth session cookie against the shared sessions table
 - Route `chat.send` to the target user's chosen online device (ownership check: device must belong to the session's user)
 - Stream `inference.chunk` back to the originating browser socket
 - Request lifecycle: per-request timeout, device disconnect mid-stream → `inference.error` to browser, browser disconnect → `inference.cancel` to device
 
 ### 5. Fake device harness (`packages/fake-device`)
+
 CLI that speaks the full device side of the protocol: pairs with a code, reports fake hardware + models, answers inference requests with scripted or lorem-ipsum token streams at a configurable rate. This unblocks all web app development and becomes the permanent integration-test fixture.
 
 ### 6. Deploy — **not done**
+
 Dockerfile ✅; rollout and hardening outstanding.
 
 **Hosting decided 2026-07-25: AWS Lightsail, on the same container service as the
@@ -85,7 +91,7 @@ local development and wrong the moment there is a proxy and a real user in
 front of it (detail and severity in [`SHORTCUTS.md`](SHORTCUTS.md) §3.1–3.3):
 
 - **`trustProxy`** — Fastify is constructed without it, so behind Caddy or
-  Cloudflare `request.ip` is the *proxy's* address. Every client then shares one
+  Cloudflare `request.ip` is the _proxy's_ address. Every client then shares one
   rate-limit bucket, turning the pairing limiter from a protection into a
   global denial-of-service switch.
 - **`ALLOWED_ORIGINS`** — empty means any origin may open a relay socket. It
@@ -97,6 +103,7 @@ front of it (detail and severity in [`SHORTCUTS.md`](SHORTCUTS.md) §3.1–3.3):
   shared `BETTER_AUTH_SECRET` (see [`03-web-app.md`](03-web-app.md)).
 
 ### 7. Device revocation — **designed 2026-07-25, not built**
+
 Surfaced by the web-app plan: its device dashboard offers **rename/remove**
 ([`03-web-app.md`](03-web-app.md) milestone 2), and the broker has no answer for
 removal today. The device token is checked only at `device.hello`, so a device
@@ -149,5 +156,5 @@ Flagged rather than decided, per [`AGENTS.md`](../../AGENTS.md) — these are op
   wrong is silent — the limiter still "works", it just protects nothing.
 - **Whether the relay stays single-instance past the demo.** In-memory presence
   means no failover and no zero-downtime deploys — now sharper, because on
-  Lightsail a deploy of *anything* in the service restarts the broker
+  Lightsail a deploy of _anything_ in the service restarts the broker
   ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1).

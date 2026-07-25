@@ -9,7 +9,13 @@ import { getHealth, type HealthStatus } from './api.ts';
 
 function Mark({ size = 40 }: { size?: number }) {
   return (
-    <svg width={size} height={(size * 36) / 46} viewBox="9 14 46 36" fill="none" aria-label="Hearthscale">
+    <svg
+      width={size}
+      height={(size * 36) / 46}
+      viewBox="9 14 46 36"
+      fill="none"
+      aria-label="Hearthscale"
+    >
       <g stroke="url(#hsg)" strokeWidth="6" strokeLinecap="round">
         <path d="M14 46V31" />
         <path d="M23 46V24" />

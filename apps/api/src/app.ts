@@ -46,12 +46,7 @@ export function createApp(): Express {
 
   // Error handler LAST.
   app.use(
-    (
-      err: unknown,
-      _req: express.Request,
-      res: express.Response,
-      _next: express.NextFunction,
-    ) => {
+    (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
       console.error('[api] unhandled error:', err);
       res.status(500).json({ ok: false, error: 'Internal server error' });
     },

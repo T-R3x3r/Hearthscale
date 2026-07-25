@@ -21,9 +21,9 @@ export const CLOSE = {
 
 /** Normalize a `ws` message payload (string | Buffer | Buffer[]) to text. */
 export function toText(data: unknown): string {
-  if (typeof data === "string") return data;
-  if (Array.isArray(data)) return Buffer.concat(data as Buffer[]).toString("utf8");
-  if (data instanceof ArrayBuffer) return Buffer.from(data).toString("utf8");
-  if (Buffer.isBuffer(data)) return data.toString("utf8");
+  if (typeof data === 'string') return data;
+  if (Array.isArray(data)) return Buffer.concat(data as Buffer[]).toString('utf8');
+  if (data instanceof ArrayBuffer) return Buffer.from(data).toString('utf8');
+  if (Buffer.isBuffer(data)) return data.toString('utf8');
   return String(data);
 }

@@ -7,7 +7,7 @@ Normative spec for all Hearthscale wire communication. The TypeScript implementa
 Every WebSocket message is a JSON object:
 
 ```json
-{ "v": 1, "type": "<message type>", "id": "<uuid v4>", "payload": { } }
+{ "v": 1, "type": "<message type>", "id": "<uuid v4>", "payload": {} }
 ```
 
 - `v` — protocol version. Receivers MUST reject other versions (`UNSUPPORTED_VERSION`) without crashing or closing the connection.
@@ -68,7 +68,11 @@ One per token batch, in order. `delta` may be empty.
 ### `inference.done` (device → broker)
 
 ```json
-{ "requestId": "0f8a…", "finishReason": "stop", "usage": { "promptTokens": 12, "completionTokens": 34 } }
+{
+  "requestId": "0f8a…",
+  "finishReason": "stop",
+  "usage": { "promptTokens": 12, "completionTokens": 34 }
+}
 ```
 
 `finishReason` ∈ `stop | length | cancelled`. `usage` optional. Terminal: no further messages for this `requestId`.
@@ -100,7 +104,7 @@ The browser opens a WSS connection authenticated by the Better Auth session cook
   "requestId": "0f8a…",
   "deviceId": "9d2c…",
   "model": "qwen3-8b-q4_k_m",
-  "messages": [ { "role": "user", "content": "Hi" } ],
+  "messages": [{ "role": "user", "content": "Hi" }],
   "params": { "temperature": 0.7 }
 }
 ```
@@ -136,7 +140,7 @@ Codes are single-use with a 10-minute TTL. The broker stores only a hash of the 
 1. Parsers MUST NOT throw/crash on any input; all failures map to a parse-level code.
 2. Senders MUST validate payloads before sending (fail at the source).
 3. After a terminal message (`inference.done` / `inference.error`), peers MUST ignore further messages for that `requestId`.
-4. Unknown *fields* in a payload are ignored (forward compatibility); unknown *types* and *versions* are rejected as above.
+4. Unknown _fields_ in a payload are ignored (forward compatibility); unknown _types_ and _versions_ are rejected as above.
 
 ## Known gaps — candidates for v1.1
 
@@ -147,7 +151,7 @@ type without dropping the connection.
 
 - **`chat.cancel` (browser → broker).** There is no way for a browser to stop a
   single generation. Closing the socket is the only mechanism today, and it
-  cancels *every* in-flight request on that socket. The web app's
+  cancels _every_ in-flight request on that socket. The web app's
   stop-generation button ([`03-web-app.md`](03-web-app.md) milestone 3) needs
   this. Broker-side behaviour already exists — `InferenceRouter.cancel()` takes
   the `notifySink` option this would use.

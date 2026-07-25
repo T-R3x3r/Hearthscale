@@ -1,12 +1,12 @@
-import type { SessionRecord, Store } from "../store/index.js";
+import type { SessionRecord, Store } from '../store/index.js';
 
 /** Minimal cookie-header parser — the broker only ever reads one cookie. */
 export function parseCookies(header: string | undefined): Map<string, string> {
   const jar = new Map<string, string>();
   if (!header) return jar;
 
-  for (const part of header.split(";")) {
-    const eq = part.indexOf("=");
+  for (const part of header.split(';')) {
+    const eq = part.indexOf('=');
     if (eq === -1) continue;
     const name = part.slice(0, eq).trim();
     if (!name) continue;
@@ -28,7 +28,7 @@ export function parseCookies(header: string | undefined): Map<string, string> {
  */
 export function extractSessionToken(cookieValue: string | undefined): string | null {
   if (!cookieValue) return null;
-  const token = cookieValue.split(".")[0];
+  const token = cookieValue.split('.')[0];
   return token && token.length > 0 ? token : null;
 }
 

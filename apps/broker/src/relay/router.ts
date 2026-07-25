@@ -1,17 +1,12 @@
-import type {
-  ChatMessage,
-  InferenceParams,
-  Message,
-  WireErrorCode,
-} from "@hearthscale/protocol";
-import { createMessage } from "@hearthscale/protocol";
-import type { Logger } from "../logger.js";
-import type { DeviceRegistry } from "../devices/registry.js";
-import type { Store } from "../store/index.js";
+import type { ChatMessage, InferenceParams, Message, WireErrorCode } from '@hearthscale/protocol';
+import { createMessage } from '@hearthscale/protocol';
+import type { Logger } from '../logger.js';
+import type { DeviceRegistry } from '../devices/registry.js';
+import type { Store } from '../store/index.js';
 
-type ChunkPayload = Message<"inference.chunk">["payload"];
-type DonePayload = Message<"inference.done">["payload"];
-type ErrorPayload = Message<"inference.error">["payload"];
+type ChunkPayload = Message<'inference.chunk'>['payload'];
+type DonePayload = Message<'inference.done'>['payload'];
+type ErrorPayload = Message<'inference.error'>['payload'];
 
 /**
  * Where a relayed stream is delivered. The browser WebSocket implements this
@@ -69,7 +64,7 @@ export class InferenceRouter {
   constructor(options: RouterOptions) {
     this.#registry = options.registry;
     this.#store = options.store;
-    this.#log = options.logger.child({ component: "relay" });
+    this.#log = options.logger.child({ component: 'relay' });
     this.#requestTimeoutMs = options.requestTimeoutMs;
   }
 
@@ -82,9 +77,13 @@ export class InferenceRouter {
    * Resolves once the request is *accepted* (or has already failed) — the
    * stream itself arrives on the sink.
    */
-  async dispatch(input: InferenceRequestInput, sink: InferenceSink, origin: object = sink): Promise<void> {
+  async dispatch(
+    input: InferenceRequestInput,
+    sink: InferenceSink,
+    origin: object = sink,
+  ): Promise<void> {
     if (this.#inFlight.has(input.requestId)) {
-      sink.onError(errorPayload(input.requestId, "INTERNAL", "duplicate requestId"));
+      sink.onError(errorPayload(input.requestId, 'INTERNAL', 'duplicate requestId'));
       return;
     }
 
@@ -93,13 +92,17 @@ export class InferenceRouter {
     // exist — same answer either way, so ownership can't be probed.
     if (!device || device.userId !== input.userId) {
       sink.onError(
-        errorPayload(input.requestId, "UNAUTHORIZED", "unknown device or not owned by this account"),
+        errorPayload(
+          input.requestId,
+          'UNAUTHORIZED',
+          'unknown device or not owned by this account',
+        ),
       );
       return;
     }
 
     if (!this.#registry.isOnline(input.deviceId)) {
-      sink.onError(errorPayload(input.requestId, "DEVICE_OFFLINE", "device is not connected"));
+      sink.onError(errorPayload(input.requestId, 'DEVICE_OFFLINE', 'device is not connected'));
       return;
     }
 
@@ -117,7 +120,7 @@ export class InferenceRouter {
     // fake-device harness does) can't have its first chunk dropped.
     this.#inFlight.set(input.requestId, entry);
 
-    const request = createMessage("inference.request", {
+    const request = createMessage('inference.request', {
       requestId: input.requestId,
       model: input.model,
       messages: input.messages,
@@ -126,13 +129,13 @@ export class InferenceRouter {
 
     if (!this.#registry.send(input.deviceId, request)) {
       this.#finish(input.requestId);
-      sink.onError(errorPayload(input.requestId, "DEVICE_OFFLINE", "device disconnected"));
+      sink.onError(errorPayload(input.requestId, 'DEVICE_OFFLINE', 'device disconnected'));
       return;
     }
 
     this.#log.debug(
       { requestId: input.requestId, deviceId: input.deviceId, model: input.model },
-      "dispatched inference request",
+      'dispatched inference request',
     );
   }
 
@@ -144,9 +147,9 @@ export class InferenceRouter {
    */
   handleDeviceMessage(deviceId: string, message: Message): void {
     if (
-      message.type !== "inference.chunk" &&
-      message.type !== "inference.done" &&
-      message.type !== "inference.error"
+      message.type !== 'inference.chunk' &&
+      message.type !== 'inference.done' &&
+      message.type !== 'inference.error'
     ) {
       return;
     }
@@ -155,21 +158,21 @@ export class InferenceRouter {
     if (!entry || entry.deviceId !== deviceId) {
       this.#log.debug(
         { deviceId, requestId: message.payload.requestId, type: message.type },
-        "dropping stream message for unknown or foreign request",
+        'dropping stream message for unknown or foreign request',
       );
       return;
     }
 
-    if (message.type === "inference.chunk") {
+    if (message.type === 'inference.chunk') {
       entry.sink.onChunk(message.payload);
       return;
     }
 
     this.#finish(entry.requestId);
-    if (message.type === "inference.done") {
+    if (message.type === 'inference.done') {
       this.#log.debug(
         { requestId: entry.requestId, ms: Date.now() - entry.startedAt },
-        "inference complete",
+        'inference complete',
       );
       entry.sink.onDone(message.payload);
     } else {
@@ -187,11 +190,11 @@ export class InferenceRouter {
     if (!entry) return;
     this.#finish(requestId);
 
-    this.#registry.send(entry.deviceId, createMessage("inference.cancel", { requestId }));
+    this.#registry.send(entry.deviceId, createMessage('inference.cancel', { requestId }));
 
     if (options.notifySink) {
       entry.sink.onError(
-        errorPayload(requestId, "CANCELLED", options.reason ?? "request cancelled"),
+        errorPayload(requestId, 'CANCELLED', options.reason ?? 'request cancelled'),
       );
     }
   }
@@ -207,7 +210,11 @@ export class InferenceRouter {
    * Fail every request routed to a device that just went away. Without this a
    * browser would sit on a half-written answer until the request timeout.
    */
-  failDevice(deviceId: string, code: WireErrorCode = "DEVICE_OFFLINE", message = "device disconnected"): void {
+  failDevice(
+    deviceId: string,
+    code: WireErrorCode = 'DEVICE_OFFLINE',
+    message = 'device disconnected',
+  ): void {
     for (const entry of [...this.#inFlight.values()]) {
       if (entry.deviceId !== deviceId) continue;
       this.#finish(entry.requestId);
@@ -216,7 +223,7 @@ export class InferenceRouter {
   }
 
   /** Fail everything still open — graceful shutdown. */
-  failAll(code: WireErrorCode = "INTERNAL", message = "broker shutting down"): void {
+  failAll(code: WireErrorCode = 'INTERNAL', message = 'broker shutting down'): void {
     for (const entry of [...this.#inFlight.values()]) {
       this.#finish(entry.requestId);
       entry.sink.onError(errorPayload(entry.requestId, code, message));
@@ -227,10 +234,10 @@ export class InferenceRouter {
     const entry = this.#inFlight.get(requestId);
     if (!entry) return;
     this.#finish(requestId);
-    this.#log.warn({ requestId, deviceId: entry.deviceId }, "inference request timed out");
-    this.#registry.send(entry.deviceId, createMessage("inference.cancel", { requestId }));
+    this.#log.warn({ requestId, deviceId: entry.deviceId }, 'inference request timed out');
+    this.#registry.send(entry.deviceId, createMessage('inference.cancel', { requestId }));
     entry.sink.onError(
-      errorPayload(requestId, "TIMEOUT", `no response within ${this.#requestTimeoutMs}ms`),
+      errorPayload(requestId, 'TIMEOUT', `no response within ${this.#requestTimeoutMs}ms`),
     );
   }
 

@@ -1,28 +1,28 @@
-import { serializeMessage, type Message } from "@hearthscale/protocol";
-import type { Config } from "../src/config.js";
-import { createLogger, type Logger } from "../src/logger.js";
-import type { DeviceLink } from "../src/devices/registry.js";
-import type { InferenceSink } from "../src/relay/router.js";
+import { serializeMessage, type Message } from '@hearthscale/protocol';
+import type { Config } from '../src/config.js';
+import { createLogger, type Logger } from '../src/logger.js';
+import type { DeviceLink } from '../src/devices/registry.js';
+import type { InferenceSink } from '../src/relay/router.js';
 
 export function testConfig(overrides: Partial<Config> = {}): Config {
   return {
-    host: "127.0.0.1",
+    host: '127.0.0.1',
     port: 0,
-    logLevel: "silent",
+    logLevel: 'silent',
     heartbeatTimeoutMs: 30_000,
     helloTimeoutMs: 5_000,
     pairingCodeTtlMs: 600_000,
     pairingPollIntervalSeconds: 1,
     requestTimeoutMs: 5_000,
-    sessionCookieName: "better-auth.session_token",
-    internalApiSecret: "test-internal-secret-0123456789",
+    sessionCookieName: 'better-auth.session_token',
+    internalApiSecret: 'test-internal-secret-0123456789',
     allowedOrigins: [],
     ...overrides,
   };
 }
 
 export function silentLogger(): Logger {
-  return createLogger("silent");
+  return createLogger('silent');
 }
 
 /** A {@link DeviceLink} that records what the broker sent it. */
@@ -35,10 +35,13 @@ export class FakeLink implements DeviceLink {
   }
 
   close(code?: number, reason?: string): void {
-    this.closed = { ...(code !== undefined ? { code } : {}), ...(reason !== undefined ? { reason } : {}) };
+    this.closed = {
+      ...(code !== undefined ? { code } : {}),
+      ...(reason !== undefined ? { reason } : {}),
+    };
   }
 
-  ofType<T extends Message["type"]>(type: T): Extract<Message, { type: T }>[] {
+  ofType<T extends Message['type']>(type: T): Extract<Message, { type: T }>[] {
     // The filter is sound, but TS can't verify a predicate against a generic
     // member of a union, so the narrowing is asserted here.
     return this.sent.filter((m) => m.type === type) as Extract<Message, { type: T }>[];
@@ -48,21 +51,21 @@ export class FakeLink implements DeviceLink {
 /** An {@link InferenceSink} that records the stream it receives. */
 export class RecordingSink implements InferenceSink {
   readonly chunks: string[] = [];
-  done: Message<"inference.done">["payload"] | null = null;
-  error: Message<"inference.error">["payload"] | null = null;
+  done: Message<'inference.done'>['payload'] | null = null;
+  error: Message<'inference.error'>['payload'] | null = null;
 
-  onChunk(chunk: Message<"inference.chunk">["payload"]): void {
+  onChunk(chunk: Message<'inference.chunk'>['payload']): void {
     this.chunks.push(chunk.delta);
   }
-  onDone(done: Message<"inference.done">["payload"]): void {
+  onDone(done: Message<'inference.done'>['payload']): void {
     this.done = done;
   }
-  onError(error: Message<"inference.error">["payload"]): void {
+  onError(error: Message<'inference.error'>['payload']): void {
     this.error = error;
   }
 
   get text(): string {
-    return this.chunks.join("");
+    return this.chunks.join('');
   }
   /** True once the request reached a terminal state, either way. */
   get settled(): boolean {
@@ -88,8 +91,11 @@ export class FakeSocket {
   }
 
   close(code?: number, reason?: string): void {
-    this.closed = { ...(code !== undefined ? { code } : {}), ...(reason !== undefined ? { reason } : {}) };
-    this.emit("close");
+    this.closed = {
+      ...(code !== undefined ? { code } : {}),
+      ...(reason !== undefined ? { reason } : {}),
+    };
+    this.emit('close');
   }
 
   emit(event: string, ...args: unknown[]): void {
@@ -100,15 +106,15 @@ export class FakeSocket {
 
   /** Deliver a protocol message as if it arrived from the peer. */
   receive(message: Message): void {
-    this.emit("message", serializeMessage(message));
+    this.emit('message', serializeMessage(message));
   }
 
   /** Deliver arbitrary bytes — used to prove parsers don't crash the plane. */
   receiveRaw(data: string): void {
-    this.emit("message", data);
+    this.emit('message', data);
   }
 
-  ofType<T extends Message["type"]>(type: T): Extract<Message, { type: T }>[] {
+  ofType<T extends Message['type']>(type: T): Extract<Message, { type: T }>[] {
     // The filter is sound, but TS can't verify a predicate against a generic
     // member of a union, so the narrowing is asserted here.
     return this.sent.filter((m) => m.type === type) as Extract<Message, { type: T }>[];
@@ -136,7 +142,7 @@ export function waitFor(
         (satisfied) => {
           if (satisfied) return resolve();
           if (Date.now() > deadline) {
-            return reject(new Error("timed out waiting for condition"));
+            return reject(new Error('timed out waiting for condition'));
           }
           setTimeout(tick, intervalMs);
         },

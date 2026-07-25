@@ -1,24 +1,24 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { FakeDevice, pairDevice, scriptedResponder } from "@hearthscale/fake-device";
-import { createMessage } from "@hearthscale/protocol";
-import { INTERNAL_KEY_HEADER } from "../src/pairing/routes.js";
-import { createBroker, type Broker } from "../src/server.js";
-import { MemoryStore } from "../src/store/index.js";
-import { BrowserClient } from "./browser-client.js";
-import { MODEL_ID } from "./fixtures.js";
-import { silentLogger, testConfig, waitFor } from "./helpers.js";
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { FakeDevice, pairDevice, scriptedResponder } from '@hearthscale/fake-device';
+import { createMessage } from '@hearthscale/protocol';
+import { INTERNAL_KEY_HEADER } from '../src/pairing/routes.js';
+import { createBroker, type Broker } from '../src/server.js';
+import { MemoryStore } from '../src/store/index.js';
+import { BrowserClient } from './browser-client.js';
+import { MODEL_ID } from './fixtures.js';
+import { silentLogger, testConfig, waitFor } from './helpers.js';
 
-const SESSION_TOKEN = "session-token-1";
-const USER_ID = "user-1";
+const SESSION_TOKEN = 'session-token-1';
+const USER_ID = 'user-1';
 const COOKIE = `better-auth.session_token=${SESSION_TOKEN}.signature`;
-const REPLY = "Your model answered from your own machine.";
+const REPLY = 'Your model answered from your own machine.';
 
 /**
  * The plan's exit criterion, end to end over real sockets: a device pairs,
  * appears online, answers a chat streamed all the way back to a browser — and
  * every failure path returns a protocol error instead of hanging.
  */
-describe("broker end-to-end", () => {
+describe('broker end-to-end', () => {
   let broker: Broker;
   let store: MemoryStore;
   let baseUrl: string;
@@ -44,19 +44,19 @@ describe("broker end-to-end", () => {
     await broker.close();
   });
 
-  const wsUrl = (path: string) => `${baseUrl.replace(/^http/, "ws")}${path}`;
+  const wsUrl = (path: string) => `${baseUrl.replace(/^http/, 'ws')}${path}`;
 
   /** Run the real device-code flow, confirming as the web app would. */
-  async function pair(deviceName = "Fake Mac mini") {
+  async function pair(deviceName = 'Fake Mac mini') {
     return pairDevice({
       brokerUrl: baseUrl,
       // Stands in for the user typing the code on the website while the
       // client is already polling.
       onCode: (init) => {
         void fetch(`${baseUrl}/internal/pair/confirm`, {
-          method: "POST",
+          method: 'POST',
           headers: {
-            "content-type": "application/json",
+            'content-type': 'application/json',
             [INTERNAL_KEY_HEADER]: config.internalApiSecret,
           },
           body: JSON.stringify({ code: init.code, userId: USER_ID, deviceName }),
@@ -67,9 +67,9 @@ describe("broker end-to-end", () => {
 
   async function connectDevice(deviceToken: string, options: { reply?: string } = {}) {
     const device = new FakeDevice({
-      url: wsUrl("/ws/device"),
+      url: wsUrl('/ws/device'),
       deviceToken,
-      deviceName: "Fake Mac mini",
+      deviceName: 'Fake Mac mini',
       tokensPerSecond: 0,
       responder: scriptedResponder(options.reply ?? REPLY),
     });
@@ -79,18 +79,18 @@ describe("broker end-to-end", () => {
   }
 
   async function connectBrowser() {
-    const client = await BrowserClient.connect(wsUrl("/ws/browser"), COOKIE);
+    const client = await BrowserClient.connect(wsUrl('/ws/browser'), COOKIE);
     openClients.push(client);
     return client;
   }
 
-  it("reports health", async () => {
+  it('reports health', async () => {
     const response = await fetch(`${baseUrl}/healthz`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ status: "ok", devicesOnline: 0 });
+    expect(await response.json()).toMatchObject({ status: 'ok', devicesOnline: 0 });
   });
 
-  it("pairs a device, brings it online, and streams a chat end to end", async () => {
+  it('pairs a device, brings it online, and streams a chat end to end', async () => {
     const paired = await pair();
     expect(paired.deviceToken).toMatch(/^tok_/);
 
@@ -104,22 +104,22 @@ describe("broker end-to-end", () => {
     expect(stored?.online).toBe(true);
     expect(stored?.userId).toBe(USER_ID);
     expect(stored?.models.map((m) => m.id)).toContain(MODEL_ID);
-    expect(stored?.hardware?.chip).toBe("Apple M4");
+    expect(stored?.hardware?.chip).toBe('Apple M4');
 
     const browser = await connectBrowser();
     const result = await browser.chat({
       deviceId: paired.deviceId,
       model: MODEL_ID,
-      messages: [{ role: "user", content: "Are you local?" }],
+      messages: [{ role: 'user', content: 'Are you local?' }],
     });
 
     expect(result.error).toBeNull();
     expect(result.text).toBe(REPLY);
-    expect(result.done?.finishReason).toBe("stop");
+    expect(result.done?.finishReason).toBe('stop');
     expect(result.done?.usage?.completionTokens).toBeGreaterThan(0);
   });
 
-  it("marks a device offline once its heartbeats stop", async () => {
+  it('marks a device offline once its heartbeats stop', async () => {
     const paired = await pair();
     await connectDevice(paired.deviceToken);
     await waitFor(() => broker.registry.isOnline(paired.deviceId));
@@ -131,30 +131,30 @@ describe("broker end-to-end", () => {
     expect(broker.registry.isOnline(paired.deviceId)).toBe(false);
   });
 
-  it("answers DEVICE_OFFLINE rather than hanging when nothing is connected", async () => {
+  it('answers DEVICE_OFFLINE rather than hanging when nothing is connected', async () => {
     const paired = await pair();
     const browser = await connectBrowser();
 
     const result = await browser.chat({
       deviceId: paired.deviceId,
       model: MODEL_ID,
-      messages: [{ role: "user", content: "Anyone home?" }],
+      messages: [{ role: 'user', content: 'Anyone home?' }],
     });
 
-    expect(result.error?.code).toBe("DEVICE_OFFLINE");
+    expect(result.error?.code).toBe('DEVICE_OFFLINE');
   });
 
-  it("answers UNAUTHORIZED for a device belonging to somebody else", async () => {
-    const other = await store.createDevice({ userId: "user-2", name: null, tokenHash: "x" });
+  it('answers UNAUTHORIZED for a device belonging to somebody else', async () => {
+    const other = await store.createDevice({ userId: 'user-2', name: null, tokenHash: 'x' });
     const browser = await connectBrowser();
 
     const result = await browser.chat({
       deviceId: other.id,
       model: MODEL_ID,
-      messages: [{ role: "user", content: "Whose Mac is this?" }],
+      messages: [{ role: 'user', content: 'Whose Mac is this?' }],
     });
 
-    expect(result.error?.code).toBe("UNAUTHORIZED");
+    expect(result.error?.code).toBe('UNAUTHORIZED');
   });
 
   it("relays the device's own MODEL_NOT_LOADED error", async () => {
@@ -165,21 +165,21 @@ describe("broker end-to-end", () => {
     const browser = await connectBrowser();
     const result = await browser.chat({
       deviceId: paired.deviceId,
-      model: "a-model-nobody-installed",
-      messages: [{ role: "user", content: "Hi" }],
+      model: 'a-model-nobody-installed',
+      messages: [{ role: 'user', content: 'Hi' }],
     });
 
-    expect(result.error?.code).toBe("MODEL_NOT_LOADED");
+    expect(result.error?.code).toBe('MODEL_NOT_LOADED');
   });
 
-  it("fails an in-flight request when the device drops mid-stream", async () => {
+  it('fails an in-flight request when the device drops mid-stream', async () => {
     const paired = await pair();
     // Slow enough that the device is guaranteed to be mid-answer.
     const device = new FakeDevice({
-      url: wsUrl("/ws/device"),
+      url: wsUrl('/ws/device'),
       deviceToken: paired.deviceToken,
       tokensPerSecond: 4,
-      responder: scriptedResponder("one two three four five six seven eight"),
+      responder: scriptedResponder('one two three four five six seven eight'),
     });
     openDevices.push(device);
     await device.connect();
@@ -189,24 +189,24 @@ describe("broker end-to-end", () => {
     const streaming = browser.chat({
       deviceId: paired.deviceId,
       model: MODEL_ID,
-      messages: [{ role: "user", content: "Count" }],
+      messages: [{ role: 'user', content: 'Count' }],
     });
 
     await waitFor(() => broker.router.inFlightCount === 1);
     await device.close();
 
     const result = await streaming;
-    expect(result.error?.code).toBe("DEVICE_OFFLINE");
+    expect(result.error?.code).toBe('DEVICE_OFFLINE');
     expect(result.done).toBeNull();
   });
 
   it("cancels the device's work when the browser disappears", async () => {
     const paired = await pair();
     const device = new FakeDevice({
-      url: wsUrl("/ws/device"),
+      url: wsUrl('/ws/device'),
       deviceToken: paired.deviceToken,
       tokensPerSecond: 4,
-      responder: scriptedResponder("one two three four five six seven eight"),
+      responder: scriptedResponder('one two three four five six seven eight'),
     });
     openDevices.push(device);
     await device.connect();
@@ -216,7 +216,7 @@ describe("broker end-to-end", () => {
     void browser.chat({
       deviceId: paired.deviceId,
       model: MODEL_ID,
-      messages: [{ role: "user", content: "Count" }],
+      messages: [{ role: 'user', content: 'Count' }],
     });
 
     await waitFor(() => broker.router.inFlightCount === 1);
@@ -227,12 +227,12 @@ describe("broker end-to-end", () => {
     expect(broker.router.inFlightCount).toBe(0);
   });
 
-  it("times out a device that accepts a request and never answers", async () => {
+  it('times out a device that accepts a request and never answers', async () => {
     const paired = await pair();
     // A responder that never resolves stands in for a wedged inference engine:
     // the socket is healthy, so only the request timeout can end this.
     const device = new FakeDevice({
-      url: wsUrl("/ws/device"),
+      url: wsUrl('/ws/device'),
       deviceToken: paired.deviceToken,
       responder: () => new Promise<string[]>(() => {}),
     });
@@ -244,18 +244,18 @@ describe("broker end-to-end", () => {
     const result = await browser.chat({
       deviceId: paired.deviceId,
       model: MODEL_ID,
-      messages: [{ role: "user", content: "Hi" }],
+      messages: [{ role: 'user', content: 'Hi' }],
     });
 
-    expect(result.error?.code).toBe("TIMEOUT");
+    expect(result.error?.code).toBe('TIMEOUT');
     expect(broker.router.inFlightCount).toBe(0);
   });
 
-  it("rejects a relay socket with no session", async () => {
-    await expect(BrowserClient.connect(wsUrl("/ws/browser"), "theme=dark")).rejects.toThrow(/401/);
+  it('rejects a relay socket with no session', async () => {
+    await expect(BrowserClient.connect(wsUrl('/ws/browser'), 'theme=dark')).rejects.toThrow(/401/);
   });
 
-  it("rejects a device socket that never says hello", async () => {
+  it('rejects a device socket that never says hello', async () => {
     const quickHello = createBroker({
       config: testConfig({ helloTimeoutMs: 150 }),
       store,
@@ -263,11 +263,11 @@ describe("broker end-to-end", () => {
     });
     const address = await quickHello.listen();
     try {
-      const { WebSocket } = await import("ws");
-      const socket = new WebSocket(`${address.replace(/^http/, "ws")}/ws/device`);
+      const { WebSocket } = await import('ws');
+      const socket = new WebSocket(`${address.replace(/^http/, 'ws')}/ws/device`);
       const closeCode = await new Promise<number>((resolve, reject) => {
-        socket.once("close", (code) => resolve(code));
-        socket.once("error", reject);
+        socket.once('close', (code) => resolve(code));
+        socket.once('error', reject);
       });
       expect(closeCode).toBe(4003);
     } finally {
@@ -275,20 +275,20 @@ describe("broker end-to-end", () => {
     }
   });
 
-  it("keeps a device connected when it sends nonsense", async () => {
+  it('keeps a device connected when it sends nonsense', async () => {
     const paired = await pair();
     await connectDevice(paired.deviceToken);
     await waitFor(() => broker.registry.isOnline(paired.deviceId));
 
     const browser = await connectBrowser();
-    browser.sendRaw("this is not a protocol message");
-    browser.send(createMessage("device.heartbeat", { activeRequests: 0 }));
+    browser.sendRaw('this is not a protocol message');
+    browser.send(createMessage('device.heartbeat', { activeRequests: 0 }));
 
     // The socket survives, and still relays a real chat afterwards.
     const result = await browser.chat({
       deviceId: paired.deviceId,
       model: MODEL_ID,
-      messages: [{ role: "user", content: "Still there?" }],
+      messages: [{ role: 'user', content: 'Still there?' }],
     });
     expect(result.text).toBe(REPLY);
   });

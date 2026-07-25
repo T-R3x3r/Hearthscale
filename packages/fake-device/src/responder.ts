@@ -1,4 +1,4 @@
-import type { ChatMessage, InstalledModel } from "@hearthscale/protocol";
+import type { ChatMessage, InstalledModel } from '@hearthscale/protocol';
 
 export interface RespondContext {
   model: string;
@@ -13,10 +13,10 @@ export interface RespondContext {
 export type Responder = (context: RespondContext) => string[] | Promise<string[]>;
 
 const LOREM = [
-  "Running locally on your own hardware, so nothing leaves the machine.",
-  "The tokens you are reading were generated on the device you paired,",
-  "relayed through the broker, and streamed straight into this browser.",
-  "No port forwarding, no VPN, no inbound firewall rule.",
+  'Running locally on your own hardware, so nothing leaves the machine.',
+  'The tokens you are reading were generated on the device you paired,',
+  'relayed through the broker, and streamed straight into this browser.',
+  'No port forwarding, no VPN, no inbound firewall rule.',
 ];
 
 /**
@@ -31,9 +31,9 @@ export function tokenize(text: string): string[] {
 /** Default behaviour: echo the prompt back, then some filler. */
 export function loremResponder(): Responder {
   return ({ messages }) => {
-    const lastUser = [...messages].reverse().find((m) => m.role === "user");
-    const opening = lastUser ? `You said: "${lastUser.content.trim()}". ` : "";
-    return tokenize(opening + LOREM.join(" "));
+    const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+    const opening = lastUser ? `You said: "${lastUser.content.trim()}". ` : '';
+    return tokenize(opening + LOREM.join(' '));
   };
 }
 

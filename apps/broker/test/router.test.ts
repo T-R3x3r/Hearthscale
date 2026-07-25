@@ -1,14 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createMessage, type Message } from "@hearthscale/protocol";
-import { DeviceRegistry } from "../src/devices/registry.js";
-import { InferenceRouter } from "../src/relay/router.js";
-import { MemoryStore } from "../src/store/index.js";
-import { DEFAULT_HARDWARE, MODEL_ID } from "./fixtures.js";
-import { FakeLink, RecordingSink, silentLogger } from "./helpers.js";
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMessage, type Message } from '@hearthscale/protocol';
+import { DeviceRegistry } from '../src/devices/registry.js';
+import { InferenceRouter } from '../src/relay/router.js';
+import { MemoryStore } from '../src/store/index.js';
+import { DEFAULT_HARDWARE, MODEL_ID } from './fixtures.js';
+import { FakeLink, RecordingSink, silentLogger } from './helpers.js';
 
 const REQUEST_TIMEOUT_MS = 5_000;
 
-describe("InferenceRouter", () => {
+describe('InferenceRouter', () => {
   let store: MemoryStore;
   let registry: DeviceRegistry;
   let router: InferenceRouter;
@@ -26,14 +26,14 @@ describe("InferenceRouter", () => {
       requestTimeoutMs: REQUEST_TIMEOUT_MS,
     });
 
-    const device = await store.createDevice({ userId: "user-1", name: "Mac", tokenHash: "hash" });
+    const device = await store.createDevice({ userId: 'user-1', name: 'Mac', tokenHash: 'hash' });
     deviceId = device.id;
     link = new FakeLink();
     registry.register({
       deviceId,
-      userId: "user-1",
+      userId: 'user-1',
       link,
-      name: "Mac",
+      name: 'Mac',
       hardware: DEFAULT_HARDWARE,
       models: [],
     });
@@ -44,10 +44,10 @@ describe("InferenceRouter", () => {
     await router.dispatch(
       {
         requestId,
-        userId: "user-1",
+        userId: 'user-1',
         deviceId,
         model: MODEL_ID,
-        messages: [{ role: "user", content: "Hi" }],
+        messages: [{ role: 'user', content: 'Hi' }],
         ...overrides,
       } as never,
       sink,
@@ -57,33 +57,32 @@ describe("InferenceRouter", () => {
 
   // The requestId already travels inside the payload; the helper only needs to
   // say which device the message arrived from.
-  const relay = (message: Message, from = deviceId) =>
-    router.handleDeviceMessage(from, message);
+  const relay = (message: Message, from = deviceId) => router.handleDeviceMessage(from, message);
 
   it("streams a device's answer back to the caller", async () => {
     const sink = new RecordingSink();
     const requestId = await dispatch(sink);
 
-    const sent = link.ofType("inference.request");
+    const sent = link.ofType('inference.request');
     expect(sent).toHaveLength(1);
     expect(sent[0]?.payload).toMatchObject({ requestId, model: MODEL_ID });
 
-    relay(createMessage("inference.chunk", { requestId, delta: "Hel" }));
-    relay(createMessage("inference.chunk", { requestId, delta: "lo" }));
-    relay(createMessage("inference.done", { requestId, finishReason: "stop" }));
+    relay(createMessage('inference.chunk', { requestId, delta: 'Hel' }));
+    relay(createMessage('inference.chunk', { requestId, delta: 'lo' }));
+    relay(createMessage('inference.done', { requestId, finishReason: 'stop' }));
 
-    expect(sink.text).toBe("Hello");
-    expect(sink.done?.finishReason).toBe("stop");
+    expect(sink.text).toBe('Hello');
+    expect(sink.done?.finishReason).toBe('stop');
     expect(router.inFlightCount).toBe(0);
   });
 
-  it("forwards optional params, and omits them when absent", async () => {
+  it('forwards optional params, and omits them when absent', async () => {
     await dispatch(new RecordingSink(), { params: { temperature: 0.2 } });
-    expect(link.ofType("inference.request")[0]?.payload.params).toEqual({ temperature: 0.2 });
+    expect(link.ofType('inference.request')[0]?.payload.params).toEqual({ temperature: 0.2 });
 
     link.sent.length = 0;
     await dispatch(new RecordingSink());
-    expect(link.ofType("inference.request")[0]?.payload.params).toBeUndefined();
+    expect(link.ofType('inference.request')[0]?.payload.params).toBeUndefined();
   });
 
   it("relays a device's error verbatim", async () => {
@@ -91,76 +90,76 @@ describe("InferenceRouter", () => {
     const requestId = await dispatch(sink);
 
     relay(
-      createMessage("inference.error", {
+      createMessage('inference.error', {
         requestId,
-        code: "MODEL_NOT_LOADED",
-        message: "model qwen3-8b is not loaded",
+        code: 'MODEL_NOT_LOADED',
+        message: 'model qwen3-8b is not loaded',
       }),
     );
 
     expect(sink.error).toEqual({
       requestId,
-      code: "MODEL_NOT_LOADED",
-      message: "model qwen3-8b is not loaded",
+      code: 'MODEL_NOT_LOADED',
+      message: 'model qwen3-8b is not loaded',
     });
     expect(router.inFlightCount).toBe(0);
   });
 
-  it("refuses a device the caller does not own", async () => {
-    const other = await store.createDevice({ userId: "user-2", name: null, tokenHash: "other" });
+  it('refuses a device the caller does not own', async () => {
+    const other = await store.createDevice({ userId: 'user-2', name: null, tokenHash: 'other' });
     const sink = new RecordingSink();
 
     await router.dispatch(
       {
         requestId: crypto.randomUUID(),
-        userId: "user-1",
+        userId: 'user-1',
         deviceId: other.id,
         model: MODEL_ID,
-        messages: [{ role: "user", content: "Hi" }],
+        messages: [{ role: 'user', content: 'Hi' }],
       },
       sink,
     );
 
-    expect(sink.error?.code).toBe("UNAUTHORIZED");
+    expect(sink.error?.code).toBe('UNAUTHORIZED');
     expect(link.sent).toHaveLength(0);
   });
 
-  it("answers UNAUTHORIZED — not a different error — for a device that does not exist", async () => {
+  it('answers UNAUTHORIZED — not a different error — for a device that does not exist', async () => {
     const sink = new RecordingSink();
     await router.dispatch(
       {
         requestId: crypto.randomUUID(),
-        userId: "user-1",
+        userId: 'user-1',
         deviceId: crypto.randomUUID(),
         model: MODEL_ID,
-        messages: [{ role: "user", content: "Hi" }],
+        messages: [{ role: 'user', content: 'Hi' }],
       },
       sink,
     );
-    expect(sink.error?.code).toBe("UNAUTHORIZED");
+    expect(sink.error?.code).toBe('UNAUTHORIZED');
   });
 
-  it("fails fast when the device is paired but not connected", async () => {
-    registry.unregister(deviceId, "closed");
+  it('fails fast when the device is paired but not connected', async () => {
+    registry.unregister(deviceId, 'closed');
     const sink = new RecordingSink();
     await dispatch(sink);
 
-    expect(sink.error?.code).toBe("DEVICE_OFFLINE");
+    expect(sink.error?.code).toBe('DEVICE_OFFLINE');
   });
 
-  it("fails in-flight requests when the device disconnects mid-stream", async () => {
+  it('fails in-flight requests when the device disconnects mid-stream', async () => {
     const sink = new RecordingSink();
     const requestId = await dispatch(sink);
-    relay(createMessage("inference.chunk", { requestId, delta: "Half an ans" }));
+    relay(createMessage('inference.chunk', { requestId, delta: 'Half an ans' }));
 
     router.failDevice(deviceId);
 
-    expect(sink.text).toBe("Half an ans");
-    expect(sink.error?.code).toBe("DEVICE_OFFLINE");
+    expect(sink.text).toBe('Half an ans');
+    expect(sink.error?.code).toBe('DEVICE_OFFLINE');
     expect(router.inFlightCount).toBe(0);
   });
 
-  it("times out a device that never answers, and tells it to stop", async () => {
+  it('times out a device that never answers, and tells it to stop', async () => {
     vi.useFakeTimers();
     try {
       const sink = new RecordingSink();
@@ -168,8 +167,8 @@ describe("InferenceRouter", () => {
 
       vi.advanceTimersByTime(REQUEST_TIMEOUT_MS + 1);
 
-      expect(sink.error?.code).toBe("TIMEOUT");
-      expect(link.ofType("inference.cancel")[0]?.payload.requestId).toBe(requestId);
+      expect(sink.error?.code).toBe('TIMEOUT');
+      expect(link.ofType('inference.cancel')[0]?.payload.requestId).toBe(requestId);
       expect(router.inFlightCount).toBe(0);
     } finally {
       vi.useRealTimers();
@@ -182,68 +181,68 @@ describe("InferenceRouter", () => {
 
     router.cancelAllFrom(sink);
 
-    expect(link.ofType("inference.cancel")[0]?.payload.requestId).toBe(requestId);
+    expect(link.ofType('inference.cancel')[0]?.payload.requestId).toBe(requestId);
     expect(sink.settled).toBe(false);
     expect(router.inFlightCount).toBe(0);
   });
 
-  it("tells the caller when a cancel is on its behalf", async () => {
+  it('tells the caller when a cancel is on its behalf', async () => {
     const sink = new RecordingSink();
     const requestId = await dispatch(sink);
 
-    router.cancel(requestId, { notifySink: true, reason: "caller aborted" });
+    router.cancel(requestId, { notifySink: true, reason: 'caller aborted' });
 
     expect(sink.error).toEqual({
       requestId,
-      code: "CANCELLED",
-      message: "caller aborted",
+      code: 'CANCELLED',
+      message: 'caller aborted',
     });
-    expect(link.ofType("inference.cancel")[0]?.payload.requestId).toBe(requestId);
+    expect(link.ofType('inference.cancel')[0]?.payload.requestId).toBe(requestId);
   });
 
-  it("ignores stream messages that arrive after a terminal message", async () => {
+  it('ignores stream messages that arrive after a terminal message', async () => {
     const sink = new RecordingSink();
     const requestId = await dispatch(sink);
 
-    relay(createMessage("inference.done", { requestId, finishReason: "stop" }));
-    relay(createMessage("inference.chunk", { requestId, delta: "late" }));
+    relay(createMessage('inference.done', { requestId, finishReason: 'stop' }));
+    relay(createMessage('inference.chunk', { requestId, delta: 'late' }));
 
-    expect(sink.text).toBe("");
-    expect(sink.done?.finishReason).toBe("stop");
+    expect(sink.text).toBe('');
+    expect(sink.done?.finishReason).toBe('stop');
   });
 
   it("will not let one device write into another device's stream", async () => {
     const sink = new RecordingSink();
     const requestId = await dispatch(sink);
 
-    const attacker = await store.createDevice({ userId: "user-2", name: null, tokenHash: "x" });
+    const attacker = await store.createDevice({ userId: 'user-2', name: null, tokenHash: 'x' });
     registry.register({
       deviceId: attacker.id,
-      userId: "user-2",
+      userId: 'user-2',
       link: new FakeLink(),
       name: null,
       hardware: DEFAULT_HARDWARE,
       models: [],
     });
 
-    relay(createMessage("inference.chunk", { requestId, delta: "injected" }), attacker.id);
+    relay(createMessage('inference.chunk', { requestId, delta: 'injected' }), attacker.id);
 
-    expect(sink.text).toBe("");
+    expect(sink.text).toBe('');
     expect(sink.settled).toBe(false);
   });
 
-  it("rejects a duplicate requestId rather than losing track of the first", async () => {
+  it('rejects a duplicate requestId rather than losing track of the first', async () => {
     const first = new RecordingSink();
     const requestId = await dispatch(first);
 
     const second = new RecordingSink();
     await dispatch(second, { requestId });
 
-    expect(second.error?.code).toBe("INTERNAL");
+    expect(second.error?.code).toBe('INTERNAL');
     expect(router.inFlightCount).toBe(1);
   });
 
-  it("fails everything still open on shutdown", async () => {
+  it('fails everything still open on shutdown', async () => {
     const a = new RecordingSink();
     const b = new RecordingSink();
     await dispatch(a);
@@ -251,8 +250,8 @@ describe("InferenceRouter", () => {
 
     router.failAll();
 
-    expect(a.error?.code).toBe("INTERNAL");
-    expect(b.error?.code).toBe("INTERNAL");
+    expect(a.error?.code).toBe('INTERNAL');
+    expect(b.error?.code).toBe('INTERNAL');
     expect(router.inFlightCount).toBe(0);
   });
 });

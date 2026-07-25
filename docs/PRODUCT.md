@@ -54,13 +54,13 @@ internal, not messaging:
 
 ## Stack (MVP)
 
-| Area | Decision |
-|---|---|
-| Broker | Node + TypeScript, single instance, WebSocket relay |
-| Auth | Better Auth, self-hosted; **Google only** for the MVP (decided 2026-07-25) |
-| Chat history | Server-side Postgres, encrypted at rest; E2EE roadmap |
-| Transport | Relay-only through the broker; P2P/WebRTC roadmap |
-| Web app | **Vite + React SPA**, folded into the app that serves the marketing site, styled per [`BRAND.md`](BRAND.md) (no default component-kit look). *Was Next.js; superseded 2026-07-25 — see [`ARCHITECTURE.md`](ARCHITECTURE.md) §7* |
+| Area         | Decision                                                                                                                                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Broker       | Node + TypeScript, single instance, WebSocket relay                                                                                                                                                                             |
+| Auth         | Better Auth, self-hosted; **Google only** for the MVP (decided 2026-07-25)                                                                                                                                                      |
+| Chat history | Server-side Postgres, encrypted at rest; E2EE roadmap                                                                                                                                                                           |
+| Transport    | Relay-only through the broker; P2P/WebRTC roadmap                                                                                                                                                                               |
+| Web app      | **Vite + React SPA**, folded into the app that serves the marketing site, styled per [`BRAND.md`](BRAND.md) (no default component-kit look). _Was Next.js; superseded 2026-07-25 — see [`ARCHITECTURE.md`](ARCHITECTURE.md) §7_ |
 
 ## Still open
 

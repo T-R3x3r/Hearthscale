@@ -1,4 +1,4 @@
-export { MemoryStore } from "./memory.js";
+export { MemoryStore } from './memory.js';
 export type {
   DevicePresenceUpdate,
   DeviceRecord,
@@ -6,4 +6,4 @@ export type {
   PairingCodeRecord,
   SessionRecord,
   Store,
-} from "./types.js";
+} from './types.js';

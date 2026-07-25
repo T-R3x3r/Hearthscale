@@ -2,7 +2,7 @@
 
 ## Context
 
-The web app *is* the product surface: a ChatGPT-quality chat UI at **app.hearthscale.com** that talks to the user's own devices, plus signup, device management, pairing, and the client download page. The marketing site is a separate deliverable at the root domain (built from the parent repo's `web/` mockup) — this app carries no landing/marketing pages. Developed entirely against the `fake-device` harness so it reaches demo quality before the macOS client exists. Depends on [`packages/protocol`](01-protocol.md) and the broker's pairing/presence APIs ([broker plan](02-broker.md)).
+The web app _is_ the product surface: a ChatGPT-quality chat UI at **app.hearthscale.com** that talks to the user's own devices, plus signup, device management, pairing, and the client download page. The marketing site is a separate deliverable at the root domain (built from the parent repo's `web/` mockup) — this app carries no landing/marketing pages. Developed entirely against the `fake-device` harness so it reaches demo quality before the macOS client exists. Depends on [`packages/protocol`](01-protocol.md) and the broker's pairing/presence APIs ([broker plan](02-broker.md)).
 
 > **Stack superseded 2026-07-25.** This plan originally specified Next.js at a
 > standalone `apps/web`. The product UI now **folds into the existing Vite + React
@@ -14,15 +14,15 @@ The web app *is* the product surface: a ChatGPT-quality chat UI at **app.hearths
 
 - **Vite 5 + React 18 SPA** (`apps/web`), the same app that serves the marketing
   site, with **react-router**; the product shell renders under `/app/*` and Caddy
-  points `app.hearthscale.com` at the same container. *(Was: Next.js App Router.)*
+  points `app.hearthscale.com` at the same container. _(Was: Next.js App Router.)_
 - **`apps/api`** (Express) owns Better Auth, chat CRUD, and the device REST
-  endpoints. *(Was: Next.js API routes.)*
+  endpoints. _(Was: Next.js API routes.)_
 - Tailwind + shadcn/ui, **themed to [`BRAND.md`](../BRAND.md)**: Space Grotesk + JetBrains Mono (never Inter/system sans), flat/industrial, square corners (radius ≤2px), hard 1px hairlines instead of card shadows, Molten Gold `#ff9d2e` as the sole accent (solid fills only — no gradients or glows). The shadcn default look is explicitly the "before"; theme it away from day one.
 - Drizzle + Postgres — owns the schema and migrations for the whole system (users, sessions, devices, chats, messages)
 - Better Auth: **Google only** for the MVP, self-hosted (decided 2026-07-25 — email/password is dropped; it needs an email provider for verification and reset, which is scope for no demo benefit)
 - Streaming: browser ↔ broker WSS (per protocol); CRUD via `apps/api` routes
 - Deploy: **AWS Lightsail, same container service as the marketing site and the
-  broker** (decided 2026-07-25 — *not* Vercel as this plan originally said).
+  broker** (decided 2026-07-25 — _not_ Vercel as this plan originally said).
   Postgres is **PlanetScale**, per [`ARCHITECTURE.md`](../ARCHITECTURE.md) §5.
 - **Built in the root workspace, not `mvp/`** — `mvp/` merges into it first
   (decided 2026-07-25). Don't start this plan inside `mvp/`.
@@ -34,11 +34,11 @@ This is the contract it exposes and the wiring this app has to get right.
 
 ### Endpoints
 
-| Endpoint | Notes |
-|---|---|
+| Endpoint                      | Notes                                                                                                                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `POST /internal/pair/confirm` | Called server-side from `/pair` with `{ code, userId, deviceName }` and the `x-hearthscale-internal-key` header. `404` = no such code, `409` = expired or already claimed — surface those differently, the user typed the code |
-| `WS /ws/browser` | Relay socket. Authenticated during the HTTP upgrade; an unauthenticated browser gets a `401`, not an open socket |
-| `GET /healthz` | devices online, requests in flight |
+| `WS /ws/browser`              | Relay socket. Authenticated during the HTTP upgrade; an unauthenticated browser gets a `401`, not an open socket                                                                                                               |
+| `GET /healthz`                | devices online, requests in flight                                                                                                                                                                                             |
 
 `POST /pair/init` and `/pair/poll` are the client's, not this app's. The broker
 accepts codes case-insensitively and with or without the dash, so `/pair` can
@@ -82,6 +82,7 @@ single **Blocker** in [`SHORTCUTS.md`](SHORTCUTS.md) §1.1.
 ## Milestones
 
 ### 1. Foundation
+
 Scaffold, Drizzle schema + migrations, Better Auth wiring, signup/login pages, brand theme setup (fonts, tokens, hairline surfaces per `BRAND.md`). No landing page — that's the marketing site's job.
 
 **Plus** `DrizzleStore implements Store` for the broker, and the cross-subdomain
@@ -89,13 +90,14 @@ cookie configuration — both described above. Doing the cookie setup here rathe
 than at milestone 3 means chat streaming works the first time it's wired up.
 
 ### 2. Device dashboard
+
 - `/devices`: device list with live online/offline status (poll a REST endpoint backed by the presence tables), hardware summary, installed models, rename/remove
 - `/pair`: enter the device code shown by the client → confirm via broker API → device appears in list
 
 Two things the broker's current behaviour forces here:
 
 - **"Remove" must do two things, in this order.** Set `revokedAt` on the device
-  row, *then* call `POST /internal/devices/:id/disconnect` on the broker. The
+  row, _then_ call `POST /internal/devices/:id/disconnect` on the broker. The
   column is authoritative and is checked at `device.hello`; the endpoint makes it
   immediate by closing the live socket. Doing it in that order means a failed
   endpoint call degrades to "revoked on next connect" rather than "not revoked".
@@ -108,6 +110,7 @@ Two things the broker's current behaviour forces here:
   stale row is legible instead of confusing.
 
 ### 3. Chat UI (the demo centerpiece)
+
 - ChatGPT-style layout: sidebar with conversation list, main streaming pane
 - Streaming markdown rendering, stop-generation button
 - Model + device selector (only online devices selectable)
@@ -116,7 +119,7 @@ Two things the broker's current behaviour forces here:
 
 **The stop-generation button is blocked on a protocol addition.** v1 has no
 browser → broker cancel: the only way to stop a generation today is closing the
-socket, which cancels *every* in-flight request on it. Add `chat.cancel` first
+socket, which cancels _every_ in-flight request on it. Add `chat.cancel` first
 ([`01-protocol.md`](01-protocol.md#follow-up-work)) — the broker side already
 exists, so it's a schema addition plus a case in `BrowserPlane`.
 
@@ -133,11 +136,13 @@ rate, answer with scripted text, simulate a wedged engine, and return
 `MODEL_NOT_LOADED` — see [`packages/fake-device/README.md`](../../packages/fake-device/README.md).
 
 ### 4. Persistence & polish
+
 - Persist messages as they stream; resume, rename, delete conversations
 - Mobile-responsive pass — **the phone demo must feel native-quality**, this is the money shot of the YC video
 - Download page serving the signed DMG (static link for MVP)
 
 ### 5. Deploy
+
 A container on the **existing Lightsail service**, alongside the marketing site and
 the broker, at `app.hearthscale.com` — add the public hostname to the Cloudflare
 Tunnel and a route in [`infra/caddy/Caddyfile`](../../infra/caddy/Caddyfile), the

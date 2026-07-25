@@ -1,17 +1,17 @@
-import { WebSocket } from "ws";
+import { WebSocket } from 'ws';
 import {
   createMessage,
   parseMessage,
   serializeMessage,
   type ChatMessage,
   type Message,
-} from "@hearthscale/protocol";
+} from '@hearthscale/protocol';
 
 export interface StreamResult {
   requestId: string;
   text: string;
-  done: Message<"inference.done">["payload"] | null;
-  error: Message<"inference.error">["payload"] | null;
+  done: Message<'inference.done'>['payload'] | null;
+  error: Message<'inference.error'>['payload'] | null;
 }
 
 /**
@@ -33,15 +33,15 @@ export class BrowserClient {
     client.#socket = socket;
 
     await new Promise<void>((resolve, reject) => {
-      socket.once("open", resolve);
+      socket.once('open', resolve);
       // `ws` surfaces a rejected upgrade as an `unexpected-response`.
-      socket.once("unexpected-response", (_req, res) => {
+      socket.once('unexpected-response', (_req, res) => {
         reject(new Error(`upgrade rejected with ${res.statusCode}`));
       });
-      socket.once("error", reject);
+      socket.once('error', reject);
     });
 
-    socket.on("message", (data) => client.#onMessage(String(data)));
+    socket.on('message', (data) => client.#onMessage(String(data)));
     return client;
   }
 
@@ -53,7 +53,7 @@ export class BrowserClient {
     requestId?: string;
   }): Promise<StreamResult> {
     const requestId = input.requestId ?? crypto.randomUUID();
-    const result: StreamResult = { requestId, text: "", done: null, error: null };
+    const result: StreamResult = { requestId, text: '', done: null, error: null };
     this.#streams.set(requestId, result);
 
     const settled = new Promise<StreamResult>((resolve) => {
@@ -62,7 +62,7 @@ export class BrowserClient {
 
     this.#socket?.send(
       serializeMessage(
-        createMessage("chat.send", {
+        createMessage('chat.send', {
           requestId,
           deviceId: input.deviceId,
           model: input.model,
@@ -92,7 +92,7 @@ export class BrowserClient {
     if (!socket) return;
     this.#socket = null;
     await new Promise<void>((resolve) => {
-      socket.once("close", () => resolve());
+      socket.once('close', () => resolve());
       socket.close();
     });
   }
@@ -102,9 +102,9 @@ export class BrowserClient {
     if (!parsed.ok) return;
     const message = parsed.message;
     if (
-      message.type !== "inference.chunk" &&
-      message.type !== "inference.done" &&
-      message.type !== "inference.error"
+      message.type !== 'inference.chunk' &&
+      message.type !== 'inference.done' &&
+      message.type !== 'inference.error'
     ) {
       return;
     }
@@ -112,11 +112,11 @@ export class BrowserClient {
     const result = this.#streams.get(message.payload.requestId);
     if (!result) return;
 
-    if (message.type === "inference.chunk") {
+    if (message.type === 'inference.chunk') {
       result.text += message.payload.delta;
       return;
     }
-    if (message.type === "inference.done") result.done = message.payload;
+    if (message.type === 'inference.done') result.done = message.payload;
     else result.error = message.payload;
 
     this.#waiters.get(result.requestId)?.(result);

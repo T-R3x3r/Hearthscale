@@ -1,18 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createMessage } from "@hearthscale/protocol";
-import { DevicePlane } from "../src/devices/plane.js";
-import { createPresenceMirror } from "../src/devices/presence.js";
-import { DeviceRegistry } from "../src/devices/registry.js";
-import { InferenceRouter } from "../src/relay/router.js";
-import { MemoryStore } from "../src/store/index.js";
-import { hashToken } from "../src/tokens.js";
-import { CLOSE } from "../src/ws/socket.js";
-import { DEFAULT_HARDWARE, DEFAULT_MODELS } from "./fixtures.js";
-import { FakeSocket, RecordingSink, flush, silentLogger } from "./helpers.js";
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMessage } from '@hearthscale/protocol';
+import { DevicePlane } from '../src/devices/plane.js';
+import { createPresenceMirror } from '../src/devices/presence.js';
+import { DeviceRegistry } from '../src/devices/registry.js';
+import { InferenceRouter } from '../src/relay/router.js';
+import { MemoryStore } from '../src/store/index.js';
+import { hashToken } from '../src/tokens.js';
+import { CLOSE } from '../src/ws/socket.js';
+import { DEFAULT_HARDWARE, DEFAULT_MODELS } from './fixtures.js';
+import { FakeSocket, RecordingSink, flush, silentLogger } from './helpers.js';
 
-const TOKEN = "tok_a_valid_device_token";
+const TOKEN = 'tok_a_valid_device_token';
 
-describe("DevicePlane", () => {
+describe('DevicePlane', () => {
   let store: MemoryStore;
   let registry: DeviceRegistry;
   let router: InferenceRouter;
@@ -38,17 +38,17 @@ describe("DevicePlane", () => {
     });
 
     const device = await store.createDevice({
-      userId: "user-1",
-      name: "Mac mini",
+      userId: 'user-1',
+      name: 'Mac mini',
       tokenHash: hashToken(TOKEN),
     });
     deviceId = device.id;
   });
 
   const hello = (token = TOKEN) =>
-    createMessage("device.hello", {
+    createMessage('device.hello', {
       deviceToken: token,
-      deviceName: "Mac mini (living room)",
+      deviceName: 'Mac mini (living room)',
       hardware: DEFAULT_HARDWARE,
       models: DEFAULT_MODELS,
     });
@@ -61,7 +61,7 @@ describe("DevicePlane", () => {
     return socket;
   }
 
-  it("brings a device online on a valid hello and mirrors it to the store", async () => {
+  it('brings a device online on a valid hello and mirrors it to the store', async () => {
     await connected();
 
     expect(registry.isOnline(deviceId)).toBe(true);
@@ -69,29 +69,29 @@ describe("DevicePlane", () => {
     expect(stored?.online).toBe(true);
     expect(stored?.models).toEqual(DEFAULT_MODELS);
     expect(stored?.hardware).toEqual(DEFAULT_HARDWARE);
-    expect(stored?.name).toBe("Mac mini (living room)");
+    expect(stored?.name).toBe('Mac mini (living room)');
   });
 
-  it("closes the socket on an unknown token and registers nothing", async () => {
+  it('closes the socket on an unknown token and registers nothing', async () => {
     const socket = new FakeSocket();
     plane.handleConnection(socket);
-    socket.receive(hello("tok_not_a_real_token"));
+    socket.receive(hello('tok_not_a_real_token'));
     await flush();
 
     expect(socket.closed?.code).toBe(CLOSE.UNAUTHORIZED);
     expect(registry.size).toBe(0);
   });
 
-  it("closes a socket that sends anything before hello", async () => {
+  it('closes a socket that sends anything before hello', async () => {
     const socket = new FakeSocket();
     plane.handleConnection(socket);
-    socket.receive(createMessage("device.heartbeat", { activeRequests: 0 }));
+    socket.receive(createMessage('device.heartbeat', { activeRequests: 0 }));
     await flush();
 
     expect(socket.closed?.code).toBe(CLOSE.PROTOCOL_VIOLATION);
   });
 
-  it("closes a silent socket once the hello deadline passes", async () => {
+  it('closes a silent socket once the hello deadline passes', async () => {
     vi.useFakeTimers();
     try {
       const socket = new FakeSocket();
@@ -103,12 +103,16 @@ describe("DevicePlane", () => {
     }
   });
 
-  it("survives garbage, unknown types and wrong versions without closing", async () => {
+  it('survives garbage, unknown types and wrong versions without closing', async () => {
     const socket = await connected();
 
-    socket.receiveRaw("not json at all");
-    socket.receiveRaw(JSON.stringify({ v: 1, type: "chat.explode", id: crypto.randomUUID(), payload: {} }));
-    socket.receiveRaw(JSON.stringify({ v: 99, type: "device.heartbeat", id: crypto.randomUUID(), payload: {} }));
+    socket.receiveRaw('not json at all');
+    socket.receiveRaw(
+      JSON.stringify({ v: 1, type: 'chat.explode', id: crypto.randomUUID(), payload: {} }),
+    );
+    socket.receiveRaw(
+      JSON.stringify({ v: 99, type: 'device.heartbeat', id: crypto.randomUUID(), payload: {} }),
+    );
     socket.receiveRaw(JSON.stringify({ nope: true }));
     await flush();
 
@@ -121,20 +125,20 @@ describe("DevicePlane", () => {
     const before = (await store.getDevice(deviceId))?.lastSeenAt?.getTime() ?? 0;
 
     await new Promise((resolve) => setTimeout(resolve, 5));
-    socket.receive(createMessage("device.heartbeat", { activeRequests: 3 }));
+    socket.receive(createMessage('device.heartbeat', { activeRequests: 3 }));
     await flush();
 
     expect(registry.get(deviceId)?.activeRequests).toBe(3);
     expect((await store.getDevice(deviceId))?.lastSeenAt?.getTime()).toBeGreaterThan(before);
   });
 
-  it("handles a heartbeat that arrives immediately behind the hello", async () => {
+  it('handles a heartbeat that arrives immediately behind the hello', async () => {
     const socket = new FakeSocket();
     plane.handleConnection(socket);
 
     // Both frames land in the same tick, before the token lookup resolves.
     socket.receive(hello());
-    socket.receive(createMessage("device.heartbeat", { activeRequests: 1 }));
+    socket.receive(createMessage('device.heartbeat', { activeRequests: 1 }));
     await flush();
 
     expect(socket.closed).toBeNull();
@@ -147,40 +151,46 @@ describe("DevicePlane", () => {
     const requestId = crypto.randomUUID();
 
     await router.dispatch(
-      { requestId, userId: "user-1", deviceId, model: DEFAULT_MODELS[0]!.id, messages: [{ role: "user", content: "Hi" }] },
+      {
+        requestId,
+        userId: 'user-1',
+        deviceId,
+        model: DEFAULT_MODELS[0]!.id,
+        messages: [{ role: 'user', content: 'Hi' }],
+      },
       sink,
     );
-    socket.receive(createMessage("inference.chunk", { requestId, delta: "Hey" }));
-    socket.receive(createMessage("inference.done", { requestId, finishReason: "stop" }));
+    socket.receive(createMessage('inference.chunk', { requestId, delta: 'Hey' }));
+    socket.receive(createMessage('inference.done', { requestId, finishReason: 'stop' }));
     await flush();
 
-    expect(sink.text).toBe("Hey");
-    expect(sink.done?.finishReason).toBe("stop");
+    expect(sink.text).toBe('Hey');
+    expect(sink.done?.finishReason).toBe('stop');
   });
 
-  it("marks the device offline and fails its work when the socket closes", async () => {
+  it('marks the device offline and fails its work when the socket closes', async () => {
     const socket = await connected();
     const sink = new RecordingSink();
     await router.dispatch(
       {
         requestId: crypto.randomUUID(),
-        userId: "user-1",
+        userId: 'user-1',
         deviceId,
         model: DEFAULT_MODELS[0]!.id,
-        messages: [{ role: "user", content: "Hi" }],
+        messages: [{ role: 'user', content: 'Hi' }],
       },
       sink,
     );
 
-    socket.emit("close");
+    socket.emit('close');
     await flush();
 
     expect(registry.isOnline(deviceId)).toBe(false);
     expect((await store.getDevice(deviceId))?.online).toBe(false);
-    expect(sink.error?.code).toBe("DEVICE_OFFLINE");
+    expect(sink.error?.code).toBe('DEVICE_OFFLINE');
   });
 
-  it("keeps the device online when a reconnect replaces the old socket", async () => {
+  it('keeps the device online when a reconnect replaces the old socket', async () => {
     const first = await connected();
     const second = await connected();
 
@@ -191,16 +201,16 @@ describe("DevicePlane", () => {
     expect(registry.get(deviceId)?.link).toBe(second);
   });
 
-  it("fails work in flight on a socket that gets replaced", async () => {
+  it('fails work in flight on a socket that gets replaced', async () => {
     await connected();
     const sink = new RecordingSink();
     await router.dispatch(
       {
         requestId: crypto.randomUUID(),
-        userId: "user-1",
+        userId: 'user-1',
         deviceId,
         model: DEFAULT_MODELS[0]!.id,
-        messages: [{ role: "user", content: "Hi" }],
+        messages: [{ role: 'user', content: 'Hi' }],
       },
       sink,
     );
@@ -209,7 +219,7 @@ describe("DevicePlane", () => {
     // request, so waiting out the request timeout would be pointless.
     await connected();
 
-    expect(sink.error?.code).toBe("DEVICE_OFFLINE");
+    expect(sink.error?.code).toBe('DEVICE_OFFLINE');
     expect(router.inFlightCount).toBe(0);
     expect(registry.isOnline(deviceId)).toBe(true);
   });

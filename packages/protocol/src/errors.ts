@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from 'zod';
 
 /**
  * Shared error-code catalog. Runtime errors travel in `inference.error`
@@ -7,16 +7,16 @@ import { z } from "zod";
  */
 export const ERROR_CODES = [
   // Runtime (sent over the wire)
-  "DEVICE_OFFLINE",
-  "MODEL_NOT_LOADED",
-  "TIMEOUT",
-  "CANCELLED",
-  "UNAUTHORIZED",
-  "INTERNAL",
+  'DEVICE_OFFLINE',
+  'MODEL_NOT_LOADED',
+  'TIMEOUT',
+  'CANCELLED',
+  'UNAUTHORIZED',
+  'INTERNAL',
   // Parse-level (local to parseMessage)
-  "MALFORMED_MESSAGE",
-  "UNSUPPORTED_VERSION",
-  "UNKNOWN_MESSAGE_TYPE",
+  'MALFORMED_MESSAGE',
+  'UNSUPPORTED_VERSION',
+  'UNKNOWN_MESSAGE_TYPE',
 ] as const;
 
 export const errorCodeSchema = z.enum(ERROR_CODES);
@@ -24,11 +24,11 @@ export type ErrorCode = z.infer<typeof errorCodeSchema>;
 
 /** Subset of codes valid inside an `inference.error` payload. */
 export const wireErrorCodeSchema = z.enum([
-  "DEVICE_OFFLINE",
-  "MODEL_NOT_LOADED",
-  "TIMEOUT",
-  "CANCELLED",
-  "UNAUTHORIZED",
-  "INTERNAL",
+  'DEVICE_OFFLINE',
+  'MODEL_NOT_LOADED',
+  'TIMEOUT',
+  'CANCELLED',
+  'UNAUTHORIZED',
+  'INTERNAL',
 ]);
 export type WireErrorCode = z.infer<typeof wireErrorCodeSchema>;

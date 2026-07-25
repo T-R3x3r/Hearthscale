@@ -19,31 +19,31 @@ With no `--token` it runs the pairing flow and prints the code to enter on the
 website, then connects once the code is confirmed and prints the device token
 so the next run can skip pairing.
 
-| Flag | Default | Notes |
-|---|---|---|
-| `--broker <url>` | `http://127.0.0.1:8080` | broker base URL |
-| `--token <tok_…>` | — | skip pairing, connect with an existing token |
-| `--name <name>` | `Fake Mac mini` | reported on `device.hello` |
-| `--model <id>` | `qwen3-8b-q4_k_m` | model id to advertise |
-| `--tps <n>` | `25` | tokens per second; `0` streams instantly |
-| `--reply <text>` | — | always answer with this instead of the default filler |
-| `--quiet` | off | only the pairing code and errors |
+| Flag              | Default                 | Notes                                                 |
+| ----------------- | ----------------------- | ----------------------------------------------------- |
+| `--broker <url>`  | `http://127.0.0.1:8080` | broker base URL                                       |
+| `--token <tok_…>` | —                       | skip pairing, connect with an existing token          |
+| `--name <name>`   | `Fake Mac mini`         | reported on `device.hello`                            |
+| `--model <id>`    | `qwen3-8b-q4_k_m`       | model id to advertise                                 |
+| `--tps <n>`       | `25`                    | tokens per second; `0` streams instantly              |
+| `--reply <text>`  | —                       | always answer with this instead of the default filler |
+| `--quiet`         | off                     | only the pairing code and errors                      |
 
 ## As a library
 
 ```ts
-import { FakeDevice, pairDevice, scriptedResponder } from "@hearthscale/fake-device";
+import { FakeDevice, pairDevice, scriptedResponder } from '@hearthscale/fake-device';
 
 const { deviceId, deviceToken } = await pairDevice({
-  brokerUrl: "http://127.0.0.1:8080",
+  brokerUrl: 'http://127.0.0.1:8080',
   onCode: (init) => console.log(init.code),
 });
 
 const device = new FakeDevice({
-  url: "ws://127.0.0.1:8080/ws/device",
+  url: 'ws://127.0.0.1:8080/ws/device',
   deviceToken,
-  tokensPerSecond: 0,                       // instant, for tests
-  responder: scriptedResponder("Hello."),   // deterministic output
+  tokensPerSecond: 0, // instant, for tests
+  responder: scriptedResponder('Hello.'), // deterministic output
 });
 await device.connect();
 ```

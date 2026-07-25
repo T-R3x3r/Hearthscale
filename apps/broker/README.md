@@ -16,14 +16,14 @@ Plan: [`../../docs/02-broker.md`](../../docs/mvp/02-broker.md) · wire protocol:
 
 ## Surfaces
 
-| Path | Who calls it | What it does |
-|---|---|---|
-| `GET /healthz` | ops | status, devices online, requests in flight |
-| `POST /pair/init` | client | issues a short pairing code |
-| `POST /pair/poll` | client | `pending` / `complete` (+ device token) / `expired` |
-| `POST /internal/pair/confirm` | web app | binds a code to the signed-in user |
-| `WS /ws/device` | client | device plane — `device.hello` first, then heartbeats and streams |
-| `WS /ws/browser` | web app | relay plane — authenticated by session cookie at upgrade |
+| Path                          | Who calls it | What it does                                                     |
+| ----------------------------- | ------------ | ---------------------------------------------------------------- |
+| `GET /healthz`                | ops          | status, devices online, requests in flight                       |
+| `POST /pair/init`             | client       | issues a short pairing code                                      |
+| `POST /pair/poll`             | client       | `pending` / `complete` (+ device token) / `expired`              |
+| `POST /internal/pair/confirm` | web app      | binds a code to the signed-in user                               |
+| `WS /ws/device`               | client       | device plane — `device.hello` first, then heartbeats and streams |
+| `WS /ws/browser`              | web app      | relay plane — authenticated by session cookie at upgrade         |
 
 `/internal/*` is server-to-server and authenticated with the
 `x-hearthscale-internal-key` header, not a user session.
@@ -33,18 +33,18 @@ Plan: [`../../docs/02-broker.md`](../../docs/mvp/02-broker.md) · wire protocol:
 All via environment; parsed once at startup, and a bad value fails the process
 immediately.
 
-| Variable | Default | Notes |
-|---|---|---|
-| `HOST` / `PORT` | `0.0.0.0` / `8080` | |
-| `LOG_LEVEL` | `info` | pino levels, or `silent` |
-| `INTERNAL_API_SECRET` | — | **required**, ≥ 16 chars; shared with the web app |
-| `ALLOWED_ORIGINS` | *(empty)* | comma-separated. Empty allows **any** origin — dev only |
-| `HEARTBEAT_TIMEOUT_MS` | `30000` | protocol-mandated device liveness window |
-| `HELLO_TIMEOUT_MS` | `10000` | how long an anonymous device socket may stay silent |
-| `PAIRING_CODE_TTL_MS` | `600000` | protocol-mandated 10 minutes |
-| `PAIRING_POLL_INTERVAL_SECONDS` | `5` | advertised to the client |
-| `REQUEST_TIMEOUT_MS` | `120000` | no terminal message by now → `TIMEOUT` |
-| `SESSION_COOKIE_NAME` | `better-auth.session_token` | |
+| Variable                        | Default                     | Notes                                                   |
+| ------------------------------- | --------------------------- | ------------------------------------------------------- |
+| `HOST` / `PORT`                 | `0.0.0.0` / `8080`          |                                                         |
+| `LOG_LEVEL`                     | `info`                      | pino levels, or `silent`                                |
+| `INTERNAL_API_SECRET`           | —                           | **required**, ≥ 16 chars; shared with the web app       |
+| `ALLOWED_ORIGINS`               | _(empty)_                   | comma-separated. Empty allows **any** origin — dev only |
+| `HEARTBEAT_TIMEOUT_MS`          | `30000`                     | protocol-mandated device liveness window                |
+| `HELLO_TIMEOUT_MS`              | `10000`                     | how long an anonymous device socket may stay silent     |
+| `PAIRING_CODE_TTL_MS`           | `600000`                    | protocol-mandated 10 minutes                            |
+| `PAIRING_POLL_INTERVAL_SECONDS` | `5`                         | advertised to the client                                |
+| `REQUEST_TIMEOUT_MS`            | `120000`                    | no terminal message by now → `TIMEOUT`                  |
+| `SESSION_COOKIE_NAME`           | `better-auth.session_token` |                                                         |
 
 `ALLOWED_ORIGINS` matters more than it looks: WebSocket handshakes are not
 covered by CORS but do carry cookies, so it is the check that stops another
@@ -60,7 +60,7 @@ entry point with API-key auth to the same pipeline, which is what
 [`02-broker.md`](../../docs/mvp/02-broker.md) asks for.
 
 **Presence is in-memory, single-instance.** No Redis — the accepted MVP
-constraint. Postgres holds a *mirror* so the web app can render the device
+constraint. Postgres holds a _mirror_ so the web app can render the device
 dashboard without asking the broker what's online; the live map is the source
 of truth for routing.
 

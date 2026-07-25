@@ -12,15 +12,15 @@ brand/visual rules in [`BRAND.md`](BRAND.md).
 
 ## 1. Stack (decided)
 
-| Layer | Choice |
-|---|---|
-| Monorepo | **pnpm workspaces**, Node ≥ 22, TypeScript 5.6 strict everywhere |
-| Frontend | **Vite 5 + React 18** SPA (`apps/web`) — marketing site **and** the product UI (decided 2026-07-25, §7). Adds **react-router** and **Tailwind** for the app surface |
-| Backend | **Express** (`apps/api`) — one Node process serves the SPA *and* `/api` |
-| Hosting | **AWS Lightsail Container Service** (nano) behind **Caddy** + a **Cloudflare Tunnel** — **the whole MVP, product included** (decided 2026-07-25; see §7) |
-| Database *(planned)* | **Drizzle ORM + node-postgres → PlanetScale Postgres**, in a dedicated `hearthscale` schema |
-| Auth *(planned)* | **Better Auth**, **Google only** — no email/password for the MVP (decided 2026-07-25) |
-| Product *(planned, Andi)* | **Zod** wire protocol, a **WebSocket broker**, a **Rust/Tauri** desktop client |
+| Layer                     | Choice                                                                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo                  | **pnpm workspaces**, Node ≥ 22, TypeScript 5.6 strict everywhere                                                                                                    |
+| Frontend                  | **Vite 5 + React 18** SPA (`apps/web`) — marketing site **and** the product UI (decided 2026-07-25, §7). Adds **react-router** and **Tailwind** for the app surface |
+| Backend                   | **Express** (`apps/api`) — one Node process serves the SPA _and_ `/api`                                                                                             |
+| Hosting                   | **AWS Lightsail Container Service** (nano) behind **Caddy** + a **Cloudflare Tunnel** — **the whole MVP, product included** (decided 2026-07-25; see §7)            |
+| Database _(planned)_      | **Drizzle ORM + node-postgres → PlanetScale Postgres**, in a dedicated `hearthscale` schema                                                                         |
+| Auth _(planned)_          | **Better Auth**, **Google only** — no email/password for the MVP (decided 2026-07-25)                                                                               |
+| Product _(planned, Andi)_ | **Zod** wire protocol, a **WebSocket broker**, a **Rust/Tauri** desktop client                                                                                      |
 
 Deliberately few, boring dependencies — no Next.js/Nest, no state library. Add
 libraries only when a real need appears.
@@ -71,9 +71,10 @@ Two things the merge forced, worth knowing because they are load-bearing:
 ## 3. What's built vs. what's next
 
 **Built (static site):**
+
 - pnpm monorepo, strict TS, ESLint + Prettier, CI.
 - `apps/api`: Express factory with security headers, `/api/health`, an `/api`
-  JSON-404 that sits *before* the SPA fallback, static SPA serving, graceful shutdown.
+  JSON-404 that sits _before_ the SPA fallback, static SPA serving, graceful shutdown.
 - `apps/web`: on-brand React landing page (navy + Molten Gold), full favicon set.
 - Container + deploy pipeline (Dockerfile, Caddy, cloudflared, Lightsail workflow).
 
@@ -94,7 +95,7 @@ dashboard → the product layer (§7).
 - **Result objects, not exceptions**, for expected failures: `{ ok: true, … } | { ok: false, error }`.
 - **Fail soft on reads.** No backend / no DB ⇒ return a fallback; the static site
   must always work. This is why the app boots and serves with no `DATABASE_URL`.
-- **One process serves the SPA + API.** The `/api` catch-all 404 comes *before* the
+- **One process serves the SPA + API.** The `/api` catch-all 404 comes _before_ the
   SPA fallback so unknown API routes return JSON, never HTML.
 - **Security headers on every response** (`nosniff`, `X-Frame-Options: DENY`, referrer
   policy); `x-powered-by` off.
@@ -112,7 +113,7 @@ persistence is needed:
    ```ts
    import { pgSchema } from 'drizzle-orm/pg-core';
    export const hs = pgSchema('hearthscale');
-   export const example = hs.table('example', { /* … */ });
+   export const example = hs.table('example', {/* … */});
    ```
 3. **Client** — `apps/api/src/db/client.ts`: a memoised, lazy `pg.Pool` that returns
    `null` when `DATABASE_URL` is unset (keeps the site fail-soft). For PlanetScale:

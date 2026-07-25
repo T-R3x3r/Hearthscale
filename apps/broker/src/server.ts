@@ -1,21 +1,21 @@
-import type { IncomingMessage } from "node:http";
-import type { Duplex } from "node:stream";
-import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
-import { WebSocketServer, type WebSocket } from "ws";
-import { resolveSession } from "./auth/session.js";
-import type { Config } from "./config.js";
-import { DevicePlane } from "./devices/plane.js";
-import { createPresenceMirror } from "./devices/presence.js";
-import { DeviceRegistry } from "./devices/registry.js";
-import { createLogger, type Logger } from "./logger.js";
-import { registerPairingRoutes } from "./pairing/routes.js";
-import { PairingService } from "./pairing/service.js";
-import { BrowserPlane } from "./relay/browser-plane.js";
-import { InferenceRouter } from "./relay/router.js";
-import type { Store } from "./store/index.js";
+import type { IncomingMessage } from 'node:http';
+import type { Duplex } from 'node:stream';
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { resolveSession } from './auth/session.js';
+import type { Config } from './config.js';
+import { DevicePlane } from './devices/plane.js';
+import { createPresenceMirror } from './devices/presence.js';
+import { DeviceRegistry } from './devices/registry.js';
+import { createLogger, type Logger } from './logger.js';
+import { registerPairingRoutes } from './pairing/routes.js';
+import { PairingService } from './pairing/service.js';
+import { BrowserPlane } from './relay/browser-plane.js';
+import { InferenceRouter } from './relay/router.js';
+import type { Store } from './store/index.js';
 
-export const DEVICE_WS_PATH = "/ws/device";
-export const BROWSER_WS_PATH = "/ws/browser";
+export const DEVICE_WS_PATH = '/ws/device';
+export const BROWSER_WS_PATH = '/ws/browser';
 
 export interface BrokerOptions {
   config: Config;
@@ -49,7 +49,7 @@ export function createBroker(options: BrokerOptions): Broker {
   // otherwise the instance type specialises to pino's and stops matching the
   // plain `FastifyInstance` that route modules are written against.
   const app = Fastify({
-    loggerInstance: logger.child({ component: "http" }) as FastifyBaseLogger,
+    loggerInstance: logger.child({ component: 'http' }) as FastifyBaseLogger,
   });
 
   const registry = new DeviceRegistry({ heartbeatTimeoutMs: config.heartbeatTimeoutMs });
@@ -84,8 +84,8 @@ export function createBroker(options: BrokerOptions): Broker {
   const deviceWss = new WebSocketServer({ noServer: true });
   const browserWss = new WebSocketServer({ noServer: true });
 
-  app.get("/healthz", async () => ({
-    status: "ok",
+  app.get('/healthz', async () => ({
+    status: 'ok',
     devicesOnline: registry.size,
     requestsInFlight: router.inFlightCount,
     uptimeSeconds: Math.round(process.uptime()),
@@ -98,8 +98,8 @@ export function createBroker(options: BrokerOptions): Broker {
   // Both planes share the HTTP server; `noServer` mode lets us authenticate
   // during the upgrade so a rejected browser gets a 401 rather than an open
   // socket it is allowed to send on.
-  app.server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
+  app.server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const url = new URL(request.url ?? '/', `http://${request.headers.host ?? 'localhost'}`);
 
     if (url.pathname === DEVICE_WS_PATH) {
       deviceWss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
@@ -110,15 +110,18 @@ export function createBroker(options: BrokerOptions): Broker {
 
     if (url.pathname === BROWSER_WS_PATH) {
       if (!originAllowed(request.headers.origin, config.allowedOrigins)) {
-        logger.warn({ origin: request.headers.origin }, "rejected relay upgrade: disallowed origin");
-        rejectUpgrade(socket, 403, "Forbidden");
+        logger.warn(
+          { origin: request.headers.origin },
+          'rejected relay upgrade: disallowed origin',
+        );
+        rejectUpgrade(socket, 403, 'Forbidden');
         return;
       }
 
       void resolveSession(store, request.headers.cookie, config.sessionCookieName)
         .then((session) => {
           if (!session) {
-            rejectUpgrade(socket, 401, "Unauthorized");
+            rejectUpgrade(socket, 401, 'Unauthorized');
             return;
           }
           browserWss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
@@ -126,13 +129,13 @@ export function createBroker(options: BrokerOptions): Broker {
           });
         })
         .catch((err: unknown) => {
-          logger.error({ err }, "session lookup failed during upgrade");
-          rejectUpgrade(socket, 500, "Internal Server Error");
+          logger.error({ err }, 'session lookup failed during upgrade');
+          rejectUpgrade(socket, 500, 'Internal Server Error');
         });
       return;
     }
 
-    rejectUpgrade(socket, 404, "Not Found");
+    rejectUpgrade(socket, 404, 'Not Found');
   });
 
   let closing = false;
@@ -147,14 +150,14 @@ export function createBroker(options: BrokerOptions): Broker {
     async listen(): Promise<string> {
       await ready;
       if (config.allowedOrigins.length === 0) {
-        logger.warn("ALLOWED_ORIGINS is empty — every origin may open a relay socket (dev only)");
+        logger.warn('ALLOWED_ORIGINS is empty — every origin may open a relay socket (dev only)');
       }
       // A restart invalidates every live socket, so the mirror's "online" rows
       // are stale by definition until devices reconnect.
       await store.markAllDevicesOffline();
       registry.startSweeping();
       const address = await app.listen({ host: config.host, port: config.port });
-      logger.info({ address }, "broker listening");
+      logger.info({ address }, 'broker listening');
       return address;
     },
 
@@ -165,13 +168,13 @@ export function createBroker(options: BrokerOptions): Broker {
       registry.stopSweeping();
       // Fail open requests before dropping sockets, so callers get a protocol
       // error instead of a truncated stream.
-      router.failAll("INTERNAL", "broker shutting down");
+      router.failAll('INTERNAL', 'broker shutting down');
       registry.closeAll();
       deviceWss.close();
       browserWss.close();
       await store.markAllDevicesOffline().catch(() => undefined);
       await app.close();
-      logger.info("broker stopped");
+      logger.info('broker stopped');
     },
   };
 }

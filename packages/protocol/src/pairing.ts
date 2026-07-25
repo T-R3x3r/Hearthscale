@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from 'zod';
 
 /**
  * Pairing runs over HTTPS (not the WebSocket), device-code style:
@@ -14,13 +14,13 @@ export const pairInitResponseSchema = z.object({
 });
 export type PairInitResponse = z.infer<typeof pairInitResponseSchema>;
 
-export const pairPollResponseSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("pending") }),
+export const pairPollResponseSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('pending') }),
   z.object({
-    status: z.literal("complete"),
+    status: z.literal('complete'),
     deviceId: z.uuid(),
     deviceToken: z.string().min(1),
   }),
-  z.object({ status: z.literal("expired") }),
+  z.object({ status: z.literal('expired') }),
 ]);
 export type PairPollResponse = z.infer<typeof pairPollResponseSchema>;
