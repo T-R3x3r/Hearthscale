@@ -87,11 +87,23 @@ broker, and none of it was written down in the original plans. Detail is in
 3. **`chat.cancel` in the protocol**, without which the stop-generation button
    can only be built by dropping the whole socket.
 
-Two more threads have no owner yet and need a decision, not just implementation:
-**device revocation** ([`02-broker.md`](02-broker.md#7-device-revocation--not-designed)
-— "remove device" doesn't currently disconnect anything) and **where the broker
-runs**, given the web app, the broker and the marketing site currently name
-three different hosting stories while sharing one Postgres.
+**Hosting is decided (2026-07-25): AWS Lightsail, one container service shared
+with the marketing site**, broker at `broker.hearthscale.com` behind the
+existing Caddy + Cloudflare Tunnel; Postgres stays PlanetScale. That replaces
+the Hetzner/Fly.io and Vercel guesses these plans previously carried. It also
+pulls two problems forward — a deploy of *anything* restarts the broker and
+disconnects every device, and Cloudflare will drop idle browser sockets, which
+nothing currently pings ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1, §2.6).
+
+Two threads still need a decision, not just implementation:
+
+- **`apps/web` is specified twice, incompatibly.** [`03-web-app.md`](03-web-app.md)
+  wants Next.js at `app.hearthscale.com`; the root repo's
+  [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) has `apps/web` as a Vite + React
+  SPA served by Express, deployed and live today. Same path, two stacks, and now
+  one host. This blocks starting the web app.
+- **Device revocation** ([`02-broker.md`](02-broker.md#7-device-revocation--not-designed))
+  — "remove device" doesn't currently disconnect anything.
 
 Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SHORTCUTS.md).
 

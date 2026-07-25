@@ -55,7 +55,30 @@ Fastify + ws server, env-based config, `/healthz`, graceful shutdown (close devi
 CLI that speaks the full device side of the protocol: pairs with a code, reports fake hardware + models, answers inference requests with scripted or lorem-ipsum token streams at a configurable rate. This unblocks all web app development and becomes the permanent integration-test fixture.
 
 ### 6. Deploy — **not done**
-Dockerfile ✅; host, TLS name and hardening outstanding. Hetzner VPS (or Fly.io) behind Caddy for TLS at `broker.hearthscale.com` — note the hosting vendor is still an open decision (see "Open questions" below).
+Dockerfile ✅; rollout and hardening outstanding.
+
+**Hosting decided 2026-07-25: AWS Lightsail, on the same container service as the
+marketing site** — not Hetzner or Fly.io as this plan originally said. The broker
+becomes a **second container** behind the existing Caddy + Cloudflare Tunnel at
+`broker.hearthscale.com`; the routing block is already stubbed (commented out) in
+[`infra/caddy/Caddyfile`](../../infra/caddy/Caddyfile) pointing at `localhost:3002`,
+and containers in one Lightsail service share localhost. Postgres stays
+**PlanetScale** ([`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §5) — Lightsail
+container services are stateless, so the database was never going on the box.
+
+Rollout steps: add the `broker.hearthscale.com` public hostname to the Cloudflare
+Tunnel, uncomment the Caddyfile block, add the container to `deploy.yml` with its
+env, and give it its own health check against `/healthz`.
+
+Two consequences of co-hosting, both real:
+
+- **A Lightsail deployment replaces the entire service.** Shipping a marketing copy
+  change will disconnect every paired device and kill every in-flight answer. There
+  is no independent deploy of site and relay. See [`SHORTCUTS.md`](SHORTCUTS.md) §2.1.
+- **Idle browser sockets will be dropped.** Cloudflare closes idle proxied
+  WebSockets. Device sockets stay warm on their 10-second heartbeat; the browser
+  relay socket sends nothing while a user reads, and nothing pings it
+  ([`SHORTCUTS.md`](SHORTCUTS.md) §2.6).
 
 **Do not expose the broker publicly without these three.** Each is harmless in
 local development and wrong the moment there is a proxy and a real user in
@@ -106,14 +129,14 @@ unauthenticated-upgrade and garbage-input paths.
 
 Flagged rather than decided, per [`AGENTS.md`](../../AGENTS.md) — these are open areas.
 
-- **Where the broker runs.** This plan says Hetzner or Fly.io behind Caddy;
-  [`03-web-app.md`](03-web-app.md) puts the web app on Vercel "same Postgres as
-  the broker"; the marketing site is on AWS Lightsail behind a Cloudflare
-  tunnel ([`docs/DEPLOY.md`](../../docs/DEPLOY.md)). That is three hosting
-  stories, and the broker and web app sharing one Postgres constrains it — the
-  database has to be reachable from both, with sensible latency from the
-  broker, which is the one holding thousands of open sockets. Worth settling
-  before either is deployed.
+- ~~**Where the broker runs.**~~ **Decided 2026-07-25** — Lightsail, same container
+  service as the marketing site; see milestone 6.
+- **`trustProxy`, concretely.** The chain is Cloudflare → tunnel → Caddy → broker
+  on localhost, so `request.ip` is `127.0.0.1` for every caller and the pairing
+  rate limiter becomes one shared bucket. Trust Caddy's `X-Forwarded-For`, which
+  must itself derive from Cloudflare's `CF-Connecting-IP`. Getting this chain
+  wrong is silent — the limiter still "works", it just protects nothing.
 - **Whether the relay stays single-instance past the demo.** In-memory presence
-  means no failover and no zero-downtime deploys: every deploy disconnects
-  every device ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1).
+  means no failover and no zero-downtime deploys — now sharper, because on
+  Lightsail a deploy of *anything* in the service restarts the broker
+  ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1).

@@ -11,7 +11,19 @@ The web app *is* the product surface: a ChatGPT-quality chat UI at **app.hearths
 - Drizzle + Postgres — owns the schema and migrations for the whole system (users, sessions, devices, chats, messages)
 - Better Auth: email/password + Google OAuth, self-hosted
 - Streaming: browser ↔ broker WSS (per protocol); CRUD via Next.js API routes
-- Deploy: Vercel, same Postgres as the broker
+- Deploy: **AWS Lightsail, same container service as the marketing site and the
+  broker** (decided 2026-07-25 — *not* Vercel as this plan originally said).
+  Postgres is **PlanetScale**, per [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §5.
+
+> **Unresolved before this plan can start.** This plan specifies Next.js (App
+> Router) at `apps/web`. The root repo's [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md)
+> §1–§2 specifies `apps/web` as a **Vite + React SPA served by Express**, and that
+> is what is deployed and live today. Same path, two stacks — and now the same
+> Lightsail service. Someone has to decide whether the product UI is a third app,
+> folds into the existing SPA, or replaces it. Co-hosting makes this immediate.
+> Auth placement rides on the answer: `ARCHITECTURE.md` §6 mounts Better Auth in
+> `apps/api` (Express) at `hearthscale.com/api/auth/*`, which is not where a
+> Next.js app at `app.hearthscale.com` would put it.
 
 ## What the broker already provides
 
@@ -39,6 +51,9 @@ let people type `7gx k4p`.
   everything else works fine. Better Auth needs its cross-subdomain cookie
   option set so the cookie is scoped to `.hearthscale.com`. Budget time for
   this one — it fails in a way that looks like a broker bug.
+  ([`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §6.6 already names the
+  mechanism — `SITE_DOMAIN` "scopes the session cookie across subdomains" — so
+  this is a matter of not dropping it, not of inventing it.)
 - **`ALLOWED_ORIGINS`** on the broker must include this app's origin. It
   currently defaults to allow-any with a startup warning, which is exactly the
   kind of default that works in dev and is wrong in production.
@@ -119,7 +134,15 @@ rate, answer with scripted text, simulate a wedged engine, and return
 - Download page serving the signed DMG (static link for MVP)
 
 ### 5. Deploy
-Vercel project, env wiring to Postgres + broker URL, deployed at `app.hearthscale.com`.
+A container on the **existing Lightsail service**, alongside the marketing site and
+the broker, at `app.hearthscale.com` — add the public hostname to the Cloudflare
+Tunnel and a route in [`infra/caddy/Caddyfile`](../../infra/caddy/Caddyfile), the
+way the broker block is already stubbed. Env wiring: PlanetScale `DATABASE_URL`,
+broker URL, `INTERNAL_API_SECRET`, `BETTER_AUTH_SECRET`, and the cookie domain.
+
+Remember the service-wide deploy: adding this container means shipping the web app
+also restarts the broker and disconnects every device
+([`SHORTCUTS.md`](SHORTCUTS.md) §2.1).
 
 ## Verification
 

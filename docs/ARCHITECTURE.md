@@ -17,7 +17,7 @@ brand/visual rules in [`BRAND.md`](BRAND.md).
 | Monorepo | **pnpm workspaces**, Node ≥ 22, TypeScript 5.6 strict everywhere |
 | Frontend | **Vite 5 + React 18** SPA (`apps/web`) |
 | Backend | **Express** (`apps/api`) — one Node process serves the SPA *and* `/api` |
-| Hosting | **AWS Lightsail Container Service** (nano) behind **Caddy** + a **Cloudflare Tunnel** |
+| Hosting | **AWS Lightsail Container Service** (nano) behind **Caddy** + a **Cloudflare Tunnel** — **the whole MVP, product included** (decided 2026-07-25; see §7) |
 | Database *(planned)* | **Drizzle ORM + node-postgres → PlanetScale Postgres**, in a dedicated `hearthscale` schema |
 | Auth *(planned)* | **Better Auth** (Google) |
 | Product *(planned, Andi)* | **Zod** wire protocol, a **WebSocket broker**, a **Rust/Tauri** desktop client |
@@ -132,6 +132,8 @@ persistence is needed:
 
 - **`packages/protocol`** — the Zod wire protocol; single source of truth shared by
   the broker, the client, and (later) the API. Already implemented on Andi's `mvp` branch.
+- **`packages/protocol`** and **`apps/broker`** are implemented on the `mvp` branch —
+  see [`mvp/docs/00-overview.md`](../mvp/docs/00-overview.md).
 - **`apps/broker`** — a Node WebSocket relay. It deploys as a **second container**
   behind the same Caddy + tunnel on `broker.hearthscale.com`: add that public hostname
   (→ `http://localhost:80`) and uncomment the broker block already stubbed in
@@ -140,6 +142,41 @@ persistence is needed:
 
 These merge in from `mvp`; this repo's `apps/*` · `packages/*` · `client/*` layout is
 set up to receive them without moving anything.
+
+### Hosting the MVP here — decided 2026-07-25
+
+The whole MVP runs on **this one Lightsail service, alongside the marketing site**.
+That settles a contradiction: the `mvp` plans had previously named Hetzner/Fly.io
+for the broker and Vercel for the web app. Postgres stays **PlanetScale** per §5 —
+Lightsail container services are stateless, so the database was never going to live
+on the box anyway.
+
+Four consequences fall out of it, and they are not obvious:
+
+1. **A deployment replaces the ENTIRE service** ([`DEPLOY.md`](DEPLOY.md) gotchas).
+   Once the broker is a container here, shipping a one-word marketing copy change
+   disconnects **every paired device** and kills every in-flight answer. There is no
+   independent deploy of the site and the relay, and no zero-downtime path, because
+   broker presence is in-memory and single-instance.
+2. **The heartbeat is now load-bearing for the transport, not just for liveness.**
+   Cloudflare closes idle proxied WebSocket connections. Devices send
+   `device.heartbeat` every 10 s so their sockets stay warm — but the **browser**
+   relay socket sends nothing while a user reads a long answer, and nothing in the
+   stack pings it. Needs WebSocket ping/pong before the phone demo.
+3. **`trustProxy` is now concrete.** The chain is Cloudflare → tunnel → Caddy →
+   broker on localhost, so the broker sees `127.0.0.1` for every request and its
+   pairing rate limiter degenerates into one shared bucket. Trust Caddy's
+   `X-Forwarded-For`, which must in turn be derived from Cloudflare's
+   `CF-Connecting-IP`.
+4. **Nano is a demo size.** Thousands of long-lived sockets on 512 MB and a shared
+   vCPU is not a launch configuration; it is fine for the YC demo.
+
+**Open — needs a decision before the web app is built:** the `mvp` plan specifies
+`apps/web` as a **Next.js App Router** app at `app.hearthscale.com`, while §1–§2 of
+this document specify `apps/web` as a **Vite + React SPA** served by Express at the
+root domain. Same path, two stacks. Either the product UI becomes a third app
+(`apps/app`?) or it folds into the existing SPA — but it can't quietly be both, and
+co-hosting them makes the collision immediate rather than theoretical.
 
 ## 8. Develop
 

@@ -79,8 +79,32 @@ a browser connected to instance B will get `DEVICE_OFFLINE` — the failure is
 silent and looks like a client bug. It also means **no failover and no
 zero-downtime deploys**: every deploy disconnects every device.
 
+*Sharper since the hosting decision (2026-07-25):* the broker ships as a second
+container on the **same Lightsail service as the marketing site**, and a
+Lightsail deployment replaces the *entire* service. So a one-word marketing copy
+change disconnects every paired device and kills every in-flight answer. Site
+and relay cannot be deployed independently.
+
 **Fix:** shared presence (Redis) plus either sticky routing or an inter-instance
-relay hop. Worth doing before the first customer, not before the demo.
+relay hop. Worth doing before the first customer, not before the demo — but in
+the meantime, know that "deploy the site" and "drop every device" are the same
+action.
+
+### 2.6 Nothing keeps an idle browser socket alive — **High**
+
+Cloudflare closes idle proxied WebSocket connections, and the relay path is
+Cloudflare → tunnel → Caddy → broker. Device sockets stay warm because
+`device.heartbeat` flows every 10 seconds — that heartbeat is now load-bearing
+for the *transport*, not just for liveness detection. The **browser** relay
+socket sends nothing at all while a user reads a long answer, and neither `ws`
+server nor the browser pings by default.
+
+*What breaks:* the phone demo. A user reads a reply, pauses, types again — and
+the socket is gone. `03-web-app.md` milestone 3 plans reconnect handling, which
+covers it, but only after a visible stall.
+
+**Fix:** WebSocket ping/pong on the relay plane (`ws` supports it directly),
+sized under the idle timeout. Do this before the demo, not after.
 
 ### 2.2 Shutdown kills in-flight streams instead of draining — **Medium**
 
@@ -134,8 +158,14 @@ Cloudflare — which is the deployment plan — *every* request appears to come
 from the proxy's address, so all clients share a single bucket. The pairing
 limiter becomes a global denial-of-service switch rather than a protection.
 
-**Fix:** set `trustProxy` to the known proxy addresses so `request.ip` reads
-`X-Forwarded-For`. This must land before the broker is exposed publicly.
+*Concrete since the hosting decision:* the chain is Cloudflare → Cloudflare
+Tunnel → Caddy → broker over localhost, so `request.ip` will be `127.0.0.1` for
+every caller on earth.
+
+**Fix:** set `trustProxy` so `request.ip` reads Caddy's `X-Forwarded-For`, which
+must itself derive from Cloudflare's `CF-Connecting-IP`. Verify the whole chain —
+if any hop is wrong the limiter still appears to work while protecting nothing.
+This must land before the broker is exposed publicly.
 
 ### 3.2 The origin allowlist fails open — **High**
 
@@ -393,6 +423,6 @@ an open decision per [`AGENTS.md`](../../AGENTS.md).
 1. ~~**6.1** — put `mvp/` in CI.~~ Done; everything below is safer now that the tests run automatically.
 2. **1.1** — the Postgres adapter, with `apps/web`. Without it there is no demo.
 3. **3.1, 3.2, 3.3** — the three that are actively wrong the moment the broker is public.
-4. **4.1** — `chat.cancel`, because the web app needs it on day one.
+4. **4.1 and 2.6** — `chat.cancel` and socket keepalive; the web app needs both for the phone demo.
 5. **3.4, 3.5, 2.5** — revocation and quotas, before anyone outside the team relies on it.
 6. Everything else, roughly by severity.

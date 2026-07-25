@@ -39,6 +39,12 @@ The state of the company, at a glance. This is the main thing to keep current.
       deployed to AWS Lightsail behind a Cloudflare tunnel, auto-deploying on push
       to `main` ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
       [`docs/DEPLOY.md`](docs/DEPLOY.md))
+- [x] **MVP hosting** — the whole product runs on that **same Lightsail service**
+      as the marketing site: broker at `broker.hearthscale.com` as a second
+      container behind the existing Caddy + tunnel, Postgres on PlanetScale
+      (decided 2026-07-25 — [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §7).
+      Note the trade: a Lightsail deploy replaces the whole service, so shipping
+      the site disconnects every paired device.
 
 ### Next
 
@@ -50,7 +56,10 @@ The state of the company, at a glance. This is the main thing to keep current.
         `fake-device` harness that stands in for the real client so the web app
         can be built now ([`mvp/apps/broker`](mvp/apps/broker)). Not yet durable:
         it needs the Postgres schema that comes with the web app.
-  - [ ] Server with login + basic chat UI — the web app
+  - [ ] Server with login + basic chat UI — the web app. **Blocked on one
+        decision:** `apps/web` is specified as a Vite SPA in
+        [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and as a Next.js app in
+        [`mvp/docs/03-web-app.md`](mvp/docs/03-web-app.md) — same path, two stacks
   - [ ] Installer for Windows and/or macOS
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
