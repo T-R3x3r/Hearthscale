@@ -2,12 +2,34 @@ name: CI
 
 on:
   push:
-    branches: [main, webapp]
+    branches: [main, webapp, feature/mvp]
   pull_request:
 
 jobs:
+  # One workspace: apps/web, apps/api, apps/broker and packages/* install,
+  # typecheck, test and build together.
   check:
     runs-on: ubuntu-latest
+
+    services:
+      # The broker's store contract tests run against a real Postgres — they
+      # exist to prove DrizzleStore behaves identically to MemoryStore, which a
+      # fake could not show. Port 5433 matches the docker-compose default so
+      # local and CI use the same connection string.
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hearthscale
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hearthscale"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -16,6 +38,13 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @hearthscale/web exec playwright install --with-deps chromium
       - run: pnpm typecheck
       - run: pnpm lint
+      - run: pnpm test
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5433/hearthscale
       - run: pnpm build
+      - run: pnpm test:e2e
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5433/hearthscale

@@ -39,13 +39,54 @@ The state of the company, at a glance. This is the main thing to keep current.
       deployed to AWS Lightsail behind a Cloudflare tunnel, auto-deploying on push
       to `main` ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
       [`docs/DEPLOY.md`](docs/DEPLOY.md))
+- [x] **MVP hosting decided** — the whole product targets the **same Lightsail
+      service** as the marketing site: broker at `broker.hearthscale.com` as a
+      second container behind the existing Caddy + tunnel, Postgres on
+      PlanetScale (decided 2026-07-25 —
+      [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §7). Both containers are
+      deployed as of 2026-07-25, so every Lightsail deploy now disconnects
+      paired devices and in-flight chats.
+- [x] **Product stack** — the product UI folds into the existing Vite + React SPA
+      (no Next.js), auth is **Better Auth with Google only**, and `mvp/` merges
+      into the root pnpm workspace (decided 2026-07-25 —
+      [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §2, §7)
 
 ### Next
 
-- [ ] **Proof of concept** — the working demo for the YC application:
+- [ ] **Proof of concept** — the working demo for the YC application
+      (plans in [`docs/mvp/`](docs/mvp/00-overview.md)):
+  - [x] **Wire protocol** — the contract between client, broker and web app
+        ([`docs/mvp/protocol.md`](docs/mvp/protocol.md))
+  - [x] **Broker** — WebSocket relay, device pairing and presence, plus a
+        `fake-device` harness that stands in for the real client so the web app
+        can be built now; its Postgres store is durable across restarts
+        ([`apps/broker`](apps/broker)).
+  - [x] **Merged `mvp/` into the root workspace** — one lockfile, one CI job
+        (typecheck + lint + test + build), root ESLint/Prettier over everything
+  - [x] **Database** — Drizzle schema + migrations in [`packages/db`](packages/db);
+        the broker is durable and survives a restart with devices still paired
+  - [x] **Server with login + basic chat UI** — live at
+        [app.hearthscale.com](https://app.hearthscale.com/app):
+    - [x] Google-only Better Auth, the `/app` auth gate, cross-subdomain session
+          cookie, broker-side signature verification, and automated Postgres
+          integration coverage
+    - [x] Test-only Playwright authentication with a real seeded Better Auth
+          session and signed cookie; no production bypass
+    - [x] Core device dashboard and pairing, wired to Postgres
+    - [x] Conversation/message schema and ownership-safe persistence API,
+          including incremental stream saves, resume, rename, and delete
+    - [x] Chat route with online device/model selection, streamed Markdown,
+          stop, reconnect/error handling, conversation sidebar, and durable
+          resume/rename/delete
+    - [x] Full-stack Playwright coverage against Postgres + the real broker +
+          `fake-device`; no mocked relay
+    - [x] Inline device rename, persisted through the ownership-safe API and
+          covered through browser reload
+    - [x] Google OAuth client and secrets provisioned; a real login, sign-out,
+          production cookie, and the broker relay handshake were verified
+          against the live site on 2026-07-25
+          ([`docs/DEPLOY.md`](docs/DEPLOY.md))
   - [ ] Installer for Windows and/or macOS
-  - [ ] Server with login
-  - [ ] Basic chat UI
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
 - [ ] **Decide pricing** — the numbers on the mockup are placeholders
@@ -62,20 +103,46 @@ The state of the company, at a glance. This is the main thing to keep current.
 README.md                  You are here — roadmap + what this is.
 AGENTS.md                  How to work here (for people and coding agents).
 apps/
-  web/                     Vite + React SPA — the site (dashboard later).
+  web/                     Vite + React SPA — marketing site + product UI.
   api/                     Express — serves the SPA + /api.
-packages/ · client/        Reserved for the product (protocol, broker, desktop client).
+  broker/                  WebSocket relay — devices, pairing, presence.
+packages/
+  protocol/                The wire protocol — Zod schemas + TS types.
+  fake-device/             Device emulator: CLI + integration-test fixture.
+client/                    Reserved for the Rust/Tauri desktop client.
 infra/caddy/               Public router container.
 docs/
-  ARCHITECTURE.md          How the site + web app are built. CANON.
+  ARCHITECTURE.md          How it's all built + hosted. CANON.
   DEPLOY.md                How it ships — Lightsail + Cloudflare tunnel.
+  PRODUCT.md               Product scope + MVP architecture. CANON.
   BRAND.md                 Design guidelines — mark, colour, type. CANON.
   NAMING.md                Why "Hearthscale", domain evidence, alternates.
+  mvp/                     Product plans, the protocol spec, and SHORTCUTS.md.
 web/                       Brand assets + the original marketing mockup (BRAND.md source).
 ```
 
+One pnpm workspace: `pnpm install`, then `pnpm typecheck` · `pnpm test` ·
+`pnpm lint` · `pnpm build` at the root cover everything. `pnpm test:e2e` runs
+the Chromium suite.
+
+**Tests need Postgres** — `docker compose up -d postgres` first. The broker's
+store adapter and the API's routes are tested against a real database on
+purpose, so the suite fails with an actionable message rather than skipping.
+The current local run is 174 Vitest tests (117 broker, 19 protocol, 38 API) plus
+seven Playwright browser tests, with typecheck, lint and build also clean. The
+browser suite seeds a real Better Auth session and signed cookie without adding
+a production bypass, then runs Postgres + broker + `fake-device` for streaming,
+stop, relay re-authentication, history reload, and persistent device rename. It
+does not cover Google's external callback/token exchange; that remains in
+[`docs/DEPLOY.md`](docs/DEPLOY.md)'s manual checklist.
+
 ## Status
 
-Brand and name locked; the website is **live at
-[hearthscale.com](https://hearthscale.com)** and auto-deploys on push to `main`.
-Next up is the proof-of-concept product. Work the roadmap top to bottom.
+Brand and name locked. The website, the signed-in web app, and the broker are
+all **live** and auto-deploy on push to `main`: Google sign-in, chat
+persistence, and the browser → broker relay were verified against production on
+2026-07-25.
+
+The next major component is the desktop client, and it is now the only thing
+standing between this and the demo — `client/` does not exist yet, so no real
+hardware can join an account.

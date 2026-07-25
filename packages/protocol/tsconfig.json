@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Backend side of the repo — see ARCHITECTURE.md §4. The root base targets
+    // the bundler (frontend); Node packages override to NodeNext, which is why
+    // relative imports here use the `.js` output name.
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "verbatimModuleSyntax": false,
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["src", "test"]
+}

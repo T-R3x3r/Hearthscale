@@ -1,67 +1,228 @@
-# Deploy runbook — Hearthscale static site
+# Deploy runbook — Hearthscale MVP
 
-The stack, in one line: **one pnpm monorepo → one Docker image (Express serving a
-Vite/React SPA) → AWS Lightsail Container Service → Cloudflare Tunnel → `hearthscale.com`.**
+The target stack, in one line: **one pnpm monorepo → the app and broker
+containers on one AWS Lightsail Container Service → Caddy → Cloudflare Tunnel
+→ Postgres on PlanetScale.** The app and the broker are both deployed.
 
-Scope right now is a **static site** — no database, no auth. The build/deploy is
-automated in [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml).
-Architecture and the DB/auth build plans: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+The workflow lives in
+[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml). Architecture
+and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 
-## What only you can do (one-time setup)
+## Current Google auth rollout status
 
-### 1. AWS IAM user for deploys
-Create an IAM user with programmatic access and a policy allowing `lightsail:*`.
-Save the **access key id** + **secret**.
+- [x] Google-only Better Auth implementation in the API.
+- [x] React `/app` auth gate and sign-in/sign-out controls.
+- [x] Shared Drizzle auth tables and startup migrations.
+- [x] Cross-subdomain cookie configuration and broker HMAC verification.
+- [x] Local automated verification: 174 Vitest tests, including 38 API tests on
+      real Postgres and broker coverage for signed/tampered/expired cookies,
+      plus seven Chromium tests.
+- [x] Typecheck, lint, build, formatting, peer checks, and production app image.
+- [x] Push the exact auth commit and confirm its 152-test GitHub Actions run.
+- [x] Create the Google OAuth client and add demo test users.
+- [x] Store `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, and
+      `GOOGLE_CLIENT_SECRET` as GitHub secrets.
+- [x] Deploy to Lightsail; `/api/health` reports `db` and `auth` configured.
+- [x] Confirm Google accepts the deployed client: `/api/auth/sign-in/social`
+      returns an authorization URL whose `redirect_uri` is
+      `https://app.hearthscale.com/api/auth/callback/google`, and Google serves
+      its Hearthscale-branded sign-in page for it rather than `invalid_client`
+      or `redirect_uri_mismatch`.
+- [x] Confirm the production cookie: `__Secure-better-auth.state` comes back
+      `HttpOnly`, `Secure`, `SameSite=Lax`, `Domain=hearthscale.com`.
+- [x] Complete a real Google login in a browser. A successful login is also the
+      only proof the client _secret_ is right: it is used solely at the token
+      exchange after Google redirects back.
+- [x] Verify sign-out: `/api/auth/get-session` returns `null` afterwards in the
+      live browser, and an API test on real Postgres asserts the `session` row
+      itself is deleted — the browser check alone cannot tell a deleted row
+      from a merely cleared cookie.
+- [x] Deploy the broker. `broker.hearthscale.com/healthz` serves the broker,
+      `/api/health` reports `broker: configured`, `/internal/*` refuses an
+      unkeyed call, and a real WebSocket upgrade to `/ws/device` completes
+      through Cloudflare → Caddy → broker.
+- [x] Push the full-stack chat commit and confirm its Postgres + broker +
+      `fake-device` Chromium run on GitHub Actions.
+- [x] Verify the cross-subdomain cookie on a real relay socket: a signed-in
+      browser at `/app/chat` reports **Relay connected**, which is only possible
+      if the `hearthscale.com`-scoped session cookie reached
+      `broker.hearthscale.com` and the broker verified its HMAC.
 
-### 2. hearthscale.com onto Cloudflare
-If the domain isn't on Cloudflare yet: dashboard → **Add a site** → `hearthscale.com`
-→ Free plan → switch the nameservers at your registrar → wait for **Active**. Set the
-zone's SSL/TLS mode to **Full**.
+The Google auth and broker rollouts are complete. Automated tests never contact
+Google, and Playwright uses a real seeded Better Auth session and HMAC-signed
+cookie with no production bypass — which is why it could not stand in for the
+external consent/callback check, or for the live relay handshake above.
 
-### 3. Cloudflare Tunnel (new — separate from your personal site's tunnel)
-Zero Trust → Networks → Tunnels → **Create a tunnel** → **Cloudflared** → name it
-→ **Save**. Copy the **tunnel token**. Then **Public Hostname** → Add:
-- Subdomain *(blank)* · Domain `hearthscale.com` · Service **HTTP** → `localhost:80`
+---
+
+## One-time setup only a human can do
+
+### 1. AWS deploy credentials
+
+Create an IAM user with programmatic access and a policy allowing
+`lightsail:*`. Store its access key id and secret in GitHub as
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+
+### 2. Cloudflare hostnames
+
+The `hearthscale.com` zone must use Cloudflare with SSL/TLS mode **Full**. In
+the project's Cloudflare Tunnel, point these public hostnames to
+`http://localhost:80`:
+
+- `hearthscale.com`
+- `app.hearthscale.com`
+- `broker.hearthscale.com`
+
+The Caddy catch-all sends the first two hosts to the app container; a dedicated
+vhost sends the third to the broker. Cloudflare terminates TLS; Caddy
+intentionally has `auto_https off`.
+
+### 3. Google OAuth client
+
+In Google Cloud Console:
+
+1. Configure an OAuth consent screen for **Hearthscale**. For the demo, an
+   External app in Testing mode is enough; explicitly add the Google accounts
+   that will run the demo as test users. Do not request scopes beyond Better
+   Auth's basic OpenID profile/email scopes.
+2. Create **Credentials → OAuth client ID → Web application**.
+3. Add authorised JavaScript origins:
+   - `http://localhost:5173`
+   - `http://localhost:8080`
+   - `https://app.hearthscale.com`
+4. Add authorised redirect URIs:
+   - `http://localhost:5173/api/auth/callback/google`
+   - `http://localhost:8080/api/auth/callback/google`
+   - `https://app.hearthscale.com/api/auth/callback/google`
+5. Copy the client ID and client secret. They belong only in local `.env` and
+   secret stores, never in tracked files.
+
+Testing mode is deliberately the demo setup, not a launch decision. Before a
+public launch, decide the consent-screen publishing and verification work
+(including any required legal URLs) rather than inventing it here.
 
 ### 4. GitHub secrets
-Repo → Settings → Secrets and variables → Actions. The service name (`hearthscale`)
-and region (`eu-west-2`) are hardcoded in `deploy.yml` — not secret, no variables
-needed. So the only secrets are:
 
-| Secret | Value |
-|---|---|
-| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | from step 1 |
-| `CLOUDFLARE_TUNNEL_TOKEN` | from step 3 ✅ (already added) |
+Repo → **Settings → Secrets and variables → Actions**. These names are consumed
+by `deploy.yml`:
 
-### 5. Deploy
-Merge to `main` (or run the workflow manually). First run **creates** the Nano
-service and rolls out `caddy + app + cloudflared`. Verify:
-`https://hearthscale.com/api/health` → 200, and the landing page loads with a valid
-Cloudflare certificate.
+| Secret                                        | Value                                                    |
+| --------------------------------------------- | -------------------------------------------------------- |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | from step 1                                              |
+| `CLOUDFLARE_TUNNEL_TOKEN`                     | token for the project's tunnel                           |
+| `DATABASE_URL`                                | PlanetScale URL for the dedicated `hearthscale_app` role |
+| `BETTER_AUTH_SECRET`                          | `openssl rand -base64 32`                                |
+| `GOOGLE_CLIENT_ID`                            | OAuth web client from step 3                             |
+| `GOOGLE_CLIENT_SECRET`                        | OAuth web client secret from step 3                      |
+| `INTERNAL_API_SECRET`                         | `openssl rand -base64 32`; shared by the app and broker  |
 
-> **Tip (from the hosting doc):** if a domain-level thing misbehaves, the app is also
-> reachable on the raw `*.cs.amazonlightsail.com` URL for debugging.
+`BETTER_AUTH_SECRET` must be stable and at least 32 characters. The workflow
+passes this **same production value** to the broker container; that is how it
+verifies Better Auth's session-cookie HMAC without calling back into the API.
+
+The deployment sets the non-secret values directly:
+
+```text
+PUBLIC_URL=https://app.hearthscale.com
+SITE_DOMAIN=hearthscale.com
+```
+
+The second value is load-bearing: it lets the signed session cookie reach
+`broker.hearthscale.com` during the browser WebSocket handshake.
+It also makes `/api/config` derive
+`wss://broker.hearthscale.com/ws/browser` for the SPA. Set
+`PUBLIC_BROKER_URL` only when the public relay origin differs; do not reuse the
+internal container-only `BROKER_URL`.
+
+### 5. Deploy and verify
+
+First push the implementation and require the repository's
+typecheck/lint/test/build job to pass on that exact commit. Then merge to `main`
+or run the workflow manually and verify:
+
+1. `https://app.hearthscale.com/api/health` returns 200 with
+   `"db":"configured"` and `"auth":"configured"`.
+2. Opening `https://app.hearthscale.com/app` shows the Google sign-in entry
+   point.
+3. Google returns to `/app/devices`, the user appears in the
+   `hearthscale.user` table, and `/api/auth/get-session` returns that user.
+4. The browser's session cookie is `HttpOnly`, `Secure`, and scoped to
+   `hearthscale.com`.
+5. Sign out removes the database session, and the broker's next session recheck
+   closes any open relay socket.
+6. A signed-in browser at `/app/chat` reports **Relay connected**, which proves
+   the `hearthscale.com`-scoped cookie reached `broker.hearthscale.com`.
+
+The raw `*.cs.amazonlightsail.com` URL remains useful for health debugging, but
+Google OAuth must use the configured `app.hearthscale.com` callback.
 
 ---
 
 ## Local development
 
 ```bash
+cp .env.example .env
+# Replace both generated-secret placeholders and the Google credentials.
+docker compose up -d postgres
 pnpm install
-pnpm dev          # Express :3001 + Vite :5173 in parallel
-# full container mirror (needs Docker running):
-docker compose up --build   # → http://localhost:8080
+pnpm dev
 ```
 
-Health check: `curl http://localhost:8080/api/health` → 200.
+The backend dev scripts load the root `.env`. Vite serves
+`http://localhost:5173` and proxies `/api` to Express, including Google's
+callback. The API applies committed migrations on startup; without a database
+or complete auth configuration it still serves the marketing site.
+
+For the container mirror:
+
+```bash
+docker compose up --build
+```
+
+Open `http://localhost:8080/app`. Compose uses the same root `.env` values and
+the `localhost:8080` callback listed in Google Cloud.
 
 ---
 
-## Gotchas (real — learned the hard way)
+## Gotchas
 
-- **A Lightsail deployment replaces the ENTIRE service.** Keep all of this project's
-  containers in this one workflow, and give it its **own** service.
-- **The health check gates the deploy.** Non-200 through Caddy → automatic rollback.
-- **Cloudflare does TLS, not Caddy.** Keep `auto_https off`; zone SSL/TLS = **Full**.
+- **A Lightsail deployment replaces the entire service.** The broker is now in
+  the container set, so every site deploy disconnects devices and in-flight
+  chats.
+- **A deploy serves a mix of old and new for a few minutes.** Both container
+  sets run until the new one is healthy, and both dial the _same_ Cloudflare
+  tunnel, so requests round-robin between them. Symptom: `broker.hearthscale.com`
+  intermittently returns the marketing HTML, and `/api/health` flips between
+  `broker: configured` and `not-configured`. Wait for it to settle before
+  concluding a deploy is broken — verify repeatedly, not once.
+- **Cloudflare turns a rejected WebSocket upgrade into a 502.** The broker
+  answers 401/403/429 during the upgrade, which is exactly what it does behind
+  Caddy locally, but a non-101 response to a WS request reaches the browser as
+  `502`. The control still holds — no socket is established — but a client
+  cannot distinguish "signed out" from "broker down" by status code.
+
+  This has a live consequence in `useRelay`: it treats every close code except
+  `4401` as transient and retries forever. The broker only sends `4401` on an
+  _established_ socket (the session recheck), so a **rejected handshake** — the
+  401 during upgrade — arrives as close `1006` and shows "Reconnecting to
+  relay" indefinitely, never the "Relay session rejected" state the UI already
+  has. Browsers never expose the handshake's HTTP status to JavaScript, so the
+  only way to tell the two apart is to re-check `/api/auth/get-session` after
+  repeated failures. Worth doing before a demo: if the cookie ever stops
+  reaching the broker, every user retries silently with no diagnostic.
+
+- **The health check gates deployment.** It intentionally stays 200 when DB or
+  auth is absent so the marketing site remains fail-soft; inspect the `db` and
+  `auth` fields, not only the status code.
+- **Google callback paths are exact.** Better Auth uses
+  `/api/auth/callback/google`, not `/api/auth/google/callback`.
+- **Production cookies have a `__Secure-` name prefix.** The broker accepts both
+  that production name and the prefix-free local HTTP name.
+- **Whitespace in a pasted credential is invisible and fatal.** A single
+  leading space in `GOOGLE_CLIENT_ID` made Google answer `invalid_client — The
+OAuth client was not found`, which looks identical to a missing client.
+  `config.ts` now trims all three auth credentials, but store them clean.
+- **Never rotate `BETTER_AUTH_SECRET` casually.** Existing session cookies and
+  in-progress OAuth state are signed with it.

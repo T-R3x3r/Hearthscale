@@ -50,9 +50,9 @@ also "live, online, transmitting") is the point. No flame, no literal fire.
 A vertical gradient, **bright gold at the top → molten orange at the base** (the
 bars look lit from within, hottest at the tips).
 
-| Token | Hex | Use |
-|---|---|---|
-| **Gold** (gradient top) | `#ffd074` | Top stop of the mark gradient |
+| Token                      | Hex       | Use                                                                         |
+| -------------------------- | --------- | --------------------------------------------------------------------------- |
+| **Gold** (gradient top)    | `#ffd074` | Top stop of the mark gradient                                               |
 | **Molten** (gradient base) | `#ff9d2e` | Bottom stop; also the single flat brand colour, links, theme-color, buttons |
 
 ```
@@ -68,16 +68,16 @@ The neutrals are **navy**, not grey — a very dark blue that pushes the gold
 forward. Gold is the only warm colour in the system; everything else is cool, so
 the mark reads as fire against night.
 
-| Token | Hex | Use |
-|---|---|---|
-| Ink | `#050a13` | Page background (dark) |
-| Navy | `#0c162b` | Icon tile background, cards; the monochrome mark on light |
-| Line | `#1d2740` | Borders, dividers |
-| Line-bright | `#2b3852` | Buttons, input borders, stronger dividers |
-| Bone | `#eaeff7` | Text on dark; the monochrome mark on dark |
-| Mist | `#94a1b8` | Secondary text |
-| Slate | `#5e6b83` | Tertiary text, mono labels, section indices |
-| Ash | `#f2f5fa` | Light background |
+| Token       | Hex       | Use                                                       |
+| ----------- | --------- | --------------------------------------------------------- |
+| Ink         | `#050a13` | Page background (dark)                                    |
+| Navy        | `#0c162b` | Icon tile background, cards; the monochrome mark on light |
+| Line        | `#1d2740` | Borders, dividers                                         |
+| Line-bright | `#2b3852` | Buttons, input borders, stronger dividers                 |
+| Bone        | `#eaeff7` | Text on dark; the monochrome mark on dark                 |
+| Mist        | `#94a1b8` | Secondary text                                            |
+| Slate       | `#5e6b83` | Tertiary text, mono labels, section indices               |
+| Ash         | `#f2f5fa` | Light background                                          |
 
 ### The whole palette, copy-pasteable
 
@@ -85,23 +85,23 @@ Drop this into any Hearthscale surface — marketing site, web app, client
 onboarding. **These are the values; don't re-pick them per project.**
 
 ```css
-:root{
+:root {
   /* brand — the only warm colour in the system */
-  --gold:#ff9d2e;   /* Molten. Flat brand colour: buttons, links, theme-color */
-  --gold2:#ffd074;  /* Gold. Gradient top stop, hover states */
-  --goldink:#08101f; /* text on a gold fill */
+  --gold: #ff9d2e; /* Molten. Flat brand colour: buttons, links, theme-color */
+  --gold2: #ffd074; /* Gold. Gradient top stop, hover states */
+  --goldink: #08101f; /* text on a gold fill */
 
   /* navy neutrals */
-  --ink:#050a13;    /* page background */
-  --panel:#0c162b;  /* cards, icon tile */
-  --panel2:#122036; /* raised panel */
-  --line:#1d2740;   /* hairlines */
-  --line2:#2b3852;  /* buttons, input borders */
+  --ink: #050a13; /* page background */
+  --panel: #0c162b; /* cards, icon tile */
+  --panel2: #122036; /* raised panel */
+  --line: #1d2740; /* hairlines */
+  --line2: #2b3852; /* buttons, input borders */
 
   /* text */
-  --fg:#eaeff7;     /* primary */
-  --fg2:#94a1b8;    /* secondary */
-  --fg3:#5e6b83;    /* mono labels, section indices */
+  --fg: #eaeff7; /* primary */
+  --fg2: #94a1b8; /* secondary */
+  --fg3: #5e6b83; /* mono labels, section indices */
 }
 ```
 
@@ -131,7 +131,7 @@ mark: **Bone `#eaeff7` on dark, Navy `#0c162b` on light.** Tile version:
 ## 3. Typography
 
 - **Display / wordmark / headings: Space Grotesk.** Chosen for its angular,
-  engineered letterforms — it reads *designed*, not defaulted, and pairs naturally
+  engineered letterforms — it reads _designed_, not defaulted, and pairs naturally
   with a terminal. Wordmark weight **700**, letter-spacing **−0.02em**.
 - **Technical / code / labels / metadata: JetBrains Mono.** Ports, section indices,
   platform lists, install commands, status text — all mono. Weight 500–600.
@@ -177,14 +177,14 @@ mark: **Bone `#eaeff7` on dark, Navy `#0c162b` on light.** Tile version:
 
 The app-icon set below is generated from the one tile design.
 
-| File | Size | Where it's used |
-|---|---|---|
-| [`web/favicon.svg`](../web/favicon.svg) | vector | Primary favicon (modern browsers) |
-| [`web/favicon.ico`](../web/favicon.ico) | 16–256 multi | Legacy favicon, Windows |
-| `web/brand/icon-16 / 32 / 48 / 64 / 128 / 180 / 192 / 256 / 512 / 1024.png` | — | apple-touch (180), PWA/manifest (192, 512), general |
-| [`web/site.webmanifest`](../web/site.webmanifest) | — | PWA install metadata, theme-color |
-| `web/brand/icon-mono-16 / 32 / 512.png` | — | Monochrome fallback |
-| [`web/brand/overview.html`](../web/brand/overview.html) → `overview.png` | 1400w | **Asset sheet** — every mark, size, lockup and background in one picture |
+| File                                                                        | Size         | Where it's used                                                          |
+| --------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------------------ |
+| [`web/favicon.svg`](../web/favicon.svg)                                     | vector       | Primary favicon (modern browsers)                                        |
+| [`web/favicon.ico`](../web/favicon.ico)                                     | 16–256 multi | Legacy favicon, Windows                                                  |
+| `web/brand/icon-16 / 32 / 48 / 64 / 128 / 180 / 192 / 256 / 512 / 1024.png` | —            | apple-touch (180), PWA/manifest (192, 512), general                      |
+| [`web/site.webmanifest`](../web/site.webmanifest)                           | —            | PWA install metadata, theme-color                                        |
+| `web/brand/icon-mono-16 / 32 / 512.png`                                     | —            | Monochrome fallback                                                      |
+| [`web/brand/overview.html`](../web/brand/overview.html) → `overview.png`    | 1400w        | **Asset sheet** — every mark, size, lockup and background in one picture |
 
 Wired into `web/index.html` (`<link rel="icon">`, apple-touch, manifest,
 `theme-color`).

@@ -7,17 +7,27 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.e2e.json --noEmit",
+    "test:e2e": "pnpm run test:e2e:prepare && playwright test",
+    "test:e2e:prepare": "pnpm --filter @hearthscale/protocol build && pnpm --filter @hearthscale/db build && pnpm --filter @hearthscale/broker build && pnpm --filter @hearthscale/fake-device build"
   },
   "dependencies": {
+    "@hearthscale/protocol": "workspace:*",
+    "better-auth": "^1.6.25",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^7.18.1",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.61.1",
+    "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^22.8.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
+    "tailwindcss": "^4.3.3",
     "typescript": "^5.6.3",
     "vite": "^5.4.10"
   }

@@ -4,6 +4,13 @@
  */
 import { createApp } from './app.js';
 import { config } from './config.js';
+import { runMigrations } from './db/client.js';
+
+// Auth and product routes need the shared schema, but a database outage must
+// not take down the marketing page served by this same process.
+await runMigrations().catch((err: unknown) => {
+  console.error('[api] database migration failed; product routes are unavailable:', err);
+});
 
 const app = createApp();
 const server = app.listen(config.port, '0.0.0.0', () => {

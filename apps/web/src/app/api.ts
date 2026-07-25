@@ -1,0 +1,199 @@
+/**
+ * Product API client.
+ *
+ * Unlike the marketing page's fail-soft `getHealth`, these calls surface
+ * failures: the device dashboard showing an empty list because a request
+ * quietly failed would be worse than showing an error.
+ */
+
+export interface DeviceSummary {
+  id: string;
+  name: string | null;
+  online: boolean;
+  lastSeenAt: string | null;
+  hardware: { platform: string; chip: string; memoryBytes: number } | null;
+  models: { id: string; name: string }[];
+  createdAt: string;
+}
+
+export type PersistedMessageStatus = 'streaming' | 'complete' | 'cancelled' | 'error';
+export type PersistedFinishReason = 'stop' | 'length' | 'cancelled';
+export type PersistedErrorCode =
+  'DEVICE_OFFLINE' | 'MODEL_NOT_LOADED' | 'TIMEOUT' | 'CANCELLED' | 'UNAUTHORIZED' | 'INTERNAL';
+
+export interface PersistedMessage {
+  id: string;
+  deviceId: string | null;
+  model: string | null;
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+  status: PersistedMessageStatus;
+  requestId: string | null;
+  finishReason: PersistedFinishReason | null;
+  errorCode: PersistedErrorCode | null;
+  errorMessage: string | null;
+  sequence: number;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  model: string;
+  createdAt: string;
+  updatedAt: string;
+  device: {
+    id: string;
+    name: string | null;
+    online: boolean;
+    available: boolean;
+  } | null;
+}
+
+export interface ConversationDetail extends ConversationSummary {
+  messages: PersistedMessage[];
+}
+
+export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; error: string };
+
+async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers: { accept: 'application/json', ...(init?.headers ?? {}) },
+    });
+  } catch {
+    return { ok: false, status: 0, error: 'Could not reach the server' };
+  }
+
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    // Non-JSON response — fall through to the status-based message.
+  }
+
+  if (!response.ok) {
+    const error =
+      typeof (body as { error?: unknown } | null)?.error === 'string'
+        ? (body as { error: string }).error
+        : `Request failed (${response.status})`;
+    return { ok: false, status: response.status, error };
+  }
+  return { ok: true, data: body as T };
+}
+
+export const listDevices = () => request<{ ok: true; devices: DeviceSummary[] }>('/api/devices');
+
+export const getRuntimeConfig = () =>
+  request<{ ok: true; brokerWebSocketUrl: string | null }>('/api/config');
+
+export const renameDevice = (id: string, name: string) =>
+  request<{ ok: true }>(`/api/devices/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
+
+export const unpairDevice = (id: string) =>
+  request<{ ok: true; disconnected: boolean }>(`/api/devices/${id}`, { method: 'DELETE' });
+
+export const confirmPairingCode = (code: string, deviceName?: string) =>
+  request<{ ok: true }>('/api/pair', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code, ...(deviceName ? { deviceName } : {}) }),
+  });
+
+export const listConversations = (options: { limit?: number; cursor?: string } = {}) => {
+  const query = new URLSearchParams();
+  if (options.limit !== undefined) query.set('limit', String(options.limit));
+  if (options.cursor !== undefined) query.set('cursor', options.cursor);
+  const suffix = query.size > 0 ? `?${query.toString()}` : '';
+  return request<{
+    ok: true;
+    conversations: ConversationSummary[];
+    nextCursor: string | null;
+  }>(`/api/conversations${suffix}`);
+};
+
+export const getConversation = (id: string) =>
+  request<{ ok: true; conversation: ConversationDetail }>(
+    `/api/conversations/${encodeURIComponent(id)}`,
+  );
+
+export const createConversation = (input: {
+  deviceId: string;
+  model: string;
+  content: string;
+  requestId: string;
+}) =>
+  request<{ ok: true; created: boolean; conversation: ConversationDetail }>('/api/conversations', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+
+export const appendConversationTurn = (
+  id: string,
+  input: {
+    content: string;
+    requestId: string;
+    deviceId?: string;
+    model?: string;
+  },
+) =>
+  request<{ ok: true; created: boolean; conversation: ConversationDetail }>(
+    `/api/conversations/${encodeURIComponent(id)}/turns`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+
+export type AssistantMessageUpdate =
+  | { content: string; revision: number; status: 'streaming' }
+  | {
+      content: string;
+      revision: number;
+      status: 'complete';
+      finishReason: 'stop' | 'length';
+    }
+  | { content: string; revision: number; status: 'cancelled' }
+  | {
+      content: string;
+      revision: number;
+      status: 'error';
+      errorCode: PersistedErrorCode;
+      errorMessage: string;
+    };
+
+export const updateAssistantMessage = (
+  conversationId: string,
+  messageId: string,
+  update: AssistantMessageUpdate,
+) =>
+  request<{ ok: true; applied: boolean; message: PersistedMessage }>(
+    `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(update),
+    },
+  );
+
+export const renameConversation = (id: string, title: string) =>
+  request<{ ok: true }>(`/api/conversations/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+
+export const deleteConversation = (id: string) =>
+  request<{ ok: true }>(`/api/conversations/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });

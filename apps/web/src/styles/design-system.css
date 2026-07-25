@@ -98,6 +98,25 @@
 
 /* ── base ────────────────────────────────────────────────────────────────── */
 
+/*
+ * IMPORTANT — why the element resets below are scoped to `.sheet`.
+ *
+ * The product surface at /app/* is Tailwind (`app/app.css`), and both surfaces
+ * are loaded into the same document by `main.tsx`. Tailwind v4 emits its
+ * utilities inside `@layer utilities`, and *unlayered* CSS outranks any layered
+ * rule regardless of source order — so a bare `button { padding: 0 }` here
+ * would silently beat `px-4 py-2` over there.
+ *
+ * Keep global only what is inert (custom properties) or already matched what
+ * the app expects. Anything that restyles an element is scoped to `.sheet`, the
+ * marketing root, or to `body:has(.sheet)` for document-level rules.
+ *
+ * The scope is written `:where(.sheet)` rather than `.sheet` on purpose:
+ * `:where()` contributes zero specificity, so these stay plain element-level
+ * resets (0,0,1) and any component class below still overrides them. Plain
+ * `.sheet button` would be (0,1,1) and would beat `.burger`.
+ */
+
 * {
   box-sizing: border-box;
 }
@@ -107,10 +126,18 @@ html {
 }
 body {
   margin: 0;
-  background: var(--paper);
-  color: var(--ink);
   font-family: var(--font-display);
   -webkit-font-smoothing: antialiased;
+}
+/* set while a drawer/modal owns the screen */
+body.is-locked {
+  overflow: hidden;
+}
+
+/* document-level, marketing surfaces only */
+body:has(.sheet) {
+  background: var(--paper);
+  color: var(--ink);
   /*
    * Absorbs sub-pixel rounding on the zoomed sheet. Must be `hidden`, not
    * `clip`: `clip` on one axis forces the other to `clip` too, which would
@@ -118,32 +145,21 @@ body {
    */
   overflow-x: hidden;
 }
-/* set while a drawer/modal owns the screen */
-body.is-locked {
-  overflow: hidden;
-}
-a {
+
+:where(.sheet) a {
   color: inherit;
   text-decoration: none;
 }
-h1,
-h2,
-h3,
-p,
-figure,
-dl,
-dd {
+:where(.sheet) :is(h1, h2, h3, p, figure, dl, dd) {
   margin: 0;
 }
-h1,
-h2,
-h3 {
+:where(.sheet) :is(h1, h2, h3) {
   font-weight: 700;
 }
-svg {
+:where(.sheet) svg {
   display: block;
 }
-button {
+:where(.sheet) button {
   font: inherit;
   color: inherit;
   background: none;
@@ -152,7 +168,7 @@ button {
   border-radius: 0;
   cursor: pointer;
 }
-:focus-visible {
+:where(.sheet) :focus-visible {
   outline: 2px solid var(--ember);
   outline-offset: 2px;
 }

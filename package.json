@@ -11,6 +11,8 @@
     "build": "pnpm -r run build",
     "start": "node apps/api/dist/server.js",
     "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "test:e2e": "pnpm --filter @hearthscale/web test:e2e",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

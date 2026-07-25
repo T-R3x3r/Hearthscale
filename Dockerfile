@@ -11,6 +11,7 @@ WORKDIR /app
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY apps/web/package.json ./apps/web/
 COPY apps/api/package.json ./apps/api/
+COPY packages/db/package.json ./packages/db/
 RUN pnpm install --frozen-lockfile
 
 # Build the SPA (vite) and compile the API (tsc).
@@ -19,7 +20,7 @@ RUN pnpm -r run build
 
 # Produce a self-contained, production-only copy of apps/api (deps de-symlinked).
 # --legacy: pnpm v10+ otherwise refuses to deploy a workspace that doesn't set
-# inject-workspace-packages. apps/api has no workspace deps, so legacy is correct.
+# inject-workspace-packages. It includes the built @hearthscale/db workspace.
 RUN pnpm --filter @hearthscale/api deploy --prod --legacy /prod/api
 
 # ── Runner: prod deps + built artifacts only ───────────────────────────────────
@@ -34,8 +35,11 @@ ENV FRONTEND_DIST=/app/public
 
 USER node
 EXPOSE 3001
+# 127.0.0.1, not localhost: that name resolves to ::1 first in this image and the
+# server binds IPv4, so `localhost` here fails with "connection refused" forever.
+# Lightsail runs its own endpoint health check, which is why this went unnoticed.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
-  CMD wget -qO- http://localhost:3001/api/health || exit 1
+  CMD wget -qO- "http://127.0.0.1:${PORT:-3001}/api/health" || exit 1
 
 # One process: migrate on startup (no-op without a DB), then serve.
 CMD ["node", "dist/server.js"]

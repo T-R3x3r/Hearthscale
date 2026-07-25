@@ -1,0 +1,130 @@
+/*
+ * Tailwind for the product surface (/app/*). The marketing page keeps its
+ * hand-written CSS in styles.css — this file does not replace it.
+ *
+ * The theme below is derived from the SAME brand tokens, so there is one source
+ * of truth for colour and type rather than two. Anything here that drifts from
+ * docs/BRAND.md is a bug: navy neutrals, Molten Gold as the only accent (solid
+ * fills, never gradients or glows), square corners, hard 1px hairlines instead
+ * of shadows.
+ */
+@import 'tailwindcss';
+
+@theme {
+  --color-ink: #050a13;
+  --color-panel: #0c162b;
+  --color-line: #1d2740;
+  --color-line-strong: #2b3852;
+  --color-fg: #eaeff7;
+  --color-fg-muted: #94a1b8;
+  --color-fg-faint: #5e6b83;
+  --color-gold: #ff9d2e;
+  --color-gold-light: #ffd074;
+  --color-gold-ink: #08101f;
+
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+
+  /* BRAND.md: square corners. 2px is the ceiling, not a starting point. */
+  --radius-none: 0px;
+  --radius-sm: 2px;
+}
+
+/* Streamed assistant Markdown. react-markdown escapes raw HTML by default; the
+ * rules here are presentation only and stay inside the locked product palette. */
+.chat-markdown > :first-child {
+  margin-top: 0;
+}
+
+.chat-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.chat-markdown p,
+.chat-markdown ul,
+.chat-markdown ol,
+.chat-markdown pre,
+.chat-markdown blockquote,
+.chat-markdown table {
+  margin: 0 0 1rem;
+}
+
+.chat-markdown h1,
+.chat-markdown h2,
+.chat-markdown h3 {
+  margin: 1.5rem 0 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.chat-markdown h1 {
+  font-size: 1.25rem;
+}
+
+.chat-markdown h2 {
+  font-size: 1.1rem;
+}
+
+.chat-markdown h3 {
+  font-size: 1rem;
+}
+
+.chat-markdown ul,
+.chat-markdown ol {
+  padding-left: 1.4rem;
+}
+
+.chat-markdown ul {
+  list-style: square;
+}
+
+.chat-markdown ol {
+  list-style: decimal;
+}
+
+.chat-markdown a {
+  color: #ffd074;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.chat-markdown blockquote {
+  border-left: 1px solid #ff9d2e;
+  padding-left: 1rem;
+  color: #94a1b8;
+}
+
+.chat-markdown :not(pre) > code {
+  border: 1px solid #2b3852;
+  background: #0c162b;
+  padding: 0.1rem 0.3rem;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.85em;
+}
+
+.chat-markdown pre {
+  overflow-x: auto;
+  border: 1px solid #1d2740;
+  background: #0c162b;
+  padding: 1rem;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.chat-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.chat-markdown th,
+.chat-markdown td {
+  border: 1px solid #2b3852;
+  padding: 0.45rem 0.6rem;
+  text-align: left;
+}
+
+.chat-markdown th {
+  background: #0c162b;
+}

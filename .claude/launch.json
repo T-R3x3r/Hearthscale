@@ -11,13 +11,7 @@
     {
       "name": "web-preview",
       "runtimeExecutable": "node",
-      "runtimeArgs": [
-        "node_modules/vite/bin/vite.js",
-        "preview",
-        "--port",
-        "4173",
-        "--strictPort"
-      ],
+      "runtimeArgs": ["node_modules/vite/bin/vite.js", "preview", "--port", "4173", "--strictPort"],
       "cwd": "apps/web",
       "port": 4173
     }

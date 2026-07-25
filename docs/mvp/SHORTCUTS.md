@@ -1,0 +1,587 @@
+# MVP Shortcuts — what we owe
+
+Every deliberate compromise made to get the MVP working, and what it costs if
+Hearthscale becomes a real product. This is **not** a list of bugs: everything
+here works as intended for the YC demo. It's the bill.
+
+Scope: the product implementation — [`apps/broker`](../../apps/broker),
+[`apps/api`](../../apps/api), the `/app` surface of
+[`apps/web`](../../apps/web), and [`packages/`](../../packages)
+(protocol, db, fake-device). Items the product canon has
+already deferred (Windows client, P2P, orgs, billing…) are listed once at the
+bottom rather than repeated — see [`00-overview.md`](00-overview.md#explicitly-out-of-scope-for-mvp).
+
+**Severity** is about the product, not the demo:
+
+|             | Meaning                                                            |
+| ----------- | ------------------------------------------------------------------ |
+| **Blocker** | The demo doesn't actually work end to end until this is done       |
+| **High**    | Must be fixed before anyone outside the team relies on it          |
+| **Medium**  | Fix before it hurts — a real user or a second engineer will hit it |
+| **Low**     | Papercut; fix when convenient                                      |
+
+---
+
+## 1. Persistence and state
+
+### 1.1 There is no database — ~~**Blocker**~~ **fixed 2026-07-25**
+
+The broker kept devices, pairing codes and presence in process memory. Restart
+it and every paired device was gone; the user had to re-pair.
+
+**Fixed:** [`packages/db`](../../packages/db) owns the Drizzle schema and
+migrations, and [`DrizzleStore`](../../apps/broker/src/store/drizzle.ts)
+implements the broker's `Store` port against Postgres.
+[`main.ts`](../../apps/broker/src/main.ts) selects it whenever `DATABASE_URL` is
+set, runs migrations on startup, and **refuses to start without one in
+production** — a broker that silently loses every pairing on deploy is worse
+than one that won't boot.
+
+Two things make this more than "it compiles":
+
+- **A contract test runs the same assertions against `MemoryStore` and
+  `DrizzleStore`** ([`store-contract.test.ts`](../../apps/broker/test/store-contract.test.ts)),
+  against a real Postgres in both local runs and CI. It immediately earned its
+  keep: the two disagreed on whether an expired session could be returned, which
+  is now pinned in the port's contract.
+- **Verified by restart**, not by inspection: a device paired, the broker was
+  killed and restarted, and the device reconnected on its original token with no
+  re-pairing.
+
+`MemoryStore` stays for tests and for local development without Docker.
+
+### 1.2 Startup marks _every_ device offline — **High**
+
+`markAllDevicesOffline()` is called on boot and shutdown. With one broker that's
+correct — a restart really does invalidate every socket. With two, an instance
+restarting silently marks its sibling's live devices offline.
+
+**Fix:** scope the reconciliation to devices owned by this instance (an
+instance id on the device row, or move presence to Redis — see 2.1).
+
+### 1.3 Presence mirroring is fire-and-forget — **Medium**
+
+Every write to the Postgres mirror is `void store.update…().catch(log)`
+([`devices/presence.ts`](../../apps/broker/src/devices/presence.ts),
+[`devices/plane.ts`](../../apps/broker/src/devices/plane.ts)). A database blip
+means the dashboard silently disagrees with reality until the next event, with
+nothing to correct it.
+
+**Fix:** a periodic reconciliation sweep that rewrites the mirror from the live
+presence map, so drift is self-healing rather than permanent.
+
+### 1.4 Heartbeats write to the database every 10 seconds per device — **Medium**
+
+Each `device.heartbeat` triggers a row update just to move `lastSeenAt`. At
+1,000 devices that's 100 writes/second of pure noise.
+
+**Fix:** throttle mirror writes (e.g. only every Nth heartbeat, or when status
+actually changes), or keep liveness in Redis and persist only transitions.
+
+### 1.5 A hard-closed tab can leave a streaming message open — **Medium**
+
+The browser checkpoints accumulated assistant text every 250 ms and writes the
+terminal complete/cancelled/error state. A normal React unmount also makes a
+best-effort error write. A tab crash, force-quit, or simultaneous loss of the
+relay and API can still prevent that terminal request from reaching Postgres,
+leaving the last checkpoint with `status = 'streaming'`.
+
+The resume UI handles this safely: a streaming row not owned by this tab's
+active request is shown as **Interrupted**, and is never replayed
+automatically. That avoids duplicate inference and retains the partial text, but
+the durable status remains stale. It also avoids incorrectly terminating work
+that may still be live in another tab.
+
+**Fix:** a durable request lease/heartbeat and a server-side sweeper, or a
+broker-to-persistence terminal callback. Either needs multi-tab semantics before
+it can safely mutate a row on resume.
+
+---
+
+## 2. Scale and availability
+
+### 2.1 Single instance, in-memory presence — **High**
+
+The accepted MVP constraint, stated in the plan: no Redis. The routing map
+lives in one process ([`devices/registry.ts`](../../apps/broker/src/devices/registry.ts)).
+
+_What breaks:_ you cannot run two brokers. A device connected to instance A and
+a browser connected to instance B will get `DEVICE_OFFLINE` — the failure is
+silent and looks like a client bug. It also means **no failover and no
+zero-downtime deploys**: every deploy disconnects every device.
+
+_Sharper since the hosting decision (2026-07-25):_ the broker ships as a second
+container on the **same Lightsail service as the marketing site**, and a
+Lightsail deployment replaces the _entire_ service. So a one-word marketing copy
+change disconnects every paired device and kills every in-flight answer. Site
+and relay cannot be deployed independently.
+
+**Fix:** shared presence (Redis) plus either sticky routing or an inter-instance
+relay hop. Worth doing before the first customer, not before the demo — but in
+the meantime, know that "deploy the site" and "drop every device" are the same
+action.
+
+### 2.2 Shutdown kills in-flight streams instead of draining — **Medium**
+
+`close()` calls `router.failAll()` immediately
+([`server.ts`](../../apps/broker/src/server.ts)). Deploying mid-conversation drops
+every active answer with `INTERNAL`.
+
+**Fix:** stop accepting new requests, wait for in-flight ones up to a deadline,
+then fail the remainder.
+
+### 2.3 Per-socket message handling is a serial promise chain — **Medium**
+
+Device messages are processed one at a time
+([`devices/plane.ts`](../../apps/broker/src/devices/plane.ts)) so that a hello's
+database read completes before the next message is judged. That's correct, but
+it means head-of-line blocking: one slow store write delays every subsequent
+message from that device, and the chain has no bound if messages arrive faster
+than they're handled.
+
+**Fix:** only serialise the authentication step, and let stream messages (which
+touch no I/O) dispatch directly.
+
+### 2.4 No backpressure on the relay — **Medium**
+
+Chunks are written to the browser socket as fast as the device produces them,
+with no check on `bufferedAmount`. A browser on a slow connection makes the
+broker buffer the whole answer in memory, per request.
+
+**Fix:** pause the device (the protocol already has `inference.cancel`; a
+proper flow-control message would be better) or drop the stream past a
+buffer ceiling.
+
+### 2.5 No quotas — ~~**High**~~ **fixed 2026-07-25**
+
+Nothing limits how many concurrent inference requests, or how many sockets, one
+account can open. One user can exhaust the broker for everyone.
+
+**Fixed:** `UserQuota` caps concurrent requests (default 8) and relay sockets
+(default 10) per account. Request slots are claimed in `InferenceRouter.dispatch`
+and released in the single `#finish` path, so no failure mode leaks one; the
+connection slot is claimed _before_ the upgrade completes, so a flood is refused
+with a `429` rather than accepted and then dropped. Both limits are configurable.
+
+### 2.6 Nothing keeps an idle browser socket alive — ~~**High**~~ **fixed 2026-07-25**
+
+Cloudflare closes idle proxied WebSocket connections, and the relay path is
+Cloudflare → tunnel → Caddy → broker. Device sockets stay warm because
+`device.heartbeat` flows every 10 seconds — that heartbeat is now load-bearing
+for the _transport_, not just for liveness detection. The **browser** relay
+socket sends nothing at all while a user reads a long answer, and neither `ws`
+server nor the browser pings by default.
+
+_What breaks:_ the phone demo. A user reads a reply, pauses, types again — and
+the socket is gone. `03-web-app.md` milestone 3 plans reconnect handling, which
+covers it, but only after a visible stall.
+
+**Fixed:** `Keepalive` pings both planes every 30 s and terminates any socket
+that misses a full round trip. Ordinary traffic counts as proof of life, so busy
+sockets are never pinged needlessly. It also catches peers that vanished without
+a close frame — a slept laptop — far faster than TCP would.
+
+---
+
+## 3. Security
+
+### 3.1 Rate limiting counts the proxy, not the client — ~~**High**~~ **fixed 2026-07-25**
+
+`RateLimiter` keys on `request.ip`, and Fastify is constructed without
+`trustProxy` ([`server.ts`](../../apps/broker/src/server.ts),
+[`pairing/routes.ts`](../../apps/broker/src/pairing/routes.ts)). Behind Caddy or
+Cloudflare — which is the deployment plan — _every_ request appears to come
+from the proxy's address, so all clients share a single bucket. The pairing
+limiter becomes a global denial-of-service switch rather than a protection.
+
+_Concrete since the hosting decision:_ the chain is Cloudflare → Cloudflare
+Tunnel → Caddy → broker over localhost, so `request.ip` will be `127.0.0.1` for
+every caller on earth.
+
+**Fixed:** Fastify is constructed with `trustProxy`, defaulting to on in
+production and configurable via `TRUST_PROXY` (`true`/`false`, or a CIDR list to
+pin the hop).
+
+**Still verify the chain when deploying.** Caddy must forward `X-Forwarded-For`
+derived from Cloudflare's `CF-Connecting-IP`. If a hop is misconfigured the
+limiter still looks like it works while protecting nothing, and the broker
+cannot detect that for you.
+
+### 3.2 The origin allowlist fails open — ~~**High**~~ **fixed 2026-07-25**
+
+`ALLOWED_ORIGINS` empty means _any_ origin may open a relay socket. It logs a
+warning at startup and continues ([`server.ts`](../../apps/broker/src/server.ts)).
+WebSocket handshakes aren't covered by CORS but do carry cookies, so this is
+the check standing between a signed-in user and another site driving their
+device.
+
+**Fixed:** `loadConfig` throws when `NODE_ENV=production` and `ALLOWED_ORIGINS`
+is empty, so the process refuses to start rather than warning into a log nobody
+reads. Outside production an empty list still means allow-any, for convenience.
+
+### 3.3 The session cookie's signature is never verified — ~~**High**~~ **fixed 2026-07-25**
+
+Before the fix, `resolveSession` split Better Auth's
+`<token>.<signature>` cookie and looked the token up in the sessions table,
+ignoring the signature
+([`auth/session.ts`](../../apps/broker/src/auth/session.ts)). Security rests
+entirely on the token being unguessable, and a tampered cookie is indistinguishable
+from a wrong one.
+
+**Fixed with Better Auth:** the broker requires the shared
+`BETTER_AUTH_SECRET`, accepts the library's HTTPS `__Secure-` cookie prefix, and
+verifies the HMAC using Better Auth's own crypto implementation before any
+database lookup. Missing, unsigned, tampered, unknown, and expired sessions all
+resolve to the same unauthorised result. Production refuses to start with a
+missing or shorter-than-32-character auth secret.
+
+### 3.4 Sessions are checked once, at upgrade — ~~**High**~~ **fixed 2026-07-25**
+
+A relay socket authenticated at connect time stays authorised for its whole
+life. Signing out, revoking a session, or deleting an account does not close
+live sockets.
+
+**Fixed:** each relay socket re-checks its session every 5 minutes and closes
+with `4401` once it is gone, so signing out drops live sockets. A store error
+leaves the socket open and retries on the next tick — a database blip must not
+sign everyone out.
+
+This periodic check covers revocation and expiry. The initial upgrade separately
+verifies the cookie signature as described in §3.3, so both the presented cookie
+and the backing session row must be valid.
+
+### 3.5 Device tokens cannot be revoked, rotated, or expired — ~~**High**~~ **fixed 2026-07-25**
+
+`Store` had no method to revoke or delete a device, and tokens carried no expiry.
+A leaked token granted access to that user's device indefinitely, with no remedy
+the broker could offer.
+
+**Fixed** as designed: `revokedAt` on the device row is authoritative and checked
+at `device.hello` (free — that lookup already happens), plus
+`POST /internal/devices/:id/disconnect` to close a live socket immediately and
+fail its in-flight work with `UNAUTHORIZED`. The web app sets the column _first_,
+so a failed disconnect call degrades to "revoked on next connect" rather than
+"not revoked at all".
+
+**Still outstanding:** tokens have no expiry and no rotation. Revocation is now
+possible; automatic ageing is not — a token leaked without anyone noticing stays
+valid until someone removes the device.
+
+### 3.6 Pairing codes have no per-code attempt limit — **Medium**
+
+A 6-character code from a 24-character alphabet is ~191M combinations, guarded
+only by a per-IP, per-process limit of 120 polls/minute
+([`pairing/routes.ts`](../../apps/broker/src/pairing/routes.ts)). A distributed
+attacker with many source addresses faces no per-code ceiling, and the limiter
+resets on restart.
+
+**Fix:** count failed attempts against the code itself and burn it after a
+handful. Combined with 3.1, since without `trustProxy` the per-IP limit is
+already not doing what it looks like it does.
+
+### 3.7 The internal API secret is static and unauthenticated beyond equality — **Medium**
+
+`/internal/pair/confirm` compares a shared secret from an env var
+([`pairing/routes.ts`](../../apps/broker/src/pairing/routes.ts)). The comparison is
+constant-time, but there's no rotation story, no replay protection, and no
+request signing.
+
+**Fix:** at minimum document a rotation procedure; better, mTLS or signed,
+timestamped requests between web app and broker.
+
+### 3.8 No message size limits — **Medium**
+
+`ws` is created with default options, so its 100 MB frame limit applies, and
+`chat.send` puts no cap on conversation length or message count
+([`packages/protocol/src/messages.ts`](../../packages/protocol/src/messages.ts)).
+One client can make the broker allocate a lot of memory. The persistence API
+does cap individual user/assistant messages (32k/200k characters) and its JSON
+body at 1 MB, but a conversation's total message count and full-history read
+remain unbounded alongside the wire payload.
+
+**Fix:** set `maxPayload` on both WebSocket servers, bound `messages` in the
+protocol schema, and apply the same total-history/window rule to persistence.
+
+### 3.9 The device plane has no connection rate limiting — **Medium**
+
+Only the 10-second hello deadline limits an attacker opening sockets to guess
+device tokens. Pairing endpoints are rate limited; the device WebSocket is not.
+
+**Fix:** per-IP connection-attempt limits, and a backoff after repeated failed
+`device.hello`.
+
+### 3.10 There is no audit log — **Medium**
+
+Pairing, unpairing, and device access produce ordinary application logs and
+nothing durable. For the on-prem/regulated buyers this product targets, that's
+a procurement blocker.
+
+**Fix:** an append-only audit table written on pairing and device lifecycle
+events.
+
+---
+
+## 4. Protocol gaps
+
+### 4.1 A browser cannot cancel one request — ~~**High**~~ **fixed 2026-07-25**
+
+The protocol has `inference.cancel` (broker → device) but no browser → broker
+equivalent ([`protocol.md`](protocol.md)). The only way a browser can stop a
+generation is to close its socket, which cancels **all** of that socket's
+in-flight requests.
+
+_What breaks:_ the "stop generating" button. The web app will hit this
+immediately — it's the first thing a ChatGPT-style UI needs.
+
+**Fixed:** `chat.cancel` is in the protocol and the broker
+([`protocol.md`](protocol.md#chatcancel-browser--broker)). `cancelOwned` checks
+the request belongs to the calling account before acting — `requestId`s travel in
+payloads and are not secret, so without that check any signed-in browser could
+stop a stranger's generation by guessing one. Ownership is checked against the
+_user_, not the socket, so a second tab can stop what the first one started.
+
+### 4.2 A device reconnect abandons in-flight requests — **Medium**
+
+By design: a reconnecting device is a new process that has never heard of the
+old requests, so they're failed immediately with `DEVICE_OFFLINE` rather than
+left to time out ([`devices/presence.ts`](../../apps/broker/src/devices/presence.ts)).
+Correct, but from the user's seat a brief Wi-Fi blip destroys a long answer.
+
+**Fix:** request resumption in the protocol (device-side buffering plus a
+replay offset), or at least a client-side retry that reissues the prompt.
+
+### 4.3 Protocol errors are invisible to the sender — **Low**
+
+Per spec, parse-level failures are local-only and never sent
+([`protocol.md`](protocol.md)), so a peer sending malformed frames gets silence.
+Right call for robustness; painful when debugging a new client — which the Rust
+client will be.
+
+**Fix:** an optional diagnostic frame, or a debug mode that echoes rejections.
+
+---
+
+## 5. Positioning and privacy
+
+### 5.1 The broker sees every prompt and completion in plaintext — **High**
+
+Relay-only transport means prompts and generated tokens pass through
+Hearthscale's server unencrypted beyond TLS.
+
+This is worth stating plainly because
+[`docs/PRODUCT.md`](../PRODUCT.md) makes the public promise "**nothing
+is stored** — inference on the user's hardware, pass-through relay, and any
+sync end-to-end encrypted", and says MVP compromises "must never be marketed as
+the design". The MVP is consistent with _not storing_ prompts, but a
+pass-through relay that can read them is not the same as one that can't, and a
+regulated buyer will ask precisely this question.
+
+**Fix:** E2EE between browser and device (already canon-roadmap), which also
+resolves 5.2. Until then, be precise in messaging about what the relay can see.
+
+### 5.2 Chat history is server-side — **Medium**
+
+Canon-acknowledged: Postgres, encrypted at rest, E2EE on the roadmap
+([`00-overview.md`](00-overview.md)). Listed here so the privacy debt is in one
+place. Note that the broker itself stores no chat history. The shared
+`conversation`/`message` schema and `apps/api` persistence routes now implement
+the server-side design; this item remains open because the privacy tradeoff is
+inherent until E2EE replaces it.
+
+---
+
+## 6. Engineering hygiene
+
+### 6.1 None of this ran in CI — ~~**High**~~ **resolved 2026-07-25**
+
+`.github/workflows/ci.yml` ran `install / typecheck / lint / build` at the
+repository root only. `mvp/` was a **separate nested pnpm workspace** with its
+own lockfile, outside the root workspace (`apps/*`, `packages/*`), so CI never
+installed, built, typechecked or tested any of it — all 77 tests ran only when
+someone remembered to run them locally.
+
+**Fixed** first by a second CI job scoped to `mvp/`, then properly when that
+workspace was merged into the root one: there is now a single job running
+`install --frozen-lockfile / typecheck / lint / test / build` over everything.
+Verified against a fresh clone of the committed tree, not just the working
+directory.
+
+### 6.2 Browser coverage is incomplete — **Medium**
+
+Separate from 6.1 and easy to conflate with it: before product testing landed,
+`apps/web` and `apps/api` — the code actually deployed with hearthscale.com —
+were covered by typecheck, lint and build, and nothing else.
+
+**Substantially fixed 2026-07-25:** `apps/api` now has 37 route/auth tests running
+against real Postgres, covering ownership, revocation ordering, Better Auth's
+session endpoint, Google authorization URL generation, signed/tampered session
+rejection, and the conversation/message lifecycle. `apps/web` has a Playwright
+harness with seven Chromium tests. It starts the real API and Vite app against
+Postgres, then the production broker entrypoint and the repository's
+`fake-device`; WebSockets are not mocked. It proves the unauthenticated gate, a
+real Better Auth HMAC session, live device/model selection, streamed chat,
+per-request cancellation, relay session rejection/re-authentication, history
+reload, and inline device rename.
+
+The harness seeds only one test user/session and one hashed device credential in
+global setup, then deletes that exact identity in teardown; it adds no
+production route, flag, or auth bypass. Remaining browser gaps are the
+pairing-code UI, destructive unpair, and mobile browsers. The external
+Google/proxy path is no longer a gap in practice — it was verified by hand
+against production on 2026-07-25 ([`../DEPLOY.md`](../DEPLOY.md)) — but it is
+still not covered by any automated test, so this item remains open rather than
+claiming end-to-end completeness.
+
+### 6.3 `mvp/` follows different formatting conventions to the root — **Low**
+
+The root Prettier config sets `singleQuote: true`; `mvp/` was written with
+double quotes throughout (including the pre-existing protocol package) and has
+no linter or formatter of its own. Running the root `pnpm format` over the repo
+would rewrite every file in `mvp/`.
+
+**Resolved 2026-07-25.** `mvp/` merged into the root workspace, so the root
+ESLint and Prettier configs now govern product code, applied in a formatting-only
+commit so it didn't bury real changes. This also collapsed the two CI jobs from
+§6.1 back into one.
+
+### 6.4 Observability is one health endpoint — **Medium**
+
+`/healthz` reports devices online and requests in flight. There are no metrics,
+no tracing, and no alerting, so the first sign of trouble in production will be
+a user complaint.
+
+**Fix:** Prometheus metrics for the obvious counters (connections, dispatches,
+error codes by type, stream duration), then alerts.
+
+### 6.5 No end-to-end correlation id — **Low**
+
+`requestId` correlates the inference stream, but there's no id threaded from
+browser socket → broker → device that ties logs together across the hop.
+
+**Fix:** propagate a trace id in the envelope.
+
+### 6.6 The relay plane can't be exercised by hand — ~~**Low**~~ **fixed in code 2026-07-25**
+
+`main.ts` now uses durable Postgres when configured, and the API can create the
+same Better Auth session the broker validates. The signed relay path is covered
+in integration tests, and a seeded local session was used for the
+pair/online/unpair socket-close run.
+
+Real-user manual testing is still blocked by Google provisioning (§6.9), not by
+a missing code path or a memory-only store.
+
+### 6.7 The integration suite mostly sleeps — **Low**
+
+~10 of its 11 seconds are spent waiting out the pairing poll interval, whose
+minimum is 1 second because the protocol schema requires a positive integer.
+
+**Fix:** allow sub-second poll intervals in test config, or have the client poll
+once immediately before backing off.
+
+### 6.8 `PlaneSocket.on` is typed with `any` — **Low**
+
+A deliberate loosening so both `ws.WebSocket` and a small fake satisfy the
+interface ([`ws/socket.ts`](../../apps/broker/src/ws/socket.ts)).
+
+**Fix:** a properly overloaded event-map interface, if it ever causes a real
+mistake.
+
+### 6.9 Google OAuth is not provisioned yet — ~~**Blocker (web app)**~~ **fixed 2026-07-25**
+
+The code side is complete as of 2026-07-25: Google-only Better Auth is mounted
+before JSON parsing, uses the shared Drizzle tables, gates `/app`, scopes its
+cookie across subdomains, and is covered through the real Postgres API tests.
+§3.3 landed in the same pass.
+
+The automated boundary is intentionally narrower than "Google login works":
+tests exercise the Better Auth session endpoint, generate Google's
+authorization URL, reject tampered cookies, and run the sign-in gate plus a
+correctly signed seeded session in Chromium. They do not call Google, exchange
+an authorization code, or prove the production cross-subdomain cookie.
+
+**Fixed:** the OAuth web client exists, all secrets are stored, and the callback,
+cookie attributes, database session, sign-out, and broker handshake were checked
+by hand against production on 2026-07-25 per [`DEPLOY.md`](../DEPLOY.md).
+
+Two things are worth carrying forward. A stray leading space in the stored
+`GOOGLE_CLIENT_ID` made Google answer `invalid_client — The OAuth client was not
+found`, which is indistinguishable from never having created the client;
+`config.ts` now trims all three credentials. And the consent screen is still an
+External app in **Testing** mode, so only explicitly added test users can sign
+in — publishing and verification remain a pre-launch decision, not a bug.
+
+### 6.10 The chat UI does not exist — ~~**High (web app)**~~ **fixed 2026-07-25**
+
+**Fixed:** `/app/chat` now has the conversation sidebar, online device/model
+selectors, safe streamed Markdown, stop, explicit errors/empty states,
+conversation rename/delete, and durable reload. The WebSocket reconnects with
+bounded backoff but deliberately does not replay an interrupted request; the
+user must explicitly reuse the prompt, which avoids duplicate generations.
+
+This is exercised through Postgres + the real broker + `fake-device` in
+Playwright, including stop, session-driven socket close/re-authentication, and
+history reload. The hard-close persistence edge is tracked separately in §1.5.
+
+### 6.11 The store tests require Docker — **Low**
+
+The store contract and API route tests connect to Postgres and **fail with an
+actionable message** rather than skipping when it is absent
+(`docker compose up -d postgres`). Deliberate: a suite that silently skips the
+Postgres adapter would prove nothing, and §1.1 is exactly the thing that needs
+proving. The cost is that `pnpm test` needs Docker running.
+
+### 6.12 Session-cookie parsing exists twice — ~~**Low**~~ **fixed 2026-07-25**
+
+The API no longer parses cookies or queries session rows itself; it delegates to
+Better Auth's `getSession`. The broker is the only custom parser because it
+authenticates a WebSocket upgrade in a separate process, and its signature
+operation comes directly from `better-auth/crypto`.
+
+### 6.13 Device rename has an API but no UI — ~~**Low (web app)**~~ **fixed 2026-07-25**
+
+**Fixed:** `/app/devices` now exposes an inline rename form with save/cancel,
+validation, busy state, and API errors. It calls the existing
+ownership-predicated route; Playwright renames the real seeded device and
+reloads the page to prove the new name is durable.
+
+---
+
+## 7. Deferred by canon, not by us
+
+These are scope decisions from [`docs/PRODUCT.md`](../PRODUCT.md) and
+[`00-overview.md`](00-overview.md#explicitly-out-of-scope-for-mvp), recorded
+here only so this document is a complete picture: Windows/Linux clients,
+Docker/headless packaging, P2P/WebRTC transport, E2EE chat history, multi-user
+orgs and per-seat billing, model routing, auto-update, the `hearth` CLI,
+detection of existing runtimes (Ollama/LM Studio/vLLM), and the
+OpenAI-compatible API.
+
+Also outstanding from the broker plan itself: **milestone 6 (deploy)** has a
+Dockerfile, but the deployment workflow, Caddy route, and Cloudflare hostname
+are not enabled yet. The target is decided: the existing Lightsail service at
+`broker.hearthscale.com` ([`ARCHITECTURE.md`](../ARCHITECTURE.md) §7).
+
+---
+
+## Suggested order
+
+1. ~~**6.1** — put `mvp/` in CI.~~ Done.
+2. ~~**3.1, 3.2** — actively wrong the moment the broker is public.~~ Done.
+3. ~~**4.1, 2.6** — `chat.cancel` and socket keepalive, both needed for the phone demo.~~ Done.
+4. ~~**3.4, 3.5, 2.5** — session re-validation, device revocation, quotas.~~ Done.
+5. ~~**1.1** — the Postgres adapter.~~ Done.
+6. ~~**3.3 + the code half of 6.9** — wire Better Auth and verify its cookie.~~ Done.
+7. ~~**6.9 operator setup** — provision the Google OAuth client and secrets.~~
+   Done; verified live.
+8. ~~**6.10** — build and full-stack-test the chat UI.~~ Done.
+9. ~~**6.13** — expose the already-built device rename route.~~ Done.
+10. Everything else, roughly by severity.
+
+**Where things stand (2026-07-25):** the broker is durable and every **High**
+fixable inside it is fixed. Google auth, the broker, and the chat surface are
+all deployed, and a real user can sign in and reach a connected relay socket —
+but not complete the demo, because no desktop client exists for their hardware
+to join. The seeded-session web loop works through the real stack, including
+persistent device rename.
+§1.2 and §2.1 only bite with more than one broker instance, and §5.1 is the
+E2EE roadmap item in [`PRODUCT.md`](../PRODUCT.md).

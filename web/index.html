@@ -1,276 +1,857 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hearthscale — One click to bring your local AI online</title>
-<meta name="description" content="A secure HTTPS endpoint for the model already running on your machine. One command. No port forwarding, no firewall rules, no VPN. Works with Ollama, LM Studio, llama.cpp and vLLM.">
-<meta property="og:title" content="Hearthscale">
-<meta property="og:description" content="One click to bring your local AI online.">
-<meta property="og:type" content="website">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="apple-touch-icon" href="/brand/icon-180.png">
-<link rel="manifest" href="/site.webmanifest">
-<meta name="theme-color" content="#ff9d2e">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>
-  :root{
-    /* Navy neutrals — gold is the only warm colour in the system. See docs/BRAND.md §2. */
-    --ink:#050a13; --panel:#0c162b; --panel2:#122036;
-    --line:#1d2740; --line2:#2b3852;
-    --fg:#eaeff7; --fg2:#94a1b8; --fg3:#5e6b83;
-    --gold:#ff9d2e; --gold2:#ffd074; --goldink:#08101f;
-    --disp:"Space Grotesk",system-ui,sans-serif;
-    --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
-    --max:1180px;
-  }
-  *{box-sizing:border-box}
-  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
-  body{margin:0;background:var(--ink);color:var(--fg);font-family:var(--disp);line-height:1.55;
-    -webkit-font-smoothing:antialiased;overflow-x:hidden}
-  a{color:inherit;text-decoration:none}
-  h1,h2,h3,h4{margin:0;font-weight:700;letter-spacing:-.02em;line-height:1.05}
-  .mono{font-family:var(--mono)}
-  .kick{font:600 11px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
-  .seclabel{font:600 11px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--fg3)}
-  svg{display:block}
-  .container{max-width:var(--max);margin:0 auto;padding:0 24px}
-  /* let grid tracks shrink below nowrap content so it scrolls internally, not the page */
-  .hero>*,.connect>*,.cells3>*,.tiers>*,.feat>*,.fgrid>*{min-width:0}
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hearthscale — One click to bring your local AI online</title>
+    <meta
+      name="description"
+      content="A secure HTTPS endpoint for the model already running on your machine. One command. No port forwarding, no firewall rules, no VPN. Works with Ollama, LM Studio, llama.cpp and vLLM."
+    />
+    <meta property="og:title" content="Hearthscale" />
+    <meta property="og:description" content="One click to bring your local AI online." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/brand/icon-180.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#ff9d2e" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        /* Navy neutrals — gold is the only warm colour in the system. See docs/BRAND.md §2. */
+        --ink: #050a13;
+        --panel: #0c162b;
+        --panel2: #122036;
+        --line: #1d2740;
+        --line2: #2b3852;
+        --fg: #eaeff7;
+        --fg2: #94a1b8;
+        --fg3: #5e6b83;
+        --gold: #ff9d2e;
+        --gold2: #ffd074;
+        --goldink: #08101f;
+        --disp: 'Space Grotesk', system-ui, sans-serif;
+        --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+        --max: 1180px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--ink);
+        color: var(--fg);
+        font-family: var(--disp);
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      h1,
+      h2,
+      h3,
+      h4 {
+        margin: 0;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        line-height: 1.05;
+      }
+      .mono {
+        font-family: var(--mono);
+      }
+      .kick {
+        font: 600 11px var(--mono);
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--gold);
+      }
+      .seclabel {
+        font: 600 11px var(--mono);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--fg3);
+      }
+      svg {
+        display: block;
+      }
+      .container {
+        max-width: var(--max);
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+      /* let grid tracks shrink below nowrap content so it scrolls internally, not the page */
+      .hero > *,
+      .connect > *,
+      .cells3 > *,
+      .tiers > *,
+      .feat > *,
+      .fgrid > * {
+        min-width: 0;
+      }
 
-  /* ---------- buttons ---------- */
-  .btn{display:inline-flex;align-items:center;gap:9px;font:700 12px var(--mono);letter-spacing:.08em;
-    text-transform:uppercase;padding:11px 18px;border:1px solid var(--line2);color:var(--fg);background:transparent}
-  .btn:hover{border-color:var(--gold);color:var(--gold)}
-  .btn.gold{background:var(--gold);border-color:var(--gold);color:var(--goldink)}
-  .btn.gold:hover{background:var(--gold2);border-color:var(--gold2);color:var(--goldink)}
+      /* ---------- buttons ---------- */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        font: 700 12px var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        padding: 11px 18px;
+        border: 1px solid var(--line2);
+        color: var(--fg);
+        background: transparent;
+      }
+      .btn:hover {
+        border-color: var(--gold);
+        color: var(--gold);
+      }
+      .btn.gold {
+        background: var(--gold);
+        border-color: var(--gold);
+        color: var(--goldink);
+      }
+      .btn.gold:hover {
+        background: var(--gold2);
+        border-color: var(--gold2);
+        color: var(--goldink);
+      }
 
-  /* ---------- header ---------- */
-  header{position:sticky;top:0;z-index:50;background:rgba(5,10,19,.86);backdrop-filter:blur(8px);
-    border-bottom:1px solid var(--line)}
-  .nav{display:flex;align-items:center;height:66px}
-  .brand{display:flex;align-items:flex-end;gap:11px}
-  .brand .wm{font-family:var(--disp);font-weight:700;font-size:26px;letter-spacing:-.02em;line-height:.8}
-  .nav .links{margin-left:auto;display:flex;align-items:center;gap:26px}
-  .nav .links a{font:500 13px var(--mono);letter-spacing:.03em;color:var(--fg2)}
-  .nav .links a:hover{color:var(--fg)}
-  .nav .links a.cta{padding:9px 15px;background:var(--gold);color:var(--goldink);font-weight:700;letter-spacing:.06em}
-  .nav .links a.cta:hover{background:var(--gold2);color:var(--goldink)}
-  .burger{margin-left:auto;display:none;background:none;border:1px solid var(--line2);color:var(--fg);
-    width:40px;height:38px;align-items:center;justify-content:center;cursor:pointer}
-  .burger svg{width:18px;height:18px}
+      /* ---------- header ---------- */
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        background: rgba(5, 10, 19, 0.86);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--line);
+      }
+      .nav {
+        display: flex;
+        align-items: center;
+        height: 66px;
+      }
+      .brand {
+        display: flex;
+        align-items: flex-end;
+        gap: 11px;
+      }
+      .brand .wm {
+        font-family: var(--disp);
+        font-weight: 700;
+        font-size: 26px;
+        letter-spacing: -0.02em;
+        line-height: 0.8;
+      }
+      .nav .links {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 26px;
+      }
+      .nav .links a {
+        font: 500 13px var(--mono);
+        letter-spacing: 0.03em;
+        color: var(--fg2);
+      }
+      .nav .links a:hover {
+        color: var(--fg);
+      }
+      .nav .links a.cta {
+        padding: 9px 15px;
+        background: var(--gold);
+        color: var(--goldink);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+      }
+      .nav .links a.cta:hover {
+        background: var(--gold2);
+        color: var(--goldink);
+      }
+      .burger {
+        margin-left: auto;
+        display: none;
+        background: none;
+        border: 1px solid var(--line2);
+        color: var(--fg);
+        width: 40px;
+        height: 38px;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      .burger svg {
+        width: 18px;
+        height: 18px;
+      }
 
-  /* framed sheet */
-  .sheet{max-width:var(--max);margin:0 auto;border-left:1px solid var(--line);border-right:1px solid var(--line)}
-  section{border-bottom:1px solid var(--line)}
-  .pad{padding:26px 24px}
-  .sechead{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:22px 24px;border-bottom:1px solid var(--line)}
-  .sechead h2{font-size:clamp(20px,3vw,27px)}
+      /* framed sheet */
+      .sheet {
+        max-width: var(--max);
+        margin: 0 auto;
+        border-left: 1px solid var(--line);
+        border-right: 1px solid var(--line);
+      }
+      section {
+        border-bottom: 1px solid var(--line);
+      }
+      .pad {
+        padding: 26px 24px;
+      }
+      .sechead {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 22px 24px;
+        border-bottom: 1px solid var(--line);
+      }
+      .sechead h2 {
+        font-size: clamp(20px, 3vw, 27px);
+      }
 
-  /* ---------- hero ---------- */
-  .hero{display:grid;grid-template-columns:1.55fr 1fr}
-  .heroL{padding:52px 30px 40px;border-right:1px solid var(--line);position:relative}
-  .heroL h1{font-size:clamp(34px,5.6vw,56px);margin:16px 0 0;letter-spacing:-.03em}
-  .heroL h1 .u{box-shadow:inset 0 -.16em 0 0 var(--gold)}
-  .heroL .lede{color:var(--fg2);font-weight:500;font-size:clamp(15px,2vw,17px);margin:18px 0 0;max-width:440px}
-  .cmd{display:flex;margin-top:26px;border:1px solid var(--line2);max-width:470px}
-  .cmd code{flex:1;min-width:0;font:13px var(--mono);color:var(--fg);padding:13px 15px;overflow-x:auto;white-space:nowrap}
-  .cmd code .p{color:var(--gold)}
-  .cmd button{flex:none;background:var(--gold);color:var(--goldink);border:0;font:700 11px var(--mono);
-    letter-spacing:.12em;padding:0 16px;cursor:pointer}
-  .cmd button:hover{background:var(--gold2)}
-  .cmd button.done{background:#5fd08a}
-  .platmeta{margin-top:14px;font:500 11px var(--mono);color:var(--fg3);letter-spacing:.07em}
-  .idx{position:absolute;bottom:14px;left:30px;font:600 10px var(--mono);color:var(--fg3);letter-spacing:.14em}
-  .heroR{padding:24px}
-  .heroR .lab{font:600 10px var(--mono);letter-spacing:.16em;color:var(--fg3);text-transform:uppercase;
-    display:flex;justify-content:space-between;margin-bottom:12px}
-  .heroR .lab .ok{color:var(--gold)}
-  .rt .r{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-top:1px solid var(--line);
-    font:500 12px var(--mono);color:var(--fg2)}
-  .rt .r b{color:var(--fg);font-weight:600}
-  .rt .r .d{width:6px;height:6px;background:var(--gold)}
-  .rt .r.off .d{background:var(--fg3)}
-  .endp{margin-top:22px;font:600 12px var(--mono);color:var(--gold);word-break:break-all;line-height:1.6}
+      /* ---------- hero ---------- */
+      .hero {
+        display: grid;
+        grid-template-columns: 1.55fr 1fr;
+      }
+      .heroL {
+        padding: 52px 30px 40px;
+        border-right: 1px solid var(--line);
+        position: relative;
+      }
+      .heroL h1 {
+        font-size: clamp(34px, 5.6vw, 56px);
+        margin: 16px 0 0;
+        letter-spacing: -0.03em;
+      }
+      .heroL h1 .u {
+        box-shadow: inset 0 -0.16em 0 0 var(--gold);
+      }
+      .heroL .lede {
+        color: var(--fg2);
+        font-weight: 500;
+        font-size: clamp(15px, 2vw, 17px);
+        margin: 18px 0 0;
+        max-width: 440px;
+      }
+      .cmd {
+        display: flex;
+        margin-top: 26px;
+        border: 1px solid var(--line2);
+        max-width: 470px;
+      }
+      .cmd code {
+        flex: 1;
+        min-width: 0;
+        font: 13px var(--mono);
+        color: var(--fg);
+        padding: 13px 15px;
+        overflow-x: auto;
+        white-space: nowrap;
+      }
+      .cmd code .p {
+        color: var(--gold);
+      }
+      .cmd button {
+        flex: none;
+        background: var(--gold);
+        color: var(--goldink);
+        border: 0;
+        font: 700 11px var(--mono);
+        letter-spacing: 0.12em;
+        padding: 0 16px;
+        cursor: pointer;
+      }
+      .cmd button:hover {
+        background: var(--gold2);
+      }
+      .cmd button.done {
+        background: #5fd08a;
+      }
+      .platmeta {
+        margin-top: 14px;
+        font: 500 11px var(--mono);
+        color: var(--fg3);
+        letter-spacing: 0.07em;
+      }
+      .idx {
+        position: absolute;
+        bottom: 14px;
+        left: 30px;
+        font: 600 10px var(--mono);
+        color: var(--fg3);
+        letter-spacing: 0.14em;
+      }
+      .heroR {
+        padding: 24px;
+      }
+      .heroR .lab {
+        font: 600 10px var(--mono);
+        letter-spacing: 0.16em;
+        color: var(--fg3);
+        text-transform: uppercase;
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
+      .heroR .lab .ok {
+        color: var(--gold);
+      }
+      .rt .r {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 11px 0;
+        border-top: 1px solid var(--line);
+        font: 500 12px var(--mono);
+        color: var(--fg2);
+      }
+      .rt .r b {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .rt .r .d {
+        width: 6px;
+        height: 6px;
+        background: var(--gold);
+      }
+      .rt .r.off .d {
+        background: var(--fg3);
+      }
+      .endp {
+        margin-top: 22px;
+        font: 600 12px var(--mono);
+        color: var(--gold);
+        word-break: break-all;
+        line-height: 1.6;
+      }
 
-  /* ---------- how ---------- */
-  .cells3{display:grid;grid-template-columns:repeat(3,1fr)}
-  .cell{padding:26px 24px;border-right:1px solid var(--line)}
-  .cell:last-child{border-right:0}
-  .cell .n{font:700 12px var(--mono);color:var(--gold);letter-spacing:.1em}
-  .cell h4{font-size:17px;margin:13px 0 0}
-  .cell p{color:var(--fg2);font-weight:500;font-size:13px;margin:8px 0 0}
+      /* ---------- how ---------- */
+      .cells3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .cell {
+        padding: 26px 24px;
+        border-right: 1px solid var(--line);
+      }
+      .cell:last-child {
+        border-right: 0;
+      }
+      .cell .n {
+        font: 700 12px var(--mono);
+        color: var(--gold);
+        letter-spacing: 0.1em;
+      }
+      .cell h4 {
+        font-size: 17px;
+        margin: 13px 0 0;
+      }
+      .cell p {
+        color: var(--fg2);
+        font-weight: 500;
+        font-size: 13px;
+        margin: 8px 0 0;
+      }
 
-  /* ---------- connect ---------- */
-  .connect{display:grid;grid-template-columns:1fr 1.1fr}
-  .connect .l{padding:30px 24px;border-right:1px solid var(--line)}
-  .connect h3{font-size:clamp(20px,3vw,26px)}
-  .connect p{color:var(--fg2);font-weight:500;font-size:14px;margin:12px 0 0;max-width:360px}
-  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
-  .chip{font:500 11px var(--mono);letter-spacing:.04em;color:var(--fg2);border:1px solid var(--line2);padding:6px 11px}
-  .connect .r{padding:24px;background:var(--panel);overflow-x:auto}
-  pre.code{margin:0;font:12.5px/1.85 var(--mono);color:var(--fg2);white-space:pre}
-  pre.code .c{color:var(--fg3)} pre.code .k{color:var(--gold)} pre.code .s{color:#8fd0a0} pre.code .v{color:var(--fg)}
+      /* ---------- connect ---------- */
+      .connect {
+        display: grid;
+        grid-template-columns: 1fr 1.1fr;
+      }
+      .connect .l {
+        padding: 30px 24px;
+        border-right: 1px solid var(--line);
+      }
+      .connect h3 {
+        font-size: clamp(20px, 3vw, 26px);
+      }
+      .connect p {
+        color: var(--fg2);
+        font-weight: 500;
+        font-size: 14px;
+        margin: 12px 0 0;
+        max-width: 360px;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 20px;
+      }
+      .chip {
+        font: 500 11px var(--mono);
+        letter-spacing: 0.04em;
+        color: var(--fg2);
+        border: 1px solid var(--line2);
+        padding: 6px 11px;
+      }
+      .connect .r {
+        padding: 24px;
+        background: var(--panel);
+        overflow-x: auto;
+      }
+      pre.code {
+        margin: 0;
+        font: 12.5px/1.85 var(--mono);
+        color: var(--fg2);
+        white-space: pre;
+      }
+      pre.code .c {
+        color: var(--fg3);
+      }
+      pre.code .k {
+        color: var(--gold);
+      }
+      pre.code .s {
+        color: #8fd0a0;
+      }
+      pre.code .v {
+        color: var(--fg);
+      }
 
-  /* ---------- companies ---------- */
-  .feat{display:grid;grid-template-columns:repeat(2,1fr)}
-  .fitem{padding:24px;border-right:1px solid var(--line);border-top:1px solid var(--line)}
-  .fitem:nth-child(2n){border-right:0}
-  .fitem:nth-child(-n+2){border-top:0}
-  .fitem .t{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;letter-spacing:-.01em}
-  .fitem .t .sq{width:8px;height:8px;background:var(--gold);flex:none}
-  .fitem p{color:var(--fg2);font-weight:500;font-size:13px;margin:9px 0 0}
-  .fitem .soon{font:600 9px var(--mono);letter-spacing:.12em;color:var(--fg3);border:1px solid var(--line2);padding:1px 5px;margin-left:8px}
+      /* ---------- companies ---------- */
+      .feat {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .fitem {
+        padding: 24px;
+        border-right: 1px solid var(--line);
+        border-top: 1px solid var(--line);
+      }
+      .fitem:nth-child(2n) {
+        border-right: 0;
+      }
+      .fitem:nth-child(-n + 2) {
+        border-top: 0;
+      }
+      .fitem .t {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .fitem .t .sq {
+        width: 8px;
+        height: 8px;
+        background: var(--gold);
+        flex: none;
+      }
+      .fitem p {
+        color: var(--fg2);
+        font-weight: 500;
+        font-size: 13px;
+        margin: 9px 0 0;
+      }
+      .fitem .soon {
+        font: 600 9px var(--mono);
+        letter-spacing: 0.12em;
+        color: var(--fg3);
+        border: 1px solid var(--line2);
+        padding: 1px 5px;
+        margin-left: 8px;
+      }
 
-  /* ---------- pricing ---------- */
-  .tiers{display:grid;grid-template-columns:repeat(3,1fr)}
-  .tier{padding:28px 24px;border-right:1px solid var(--line);display:flex;flex-direction:column}
-  .tier:last-child{border-right:0}
-  .tier.feature{background:var(--panel)}
-  .tier .name{font:600 12px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--fg3)}
-  .tier.feature .name{color:var(--gold)}
-  .tier .price{font-family:var(--disp);font-weight:700;font-size:34px;letter-spacing:-.02em;margin:14px 0 2px}
-  .tier .price small{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--fg3);letter-spacing:.04em}
-  .tier ul{list-style:none;margin:18px 0 0;padding:0;flex:1}
-  .tier li{font-size:13px;color:var(--fg2);font-weight:500;padding:8px 0 8px 20px;position:relative;border-top:1px solid var(--line)}
-  .tier li::before{content:"→";position:absolute;left:0;color:var(--gold);font-family:var(--mono)}
-  .tier .btn{margin-top:20px;justify-content:center}
-  .pricenote{padding:12px 24px;font:500 10px var(--mono);letter-spacing:.08em;color:var(--fg3);border-top:1px solid var(--line)}
+      /* ---------- pricing ---------- */
+      .tiers {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .tier {
+        padding: 28px 24px;
+        border-right: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+      }
+      .tier:last-child {
+        border-right: 0;
+      }
+      .tier.feature {
+        background: var(--panel);
+      }
+      .tier .name {
+        font: 600 12px var(--mono);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--fg3);
+      }
+      .tier.feature .name {
+        color: var(--gold);
+      }
+      .tier .price {
+        font-family: var(--disp);
+        font-weight: 700;
+        font-size: 34px;
+        letter-spacing: -0.02em;
+        margin: 14px 0 2px;
+      }
+      .tier .price small {
+        font-family: var(--mono);
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--fg3);
+        letter-spacing: 0.04em;
+      }
+      .tier ul {
+        list-style: none;
+        margin: 18px 0 0;
+        padding: 0;
+        flex: 1;
+      }
+      .tier li {
+        font-size: 13px;
+        color: var(--fg2);
+        font-weight: 500;
+        padding: 8px 0 8px 20px;
+        position: relative;
+        border-top: 1px solid var(--line);
+      }
+      .tier li::before {
+        content: '→';
+        position: absolute;
+        left: 0;
+        color: var(--gold);
+        font-family: var(--mono);
+      }
+      .tier .btn {
+        margin-top: 20px;
+        justify-content: center;
+      }
+      .pricenote {
+        padding: 12px 24px;
+        font: 500 10px var(--mono);
+        letter-spacing: 0.08em;
+        color: var(--fg3);
+        border-top: 1px solid var(--line);
+      }
 
-  /* ---------- CTA band ---------- */
-  .cta{padding:56px 24px;text-align:center}
-  .cta h2{font-size:clamp(26px,4.5vw,40px)}
-  .cta .cmd{margin:26px auto 0}
-  .cta .dls{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}
+      /* ---------- CTA band ---------- */
+      .cta {
+        padding: 56px 24px;
+        text-align: center;
+      }
+      .cta h2 {
+        font-size: clamp(26px, 4.5vw, 40px);
+      }
+      .cta .cmd {
+        margin: 26px auto 0;
+      }
+      .cta .dls {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+        margin-top: 22px;
+      }
 
-  /* ---------- footer ---------- */
-  footer{border-top:0}
-  .fgrid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:24px;padding:44px 24px;border-bottom:1px solid var(--line)}
-  .fcol h5{font:600 10px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--fg3);margin:0 0 14px}
-  .fcol a{display:block;color:var(--fg2);font-weight:500;font-size:13.5px;padding:5px 0}
-  .fcol a:hover{color:var(--gold)}
-  .fbrand .wm{font-family:var(--disp);font-weight:700;font-size:20px;letter-spacing:-.02em;line-height:.8}
-  .fbrand .lock{display:flex;align-items:flex-end;gap:9px}
-  .fbrand p{color:var(--fg3);font-weight:500;font-size:12.5px;margin:14px 0 0;max-width:230px}
-  .fbot{display:flex;align-items:center;gap:16px;padding:18px 24px;flex-wrap:wrap}
-  .fbot .c{font:500 11px var(--mono);letter-spacing:.06em;color:var(--fg3)}
-  .fbot .r{margin-left:auto;display:flex;gap:20px}
-  .fbot .r a{font:500 11px var(--mono);letter-spacing:.06em;color:var(--fg3)}
-  .fbot .r a:hover{color:var(--fg2)}
+      /* ---------- footer ---------- */
+      footer {
+        border-top: 0;
+      }
+      .fgrid {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr 1fr 1fr;
+        gap: 24px;
+        padding: 44px 24px;
+        border-bottom: 1px solid var(--line);
+      }
+      .fcol h5 {
+        font: 600 10px var(--mono);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--fg3);
+        margin: 0 0 14px;
+      }
+      .fcol a {
+        display: block;
+        color: var(--fg2);
+        font-weight: 500;
+        font-size: 13.5px;
+        padding: 5px 0;
+      }
+      .fcol a:hover {
+        color: var(--gold);
+      }
+      .fbrand .wm {
+        font-family: var(--disp);
+        font-weight: 700;
+        font-size: 20px;
+        letter-spacing: -0.02em;
+        line-height: 0.8;
+      }
+      .fbrand .lock {
+        display: flex;
+        align-items: flex-end;
+        gap: 9px;
+      }
+      .fbrand p {
+        color: var(--fg3);
+        font-weight: 500;
+        font-size: 12.5px;
+        margin: 14px 0 0;
+        max-width: 230px;
+      }
+      .fbot {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 18px 24px;
+        flex-wrap: wrap;
+      }
+      .fbot .c {
+        font: 500 11px var(--mono);
+        letter-spacing: 0.06em;
+        color: var(--fg3);
+      }
+      .fbot .r {
+        margin-left: auto;
+        display: flex;
+        gap: 20px;
+      }
+      .fbot .r a {
+        font: 500 11px var(--mono);
+        letter-spacing: 0.06em;
+        color: var(--fg3);
+      }
+      .fbot .r a:hover {
+        color: var(--fg2);
+      }
 
-  /* ---------- responsive ---------- */
-  @media(max-width:900px){
-    .hero,.connect{grid-template-columns:1fr}
-    .heroL{border-right:0;border-bottom:1px solid var(--line)}
-    .connect .l{border-right:0;border-bottom:1px solid var(--line)}
-    .idx{display:none}
-    .cells3,.tiers{grid-template-columns:1fr}
-    .cell{border-right:0;border-bottom:1px solid var(--line)}
-    .cell:last-child{border-bottom:0}
-    .tier{border-right:0;border-bottom:1px solid var(--line)}
-    .tier:last-child{border-bottom:0}
-    .fgrid{grid-template-columns:1fr 1fr}
-  }
-  @media(max-width:640px){
-    .nav .links{display:none}
-    .nav .links.open{display:flex;position:absolute;top:66px;left:0;right:0;flex-direction:column;
-      align-items:stretch;gap:0;background:var(--ink);border-bottom:1px solid var(--line)}
-    .nav .links.open a{padding:15px 24px;border-top:1px solid var(--line)}
-    .nav .links.open a.cta{background:var(--gold);text-align:center}
-    .burger{display:flex}
-    .feat{grid-template-columns:1fr}
-    .fitem{border-right:0}
-    .fitem:nth-child(-n+2):last-child{}
-    .fgrid{grid-template-columns:1fr}
-    .sheet{border-left:0;border-right:0}
-  }
-</style>
-</head>
-<body>
+      /* ---------- responsive ---------- */
+      @media (max-width: 900px) {
+        .hero,
+        .connect {
+          grid-template-columns: 1fr;
+        }
+        .heroL {
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+        }
+        .connect .l {
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+        }
+        .idx {
+          display: none;
+        }
+        .cells3,
+        .tiers {
+          grid-template-columns: 1fr;
+        }
+        .cell {
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+        }
+        .cell:last-child {
+          border-bottom: 0;
+        }
+        .tier {
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+        }
+        .tier:last-child {
+          border-bottom: 0;
+        }
+        .fgrid {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      @media (max-width: 640px) {
+        .nav .links {
+          display: none;
+        }
+        .nav .links.open {
+          display: flex;
+          position: absolute;
+          top: 66px;
+          left: 0;
+          right: 0;
+          flex-direction: column;
+          align-items: stretch;
+          gap: 0;
+          background: var(--ink);
+          border-bottom: 1px solid var(--line);
+        }
+        .nav .links.open a {
+          padding: 15px 24px;
+          border-top: 1px solid var(--line);
+        }
+        .nav .links.open a.cta {
+          background: var(--gold);
+          text-align: center;
+        }
+        .burger {
+          display: flex;
+        }
+        .feat {
+          grid-template-columns: 1fr;
+        }
+        .fitem {
+          border-right: 0;
+        }
+        .fitem:nth-child(-n + 2):last-child {
+        }
+        .fgrid {
+          grid-template-columns: 1fr;
+        }
+        .sheet {
+          border-left: 0;
+          border-right: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- reusable tight-crop mark -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="mk" viewBox="9 14 46 36" fill="none">
+        <g stroke="url(#gg)" stroke-width="6" stroke-linecap="round">
+          <path d="M14 46V31" />
+          <path d="M23 46V24" />
+          <path d="M32 46V19" />
+          <path d="M41 46V24" />
+          <path d="M50 46V31" />
+        </g>
+        <defs>
+          <linearGradient id="gg" x1="32" y1="19" x2="32" y2="46" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#ffd074" />
+            <stop offset="1" stop-color="#ff9d2e" />
+          </linearGradient>
+        </defs>
+      </symbol>
+    </svg>
 
-<!-- reusable tight-crop mark -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mk" viewBox="9 14 46 36" fill="none">
-  <g stroke="url(#gg)" stroke-width="6" stroke-linecap="round">
-    <path d="M14 46V31"/><path d="M23 46V24"/><path d="M32 46V19"/><path d="M41 46V24"/><path d="M50 46V31"/></g>
-  <defs><linearGradient id="gg" x1="32" y1="19" x2="32" y2="46" gradientUnits="userSpaceOnUse">
-    <stop stop-color="#ffd074"/><stop offset="1" stop-color="#ff9d2e"/></linearGradient></defs>
-</symbol></svg>
-
-<header>
-  <div class="container nav">
-    <a class="brand" href="/"><svg width="34" height="27"><use href="#mk"/></svg><span class="wm">Hearthscale</span></a>
-    <button class="burger" id="burger" aria-label="Menu">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
-    </button>
-    <nav class="links" id="links">
-      <a href="#how">HOW IT WORKS</a>
-      <a href="#connect">CONNECT</a>
-      <a href="#companies">COMPANIES</a>
-      <a href="#pricing">PRICING</a>
-      <a class="cta" href="#download">DOWNLOAD</a>
-    </nav>
-  </div>
-</header>
-
-<div class="sheet">
-
-  <!-- HERO -->
-  <section class="hero">
-    <div class="heroL">
-      <div class="kick">◢ LOCAL-AI NETWORKING</div>
-      <h1>Bring your local AI <span class="u">online.</span></h1>
-      <p class="lede">A secure HTTPS endpoint for the model already running on your machine — reachable
-        from your phone, your team, and any app that speaks the OpenAI API. One command.</p>
-      <div class="cmd">
-        <code><span class="p">$</span> curl -fsSL hearthscale.com/install | sh</code>
-        <button data-copy="curl -fsSL https://hearthscale.com/install | sh">COPY</button>
+    <header>
+      <div class="container nav">
+        <a class="brand" href="/"
+          ><svg width="34" height="27"><use href="#mk" /></svg
+          ><span class="wm">Hearthscale</span></a
+        >
+        <button class="burger" id="burger" aria-label="Menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 6h18M3 12h18M3 18h18" />
+          </svg>
+        </button>
+        <nav class="links" id="links">
+          <a href="#how">HOW IT WORKS</a>
+          <a href="#connect">CONNECT</a>
+          <a href="#companies">COMPANIES</a>
+          <a href="#pricing">PRICING</a>
+          <a class="cta" href="#download">DOWNLOAD</a>
+        </nav>
       </div>
-      <div class="platmeta">MACOS · LINUX · WINDOWS&nbsp;&nbsp;//&nbsp;&nbsp;NO PORT FORWARDING · NO VPN</div>
-      <div class="idx">01 / HERO</div>
-    </div>
-    <div class="heroR">
-      <div class="lab"><span>Runtimes</span><span class="ok">● detected</span></div>
-      <div class="rt">
-        <div class="r"><span><b>Ollama</b> :11434</span><span class="d"></span></div>
-        <div class="r"><span><b>LM Studio</b> :1234</span><span class="d"></span></div>
-        <div class="r"><span><b>llama.cpp</b> :8080</span><span class="d"></span></div>
-        <div class="r off"><span><b>vLLM</b> :8000</span><span class="d"></span></div>
-      </div>
-      <div class="lab" style="margin-top:22px"><span>Endpoint</span></div>
-      <div class="endp">simon-desktop<br>.hearthscale.com/v1</div>
-    </div>
-  </section>
+    </header>
 
-  <!-- HOW -->
-  <section id="how">
-    <div class="sechead"><h2>How it works</h2><span class="seclabel">02 / MECHANISM</span></div>
-    <div class="cells3">
-      <div class="cell"><div class="n">01</div><h4>It finds your model</h4>
-        <p>Ollama, LM Studio, llama.cpp or vLLM — detected on localhost automatically. Nothing running? It offers to set one up.</p></div>
-      <div class="cell"><div class="n">02</div><h4>It opens the line</h4>
-        <p>One outbound, encrypted connection to the nearest edge. No inbound ports, no static IP, no firewall or router changes.</p></div>
-      <div class="cell"><div class="n">03</div><h4>You get an endpoint</h4>
-        <p>A stable HTTPS URL with an API key. OpenAI-compatible, streaming included. Point any client at it.</p></div>
-    </div>
-  </section>
+    <div class="sheet">
+      <!-- HERO -->
+      <section class="hero">
+        <div class="heroL">
+          <div class="kick">◢ LOCAL-AI NETWORKING</div>
+          <h1>Bring your local AI <span class="u">online.</span></h1>
+          <p class="lede">
+            A secure HTTPS endpoint for the model already running on your machine — reachable from
+            your phone, your team, and any app that speaks the OpenAI API. One command.
+          </p>
+          <div class="cmd">
+            <code><span class="p">$</span> curl -fsSL hearthscale.com/install | sh</code>
+            <button data-copy="curl -fsSL https://hearthscale.com/install | sh">COPY</button>
+          </div>
+          <div class="platmeta">
+            MACOS · LINUX · WINDOWS&nbsp;&nbsp;//&nbsp;&nbsp;NO PORT FORWARDING · NO VPN
+          </div>
+          <div class="idx">01 / HERO</div>
+        </div>
+        <div class="heroR">
+          <div class="lab"><span>Runtimes</span><span class="ok">● detected</span></div>
+          <div class="rt">
+            <div class="r">
+              <span><b>Ollama</b> :11434</span><span class="d"></span>
+            </div>
+            <div class="r">
+              <span><b>LM Studio</b> :1234</span><span class="d"></span>
+            </div>
+            <div class="r">
+              <span><b>llama.cpp</b> :8080</span><span class="d"></span>
+            </div>
+            <div class="r off">
+              <span><b>vLLM</b> :8000</span><span class="d"></span>
+            </div>
+          </div>
+          <div class="lab" style="margin-top: 22px"><span>Endpoint</span></div>
+          <div class="endp">simon-desktop<br />.hearthscale.com/v1</div>
+        </div>
+      </section>
 
-  <!-- CONNECT -->
-  <section id="connect" class="connect">
-    <div class="l">
-      <div class="kick">03 / CONNECT</div>
-      <h3 style="margin-top:14px">Point any client at it.</h3>
-      <p>It's a drop-in OpenAI endpoint. Change the base URL and key — everything else stays the same.</p>
-      <div class="chips">
-        <span class="chip">Cursor</span><span class="chip">Continue</span><span class="chip">Open WebUI</span>
-        <span class="chip">Zed</span><span class="chip">LangChain</span><span class="chip">LlamaIndex</span>
-        <span class="chip">OpenAI SDK</span><span class="chip">n8n</span><span class="chip">iOS / Android</span>
-      </div>
-    </div>
-    <div class="r">
-<pre class="code"><span class="c"># any OpenAI client works</span>
+      <!-- HOW -->
+      <section id="how">
+        <div class="sechead">
+          <h2>How it works</h2>
+          <span class="seclabel">02 / MECHANISM</span>
+        </div>
+        <div class="cells3">
+          <div class="cell">
+            <div class="n">01</div>
+            <h4>It finds your model</h4>
+            <p>
+              Ollama, LM Studio, llama.cpp or vLLM — detected on localhost automatically. Nothing
+              running? It offers to set one up.
+            </p>
+          </div>
+          <div class="cell">
+            <div class="n">02</div>
+            <h4>It opens the line</h4>
+            <p>
+              One outbound, encrypted connection to the nearest edge. No inbound ports, no static
+              IP, no firewall or router changes.
+            </p>
+          </div>
+          <div class="cell">
+            <div class="n">03</div>
+            <h4>You get an endpoint</h4>
+            <p>
+              A stable HTTPS URL with an API key. OpenAI-compatible, streaming included. Point any
+              client at it.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONNECT -->
+      <section id="connect" class="connect">
+        <div class="l">
+          <div class="kick">03 / CONNECT</div>
+          <h3 style="margin-top: 14px">Point any client at it.</h3>
+          <p>
+            It's a drop-in OpenAI endpoint. Change the base URL and key — everything else stays the
+            same.
+          </p>
+          <div class="chips">
+            <span class="chip">Cursor</span><span class="chip">Continue</span
+            ><span class="chip">Open WebUI</span> <span class="chip">Zed</span
+            ><span class="chip">LangChain</span><span class="chip">LlamaIndex</span>
+            <span class="chip">OpenAI SDK</span><span class="chip">n8n</span
+            ><span class="chip">iOS / Android</span>
+          </div>
+        </div>
+        <div class="r">
+          <pre class="code"><span class="c"># any OpenAI client works</span>
 <span class="k">from</span> openai <span class="k">import</span> OpenAI
 
 client = OpenAI(
@@ -284,128 +865,176 @@ r = client.chat.completions.create(
                <span class="s">"content"</span>: <span class="s">"hello from anywhere"</span>}],
     stream=<span class="v">True</span>,
 )</pre>
-    </div>
-  </section>
+        </div>
+      </section>
 
-  <!-- COMPANIES -->
-  <section id="companies">
-    <div class="sechead"><h2>Private models, available across the org.</h2><span class="seclabel">04 / TEAMS</span></div>
-    <div class="feat">
-      <div class="fitem"><div class="t"><span class="sq"></span>Every machine, one command</div>
-        <p>Workstations, servers, the GPU box in the corner — online and reachable in under a minute each.</p></div>
-      <div class="fitem"><div class="t"><span class="sq"></span>Keys &amp; access control</div>
-        <p>Endpoints are authenticated by default. Issue keys per person or per app, revoke instantly.</p></div>
-      <div class="fitem"><div class="t"><span class="sq"></span>Nothing is stored</div>
-        <p>No prompt or response bodies are logged. Metadata only — timestamps, tokens, latency — and it's yours.</p></div>
-      <div class="fitem"><div class="t"><span class="sq"></span>Self-hosted edge<span class="soon">ON REQUEST</span></div>
-        <p>Run the relay inside your own network so traffic never leaves your perimeter.</p></div>
-    </div>
-  </section>
+      <!-- COMPANIES -->
+      <section id="companies">
+        <div class="sechead">
+          <h2>Private models, available across the org.</h2>
+          <span class="seclabel">04 / TEAMS</span>
+        </div>
+        <div class="feat">
+          <div class="fitem">
+            <div class="t"><span class="sq"></span>Every machine, one command</div>
+            <p>
+              Workstations, servers, the GPU box in the corner — online and reachable in under a
+              minute each.
+            </p>
+          </div>
+          <div class="fitem">
+            <div class="t"><span class="sq"></span>Keys &amp; access control</div>
+            <p>
+              Endpoints are authenticated by default. Issue keys per person or per app, revoke
+              instantly.
+            </p>
+          </div>
+          <div class="fitem">
+            <div class="t"><span class="sq"></span>Nothing is stored</div>
+            <p>
+              No prompt or response bodies are logged. Metadata only — timestamps, tokens, latency —
+              and it's yours.
+            </p>
+          </div>
+          <div class="fitem">
+            <div class="t">
+              <span class="sq"></span>Self-hosted edge<span class="soon">ON REQUEST</span>
+            </div>
+            <p>Run the relay inside your own network so traffic never leaves your perimeter.</p>
+          </div>
+        </div>
+      </section>
 
-  <!-- PRICING -->
-  <section id="pricing">
-    <div class="sechead"><h2>Pricing</h2><span class="seclabel">05 / PLANS</span></div>
-    <div class="tiers">
-      <div class="tier">
-        <div class="name">Individual</div>
-        <div class="price">Free</div>
-        <ul>
-          <li>Unlimited endpoints</li>
-          <li>1 account, your machines</li>
-          <li>OpenAI-compatible API</li>
-          <li>Community support</li>
-        </ul>
-        <a class="btn" href="#download">Get started</a>
-      </div>
-      <div class="tier feature">
-        <div class="name">Team</div>
-        <div class="price">$12 <small>/ machine / mo</small></div>
-        <ul>
-          <li>Everything in Individual</li>
-          <li>Shared org &amp; dashboard</li>
-          <li>Key management &amp; roles</li>
-          <li>Fleet status &amp; usage</li>
-          <li>Priority support</li>
-        </ul>
-        <a class="btn gold" href="#download">Start free trial</a>
-      </div>
-      <div class="tier">
-        <div class="name">Enterprise</div>
-        <div class="price">Talk to us</div>
-        <ul>
-          <li>Everything in Team</li>
-          <li>Self-hosted relay</li>
-          <li>SSO / SAML &amp; audit</li>
-          <li>SLA &amp; dedicated support</li>
-        </ul>
-        <a class="btn" href="mailto:founders@hearthscale.com">Contact sales</a>
-      </div>
-    </div>
-    <div class="pricenote">// INDICATIVE PRICING — MOCKUP, NOT FINAL</div>
-  </section>
+      <!-- PRICING -->
+      <section id="pricing">
+        <div class="sechead">
+          <h2>Pricing</h2>
+          <span class="seclabel">05 / PLANS</span>
+        </div>
+        <div class="tiers">
+          <div class="tier">
+            <div class="name">Individual</div>
+            <div class="price">Free</div>
+            <ul>
+              <li>Unlimited endpoints</li>
+              <li>1 account, your machines</li>
+              <li>OpenAI-compatible API</li>
+              <li>Community support</li>
+            </ul>
+            <a class="btn" href="#download">Get started</a>
+          </div>
+          <div class="tier feature">
+            <div class="name">Team</div>
+            <div class="price">$12 <small>/ machine / mo</small></div>
+            <ul>
+              <li>Everything in Individual</li>
+              <li>Shared org &amp; dashboard</li>
+              <li>Key management &amp; roles</li>
+              <li>Fleet status &amp; usage</li>
+              <li>Priority support</li>
+            </ul>
+            <a class="btn gold" href="#download">Start free trial</a>
+          </div>
+          <div class="tier">
+            <div class="name">Enterprise</div>
+            <div class="price">Talk to us</div>
+            <ul>
+              <li>Everything in Team</li>
+              <li>Self-hosted relay</li>
+              <li>SSO / SAML &amp; audit</li>
+              <li>SLA &amp; dedicated support</li>
+            </ul>
+            <a class="btn" href="mailto:founders@hearthscale.com">Contact sales</a>
+          </div>
+        </div>
+        <div class="pricenote">// INDICATIVE PRICING — MOCKUP, NOT FINAL</div>
+      </section>
 
-  <!-- CTA -->
-  <section id="download" class="cta">
-    <div class="kick" style="justify-content:center">READY IN UNDER A MINUTE</div>
-    <h2 style="margin-top:12px">Bring your local AI online.</h2>
-    <div class="cmd">
-      <code><span class="p">$</span> curl -fsSL hearthscale.com/install | sh</code>
-      <button data-copy="curl -fsSL https://hearthscale.com/install | sh">COPY</button>
+      <!-- CTA -->
+      <section id="download" class="cta">
+        <div class="kick" style="justify-content: center">READY IN UNDER A MINUTE</div>
+        <h2 style="margin-top: 12px">Bring your local AI online.</h2>
+        <div class="cmd">
+          <code><span class="p">$</span> curl -fsSL hearthscale.com/install | sh</code>
+          <button data-copy="curl -fsSL https://hearthscale.com/install | sh">COPY</button>
+        </div>
+        <div class="dls">
+          <a class="btn gold" href="/download/mac">Download for macOS</a>
+          <a class="btn" href="/download/windows">Windows</a>
+          <a class="btn" href="/download/linux">Linux</a>
+        </div>
+      </section>
     </div>
-    <div class="dls">
-      <a class="btn gold" href="/download/mac">Download for macOS</a>
-      <a class="btn" href="/download/windows">Windows</a>
-      <a class="btn" href="/download/linux">Linux</a>
-    </div>
-  </section>
+    <!-- /sheet -->
 
-</div><!-- /sheet -->
+    <footer>
+      <div class="sheet">
+        <div class="fgrid">
+          <div class="fcol fbrand">
+            <div class="lock">
+              <svg width="30" height="23"><use href="#mk" /></svg
+              ><span class="wm">Hearthscale</span>
+            </div>
+            <p>One click to bring your local AI online.</p>
+          </div>
+          <div class="fcol">
+            <h5>Product</h5>
+            <a href="#how">How it works</a><a href="#connect">Connect</a
+            ><a href="#pricing">Pricing</a> <a href="#download">Download</a
+            ><a href="#">Changelog</a>
+          </div>
+          <div class="fcol">
+            <h5>Developers</h5>
+            <a href="#">Docs</a><a href="#">CLI reference</a><a href="#">MCP server</a>
+            <a href="#">Status</a><a href="https://github.com/hearthscale">GitHub</a>
+          </div>
+          <div class="fcol">
+            <h5>Company</h5>
+            <a href="#companies">For companies</a><a href="#">Blog</a>
+            <a href="mailto:founders@hearthscale.com">Contact</a><a href="#">Careers</a>
+          </div>
+        </div>
+        <div class="fbot">
+          <span class="c">© 2026 HEARTHSCALE</span>
+          <div class="r">
+            <a href="#">PRIVACY</a><a href="#">TERMS</a
+            ><a href="https://github.com/hearthscale">GITHUB</a>
+          </div>
+        </div>
+      </div>
+    </footer>
 
-<footer>
-  <div class="sheet">
-    <div class="fgrid">
-      <div class="fcol fbrand">
-        <div class="lock"><svg width="30" height="23"><use href="#mk"/></svg><span class="wm">Hearthscale</span></div>
-        <p>One click to bring your local AI online.</p>
-      </div>
-      <div class="fcol">
-        <h5>Product</h5>
-        <a href="#how">How it works</a><a href="#connect">Connect</a><a href="#pricing">Pricing</a>
-        <a href="#download">Download</a><a href="#">Changelog</a>
-      </div>
-      <div class="fcol">
-        <h5>Developers</h5>
-        <a href="#">Docs</a><a href="#">CLI reference</a><a href="#">MCP server</a>
-        <a href="#">Status</a><a href="https://github.com/hearthscale">GitHub</a>
-      </div>
-      <div class="fcol">
-        <h5>Company</h5>
-        <a href="#companies">For companies</a><a href="#">Blog</a>
-        <a href="mailto:founders@hearthscale.com">Contact</a><a href="#">Careers</a>
-      </div>
-    </div>
-    <div class="fbot">
-      <span class="c">© 2026 HEARTHSCALE</span>
-      <div class="r"><a href="#">PRIVACY</a><a href="#">TERMS</a><a href="https://github.com/hearthscale">GITHUB</a></div>
-    </div>
-  </div>
-</footer>
-
-<script>
-  // copy buttons
-  document.querySelectorAll('.cmd button[data-copy]').forEach(btn=>{
-    btn.addEventListener('click', async ()=>{
-      const txt = btn.getAttribute('data-copy');
-      try{ await navigator.clipboard.writeText(txt); }
-      catch(e){ const t=document.createElement('textarea'); t.value=txt; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
-      const o=btn.textContent; btn.textContent='COPIED'; btn.classList.add('done');
-      setTimeout(()=>{ btn.textContent=o; btn.classList.remove('done'); },1500);
-    });
-  });
-  // mobile menu
-  const burger=document.getElementById('burger'), links=document.getElementById('links');
-  burger.addEventListener('click',()=>links.classList.toggle('open'));
-  links.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>links.classList.remove('open')));
-</script>
-</body>
+    <script>
+      // copy buttons
+      document.querySelectorAll('.cmd button[data-copy]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const txt = btn.getAttribute('data-copy');
+          try {
+            await navigator.clipboard.writeText(txt);
+          } catch (e) {
+            const t = document.createElement('textarea');
+            t.value = txt;
+            document.body.appendChild(t);
+            t.select();
+            document.execCommand('copy');
+            t.remove();
+          }
+          const o = btn.textContent;
+          btn.textContent = 'COPIED';
+          btn.classList.add('done');
+          setTimeout(() => {
+            btn.textContent = o;
+            btn.classList.remove('done');
+          }, 1500);
+        });
+      });
+      // mobile menu
+      const burger = document.getElementById('burger'),
+        links = document.getElementById('links');
+      burger.addEventListener('click', () => links.classList.toggle('open'));
+      links
+        .querySelectorAll('a')
+        .forEach((a) => a.addEventListener('click', () => links.classList.remove('open')));
+    </script>
+  </body>
 </html>
