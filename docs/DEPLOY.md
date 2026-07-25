@@ -20,19 +20,29 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - [x] Local automated verification: 152 tests, including 16 API tests on real
       Postgres and broker coverage for signed/tampered/expired cookies.
 - [x] Typecheck, lint, build, formatting, peer checks, and production app image.
-- [ ] Push the exact auth commit and confirm its 152-test GitHub Actions run.
-- [ ] Create the Google OAuth client and add demo test users.
-- [ ] Store `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, and
-      `GOOGLE_CLIENT_SECRET` in GitHub's `production` environment.
-- [ ] Run a real Google login locally.
-- [ ] Deploy and verify the callback, production cookie, database session, and
-      sign-out behavior.
+- [x] Push the exact auth commit and confirm its 152-test GitHub Actions run.
+- [x] Create the Google OAuth client and add demo test users.
+- [x] Store `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, and
+      `GOOGLE_CLIENT_SECRET` as GitHub secrets.
+- [x] Deploy to Lightsail; `/api/health` reports `db` and `auth` configured.
+- [x] Confirm Google accepts the deployed client: `/api/auth/sign-in/social`
+      returns an authorization URL whose `redirect_uri` is
+      `https://app.hearthscale.com/api/auth/callback/google`, and Google serves
+      its Hearthscale-branded sign-in page for it rather than `invalid_client`
+      or `redirect_uri_mismatch`.
+- [x] Confirm the production cookie: `__Secure-better-auth.state` comes back
+      `HttpOnly`, `Secure`, `SameSite=Lax`, `Domain=hearthscale.com`.
+- [ ] Complete a real Google login in a browser and verify the redirect to
+      `/app/devices`, the `hearthscale.user` row, and sign-out.
 - [ ] Deploy the broker and verify the cross-subdomain cookie/relay path.
 
-Automated tests generate Google's authorization URL but do not contact Google
-or exchange a real authorization code. There is no browser/Playwright auth
-test. The unchecked items above are therefore release requirements, not
-ceremonial smoke tests.
+The sign-in-URL check above proves the client id, the registered redirect URI,
+and that migrations ran — Better Auth writes a verification row before
+answering, so a missing table would fail it. It does **not** exercise the
+client _secret_, which is only used at the token exchange after Google
+redirects back. Automated tests never contact Google, and there is no
+browser/Playwright auth test, so the unchecked items remain real release
+requirements rather than ceremonial smoke tests.
 
 ---
 
@@ -168,5 +178,9 @@ the `localhost:8080` callback listed in Google Cloud.
   `/api/auth/callback/google`, not `/api/auth/google/callback`.
 - **Production cookies have a `__Secure-` name prefix.** The broker accepts both
   that production name and the prefix-free local HTTP name.
+- **Whitespace in a pasted credential is invisible and fatal.** A single
+  leading space in `GOOGLE_CLIENT_ID` made Google answer `invalid_client — The
+OAuth client was not found`, which looks identical to a missing client.
+  `config.ts` now trims all three auth credentials, but store them clean.
 - **Never rotate `BETTER_AUTH_SECRET` casually.** Existing session cookies and
   in-progress OAuth state are signed with it.
