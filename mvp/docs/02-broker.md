@@ -13,6 +13,22 @@ The broker is the rendezvous point that makes "your hardware, cloud UX" work: de
 - Structured logging with pino
 - **Single instance, in-memory presence map** — no Redis. Accepted MVP constraint; horizontal scaling is a later problem.
 
+## Status — built (2026-07-25)
+
+Milestones 1–5 are implemented in [`apps/broker`](../apps/broker) and
+[`packages/fake-device`](../packages/fake-device); 56 tests pass, 12 of them
+end to end over real sockets. Milestone 6 has a Dockerfile; the VPS and TLS
+hostname are not provisioned. Implementation notes live in
+[`apps/broker/README.md`](../apps/broker/README.md).
+
+**One deviation from the stack below.** Drizzle/Postgres is *not* wired up yet.
+This plan gives schema and migration ownership to `apps/web`, which doesn't
+exist, so rather than invent tables it doesn't own the broker talks to a
+`Store` port (`apps/broker/src/store/types.ts`) with an in-memory
+implementation. A Drizzle adapter implements the same interface when `apps/web`
+lands the schema — that is now part of the web app's work. Until then the
+broker is not durable.
+
 ## Milestones
 
 ### 1. Scaffold

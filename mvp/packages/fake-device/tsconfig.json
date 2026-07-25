@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // No `rootDir`: this config emits nothing, and the path below deliberately
+    // pulls in the protocol's sources.
+    "noEmit": true,
+    "types": ["node"],
+    "baseUrl": ".",
+    // See the note in `apps/broker/tsconfig.json` — typecheck reads the
+    // protocol's source, the build resolves its published types.
+    "paths": {
+      "@hearthscale/protocol": ["../protocol/src/index.ts"]
+    }
+  },
+  "include": ["src", "test"]
+}

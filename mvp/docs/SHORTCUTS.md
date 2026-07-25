@@ -1,0 +1,389 @@
+# MVP Shortcuts — what we owe
+
+Every deliberate compromise made to get the MVP working, and what it costs if
+Hearthscale becomes a real product. This is **not** a list of bugs: everything
+here works as intended for the YC demo. It's the bill.
+
+Scope: the MVP implementation in [`mvp/`](../). Items the product canon has
+already deferred (Windows client, P2P, orgs, billing…) are listed once at the
+bottom rather than repeated — see [`00-overview.md`](00-overview.md#explicitly-out-of-scope-for-mvp).
+
+**Severity** is about the product, not the demo:
+
+| | Meaning |
+|---|---|
+| **Blocker** | The demo doesn't actually work end to end until this is done |
+| **High** | Must be fixed before anyone outside the team relies on it |
+| **Medium** | Fix before it hurts — a real user or a second engineer will hit it |
+| **Low** | Papercut; fix when convenient |
+
+---
+
+## 1. Persistence and state
+
+### 1.1 There is no database — **Blocker**
+
+The broker keeps devices, pairing codes and presence in process memory
+([`apps/broker/src/store/memory.ts`](../apps/broker/src/store/memory.ts)).
+Restart the broker and every paired device is gone; the user must re-pair.
+
+*Why it was acceptable:* the MVP plan gives Postgres schema and migration
+ownership to `apps/web`, which doesn't exist yet. Rather than invent tables it
+doesn't own, the broker talks to a `Store` port
+([`store/types.ts`](../apps/broker/src/store/types.ts)).
+
+**Fix:** write the Drizzle adapter for `Store` when `apps/web` lands the schema.
+The interface is deliberately small and fully async so this is a drop-in. This
+is already recorded as part of the web app's work in
+[`00-overview.md`](00-overview.md).
+
+### 1.2 Startup marks *every* device offline — **High**
+
+`markAllDevicesOffline()` is called on boot and shutdown. With one broker that's
+correct — a restart really does invalidate every socket. With two, an instance
+restarting silently marks its sibling's live devices offline.
+
+**Fix:** scope the reconciliation to devices owned by this instance (an
+instance id on the device row, or move presence to Redis — see 2.1).
+
+### 1.3 Presence mirroring is fire-and-forget — **Medium**
+
+Every write to the Postgres mirror is `void store.update…().catch(log)`
+([`devices/presence.ts`](../apps/broker/src/devices/presence.ts),
+[`devices/plane.ts`](../apps/broker/src/devices/plane.ts)). A database blip
+means the dashboard silently disagrees with reality until the next event, with
+nothing to correct it.
+
+**Fix:** a periodic reconciliation sweep that rewrites the mirror from the live
+presence map, so drift is self-healing rather than permanent.
+
+### 1.4 Heartbeats write to the database every 10 seconds per device — **Medium**
+
+Each `device.heartbeat` triggers a row update just to move `lastSeenAt`. At
+1,000 devices that's 100 writes/second of pure noise.
+
+**Fix:** throttle mirror writes (e.g. only every Nth heartbeat, or when status
+actually changes), or keep liveness in Redis and persist only transitions.
+
+---
+
+## 2. Scale and availability
+
+### 2.1 Single instance, in-memory presence — **High**
+
+The accepted MVP constraint, stated in the plan: no Redis. The routing map
+lives in one process ([`devices/registry.ts`](../apps/broker/src/devices/registry.ts)).
+
+*What breaks:* you cannot run two brokers. A device connected to instance A and
+a browser connected to instance B will get `DEVICE_OFFLINE` — the failure is
+silent and looks like a client bug. It also means **no failover and no
+zero-downtime deploys**: every deploy disconnects every device.
+
+**Fix:** shared presence (Redis) plus either sticky routing or an inter-instance
+relay hop. Worth doing before the first customer, not before the demo.
+
+### 2.2 Shutdown kills in-flight streams instead of draining — **Medium**
+
+`close()` calls `router.failAll()` immediately
+([`server.ts`](../apps/broker/src/server.ts)). Deploying mid-conversation drops
+every active answer with `INTERNAL`.
+
+**Fix:** stop accepting new requests, wait for in-flight ones up to a deadline,
+then fail the remainder.
+
+### 2.3 Per-socket message handling is a serial promise chain — **Medium**
+
+Device messages are processed one at a time
+([`devices/plane.ts`](../apps/broker/src/devices/plane.ts)) so that a hello's
+database read completes before the next message is judged. That's correct, but
+it means head-of-line blocking: one slow store write delays every subsequent
+message from that device, and the chain has no bound if messages arrive faster
+than they're handled.
+
+**Fix:** only serialise the authentication step, and let stream messages (which
+touch no I/O) dispatch directly.
+
+### 2.4 No backpressure on the relay — **Medium**
+
+Chunks are written to the browser socket as fast as the device produces them,
+with no check on `bufferedAmount`. A browser on a slow connection makes the
+broker buffer the whole answer in memory, per request.
+
+**Fix:** pause the device (the protocol already has `inference.cancel`; a
+proper flow-control message would be better) or drop the stream past a
+buffer ceiling.
+
+### 2.5 No quotas — **High**
+
+Nothing limits how many concurrent inference requests, or how many sockets, one
+account can open. One user can exhaust the broker for everyone.
+
+**Fix:** per-user concurrent-request and connection caps, enforced in
+`InferenceRouter.dispatch`.
+
+---
+
+## 3. Security
+
+### 3.1 Rate limiting counts the proxy, not the client — **High**
+
+`RateLimiter` keys on `request.ip`, and Fastify is constructed without
+`trustProxy` ([`server.ts`](../apps/broker/src/server.ts),
+[`pairing/routes.ts`](../apps/broker/src/pairing/routes.ts)). Behind Caddy or
+Cloudflare — which is the deployment plan — *every* request appears to come
+from the proxy's address, so all clients share a single bucket. The pairing
+limiter becomes a global denial-of-service switch rather than a protection.
+
+**Fix:** set `trustProxy` to the known proxy addresses so `request.ip` reads
+`X-Forwarded-For`. This must land before the broker is exposed publicly.
+
+### 3.2 The origin allowlist fails open — **High**
+
+`ALLOWED_ORIGINS` empty means *any* origin may open a relay socket. It logs a
+warning at startup and continues ([`server.ts`](../apps/broker/src/server.ts)).
+WebSocket handshakes aren't covered by CORS but do carry cookies, so this is
+the check standing between a signed-in user and another site driving their
+device.
+
+**Fix:** fail closed when `NODE_ENV=production` — refuse to start without an
+explicit allowlist.
+
+### 3.3 The session cookie's signature is never verified — **High**
+
+`resolveSession` splits Better Auth's `<token>.<signature>` cookie and looks the
+token up in the sessions table, ignoring the signature
+([`auth/session.ts`](../apps/broker/src/auth/session.ts)). Security rests
+entirely on the token being unguessable, and a tampered cookie is indistinguishable
+from a wrong one.
+
+**Fix:** verify the HMAC with Better Auth's secret before the lookup. Cheap, and
+it turns a database round trip into a fast local rejection for garbage.
+
+### 3.4 Sessions are checked once, at upgrade — **High**
+
+A relay socket authenticated at connect time stays authorised for its whole
+life. Signing out, revoking a session, or deleting an account does not close
+live sockets.
+
+**Fix:** re-validate periodically on the open socket, and close it when the
+session is gone.
+
+### 3.5 Device tokens cannot be revoked, rotated, or expired — **High**
+
+`Store` has no method to revoke or delete a device
+([`store/types.ts`](../apps/broker/src/store/types.ts)), and tokens carry no
+expiry. A leaked token grants access to that user's device indefinitely, with
+no remedy the broker can offer.
+
+**Fix:** add `revokedAt` to the device row, check it on `device.hello`, and give
+the web app an endpoint to unpair. Rotation on reconnect is a good follow-up.
+
+### 3.6 Pairing codes have no per-code attempt limit — **Medium**
+
+A 6-character code from a 24-character alphabet is ~191M combinations, guarded
+only by a per-IP, per-process limit of 120 polls/minute
+([`pairing/routes.ts`](../apps/broker/src/pairing/routes.ts)). A distributed
+attacker with many source addresses faces no per-code ceiling, and the limiter
+resets on restart.
+
+**Fix:** count failed attempts against the code itself and burn it after a
+handful. Combined with 3.1, since without `trustProxy` the per-IP limit is
+already not doing what it looks like it does.
+
+### 3.7 The internal API secret is static and unauthenticated beyond equality — **Medium**
+
+`/internal/pair/confirm` compares a shared secret from an env var
+([`pairing/routes.ts`](../apps/broker/src/pairing/routes.ts)). The comparison is
+constant-time, but there's no rotation story, no replay protection, and no
+request signing.
+
+**Fix:** at minimum document a rotation procedure; better, mTLS or signed,
+timestamped requests between web app and broker.
+
+### 3.8 No message size limits — **Medium**
+
+`ws` is created with default options, so its 100 MB frame limit applies, and
+`chat.send` puts no cap on conversation length or message count
+([`packages/protocol/src/messages.ts`](../packages/protocol/src/messages.ts)).
+One client can make the broker allocate a lot of memory.
+
+**Fix:** set `maxPayload` on both WebSocket servers, and bound `messages` in the
+protocol schema.
+
+### 3.9 The device plane has no connection rate limiting — **Medium**
+
+Only the 10-second hello deadline limits an attacker opening sockets to guess
+device tokens. Pairing endpoints are rate limited; the device WebSocket is not.
+
+**Fix:** per-IP connection-attempt limits, and a backoff after repeated failed
+`device.hello`.
+
+### 3.10 There is no audit log — **Medium**
+
+Pairing, unpairing, and device access produce ordinary application logs and
+nothing durable. For the on-prem/regulated buyers this product targets, that's
+a procurement blocker.
+
+**Fix:** an append-only audit table written on pairing and device lifecycle
+events.
+
+---
+
+## 4. Protocol gaps
+
+### 4.1 A browser cannot cancel one request — **High**
+
+The protocol has `inference.cancel` (broker → device) but no browser → broker
+equivalent ([`protocol.md`](protocol.md)). The only way a browser can stop a
+generation is to close its socket, which cancels **all** of that socket's
+in-flight requests.
+
+*What breaks:* the "stop generating" button. The web app will hit this
+immediately — it's the first thing a ChatGPT-style UI needs.
+
+**Fix:** add `chat.cancel` to the protocol; `InferenceRouter.cancel()` already
+implements the behaviour and takes the `notifySink` option this would use.
+
+### 4.2 A device reconnect abandons in-flight requests — **Medium**
+
+By design: a reconnecting device is a new process that has never heard of the
+old requests, so they're failed immediately with `DEVICE_OFFLINE` rather than
+left to time out ([`devices/presence.ts`](../apps/broker/src/devices/presence.ts)).
+Correct, but from the user's seat a brief Wi-Fi blip destroys a long answer.
+
+**Fix:** request resumption in the protocol (device-side buffering plus a
+replay offset), or at least a client-side retry that reissues the prompt.
+
+### 4.3 Protocol errors are invisible to the sender — **Low**
+
+Per spec, parse-level failures are local-only and never sent
+([`protocol.md`](protocol.md)), so a peer sending malformed frames gets silence.
+Right call for robustness; painful when debugging a new client — which the Rust
+client will be.
+
+**Fix:** an optional diagnostic frame, or a debug mode that echoes rejections.
+
+---
+
+## 5. Positioning and privacy
+
+### 5.1 The broker sees every prompt and completion in plaintext — **High**
+
+Relay-only transport means prompts and generated tokens pass through
+Hearthscale's server unencrypted beyond TLS.
+
+This is worth stating plainly because
+[`docs/PRODUCT.md`](../../docs/PRODUCT.md) makes the public promise "**nothing
+is stored** — inference on the user's hardware, pass-through relay, and any
+sync end-to-end encrypted", and says MVP compromises "must never be marketed as
+the design". The MVP is consistent with *not storing* prompts, but a
+pass-through relay that can read them is not the same as one that can't, and a
+regulated buyer will ask precisely this question.
+
+**Fix:** E2EE between browser and device (already canon-roadmap), which also
+resolves 5.2. Until then, be precise in messaging about what the relay can see.
+
+### 5.2 Chat history is server-side — **Medium**
+
+Canon-acknowledged: Postgres, encrypted at rest, E2EE on the roadmap
+([`00-overview.md`](00-overview.md)). Listed here so the privacy debt is in one
+place. Note that the broker itself stores no chat history — persistence is the
+web app's job — so this lands with `apps/web`.
+
+---
+
+## 6. Engineering hygiene
+
+### 6.1 None of this runs in CI — **High**
+
+`.github/workflows/ci.yml` runs `pnpm install / typecheck / lint / build` at the
+repository root. `mvp/` is a **separate nested pnpm workspace** and is not part
+of the root workspace (`apps/*`, `packages/*` at the root), so CI never
+installs, builds, typechecks or lints any of it. The root CI also has **no test
+step at all**.
+
+*What breaks:* all 76 tests — the entire safety net for the broker and protocol
+— only ever run when someone remembers to run them locally.
+
+**Fix:** add a CI job with `working-directory: mvp` running `pnpm typecheck`,
+`pnpm test` and `pnpm build`, and add a `test` step to the root job. This is the
+cheapest high-value item on this list.
+
+### 6.2 `mvp/` follows different formatting conventions to the root — **Low**
+
+The root Prettier config sets `singleQuote: true`; `mvp/` was written with
+double quotes throughout (including the pre-existing protocol package) and has
+no linter or formatter of its own. Running the root `pnpm format` over the repo
+would rewrite every file in `mvp/`.
+
+**Fix:** decide whether `mvp/` folds into the root toolchain or keeps its own,
+then make it explicit — a `.prettierignore` entry or a config in `mvp/`. Right
+now it's ambiguous rather than decided.
+
+### 6.3 Observability is one health endpoint — **Medium**
+
+`/healthz` reports devices online and requests in flight. There are no metrics,
+no tracing, and no alerting, so the first sign of trouble in production will be
+a user complaint.
+
+**Fix:** Prometheus metrics for the obvious counters (connections, dispatches,
+error codes by type, stream duration), then alerts.
+
+### 6.4 No end-to-end correlation id — **Low**
+
+`requestId` correlates the inference stream, but there's no id threaded from
+browser socket → broker → device that ties logs together across the hop.
+
+**Fix:** propagate a trace id in the envelope.
+
+### 6.5 The relay plane can't be exercised by hand — **Low**
+
+`main.ts` builds a `MemoryStore` with no way to create a session, so the browser
+side is only reachable from the integration test. Manual testing of the relay
+waits on `apps/web`.
+
+**Fix:** a dev-only flag that seeds a session, or just accept it once the web
+app exists.
+
+### 6.6 The integration suite mostly sleeps — **Low**
+
+~10 of its 11 seconds are spent waiting out the pairing poll interval, whose
+minimum is 1 second because the protocol schema requires a positive integer.
+
+**Fix:** allow sub-second poll intervals in test config, or have the client poll
+once immediately before backing off.
+
+### 6.7 `PlaneSocket.on` is typed with `any` — **Low**
+
+A deliberate loosening so both `ws.WebSocket` and a small fake satisfy the
+interface ([`ws/socket.ts`](../apps/broker/src/ws/socket.ts)).
+
+**Fix:** a properly overloaded event-map interface, if it ever causes a real
+mistake.
+
+---
+
+## 7. Deferred by canon, not by us
+
+These are scope decisions from [`docs/PRODUCT.md`](../../docs/PRODUCT.md) and
+[`00-overview.md`](00-overview.md#explicitly-out-of-scope-for-mvp), recorded
+here only so this document is a complete picture: Windows/Linux clients,
+Docker/headless packaging, P2P/WebRTC transport, E2EE chat history, multi-user
+orgs and per-seat billing, model routing, auto-update, the `hearth` CLI,
+detection of existing runtimes (Ollama/LM Studio/vLLM), and the
+OpenAI-compatible API.
+
+Also outstanding from the broker plan itself: **milestone 6 (deploy)** has a
+Dockerfile but no provisioned host or TLS name — and hosting vendors are still
+an open decision per [`AGENTS.md`](../../AGENTS.md).
+
+---
+
+## Suggested order
+
+1. **6.1** — put `mvp/` in CI. Everything below is safer once the tests run automatically.
+2. **1.1** — the Postgres adapter, with `apps/web`. Without it there is no demo.
+3. **3.1, 3.2, 3.3** — the three that are actively wrong the moment the broker is public.
+4. **4.1** — `chat.cancel`, because the web app needs it on day one.
+5. **3.4, 3.5, 2.5** — revocation and quotas, before anyone outside the team relies on it.
+6. Everything else, roughly by severity.

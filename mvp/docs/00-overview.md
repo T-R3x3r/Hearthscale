@@ -2,6 +2,8 @@
 
 Product canon lives in the parent repo: scope in [`docs/PRODUCT.md`](../../docs/PRODUCT.md), visual identity in [`docs/BRAND.md`](../../docs/BRAND.md), naming in [`docs/NAMING.md`](../../docs/NAMING.md). These plans implement that canon.
 
+Every deliberate compromise made to reach the demo is tracked in [`SHORTCUTS.md`](SHORTCUTS.md) — read it before treating any of this as production-ready.
+
 ## What we're building
 
 **One click to bring your local AI online.** Hearthscale lets users run AI models on their own hardware with cloud UX: the web app at app.hearthscale.com looks and works like chatgpt.com, but inference runs on the user's Mac mini / gaming PC via a lightweight installed daemon ("Hearth"). The client is zero-knowledge: it installs and manages its own inference engine — no existing Ollama/LM Studio setup required or assumed. Devices connect *outbound* to a broker, so there is no port forwarding or network setup — install the client, sign in, and your hardware appears in your account, usable from any browser including your phone.
@@ -32,8 +34,8 @@ The same architecture later scales to the corporate on-prem per-seat product (a 
 Each of these is independently executable once the protocol (the shared contract) exists:
 
 1. [Wire protocol](01-protocol.md) — build first; contract between all components — **✅ done (2026-07-23)**
-2. [Broker backend](02-broker.md) — WebSocket relay + device registry + pairing — **next up**
-3. [Web app](03-web-app.md) — ChatGPT-style UI, auth, device dashboard
+2. [Broker backend](02-broker.md) — WebSocket relay + device registry + pairing — **✅ done (2026-07-25)**, except the Postgres adapter (see below)
+3. [Web app](03-web-app.md) — ChatGPT-style UI, auth, device dashboard — **next up**
 4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models
 
 ## Repo layout (monorepo: pnpm workspaces + Cargo workspace)
@@ -57,14 +59,18 @@ One Postgres database, migrations owned by `apps/web` (Drizzle); the broker read
 ## Build order
 
 1. ~~Protocol package + spec~~ ✅ done — `packages/protocol` (18 tests passing) + normative spec at [protocol.md](protocol.md)
-2. Broker (milestones 1–3) + `fake-device` harness
-3. Web app, developed entirely against `fake-device`
+2. ~~Broker (milestones 1–5) + `fake-device` harness~~ ✅ done — `apps/broker` + `packages/fake-device` (56 tests passing, including 12 end-to-end over real sockets). See [`apps/broker/README.md`](../apps/broker/README.md).
+3. Web app, developed entirely against `fake-device` — **next**
 4. macOS client
 5. Integration hardening
 
 Monorepo scaffold is also in place: pnpm workspace (`apps/*`, `packages/*`), shared strict `tsconfig.base.json`, root `test`/`build`/`typecheck` scripts.
 
 The **fake-device harness is the key derisking move**: the web app and broker reach demo quality without waiting on the Rust client, and it becomes the permanent integration-test fixture.
+
+### Open thread carried by the web app
+
+The broker's persistence sits behind a `Store` port (`apps/broker/src/store/types.ts`) with an in-memory implementation. That is deliberate: this plan gives schema and migration ownership to `apps/web`, so the broker does not invent tables it doesn't own. **Building `apps/web` therefore includes writing the Drizzle adapter for that port** — devices, pairing codes, and reading Better Auth's sessions table. Until then the broker is not durable, which is fine for development against `fake-device` but blocks the real demo.
 
 ## Integration hardening checklist
 

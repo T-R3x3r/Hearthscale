@@ -42,10 +42,16 @@ The state of the company, at a glance. This is the main thing to keep current.
 
 ### Next
 
-- [ ] **Proof of concept** — the working demo for the YC application:
+- [ ] **Proof of concept** — the working demo for the YC application
+      (plans in [`mvp/docs/`](mvp/docs/00-overview.md)):
+  - [x] **Wire protocol** — the contract between client, broker and web app
+        ([`mvp/docs/protocol.md`](mvp/docs/protocol.md))
+  - [x] **Broker** — WebSocket relay, device pairing and presence, plus a
+        `fake-device` harness that stands in for the real client so the web app
+        can be built now ([`mvp/apps/broker`](mvp/apps/broker)). Not yet durable:
+        it needs the Postgres schema that comes with the web app.
+  - [ ] Server with login + basic chat UI — the web app
   - [ ] Installer for Windows and/or macOS
-  - [ ] Server with login
-  - [ ] Basic chat UI
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
 - [ ] **Decide pricing** — the numbers on the mockup are placeholders
