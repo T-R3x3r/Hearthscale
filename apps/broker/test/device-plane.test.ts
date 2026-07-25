@@ -8,7 +8,7 @@ import { MemoryStore } from '../src/store/index.js';
 import { hashToken } from '../src/tokens.js';
 import { CLOSE } from '../src/ws/socket.js';
 import { DEFAULT_HARDWARE, DEFAULT_MODELS } from './fixtures.js';
-import { FakeSocket, RecordingSink, flush, silentLogger } from './helpers.js';
+import { FakeSocket, RecordingSink, flush, silentLogger, testQuota } from './helpers.js';
 
 const TOKEN = 'tok_a_valid_device_token';
 
@@ -27,6 +27,7 @@ describe('DevicePlane', () => {
       store,
       logger: silentLogger(),
       requestTimeoutMs: 5_000,
+      quota: testQuota(),
     });
     registry.setListeners(createPresenceMirror({ store, router, logger: silentLogger() }));
     plane = new DevicePlane({
@@ -80,6 +81,18 @@ describe('DevicePlane', () => {
 
     expect(socket.closed?.code).toBe(CLOSE.UNAUTHORIZED);
     expect(registry.size).toBe(0);
+  });
+
+  it('refuses a revoked device even though its token is otherwise valid', async () => {
+    await store.revokeDevice(deviceId, new Date());
+
+    const socket = new FakeSocket();
+    plane.handleConnection(socket);
+    socket.receive(hello());
+    await flush();
+
+    expect(socket.closed?.code).toBe(CLOSE.UNAUTHORIZED);
+    expect(registry.isOnline(deviceId)).toBe(false);
   });
 
   it('closes a socket that sends anything before hello', async () => {

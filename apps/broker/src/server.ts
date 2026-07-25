@@ -12,6 +12,9 @@ import { registerPairingRoutes } from './pairing/routes.js';
 import { PairingService } from './pairing/service.js';
 import { BrowserPlane } from './relay/browser-plane.js';
 import { InferenceRouter } from './relay/router.js';
+import { UserQuota } from './relay/quota.js';
+import { registerDeviceRoutes } from './devices/routes.js';
+import { Keepalive } from './ws/keepalive.js';
 import type { Store } from './store/index.js';
 
 export const DEVICE_WS_PATH = '/ws/device';
@@ -50,6 +53,14 @@ export function createBroker(options: BrokerOptions): Broker {
   // plain `FastifyInstance` that route modules are written against.
   const app = Fastify({
     loggerInstance: logger.child({ component: 'http' }) as FastifyBaseLogger,
+    // Behind Cloudflare → tunnel → Caddy the socket peer is always localhost;
+    // without this every caller shares one rate-limit bucket.
+    trustProxy: config.trustProxy,
+  });
+
+  const quota = new UserQuota({
+    maxConcurrentRequests: config.maxConcurrentRequestsPerUser,
+    maxConnections: config.maxRelayConnectionsPerUser,
   });
 
   const registry = new DeviceRegistry({ heartbeatTimeoutMs: config.heartbeatTimeoutMs });
@@ -57,6 +68,7 @@ export function createBroker(options: BrokerOptions): Broker {
     registry,
     store,
     logger,
+    quota,
     requestTimeoutMs: config.requestTimeoutMs,
   });
 
@@ -79,10 +91,29 @@ export function createBroker(options: BrokerOptions): Broker {
     logger,
     helloTimeoutMs: config.helloTimeoutMs,
   });
-  const browserPlane = new BrowserPlane({ router, logger });
+  const browserPlane = new BrowserPlane({
+    router,
+    logger,
+    quota,
+    sessionRecheckIntervalMs: config.sessionRecheckIntervalMs,
+    revalidateSession: async (token) => {
+      const session = await store.findSessionByToken(token);
+      return session !== null && session.expiresAt.getTime() > Date.now();
+    },
+  });
 
   const deviceWss = new WebSocketServer({ noServer: true });
   const browserWss = new WebSocketServer({ noServer: true });
+
+  // Cloudflare closes idle proxied WebSockets, and a browser reading a long
+  // answer sends nothing at all — so both planes get ping/pong.
+  const keepalive = new Keepalive({
+    intervalMs: config.keepaliveIntervalMs,
+    timeoutMs: config.keepaliveTimeoutMs,
+    onDrop: () => logger.warn('dropping socket: no pong within the keepalive window'),
+  });
+  keepalive.watch(deviceWss);
+  keepalive.watch(browserWss);
 
   app.get('/healthz', async () => ({
     status: 'ok',
@@ -93,6 +124,7 @@ export function createBroker(options: BrokerOptions): Broker {
 
   const ready = app.register(async (instance) => {
     await registerPairingRoutes(instance, { pairing, config });
+    await registerDeviceRoutes(instance, { registry, router, store, config, logger });
   });
 
   // Both planes share the HTTP server; `noServer` mode lets us authenticate
@@ -124,8 +156,15 @@ export function createBroker(options: BrokerOptions): Broker {
             rejectUpgrade(socket, 401, 'Unauthorized');
             return;
           }
+          // Claimed before the upgrade completes so a flood of connections is
+          // refused with a status code rather than accepted and then dropped.
+          if (!browserPlane.tryAcquireConnection(session.userId)) {
+            logger.warn({ userId: session.userId }, 'rejected relay upgrade: connection limit');
+            rejectUpgrade(socket, 429, 'Too Many Requests');
+            return;
+          }
           browserWss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
-            browserPlane.handleConnection(ws, { userId: session.userId });
+            browserPlane.handleConnection(ws, { userId: session.userId, token: session.token });
           });
         })
         .catch((err: unknown) => {
@@ -156,6 +195,7 @@ export function createBroker(options: BrokerOptions): Broker {
       // are stale by definition until devices reconnect.
       await store.markAllDevicesOffline();
       registry.startSweeping();
+      keepalive.start();
       const address = await app.listen({ host: config.host, port: config.port });
       logger.info({ address }, 'broker listening');
       return address;
@@ -166,6 +206,7 @@ export function createBroker(options: BrokerOptions): Broker {
       closing = true;
 
       registry.stopSweeping();
+      keepalive.stop();
       // Fail open requests before dropping sockets, so callers get a protocol
       // error instead of a truncated stream.
       router.failAll('INTERNAL', 'broker shutting down');

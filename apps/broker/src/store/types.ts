@@ -25,6 +25,12 @@ export interface Store {
   updateDevicePresence(deviceId: string, presence: DevicePresenceUpdate): Promise<void>;
   /** Used on startup/shutdown to reconcile the mirror with reality. */
   markAllDevicesOffline(): Promise<void>;
+  /**
+   * Revoke a device. The web app sets this *before* asking the broker to close
+   * the socket, so a failed or lost disconnect call degrades to "revoked the
+   * next time it connects" rather than "not revoked at all".
+   */
+  revokeDevice(deviceId: string, revokedAt: Date): Promise<void>;
 
   // --- Pairing ---
   createPairingCode(record: PairingCodeRecord): Promise<void>;
@@ -52,6 +58,8 @@ export interface DeviceRecord {
   online: boolean;
   lastSeenAt: Date | null;
   createdAt: Date;
+  /** Set when the device is unpaired; a revoked token is refused at hello. */
+  revokedAt: Date | null;
 }
 
 export interface DevicePresenceUpdate {

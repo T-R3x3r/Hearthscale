@@ -34,6 +34,7 @@ export class MemoryStore implements Store {
       online: false,
       lastSeenAt: null,
       createdAt: new Date(),
+      revokedAt: null,
     };
     this.#devices.set(record.id, record);
     return clone(record);
@@ -70,6 +71,13 @@ export class MemoryStore implements Store {
 
   async markAllDevicesOffline(): Promise<void> {
     for (const device of this.#devices.values()) device.online = false;
+  }
+
+  async revokeDevice(deviceId: string, revokedAt: Date): Promise<void> {
+    const device = this.#devices.get(deviceId);
+    if (!device) return;
+    device.revokedAt = revokedAt;
+    device.online = false;
   }
 
   // --- Pairing ---

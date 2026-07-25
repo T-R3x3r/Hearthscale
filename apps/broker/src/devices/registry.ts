@@ -24,7 +24,7 @@ export interface ConnectedDevice {
   activeRequests: number;
 }
 
-export type DisconnectReason = 'replaced' | 'closed' | 'heartbeat-timeout' | 'shutdown';
+export type DisconnectReason = 'replaced' | 'closed' | 'heartbeat-timeout' | 'shutdown' | 'revoked';
 
 export interface RegistryOptions {
   heartbeatTimeoutMs: number;

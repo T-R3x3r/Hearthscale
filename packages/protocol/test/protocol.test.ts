@@ -47,6 +47,7 @@ const examplePayloads: { [T in MessageType]: Message<T>['payload'] } = {
     model: 'qwen3-8b-q4_k_m',
     messages: [{ role: 'user', content: 'Hi' }],
   },
+  'chat.cancel': { requestId: uuid() },
 };
 
 describe('round-trips', () => {

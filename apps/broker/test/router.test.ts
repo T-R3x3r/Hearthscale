@@ -4,7 +4,7 @@ import { DeviceRegistry } from '../src/devices/registry.js';
 import { InferenceRouter } from '../src/relay/router.js';
 import { MemoryStore } from '../src/store/index.js';
 import { DEFAULT_HARDWARE, MODEL_ID } from './fixtures.js';
-import { FakeLink, RecordingSink, silentLogger } from './helpers.js';
+import { FakeLink, RecordingSink, silentLogger, testQuota } from './helpers.js';
 
 const REQUEST_TIMEOUT_MS = 5_000;
 
@@ -24,6 +24,7 @@ describe('InferenceRouter', () => {
       store,
       logger: silentLogger(),
       requestTimeoutMs: REQUEST_TIMEOUT_MS,
+      quota: testQuota(),
     });
 
     const device = await store.createDevice({ userId: 'user-1', name: 'Mac', tokenHash: 'hash' });
@@ -184,6 +185,93 @@ describe('InferenceRouter', () => {
     expect(link.ofType('inference.cancel')[0]?.payload.requestId).toBe(requestId);
     expect(sink.settled).toBe(false);
     expect(router.inFlightCount).toBe(0);
+  });
+
+  it('refuses a request once the account is at its concurrency ceiling', async () => {
+    const limited = new InferenceRouter({
+      registry,
+      store,
+      logger: silentLogger(),
+      requestTimeoutMs: REQUEST_TIMEOUT_MS,
+      quota: testQuota({ maxConcurrentRequests: 1 }),
+    });
+    const send = (sink: RecordingSink) =>
+      limited.dispatch(
+        {
+          requestId: crypto.randomUUID(),
+          userId: 'user-1',
+          deviceId,
+          model: MODEL_ID,
+          messages: [{ role: 'user', content: 'Hi' }],
+        },
+        sink,
+      );
+
+    const first = new RecordingSink();
+    await send(first);
+    expect(first.settled).toBe(false);
+
+    const second = new RecordingSink();
+    await send(second);
+    expect(second.error?.code).toBe('INTERNAL');
+    expect(second.error?.message).toMatch(/too many concurrent requests/);
+  });
+
+  it('frees the quota slot however the request ends', async () => {
+    const quota = testQuota({ maxConcurrentRequests: 1 });
+    const limited = new InferenceRouter({
+      registry,
+      store,
+      logger: silentLogger(),
+      requestTimeoutMs: REQUEST_TIMEOUT_MS,
+      quota,
+    });
+    const requestId = crypto.randomUUID();
+    await limited.dispatch(
+      {
+        requestId,
+        userId: 'user-1',
+        deviceId,
+        model: MODEL_ID,
+        messages: [{ role: 'user', content: 'Hi' }],
+      },
+      new RecordingSink(),
+    );
+    expect(quota.requestsInFlight('user-1')).toBe(1);
+
+    limited.handleDeviceMessage(
+      deviceId,
+      createMessage('inference.done', { requestId, finishReason: 'stop' }),
+    );
+    expect(quota.requestsInFlight('user-1')).toBe(0);
+  });
+
+  it('lets an owner cancel one request without touching the others', async () => {
+    const keep = new RecordingSink();
+    const stop = new RecordingSink();
+    await dispatch(keep);
+    const stopId = await dispatch(stop);
+
+    expect(router.cancelOwned(stopId, 'user-1')).toBe(true);
+
+    expect(stop.error?.code).toBe('CANCELLED');
+    expect(keep.settled).toBe(false);
+    expect(router.inFlightCount).toBe(1);
+  });
+
+  it("refuses to cancel another account's request", async () => {
+    const victim = new RecordingSink();
+    const requestId = await dispatch(victim);
+
+    expect(router.cancelOwned(requestId, 'user-2')).toBe(false);
+
+    expect(victim.settled).toBe(false);
+    expect(router.inFlightCount).toBe(1);
+    expect(link.ofType('inference.cancel')).toHaveLength(0);
+  });
+
+  it('reports a no-op when cancelling a request that already finished', async () => {
+    expect(router.cancelOwned(crypto.randomUUID(), 'user-1')).toBe(false);
   });
 
   it('tells the caller when a cancel is on its behalf', async () => {

@@ -93,6 +93,15 @@ export const chatSendPayload = z.object({
   params: inferenceParamsSchema.optional(),
 });
 
+/**
+ * Stop one generation. Without this the only way a browser can stop is closing
+ * its socket, which cancels every other request on it too — so the web app's
+ * "stop generating" button needs exactly this message.
+ */
+export const chatCancelPayload = z.object({
+  requestId: z.uuid(),
+});
+
 // ---------- Message registry ----------
 
 export const payloadSchemas = {
@@ -104,6 +113,7 @@ export const payloadSchemas = {
   'inference.error': inferenceErrorPayload,
   'inference.cancel': inferenceCancelPayload,
   'chat.send': chatSendPayload,
+  'chat.cancel': chatCancelPayload,
 } as const;
 
 export type MessageType = keyof typeof payloadSchemas;

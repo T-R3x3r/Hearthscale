@@ -1,15 +1,22 @@
 import { createMessage, parseMessage, serializeMessage, type Message } from '@hearthscale/protocol';
 import type { Logger } from '../logger.js';
-import { toText, type PlaneSocket } from '../ws/socket.js';
+import { CLOSE, toText, type PlaneSocket } from '../ws/socket.js';
 import type { InferenceRouter, InferenceSink } from './router.js';
+import type { UserQuota } from './quota.js';
 
 export interface BrowserPlaneOptions {
   router: InferenceRouter;
   logger: Logger;
+  quota: UserQuota;
+  /** Re-checks that a session is still valid; see `handleConnection`. */
+  revalidateSession: (token: string) => Promise<boolean>;
+  sessionRecheckIntervalMs: number;
 }
 
 export interface BrowserSession {
   userId: string;
+  /** The session token this socket authenticated with, for re-validation. */
+  token: string;
 }
 
 /**
@@ -26,13 +33,48 @@ export interface BrowserSession {
 export class BrowserPlane {
   readonly #router: InferenceRouter;
   readonly #log: Logger;
+  readonly #quota: UserQuota;
+  readonly #revalidateSession: (token: string) => Promise<boolean>;
+  readonly #sessionRecheckIntervalMs: number;
 
   constructor(options: BrowserPlaneOptions) {
     this.#router = options.router;
     this.#log = options.logger.child({ component: 'browser-plane' });
+    this.#quota = options.quota;
+    this.#revalidateSession = options.revalidateSession;
+    this.#sessionRecheckIntervalMs = options.sessionRecheckIntervalMs;
+  }
+
+  /**
+   * Returns false when the account already holds too many relay sockets, in
+   * which case the caller must refuse the upgrade — the quota slot is claimed
+   * here and released when the socket closes.
+   */
+  tryAcquireConnection(userId: string): boolean {
+    return this.#quota.tryAcquireConnection(userId);
   }
 
   handleConnection(socket: PlaneSocket, session: BrowserSession): void {
+    // The cookie was checked at upgrade, but a socket can live for hours and
+    // signing out must not leave it authorised. Re-check periodically and drop
+    // the socket once the session is gone.
+    const recheck = setInterval(() => {
+      void this.#revalidateSession(session.token)
+        .then((valid) => {
+          if (valid) return;
+          this.#log.info(
+            { userId: session.userId },
+            'closing relay socket: session no longer valid',
+          );
+          socket.close(CLOSE.UNAUTHORIZED, 'session expired or revoked');
+        })
+        .catch((err: unknown) => {
+          // A database blip must not log everyone out; the next tick retries.
+          this.#log.warn({ err, userId: session.userId }, 'session re-validation failed');
+        });
+    }, this.#sessionRecheckIntervalMs);
+    recheck.unref?.();
+
     const send = (message: Message) => {
       try {
         socket.send(serializeMessage(message));
@@ -57,6 +99,17 @@ export class BrowserPlane {
       }
 
       const message = parsed.message;
+
+      if (message.type === 'chat.cancel') {
+        const { requestId } = message.payload;
+        // A no-op result is unremarkable: the user hit stop just as the answer
+        // landed. It is also what an attempt to cancel someone else's request
+        // looks like, which is the point.
+        const cancelled = this.#router.cancelOwned(requestId, session.userId);
+        this.#log.debug({ userId: session.userId, requestId, cancelled }, 'chat.cancel');
+        return;
+      }
+
       if (message.type !== 'chat.send') {
         this.#log.warn(
           { userId: session.userId, type: message.type },
@@ -88,6 +141,8 @@ export class BrowserPlane {
     });
 
     socket.on('close', () => {
+      clearInterval(recheck);
+      this.#quota.releaseConnection(session.userId);
       // Nobody is listening any more — stop the device generating.
       this.#router.cancelAllFrom(socket);
     });

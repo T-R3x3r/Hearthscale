@@ -3,12 +3,22 @@ import type { Config } from '../src/config.js';
 import { createLogger, type Logger } from '../src/logger.js';
 import type { DeviceLink } from '../src/devices/registry.js';
 import type { InferenceSink } from '../src/relay/router.js';
+import { UserQuota } from '../src/relay/quota.js';
 
 export function testConfig(overrides: Partial<Config> = {}): Config {
   return {
     host: '127.0.0.1',
     port: 0,
     logLevel: 'silent',
+    production: false,
+    trustProxy: false,
+    // Long enough that no test trips them by accident; the tests that care
+    // drive the sweeps directly instead of waiting.
+    keepaliveIntervalMs: 30_000,
+    keepaliveTimeoutMs: 90_000,
+    sessionRecheckIntervalMs: 300_000,
+    maxConcurrentRequestsPerUser: 8,
+    maxRelayConnectionsPerUser: 10,
     heartbeatTimeoutMs: 30_000,
     helloTimeoutMs: 5_000,
     pairingCodeTtlMs: 600_000,
@@ -23,6 +33,16 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
 
 export function silentLogger(): Logger {
   return createLogger('silent');
+}
+
+/** Quota with limits high enough to be invisible unless a test sets them low. */
+export function testQuota(
+  overrides: { maxConcurrentRequests?: number; maxConnections?: number } = {},
+): UserQuota {
+  return new UserQuota({
+    maxConcurrentRequests: overrides.maxConcurrentRequests ?? 100,
+    maxConnections: overrides.maxConnections ?? 100,
+  });
 }
 
 /** A {@link DeviceLink} that records what the broker sent it. */

@@ -281,6 +281,86 @@ describe('broker end-to-end', () => {
     expect(broker.router.inFlightCount).toBe(0);
   });
 
+  it('stops one generation on chat.cancel without dropping the socket', async () => {
+    const paired = await pair();
+    // ~1s per answer: long enough to still be streaming when the cancel lands,
+    // short enough that the *second* answer finishes inside the 2s request
+    // timeout this suite runs with.
+    const device = new FakeDevice({
+      url: wsUrl('/ws/device'),
+      deviceToken: paired.deviceToken,
+      tokensPerSecond: 20,
+      responder: scriptedResponder(
+        'one two three four five six seven eight nine ten ' +
+          'eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty',
+      ),
+    });
+    openDevices.push(device);
+    await device.connect();
+    await waitFor(() => broker.registry.isOnline(paired.deviceId));
+
+    const browser = await connectBrowser();
+    const requestId = crypto.randomUUID();
+    const streaming = browser.chat({
+      deviceId: paired.deviceId,
+      model: MODEL_ID,
+      messages: [{ role: 'user', content: 'Count' }],
+      requestId,
+    });
+    await waitFor(() => broker.router.inFlightCount === 1);
+
+    browser.send(createMessage('chat.cancel', { requestId }));
+
+    const result = await streaming;
+    expect(result.error?.code).toBe('CANCELLED');
+    // The whole point: the socket survives, so other conversations continue.
+    expect(browser.isOpen).toBe(true);
+    await waitFor(() => device.activeRequestCount === 0);
+
+    const second = await browser.chat({
+      deviceId: paired.deviceId,
+      model: MODEL_ID,
+      messages: [{ role: 'user', content: 'Again' }],
+    });
+    expect(second.error).toBeNull();
+  });
+
+  it('disconnects a revoked device and refuses its reconnect', async () => {
+    const paired = await pair();
+    await connectDevice(paired.deviceToken);
+    await waitFor(() => broker.registry.isOnline(paired.deviceId));
+
+    // The web app's order: durable state first, then ask the broker to act.
+    await store.revokeDevice(paired.deviceId, new Date());
+    const response = await fetch(`${baseUrl}/internal/devices/${paired.deviceId}/disconnect`, {
+      method: 'POST',
+      headers: { [INTERNAL_KEY_HEADER]: config.internalApiSecret },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ wasConnected: true });
+
+    await waitFor(() => !broker.registry.isOnline(paired.deviceId));
+
+    // And the token is dead even though the client still holds it.
+    const revived = new FakeDevice({
+      url: wsUrl('/ws/device'),
+      deviceToken: paired.deviceToken,
+      responder: scriptedResponder(REPLY),
+    });
+    openDevices.push(revived);
+    await revived.connect();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(broker.registry.isOnline(paired.deviceId)).toBe(false);
+  });
+
+  it('rejects the disconnect endpoint without the internal key', async () => {
+    const paired = await pair();
+    const response = await fetch(`${baseUrl}/internal/devices/${paired.deviceId}/disconnect`, {
+      method: 'POST',
+    });
+    expect(response.status).toBe(401);
+  });
+
   it('rejects a relay socket with no session', async () => {
     await expect(BrowserClient.connect(wsUrl('/ws/browser'), 'theme=dark')).rejects.toThrow(/401/);
   });

@@ -157,6 +157,18 @@ export class DevicePlane {
       return null;
     }
 
+    // Revocation is enforced here because this lookup already happened — the
+    // check is free, and it is what makes "remove device" durable even if the
+    // web app's disconnect call never reached us.
+    if (device.revokedAt) {
+      this.#log.warn(
+        { deviceId: device.id, revokedAt: device.revokedAt },
+        'rejected device: token revoked',
+      );
+      state.socket.close(CLOSE.UNAUTHORIZED, 'device token revoked');
+      return null;
+    }
+
     // The socket may have closed while the lookup was in flight; registering
     // now would publish a device that is already gone.
     if (state.closed) return null;

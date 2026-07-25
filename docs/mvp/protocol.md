@@ -113,6 +113,26 @@ The `requestId` is minted by the browser and reused verbatim in the relayed stre
 
 Chat persistence is the web app's job, not the broker's.
 
+### `chat.cancel` (browser → broker)
+
+```json
+{ "requestId": "0f8a…" }
+```
+
+Stops one in-flight generation — the "stop generating" button. The broker MUST
+verify the request belongs to the session's user before acting; `requestId`s
+travel in payloads and are not secret, so without that check any signed-in
+browser could stop a stranger's generation. Cancelling an unknown, finished, or
+foreign request is a silent no-op.
+
+The broker forwards `inference.cancel` to the device and answers the originating
+browser with `inference.error` (`CANCELLED`), which is terminal. The device's
+subsequent `inference.done` (`finishReason: "cancelled"`) is ignored under
+conformance rule 3 — the browser gets exactly one terminal message either way.
+
+Closing the socket still cancels everything on it; this exists so a browser can
+stop **one** generation without dropping the others.
+
 ## Pairing (HTTPS, device-code flow)
 
 1. `POST /pair/init` (client → broker) → `200`:
@@ -149,12 +169,8 @@ should expect them rather than design around their absence. Adding message
 types is backward-compatible by rule 4 above — an older peer rejects an unknown
 type without dropping the connection.
 
-- **`chat.cancel` (browser → broker).** There is no way for a browser to stop a
-  single generation. Closing the socket is the only mechanism today, and it
-  cancels _every_ in-flight request on that socket. The web app's
-  stop-generation button ([`03-web-app.md`](03-web-app.md) milestone 3) needs
-  this. Broker-side behaviour already exists — `InferenceRouter.cancel()` takes
-  the `notifySink` option this would use.
+- ~~**`chat.cancel` (browser → broker).**~~ **Added 2026-07-25** — documented
+  under Edge 2 above and implemented in the broker.
 - **Flow control (broker → device).** Nothing lets a receiver slow a producer,
   so a browser on a slow link makes the broker buffer a whole answer in memory.
 - **Bounds on `chat.send`.** No cap on conversation length or message count,

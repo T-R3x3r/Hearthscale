@@ -3,6 +3,7 @@ import { createMessage } from '@hearthscale/protocol';
 import type { Logger } from '../logger.js';
 import type { DeviceRegistry } from '../devices/registry.js';
 import type { Store } from '../store/index.js';
+import type { UserQuota } from './quota.js';
 
 type ChunkPayload = Message<'inference.chunk'>['payload'];
 type DonePayload = Message<'inference.done'>['payload'];
@@ -36,6 +37,7 @@ export interface RouterOptions {
   store: Store;
   logger: Logger;
   requestTimeoutMs: number;
+  quota: UserQuota;
 }
 
 interface InFlight {
@@ -59,6 +61,7 @@ export class InferenceRouter {
   readonly #store: Store;
   readonly #log: Logger;
   readonly #requestTimeoutMs: number;
+  readonly #quota: UserQuota;
   readonly #inFlight = new Map<string, InFlight>();
 
   constructor(options: RouterOptions) {
@@ -66,6 +69,7 @@ export class InferenceRouter {
     this.#store = options.store;
     this.#log = options.logger.child({ component: 'relay' });
     this.#requestTimeoutMs = options.requestTimeoutMs;
+    this.#quota = options.quota;
   }
 
   get inFlightCount(): number {
@@ -103,6 +107,23 @@ export class InferenceRouter {
 
     if (!this.#registry.isOnline(input.deviceId)) {
       sink.onError(errorPayload(input.requestId, 'DEVICE_OFFLINE', 'device is not connected'));
+      return;
+    }
+
+    // Claimed only once the request is certain to be registered below, so a
+    // rejection above can't leak a slot.
+    if (!this.#quota.tryAcquireRequest(input.userId)) {
+      this.#log.warn(
+        { userId: input.userId, requestId: input.requestId },
+        'rejected request: per-user concurrency limit reached',
+      );
+      sink.onError(
+        errorPayload(
+          input.requestId,
+          'INTERNAL',
+          `too many concurrent requests (limit ${this.#quota.maxConcurrentRequests})`,
+        ),
+      );
       return;
     }
 
@@ -199,6 +220,27 @@ export class InferenceRouter {
     }
   }
 
+  /**
+   * Cancel a request on behalf of the account that owns it — the path behind
+   * the web app's stop-generation button.
+   *
+   * The ownership check is the security boundary: `requestId`s travel in
+   * payloads and are not secret, so without it any signed-in browser could
+   * cancel a stranger's generation by guessing one. Ownership is checked
+   * against the *user*, not the socket, so a second tab can stop a generation
+   * the first one started.
+   *
+   * Returns false when there is no such request for this user — including one
+   * that just finished, which is a normal race when the user hits stop as the
+   * answer lands.
+   */
+  cancelOwned(requestId: string, userId: string, reason = 'cancelled by user'): boolean {
+    const entry = this.#inFlight.get(requestId);
+    if (!entry || entry.userId !== userId) return false;
+    this.cancel(requestId, { notifySink: true, reason });
+    return true;
+  }
+
   /** Cancel everything opened by one connection — used when it closes. */
   cancelAllFrom(origin: object): void {
     for (const entry of [...this.#inFlight.values()]) {
@@ -241,12 +283,16 @@ export class InferenceRouter {
     );
   }
 
-  /** Single place a request leaves the in-flight map, so timers never leak. */
+  /**
+   * Single place a request leaves the in-flight map, so neither timers nor
+   * quota slots can leak however the request ended.
+   */
   #finish(requestId: string): void {
     const entry = this.#inFlight.get(requestId);
     if (!entry) return;
     clearTimeout(entry.timer);
     this.#inFlight.delete(requestId);
+    this.#quota.releaseRequest(entry.userId);
   }
 }
 

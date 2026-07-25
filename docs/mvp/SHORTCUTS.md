@@ -123,15 +123,18 @@ broker buffer the whole answer in memory, per request.
 proper flow-control message would be better) or drop the stream past a
 buffer ceiling.
 
-### 2.5 No quotas — **High**
+### 2.5 No quotas — ~~**High**~~ **fixed 2026-07-25**
 
 Nothing limits how many concurrent inference requests, or how many sockets, one
 account can open. One user can exhaust the broker for everyone.
 
-**Fix:** per-user concurrent-request and connection caps, enforced in
-`InferenceRouter.dispatch`.
+**Fixed:** `UserQuota` caps concurrent requests (default 8) and relay sockets
+(default 10) per account. Request slots are claimed in `InferenceRouter.dispatch`
+and released in the single `#finish` path, so no failure mode leaks one; the
+connection slot is claimed _before_ the upgrade completes, so a flood is refused
+with a `429` rather than accepted and then dropped. Both limits are configurable.
 
-### 2.6 Nothing keeps an idle browser socket alive — **High**
+### 2.6 Nothing keeps an idle browser socket alive — ~~**High**~~ **fixed 2026-07-25**
 
 Cloudflare closes idle proxied WebSocket connections, and the relay path is
 Cloudflare → tunnel → Caddy → broker. Device sockets stay warm because
@@ -144,14 +147,16 @@ _What breaks:_ the phone demo. A user reads a reply, pauses, types again — and
 the socket is gone. `03-web-app.md` milestone 3 plans reconnect handling, which
 covers it, but only after a visible stall.
 
-**Fix:** WebSocket ping/pong on the relay plane (`ws` supports it directly),
-sized under the idle timeout. Do this before the demo, not after.
+**Fixed:** `Keepalive` pings both planes every 30 s and terminates any socket
+that misses a full round trip. Ordinary traffic counts as proof of life, so busy
+sockets are never pinged needlessly. It also catches peers that vanished without
+a close frame — a slept laptop — far faster than TCP would.
 
 ---
 
 ## 3. Security
 
-### 3.1 Rate limiting counts the proxy, not the client — **High**
+### 3.1 Rate limiting counts the proxy, not the client — ~~**High**~~ **fixed 2026-07-25**
 
 `RateLimiter` keys on `request.ip`, and Fastify is constructed without
 `trustProxy` ([`server.ts`](../../apps/broker/src/server.ts),
@@ -164,12 +169,16 @@ _Concrete since the hosting decision:_ the chain is Cloudflare → Cloudflare
 Tunnel → Caddy → broker over localhost, so `request.ip` will be `127.0.0.1` for
 every caller on earth.
 
-**Fix:** set `trustProxy` so `request.ip` reads Caddy's `X-Forwarded-For`, which
-must itself derive from Cloudflare's `CF-Connecting-IP`. Verify the whole chain —
-if any hop is wrong the limiter still appears to work while protecting nothing.
-This must land before the broker is exposed publicly.
+**Fixed:** Fastify is constructed with `trustProxy`, defaulting to on in
+production and configurable via `TRUST_PROXY` (`true`/`false`, or a CIDR list to
+pin the hop).
 
-### 3.2 The origin allowlist fails open — **High**
+**Still verify the chain when deploying.** Caddy must forward `X-Forwarded-For`
+derived from Cloudflare's `CF-Connecting-IP`. If a hop is misconfigured the
+limiter still looks like it works while protecting nothing, and the broker
+cannot detect that for you.
+
+### 3.2 The origin allowlist fails open — ~~**High**~~ **fixed 2026-07-25**
 
 `ALLOWED_ORIGINS` empty means _any_ origin may open a relay socket. It logs a
 warning at startup and continues ([`server.ts`](../../apps/broker/src/server.ts)).
@@ -177,8 +186,9 @@ WebSocket handshakes aren't covered by CORS but do carry cookies, so this is
 the check standing between a signed-in user and another site driving their
 device.
 
-**Fix:** fail closed when `NODE_ENV=production` — refuse to start without an
-explicit allowlist.
+**Fixed:** `loadConfig` throws when `NODE_ENV=production` and `ALLOWED_ORIGINS`
+is empty, so the process refuses to start rather than warning into a log nobody
+reads. Outside production an empty list still means allow-any, for convenience.
 
 ### 3.3 The session cookie's signature is never verified — **High**
 
@@ -191,29 +201,37 @@ from a wrong one.
 **Fix:** verify the HMAC with Better Auth's secret before the lookup. Cheap, and
 it turns a database round trip into a fast local rejection for garbage.
 
-### 3.4 Sessions are checked once, at upgrade — **High**
+### 3.4 Sessions are checked once, at upgrade — ~~**High**~~ **fixed 2026-07-25**
 
 A relay socket authenticated at connect time stays authorised for its whole
 life. Signing out, revoking a session, or deleting an account does not close
 live sockets.
 
-**Fix:** re-validate periodically on the open socket, and close it when the
-session is gone.
+**Fixed:** each relay socket re-checks its session every 5 minutes and closes
+with `4401` once it is gone, so signing out drops live sockets. A store error
+leaves the socket open and retries on the next tick — a database blip must not
+sign everyone out.
 
-### 3.5 Device tokens cannot be revoked, rotated, or expired — **High**
+Note this covers _revocation and expiry_, not §3.3: the cookie signature is still
+unverified, so this re-checks that the session row exists, not that the cookie
+was authentic.
 
-`Store` has no method to revoke or delete a device
-([`store/types.ts`](../../apps/broker/src/store/types.ts)), and tokens carry no
-expiry. A leaked token grants access to that user's device indefinitely, with
-no remedy the broker can offer.
+### 3.5 Device tokens cannot be revoked, rotated, or expired — ~~**High**~~ **fixed 2026-07-25**
 
-**Fix — mechanism decided 2026-07-25, not yet built:** `revokedAt` on the device
-row is authoritative and checked at `device.hello` (which already loads the device,
-so it is free), plus `POST /internal/devices/:id/disconnect` to close a live socket
-immediately. The web app sets the column _first_, so a failed endpoint call
-degrades to "revoked on next connect" rather than "not revoked at all". Token
-rotation on reconnect is a good follow-up. See
-[`02-broker.md`](02-broker.md#7-device-revocation--designed-2026-07-25-not-built).
+`Store` had no method to revoke or delete a device, and tokens carried no expiry.
+A leaked token granted access to that user's device indefinitely, with no remedy
+the broker could offer.
+
+**Fixed** as designed: `revokedAt` on the device row is authoritative and checked
+at `device.hello` (free — that lookup already happens), plus
+`POST /internal/devices/:id/disconnect` to close a live socket immediately and
+fail its in-flight work with `UNAUTHORIZED`. The web app sets the column _first_,
+so a failed disconnect call degrades to "revoked on next connect" rather than
+"not revoked at all".
+
+**Still outstanding:** tokens have no expiry and no rotation. Revocation is now
+possible; automatic ageing is not — a token leaked without anyone noticing stays
+valid until someone removes the device.
 
 ### 3.6 Pairing codes have no per-code attempt limit — **Medium**
 
@@ -268,7 +286,7 @@ events.
 
 ## 4. Protocol gaps
 
-### 4.1 A browser cannot cancel one request — **High**
+### 4.1 A browser cannot cancel one request — ~~**High**~~ **fixed 2026-07-25**
 
 The protocol has `inference.cancel` (broker → device) but no browser → broker
 equivalent ([`protocol.md`](protocol.md)). The only way a browser can stop a
@@ -278,8 +296,12 @@ in-flight requests.
 _What breaks:_ the "stop generating" button. The web app will hit this
 immediately — it's the first thing a ChatGPT-style UI needs.
 
-**Fix:** add `chat.cancel` to the protocol; `InferenceRouter.cancel()` already
-implements the behaviour and takes the `notifySink` option this would use.
+**Fixed:** `chat.cancel` is in the protocol and the broker
+([`protocol.md`](protocol.md#chatcancel-browser--broker)). `cancelOwned` checks
+the request belongs to the calling account before acting — `requestId`s travel in
+payloads and are not secret, so without that check any signed-in browser could
+stop a stranger's generation by guessing one. Ownership is checked against the
+_user_, not the socket, so a second tab can stop what the first one started.
 
 ### 4.2 A device reconnect abandons in-flight requests — **Medium**
 
@@ -429,9 +451,16 @@ an open decision per [`AGENTS.md`](../../AGENTS.md).
 
 ## Suggested order
 
-1. ~~**6.1** — put `mvp/` in CI.~~ Done; everything below is safer now that the tests run automatically.
-2. **1.1** — the Postgres adapter, with `apps/web`. Without it there is no demo.
-3. **3.1, 3.2, 3.3** — the three that are actively wrong the moment the broker is public.
-4. **4.1 and 2.6** — `chat.cancel` and socket keepalive; the web app needs both for the phone demo.
-5. **3.4, 3.5, 2.5** — revocation and quotas, before anyone outside the team relies on it.
-6. Everything else, roughly by severity.
+1. ~~**6.1** — put `mvp/` in CI.~~ Done.
+2. ~~**3.1, 3.2** — actively wrong the moment the broker is public.~~ Done.
+3. ~~**4.1, 2.6** — `chat.cancel` and socket keepalive, both needed for the phone demo.~~ Done.
+4. ~~**3.4, 3.5, 2.5** — session re-validation, device revocation, quotas.~~ Done.
+5. **1.1** — the Postgres adapter, with `apps/web`. Still the one **Blocker**: without it there is no demo.
+6. **3.3** — verify the session cookie signature. Deliberately left until Better Auth is actually wired in `apps/api`; implementing against an assumed signing scheme would be guesswork.
+7. Everything else, roughly by severity.
+
+**Where things stand (2026-07-25):** every **High** that can be fixed inside the
+broker has been. What remains at Blocker/High is blocked on other work rather
+than deferred by choice — §1.1 needs the web app's schema, §3.3 needs Better Auth
+wired, §1.2 and §2.1 only bite with more than one broker instance, and §5.1 is
+the E2EE roadmap item in [`PRODUCT.md`](../PRODUCT.md).

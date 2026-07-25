@@ -9,21 +9,26 @@ Plan: [`docs/mvp/02-broker.md`](../../docs/mvp/02-broker.md) · wire protocol:
 [`docs/mvp/protocol.md`](../../docs/mvp/protocol.md) · known debt:
 [`docs/mvp/SHORTCUTS.md`](../../docs/mvp/SHORTCUTS.md)
 
-> **Not production-ready.** Several things here are knowingly wrong for a public
-> deployment — rate limiting counts the proxy rather than the client, the origin
-> allowlist fails open, and there is no database. All of it is catalogued in
-> [`SHORTCUTS.md`](../../docs/mvp/SHORTCUTS.md); read it before exposing this.
+> **Not durable yet.** There is no database: devices and pairing codes live only
+> as long as the process, because the Postgres schema belongs to `apps/web`
+> ([`SHORTCUTS.md`](../../docs/mvp/SHORTCUTS.md) §1.1). The security hardening
+> that used to be listed here — proxy-aware rate limiting, a fail-closed origin
+> allowlist, socket keepalive, session re-validation, device revocation and
+> per-user quotas — is now implemented. One gap remains before a public
+> deployment: the session cookie's signature is still unverified (§3.3), pending
+> Better Auth actually being wired up.
 
 ## Surfaces
 
-| Path                          | Who calls it | What it does                                                     |
-| ----------------------------- | ------------ | ---------------------------------------------------------------- |
-| `GET /healthz`                | ops          | status, devices online, requests in flight                       |
-| `POST /pair/init`             | client       | issues a short pairing code                                      |
-| `POST /pair/poll`             | client       | `pending` / `complete` (+ device token) / `expired`              |
-| `POST /internal/pair/confirm` | web app      | binds a code to the signed-in user                               |
-| `WS /ws/device`               | client       | device plane — `device.hello` first, then heartbeats and streams |
-| `WS /ws/browser`              | web app      | relay plane — authenticated by session cookie at upgrade         |
+| Path                                    | Who calls it | What it does                                                     |
+| --------------------------------------- | ------------ | ---------------------------------------------------------------- |
+| `GET /healthz`                          | ops          | status, devices online, requests in flight                       |
+| `POST /pair/init`                       | client       | issues a short pairing code                                      |
+| `POST /pair/poll`                       | client       | `pending` / `complete` (+ device token) / `expired`              |
+| `POST /internal/pair/confirm`           | web app      | binds a code to the signed-in user                               |
+| `POST /internal/devices/:id/disconnect` | web app      | closes a revoked device's live socket (set `revokedAt` first)    |
+| `WS /ws/device`                         | client       | device plane — `device.hello` first, then heartbeats and streams |
+| `WS /ws/browser`                        | web app      | relay plane — authenticated by session cookie at upgrade         |
 
 `/internal/*` is server-to-server and authenticated with the
 `x-hearthscale-internal-key` header, not a user session.
@@ -33,22 +38,38 @@ Plan: [`docs/mvp/02-broker.md`](../../docs/mvp/02-broker.md) · wire protocol:
 All via environment; parsed once at startup, and a bad value fails the process
 immediately.
 
-| Variable                        | Default                     | Notes                                                   |
-| ------------------------------- | --------------------------- | ------------------------------------------------------- |
-| `HOST` / `PORT`                 | `0.0.0.0` / `8080`          |                                                         |
-| `LOG_LEVEL`                     | `info`                      | pino levels, or `silent`                                |
-| `INTERNAL_API_SECRET`           | —                           | **required**, ≥ 16 chars; shared with the web app       |
-| `ALLOWED_ORIGINS`               | _(empty)_                   | comma-separated. Empty allows **any** origin — dev only |
-| `HEARTBEAT_TIMEOUT_MS`          | `30000`                     | protocol-mandated device liveness window                |
-| `HELLO_TIMEOUT_MS`              | `10000`                     | how long an anonymous device socket may stay silent     |
-| `PAIRING_CODE_TTL_MS`           | `600000`                    | protocol-mandated 10 minutes                            |
-| `PAIRING_POLL_INTERVAL_SECONDS` | `5`                         | advertised to the client                                |
-| `REQUEST_TIMEOUT_MS`            | `120000`                    | no terminal message by now → `TIMEOUT`                  |
-| `SESSION_COOKIE_NAME`           | `better-auth.session_token` |                                                         |
+| Variable                           | Default                     | Notes                                                   |
+| ---------------------------------- | --------------------------- | ------------------------------------------------------- |
+| `HOST` / `PORT`                    | `0.0.0.0` / `8080`          |                                                         |
+| `LOG_LEVEL`                        | `info`                      | pino levels, or `silent`                                |
+| `INTERNAL_API_SECRET`              | —                           | **required**, ≥ 16 chars; shared with the web app       |
+| `ALLOWED_ORIGINS`                  | _(empty)_                   | comma-separated. Empty allows **any** origin — dev only |
+| `HEARTBEAT_TIMEOUT_MS`             | `30000`                     | protocol-mandated device liveness window                |
+| `HELLO_TIMEOUT_MS`                 | `10000`                     | how long an anonymous device socket may stay silent     |
+| `PAIRING_CODE_TTL_MS`              | `600000`                    | protocol-mandated 10 minutes                            |
+| `PAIRING_POLL_INTERVAL_SECONDS`    | `5`                         | advertised to the client                                |
+| `REQUEST_TIMEOUT_MS`               | `120000`                    | no terminal message by now → `TIMEOUT`                  |
+| `SESSION_COOKIE_NAME`              | `better-auth.session_token` |                                                         |
+| `TRUST_PROXY`                      | on in production            | `true`/`false`, or a CIDR list to pin the hop           |
+| `KEEPALIVE_INTERVAL_MS`            | `30000`                     | ping cadence for idle sockets                           |
+| `KEEPALIVE_TIMEOUT_MS`             | `90000`                     | no pong within this → socket terminated                 |
+| `SESSION_RECHECK_INTERVAL_MS`      | `300000`                    | how often a live relay socket re-checks its session     |
+| `MAX_CONCURRENT_REQUESTS_PER_USER` | `8`                         | in-flight generations per account                       |
+| `MAX_RELAY_CONNECTIONS_PER_USER`   | `10`                        | simultaneous relay sockets per account                  |
 
-`ALLOWED_ORIGINS` matters more than it looks: WebSocket handshakes are not
-covered by CORS but do carry cookies, so it is the check that stops another
-site from opening a relay socket as a signed-in user.
+Three of these are load-bearing in production and easy to get silently wrong:
+
+- **`ALLOWED_ORIGINS`** — WebSocket handshakes aren't covered by CORS but do
+  carry cookies, so this is what stops another site opening a relay socket as a
+  signed-in user. The broker **refuses to start** without it when
+  `NODE_ENV=production`.
+- **`TRUST_PROXY`** — behind Cloudflare → tunnel → Caddy, the socket peer is
+  always localhost, so without this every caller shares one rate-limit bucket.
+  Defaults on in production, but **verify the whole chain**: Caddy must forward
+  `X-Forwarded-For` derived from Cloudflare's `CF-Connecting-IP`. A broken hop
+  leaves the limiter looking functional while protecting nothing.
+- **`KEEPALIVE_INTERVAL_MS`** — Cloudflare closes idle proxied WebSockets. Keep
+  this comfortably under its idle window or browser sockets die mid-read.
 
 ## Design notes
 
