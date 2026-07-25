@@ -4,23 +4,23 @@ How the Hearthscale website and web app are built. This is the decided
 architecture — follow it. Deploy specifics live in [`DEPLOY.md`](DEPLOY.md);
 brand/visual rules in [`BRAND.md`](BRAND.md).
 
-> **Current scope: a static marketing site.** The database, auth, and dashboard
-> are designed but not yet built — their plans are in §5–§7 below so they can be
-> added without re-architecting. Nothing here is a guess; each piece is a decision.
+> **Current state:** the marketing site, shared Postgres layer, Google auth,
+> broker, pairing flow, and device dashboard are built. The chat UI and desktop
+> client remain. Plans in §5–§7 record both the decisions and what landed.
 
 ---
 
 ## 1. Stack (decided)
 
-| Layer                     | Choice                                                                                                                                                              |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Monorepo                  | **pnpm workspaces**, Node ≥ 22, TypeScript 5.6 strict everywhere                                                                                                    |
-| Frontend                  | **Vite 5 + React 18** SPA (`apps/web`) — marketing site **and** the product UI (decided 2026-07-25, §7). Adds **react-router** and **Tailwind** for the app surface |
-| Backend                   | **Express** (`apps/api`) — one Node process serves the SPA _and_ `/api`                                                                                             |
-| Hosting                   | **AWS Lightsail Container Service** (nano) behind **Caddy** + a **Cloudflare Tunnel** — **the whole MVP, product included** (decided 2026-07-25; see §7)            |
-| Database _(planned)_      | **Drizzle ORM + node-postgres → PlanetScale Postgres**, in a dedicated `hearthscale` schema                                                                         |
-| Auth _(planned)_          | **Better Auth**, **Google only** — no email/password for the MVP (decided 2026-07-25)                                                                               |
-| Product _(planned, Andi)_ | **Zod** wire protocol, a **WebSocket broker**, a **Rust/Tauri** desktop client                                                                                      |
+| Layer    | Choice                                                                                                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo | **pnpm workspaces**, Node ≥ 22, TypeScript 5.6 strict everywhere                                                                                                    |
+| Frontend | **Vite 5 + React 18** SPA (`apps/web`) — marketing site **and** the product UI (decided 2026-07-25, §7). Adds **react-router** and **Tailwind** for the app surface |
+| Backend  | **Express** (`apps/api`) — one Node process serves the SPA _and_ `/api`                                                                                             |
+| Hosting  | **AWS Lightsail Container Service** (nano) behind **Caddy** + a **Cloudflare Tunnel** — **the whole MVP, product included** (decided 2026-07-25; see §7)            |
+| Database | **Drizzle ORM + node-postgres → PlanetScale Postgres**, in a dedicated `hearthscale` schema                                                                         |
+| Auth     | **Better Auth**, **Google only** — no email/password for the MVP (decided 2026-07-25)                                                                               |
+| Product  | **Zod** wire protocol + **WebSocket broker** (built), **Rust/Tauri** desktop client (planned)                                                                       |
 
 Deliberately few, boring dependencies — no Next.js/Nest, no state library. Add
 libraries only when a real need appears.
@@ -70,16 +70,20 @@ Two things the merge forced, worth knowing because they are load-bearing:
 
 ## 3. What's built vs. what's next
 
-**Built (static site):**
+**Built:**
 
 - pnpm monorepo, strict TS, ESLint + Prettier, CI.
-- `apps/api`: Express factory with security headers, `/api/health`, an `/api`
-  JSON-404 that sits _before_ the SPA fallback, static SPA serving, graceful shutdown.
-- `apps/web`: on-brand React landing page (navy + Molten Gold), full favicon set.
+- `packages/db`: shared Drizzle schema, migrations, and pool factory; Postgres
+  persistence for the broker and API.
+- `apps/api`: Express + Better Auth (Google only), device/pairing routes,
+  security headers, static SPA serving, and fail-soft database handling.
+- `apps/web`: on-brand landing page plus the authenticated `/app` shell,
+  device dashboard, and pairing form.
+- `apps/broker` + `packages/protocol`: durable WebSocket relay and wire protocol.
 - Container + deploy pipeline (Dockerfile, Caddy, cloudflared, Lightsail workflow).
 
-**Next, in order:** real marketing content → the database (§5) → auth (§6) → the
-dashboard → the product layer (§7).
+**Next:** provision the Google OAuth client in the live environment, then build
+the chat UI and desktop client. Real marketing content remains separate work.
 
 ## 4. Conventions (load-bearing — match these)
 
@@ -142,29 +146,34 @@ persistence is needed:
 6. **Env/secret**: `DATABASE_URL` = the connection string for the dedicated
    `hearthscale_app` role (the schema + role SQL is in [`DEPLOY.md`](DEPLOY.md)).
 
-## 6. Adding auth (Better Auth) — the plan
+## 6. Auth (Better Auth) — built 2026-07-25
 
-1. **Deps**: `better-auth`. Use its **Drizzle adapter** over the client from §5, with
-   the `user` / `session` / `account` / `verification` tables defined in the
-   `hearthscale` schema.
-2. Configure the **Google** social provider; `secret` = `BETTER_AUTH_SECRET`;
-   `baseURL` = the site's public origin. **Share that secret with the broker in
-   the same step** and implement cookie-signature verification there — the
-   broker currently looks the session token up without checking the signature,
-   which is the one security gap it cannot close on its own
-   ([`mvp/SHORTCUTS.md`](mvp/SHORTCUTS.md) §3.3).
-3. **Mount before `express.json()`** — Better Auth reads the raw body:
-   `app.all('/api/auth/*', toNodeHandler(auth))`.
-4. **Fail-soft guard**: build `auth` only when DB + secret + Google client are all
-   set; otherwise leave it `null` and don't mount the routes (static site still boots).
-5. **Env/secrets**: `BETTER_AUTH_SECRET` (`openssl rand -hex 32`), `GOOGLE_CLIENT_ID`,
-   `GOOGLE_CLIENT_SECRET`, `ADMIN_EMAILS` (privileged-action allowlist). Google
-   redirect URI: `https://hearthscale.com/api/auth/google/callback`.
-6. When auth returns, re-add to `deploy.yml`'s app env: `PUBLIC_URL` (builds the OAuth
-   redirect) and `SITE_DOMAIN` (scopes the session cookie across subdomains).
+[`apps/api/src/auth/auth.ts`](../apps/api/src/auth/auth.ts) owns a Google-only
+Better Auth instance over the shared Drizzle schema. The handler is mounted at
+`/api/auth/*` **before** `express.json()` because Better Auth requires the raw
+body. Product routes resolve sessions through Better Auth's own `getSession`
+API, so signature, expiry, and revocation semantics cannot drift.
 
-> A prior revision of this branch had §5 and §6 fully wired; recover the exact code
-> from git history (the `webapp` branch) rather than re-deriving it.
+The integration is fail-soft: it exists only when `DATABASE_URL`, a
+high-entropy `BETTER_AUTH_SECRET` of at least 32 characters, and both Google
+credentials are present. Without all four, auth routes stay unmounted while the
+marketing site continues serving.
+
+Production uses:
+
+- `PUBLIC_URL=https://app.hearthscale.com` to construct Google's callback:
+  `https://app.hearthscale.com/api/auth/callback/google`.
+- `SITE_DOMAIN=hearthscale.com` so Better Auth's signed, `HttpOnly`, secure
+  session cookie is shared with `broker.hearthscale.com`.
+- The exact same `BETTER_AUTH_SECRET` in the API and broker. The broker accepts
+  Better Auth's production `__Secure-` cookie name and verifies its HMAC with
+  Better Auth's own crypto implementation before looking up the session row.
+- The React client at `/app` as the auth gate. Signed-out users see the
+  Google-only entry point; signed-in users see the device and pairing routes.
+
+The code and tests are complete. The remaining one-time operator work is to
+create the Google OAuth web client and add its credentials to GitHub; see
+[`DEPLOY.md`](DEPLOY.md).
 
 ## 7. The product layer (Andi's domain)
 

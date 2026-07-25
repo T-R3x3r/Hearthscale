@@ -1,3 +1,4 @@
+import { constantTimeEqual, makeSignature } from 'better-auth/crypto';
 import type { SessionRecord, Store } from '../store/index.js';
 
 /** Minimal cookie-header parser — the broker only ever reads one cookie. */
@@ -22,14 +23,23 @@ export function parseCookies(header: string | undefined): Map<string, string> {
 
 /**
  * Better Auth stores the session cookie as `<token>.<signature>`. The token is
- * the row key; the signature only proves the cookie wasn't tampered with in
- * transit, and looking the token up in the sessions table is what actually
- * authenticates it here.
+ * the row key. Verify the HMAC before touching Postgres, using Better Auth's
+ * own implementation so a library upgrade cannot silently change one side.
  */
-export function extractSessionToken(cookieValue: string | undefined): string | null {
+export async function extractSessionToken(
+  cookieValue: string | undefined,
+  secret: string,
+): Promise<string | null> {
   if (!cookieValue) return null;
-  const token = cookieValue.split('.')[0];
-  return token && token.length > 0 ? token : null;
+  const separator = cookieValue.lastIndexOf('.');
+  if (separator < 1) return null;
+
+  const token = cookieValue.slice(0, separator);
+  const signature = cookieValue.slice(separator + 1);
+  if (!signature) return null;
+
+  const expected = await makeSignature(token, secret);
+  return constantTimeEqual(signature, expected) ? token : null;
 }
 
 export interface ResolvedSession extends SessionRecord {
@@ -45,9 +55,16 @@ export async function resolveSession(
   store: Store,
   cookieHeader: string | undefined,
   cookieName: string,
+  secret: string,
   now: Date = new Date(),
 ): Promise<ResolvedSession | null> {
-  const token = extractSessionToken(parseCookies(cookieHeader).get(cookieName));
+  const cookies = parseCookies(cookieHeader);
+  // Better Auth adds this prefix when baseURL is HTTPS. Keep the configured
+  // name prefix-free so the same broker image works in local HTTP and prod.
+  const cookieValue = cookieName.startsWith('__Secure-')
+    ? cookies.get(cookieName)
+    : (cookies.get(`__Secure-${cookieName}`) ?? cookies.get(cookieName));
+  const token = await extractSessionToken(cookieValue, secret);
   if (!token) return null;
 
   const session = await store.findSessionByToken(token);

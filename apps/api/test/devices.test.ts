@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { makeSignature } from 'better-auth/crypto';
 import {
   createDatabase,
   createPool,
@@ -22,11 +23,16 @@ process.env.INTERNAL_API_SECRET = 'test-internal-secret-0123456789';
 // Point the broker at a port nothing is listening on: unpairing must still
 // succeed on the durable half when the broker is unreachable.
 process.env.BROKER_URL = 'http://127.0.0.1:9';
+process.env.PUBLIC_URL = 'http://localhost:5173';
+process.env.BETTER_AUTH_SECRET = 'test-better-auth-secret-0123456789abcdef';
+process.env.GOOGLE_CLIENT_ID = 'google-client-id.apps.googleusercontent.com';
+process.env.GOOGLE_CLIENT_SECRET = 'google-client-secret';
 
 const { createApp } = await import('../src/app.js');
 
 const SESSION_TOKEN = 'session-token-api';
-const COOKIE = `better-auth.session_token=${SESSION_TOKEN}.signature`;
+const signature = await makeSignature(SESSION_TOKEN, process.env.BETTER_AUTH_SECRET);
+const COOKIE = `better-auth.session_token=${encodeURIComponent(`${SESSION_TOKEN}.${signature}`)}`;
 
 describe('device + pairing routes', () => {
   let pool: DbPool;
@@ -85,7 +91,39 @@ describe('device + pairing routes', () => {
   it('serves health without a session, reporting what is configured', async () => {
     const response = await fetch(`${baseUrl}/api/health`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ ok: true, db: 'configured' });
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      db: 'configured',
+      auth: 'configured',
+    });
+  });
+
+  it('serves the Better Auth session endpoint from the signed cookie', async () => {
+    const response = await get('/api/auth/get-session');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      session: { token: SESSION_TOKEN, userId: 'user-1' },
+      user: { id: 'user-1' },
+    });
+  });
+
+  it('starts the Google OAuth flow with the configured callback', async () => {
+    const response = await fetch(`${baseUrl}/api/auth/sign-in/social`, {
+      method: 'POST',
+      headers: {
+        origin: 'http://localhost:5173',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        provider: 'google',
+        callbackURL: 'http://localhost:5173/app/devices',
+        disableRedirect: true,
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { url?: string };
+    expect(body.url).toContain('accounts.google.com');
   });
 
   it('lists only the signed-in account devices', async () => {
@@ -109,6 +147,10 @@ describe('device + pairing routes', () => {
 
   it('rejects an unauthenticated request', async () => {
     expect((await get('/api/devices', 'theme=dark')).status).toBe(401);
+  });
+
+  it('rejects a tampered session cookie', async () => {
+    expect((await get('/api/devices', `${COOKIE}x`)).status).toBe(401);
   });
 
   it('renames a device the caller owns', async () => {

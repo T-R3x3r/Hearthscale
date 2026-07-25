@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
+import { authClient } from './auth-client.ts';
 
 /**
  * Chrome for the product surface at /app/*.
@@ -7,6 +9,8 @@ import { Link, NavLink, Outlet } from 'react-router-dom';
  * shadows, square corners, Molten Gold as a solid fill only.
  */
 export function AppShell() {
+  const { data: session, isPending, error } = authClient.useSession();
+
   return (
     <div className="min-h-dvh bg-ink font-display text-fg">
       <header className="border-b border-line">
@@ -15,17 +19,92 @@ export function AppShell() {
             <Mark />
             <span className="font-semibold">Hearthscale</span>
           </Link>
-          <nav className="flex items-center gap-1 text-sm">
-            <Tab to="/app/devices">Devices</Tab>
-            <Tab to="/app/pair">Pair a device</Tab>
-          </nav>
+          {session && (
+            <>
+              <nav className="flex items-center gap-1 text-sm">
+                <Tab to="/app/devices">Devices</Tab>
+                <Tab to="/app/pair">Pair a device</Tab>
+              </nav>
+              <div className="ml-auto flex items-center gap-3 text-xs text-fg-muted">
+                <span className="hidden sm:inline">{session.user.email}</span>
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className="border border-line-strong px-3 py-1.5 transition-colors hover:border-fg-muted hover:text-fg"
+                >
+                  Sign out
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </header>
 
       <main className="mx-auto max-w-5xl px-5 py-10">
-        <Outlet />
+        {isPending ? (
+          <p className="text-sm text-fg-muted">Checking your session…</p>
+        ) : session ? (
+          <Outlet />
+        ) : (
+          <SignIn error={error?.message} />
+        )}
       </main>
     </div>
+  );
+}
+
+async function signOut(): Promise<void> {
+  await authClient.signOut();
+  window.location.assign('/');
+}
+
+function SignIn({ error: sessionError }: { error: string | undefined }) {
+  const [submitting, setSubmitting] = useState(false);
+  const [signInError, setSignInError] = useState<string | null>(null);
+
+  const signIn = async () => {
+    setSubmitting(true);
+    setSignInError(null);
+    const origin = window.location.origin;
+    const result = await authClient.signIn.social({
+      provider: 'google',
+      callbackURL: `${origin}/app/devices`,
+      errorCallbackURL: `${origin}/app`,
+    });
+
+    // A successful request redirects to Google, so this branch normally only
+    // renders when Better Auth rejected the request before navigation.
+    if (result.error) {
+      setSubmitting(false);
+      setSignInError(result.error.message ?? 'Could not start Google sign-in');
+    }
+  };
+
+  return (
+    <section className="mx-auto max-w-md border border-line bg-panel p-6">
+      <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-gold">
+        Hearthscale account
+      </p>
+      <h1 className="mb-2 text-2xl font-semibold">Sign in to your local AI</h1>
+      <p className="mb-6 text-sm text-fg-muted">
+        Use Google to manage devices and pair the machine running Hearth.
+      </p>
+
+      {(signInError || sessionError) && (
+        <p className="mb-4 border border-line-strong bg-ink px-3 py-2 text-sm text-gold-light">
+          {signInError ?? 'Sign-in is temporarily unavailable'}
+        </p>
+      )}
+
+      <button
+        type="button"
+        onClick={() => void signIn()}
+        disabled={submitting}
+        className="w-full bg-gold px-4 py-2 font-medium text-gold-ink disabled:opacity-50"
+      >
+        {submitting ? 'Opening Google…' : 'Continue with Google'}
+      </button>
+    </section>
   );
 }
 

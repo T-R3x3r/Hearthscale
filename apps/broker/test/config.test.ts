@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
 
 /** Minimal env that produces a valid config. */
-const base = { INTERNAL_API_SECRET: 'test-internal-secret-0123456789' };
+const base = {
+  INTERNAL_API_SECRET: 'test-internal-secret-0123456789',
+  BETTER_AUTH_SECRET: 'test-better-auth-secret-0123456789abcdef',
+};
 
 describe('loadConfig', () => {
   it('refuses to start in production without an origin allowlist', () => {
@@ -39,7 +42,18 @@ describe('loadConfig', () => {
   });
 
   it('rejects a too-short internal secret rather than starting insecure', () => {
-    expect(() => loadConfig({ INTERNAL_API_SECRET: 'short' })).toThrow(/internalApiSecret/);
+    expect(() => loadConfig({ ...base, INTERNAL_API_SECRET: 'short' })).toThrow(
+      /internalApiSecret/,
+    );
+  });
+
+  it('rejects a missing or too-short Better Auth secret', () => {
+    expect(() =>
+      loadConfig({
+        INTERNAL_API_SECRET: 'test-internal-secret-0123456789',
+        BETTER_AUTH_SECRET: 'short',
+      }),
+    ).toThrow(/betterAuthSecret/);
   });
 
   it('keeps the protocol-mandated timing defaults', () => {

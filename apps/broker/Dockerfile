@@ -14,6 +14,7 @@ WORKDIR /app
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY packages/protocol/package.json ./packages/protocol/
 COPY packages/fake-device/package.json ./packages/fake-device/
+COPY packages/db/package.json ./packages/db/
 COPY apps/broker/package.json ./apps/broker/
 COPY apps/web/package.json ./apps/web/
 COPY apps/api/package.json ./apps/api/

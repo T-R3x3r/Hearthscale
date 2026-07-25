@@ -58,16 +58,20 @@ The state of the company, at a glance. This is the main thing to keep current.
         ([`docs/mvp/protocol.md`](docs/mvp/protocol.md))
   - [x] **Broker** — WebSocket relay, device pairing and presence, plus a
         `fake-device` harness that stands in for the real client so the web app
-        can be built now ([`apps/broker`](apps/broker)). Not yet durable:
-        it needs the Postgres schema that comes with the web app.
+        can be built now; its Postgres store is durable across restarts
+        ([`apps/broker`](apps/broker)).
   - [x] **Merged `mvp/` into the root workspace** — one lockfile, one CI job
         (typecheck + lint + test + build), root ESLint/Prettier over everything
   - [x] **Database** — Drizzle schema + migrations in [`packages/db`](packages/db);
         the broker is durable and survives a restart with devices still paired
-  - [ ] **Server with login + basic chat UI** — in progress. Device dashboard and
-        pairing are built and wired to Postgres; **sign-in (Better Auth) and the
-        chat UI are not**, so the demo can't yet be performed by a real user
-        ([`docs/mvp/SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §6.9–6.10)
+  - [ ] **Server with login + basic chat UI** — in progress:
+    - [x] Google-only Better Auth, the `/app` auth gate, cross-subdomain session
+          cookie, and broker-side signature verification
+    - [x] Device dashboard and pairing, wired to Postgres
+    - [ ] Provision the Google OAuth client and its three GitHub secrets; until
+          then the live demo still cannot sign in
+    - [ ] Build the chat UI
+          ([`docs/mvp/SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §6.9–6.10)
   - [ ] Installer for Windows and/or macOS
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect

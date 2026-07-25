@@ -6,6 +6,8 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import express, { type Express } from 'express';
+import { toNodeHandler } from 'better-auth/node';
+import { auth } from './auth/auth.js';
 import { config } from './config.js';
 import { healthRouter } from './routes/health.js';
 import { devicesRouter } from './routes/devices.js';
@@ -32,6 +34,12 @@ export function createApp(): Express {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
   });
+
+  // Better Auth reads the raw body. Mounting this after express.json() leaves
+  // the client stuck in a permanent pending state.
+  if (auth) {
+    app.all('/api/auth/*', toNodeHandler(auth));
+  }
 
   // JSON body parsing for the product routes. Mounted here rather than
   // globally so the static-site path stays untouched.

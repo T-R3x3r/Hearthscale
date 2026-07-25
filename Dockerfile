@@ -11,6 +11,7 @@ WORKDIR /app
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY apps/web/package.json ./apps/web/
 COPY apps/api/package.json ./apps/api/
+COPY packages/db/package.json ./packages/db/
 RUN pnpm install --frozen-lockfile
 
 # Build the SPA (vite) and compile the API (tsc).
@@ -19,7 +20,7 @@ RUN pnpm -r run build
 
 # Produce a self-contained, production-only copy of apps/api (deps de-symlinked).
 # --legacy: pnpm v10+ otherwise refuses to deploy a workspace that doesn't set
-# inject-workspace-packages. apps/api has no workspace deps, so legacy is correct.
+# inject-workspace-packages. It includes the built @hearthscale/db workspace.
 RUN pnpm --filter @hearthscale/api deploy --prod --legacy /prod/api
 
 # ── Runner: prod deps + built artifacts only ───────────────────────────────────

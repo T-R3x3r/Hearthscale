@@ -201,7 +201,7 @@ device.
 is empty, so the process refuses to start rather than warning into a log nobody
 reads. Outside production an empty list still means allow-any, for convenience.
 
-### 3.3 The session cookie's signature is never verified — **High**
+### 3.3 The session cookie's signature is never verified — ~~**High**~~ **fixed 2026-07-25**
 
 `resolveSession` splits Better Auth's `<token>.<signature>` cookie and looks the
 token up in the sessions table, ignoring the signature
@@ -209,20 +209,12 @@ token up in the sessions table, ignoring the signature
 entirely on the token being unguessable, and a tampered cookie is indistinguishable
 from a wrong one.
 
-**Fix:** verify the HMAC with Better Auth's secret before the lookup. Cheap, and
-it turns a database round trip into a fast local rejection for garbage.
-
-**Deliberately deferred (decided 2026-07-25)** until Better Auth is actually
-wired in `apps/api`. Nothing in the system has a `BETTER_AUTH_SECRET` yet, so
-implementing now means coding against an assumed signing scheme with no way to
-test it — and a subtly wrong verifier either locks everyone out or checks
-nothing. **Do this in the same pass that wires Better Auth**
-([`ARCHITECTURE.md`](../ARCHITECTURE.md) §6); it is listed there as a step.
-
-Scope of the exposure meanwhile: access is still gated on an unguessable session
-token, and a tampered cookie fails because its token won't match a row. What's
-missing is proof the cookie was issued by us, and a cheap local reject for
-garbage. Defence in depth, not an open door.
+**Fixed with Better Auth:** the broker requires the shared
+`BETTER_AUTH_SECRET`, accepts the library's HTTPS `__Secure-` cookie prefix, and
+verifies the HMAC using Better Auth's own crypto implementation before any
+database lookup. Missing, unsigned, tampered, unknown, and expired sessions all
+resolve to the same unauthorised result. Production refuses to start with a
+missing or shorter-than-32-character auth secret.
 
 ### 3.4 Sessions are checked once, at upgrade — ~~**High**~~ **fixed 2026-07-25**
 
@@ -456,21 +448,19 @@ interface ([`ws/socket.ts`](../../apps/broker/src/ws/socket.ts)).
 **Fix:** a properly overloaded event-map interface, if it ever causes a real
 mistake.
 
-### 6.9 Nobody can sign in yet — **Blocker (web app)**
+### 6.9 Google OAuth is not provisioned yet — **Blocker (web app)**
 
-Added 2026-07-25 with the web app. The device dashboard, the pair form and every
-`/api` product route authenticate by reading Better Auth's `session` table — but
-**Better Auth itself is not wired**, so nothing can create a session. Rows have
-to be inserted by hand, which is how the tests and the end-to-end run work.
+The code side is complete as of 2026-07-25: Google-only Better Auth is mounted
+before JSON parsing, uses the shared Drizzle tables, gates `/app`, scopes its
+cookie across subdomains, and is covered through the real Postgres API tests.
+§3.3 landed in the same pass.
 
-_Why:_ Google is the only sign-in method (decided 2026-07-25) and no OAuth client
-exists yet. That's a credential and console step, not code.
-
-**Fix:** wire Better Auth per [`ARCHITECTURE.md`](../ARCHITECTURE.md) §6 —
-including the cookie-signature verification deferred in §3.3 and the
-cross-subdomain cookie the relay socket needs. Until then the product surface is
-reachable only with a hand-made session, and **the demo cannot be performed by a
-real user.**
+What remains is external state: create the Google OAuth web client, add the
+authorised origins/callbacks from [`DEPLOY.md`](../DEPLOY.md), and store
+`BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET` in GitHub.
+The repo currently has none of those three secrets. Until they exist, the
+fail-soft guard deliberately leaves `/api/auth/*` unmounted and **the live demo
+still cannot be performed by a real user.**
 
 ### 6.10 The chat UI does not exist — **High (web app)**
 
@@ -488,16 +478,12 @@ actionable message** rather than skipping when it is absent
 Postgres adapter would prove nothing, and §1.1 is exactly the thing that needs
 proving. The cost is that `pnpm test` needs Docker running.
 
-### 6.12 Session-cookie parsing exists twice — **Low**
+### 6.12 Session-cookie parsing exists twice — ~~**Low**~~ **fixed 2026-07-25**
 
-`apps/broker/src/auth/session.ts` and `apps/api/src/auth/session.ts` both parse
-the cookie and look up the session row. They read the same table through
-different data layers (the broker's `Store` port vs. Drizzle directly), and
-neither app should depend on the other — but it is still duplicated security
-logic, and a fix to one can miss the other.
-
-**Fix:** if it grows any subtler than "split on the dot, look up the token",
-move it to a shared package.
+The API no longer parses cookies or queries session rows itself; it delegates to
+Better Auth's `getSession`. The broker is the only custom parser because it
+authenticates a WebSocket upgrade in a separate process, and its signature
+operation comes directly from `better-auth/crypto`.
 
 ---
 
@@ -512,8 +498,9 @@ detection of existing runtimes (Ollama/LM Studio/vLLM), and the
 OpenAI-compatible API.
 
 Also outstanding from the broker plan itself: **milestone 6 (deploy)** has a
-Dockerfile but no provisioned host or TLS name — and hosting vendors are still
-an open decision per [`AGENTS.md`](../../AGENTS.md).
+Dockerfile, but the deployment workflow, Caddy route, and Cloudflare hostname
+are not enabled yet. The target is decided: the existing Lightsail service at
+`broker.hearthscale.com` ([`ARCHITECTURE.md`](../ARCHITECTURE.md) §7).
 
 ---
 
@@ -524,13 +511,15 @@ an open decision per [`AGENTS.md`](../../AGENTS.md).
 3. ~~**4.1, 2.6** — `chat.cancel` and socket keepalive, both needed for the phone demo.~~ Done.
 4. ~~**3.4, 3.5, 2.5** — session re-validation, device revocation, quotas.~~ Done.
 5. ~~**1.1** — the Postgres adapter.~~ Done.
-6. **6.9 + 3.3** — wire Better Auth. This is now the **Blocker**: no one can sign in, so the product surface is reachable only with a hand-inserted session, and the cookie-signature check lands in the same pass.
-7. **6.10** — the chat UI. The broker side it needs is already built.
-8. Everything else, roughly by severity.
+6. ~~**3.3 + the code half of 6.9** — wire Better Auth and verify its cookie.~~ Done.
+7. **6.9 operator setup** — provision the Google OAuth client and three missing
+   GitHub secrets. This remains the **Blocker**.
+8. **6.10** — the chat UI. The broker side it needs is already built.
+9. Everything else, roughly by severity.
 
 **Where things stand (2026-07-25):** the broker is durable and every **High**
-fixable inside it is fixed. The remaining **Blocker** moved: it is no longer
-persistence (§1.1, done) but sign-in (§6.9) — Better Auth is unwired, so the
-demo cannot be performed by a real user. §3.3 rides along with it. §1.2 and §2.1
-only bite with more than one broker instance, and §5.1 is the E2EE roadmap item
-in [`PRODUCT.md`](../PRODUCT.md).
+fixable inside it is fixed. Better Auth is implemented and its cookie is
+verified, but the live Google client and secrets still need provisioning
+(§6.9), so the demo cannot yet be performed by a real user. §1.2 and §2.1 only
+bite with more than one broker instance, and §5.1 is the E2EE roadmap item in
+[`PRODUCT.md`](../PRODUCT.md).

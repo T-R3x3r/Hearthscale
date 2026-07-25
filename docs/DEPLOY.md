@@ -1,73 +1,144 @@
-# Deploy runbook — Hearthscale static site
+# Deploy runbook — Hearthscale MVP
 
-The stack, in one line: **one pnpm monorepo → one Docker image (Express serving a
-Vite/React SPA) → AWS Lightsail Container Service → Cloudflare Tunnel → `hearthscale.com`.**
+The stack, in one line: **one pnpm monorepo → the app and broker containers on
+one AWS Lightsail Container Service → Caddy → Cloudflare Tunnel → Postgres on
+PlanetScale.**
 
-Scope right now is a **static site** — no database, no auth. The build/deploy is
-automated in [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml).
-Architecture and the DB/auth build plans: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+The workflow lives in
+[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml). Architecture
+and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 
-## What only you can do (one-time setup)
+## One-time setup only a human can do
 
-### 1. AWS IAM user for deploys
+### 1. AWS deploy credentials
 
-Create an IAM user with programmatic access and a policy allowing `lightsail:*`.
-Save the **access key id** + **secret**.
+Create an IAM user with programmatic access and a policy allowing
+`lightsail:*`. Store its access key id and secret in GitHub as
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
 
-### 2. hearthscale.com onto Cloudflare
+### 2. Cloudflare hostnames
 
-If the domain isn't on Cloudflare yet: dashboard → **Add a site** → `hearthscale.com`
-→ Free plan → switch the nameservers at your registrar → wait for **Active**. Set the
-zone's SSL/TLS mode to **Full**.
+The `hearthscale.com` zone must use Cloudflare with SSL/TLS mode **Full**. In
+the project's Cloudflare Tunnel, point these public hostnames to
+`http://localhost:80`:
 
-### 3. Cloudflare Tunnel (new — separate from your personal site's tunnel)
+- `hearthscale.com`
+- `app.hearthscale.com`
+- `broker.hearthscale.com` when the broker container is added to the deployment
 
-Zero Trust → Networks → Tunnels → **Create a tunnel** → **Cloudflared** → name it
-→ **Save**. Copy the **tunnel token**. Then **Public Hostname** → Add:
+The existing Caddy catch-all already sends the first two hosts to the app
+container. Cloudflare terminates TLS; Caddy intentionally has `auto_https off`.
 
-- Subdomain _(blank)_ · Domain `hearthscale.com` · Service **HTTP** → `localhost:80`
+### 3. Google OAuth client
+
+In Google Cloud Console:
+
+1. Configure an OAuth consent screen for **Hearthscale**. For the demo, an
+   External app in Testing mode is enough; explicitly add the Google accounts
+   that will run the demo as test users. Do not request scopes beyond Better
+   Auth's basic OpenID profile/email scopes.
+2. Create **Credentials → OAuth client ID → Web application**.
+3. Add authorised JavaScript origins:
+   - `http://localhost:5173`
+   - `http://localhost:8080`
+   - `https://app.hearthscale.com`
+4. Add authorised redirect URIs:
+   - `http://localhost:5173/api/auth/callback/google`
+   - `http://localhost:8080/api/auth/callback/google`
+   - `https://app.hearthscale.com/api/auth/callback/google`
+5. Copy the client ID and client secret. They belong only in local `.env` and
+   secret stores, never in tracked files.
+
+Testing mode is deliberately the demo setup, not a launch decision. Before a
+public launch, decide the consent-screen publishing and verification work
+(including any required legal URLs) rather than inventing it here.
 
 ### 4. GitHub secrets
 
-Repo → Settings → Secrets and variables → Actions. The service name (`hearthscale`)
-and region (`eu-west-2`) are hardcoded in `deploy.yml` — not secret, no variables
-needed. So the only secrets are:
+Repo → **Settings → Secrets and variables → Actions**. These names are consumed
+by `deploy.yml`:
 
-| Secret                                        | Value                          |
-| --------------------------------------------- | ------------------------------ |
-| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | from step 1                    |
-| `CLOUDFLARE_TUNNEL_TOKEN`                     | from step 3 ✅ (already added) |
+| Secret                                        | Value                                                    |
+| --------------------------------------------- | -------------------------------------------------------- |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | from step 1                                              |
+| `CLOUDFLARE_TUNNEL_TOKEN`                     | token for the project's tunnel                           |
+| `DATABASE_URL`                                | PlanetScale URL for the dedicated `hearthscale_app` role |
+| `BETTER_AUTH_SECRET`                          | `openssl rand -base64 32`                                |
+| `GOOGLE_CLIENT_ID`                            | OAuth web client from step 3                             |
+| `GOOGLE_CLIENT_SECRET`                        | OAuth web client secret from step 3                      |
 
-### 5. Deploy
+`BETTER_AUTH_SECRET` must be stable and at least 32 characters. When the broker
+container joins the workflow, pass this **same production value** to it; that is
+how it verifies Better Auth's session-cookie HMAC.
 
-Merge to `main` (or run the workflow manually). First run **creates** the Nano
-service and rolls out `caddy + app + cloudflared`. Verify:
-`https://hearthscale.com/api/health` → 200, and the landing page loads with a valid
-Cloudflare certificate.
+The deployment sets the non-secret values directly:
 
-> **Tip (from the hosting doc):** if a domain-level thing misbehaves, the app is also
-> reachable on the raw `*.cs.amazonlightsail.com` URL for debugging.
+```text
+PUBLIC_URL=https://app.hearthscale.com
+SITE_DOMAIN=hearthscale.com
+```
+
+The second value is load-bearing: it lets the signed session cookie reach
+`broker.hearthscale.com` during the browser WebSocket handshake.
+
+### 5. Deploy and verify
+
+Merge to `main` or run the workflow manually. Then verify:
+
+1. `https://app.hearthscale.com/api/health` returns 200 with
+   `"db":"configured"` and `"auth":"configured"`.
+2. Opening `https://app.hearthscale.com/app` shows the Google sign-in entry
+   point.
+3. Google returns to `/app/devices`, the user appears in the
+   `hearthscale.user` table, and `/api/auth/get-session` returns that user.
+4. The browser's session cookie is `HttpOnly`, `Secure`, and scoped to
+   `hearthscale.com`.
+5. Sign out removes the database session; once the broker is deployed, its next
+   session recheck closes any open relay socket.
+
+The raw `*.cs.amazonlightsail.com` URL remains useful for health debugging, but
+Google OAuth must use the configured `app.hearthscale.com` callback.
 
 ---
 
 ## Local development
 
 ```bash
+cp .env.example .env
+# Replace both generated-secret placeholders and the Google credentials.
+docker compose up -d postgres
 pnpm install
-pnpm dev          # Express :3001 + Vite :5173 in parallel
-# full container mirror (needs Docker running):
-docker compose up --build   # → http://localhost:8080
+pnpm dev
 ```
 
-Health check: `curl http://localhost:8080/api/health` → 200.
+The backend dev scripts load the root `.env`. Vite serves
+`http://localhost:5173` and proxies `/api` to Express, including Google's
+callback. The API applies committed migrations on startup; without a database
+or complete auth configuration it still serves the marketing site.
+
+For the container mirror:
+
+```bash
+docker compose up --build
+```
+
+Open `http://localhost:8080/app`. Compose uses the same root `.env` values and
+the `localhost:8080` callback listed in Google Cloud.
 
 ---
 
-## Gotchas (real — learned the hard way)
+## Gotchas
 
-- **A Lightsail deployment replaces the ENTIRE service.** Keep all of this project's
-  containers in this one workflow, and give it its **own** service.
-- **The health check gates the deploy.** Non-200 through Caddy → automatic rollback.
-- **Cloudflare does TLS, not Caddy.** Keep `auto_https off`; zone SSL/TLS = **Full**.
+- **A Lightsail deployment replaces the entire service.** Once the broker is in
+  the container set, every site deploy disconnects devices and in-flight chats.
+- **The health check gates deployment.** It intentionally stays 200 when DB or
+  auth is absent so the marketing site remains fail-soft; inspect the `db` and
+  `auth` fields, not only the status code.
+- **Google callback paths are exact.** Better Auth uses
+  `/api/auth/callback/google`, not `/api/auth/google/callback`.
+- **Production cookies have a `__Secure-` name prefix.** The broker accepts both
+  that production name and the prefix-free local HTTP name.
+- **Never rotate `BETTER_AUTH_SECRET` casually.** Existing session cookies and
+  in-progress OAuth state are signed with it.

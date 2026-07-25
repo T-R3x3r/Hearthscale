@@ -50,6 +50,7 @@ immediately.
 | `PAIRING_POLL_INTERVAL_SECONDS`    | `5`                         | advertised to the client                                |
 | `REQUEST_TIMEOUT_MS`               | `120000`                    | no terminal message by now → `TIMEOUT`                  |
 | `SESSION_COOKIE_NAME`              | `better-auth.session_token` |                                                         |
+| `BETTER_AUTH_SECRET`               | —                           | **required**, ≥ 32 chars; verifies the session HMAC     |
 | `TRUST_PROXY`                      | on in production            | `true`/`false`, or a CIDR list to pin the hop           |
 | `KEEPALIVE_INTERVAL_MS`            | `30000`                     | ping cadence for idle sockets                           |
 | `KEEPALIVE_TIMEOUT_MS`             | `90000`                     | no pong within this → socket terminated                 |
@@ -57,8 +58,11 @@ immediately.
 | `MAX_CONCURRENT_REQUESTS_PER_USER` | `8`                         | in-flight generations per account                       |
 | `MAX_RELAY_CONNECTIONS_PER_USER`   | `10`                        | simultaneous relay sockets per account                  |
 
-Three of these are load-bearing in production and easy to get silently wrong:
+Four of these are load-bearing in production and easy to get silently wrong:
 
+- **`BETTER_AUTH_SECRET`** — must be the exact same high-entropy value as the
+  API. The broker verifies Better Auth's signed cookie before looking up its
+  session row and refuses to boot without a ≥32-character value.
 - **`ALLOWED_ORIGINS`** — WebSocket handshakes aren't covered by CORS but do
   carry cookies, so this is what stops another site opening a relay socket as a
   signed-in user. The broker **refuses to start** without it when

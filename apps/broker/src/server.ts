@@ -150,7 +150,12 @@ export function createBroker(options: BrokerOptions): Broker {
         return;
       }
 
-      void resolveSession(store, request.headers.cookie, config.sessionCookieName)
+      void resolveSession(
+        store,
+        request.headers.cookie,
+        config.sessionCookieName,
+        config.betterAuthSecret,
+      )
         .then((session) => {
           if (!session) {
             rejectUpgrade(socket, 401, 'Unauthorized');

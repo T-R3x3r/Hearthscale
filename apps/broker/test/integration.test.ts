@@ -6,11 +6,10 @@ import { createBroker, type Broker } from '../src/server.js';
 import { MemoryStore } from '../src/store/index.js';
 import { BrowserClient } from './browser-client.js';
 import { MODEL_ID } from './fixtures.js';
-import { silentLogger, testConfig, waitFor } from './helpers.js';
+import { signedSessionCookie, silentLogger, testConfig, waitFor } from './helpers.js';
 
 const SESSION_TOKEN = 'session-token-1';
 const USER_ID = 'user-1';
-const COOKIE = `better-auth.session_token=${SESSION_TOKEN}.signature`;
 const REPLY = 'Your model answered from your own machine.';
 
 /**
@@ -22,12 +21,14 @@ describe('broker end-to-end', () => {
   let broker: Broker;
   let store: MemoryStore;
   let baseUrl: string;
+  let sessionCookie: string;
   let config: ReturnType<typeof testConfig>;
   const openClients: BrowserClient[] = [];
   const openDevices: FakeDevice[] = [];
 
   beforeEach(async () => {
     config = testConfig({ requestTimeoutMs: 2_000 });
+    sessionCookie = await signedSessionCookie(SESSION_TOKEN);
     store = new MemoryStore();
     store.seedSession(SESSION_TOKEN, {
       userId: USER_ID,
@@ -79,7 +80,7 @@ describe('broker end-to-end', () => {
   }
 
   async function connectBrowser() {
-    const client = await BrowserClient.connect(wsUrl('/ws/browser'), COOKIE);
+    const client = await BrowserClient.connect(wsUrl('/ws/browser'), sessionCookie);
     openClients.push(client);
     return client;
   }

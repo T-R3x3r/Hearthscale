@@ -1,4 +1,5 @@
 import { serializeMessage, type Message } from '@hearthscale/protocol';
+import { makeSignature } from 'better-auth/crypto';
 import type { Config } from '../src/config.js';
 import { createLogger, type Logger } from '../src/logger.js';
 import type { DeviceLink } from '../src/devices/registry.js';
@@ -25,10 +26,18 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     pairingPollIntervalSeconds: 1,
     requestTimeoutMs: 5_000,
     sessionCookieName: 'better-auth.session_token',
+    betterAuthSecret: TEST_AUTH_SECRET,
     internalApiSecret: 'test-internal-secret-0123456789',
     allowedOrigins: [],
     ...overrides,
   };
+}
+
+export const TEST_AUTH_SECRET = 'test-better-auth-secret-0123456789abcdef';
+
+export async function signedSessionCookie(token: string): Promise<string> {
+  const signature = await makeSignature(token, TEST_AUTH_SECRET);
+  return `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
 }
 
 export function silentLogger(): Logger {

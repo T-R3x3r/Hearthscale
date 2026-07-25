@@ -25,6 +25,8 @@ const configSchema = z.object({
 
   /** Better Auth session cookie the browser presents on the relay socket. */
   sessionCookieName: z.string().min(1),
+  /** Better Auth's signing secret, shared only so the cookie HMAC can be verified. */
+  betterAuthSecret: z.string().min(32),
   /** Shared secret the web app sends on internal endpoints (`/internal/*`). */
   internalApiSecret: z.string().min(16),
   /**
@@ -97,6 +99,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     requestTimeoutMs: num(env.REQUEST_TIMEOUT_MS, 120_000),
 
     sessionCookieName: env.SESSION_COOKIE_NAME ?? 'better-auth.session_token',
+    betterAuthSecret: env.BETTER_AUTH_SECRET ?? '',
     internalApiSecret: env.INTERNAL_API_SECRET ?? '',
     allowedOrigins: (env.ALLOWED_ORIGINS ?? '')
       .split(',')

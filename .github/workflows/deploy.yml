@@ -9,9 +9,8 @@ concurrency:
   group: deploy-lightsail
   cancel-in-progress: false
 
-# Service + region are literals (not secret). Everything secret is a repo secret
-# (see docs/DEPLOY.md) — for the static site that's just the AWS credentials and
-# the Cloudflare tunnel token.
+# Service, region, and public origins are literals. Credentials and connection
+# strings are GitHub environment secrets (see docs/DEPLOY.md).
 env:
   AWS_REGION: eu-west-2
   SERVICE_NAME: hearthscale
@@ -87,15 +86,22 @@ jobs:
         env:
           APP_IMAGE: ${{ steps.push.outputs.app_ref }}
           CADDY_IMAGE: ${{ steps.push.outputs.caddy_ref }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
         run: |
           set -euo pipefail
           # Build the container set with jq so values are treated as data
           # (safe against quotes/newlines and shell/expression injection).
-          # Static site for now — no DB or auth env. Those come back when the API does.
           containers=$(jq -n \
             --arg caddy_image "$CADDY_IMAGE" \
             --arg app_image "$APP_IMAGE" \
+            --arg database_url "$DATABASE_URL" \
+            --arg auth_secret "$BETTER_AUTH_SECRET" \
+            --arg google_client_id "$GOOGLE_CLIENT_ID" \
+            --arg google_client_secret "$GOOGLE_CLIENT_SECRET" \
             '{
               caddy: {
                 image: $caddy_image,
@@ -107,7 +113,13 @@ jobs:
                 ports: { "3001": "HTTP" },
                 environment: {
                   NODE_ENV: "production",
-                  PORT: "3001"
+                  PORT: "3001",
+                  PUBLIC_URL: "https://app.hearthscale.com",
+                  SITE_DOMAIN: "hearthscale.com",
+                  DATABASE_URL: $database_url,
+                  BETTER_AUTH_SECRET: $auth_secret,
+                  GOOGLE_CLIENT_ID: $google_client_id,
+                  GOOGLE_CLIENT_SECRET: $google_client_secret
                 }
               }
             }')
