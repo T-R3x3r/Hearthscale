@@ -88,6 +88,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T
 
 export const listDevices = () => request<{ ok: true; devices: DeviceSummary[] }>('/api/devices');
 
+export const getRuntimeConfig = () =>
+  request<{ ok: true; brokerWebSocketUrl: string | null }>('/api/config');
+
 export const renameDevice = (id: string, name: string) =>
   request<{ ok: true }>(`/api/devices/${id}`, {
     method: 'PATCH',

@@ -20,6 +20,20 @@ const router = createBrowserRouter([
     element: <AppShell />,
     children: [
       { index: true, element: <Navigate to="devices" replace /> },
+      {
+        path: 'chat',
+        lazy: async () => {
+          const { ChatPage } = await import('./app/chat/ChatPage.tsx');
+          return { Component: ChatPage };
+        },
+      },
+      {
+        path: 'chat/:conversationId',
+        lazy: async () => {
+          const { ChatPage } = await import('./app/chat/ChatPage.tsx');
+          return { Component: ChatPage };
+        },
+      },
       { path: 'devices', element: <DevicesPage /> },
       { path: 'pair', element: <PairPage /> },
     ],

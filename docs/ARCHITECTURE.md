@@ -6,9 +6,10 @@ brand/visual rules in [`BRAND.md`](BRAND.md).
 
 > **Current state:** the marketing site, shared Postgres layer, Google auth
 > implementation, broker, pairing flow, device dashboard, and chat persistence
-> API are built. The Google OAuth client/secrets and live login verification
-> are not; neither are the chat UI, broker rollout, or desktop client. Plans in
-> §5–§7 record both the decisions and what landed.
+> API plus streaming chat UI are built. The Google OAuth client/secrets and live
+> login verification are not; neither are the device-rename control, broker
+> rollout, or desktop client. Plans in §5–§7 record both the decisions and what
+> landed.
 
 ---
 
@@ -82,23 +83,24 @@ Two things the merge forced, worth knowing because they are load-bearing:
   ownership-safe conversation/message persistence, security headers, static
   SPA serving, and fail-soft database handling.
 - `apps/web`: on-brand landing page plus the authenticated `/app` shell, core
-  device dashboard, and pairing form. The rename API exists; its UI control
-  remains.
+  device dashboard, pairing form, and persisted streaming chat. The rename API
+  exists; its device-dashboard UI control remains.
 - `apps/broker` + `packages/protocol`: durable WebSocket relay and wire protocol.
 - App container + deploy pipeline (Dockerfile, Caddy, cloudflared, Lightsail
   workflow); the broker image exists but is not yet in the live container set.
 
-**Next code work:** build the chat UI against the completed broker and
-persistence layers, then the desktop client. Google OAuth provisioning is
-deliberately deferred but remains the external blocker for the live-user demo.
-Real marketing content remains separate work.
+**Next code work:** add the small device-rename control, then build the desktop
+client. Google OAuth provisioning is deliberately deferred but remains the
+external blocker for the live-user demo. Real marketing content remains
+separate work.
 
-**Verification boundary:** 172 Vitest tests pass locally (117 broker, 19
-protocol, 36 API), including real-Postgres store/API suites, conversation
-lifecycle constraints, and signed-session behavior. Two Playwright tests cover
-the browser auth gate and a real signed seeded session; the exact auth-harness
-commit passed on the GitHub runner. Google itself has not been called, and the
-full broker + fake-device browser loop is still pending.
+**Verification boundary:** 173 Vitest tests pass locally (117 broker, 19
+protocol, 37 API), including real-Postgres store/API suites, conversation
+lifecycle constraints, and signed-session behavior. Six Playwright tests cover
+the browser auth gate, a real signed seeded session, and the full Postgres +
+broker + `fake-device` stream/stop/re-authenticate/reload path; the earlier
+auth-harness commit passed on the GitHub runner. Google itself has not been
+called, and this new full-stack commit still needs its runner confirmation.
 
 ## 4. Conventions (load-bearing — match these)
 
@@ -243,7 +245,7 @@ superseded.
 ```
 apps/web/    Vite SPA + react-router + Tailwind
   /              marketing site (live today)
-  /app/*         auth gate, devices, pair; chat planned
+  /app/*         auth gate, devices, pair, persisted streaming chat
 apps/api/    Express — /api, Better Auth, device + conversation/message CRUD
 apps/broker/ WebSocket relay (separate image/container; rollout pending)
 ```
@@ -254,6 +256,13 @@ apps/broker/ WebSocket relay (separate image/container; rollout pending)
   the same service once broker rollout is complete.
 - **Auth lives in `apps/api`**, mounted per §6 — the Express app is already the
   place for it, and now there is no competing Next.js route handler.
+- **Browser relay discovery is runtime configuration, not a Vite build-time
+  secret.** Public `GET /api/config` returns only the browser WebSocket URL.
+  `PUBLIC_BROKER_URL` can set it explicitly; otherwise development uses
+  `ws://127.0.0.1:8080`, production derives
+  `wss://broker.<SITE_DOMAIN>`, and an unconfigured production site returns
+  `null` so the marketing surface still boots. The internal `BROKER_URL` remains
+  separate because container DNS is not browser-reachable.
 - **Tailwind is added for the app surface**, since hand-rolling a full chat UI in
   plain CSS is slow. shadcn/ui is optional; if used, theme it away from its
   defaults on day one — [`BRAND.md`](BRAND.md) is canon and the shadcn default look

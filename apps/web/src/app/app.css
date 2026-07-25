@@ -29,3 +29,102 @@
   --radius-none: 0px;
   --radius-sm: 2px;
 }
+
+/* Streamed assistant Markdown. react-markdown escapes raw HTML by default; the
+ * rules here are presentation only and stay inside the locked product palette. */
+.chat-markdown > :first-child {
+  margin-top: 0;
+}
+
+.chat-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.chat-markdown p,
+.chat-markdown ul,
+.chat-markdown ol,
+.chat-markdown pre,
+.chat-markdown blockquote,
+.chat-markdown table {
+  margin: 0 0 1rem;
+}
+
+.chat-markdown h1,
+.chat-markdown h2,
+.chat-markdown h3 {
+  margin: 1.5rem 0 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.chat-markdown h1 {
+  font-size: 1.25rem;
+}
+
+.chat-markdown h2 {
+  font-size: 1.1rem;
+}
+
+.chat-markdown h3 {
+  font-size: 1rem;
+}
+
+.chat-markdown ul,
+.chat-markdown ol {
+  padding-left: 1.4rem;
+}
+
+.chat-markdown ul {
+  list-style: square;
+}
+
+.chat-markdown ol {
+  list-style: decimal;
+}
+
+.chat-markdown a {
+  color: #ffd074;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.chat-markdown blockquote {
+  border-left: 1px solid #ff9d2e;
+  padding-left: 1rem;
+  color: #94a1b8;
+}
+
+.chat-markdown :not(pre) > code {
+  border: 1px solid #2b3852;
+  background: #0c162b;
+  padding: 0.1rem 0.3rem;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.85em;
+}
+
+.chat-markdown pre {
+  overflow-x: auto;
+  border: 1px solid #1d2740;
+  background: #0c162b;
+  padding: 1rem;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.chat-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.chat-markdown th,
+.chat-markdown td {
+  border: 1px solid #2b3852;
+  padding: 0.45rem 0.6rem;
+  text-align: left;
+}
+
+.chat-markdown th {
+  background: #0c162b;
+}

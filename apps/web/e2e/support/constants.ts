@@ -1,5 +1,7 @@
 export const E2E_WEB_URL = 'http://127.0.0.1:5173';
 export const E2E_API_URL = 'http://127.0.0.1:3001';
+export const E2E_BROKER_URL = 'http://127.0.0.1:18080';
+export const E2E_BROKER_WS_URL = 'ws://127.0.0.1:18080';
 
 export const E2E_DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgres://postgres:postgres@127.0.0.1:5433/hearthscale';
@@ -15,3 +17,14 @@ export const E2E_SESSION = {
   id: 'playwright-session',
   token: 'playwright-session-token',
 } as const;
+
+export const E2E_DEVICE = {
+  id: '00000000-0000-4000-8000-000000000001',
+  token: 'tok_playwright_fake_device_token',
+  name: 'Playwright Mac mini',
+  modelId: 'qwen3-8b-q4_k_m',
+  modelName: 'Qwen3 8B',
+} as const;
+
+export const E2E_DEVICE_REPLY =
+  'This answer streamed from the fake device through the real Hearthscale broker and into the browser.';

@@ -78,6 +78,24 @@ Each `device.heartbeat` triggers a row update just to move `lastSeenAt`. At
 **Fix:** throttle mirror writes (e.g. only every Nth heartbeat, or when status
 actually changes), or keep liveness in Redis and persist only transitions.
 
+### 1.5 A hard-closed tab can leave a streaming message open — **Medium**
+
+The browser checkpoints accumulated assistant text every 250 ms and writes the
+terminal complete/cancelled/error state. A normal React unmount also makes a
+best-effort error write. A tab crash, force-quit, or simultaneous loss of the
+relay and API can still prevent that terminal request from reaching Postgres,
+leaving the last checkpoint with `status = 'streaming'`.
+
+The resume UI handles this safely: a streaming row not owned by this tab's
+active request is shown as **Interrupted**, and is never replayed
+automatically. That avoids duplicate inference and retains the partial text, but
+the durable status remains stale. It also avoids incorrectly terminating work
+that may still be live in another tab.
+
+**Fix:** a durable request lease/heartbeat and a server-side sweeper, or a
+broker-to-persistence terminal callback. Either needs multi-tab semantics before
+it can safely mutate a row on resume.
+
 ---
 
 ## 2. Scale and availability
@@ -394,19 +412,23 @@ Separate from 6.1 and easy to conflate with it: before product testing landed,
 `apps/web` and `apps/api` — the code actually deployed with hearthscale.com —
 were covered by typecheck, lint and build, and nothing else.
 
-**Partly fixed 2026-07-25:** `apps/api` now has 36 route/auth tests running
+**Substantially fixed 2026-07-25:** `apps/api` now has 37 route/auth tests running
 against real Postgres, covering ownership, revocation ordering, Better Auth's
 session endpoint, Google authorization URL generation, signed/tampered session
 rejection, and the conversation/message lifecycle. `apps/web` has a Playwright
-harness that starts the real API and Vite app against Postgres. Its two browser
-tests prove the unauthenticated gate and an authenticated session made from a
-real Better Auth HMAC cookie.
-
-The harness seeds only a test user/session in global setup and deletes that
-exact identity in teardown; it adds no production route, flag, or auth bypass.
-Coverage is still incomplete until the Postgres + broker + fake-device loop
-exercises device management, streaming chat, cancellation, reconnect, and
+harness with six Chromium tests. It starts the real API and Vite app against
+Postgres, then the production broker entrypoint and the repository's
+`fake-device`; WebSockets are not mocked. It proves the unauthenticated gate, a
+real Better Auth HMAC session, live device/model selection, streamed chat,
+per-request cancellation, relay session rejection/re-authentication, and
 history reload.
+
+The harness seeds only one test user/session and one hashed device credential in
+global setup, then deletes that exact identity in teardown; it adds no
+production route, flag, or auth bypass. Remaining browser gaps are the dashboard
+rename control (§6.13), pairing-code UI, destructive unpair, mobile browsers,
+and the external Google/proxy path. Those are real gaps, so this item remains
+open rather than claiming end-to-end completeness.
 
 ### 6.3 `mvp/` follows different formatting conventions to the root — **Low**
 
@@ -484,14 +506,17 @@ still cannot be performed by a real user.** After provisioning, the callback,
 cookie attributes, database session, sign-out, and broker handshake must be
 checked manually per [`DEPLOY.md`](../DEPLOY.md).
 
-### 6.10 The chat UI does not exist — **High (web app)**
+### 6.10 The chat UI does not exist — ~~**High (web app)**~~ **fixed 2026-07-25**
 
-`03-web-app.md` milestone 3 — the streaming chat pane, model/device selector and
-stop-generation button — is not built. What exists is the shell, the device
-dashboard's core flows, pairing, and the durable conversation/message API. The
-broker side it needs is ready (`chat.send`, `chat.cancel`, streaming, error
-codes), so this is UI/transport integration rather than protocol or persistence
-work.
+**Fixed:** `/app/chat` now has the conversation sidebar, online device/model
+selectors, safe streamed Markdown, stop, explicit errors/empty states,
+conversation rename/delete, and durable reload. The WebSocket reconnects with
+bounded backoff but deliberately does not replay an interrupted request; the
+user must explicitly reuse the prompt, which avoids duplicate generations.
+
+This is exercised through Postgres + the real broker + `fake-device` in
+Playwright, including stop, session-driven socket close/re-authentication, and
+history reload. The hard-close persistence edge is tracked separately in §1.5.
 
 ### 6.11 The store tests require Docker — **Low**
 
@@ -548,12 +573,13 @@ are not enabled yet. The target is decided: the existing Lightsail service at
 7. **6.9 operator setup** — provision the Google OAuth client and three missing
    GitHub secrets. This remains the **Blocker** for a real-user demo, but is
    deliberately deferred while code work continues.
-8. **6.10** — the chat UI. Its broker and persistence layers are now built.
+8. ~~**6.10** — build and full-stack-test the chat UI.~~ Done.
 9. Everything else, roughly by severity.
 
 **Where things stand (2026-07-25):** the broker is durable and every **High**
 fixable inside it is fixed. Better Auth is implemented and its cookie is
 verified, but the live Google client and secrets still need provisioning
-(§6.9), so the demo cannot yet be performed by a real user. §1.2 and §2.1 only
-bite with more than one broker instance, and §5.1 is the E2EE roadmap item in
-[`PRODUCT.md`](../PRODUCT.md).
+(§6.9), so the demo cannot yet be performed by a real user. The seeded-session
+chat loop now works through the real stack; the device rename UI (§6.13) is the
+remaining small web gap. §1.2 and §2.1 only bite with more than one broker
+instance, and §5.1 is the E2EE roadmap item in [`PRODUCT.md`](../PRODUCT.md).

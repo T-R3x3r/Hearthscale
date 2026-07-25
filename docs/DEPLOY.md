@@ -17,10 +17,14 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - [x] React `/app` auth gate and sign-in/sign-out controls.
 - [x] Shared Drizzle auth tables and startup migrations.
 - [x] Cross-subdomain cookie configuration and broker HMAC verification.
-- [x] Local automated verification: 152 tests, including 16 API tests on real
-      Postgres and broker coverage for signed/tampered/expired cookies.
+- [x] Local automated verification: 173 Vitest tests, including 37 API tests on
+      real Postgres and broker coverage for signed/tampered/expired cookies,
+      plus six Chromium tests.
 - [x] Typecheck, lint, build, formatting, peer checks, and production app image.
-- [ ] Push the exact auth commit and confirm its 152-test GitHub Actions run.
+- [x] Push the auth/session-harness commits and confirm their GitHub Actions
+      runs.
+- [ ] Push the full-stack chat commit and confirm its Postgres + broker +
+      `fake-device` Chromium run on GitHub Actions.
 - [ ] Create the Google OAuth client and add demo test users.
 - [ ] Store `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, and
       `GOOGLE_CLIENT_SECRET` in GitHub's `production` environment.
@@ -30,9 +34,10 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - [ ] Deploy the broker and verify the cross-subdomain cookie/relay path.
 
 Automated tests generate Google's authorization URL but do not contact Google
-or exchange a real authorization code. There is no browser/Playwright auth
-test. The unchecked items above are therefore release requirements, not
-ceremonial smoke tests.
+or exchange a real authorization code. Playwright uses a real seeded Better
+Auth session and HMAC-signed cookie without a production bypass; it cannot
+replace the external consent/callback check. The unchecked items above are
+therefore release requirements, not ceremonial smoke tests.
 
 ---
 
@@ -108,6 +113,10 @@ SITE_DOMAIN=hearthscale.com
 
 The second value is load-bearing: it lets the signed session cookie reach
 `broker.hearthscale.com` during the browser WebSocket handshake.
+It also makes `/api/config` derive
+`wss://broker.hearthscale.com/ws/browser` for the SPA. Set
+`PUBLIC_BROKER_URL` only when the public relay origin differs; do not reuse the
+internal container-only `BROKER_URL`.
 
 ### 5. Deploy and verify
 
