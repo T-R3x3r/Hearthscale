@@ -14,10 +14,18 @@ does not exist yet.
 **Only three things are decided. Respect them; don't invent the rest.**
 
 1. **Name** — Hearthscale (short form "Hearth"). Don't rename anything.
-2. **Design & brand** — everything in [`docs/BRAND.md`](docs/BRAND.md) is canon:
-   the mark, the Molten Gold palette (`#ffd074` → `#ff9d2e`), Space Grotesk +
-   JetBrains Mono, and the flat/industrial art direction (no gradient backgrounds,
-   no glows, hard hairlines, square corners, gold only as solid fills).
+2. **Design & brand** — two files, both canon:
+   - [`docs/BRAND.md`](docs/BRAND.md) — the mark, the Molten Gold palette
+     (`#ffd074` → `#ff9d2e`), Space Grotesk + JetBrains Mono, and the
+     flat/industrial art direction (no gradient backgrounds, no glows, hard
+     hairlines, square corners, gold only as solid fills).
+   - [`docs/DESIGN.md`](docs/DESIGN.md) — the **surface** layer: the
+     paper/industrial direction the site and app actually render in (cream
+     paper, navy ink, one ember accent), plus tokens, components and the
+     responsive rules. It is shipped code, not just a spec — the system lives
+     in `apps/web/src/styles/design-system.css` and `apps/web/src/components/`.
+     **Build new pages out of it** (`docs/DESIGN.md` §9); don't re-pick colours,
+     type or spacing per page.
 3. **Naming rationale** — [`docs/NAMING.md`](docs/NAMING.md).
 
 **Everything else is open and must not be assumed** — product architecture, tech

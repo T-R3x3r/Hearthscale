@@ -5,78 +5,18 @@
  * The page is authored on a 1200px canvas and every shape in the hero sits at
  * its exact pixel offset inside it. `useSheetScale` scales that canvas
  * uniformly to the viewport width, so the page is full-bleed and the
- * composition holds its authored proportions exactly.
+ * composition holds its authored proportions exactly. Below 1024px the hero's
+ * decorative layer drops and the structural grids reflow to one column.
+ *
+ * Chrome (header, drawer, footer) and every reusable class come from the shared
+ * design system — see `components/` and `styles/design-system.css`.
  *
  * Presentation only — no data, no backend calls. The fail-soft API client in
  * `api.ts` stays available for the dashboard.
  */
-import { useEffect } from 'react';
-
-/** Design canvas width (docs/DESIGN.md §3). */
-const CANVAS_W = 1200;
-const REFLOW_W = 900;
-
-/**
- * Scales the 1200px design canvas uniformly to the viewport width, so the page
- * is full-bleed and every shape keeps its authored size, position and spacing.
- *
- * The scale is uniform on purpose: making the fold fit the viewport height as
- * well would require widening the canvas, which pulls the ring pill and the
- * gold disc apart and stretches the hero's middle. Instead the nav + hero fill
- * roughly one screen at any normal window aspect and the three steps sit just
- * below. Below REFLOW_W the sheet stops scaling and the grids reflow.
- */
-function useSheetScale() {
-  useEffect(() => {
-    const root = document.documentElement;
-    const fit = () => {
-      const vw = root.clientWidth;
-      root.style.setProperty('--sheet-zoom', String(vw < REFLOW_W ? 1 : vw / CANVAS_W));
-    };
-    fit();
-    window.addEventListener('resize', fit);
-    return () => {
-      window.removeEventListener('resize', fit);
-    };
-  }, []);
-}
-
-interface MarkProps {
-  width: number;
-  height: number;
-  /** Molten Gold gradient (nav) vs. flat ink monochrome (footer). BRAND.md §2. */
-  gradient?: boolean;
-}
-
-/** The grate mark, tight crop. See docs/BRAND.md §1. */
-function Mark({ width, height, gradient = true }: MarkProps) {
-  return (
-    <svg width={width} height={height} viewBox="9 14 46 36" fill="none" aria-hidden="true">
-      <g stroke={gradient ? 'url(#hs-mark-gold)' : '#0c162b'} strokeWidth="6" strokeLinecap="round">
-        <path d="M14 46V31" />
-        <path d="M23 46V24" />
-        <path d="M32 46V19" />
-        <path d="M41 46V24" />
-        <path d="M50 46V31" />
-      </g>
-      {gradient && (
-        <defs>
-          <linearGradient
-            id="hs-mark-gold"
-            x1="32"
-            y1="19"
-            x2="32"
-            y2="46"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop stopColor="#ffd074" />
-            <stop offset="1" stopColor="#ff9d2e" />
-          </linearGradient>
-        </defs>
-      )}
-    </svg>
-  );
-}
+import { SiteFooter } from './components/SiteFooter.tsx';
+import { SiteHeader } from './components/SiteHeader.tsx';
+import { useSheetScale } from './useSheetScale.ts';
 
 /** 23 concentric hairline rounded rects filling the hero's pill. */
 function Rings() {
@@ -123,7 +63,7 @@ const STEPS = [
     n: '01',
     label: 'INSTALL',
     title: 'Drag Hearth to Applications',
-    copy: 'A 14 MB tray app. It ships the engine and picks a model that fits your machine — nothing to install after it.',
+    copy: 'A 14 MB tray app. It ships the engine and picks a model that fits your machine — nothing to install after it.',
   },
   {
     n: '02',
@@ -136,6 +76,30 @@ const STEPS = [
     label: 'USE IT',
     title: 'Open the chat from anywhere',
     copy: 'Any browser, any device, signed in as you. The prompt travels to your hardware and the answer comes back.',
+  },
+] as const;
+
+const CAPS = [
+  {
+    label: 'MULTI-DEVICE',
+    title: 'Every machine you own, one account',
+    copy: 'Pair the desktop upstairs and the laptop in your bag. Pick which one answers, per conversation.',
+  },
+  {
+    label: 'YOUR MODELS',
+    title: 'Swap models without swapping tools',
+    copy: 'Bundled defaults to start, any GGUF you like after. The endpoint stays the same when the model changes.',
+  },
+  {
+    label: 'ROADMAP · API',
+    title: 'OpenAI-compatible, when you need code',
+    copy: 'Point an existing client at your own key and keep the SDK you already wrote.',
+    endpoint: 'api.hearthscale.com/v1',
+  },
+  {
+    label: 'HEADROOM',
+    title: 'Built for agents, not just chat',
+    copy: 'Chat is the first surface. The same relay is what long-running, tool-using work will ride on.',
   },
 ] as const;
 
@@ -171,26 +135,7 @@ export function App() {
 
   return (
     <div className="sheet">
-      <header className="nav">
-        <a className="lockup" href="/">
-          <Mark width={38} height={30} />
-          <span className="wm">Hearthscale</span>
-        </a>
-        <nav className="nav-right">
-          <a className="nav-link" href="#how">
-            HOW IT WORKS
-          </a>
-          <a className="nav-link" href="#pricing">
-            PRICING
-          </a>
-          <a className="btn btn-nav-ghost" href="#download">
-            LOG IN
-          </a>
-          <a className="btn btn-nav-primary" href="#download">
-            DOWNLOAD
-          </a>
-        </nav>
-      </header>
+      <SiteHeader />
 
       <main>
         {/* Hero. DOM order carries the stacking: disc (z2) → circle → triangle
@@ -292,54 +237,21 @@ export function App() {
             <h2 className="h-section">A private endpoint that behaves like a hosted one.</h2>
           </div>
           <div className="grid-bleed caps-grid">
-            <div className="caps-cell">
-              <div className="caps-tag">
-                <span className="dot" />
-                <span className="label">MULTI-DEVICE</span>
+            {CAPS.map((c) => (
+              <div className="caps-cell" key={c.label}>
+                <div className="caps-tag">
+                  <span className="dot" />
+                  <span className="label">{c.label}</span>
+                </div>
+                <h3>{c.title}</h3>
+                <p className="copy">{c.copy}</p>
+                {'endpoint' in c && <div className="endpoint">{c.endpoint}</div>}
               </div>
-              <h3>Every machine you own, one account</h3>
-              <p className="copy">
-                Pair the desktop upstairs and the laptop in your bag. Pick which one answers, per
-                conversation.
-              </p>
-            </div>
-            <div className="caps-cell">
-              <div className="caps-tag">
-                <span className="dot" />
-                <span className="label">YOUR MODELS</span>
-              </div>
-              <h3>Swap models without swapping tools</h3>
-              <p className="copy">
-                Bundled defaults to start, any GGUF you like after. The endpoint stays the same when
-                the model changes.
-              </p>
-            </div>
-            <div className="caps-cell">
-              <div className="caps-tag">
-                <span className="dot" />
-                <span className="label">ROADMAP · API</span>
-              </div>
-              <h3>OpenAI-compatible, when you need code</h3>
-              <p className="copy">
-                Point an existing client at your own key and keep the SDK you already wrote.
-              </p>
-              <div className="endpoint">api.hearthscale.com/v1</div>
-            </div>
-            <div className="caps-cell">
-              <div className="caps-tag">
-                <span className="dot" />
-                <span className="label">HEADROOM</span>
-              </div>
-              <h3>Built for agents, not just chat</h3>
-              <p className="copy">
-                Chat is the first surface. The same relay is what long-running, tool-using work will
-                ride on.
-              </p>
-            </div>
+            ))}
           </div>
         </section>
 
-        <section className="privacy">
+        <section id="privacy" className="privacy on-ink">
           <div className="privacy-hatch" aria-hidden="true" />
           <div className="privacy-inner">
             <div className="privacy-l">
@@ -469,19 +381,7 @@ export function App() {
         </section>
       </main>
 
-      <footer className="footer">
-        <div className="footer-lockup">
-          <Mark width={26} height={21} gradient={false} />
-          <span className="wm">Hearthscale</span>
-        </div>
-        <nav className="footer-links">
-          <a href="#how">HOW IT WORKS</a>
-          <a href="#pricing">PRICING</a>
-          <a href="#download">DOCS</a>
-          <a href="#download">PRIVACY</a>
-          <a href="#download">LOG IN</a>
-        </nav>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

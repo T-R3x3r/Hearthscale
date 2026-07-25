@@ -2,14 +2,19 @@
 
 Implementation guide for the marketing site, auth, onboarding and the web app.
 Visual reference: the "Hearthscale Landing" and "Hearthscale Style Guide"
-compositions in the Claude Design project, implemented 1:1 in
-[`apps/web/src/App.tsx`](../apps/web/src/App.tsx) +
-[`styles.css`](../apps/web/src/styles.css). Brand/mark rules live in
-[`BRAND.md`](BRAND.md) — this file is the **surface** layer: the paper/industrial
-direction chosen 2026-07-25 for `hearthscale.com` and `app.hearthscale.com`.
+compositions in the Claude Design project, implemented 1:1 in `apps/web`.
+Brand/mark rules live in [`BRAND.md`](BRAND.md) — this file is the **surface**
+layer: the paper/industrial direction chosen 2026-07-25 for `hearthscale.com`
+and `app.hearthscale.com`.
 
 Direction in one line: **a printed spec sheet — cream paper, navy ink, one hot
 orange, hard hairlines, zero radius, mono for anything technical.**
+
+**This is not just a spec — it is shipped code.** The tokens, components and
+chrome below exist in
+[`design-system.css`](../apps/web/src/styles/design-system.css) and
+[`components/`](../apps/web/src/components). New pages inherit all of it; see
+§9 before building one.
 
 ---
 
@@ -82,7 +87,7 @@ Rules:
 - Grid seams: `border-top` + `border-left` on the wrapper, `border-right` +
   `border-bottom` on each cell → every seam stays exactly 1px. Full-bleed grids
   take their outer left/right hairline from the sheet and only draw inner seams
-  (`.grid-boxed` / `.grid-bleed` in `styles.css`).
+  (`.grid-boxed` / `.grid-bleed`).
 - `gap: 0` for structural grids; use `gap` freely inside a cell for content rows.
 - Section padding: marketing 44–58px vertical / 40–64px horizontal;
   in-app 20–24px. Content container 1200px, hard-edged, no drop shadow.
@@ -90,12 +95,17 @@ Rules:
 
 ### The 1200px canvas
 
-The landing composition is authored at exactly 1200px and its hero is an
-absolutely-positioned canvas. It is implemented to render **1:1 at ≥1200px**.
-Between 900 and 1200px the whole sheet is scaled proportionally (`zoom`, driven
-by `useSheetZoom`) so no shape moves relative to another; below 900px the
-structural grids reflow to one column and the hero's decorative layer (circles,
-clipped triangle, ring pill, ticker rails, oversized numeral) is dropped.
+Compositions are authored at exactly 1200px; the landing hero is an
+absolutely-positioned canvas on it. At ≥1024px the whole sheet is scaled
+**uniformly** to the viewport width (`zoom`, driven by `useSheetScale`), so the
+page is full-bleed and no shape moves relative to another. Below 1024px the
+sheet stops scaling, the grids reflow to one column and art composed for the
+canvas — the circles, clipped triangle, ring pill, ticker rails and oversized
+numeral — is dropped rather than cropped. See §9.
+
+Where the source composition renders `content-box`, the implementation carries
+the **summed** border-box value (the hero disc is 622px, not its authored 560 +
+62 padding) so the geometry matches the design exactly.
 
 ## 4. Components
 
@@ -184,3 +194,60 @@ Rust mono labels are ≥10px/600 with wide tracking; never use rust for body cop
 Hit targets ≥44px on touch, ≥32px in-app pointer UI. Hatching stays under
 `pointer-events:none` overlays and never behind small text. Visible focus =
 2px ember outline offset 2px (keyboard only).
+
+## 9. Implementation — building a new page
+
+```
+apps/web/src/
+  styles.css                  entry point; @imports the layers below
+  styles/design-system.css    SHARED — tokens, base, type roles, layout
+                              primitives, components, site chrome
+  styles/landing.css          page-specific rules for `/`
+  components/Mark.tsx         the mark (gradient / monochrome)
+  components/SiteHeader.tsx   nav bar + burger + mobile drawer
+  components/SiteFooter.tsx   footer
+  useSheetScale.ts            scales the 1200px canvas to the viewport
+  App.tsx                     the landing page
+```
+
+To add a page:
+
+1. Wrap it in `<div className="sheet">` and call `useSheetScale()`, so it sits
+   on the same canvas and scales the same way.
+2. Mount `<SiteHeader />` and `<SiteFooter />` — that gets the desktop bar, the
+   sticky mobile bar, the burger and the drawer for free.
+3. Compose the shared classes: `.sec-index`, `.label`, `.copy`, `.h-section`,
+   `.btn`+variants, `.field`, `.status` / `.chip` / `.endpoint`, `.panel`,
+   `.spec-list`, `.figure`, `.grid-boxed` / `.grid-bleed`, `.hatch-*`.
+   Put an ink section inside `.on-ink` and the accents recolour themselves.
+4. Only genuinely page-specific rules go in a new `styles/<page>.css`, imported
+   from `styles.css` **after** the design system.
+
+Two rules that are easy to get wrong:
+
+- **Media queries add no specificity.** The reflow block in
+  `design-system.css` cannot override a rule a later page stylesheet declares
+  at the same specificity. If a page sets its own `grid-template-columns`, it
+  must collapse them in its own `@media (max-width: 1023px)` block.
+- **The reflow breakpoint is 1024px** and lives in three places that must agree:
+  the media queries, `REFLOW_W` in `useSheetScale.ts`, and `DESKTOP_MQ` in
+  `SiteHeader.tsx`.
+
+### Responsive behaviour
+
+- **≥1024px** — the 1200px canvas scaled uniformly to the viewport width.
+  Full-bleed, and every authored proportion preserved exactly. The scale is
+  uniform on purpose: fitting the viewport _height_ too would mean widening the
+  canvas, which pulls edge-anchored art apart and stretches a composition's
+  middle.
+- **<1024px** — the sheet stops scaling, the header becomes sticky and collapses
+  to lockup + burger, the links move into the ink drawer, structural grids go to
+  one column, and art composed for the 1200px canvas is dropped rather than
+  cropped.
+
+### The drawer is the app's chrome
+
+`SiteHeader`'s drawer is an ink panel per §7, grouped into `.drawer-group`
+sections. The product's own surfaces — paired devices, connection status, the
+chat entry point — mount inside it as additional groups above the actions, so
+adding them does not change the header shell.

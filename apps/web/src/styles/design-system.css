@@ -1,0 +1,822 @@
+/**
+ * Hearthscale design system — "printed spec sheet".
+ *
+ * This file is the shared layer: tokens, base/reset, type roles, layout
+ * primitives, site chrome and the reusable components from docs/DESIGN.md §4.
+ * Any new page gets all of it for free — build pages out of these classes and
+ * only add page-specific rules alongside (see `landing.css` for the pattern).
+ *
+ * Rules that are easy to break, so they live here rather than per page:
+ *   · radius 0 everywhere (the app-icon tile is the only rounded shape)
+ *   · hairlines, never shadows
+ *   · one accent (ember), used as a solid fill only
+ *   · Molten Gold gradient is the logo, nothing else
+ *   · mono for anything a machine produced or reads
+ *
+ * See docs/DESIGN.md for the full spec and docs/BRAND.md for the mark.
+ */
+
+:root {
+  /* surfaces */
+  --paper: #f7efdf;
+  --paper-2: #fbf5e9;
+  --ink: #0c162b;
+  --ink-soft: #4a5468;
+  --ink-25: rgba(12, 22, 43, 0.25);
+  --ink-30: rgba(12, 22, 43, 0.3);
+  --ink-35: rgba(12, 22, 43, 0.35);
+
+  /* accent — one, and only one */
+  --ember: #e2551e;
+  --ember-deep: #8a3c0c;
+  --rust: #b8641a;
+  --gold: #ff9d2e;
+  --gold-2: #ffd074;
+  --blueprint: #6596b7;
+
+  /* on-ink text */
+  --on-ink: #f7efdf;
+  --on-ink-2: #94a1b8;
+  --on-ink-3: #5e6b83;
+  --line-ink: #2b3852;
+
+  /* type */
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+
+  --radius: 0;
+  --hairline: 1px solid var(--ink);
+  --hairline-ink: 1px solid var(--line-ink);
+
+  /* hatch library — backgrounds only, 1px lines every 5-7px */
+  --hatch-ember-strong: repeating-linear-gradient(
+    90deg,
+    rgba(224, 122, 31, 0.22) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-ember-vert: repeating-linear-gradient(
+    90deg,
+    rgba(224, 122, 31, 0.12) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-ember-pro: repeating-linear-gradient(
+    90deg,
+    rgba(224, 122, 31, 0.14) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-ember: repeating-linear-gradient(
+    45deg,
+    rgba(224, 122, 31, 0.12) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-blueprint: repeating-linear-gradient(
+    -45deg,
+    rgba(101, 150, 183, 0.18) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-blueprint-mat: repeating-linear-gradient(
+    90deg,
+    rgba(101, 150, 183, 0.4) 0 1px,
+    transparent 1px 5px
+  );
+  --hatch-on-ink: repeating-linear-gradient(
+    45deg,
+    rgba(247, 239, 223, 0.07) 0 1px,
+    transparent 1px 7px
+  );
+
+  /* layout */
+  --sheet-w: 1200px;
+  --nav-h: 63px; /* 62px bar + 1px rule */
+  --nav-h-mobile: 60px;
+  --gutter-mobile: 20px;
+  --z-nav: 50;
+  --z-drawer: 45;
+
+  --t: 120ms linear; /* the only transition speed — docs/DESIGN.md §5 */
+}
+
+/* ── base ────────────────────────────────────────────────────────────────── */
+
+* {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-display);
+  -webkit-font-smoothing: antialiased;
+  /*
+   * Absorbs sub-pixel rounding on the zoomed sheet. Must be `hidden`, not
+   * `clip`: `clip` on one axis forces the other to `clip` too, which would
+   * kill vertical scrolling. `hidden` leaves overflow-y resolving to `auto`.
+   */
+  overflow-x: hidden;
+}
+/* set while a drawer/modal owns the screen */
+body.is-locked {
+  overflow: hidden;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+h1,
+h2,
+h3,
+p,
+figure,
+dl,
+dd {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  font-weight: 700;
+}
+svg {
+  display: block;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+}
+
+/* ── type roles (docs/DESIGN.md §2) ──────────────────────────────────────── */
+
+/* § 03 — PRIVACY, § 01 — HOW IT WORKS … */
+.sec-index {
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.28em;
+  color: var(--rust);
+}
+/* № 01, INSTALL, MULTI-DEVICE … */
+.label {
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.24em;
+  color: var(--rust);
+}
+.copy {
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.h-section {
+  font-size: 40px;
+  letter-spacing: -0.03em;
+  line-height: 1.04;
+}
+/* mono data: endpoints, sizes, latencies */
+.mono {
+  font: 500 12.5px var(--font-mono);
+  color: var(--ink);
+}
+
+/* on an ink panel, the accent text is gold rather than rust */
+.on-ink .sec-index,
+.on-ink .label {
+  color: var(--gold);
+}
+
+/* ── layout primitives (docs/DESIGN.md §3) ───────────────────────────────── */
+
+/*
+ * The sheet is the 1200px design canvas, scaled uniformly by `zoom` (set by
+ * `useSheetScale`) to the viewport width — full-bleed, no side rules, no
+ * letterboxing, every authored proportion preserved exactly.
+ */
+.sheet {
+  width: var(--sheet-w);
+  zoom: var(--sheet-zoom, 1);
+  background: var(--paper);
+  color: var(--ink);
+  overflow: hidden;
+}
+
+/*
+ * Structural grids: seams stay exactly 1px.
+ * `grid-boxed`  — inset grids, fully boxed (border-top/left on the wrapper,
+ *                 border-right/bottom on each cell).
+ * `grid-bleed`  — full-bleed grids; the outer left/right hairline comes from
+ *                 the sheet, so only the seams between cells are drawn.
+ */
+.grid-boxed {
+  display: grid;
+  border-top: var(--hairline);
+  border-left: var(--hairline);
+}
+.grid-boxed > * {
+  border-right: var(--hairline);
+  border-bottom: var(--hairline);
+}
+.grid-bleed {
+  display: grid;
+  border-top: var(--hairline);
+}
+
+/* hatch utilities — one per region, never under text below 13px */
+.hatch-ember {
+  background: var(--hatch-ember);
+}
+.hatch-ember-vert {
+  background: var(--hatch-ember-vert);
+}
+.hatch-blueprint {
+  background: var(--hatch-blueprint);
+}
+
+/* ── buttons (docs/DESIGN.md §4) ─────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font: 700 12px var(--font-mono);
+  letter-spacing: 0.1em;
+  border-radius: 0;
+  transition:
+    background-color var(--t),
+    color var(--t),
+    border-color var(--t);
+}
+.btn-primary {
+  background: var(--ember);
+  color: var(--paper);
+  padding: 14px 24px;
+}
+.btn-primary:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.btn-secondary {
+  border: var(--hairline);
+  color: var(--ink);
+  background: var(--paper);
+  padding: 13px 22px;
+}
+.btn-secondary:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.btn[aria-disabled='true'],
+.btn:disabled {
+  border: 1px solid var(--ink-35);
+  background: none;
+  color: var(--ink-35);
+  pointer-events: none;
+}
+/* on an ink panel */
+.on-ink .btn-secondary {
+  border-color: var(--on-ink);
+  color: var(--on-ink);
+  background: none;
+}
+.on-ink .btn-secondary:hover {
+  background: var(--on-ink);
+  color: var(--ink);
+}
+
+/* ── fields (docs/DESIGN.md §4) ──────────────────────────────────────────── */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.field > label {
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.field input,
+.field select,
+.field textarea {
+  font: 500 13px var(--font-mono);
+  color: var(--ink);
+  background: var(--paper-2);
+  border: var(--hairline);
+  border-radius: 0;
+  padding: 13px 12px;
+  min-height: 44px;
+  transition: border-color var(--t);
+}
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  outline: none;
+  border-color: var(--ember); /* border colour only — no ring, no glow */
+}
+.field-error {
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ember);
+}
+.field.is-invalid input {
+  border-color: var(--ember);
+}
+
+/* ── status (docs/DESIGN.md §4) — square dots, never circles ─────────────── */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: var(--hairline);
+  padding: 8px 12px;
+  font: 600 10.5px var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.status::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  background: var(--ink-soft);
+  flex: none;
+}
+.status.is-live::before {
+  background: var(--ember);
+}
+.status.is-idle {
+  border-color: var(--ink-35);
+  color: var(--ink-soft);
+}
+/* metric chip */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 9px 12px;
+  font: 600 10.5px var(--font-mono);
+  letter-spacing: 0.16em;
+}
+/* inline mono value on paper-2, e.g. an endpoint */
+.endpoint {
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  background: var(--paper-2);
+  border: 1px solid var(--ink-30);
+  padding: 10px 12px;
+}
+
+/* ── panel + spec list (docs/DESIGN.md §4) ───────────────────────────────── */
+
+.panel {
+  border: var(--hairline);
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border-bottom: var(--hairline);
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.2em;
+}
+.panel-head .idx {
+  color: var(--rust);
+}
+.panel-body {
+  padding: 18px 16px;
+}
+
+/* hairline term/value rows — used for spec tables and metric lists */
+.spec-list {
+  border-top: var(--hairline);
+}
+.spec-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 15px 0;
+  border-bottom: var(--hairline);
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.14em;
+}
+.spec-row:last-child {
+  border-bottom: 0;
+}
+.spec-row dt {
+  color: var(--ink-soft);
+  margin: 0;
+}
+.spec-row dd {
+  margin: 0;
+  text-align: right;
+}
+.on-ink .spec-list,
+.on-ink .spec-row {
+  border-color: var(--line-ink);
+}
+.on-ink .spec-row dt {
+  color: var(--on-ink-3);
+}
+
+/* ── figure (docs/DESIGN.md §4 imagery) ──────────────────────────────────── */
+
+.figure {
+  border-left: var(--hairline);
+  border-right: var(--hairline);
+  border-bottom: var(--hairline);
+  padding: 14px 14px 0;
+}
+/* 420px mat + 1px frame */
+.figure-mat {
+  height: 422px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  background: var(--hatch-blueprint-mat), var(--paper-2);
+  border: 1px solid var(--ink-35);
+}
+.figure-tag {
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.26em;
+  color: var(--ink);
+  background: var(--paper-2);
+  padding: 8px 14px;
+  border: var(--hairline);
+}
+.figure-spec {
+  font: 500 10px var(--font-mono);
+  letter-spacing: 0.16em;
+  color: var(--blueprint);
+  background: var(--paper-2);
+  padding: 0 8px;
+}
+.figure-cap {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 10px 2px 12px;
+  font: 600 9.5px var(--font-mono);
+  letter-spacing: 0.22em;
+  color: var(--rust);
+}
+
+/* ── site chrome: nav (docs/DESIGN.md §4) ────────────────────────────────── */
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  height: var(--nav-h);
+  padding: 0 36px;
+  border-bottom: var(--hairline);
+  background: var(--paper);
+}
+.lockup {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  background: var(--paper);
+  padding: 4px 10px 4px 0;
+}
+.lockup .wm {
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+  line-height: 0.8;
+}
+.nav-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  background: var(--paper);
+  padding: 4px 0 4px 12px;
+}
+.nav-link {
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.14em;
+  color: var(--ink);
+  transition: color var(--t);
+}
+.nav-link:hover {
+  color: var(--ember);
+}
+/* nav variants keep the design's tighter bar metrics */
+.btn-nav-ghost {
+  min-height: 0;
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.14em;
+  border: var(--hairline);
+  color: var(--ink);
+  padding: 9px 16px;
+}
+.btn-nav-ghost:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.btn-nav-primary {
+  min-height: 0;
+  font: 700 11px var(--font-mono);
+  letter-spacing: 0.14em;
+  background: var(--ember);
+  color: var(--paper);
+  padding: 10px 18px;
+}
+.btn-nav-primary:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* burger — desktop hides it; the mobile block below turns it on */
+.burger {
+  display: none;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  border: var(--hairline);
+  background: var(--paper);
+  transition:
+    background-color var(--t),
+    color var(--t);
+}
+.burger:hover,
+.burger[aria-expanded='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.burger i {
+  display: block;
+  width: 18px;
+  height: 2px;
+  background: currentColor;
+}
+.burger-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* mechanical, not animated (docs/DESIGN.md §5) */
+.burger-x {
+  position: relative;
+  width: 18px;
+  height: 18px;
+}
+.burger-x i {
+  position: absolute;
+  top: 8px;
+  left: 0;
+}
+.burger-x i:first-child {
+  transform: rotate(45deg);
+}
+.burger-x i:last-child {
+  transform: rotate(-45deg);
+}
+
+/* ── site chrome: drawer ─────────────────────────────────────────────────── */
+
+/*
+ * Full-screen ink panel under the sticky mobile bar. It is the app's chrome
+ * surface (docs/DESIGN.md §7), so the product's own surfaces — chat, paired
+ * devices, connection status — mount inside it as further `.drawer-group`
+ * sections once auth lands.
+ */
+.drawer {
+  position: fixed;
+  top: var(--nav-h-mobile);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-drawer);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--ink);
+  color: var(--on-ink);
+  border-top: var(--hairline);
+}
+.drawer[hidden] {
+  display: none;
+}
+.drawer-group {
+  border-bottom: var(--hairline-ink);
+}
+.drawer-group:last-child {
+  border-bottom: 0;
+}
+.drawer-label {
+  display: block;
+  padding: 20px 20px 10px;
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.28em;
+  color: var(--gold);
+}
+.drawer-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  padding: 0 20px;
+  border-top: var(--hairline-ink);
+  font: 600 13px var(--font-mono);
+  letter-spacing: 0.18em;
+  color: var(--on-ink);
+  transition:
+    background-color var(--t),
+    color var(--t);
+}
+.drawer-link:hover,
+.drawer-link:active {
+  background: var(--ember);
+  color: var(--paper);
+}
+.drawer-link .idx {
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.2em;
+  color: var(--on-ink-3);
+}
+.drawer-link:hover .idx,
+.drawer-link:active .idx {
+  color: var(--paper);
+}
+.drawer-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+}
+.drawer-actions .btn {
+  width: 100%;
+}
+.drawer-note {
+  padding: 0 20px 24px;
+  font: 500 11px var(--font-mono);
+  letter-spacing: 0.14em;
+  color: var(--on-ink-3);
+  line-height: 1.7;
+}
+
+/* ── site chrome: footer ─────────────────────────────────────────────────── */
+
+.site-footer {
+  border-top: var(--hairline);
+  background: var(--paper);
+  padding: 30px 36px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 30px;
+}
+.footer-lockup {
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+}
+.footer-lockup .wm {
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+  line-height: 0.8;
+}
+.footer-links {
+  display: flex;
+  gap: 22px;
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.18em;
+  color: var(--ink-soft);
+}
+.footer-links a {
+  transition: color var(--t);
+}
+.footer-links a:hover {
+  color: var(--ember);
+}
+
+/* ── below the canvas: reflow (docs/DESIGN.md §3) ────────────────────────── */
+
+@media (max-width: 1023px) {
+  /* sticky needs a scrollable ancestor — the sheet must not clip here */
+  .sheet {
+    width: auto;
+    max-width: 100%;
+    zoom: 1;
+    overflow: visible;
+  }
+
+  .site-nav {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-nav);
+    height: var(--nav-h-mobile);
+    padding: 0 var(--gutter-mobile);
+    gap: 12px;
+  }
+  .lockup {
+    padding: 0;
+    gap: 8px;
+  }
+  .lockup .wm {
+    font-size: 21px;
+  }
+  .lockup svg {
+    width: 28px;
+    height: 22px;
+  }
+  /* desktop links live in the drawer on small screens */
+  .nav-right {
+    display: none;
+  }
+  .burger {
+    display: flex;
+  }
+
+  /*
+   * Default single column for grids that don't set their own tracks. A page
+   * that declares its own `grid-template-columns` must also collapse them in
+   * its own stylesheet — media queries add no specificity, so a later file
+   * (landing.css) wins over this block on source order.
+   */
+  .grid-boxed,
+  .grid-bleed {
+    grid-template-columns: 1fr;
+  }
+
+  .h-section {
+    font-size: clamp(26px, 7vw, 34px);
+  }
+
+  .figure {
+    padding: 10px 10px 0;
+  }
+  .figure-mat {
+    height: 240px;
+    padding: 0 14px;
+  }
+  .figure-tag {
+    letter-spacing: 0.18em;
+    padding: 8px 10px;
+  }
+  .figure-cap {
+    flex-direction: column;
+    gap: 4px;
+    letter-spacing: 0.16em;
+  }
+
+  .spec-row {
+    flex-direction: column;
+    gap: 4px;
+    padding: 13px 0;
+  }
+  .spec-row dd {
+    text-align: left;
+    color: var(--on-ink, inherit);
+  }
+
+  .site-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+    padding: 26px var(--gutter-mobile);
+  }
+  .footer-links {
+    flex-wrap: wrap;
+    gap: 14px 20px;
+  }
+  .footer-links a {
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  * {
+    transition-duration: 0ms !important;
+  }
+}
