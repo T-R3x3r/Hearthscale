@@ -7,7 +7,7 @@ The web app *is* the product surface: a ChatGPT-quality chat UI at **app.hearths
 > **Stack superseded 2026-07-25.** This plan originally specified Next.js at a
 > standalone `apps/web`. The product UI now **folds into the existing Vite + React
 > SPA** that already serves the marketing site, with auth and CRUD in `apps/api`
-> (Express). See [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §7. The milestones
+> (Express). See [`ARCHITECTURE.md`](../ARCHITECTURE.md) §7. The milestones
 > below still hold — only the framework underneath them changed.
 
 ## Stack
@@ -17,19 +17,19 @@ The web app *is* the product surface: a ChatGPT-quality chat UI at **app.hearths
   points `app.hearthscale.com` at the same container. *(Was: Next.js App Router.)*
 - **`apps/api`** (Express) owns Better Auth, chat CRUD, and the device REST
   endpoints. *(Was: Next.js API routes.)*
-- Tailwind + shadcn/ui, **themed to [`BRAND.md`](../../docs/BRAND.md)**: Space Grotesk + JetBrains Mono (never Inter/system sans), flat/industrial, square corners (radius ≤2px), hard 1px hairlines instead of card shadows, Molten Gold `#ff9d2e` as the sole accent (solid fills only — no gradients or glows). The shadcn default look is explicitly the "before"; theme it away from day one.
+- Tailwind + shadcn/ui, **themed to [`BRAND.md`](../BRAND.md)**: Space Grotesk + JetBrains Mono (never Inter/system sans), flat/industrial, square corners (radius ≤2px), hard 1px hairlines instead of card shadows, Molten Gold `#ff9d2e` as the sole accent (solid fills only — no gradients or glows). The shadcn default look is explicitly the "before"; theme it away from day one.
 - Drizzle + Postgres — owns the schema and migrations for the whole system (users, sessions, devices, chats, messages)
 - Better Auth: **Google only** for the MVP, self-hosted (decided 2026-07-25 — email/password is dropped; it needs an email provider for verification and reset, which is scope for no demo benefit)
 - Streaming: browser ↔ broker WSS (per protocol); CRUD via `apps/api` routes
 - Deploy: **AWS Lightsail, same container service as the marketing site and the
   broker** (decided 2026-07-25 — *not* Vercel as this plan originally said).
-  Postgres is **PlanetScale**, per [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §5.
+  Postgres is **PlanetScale**, per [`ARCHITECTURE.md`](../ARCHITECTURE.md) §5.
 - **Built in the root workspace, not `mvp/`** — `mvp/` merges into it first
   (decided 2026-07-25). Don't start this plan inside `mvp/`.
 
 ## What the broker already provides
 
-The broker is built ([`02-broker.md`](02-broker.md) · [`apps/broker/README.md`](../apps/broker/README.md)).
+The broker is built ([`02-broker.md`](02-broker.md) · [`apps/broker/README.md`](../../apps/broker/README.md)).
 This is the contract it exposes and the wiring this app has to get right.
 
 ### Endpoints
@@ -53,7 +53,7 @@ let people type `7gx k4p`.
   everything else works fine. Better Auth needs its cross-subdomain cookie
   option set so the cookie is scoped to `.hearthscale.com`. Budget time for
   this one — it fails in a way that looks like a broker bug.
-  ([`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §6.6 already names the
+  ([`ARCHITECTURE.md`](../ARCHITECTURE.md) §6.6 already names the
   mechanism — `SITE_DOMAIN` "scopes the session cookie across subdomains" — so
   this is a matter of not dropping it, not of inventing it.)
 - **`ALLOWED_ORIGINS`** on the broker must include this app's origin. It
@@ -66,7 +66,7 @@ let people type `7gx k4p`.
 ### The handoff this app owns
 
 **The broker has no database and is waiting on this app for one.** It talks to
-a `Store` port ([`apps/broker/src/store/types.ts`](../apps/broker/src/store/types.ts))
+a `Store` port ([`apps/broker/src/store/types.ts`](../../apps/broker/src/store/types.ts))
 with only an in-memory implementation, because this plan owns the schema and
 migrations and the broker shouldn't invent tables it doesn't own.
 
@@ -130,7 +130,7 @@ reissues the prompt is worth having ([`SHORTCUTS.md`](SHORTCUTS.md) §4.2).
 
 All of this is reachable today against `fake-device`, which can stream at a set
 rate, answer with scripted text, simulate a wedged engine, and return
-`MODEL_NOT_LOADED` — see [`packages/fake-device/README.md`](../packages/fake-device/README.md).
+`MODEL_NOT_LOADED` — see [`packages/fake-device/README.md`](../../packages/fake-device/README.md).
 
 ### 4. Persistence & polish
 - Persist messages as they stream; resume, rename, delete conversations

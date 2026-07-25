@@ -2,7 +2,7 @@
 
 ## Context
 
-The client — named **"Hearth"** per [`NAMING.md`](../../docs/NAMING.md) — is a tray daemon, **not** a chat app: it turns the user's Mac into a device in their Hearthscale account. First run: sign in via device code, detect hardware, download a recommended model, connect outbound to the broker, done. Zero-knowledge by design: it bundles and manages its own engine and does **not** detect or depend on existing runtimes (Ollama/LM Studio adapters are roadmap, as is the `hearth` CLI). Implements the device side of [the protocol](01-protocol.md). Independent of the web app; needs a running broker (or its integration tests) to verify against.
+The client — named **"Hearth"** per [`NAMING.md`](../NAMING.md) — is a tray daemon, **not** a chat app: it turns the user's Mac into a device in their Hearthscale account. First run: sign in via device code, detect hardware, download a recommended model, connect outbound to the broker, done. Zero-knowledge by design: it bundles and manages its own engine and does **not** detect or depend on existing runtimes (Ollama/LM Studio adapters are roadmap, as is the `hearth` CLI). Implements the device side of [the protocol](01-protocol.md). Independent of the web app; needs a running broker (or its integration tests) to verify against.
 
 ## Stack
 
@@ -28,13 +28,13 @@ The client — named **"Hearth"** per [`NAMING.md`](../../docs/NAMING.md) — is
 - `device.hello` + heartbeats with hardware info and installed models
 
 ### 4. Tauri shell
-- Onboarding window: sign-in/pair → hardware summary → "we recommend model X" → download with progress → done. Styled per [`BRAND.md`](../../docs/BRAND.md) (flat/industrial, Space Grotesk + JetBrains Mono).
+- Onboarding window: sign-in/pair → hardware summary → "we recommend model X" → download with progress → done. Styled per [`BRAND.md`](../BRAND.md) (flat/industrial, Space Grotesk + JetBrains Mono).
 - Tray menu: status dot (online/offline/serving), active model, pause serving, open dashboard, quit
 - Launch-at-login
 - Sleep prevention via IOKit power assertion, exposed as a "keep this Mac available" toggle — critical for the Mac-mini-as-home-server story
 
 ### 5. Packaging
-- App icon: build the `.icns` from the existing brand icon set (`web/brand/icon-1024.png` down through 16, per [`BRAND.md`](../../docs/BRAND.md) §4 — `iconutil`)
+- App icon: build the `.icns` from the existing brand icon set (`web/brand/icon-1024.png` down through 16, per [`BRAND.md`](../BRAND.md) §4 — `iconutil`)
 - Developer ID codesigning + notarization, DMG build, CI script
 - Auto-update via Tauri updater: stretch goal, not MVP-blocking
 

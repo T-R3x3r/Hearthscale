@@ -1,21 +1,26 @@
 # syntax=docker/dockerfile:1
-# Broker container: builds the MVP monorepo, then ships a lean runner with only
-# apps/broker's production dependencies. Build context is `mvp/`.
+# Broker container: the second app container on the Lightsail service, alongside
+# the one serving the site. Build context is the REPO ROOT (`docker build -f
+# apps/broker/Dockerfile .`), not this directory.
 
-# ── Builder: install all deps and build the workspace ──────────────────────────
+# ── Builder: install and build only the broker's dependency chain ──────────────
 FROM node:22-alpine AS builder
 RUN corepack enable
 WORKDIR /app
 
-# Copy manifests first so the install layer caches until dependencies change.
+# Every workspace manifest has to be present for pnpm to resolve the workspace,
+# even though the filter below installs only what the broker needs — no React or
+# Vite ends up in this image.
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY packages/protocol/package.json ./packages/protocol/
 COPY packages/fake-device/package.json ./packages/fake-device/
 COPY apps/broker/package.json ./apps/broker/
-RUN pnpm install --frozen-lockfile
+COPY apps/web/package.json ./apps/web/
+COPY apps/api/package.json ./apps/api/
+RUN pnpm install --frozen-lockfile --filter @hearthscale/broker...
 
 COPY . .
-RUN pnpm -r run build
+RUN pnpm --filter @hearthscale/broker... run build
 
 # Self-contained production copy. The broker depends on @hearthscale/protocol,
 # a workspace package, so the deploy must inject it rather than symlink it.

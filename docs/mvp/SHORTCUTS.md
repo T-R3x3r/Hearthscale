@@ -24,13 +24,13 @@ bottom rather than repeated — see [`00-overview.md`](00-overview.md#explicitly
 ### 1.1 There is no database — **Blocker**
 
 The broker keeps devices, pairing codes and presence in process memory
-([`apps/broker/src/store/memory.ts`](../apps/broker/src/store/memory.ts)).
+([`apps/broker/src/store/memory.ts`](../../apps/broker/src/store/memory.ts)).
 Restart the broker and every paired device is gone; the user must re-pair.
 
 *Why it was acceptable:* the MVP plan gives Postgres schema and migration
 ownership to `apps/web`, which doesn't exist yet. Rather than invent tables it
 doesn't own, the broker talks to a `Store` port
-([`store/types.ts`](../apps/broker/src/store/types.ts)).
+([`store/types.ts`](../../apps/broker/src/store/types.ts)).
 
 **Fix:** write the Drizzle adapter for `Store` when `apps/web` lands the schema.
 The interface is deliberately small and fully async so this is a drop-in. This
@@ -49,8 +49,8 @@ instance id on the device row, or move presence to Redis — see 2.1).
 ### 1.3 Presence mirroring is fire-and-forget — **Medium**
 
 Every write to the Postgres mirror is `void store.update…().catch(log)`
-([`devices/presence.ts`](../apps/broker/src/devices/presence.ts),
-[`devices/plane.ts`](../apps/broker/src/devices/plane.ts)). A database blip
+([`devices/presence.ts`](../../apps/broker/src/devices/presence.ts),
+[`devices/plane.ts`](../../apps/broker/src/devices/plane.ts)). A database blip
 means the dashboard silently disagrees with reality until the next event, with
 nothing to correct it.
 
@@ -72,7 +72,7 @@ actually changes), or keep liveness in Redis and persist only transitions.
 ### 2.1 Single instance, in-memory presence — **High**
 
 The accepted MVP constraint, stated in the plan: no Redis. The routing map
-lives in one process ([`devices/registry.ts`](../apps/broker/src/devices/registry.ts)).
+lives in one process ([`devices/registry.ts`](../../apps/broker/src/devices/registry.ts)).
 
 *What breaks:* you cannot run two brokers. A device connected to instance A and
 a browser connected to instance B will get `DEVICE_OFFLINE` — the failure is
@@ -109,7 +109,7 @@ sized under the idle timeout. Do this before the demo, not after.
 ### 2.2 Shutdown kills in-flight streams instead of draining — **Medium**
 
 `close()` calls `router.failAll()` immediately
-([`server.ts`](../apps/broker/src/server.ts)). Deploying mid-conversation drops
+([`server.ts`](../../apps/broker/src/server.ts)). Deploying mid-conversation drops
 every active answer with `INTERNAL`.
 
 **Fix:** stop accepting new requests, wait for in-flight ones up to a deadline,
@@ -118,7 +118,7 @@ then fail the remainder.
 ### 2.3 Per-socket message handling is a serial promise chain — **Medium**
 
 Device messages are processed one at a time
-([`devices/plane.ts`](../apps/broker/src/devices/plane.ts)) so that a hello's
+([`devices/plane.ts`](../../apps/broker/src/devices/plane.ts)) so that a hello's
 database read completes before the next message is judged. That's correct, but
 it means head-of-line blocking: one slow store write delays every subsequent
 message from that device, and the chain has no bound if messages arrive faster
@@ -152,8 +152,8 @@ account can open. One user can exhaust the broker for everyone.
 ### 3.1 Rate limiting counts the proxy, not the client — **High**
 
 `RateLimiter` keys on `request.ip`, and Fastify is constructed without
-`trustProxy` ([`server.ts`](../apps/broker/src/server.ts),
-[`pairing/routes.ts`](../apps/broker/src/pairing/routes.ts)). Behind Caddy or
+`trustProxy` ([`server.ts`](../../apps/broker/src/server.ts),
+[`pairing/routes.ts`](../../apps/broker/src/pairing/routes.ts)). Behind Caddy or
 Cloudflare — which is the deployment plan — *every* request appears to come
 from the proxy's address, so all clients share a single bucket. The pairing
 limiter becomes a global denial-of-service switch rather than a protection.
@@ -170,7 +170,7 @@ This must land before the broker is exposed publicly.
 ### 3.2 The origin allowlist fails open — **High**
 
 `ALLOWED_ORIGINS` empty means *any* origin may open a relay socket. It logs a
-warning at startup and continues ([`server.ts`](../apps/broker/src/server.ts)).
+warning at startup and continues ([`server.ts`](../../apps/broker/src/server.ts)).
 WebSocket handshakes aren't covered by CORS but do carry cookies, so this is
 the check standing between a signed-in user and another site driving their
 device.
@@ -182,7 +182,7 @@ explicit allowlist.
 
 `resolveSession` splits Better Auth's `<token>.<signature>` cookie and looks the
 token up in the sessions table, ignoring the signature
-([`auth/session.ts`](../apps/broker/src/auth/session.ts)). Security rests
+([`auth/session.ts`](../../apps/broker/src/auth/session.ts)). Security rests
 entirely on the token being unguessable, and a tampered cookie is indistinguishable
 from a wrong one.
 
@@ -201,7 +201,7 @@ session is gone.
 ### 3.5 Device tokens cannot be revoked, rotated, or expired — **High**
 
 `Store` has no method to revoke or delete a device
-([`store/types.ts`](../apps/broker/src/store/types.ts)), and tokens carry no
+([`store/types.ts`](../../apps/broker/src/store/types.ts)), and tokens carry no
 expiry. A leaked token grants access to that user's device indefinitely, with
 no remedy the broker can offer.
 
@@ -217,7 +217,7 @@ rotation on reconnect is a good follow-up. See
 
 A 6-character code from a 24-character alphabet is ~191M combinations, guarded
 only by a per-IP, per-process limit of 120 polls/minute
-([`pairing/routes.ts`](../apps/broker/src/pairing/routes.ts)). A distributed
+([`pairing/routes.ts`](../../apps/broker/src/pairing/routes.ts)). A distributed
 attacker with many source addresses faces no per-code ceiling, and the limiter
 resets on restart.
 
@@ -228,7 +228,7 @@ already not doing what it looks like it does.
 ### 3.7 The internal API secret is static and unauthenticated beyond equality — **Medium**
 
 `/internal/pair/confirm` compares a shared secret from an env var
-([`pairing/routes.ts`](../apps/broker/src/pairing/routes.ts)). The comparison is
+([`pairing/routes.ts`](../../apps/broker/src/pairing/routes.ts)). The comparison is
 constant-time, but there's no rotation story, no replay protection, and no
 request signing.
 
@@ -239,7 +239,7 @@ timestamped requests between web app and broker.
 
 `ws` is created with default options, so its 100 MB frame limit applies, and
 `chat.send` puts no cap on conversation length or message count
-([`packages/protocol/src/messages.ts`](../packages/protocol/src/messages.ts)).
+([`packages/protocol/src/messages.ts`](../../packages/protocol/src/messages.ts)).
 One client can make the broker allocate a lot of memory.
 
 **Fix:** set `maxPayload` on both WebSocket servers, and bound `messages` in the
@@ -283,7 +283,7 @@ implements the behaviour and takes the `notifySink` option this would use.
 
 By design: a reconnecting device is a new process that has never heard of the
 old requests, so they're failed immediately with `DEVICE_OFFLINE` rather than
-left to time out ([`devices/presence.ts`](../apps/broker/src/devices/presence.ts)).
+left to time out ([`devices/presence.ts`](../../apps/broker/src/devices/presence.ts)).
 Correct, but from the user's seat a brief Wi-Fi blip destroys a long answer.
 
 **Fix:** request resumption in the protocol (device-side buffering plus a
@@ -308,7 +308,7 @@ Relay-only transport means prompts and generated tokens pass through
 Hearthscale's server unencrypted beyond TLS.
 
 This is worth stating plainly because
-[`docs/PRODUCT.md`](../../docs/PRODUCT.md) makes the public promise "**nothing
+[`docs/PRODUCT.md`](../PRODUCT.md) makes the public promise "**nothing
 is stored** — inference on the user's hardware, pass-through relay, and any
 sync end-to-end encrypted", and says MVP compromises "must never be marketed as
 the design". The MVP is consistent with *not storing* prompts, but a
@@ -332,15 +332,16 @@ web app's job — so this lands with `apps/web`.
 ### 6.1 None of this ran in CI — ~~**High**~~ **resolved 2026-07-25**
 
 `.github/workflows/ci.yml` ran `install / typecheck / lint / build` at the
-repository root only. `mvp/` is a **separate nested pnpm workspace** with its
-own lockfile, and is not part of the root workspace (`apps/*`, `packages/*` at
-the root), so CI never installed, built, typechecked or tested any of it — all
-76 tests ran only when someone remembered to run them locally.
+repository root only. `mvp/` was a **separate nested pnpm workspace** with its
+own lockfile, outside the root workspace (`apps/*`, `packages/*`), so CI never
+installed, built, typechecked or tested any of it — all 76 tests ran only when
+someone remembered to run them locally.
 
-**Fixed** by an `mvp` job in `ci.yml` with `working-directory: mvp`, its own
-`cache-dependency-path`, running `pnpm install --frozen-lockfile / typecheck /
-test / build`. Verified against a fresh clone of the committed tree, not just
-the working directory.
+**Fixed** first by a second CI job scoped to `mvp/`, then properly when that
+workspace was merged into the root one: there is now a single job running
+`install --frozen-lockfile / typecheck / lint / test / build` over everything.
+Verified against a fresh clone of the committed tree, not just the working
+directory.
 
 ### 6.2 The website and API have no tests at all — **Medium**
 
@@ -360,11 +361,10 @@ double quotes throughout (including the pre-existing protocol package) and has
 no linter or formatter of its own. Running the root `pnpm format` over the repo
 would rewrite every file in `mvp/`.
 
-**Resolved by decision, pending execution (2026-07-25):** `mvp/` merges into the
-root workspace, so the root ESLint and Prettier configs become the answer. Expect
-a one-time formatting pass over the product code as part of that move — do it in
-its own commit so it doesn't bury real changes in a diff. This also collapses the
-two CI jobs from §6.1 back into one.
+**Resolved 2026-07-25.** `mvp/` merged into the root workspace, so the root
+ESLint and Prettier configs now govern product code, applied in a formatting-only
+commit so it didn't bury real changes. This also collapsed the two CI jobs from
+§6.1 back into one.
 
 ### 6.4 Observability is one health endpoint — **Medium**
 
@@ -402,7 +402,7 @@ once immediately before backing off.
 ### 6.8 `PlaneSocket.on` is typed with `any` — **Low**
 
 A deliberate loosening so both `ws.WebSocket` and a small fake satisfy the
-interface ([`ws/socket.ts`](../apps/broker/src/ws/socket.ts)).
+interface ([`ws/socket.ts`](../../apps/broker/src/ws/socket.ts)).
 
 **Fix:** a properly overloaded event-map interface, if it ever causes a real
 mistake.
@@ -411,7 +411,7 @@ mistake.
 
 ## 7. Deferred by canon, not by us
 
-These are scope decisions from [`docs/PRODUCT.md`](../../docs/PRODUCT.md) and
+These are scope decisions from [`docs/PRODUCT.md`](../PRODUCT.md) and
 [`00-overview.md`](00-overview.md#explicitly-out-of-scope-for-mvp), recorded
 here only so this document is a complete picture: Windows/Linux clients,
 Docker/headless packaging, P2P/WebRTC transport, E2EE chat history, multi-user

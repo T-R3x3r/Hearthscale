@@ -1,10 +1,13 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "verbatimModuleSyntax": false,
+    "types": ["node"],
     // No `rootDir`: this config emits nothing, and the paths below deliberately
     // pull in sources from sibling packages.
     "noEmit": true,
-    "types": ["node"],
     "baseUrl": ".",
     // Typecheck against workspace *source*, mirroring the vitest aliases, so a
     // stale `dist/` can neither hide a contract change nor make `typecheck`

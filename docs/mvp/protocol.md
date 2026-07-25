@@ -1,6 +1,6 @@
 # Hearthscale Wire Protocol — v1
 
-Normative spec for all Hearthscale wire communication. The TypeScript implementation in [`packages/protocol`](../packages/protocol) is the reference; the Rust client mirrors this document with serde structs.
+Normative spec for all Hearthscale wire communication. The TypeScript implementation in [`packages/protocol`](../../packages/protocol) is the reference; the Rust client mirrors this document with serde structs.
 
 ## Envelope
 

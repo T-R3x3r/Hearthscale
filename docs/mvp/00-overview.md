@@ -1,6 +1,6 @@
 # Hearthscale MVP — Overview
 
-Product canon lives in the parent repo: scope in [`docs/PRODUCT.md`](../../docs/PRODUCT.md), visual identity in [`docs/BRAND.md`](../../docs/BRAND.md), naming in [`docs/NAMING.md`](../../docs/NAMING.md). These plans implement that canon.
+Product canon lives in the parent repo: scope in [`docs/PRODUCT.md`](../PRODUCT.md), visual identity in [`docs/BRAND.md`](../BRAND.md), naming in [`docs/NAMING.md`](../NAMING.md). These plans implement that canon.
 
 Every deliberate compromise made to reach the demo is tracked in [`SHORTCUTS.md`](SHORTCUTS.md) — read it before treating any of this as production-ready.
 
@@ -27,7 +27,7 @@ The same architecture later scales to the corporate on-prem per-seat product (a 
 | Chat history | Server-side Postgres, encrypted at rest; E2EE is roadmap |
 | Client | GUI tray app named "Hearth"; Tauri 2 + Rust; llama.cpp `llama-server` sidecar (Metal); `hearth` CLI is roadmap |
 | Transport | Relay-only through broker (no P2P/WebRTC in MVP) |
-| Styling | All user-facing UI follows parent [`BRAND.md`](../../docs/BRAND.md) — Space Grotesk + JetBrains Mono, flat/industrial, square corners, Molten Gold accents |
+| Styling | All user-facing UI follows parent [`BRAND.md`](../BRAND.md) — Space Grotesk + JetBrains Mono, flat/industrial, square corners, Molten Gold accents |
 
 ## Component plans
 
@@ -40,10 +40,10 @@ Each of these is independently executable once the protocol (the shared contract
 
 ## Repo layout (monorepo: pnpm workspaces + Cargo workspace)
 
-> Superseded 2026-07-25 — `mvp/` merges into the root workspace, and the product
-> UI folds into the existing `apps/web` SPA rather than being a Next.js app. The
-> layout below is kept for context; the live one is in
-> [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §2.
+> Superseded 2026-07-25 — `mvp/` was merged into the root workspace, and the
+> product UI folds into the existing `apps/web` SPA rather than being a Next.js
+> app. The layout below is kept for context; the live one is in
+> [`ARCHITECTURE.md`](../ARCHITECTURE.md) §2.
 
 ```
 hearthscale/
@@ -65,7 +65,7 @@ One Postgres database, migrations owned by `apps/web` (Drizzle); the broker read
 ## Build order
 
 1. ~~Protocol package + spec~~ ✅ done — `packages/protocol` (18 tests passing) + normative spec at [protocol.md](protocol.md)
-2. ~~Broker (milestones 1–5) + `fake-device` harness~~ ✅ done — `apps/broker` + `packages/fake-device` (58 tests passing, including 12 end-to-end over real sockets). Milestone 6 (deploy) and device revocation are outstanding. See [`apps/broker/README.md`](../apps/broker/README.md).
+2. ~~Broker (milestones 1–5) + `fake-device` harness~~ ✅ done — `apps/broker` + `packages/fake-device` (58 tests passing, including 12 end-to-end over real sockets). Milestone 6 (deploy) and device revocation are outstanding. See [`apps/broker/README.md`](../../apps/broker/README.md).
 3. Web app, developed entirely against `fake-device` — **next**
 4. macOS client
 5. Integration hardening
@@ -106,17 +106,18 @@ starting the web app:
 
 - **Product UI folds into the existing Vite + React SPA**, not a Next.js app —
   auth and CRUD in `apps/api` (Express), `app.hearthscale.com` routed to the same
-  container ([`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §7).
-- **`mvp/` merges into the root workspace first.** The web app is built there, not
-  here. One lockfile, one CI job, one Dockerfile.
+  container ([`ARCHITECTURE.md`](../ARCHITECTURE.md) §7).
+- ~~**`mvp/` merges into the root workspace first.**~~ **Done 2026-07-25** — one
+  workspace, one lockfile, one CI job (typecheck + lint + test + build).
 - **Auth is Google only** for the MVP; email/password is dropped.
 - **Device revocation** = `revokedAt` column (authoritative, checked at
   `device.hello`) **plus** an internal disconnect endpoint for immediacy, set in
   that order ([`02-broker.md`](02-broker.md#7-device-revocation--designed-2026-07-25-not-built)).
 
-> **Note on this directory.** Once `mvp/` merges into the root workspace these
-> plans move with it. Treat the code layout described here as historical; the
-> decisions and the exit criteria still stand.
+> **Note on this directory.** These plans moved here from `mvp/docs/` when the
+> workspace merged. Code now lives at `apps/broker`, `packages/protocol` and
+> `packages/fake-device`; where a plan describes an `mvp/`-relative layout, treat
+> it as historical. The decisions and the exit criteria still stand.
 
 Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SHORTCUTS.md).
 
@@ -138,4 +139,4 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 Windows/Linux clients, Docker/headless packaging, P2P/WebRTC transport, E2EE chat history, multi-user orgs/per-seat billing, model routing, auto-update, the `hearth` CLI, detection of existing runtimes (Ollama/LM Studio/vLLM adapters), and the OpenAI-compatible API. Each is roadmap; none blocks the demo.
 
-**First post-MVP commitment** (shape decided, see [`PRODUCT.md`](../../docs/PRODUCT.md)): the OpenAI-compatible endpoint at `api.hearthscale.com/v1` — per-device API keys, requests routed through the existing broker relay to the device. The broker's relay plane should stay transport-agnostic so this bolts on without a rewrite.
+**First post-MVP commitment** (shape decided, see [`PRODUCT.md`](../PRODUCT.md)): the OpenAI-compatible endpoint at `api.hearthscale.com/v1` — per-device API keys, requests routed through the existing broker relay to the device. The broker's relay plane should stay transport-agnostic so this bolts on without a rewrite.

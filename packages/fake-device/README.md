@@ -1,7 +1,7 @@
 # `@hearthscale/fake-device`
 
 A device that speaks the full device side of the [wire
-protocol](../../docs/protocol.md) without doing any inference: it pairs,
+protocol](../../docs/mvp/protocol.md) without doing any inference: it pairs,
 reports plausible hardware and models, and answers requests with paced token
 streams.
 

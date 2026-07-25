@@ -53,15 +53,15 @@ The state of the company, at a glance. This is the main thing to keep current.
 ### Next
 
 - [ ] **Proof of concept** — the working demo for the YC application
-      (plans in [`mvp/docs/`](mvp/docs/00-overview.md)):
+      (plans in [`docs/mvp/`](docs/mvp/00-overview.md)):
   - [x] **Wire protocol** — the contract between client, broker and web app
-        ([`mvp/docs/protocol.md`](mvp/docs/protocol.md))
+        ([`docs/mvp/protocol.md`](docs/mvp/protocol.md))
   - [x] **Broker** — WebSocket relay, device pairing and presence, plus a
         `fake-device` harness that stands in for the real client so the web app
-        can be built now ([`mvp/apps/broker`](mvp/apps/broker)). Not yet durable:
+        can be built now ([`apps/broker`](apps/broker)). Not yet durable:
         it needs the Postgres schema that comes with the web app.
-  - [ ] **Merge `mvp/` into the root workspace** — one lockfile, one CI job, one
-        Dockerfile; do this before the web app so it isn't built in the wrong place
+  - [x] **Merged `mvp/` into the root workspace** — one lockfile, one CI job
+        (typecheck + lint + test + build), root ESLint/Prettier over everything
   - [ ] Server with login + basic chat UI — the product UI folds into the existing
         `apps/web` SPA, auth + CRUD in `apps/api`, Google-only sign-in
         ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §7)
@@ -82,17 +82,26 @@ The state of the company, at a glance. This is the main thing to keep current.
 README.md                  You are here — roadmap + what this is.
 AGENTS.md                  How to work here (for people and coding agents).
 apps/
-  web/                     Vite + React SPA — the site (dashboard later).
+  web/                     Vite + React SPA — the site (product UI later).
   api/                     Express — serves the SPA + /api.
-packages/ · client/        Reserved for the product (protocol, broker, desktop client).
+  broker/                  WebSocket relay — devices, pairing, presence.
+packages/
+  protocol/                The wire protocol — Zod schemas + TS types.
+  fake-device/             Device emulator: CLI + integration-test fixture.
+client/                    Reserved for the Rust/Tauri desktop client.
 infra/caddy/               Public router container.
 docs/
-  ARCHITECTURE.md          How the site + web app are built. CANON.
+  ARCHITECTURE.md          How it's all built + hosted. CANON.
   DEPLOY.md                How it ships — Lightsail + Cloudflare tunnel.
+  PRODUCT.md               Product scope + MVP architecture. CANON.
   BRAND.md                 Design guidelines — mark, colour, type. CANON.
   NAMING.md                Why "Hearthscale", domain evidence, alternates.
+  mvp/                     Product plans, the protocol spec, and SHORTCUTS.md.
 web/                       Brand assets + the original marketing mockup (BRAND.md source).
 ```
+
+One pnpm workspace: `pnpm install`, then `pnpm typecheck` · `pnpm test` ·
+`pnpm lint` · `pnpm build` at the root cover everything.
 
 ## Status
 

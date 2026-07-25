@@ -55,7 +55,9 @@ describe("InferenceRouter", () => {
     return requestId;
   };
 
-  const relay = (requestId: string, message: Message, from = deviceId) =>
+  // The requestId already travels inside the payload; the helper only needs to
+  // say which device the message arrived from.
+  const relay = (message: Message, from = deviceId) =>
     router.handleDeviceMessage(from, message);
 
   it("streams a device's answer back to the caller", async () => {
@@ -66,9 +68,9 @@ describe("InferenceRouter", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]?.payload).toMatchObject({ requestId, model: MODEL_ID });
 
-    relay(requestId, createMessage("inference.chunk", { requestId, delta: "Hel" }));
-    relay(requestId, createMessage("inference.chunk", { requestId, delta: "lo" }));
-    relay(requestId, createMessage("inference.done", { requestId, finishReason: "stop" }));
+    relay(createMessage("inference.chunk", { requestId, delta: "Hel" }));
+    relay(createMessage("inference.chunk", { requestId, delta: "lo" }));
+    relay(createMessage("inference.done", { requestId, finishReason: "stop" }));
 
     expect(sink.text).toBe("Hello");
     expect(sink.done?.finishReason).toBe("stop");
@@ -89,7 +91,6 @@ describe("InferenceRouter", () => {
     const requestId = await dispatch(sink);
 
     relay(
-      requestId,
       createMessage("inference.error", {
         requestId,
         code: "MODEL_NOT_LOADED",
@@ -150,7 +151,7 @@ describe("InferenceRouter", () => {
   it("fails in-flight requests when the device disconnects mid-stream", async () => {
     const sink = new RecordingSink();
     const requestId = await dispatch(sink);
-    relay(requestId, createMessage("inference.chunk", { requestId, delta: "Half an ans" }));
+    relay(createMessage("inference.chunk", { requestId, delta: "Half an ans" }));
 
     router.failDevice(deviceId);
 
@@ -204,8 +205,8 @@ describe("InferenceRouter", () => {
     const sink = new RecordingSink();
     const requestId = await dispatch(sink);
 
-    relay(requestId, createMessage("inference.done", { requestId, finishReason: "stop" }));
-    relay(requestId, createMessage("inference.chunk", { requestId, delta: "late" }));
+    relay(createMessage("inference.done", { requestId, finishReason: "stop" }));
+    relay(createMessage("inference.chunk", { requestId, delta: "late" }));
 
     expect(sink.text).toBe("");
     expect(sink.done?.finishReason).toBe("stop");
@@ -225,7 +226,7 @@ describe("InferenceRouter", () => {
       models: [],
     });
 
-    relay(requestId, createMessage("inference.chunk", { requestId, delta: "injected" }), attacker.id);
+    relay(createMessage("inference.chunk", { requestId, delta: "injected" }), attacker.id);
 
     expect(sink.text).toBe("");
     expect(sink.settled).toBe(false);

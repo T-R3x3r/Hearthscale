@@ -6,12 +6,15 @@ purpose.
 ## What this is
 
 Hearthscale — "one click to bring your local AI online." The repo holds a
-**locked brand identity**, a **mockup marketing site**, and the **MVP
-implementation** in [`mvp/`](mvp/).
+**locked brand identity**, a **live marketing site**, and the **MVP
+implementation**: the wire protocol ([`packages/protocol`](packages/protocol/)),
+the broker ([`apps/broker`](apps/broker/)), and a device emulator
+([`packages/fake-device`](packages/fake-device/)). One pnpm workspace — the
+former nested `mvp/` workspace was merged in on 2026-07-25.
 
 ## The one rule that matters
 
-**Only four things are decided. Respect them; don't invent the rest.**
+**These are decided. Respect them; don't invent the rest.**
 
 1. **Name** — Hearthscale (short form "Hearth"). Don't rename anything.
 2. **Design & brand** — everything in [`docs/BRAND.md`](docs/BRAND.md) is canon:
@@ -22,13 +25,22 @@ implementation** in [`mvp/`](mvp/).
 4. **Product scope & MVP architecture** — [`docs/PRODUCT.md`](docs/PRODUCT.md):
    one-click zero-knowledge, own bundled engine, web-UI-only chat for the MVP,
    OpenAI-compatible API post-MVP. Implementation plans in
-   [`mvp/docs/`](mvp/docs/00-overview.md).
+   [`docs/mvp/`](docs/mvp/00-overview.md).
+5. **Hosting & product stack** ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md),
+   decided 2026-07-25) — the whole MVP on one AWS Lightsail container service
+   alongside the marketing site; the product UI folds into the existing Vite +
+   React SPA (**not** Next.js); Better Auth with **Google only**; Postgres on
+   PlanetScale.
 
-**Everything else is open and must not be assumed** — pricing, hosting/infra
-vendors, legal. The mockup site contains placeholder copy and invented pricing;
-do **not** treat anything in it as a product decision where it conflicts with
+**Everything else is open and must not be assumed** — pricing and legal above
+all. The mockup site contains placeholder copy and invented pricing; do **not**
+treat anything in it as a product decision where it conflicts with
 `docs/PRODUCT.md`. If a task requires choosing in an open area, surface it for a
 human decision instead of guessing.
+
+Known compromises in the MVP are catalogued with severity in
+[`docs/mvp/SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) — read it before treating any of
+the product code as production-ready.
 
 ## Conventions
 

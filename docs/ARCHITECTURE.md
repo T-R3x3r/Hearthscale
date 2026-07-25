@@ -31,17 +31,19 @@ libraries only when a real need appears.
 apps/
   web/            Vite + React SPA — marketing site + product UI            @hearthscale/web
   api/            Express — serves the SPA + /api + Better Auth             @hearthscale/api
-  broker/         WebSocket relay — built, merging in from mvp/             @hearthscale/broker
+  broker/         WebSocket relay — built                                   @hearthscale/broker
 packages/
-  protocol/       Zod wire protocol — built, merging in from mvp/           @hearthscale/protocol
-  fake-device/    Device emulator / test fixture — built, merging in        @hearthscale/fake-device
+  protocol/       Zod wire protocol — built                                 @hearthscale/protocol
+  fake-device/    Device emulator / test fixture — built                    @hearthscale/fake-device
 client/
   core/           Rust daemon (planned)
   macos/          Tauri "Hearth" app (planned)
 infra/caddy/      public router container (Caddyfile + Dockerfile)
-Dockerfile        builds apps/web + apps/api into one image
+Dockerfile        builds apps/web + apps/api into one image (the site container)
+apps/broker/Dockerfile   the broker container — build context is the REPO ROOT
 docker-compose.yml  local mirror: caddy → app
-.github/workflows/  ci.yml (typecheck+lint+build) · deploy.yml (Lightsail)
+docs/mvp/         product implementation plans + the wire-protocol spec
+.github/workflows/  ci.yml (typecheck+lint+test+build) · deploy.yml (Lightsail)
 ```
 
 The `apps/` · `packages/` · `client/` split mirrors the `mvp` scaffold, so the
@@ -49,21 +51,22 @@ protocol/broker/client drop straight in. Brand assets and the original marketing
 mockup live in `web/` at the repo root (source of truth for [`BRAND.md`](BRAND.md));
 `apps/web` is the actual shipped site.
 
-### `mvp/` merges into this workspace — decided 2026-07-25
+### `mvp/` merged into this workspace — done 2026-07-25
 
-`mvp/` is currently a **separate nested pnpm workspace** with its own lockfile, its
-own CI job, and no linter of its own. It merges into this one **before the web app
-is built**, because the web app is precisely the code that would otherwise be
-written in the wrong place and moved later.
+`mvp/` was a separate nested pnpm workspace with its own lockfile, its own CI job
+and no linter. It is now one workspace: `apps/broker`, `packages/protocol`,
+`packages/fake-device`, and the plans at `docs/mvp/`. One lockfile, one CI job
+running typecheck + lint + test + build, root ESLint/Prettier over everything.
 
-What it resolves: one lockfile, one CI job instead of two, one Dockerfile spanning
-one workspace, root ESLint/Prettier applying to product code, and the duplicate
-`apps/web` path stops being ambiguous. Mostly file moves plus a lockfile
-regeneration; `mvp/docs/*` moves to `docs/mvp/` or merges into `docs/`.
+Two things the merge forced, worth knowing because they are load-bearing:
 
-Watch for: `mvp/` was written with double quotes and no linter, so expect a
-formatting pass under the root Prettier config (`singleQuote: true`), and the
-broker's `tsconfig` path aliases need repointing at the merged layout.
+- **Backend packages override the base config.** The root `tsconfig.base.json`
+  targets the bundler (`moduleResolution: bundler`, `verbatimModuleSyntax`); every
+  Node package overrides to `NodeNext` exactly as `apps/api` already did (§4). Get
+  this wrong and the container dies with `ERR_MODULE_NOT_FOUND`.
+- **The root base is stricter than `mvp/`'s was** — it adds `noUnusedLocals`,
+  `noUnusedParameters`, `noImplicitReturns` and `noImplicitOverride`. That is why
+  product code needed fixes to land here, and it is the standard going forward.
 
 ## 3. What's built vs. what's next
 
@@ -150,7 +153,7 @@ persistence is needed:
 - **`packages/protocol`** — the Zod wire protocol; single source of truth shared by
   the broker, the client, and (later) the API. Already implemented on Andi's `mvp` branch.
 - **`packages/protocol`** and **`apps/broker`** are implemented on the `mvp` branch —
-  see [`mvp/docs/00-overview.md`](../mvp/docs/00-overview.md).
+  see [`mvp/docs/00-overview.md`](mvp/00-overview.md).
 - **`apps/broker`** — a Node WebSocket relay. It deploys as a **second container**
   behind the same Caddy + tunnel on `broker.hearthscale.com`: add that public hostname
   (→ `http://localhost:80`) and uncomment the broker block already stubbed in

@@ -1,7 +1,7 @@
 # Product decisions
 
 Decided 2026-07-23. This is the canon for product scope and MVP architecture;
-implementation detail lives in [`mvp/docs/`](../mvp/docs/). When something here
+implementation detail lives in [`docs/mvp/`](mvp/). When something here
 changes, update this file first, then `README.md`'s decided/open lists.
 
 ## Thesis

@@ -4,7 +4,7 @@
 
 The broker is the rendezvous point that makes "your hardware, cloud UX" work: devices hold a persistent outbound WebSocket to it, browsers connect to it for streaming, and it relays inference requests and token streams between them. It also owns device pairing and presence. Depends on [`packages/protocol`](01-protocol.md); independent of the web app and client beyond the shared Postgres schema.
 
-**Design constraint for later:** the post-MVP OpenAI-compatible endpoint (`api.hearthscale.com/v1`, per-device API keys — see [`PRODUCT.md`](../../docs/PRODUCT.md)) will reuse this relay. Keep the request pipeline (route to device → stream chunks → lifecycle/timeouts) decoupled from the browser-WSS entry point, so an HTTP/SSE entry point with API-key auth can attach to the same pipeline without a rewrite.
+**Design constraint for later:** the post-MVP OpenAI-compatible endpoint (`api.hearthscale.com/v1`, per-device API keys — see [`PRODUCT.md`](../PRODUCT.md)) will reuse this relay. Keep the request pipeline (route to device → stream chunks → lifecycle/timeouts) decoupled from the browser-WSS entry point, so an HTTP/SSE entry point with API-key auth can attach to the same pipeline without a rewrite.
 
 ## Stack
 
@@ -15,11 +15,11 @@ The broker is the rendezvous point that makes "your hardware, cloud UX" work: de
 
 ## Status — built (2026-07-25)
 
-Milestones 1–5 are implemented in [`apps/broker`](../apps/broker) and
-[`packages/fake-device`](../packages/fake-device); 56 tests pass, 12 of them
+Milestones 1–5 are implemented in [`apps/broker`](../../apps/broker) and
+[`packages/fake-device`](../../packages/fake-device); 56 tests pass, 12 of them
 end to end over real sockets. Milestone 6 has a Dockerfile; the VPS and TLS
 hostname are not provisioned. Implementation notes live in
-[`apps/broker/README.md`](../apps/broker/README.md).
+[`apps/broker/README.md`](../../apps/broker/README.md).
 
 **One deviation from the stack below.** Drizzle/Postgres is *not* wired up yet.
 This plan gives schema and migration ownership to `apps/web`, which doesn't
@@ -63,7 +63,7 @@ becomes a **second container** behind the existing Caddy + Cloudflare Tunnel at
 `broker.hearthscale.com`; the routing block is already stubbed (commented out) in
 [`infra/caddy/Caddyfile`](../../infra/caddy/Caddyfile) pointing at `localhost:3002`,
 and containers in one Lightsail service share localhost. Postgres stays
-**PlanetScale** ([`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §5) — Lightsail
+**PlanetScale** ([`ARCHITECTURE.md`](../ARCHITECTURE.md) §5) — Lightsail
 container services are stateless, so the database was never going on the box.
 
 Rollout steps: add the `broker.hearthscale.com` public hostname to the Cloudflare
