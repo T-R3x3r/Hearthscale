@@ -13,7 +13,8 @@
     // depend on having built first. `tsconfig.build.json` has no paths and
     // resolves through package.json, which is what the emitted JS needs.
     "paths": {
-      "@hearthscale/db": ["../../packages/db/src/index.ts"]
+      "@hearthscale/db": ["../../packages/db/src/index.ts"],
+      "@hearthscale/protocol": ["../../packages/protocol/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "test/**/*.ts"]

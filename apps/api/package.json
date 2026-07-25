@@ -17,6 +17,7 @@
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.6.25",
     "@hearthscale/db": "workspace:*",
+    "@hearthscale/protocol": "workspace:*",
     "better-auth": "^1.6.25",
     "drizzle-orm": "^0.45.2",
     "express": "^4.21.1"

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { authClient } from './auth-client.ts';
 
 /**
@@ -10,11 +10,13 @@ import { authClient } from './auth-client.ts';
  */
 export function AppShell() {
   const { data: session, isPending, error } = authClient.useSession();
+  const location = useLocation();
+  const chatRoute = location.pathname === '/app/chat' || location.pathname.startsWith('/app/chat/');
 
   return (
     <div className="min-h-dvh bg-ink font-display text-fg">
       <header className="border-b border-line">
-        <div className="mx-auto flex max-w-5xl items-center gap-6 px-5 py-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-4 px-5 py-4 sm:gap-6">
           <Link to="/" className="flex items-center gap-2 text-sm tracking-wide">
             <Mark />
             <span className="font-semibold">Hearthscale</span>
@@ -22,6 +24,7 @@ export function AppShell() {
           {session && (
             <>
               <nav className="flex items-center gap-1 text-sm">
+                <Tab to="/app/chat">Chat</Tab>
                 <Tab to="/app/devices">Devices</Tab>
                 <Tab to="/app/pair">Pair a device</Tab>
               </nav>
@@ -40,7 +43,11 @@ export function AppShell() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-5 py-10">
+      <main
+        className={
+          chatRoute && session ? 'mx-auto max-w-7xl px-0 py-0' : 'mx-auto max-w-5xl px-5 py-10'
+        }
+      >
         {isPending ? (
           <p className="text-sm text-fg-muted">Checking your session…</p>
         ) : session ? (

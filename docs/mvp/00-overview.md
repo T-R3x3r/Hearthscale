@@ -35,7 +35,9 @@ Each of these is independently executable once the protocol (the shared contract
 
 1. [Wire protocol](01-protocol.md) — build first; contract between all components — **✅ done (2026-07-23)**
 2. [Broker backend](02-broker.md) — WebSocket relay + device registry + pairing — **✅ done and deployed (2026-07-25)**
-3. [Web app](03-web-app.md) — auth + core device dashboard **implemented**; rename control, Google provisioning, live verification, and chat UI **pending**
+3. [Web app](03-web-app.md) — auth, core device dashboard, chat persistence,
+   streaming UI, device rename, and full-stack browser loop **implemented**;
+   Google auth is live, mobile pass **pending**
 4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models
 
 ## Repo layout (monorepo: pnpm workspaces + Cargo workspace)
@@ -49,7 +51,7 @@ Each of these is independently executable once the protocol (the shared contract
 hearthscale/
   apps/
     web/            # Vite + React SPA — marketing site + product UI
-    api/            # Express — /api, Better Auth; chat CRUD planned
+    api/            # Express — /api, Better Auth, devices + chat persistence
     broker/         # Node/TS WebSocket relay service
   packages/
     db/             # Shared Drizzle schema, migrations, and pool factory
@@ -72,14 +74,17 @@ from another.
 2. ~~Broker implementation + `fake-device` harness~~ ✅ done —
    `apps/broker` + `packages/fake-device` (117 tests). The Postgres adapter,
    device revocation, signed-session verification, session rechecks, quotas,
-   keepalive, and production config hardening are built. Milestone 6
-   (deploying the broker container and hostname) remains.
+   keepalive, and production config hardening are built. Milestone 6 is done
+   too: the broker runs at `broker.hearthscale.com` as of 2026-07-25.
 3. Web app — **in progress.** The shared database, Google-only Better Auth,
-   signed-in shell, core device dashboard, pairing, and unpair flow are built. The
-   16 API tests and two real-session Chromium tests run against Postgres. A
-   human must still provision Google OAuth and live-test the callback/cookie;
-   the chat UI is not built. See
-   [`SHORTCUTS.md`](SHORTCUTS.md) §6.9–6.10.
+   signed-in shell, core device dashboard, pairing, unpair, and
+   conversation/message persistence API are built. The chat route now streams
+   through the real broker, persists/resumes history, stops one request, and
+   reconnects without automatic replay. Device rename is also exposed inline.
+   The 37 API tests and seven Chromium tests run against Postgres; the browser
+   suite also starts `fake-device`. Google OAuth is provisioned and a real
+   login and sign-out were verified live on 2026-07-25. See
+   [`SHORTCUTS.md`](SHORTCUTS.md) §6.9.
 4. macOS client
 5. Integration hardening
 
@@ -149,8 +154,9 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 **Automated and complete locally:**
 
-- 152 Vitest tests: 117 broker, 19 protocol, and 16 API, plus two Playwright
-  browser tests for the auth gate and a correctly signed seeded session.
+- 173 Vitest tests: 117 broker, 19 protocol, and 37 API, plus seven Playwright
+  browser tests for the auth gate, a correctly signed seeded session, and the
+  Postgres + broker + `fake-device` chat loop.
 - Store-contract and API-route suites use real Postgres; they fail rather than
   skip when Docker/Postgres is unavailable.
 - Auth coverage includes a real Better Auth session endpoint, a generated
@@ -167,8 +173,8 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
   Google.
 - The real Google consent/callback and cross-subdomain production cookie over
   `app.hearthscale.com` → `broker.hearthscale.com`.
-- The full Playwright pair → chat → stop/reconnect → reload loop. The auth-only
-  harness exists; chat UI/history are not implemented yet.
+- The pairing-code UI and device rename/unpair controls inside the full-stack
+  browser suite. Chat → stop → relay re-authentication → reload is covered.
 - **Manual (the real test):** physical Mac on home Wi-Fi behind NAT, phone on
   cellular, full demo loop and failure states.
 - **Demo dry-run:** record the YC application demo flow end to end as the final

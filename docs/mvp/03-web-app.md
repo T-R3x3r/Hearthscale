@@ -4,11 +4,12 @@
 
 The web app is the product surface at **app.hearthscale.com** and shares the
 existing Vite SPA with the root-domain marketing site. Today it contains the
-Google auth gate, device dashboard, and pairing flow; the ChatGPT-quality chat
-UI, chat persistence, and client download are still planned. It is developed
-against the `fake-device` harness so it can reach demo quality before the macOS
-client exists. Depends on [`packages/protocol`](01-protocol.md) and the
-broker's pairing/presence APIs ([broker plan](02-broker.md)).
+Google auth gate, device dashboard, pairing flow, and conversation/message
+persistence API plus the streaming chat surface. The client download is still
+planned. It is developed and browser-tested against the `fake-device` harness
+so it can reach demo quality before the macOS client exists. Depends on
+[`packages/protocol`](01-protocol.md) and the broker's pairing/presence APIs
+([broker plan](02-broker.md)).
 
 > **Stack superseded 2026-07-25.** This plan originally specified Next.js at a
 > standalone `apps/web`. The product UI now **folds into the existing Vite + React
@@ -16,28 +17,30 @@ broker's pairing/presence APIs ([broker plan](02-broker.md)).
 > (Express). See [`ARCHITECTURE.md`](../ARCHITECTURE.md) §7. The milestones
 > below still hold — only the framework underneath them changed.
 
-## Status — foundation and core device flows built; live auth and chat pending (2026-07-25)
+## Status — web product loop built; live auth and final polish pending (2026-07-25)
 
 | Milestone               | Status                                                                                                                                                                                                                                                                        |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Foundation           | **Code complete:** shared Drizzle schema, Google-only Better Auth, `/app` auth gate, brand theme, cross-subdomain cookie configuration, broker signature verification, and a real-session Playwright harness. **Manual:** provision Google and live-test the callback/cookie. |
-| 2. Device dashboard     | **Mostly complete:** list, pair, unpair, ownership enforcement, presence, and immediate broker disconnect are built. The rename API exists and is tested; its UI control is still missing.                                                                                    |
-| 3. Chat UI              | **Not built.** The broker/protocol side, including `chat.cancel`, is ready.                                                                                                                                                                                                   |
-| 4. Persistence & polish | **Not built.** No chats/messages UI or persistence, mobile pass, or download page.                                                                                                                                                                                            |
+| 2. Device dashboard     | **Built:** list, inline rename, pair, unpair, ownership enforcement, presence, and immediate broker disconnect.                                                                                                                                                               |
+| 3. Chat UI              | **Built:** route/sidebar, online device and model selection, streamed Markdown, stop, reconnect without implicit replay, error/empty states, and prompt reuse.                                                                                                                |
+| 4. Persistence & polish | **Core loop built:** conversation/message tables and ownership-safe APIs are wired to stream checkpoints, resume, rename/delete, and keyset pagination in the UI. The manual mobile pass and download page remain.                                                            |
 | 5. Deploy               | The app image/workflow exist. Auth credentials and live verification are pending; the broker container/hostname are also not deployed.                                                                                                                                        |
 
-The current automated boundary is 16 API tests against real Postgres, the
-broker's signed-session tests, and two Chromium tests for the unauthenticated
-gate and a correctly signed seeded Better Auth session. There is no real Google
-token exchange yet, and the full broker + fake-device browser loop remains.
+The current automated boundary is 37 API tests against real Postgres, the
+broker's signed-session tests, and seven Chromium tests. The browser suite covers
+the unauthenticated gate, a correctly signed seeded Better Auth session, a live
+device/model, real broker streaming, stop, relay session re-authentication, and
+history reload and device rename against Postgres + `fake-device`. There is no
+real Google token exchange yet.
 
 ## Stack
 
 - **Vite 5 + React 18 SPA** (`apps/web`), the same app that serves the marketing
   site, with **react-router**; the product shell renders under `/app/*` and Caddy
   points `app.hearthscale.com` at the same container. _(Was: Next.js App Router.)_
-- **`apps/api`** (Express) owns Better Auth and the device REST endpoints; chat
-  CRUD is planned. _(Was: Next.js API routes.)_
+- **`apps/api`** (Express) owns Better Auth plus device and chat-persistence
+  REST endpoints. _(Was: Next.js API routes.)_
 - Tailwind, **themed to [`BRAND.md`](../BRAND.md)**: Space Grotesk +
   JetBrains Mono (never Inter/system sans), flat/industrial, square corners,
   hard 1px hairlines instead of card shadows, and Molten Gold `#ff9d2e` as the
@@ -45,8 +48,8 @@ token exchange yet, and the full broker + fake-device browser loop remains.
 - Drizzle + Postgres, with the shared schema and migrations in `packages/db`
   for both API and broker.
 - Better Auth: **Google only** for the MVP, self-hosted (decided 2026-07-25 — email/password is dropped; it needs an email provider for verification and reset, which is scope for no demo benefit)
-- Streaming: browser ↔ broker WSS (per protocol); future chat CRUD via
-  `apps/api` routes.
+- Streaming: browser ↔ broker WSS (per protocol); durable chat CRUD and stream
+  checkpoints use `apps/api`.
 - Deploy: **AWS Lightsail, same container service as the marketing site and the
   broker** (decided 2026-07-25 — _not_ Vercel as this plan originally said).
   Postgres is **PlanetScale**, per [`ARCHITECTURE.md`](../ARCHITECTURE.md) §5.
@@ -122,11 +125,10 @@ execute the local and production checks in [`DEPLOY.md`](../DEPLOY.md). Do not
 mark the live login complete until Google returns a real user session and the
 production cookie reaches the broker hostname.
 
-### 2. Device dashboard — **mostly built**
+### 2. Device dashboard — **built**
 
 - `/app/devices`: device list with live online/offline status, hardware summary,
-  installed models, and remove. The API supports rename, but the dashboard does
-  not expose that control yet.
+  installed models, inline rename, and remove.
 - `/app/pair`: enter the device code shown by the client → confirm via broker
   API → device appears in the list.
 
@@ -145,18 +147,26 @@ Two things the broker's current behaviour forces here:
   UI therefore shows "last seen" alongside online/offline rather than relying
   on a bare status dot.
 
-### 3. Chat UI (the demo centerpiece) — **not built**
+### 3. Chat UI (the demo centerpiece) — **built**
 
-- ChatGPT-style layout: sidebar with conversation list, main streaming pane
-- Streaming markdown rendering, stop-generation button
-- Model + device selector (only online devices selectable)
-- Graceful empty/error states — especially "all your devices are offline" with a pointer to setup
-- WSS connection management: reconnect, resume UI state
+- `/app/chat` and `/app/chat/:conversationId`: conversation sidebar, streaming
+  pane and composer; the route is code-split so Markdown tooling does not bloat
+  the public landing-page bundle.
+- Safe streaming Markdown rendering plus a per-request stop-generation button.
+- Device and model selectors expose only currently online devices and their
+  advertised models; presence continues polling from Postgres.
+- Explicit no-device, all-offline, relay-unconfigured, unauthorized, reconnect,
+  protocol, inference, and persistence-warning states.
+- The WebSocket reconnects with bounded backoff. A dropped in-flight request is
+  marked failed and is **never replayed automatically**, avoiding duplicate
+  generations. The user can copy its prompt back into the composer explicitly.
+- Conversation resume, inline rename/delete, keyset “load older”, per-turn
+  target selection, 250 ms stream checkpoints, and terminal complete/cancel/error
+  persistence are wired to the API.
 
-The stop-generation protocol work is no longer a blocker: `chat.cancel` exists
-in the schema and broker, with an integration test proving it cancels one
-request without dropping the socket. This milestone is now frontend and chat
-persistence work.
+`chat.cancel` travels over the same authenticated relay socket and cancels only
+the active request. In addition to broker integration coverage, Playwright now
+proves the visible stopped state survives a page reload.
 
 The error states have concrete codes behind them, and they mean different
 things to a user: `DEVICE_OFFLINE` (device asleep — the common one),
@@ -166,14 +176,29 @@ fails the request with `DEVICE_OFFLINE` rather than resuming it, so a brief
 Wi-Fi blip on the user's Mac destroys a long answer — a client-side retry that
 reissues the prompt is worth having ([`SHORTCUTS.md`](SHORTCUTS.md) §4.2).
 
-The broker behavior needed here is reachable against `fake-device`, which can
-stream at a set rate, answer with scripted text, simulate a wedged engine, and
-return `MODEL_NOT_LOADED`. The browser UI is not — see
+The full browser path runs against `fake-device`, which streams a deterministic
+answer through the real broker; no WebSocket is mocked. See
 [`packages/fake-device/README.md`](../../packages/fake-device/README.md).
 
-### 4. Persistence & polish — **not built**
+### 4. Persistence & polish — **core persistence complete; final polish pending**
 
-- Persist messages as they stream; resume, rename, delete conversations
+- **Built:** `conversation` and `message` tables plus generated migration.
+  Conversations retain their history if a device is later removed.
+- **Built:** create/resume/rename/delete APIs with ownership in SQL predicates,
+  stable keyset pagination, and explicit request-size limits.
+- **Built:** every turn is one transaction containing the user message and a
+  streaming assistant placeholder. The broker `requestId` makes retries
+  idempotent, while an atomic sequence claim keeps concurrent turns ordered.
+- **Built without locking a UX decision:** each assistant row records the
+  device/model that actually answered it, while the conversation keeps the
+  latest selection as its default. The UI can keep a chat fixed or allow
+  per-turn changes without a future data migration.
+- **Built:** stream checkpoints carry a monotonic revision; stale writes cannot
+  move content backwards, and terminal complete/cancelled/error rows cannot be
+  reopened. Postgres check constraints enforce the same lifecycle even outside
+  the API.
+- **Built:** the chat UI uses those APIs for resume, conversation rename/delete,
+  incremental stream persistence, cancellation, and terminal errors.
 - Mobile-responsive pass — **the phone demo must feel native-quality**, this is the money shot of the YC video
 - Download page serving the signed DMG (static link for MVP)
 
@@ -194,16 +219,20 @@ the web app also restarts the broker and disconnects every device
 
 **Complete:**
 
-- 16 API tests against real Postgres: health/config state, Better Auth session
+- 37 API tests against real Postgres: health/config state, Better Auth session
   endpoint, Google authorization URL generation, signed/tampered session
-  rejection, device ownership, rename, pairing, and revocation ordering.
+  rejection, device ownership/pairing/revocation, plus conversation ownership,
+  atomic and concurrent turns, request idempotency, stream revisions, terminal
+  states, pagination, rename/delete, and database constraints.
 - Broker tests independently cover Better Auth HMAC verification, the
   production `__Secure-` cookie name, session expiry/recheck, and socket close.
-- Two Playwright/Chromium tests start the real API and Vite app against
-  Postgres, proving both the unauthenticated sign-in gate and a seeded,
-  correctly signed Better Auth session.
-- `apps/web` typechecks and builds with the session gate and Google-only sign-in
-  panel.
+- Seven Playwright/Chromium tests start the real API, Vite app, production broker
+  entrypoint, Postgres adapter, and `fake-device`. They prove the auth boundary,
+  live device/model selection, streamed response, stop + persisted
+  cancellation, relay-session rejection/re-authentication, history reload, and
+  persistent inline device rename.
+- `apps/web` typechecks and builds with chat code split from the landing bundle;
+  root lint is clean.
 
 **Pending:**
 
@@ -211,18 +240,13 @@ the web app also restarts the broker and disconnects every device
   locally and at `app.hearthscale.com`.
 - Verify the production cookie is `HttpOnly`, `Secure`, scoped to
   `hearthscale.com`, and accepted by `broker.hearthscale.com`.
-- Extend Playwright from its current auth boundary to Postgres + broker +
-  fake-device: pair → send chat → streamed tokens render → stop/reconnect →
-  reload → history persists, including device rename.
 - Manual mobile pass on a real phone (Safari iOS at minimum) for login, pairing,
   chat, sign-out, and revoked-session behavior.
-- Confirm the Playwright-enabled commit on the GitHub runner, including its
-  Postgres service and downloaded Chromium.
 
 ## Exit criterion
 
-**Not met.** The full product loop — sign in, pair, chat with streaming, and
-history — must work against `fake-device` on desktop and phone, deployed at
-`app.hearthscale.com`, and look like Hearthscale rather than a component-kit
-default. Foundation and the core device flow are built; the rename control,
-live Google auth, chat, history, full-stack browser e2e, and mobile pass remain.
+**Not met.** The seeded-session desktop loop works against real Postgres,
+broker, and `fake-device` and looks like Hearthscale, including persistent
+device rename. The real Google login/cross-subdomain production handshake,
+broker rollout, and a manual physical-phone pass remain before the deployed
+demo meets this criterion.

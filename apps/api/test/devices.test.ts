@@ -98,6 +98,15 @@ describe('device + pairing routes', () => {
     });
   });
 
+  it('serves the browser-safe relay URL without requiring a session', async () => {
+    const response = await fetch(`${baseUrl}/api/config`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      brokerWebSocketUrl: 'ws://127.0.0.1:8080/ws/browser',
+    });
+  });
+
   it('serves the Better Auth session endpoint from the signed cookie', async () => {
     const response = await get('/api/auth/get-session');
     expect(response.status).toBe(200);

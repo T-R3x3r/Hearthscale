@@ -1,5 +1,19 @@
 export * as schema from './schema.js';
-export { account, device, hs, pairingCode, session, user, verification } from './schema.js';
+export {
+  account,
+  conversation,
+  device,
+  hs,
+  message,
+  pairingCode,
+  session,
+  user,
+  verification,
+  type PersistedErrorCode,
+  type PersistedFinishReason,
+  type PersistedMessageRole,
+  type PersistedMessageStatus,
+} from './schema.js';
 export {
   createDatabase,
   createPool,

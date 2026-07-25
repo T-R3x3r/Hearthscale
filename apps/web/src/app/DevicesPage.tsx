@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { listDevices, unpairDevice, type DeviceSummary } from './api.ts';
+import { listDevices, renameDevice, unpairDevice, type DeviceSummary } from './api.ts';
 
 /** Presence is mirrored from the broker, so it can lag; show when, not just whether. */
 function lastSeen(device: DeviceSummary): string {
@@ -20,7 +20,8 @@ function formatMemory(bytes: number): string {
 export function DevicesPage() {
   const [devices, setDevices] = useState<DeviceSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ id: string; action: 'rename' | 'unpair' } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
 
   const refresh = useCallback(async () => {
     const result = await listDevices();
@@ -44,10 +45,31 @@ export function DevicesPage() {
   const onUnpair = async (device: DeviceSummary) => {
     const label = device.name ?? 'this device';
     if (!confirm(`Unpair ${label}? Its token stops working immediately.`)) return;
-    setBusy(device.id);
+    setBusy({ id: device.id, action: 'unpair' });
     const result = await unpairDevice(device.id);
     setBusy(null);
     if (!result.ok) setError(result.error);
+    await refresh();
+  };
+
+  const onRename = async (event: FormEvent, device: DeviceSummary) => {
+    event.preventDefault();
+    const name = editing?.id === device.id ? editing.name.trim() : '';
+    if (name === '') return;
+
+    setBusy({ id: device.id, action: 'rename' });
+    setError(null);
+    const result = await renameDevice(device.id, name);
+    setBusy(null);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+
+    setDevices(
+      (current) => current?.map((item) => (item.id === device.id ? { ...item, name } : item)) ?? [],
+    );
+    setEditing(null);
     await refresh();
   };
 
@@ -82,7 +104,56 @@ export function DevicesPage() {
                 className={`size-2 shrink-0 ${device.online ? 'bg-gold' : 'bg-fg-faint'}`}
               />
               <div className="min-w-40 flex-1">
-                <p className="font-medium">{device.name ?? 'Unnamed device'}</p>
+                {editing?.id === device.id ? (
+                  <form
+                    onSubmit={(event) => void onRename(event, device)}
+                    className="mb-1 flex max-w-sm items-center gap-2"
+                  >
+                    <label htmlFor={`device-name-${device.id}`} className="sr-only">
+                      Device name
+                    </label>
+                    <input
+                      id={`device-name-${device.id}`}
+                      value={editing.name}
+                      onChange={(event) => setEditing({ id: device.id, name: event.target.value })}
+                      maxLength={120}
+                      autoFocus
+                      required
+                      className="min-w-0 flex-1 border border-gold bg-ink px-2 py-1 text-sm outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={
+                        editing.name.trim() === '' ||
+                        (busy?.id === device.id && busy.action === 'rename')
+                      }
+                      className="bg-gold px-2 py-1 text-xs font-medium text-gold-ink disabled:opacity-40"
+                    >
+                      {busy?.id === device.id && busy.action === 'rename' ? 'Saving…' : 'Save'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditing(null)}
+                      disabled={busy?.id === device.id}
+                      className="border border-line-strong px-2 py-1 text-xs text-fg-muted disabled:opacity-40"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <p className="font-medium">{device.name ?? 'Unnamed device'}</p>
+                    <button
+                      type="button"
+                      onClick={() => setEditing({ id: device.id, name: device.name ?? '' })}
+                      disabled={busy?.id === device.id}
+                      aria-label={`Rename ${device.name ?? 'unnamed device'}`}
+                      className="border border-transparent px-1.5 py-0.5 text-[11px] text-fg-faint transition-colors hover:border-line-strong hover:text-fg disabled:opacity-40"
+                    >
+                      Rename
+                    </button>
+                  </div>
+                )}
                 <p className="text-xs text-fg-muted">{lastSeen(device)}</p>
               </div>
               <div className="text-xs text-fg-muted">
@@ -102,10 +173,10 @@ export function DevicesPage() {
               <button
                 type="button"
                 onClick={() => void onUnpair(device)}
-                disabled={busy === device.id}
+                disabled={busy?.id === device.id || editing?.id === device.id}
                 className="border border-line-strong px-3 py-1.5 text-xs text-fg-muted transition-colors hover:border-fg-muted hover:text-fg disabled:opacity-50"
               >
-                {busy === device.id ? 'Unpairing…' : 'Unpair'}
+                {busy?.id === device.id && busy.action === 'unpair' ? 'Unpairing…' : 'Unpair'}
               </button>
             </li>
           ))}

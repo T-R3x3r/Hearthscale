@@ -16,8 +16,9 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - [x] React `/app` auth gate and sign-in/sign-out controls.
 - [x] Shared Drizzle auth tables and startup migrations.
 - [x] Cross-subdomain cookie configuration and broker HMAC verification.
-- [x] Local automated verification: 152 tests, including 16 API tests on real
-      Postgres and broker coverage for signed/tampered/expired cookies.
+- [x] Local automated verification: 173 Vitest tests, including 37 API tests on
+      real Postgres and broker coverage for signed/tampered/expired cookies,
+      plus seven Chromium tests.
 - [x] Typecheck, lint, build, formatting, peer checks, and production app image.
 - [x] Push the exact auth commit and confirm its 152-test GitHub Actions run.
 - [x] Create the Google OAuth client and add demo test users.
@@ -42,14 +43,14 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
       `/api/health` reports `broker: configured`, `/internal/*` refuses an
       unkeyed call, and a real WebSocket upgrade to `/ws/device` completes
       through Cloudflare → Caddy → broker.
-- [ ] Verify the cross-subdomain cookie on a real relay socket. This cannot be
-      done yet: `apps/web` opens no relay socket, so no browser has ever
-      presented the shared cookie to the broker. It is verifiable the moment
-      the chat UI lands.
+- [x] Push the full-stack chat commit and confirm its Postgres + broker +
+      `fake-device` Chromium run on GitHub Actions.
+- [ ] Verify the cross-subdomain cookie on a real relay socket.
 
-Automated tests never contact Google and there is no browser/Playwright auth
-test, so the unchecked item remains a real release requirement rather than a
-ceremonial smoke test.
+Automated tests never contact Google. Playwright uses a real seeded Better Auth
+session and an HMAC-signed cookie with no production bypass, which is why it
+cannot stand in for the external consent/callback check. The unchecked item is
+therefore a real release requirement, not a ceremonial smoke test.
 
 ---
 
@@ -127,6 +128,10 @@ SITE_DOMAIN=hearthscale.com
 
 The second value is load-bearing: it lets the signed session cookie reach
 `broker.hearthscale.com` during the browser WebSocket handshake.
+It also makes `/api/config` derive
+`wss://broker.hearthscale.com/ws/browser` for the SPA. Set
+`PUBLIC_BROKER_URL` only when the public relay origin differs; do not reuse the
+internal container-only `BROKER_URL`.
 
 ### 5. Deploy and verify
 
