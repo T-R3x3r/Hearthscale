@@ -1,6 +1,19 @@
 # Plan: Wire Protocol (`packages/protocol`)
 
 > **Status (2026-07-23): ✅ implemented.** All three milestones done; verification passing (18 tests: round-trips for every message type, malformed-input rejection, version/type handling). Spec lives at [protocol.md](protocol.md). The exit criterion (broker + fake-device exchanging every message type) is deferred to the broker phase by design, since it requires those components to exist.
+>
+> **Exit criterion met (2026-07-25)** with the broker phase. `apps/broker` and
+> `packages/fake-device` both import this package and exchange every message
+> type across the broker suite. One caveat worth knowing: seven of the eight
+> types are exchanged over real sockets in `test/integration.test.ts`, but
+> `device.heartbeat` is covered in `test/device-plane.test.ts` instead — the
+> harness's 10-second heartbeat interval never elapses inside a one-second
+> integration test.
+>
+> **One v1 gap has since been proven necessary**, not just theorised: the web
+> app's stop-generation button needs a browser → broker cancel, which v1 does
+> not have. See [Known gaps](protocol.md#known-gaps--candidates-for-v11) and
+> "Follow-up work" below.
 
 ## Context
 
@@ -56,4 +69,24 @@ Codes have a short TTL (10 min) and are single-use.
 
 ## Exit criterion
 
-Broker and fake-device (see broker plan) both import this package and exchange every message type in an integration test.
+Broker and fake-device (see broker plan) both import this package and exchange every message type in an integration test. **Met 2026-07-25** — see the status note at the top for the one caveat.
+
+## Follow-up work
+
+Identified while building the broker and reading the web-app plan. None of it
+breaks v1; adding message types is backward-compatible under conformance rule 4.
+
+1. **`chat.cancel` (browser → broker)** — **needed for the web app's milestone 3.**
+   Without it "stop generating" can only be implemented by closing the socket,
+   which kills every other in-flight request on it. The broker side is already
+   written; this is a schema addition plus a case in `BrowserPlane`.
+2. **Flow control and payload bounds** — see [Known gaps](protocol.md#known-gaps--candidates-for-v11).
+3. **A diagnostic path for rejected frames.** Rule 1 makes parsers silent by
+   design, which is right for robustness and painful when bringing up a new
+   client — precisely the position the Rust client will be in. Consider a
+   debug-only echo of parse rejections.
+
+Implementation note for whoever picks these up: `Message<T>` is a mapped type
+indexed by `T`, so it expands to a union of per-type shapes and narrows on
+`msg.type`. Keep that shape when adding types — writing it as a single object
+with a union payload silently removes narrowing for every consumer.

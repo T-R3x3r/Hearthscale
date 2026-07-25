@@ -54,8 +54,37 @@ Fastify + ws server, env-based config, `/healthz`, graceful shutdown (close devi
 ### 5. Fake device harness (`packages/fake-device`)
 CLI that speaks the full device side of the protocol: pairs with a code, reports fake hardware + models, answers inference requests with scripted or lorem-ipsum token streams at a configurable rate. This unblocks all web app development and becomes the permanent integration-test fixture.
 
-### 6. Deploy
-Dockerfile; Hetzner VPS (or Fly.io) behind Caddy for TLS at `broker.hearthscale.com`.
+### 6. Deploy — **not done**
+Dockerfile ✅; host, TLS name and hardening outstanding. Hetzner VPS (or Fly.io) behind Caddy for TLS at `broker.hearthscale.com` — note the hosting vendor is still an open decision (see "Open questions" below).
+
+**Do not expose the broker publicly without these three.** Each is harmless in
+local development and wrong the moment there is a proxy and a real user in
+front of it (detail and severity in [`SHORTCUTS.md`](SHORTCUTS.md) §3.1–3.3):
+
+- **`trustProxy`** — Fastify is constructed without it, so behind Caddy or
+  Cloudflare `request.ip` is the *proxy's* address. Every client then shares one
+  rate-limit bucket, turning the pairing limiter from a protection into a
+  global denial-of-service switch.
+- **`ALLOWED_ORIGINS`** — empty means any origin may open a relay socket. It
+  warns at startup and continues. Make it fail closed in production; this is
+  the check standing between a signed-in user and another site driving their
+  device.
+- **Session signature verification** — the broker looks the session token up in
+  the sessions table but ignores Better Auth's cookie signature. Needs the
+  shared `BETTER_AUTH_SECRET` (see [`03-web-app.md`](03-web-app.md)).
+
+### 7. Device revocation — **not designed**
+Surfaced by the web-app plan: its device dashboard offers **rename/remove**
+([`03-web-app.md`](03-web-app.md) milestone 2), and the broker has no answer for
+removal today. The device token is checked only at `device.hello`, so a device
+removed in the dashboard keeps its live socket and stays fully usable until it
+happens to reconnect. `Store` also has no revoke or delete method.
+
+Needs a decision on the mechanism — either the broker re-checks a `revokedAt`
+column periodically, or the web app calls an internal endpoint that closes the
+socket. The second is immediate and fits the existing `/internal/*` pattern;
+the first survives the broker not being reachable. See
+[`SHORTCUTS.md`](SHORTCUTS.md) §3.5.
 
 ## Verification
 
@@ -65,3 +94,26 @@ Dockerfile; Hetzner VPS (or Fly.io) behind Caddy for TLS at `broker.hearthscale.
 ## Exit criterion
 
 `fake-device` can pair, appear online in Postgres, and answer a chat streamed end-to-end (browser-side test client → broker → fake device → back), with all failure paths returning protocol errors rather than hanging.
+
+**Met 2026-07-25**, with one substitution: "online in Postgres" is currently
+"online in the `Store`", because the Postgres adapter is the web app's to write
+(see the Status note at the top). Everything else holds — `test/integration.test.ts`
+runs the full loop over real sockets, plus device-offline, wrong-owner,
+model-not-loaded, device-drop-mid-stream, browser-disconnect, request-timeout,
+unauthenticated-upgrade and garbage-input paths.
+
+## Open questions
+
+Flagged rather than decided, per [`AGENTS.md`](../../AGENTS.md) — these are open areas.
+
+- **Where the broker runs.** This plan says Hetzner or Fly.io behind Caddy;
+  [`03-web-app.md`](03-web-app.md) puts the web app on Vercel "same Postgres as
+  the broker"; the marketing site is on AWS Lightsail behind a Cloudflare
+  tunnel ([`docs/DEPLOY.md`](../../docs/DEPLOY.md)). That is three hosting
+  stories, and the broker and web app sharing one Postgres constrains it — the
+  database has to be reachable from both, with sensible latency from the
+  broker, which is the one holding thousands of open sockets. Worth settling
+  before either is deployed.
+- **Whether the relay stays single-instance past the demo.** In-memory presence
+  means no failover and no zero-downtime deploys: every deploy disconnects
+  every device ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1).

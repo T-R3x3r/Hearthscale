@@ -59,7 +59,7 @@ One Postgres database, migrations owned by `apps/web` (Drizzle); the broker read
 ## Build order
 
 1. ~~Protocol package + spec~~ ✅ done — `packages/protocol` (18 tests passing) + normative spec at [protocol.md](protocol.md)
-2. ~~Broker (milestones 1–5) + `fake-device` harness~~ ✅ done — `apps/broker` + `packages/fake-device` (56 tests passing, including 12 end-to-end over real sockets). See [`apps/broker/README.md`](../apps/broker/README.md).
+2. ~~Broker (milestones 1–5) + `fake-device` harness~~ ✅ done — `apps/broker` + `packages/fake-device` (58 tests passing, including 12 end-to-end over real sockets). Milestone 6 (deploy) and device revocation are outstanding. See [`apps/broker/README.md`](../apps/broker/README.md).
 3. Web app, developed entirely against `fake-device` — **next**
 4. macOS client
 5. Integration hardening
@@ -68,9 +68,32 @@ Monorepo scaffold is also in place: pnpm workspace (`apps/*`, `packages/*`), sha
 
 The **fake-device harness is the key derisking move**: the web app and broker reach demo quality without waiting on the Rust client, and it becomes the permanent integration-test fixture.
 
-### Open thread carried by the web app
+### Threads the web app picks up
 
-The broker's persistence sits behind a `Store` port (`apps/broker/src/store/types.ts`) with an in-memory implementation. That is deliberate: this plan gives schema and migration ownership to `apps/web`, so the broker does not invent tables it doesn't own. **Building `apps/web` therefore includes writing the Drizzle adapter for that port** — devices, pairing codes, and reading Better Auth's sessions table. Until then the broker is not durable, which is fine for development against `fake-device` but blocks the real demo.
+Building the broker surfaced work that lands in `apps/web` rather than in the
+broker, and none of it was written down in the original plans. Detail is in
+[`03-web-app.md`](03-web-app.md#what-the-broker-already-provides); in short:
+
+1. **The Drizzle adapter for the broker's `Store` port.** Persistence sits
+   behind an interface with only an in-memory implementation, because this plan
+   gives schema and migration ownership to `apps/web` and the broker shouldn't
+   invent tables it doesn't own. Until the adapter lands the broker loses every
+   paired device on restart — fine against `fake-device`, blocking for the real
+   demo.
+2. **Cross-subdomain session cookies.** The relay socket to
+   `broker.hearthscale.com` carries the cookie set by `app.hearthscale.com`; a
+   host-only cookie is silently not sent, and chat fails at the upgrade with a
+   `401` while everything else works.
+3. **`chat.cancel` in the protocol**, without which the stop-generation button
+   can only be built by dropping the whole socket.
+
+Two more threads have no owner yet and need a decision, not just implementation:
+**device revocation** ([`02-broker.md`](02-broker.md#7-device-revocation--not-designed)
+— "remove device" doesn't currently disconnect anything) and **where the broker
+runs**, given the web app, the broker and the marketing site currently name
+three different hosting stories while sharing one Postgres.
+
+Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SHORTCUTS.md).
 
 ## Integration hardening checklist
 

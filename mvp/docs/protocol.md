@@ -137,3 +137,23 @@ Codes are single-use with a 10-minute TTL. The broker stores only a hash of the 
 2. Senders MUST validate payloads before sending (fail at the source).
 3. After a terminal message (`inference.done` / `inference.error`), peers MUST ignore further messages for that `requestId`.
 4. Unknown *fields* in a payload are ignored (forward compatibility); unknown *types* and *versions* are rejected as above.
+
+## Known gaps — candidates for v1.1
+
+Non-normative. These are missing from v1 and known to be needed; implementers
+should expect them rather than design around their absence. Adding message
+types is backward-compatible by rule 4 above — an older peer rejects an unknown
+type without dropping the connection.
+
+- **`chat.cancel` (browser → broker).** There is no way for a browser to stop a
+  single generation. Closing the socket is the only mechanism today, and it
+  cancels *every* in-flight request on that socket. The web app's
+  stop-generation button ([`03-web-app.md`](03-web-app.md) milestone 3) needs
+  this. Broker-side behaviour already exists — `InferenceRouter.cancel()` takes
+  the `notifySink` option this would use.
+- **Flow control (broker → device).** Nothing lets a receiver slow a producer,
+  so a browser on a slow link makes the broker buffer a whole answer in memory.
+- **Bounds on `chat.send`.** No cap on conversation length or message count,
+  and no frame-size limit agreed between peers.
+
+Tracked with severity in [`SHORTCUTS.md`](SHORTCUTS.md) §4.1, §2.4 and §3.8.
