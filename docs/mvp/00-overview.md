@@ -23,7 +23,7 @@ The same architecture later scales to the corporate on-prem per-seat product (a 
 | Chat surface   | Web UI only at `app.hearthscale.com`; marketing site separate at the root domain (made from `web/` mockup)                                         |
 | API surface    | None in MVP; post-MVP: OpenAI-compatible `api.hearthscale.com/v1` with per-device keys routed through the broker                                   |
 | Broker stack   | Node + TypeScript (shares types with web app)                                                                                                      |
-| Auth           | Better Auth, self-hosted (data-sovereignty consistent)                                                                                             |
+| Auth           | Better Auth, self-hosted, **Google only** for the MVP (data-sovereignty consistent)                                                                |
 | Chat history   | Server-side Postgres, encrypted at rest; E2EE is roadmap                                                                                           |
 | Client         | GUI tray app named "Hearth"; Tauri 2 + Rust; llama.cpp `llama-server` sidecar (Metal); `hearth` CLI is roadmap                                     |
 | Transport      | Relay-only through broker (no P2P/WebRTC in MVP)                                                                                                   |
@@ -34,8 +34,8 @@ The same architecture later scales to the corporate on-prem per-seat product (a 
 Each of these is independently executable once the protocol (the shared contract) exists:
 
 1. [Wire protocol](01-protocol.md) — build first; contract between all components — **✅ done (2026-07-23)**
-2. [Broker backend](02-broker.md) — WebSocket relay + device registry + pairing — **✅ done (2026-07-25)**, except the Postgres adapter (see below)
-3. [Web app](03-web-app.md) — ChatGPT-style UI, auth, device dashboard — **next up**
+2. [Broker backend](02-broker.md) — WebSocket relay + device registry + pairing — **implementation ✅ done (2026-07-25); deployment pending**
+3. [Web app](03-web-app.md) — auth + core device dashboard **implemented**; rename control, Google provisioning, live verification, and chat UI **pending**
 4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models
 
 ## Repo layout (monorepo: pnpm workspaces + Cargo workspace)
@@ -49,9 +49,10 @@ Each of these is independently executable once the protocol (the shared contract
 hearthscale/
   apps/
     web/            # Vite + React SPA — marketing site + product UI
-    api/            # Express — /api, Better Auth, chat CRUD
+    api/            # Express — /api, Better Auth; chat CRUD planned
     broker/         # Node/TS WebSocket relay service
   packages/
+    db/             # Shared Drizzle schema, migrations, and pool factory
     protocol/       # Wire protocol: TS types + Zod schemas (single source of truth)
     fake-device/    # CLI that emulates a client device (dev/test harness)
   client/
@@ -60,13 +61,24 @@ hearthscale/
   docs/             # These plans + protocol spec
 ```
 
-One Postgres database, migrations owned by `apps/web` (Drizzle); the broker reads/writes the device and presence tables.
+One Postgres database, with schema, migrations, and pool factory owned by
+`packages/db`; both the API and broker consume it without importing one app
+from another.
 
 ## Build order
 
-1. ~~Protocol package + spec~~ ✅ done — `packages/protocol` (18 tests passing) + normative spec at [protocol.md](protocol.md)
-2. ~~Broker (milestones 1–5) + `fake-device` harness~~ ✅ done — `apps/broker` + `packages/fake-device` (59 tests passing, including 13 end-to-end over real sockets). Milestone 6 (deploy) and device revocation are outstanding. See [`apps/broker/README.md`](../../apps/broker/README.md).
-3. Web app — **in progress.** Shell, device dashboard and pairing are built and wired to Postgres; sign-in (Better Auth) and the chat UI are not. See [`SHORTCUTS.md`](SHORTCUTS.md) §6.9–6.10.
+1. ~~Protocol package + spec~~ ✅ done — `packages/protocol` (19 tests) +
+   normative spec at [protocol.md](protocol.md), including `chat.cancel`.
+2. ~~Broker implementation + `fake-device` harness~~ ✅ done —
+   `apps/broker` + `packages/fake-device` (117 tests). The Postgres adapter,
+   device revocation, signed-session verification, session rechecks, quotas,
+   keepalive, and production config hardening are built. Milestone 6
+   (deploying the broker container and hostname) remains.
+3. Web app — **in progress.** The shared database, Google-only Better Auth,
+   signed-in shell, core device dashboard, pairing, and unpair flow are built. The
+   16 API tests run against real Postgres. A human must still provision Google
+   OAuth and live-test the callback/cookie; the chat UI is not built. See
+   [`SHORTCUTS.md`](SHORTCUTS.md) §6.9–6.10.
 4. macOS client
 5. Integration hardening
 
@@ -84,33 +96,36 @@ broker, and none of it was written down in the original plans. Detail is in
    The schema lives in `packages/db` (not `apps/web` — the broker needs the same
    tables and one app must not import another), and `DrizzleStore` is held to the
    same contract test as `MemoryStore` against a real Postgres.
-2. **Cross-subdomain session cookies.** The relay socket to
-   `broker.hearthscale.com` carries the cookie set by `app.hearthscale.com`; a
-   host-only cookie is silently not sent, and chat fails at the upgrade with a
-   `401` while everything else works.
-3. **`chat.cancel` in the protocol**, without which the stop-generation button
-   can only be built by dropping the whole socket.
+2. ~~**Cross-subdomain session cookies.**~~ **Implemented 2026-07-25.** Better
+   Auth scopes the production cookie to `hearthscale.com`; the broker accepts
+   its `__Secure-` name and verifies the signature. The real
+   `app.hearthscale.com` → `broker.hearthscale.com` browser handshake still
+   needs the production check in [`DEPLOY.md`](../DEPLOY.md).
+3. ~~**`chat.cancel` in the protocol.**~~ **Implemented 2026-07-25**, including
+   broker routing and an integration test that cancels one request without
+   dropping the socket.
 
 **Hosting is decided (2026-07-25): AWS Lightsail, one container service shared
 with the marketing site**, broker at `broker.hearthscale.com` behind the
 existing Caddy + Cloudflare Tunnel; Postgres stays PlanetScale. That replaces
-the Hetzner/Fly.io and Vercel guesses these plans previously carried. It also
-pulls two problems forward — a deploy of _anything_ restarts the broker and
-disconnects every device, and Cloudflare will drop idle browser sockets, which
-nothing currently pings ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1, §2.6).
+the Hetzner/Fly.io and Vercel guesses these plans previously carried. The
+service-wide restart remains an accepted MVP compromise. Cloudflare socket
+keepalive is implemented; its behavior through the real proxy chain still
+needs live verification ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1, §2.6).
 
-**The remaining open questions were settled 2026-07-25**, so nothing now blocks
-starting the web app:
+**The remaining architecture questions were settled 2026-07-25.** The remaining
+blockers are implementation/operator work, not undecided architecture:
 
 - **Product UI folds into the existing Vite + React SPA**, not a Next.js app —
   auth and CRUD in `apps/api` (Express), `app.hearthscale.com` routed to the same
   container ([`ARCHITECTURE.md`](../ARCHITECTURE.md) §7).
 - ~~**`mvp/` merges into the root workspace first.**~~ **Done 2026-07-25** — one
   workspace, one lockfile, one CI job (typecheck + lint + test + build).
-- **Auth is Google only** for the MVP; email/password is dropped.
-- **Device revocation** = `revokedAt` column (authoritative, checked at
-  `device.hello`) **plus** an internal disconnect endpoint for immediacy, set in
-  that order ([`02-broker.md`](02-broker.md#7-device-revocation--designed-2026-07-25-not-built)).
+- **Auth is Google only** for the MVP; email/password is dropped. The code is
+  built; the OAuth client, secrets, and live callback test remain.
+- ~~**Device revocation** = `revokedAt` column plus an internal disconnect
+  endpoint.~~ **Built 2026-07-25**, in that order
+  ([`02-broker.md`](02-broker.md#7-device-revocation--built-2026-07-25)).
 
 > **Note on this directory.** These plans moved here from `mvp/docs/` when the
 > workspace merged. Code now lives at `apps/broker`, `packages/protocol` and
@@ -121,17 +136,42 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 ## Integration hardening checklist
 
-- Device disconnect mid-generation
-- Broker restart while devices are connected (reconnect storm)
-- Mac sleep/wake behavior
-- Slow-network model download resume
-- Two devices on one account
+- [x] Device disconnect mid-generation — automated broker integration test.
+- [x] Durable broker restart with an existing device token — manually verified
+      locally; the device reconnected without pairing again.
+- [ ] Reconnect storm with multiple devices after a broker deployment.
+- [ ] Mac sleep/wake behavior.
+- [ ] Slow-network model download resume.
+- [ ] Two devices on one account.
 
-## Verification (end-to-end)
+## Verification status
 
-- **Integration**: docker-compose (Postgres + broker) + fake-device; Playwright e2e: signup → pair fake device → send chat → assert streamed tokens render and persist after reload.
-- **Manual (the real test)**: physical Mac on home Wi-Fi behind NAT, phone on cellular — full demo loop; then the failure states (kill client mid-stream, all devices offline).
-- **Demo dry-run**: record the YC application demo flow end-to-end as the final acceptance test.
+**Automated and complete locally:**
+
+- 152 tests: 117 broker, 19 protocol, and 16 API.
+- Store-contract and API-route suites use real Postgres; they fail rather than
+  skip when Docker/Postgres is unavailable.
+- Auth coverage includes a real Better Auth session endpoint, a generated
+  Google authorization URL, signed and tampered cookies, the production
+  `__Secure-` cookie name on the broker, expiry, and ownership rejection.
+- Typecheck, lint, build, formatting, peer-dependency checks, and the production
+  app Docker build are clean.
+
+**Not yet proven:**
+
+- The real Google consent → callback → token exchange. No OAuth client or
+  credentials are provisioned yet; automated tests deliberately do not call
+  Google.
+- The browser-level login gate and the cross-subdomain production cookie over
+  `app.hearthscale.com` → `broker.hearthscale.com`.
+- Playwright sign in → pair → chat → reload. There is no Playwright suite, and
+  the chat UI/history are not implemented.
+- The exact auth commit on the GitHub runner; push it and confirm the 152-test
+  suite before deploy.
+- **Manual (the real test):** physical Mac on home Wi-Fi behind NAT, phone on
+  cellular, full demo loop and failure states.
+- **Demo dry-run:** record the YC application demo flow end to end as the final
+  acceptance test.
 
 ## Explicitly out of scope for MVP
 

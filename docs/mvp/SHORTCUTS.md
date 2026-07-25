@@ -203,8 +203,9 @@ reads. Outside production an empty list still means allow-any, for convenience.
 
 ### 3.3 The session cookie's signature is never verified — ~~**High**~~ **fixed 2026-07-25**
 
-`resolveSession` splits Better Auth's `<token>.<signature>` cookie and looks the
-token up in the sessions table, ignoring the signature
+Before the fix, `resolveSession` split Better Auth's
+`<token>.<signature>` cookie and looked the token up in the sessions table,
+ignoring the signature
 ([`auth/session.ts`](../../apps/broker/src/auth/session.ts)). Security rests
 entirely on the token being unguessable, and a tampered cookie is indistinguishable
 from a wrong one.
@@ -389,10 +390,11 @@ script and no test files. `apps/web` and `apps/api` — the thing that is
 actually deployed and live at hearthscale.com — are covered by typecheck, lint
 and build, and nothing else.
 
-**Partly fixed 2026-07-25:** `apps/api` now has 13 route tests running against a
-real Postgres, covering ownership, revocation ordering and auth rejection.
-`apps/web` still has none — no component or end-to-end tests exist for the
-dashboard or the pair form. Playwright is what
+**Partly fixed 2026-07-25:** `apps/api` now has 16 route/auth tests running
+against real Postgres, covering ownership, revocation ordering, Better Auth's
+session endpoint, Google authorization URL generation, and signed/tampered
+session rejection. `apps/web` still has none — no component or end-to-end tests
+exist for the auth gate, dashboard, or pair form. Playwright is what
 [`03-web-app.md`](03-web-app.md) asks for and remains outstanding.
 
 ### 6.3 `mvp/` follows different formatting conventions to the root — **Low**
@@ -423,14 +425,15 @@ browser socket → broker → device that ties logs together across the hop.
 
 **Fix:** propagate a trace id in the envelope.
 
-### 6.6 The relay plane can't be exercised by hand — **Low**
+### 6.6 The relay plane can't be exercised by hand — ~~**Low**~~ **fixed in code 2026-07-25**
 
-`main.ts` builds a `MemoryStore` with no way to create a session, so the browser
-side is only reachable from the integration test. Manual testing of the relay
-waits on `apps/web`.
+`main.ts` now uses durable Postgres when configured, and the API can create the
+same Better Auth session the broker validates. The signed relay path is covered
+in integration tests, and a seeded local session was used for the
+pair/online/unpair socket-close run.
 
-**Fix:** a dev-only flag that seeds a session, or just accept it once the web
-app exists.
+Real-user manual testing is still blocked by Google provisioning (§6.9), not by
+a missing code path or a memory-only store.
 
 ### 6.7 The integration suite mostly sleeps — **Low**
 
@@ -455,20 +458,28 @@ before JSON parsing, uses the shared Drizzle tables, gates `/app`, scopes its
 cookie across subdomains, and is covered through the real Postgres API tests.
 §3.3 landed in the same pass.
 
+The automated boundary is intentionally narrower than "Google login works":
+tests exercise the Better Auth session endpoint, generate Google's
+authorization URL, and reject tampered cookies, but they do not call Google,
+exchange an authorization code, run in a browser, or prove the production
+cross-subdomain cookie.
+
 What remains is external state: create the Google OAuth web client, add the
 authorised origins/callbacks from [`DEPLOY.md`](../DEPLOY.md), and store
 `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET` in GitHub.
 The repo currently has none of those three secrets. Until they exist, the
 fail-soft guard deliberately leaves `/api/auth/*` unmounted and **the live demo
-still cannot be performed by a real user.**
+still cannot be performed by a real user.** After provisioning, the callback,
+cookie attributes, database session, sign-out, and broker handshake must be
+checked manually per [`DEPLOY.md`](../DEPLOY.md).
 
 ### 6.10 The chat UI does not exist — **High (web app)**
 
 `03-web-app.md` milestone 3 — the streaming chat pane, model/device selector and
 stop-generation button — is not built. What exists is the shell, the device
-dashboard and pairing. The broker side it needs is ready (`chat.send`,
-`chat.cancel`, streaming, error codes), so this is UI work rather than protocol
-work.
+dashboard's core flows, and pairing. The broker side it needs is ready
+(`chat.send`, `chat.cancel`, streaming, error codes), so this is UI work rather
+than protocol work.
 
 ### 6.11 The store tests require Docker — **Low**
 
@@ -484,6 +495,16 @@ The API no longer parses cookies or queries session rows itself; it delegates to
 Better Auth's `getSession`. The broker is the only custom parser because it
 authenticates a WebSocket upgrade in a separate process, and its signature
 operation comes directly from `better-auth/crypto`.
+
+### 6.13 Device rename has an API but no UI — **Low (web app)**
+
+`PATCH /api/devices/:id` enforces ownership and is covered against real
+Postgres, but `/app/devices` exposes only unpair. The original dashboard
+milestone includes rename, so it is mostly complete rather than complete.
+
+**Fix:** add a small inline rename control that calls the existing client/API
+method. This does not block the core pair/unpair demo, but it should not vanish
+from the plan merely because the backend is ready.
 
 ---
 

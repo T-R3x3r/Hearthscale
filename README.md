@@ -39,12 +39,13 @@ The state of the company, at a glance. This is the main thing to keep current.
       deployed to AWS Lightsail behind a Cloudflare tunnel, auto-deploying on push
       to `main` ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
       [`docs/DEPLOY.md`](docs/DEPLOY.md))
-- [x] **MVP hosting** — the whole product runs on that **same Lightsail service**
-      as the marketing site: broker at `broker.hearthscale.com` as a second
-      container behind the existing Caddy + tunnel, Postgres on PlanetScale
-      (decided 2026-07-25 — [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §7).
-      Note the trade: a Lightsail deploy replaces the whole service, so shipping
-      the site disconnects every paired device.
+- [x] **MVP hosting decided** — the whole product targets the **same Lightsail
+      service** as the marketing site: broker at `broker.hearthscale.com` as a
+      second container behind the existing Caddy + tunnel, Postgres on
+      PlanetScale (decided 2026-07-25 —
+      [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §7). The app container is
+      deployed; adding the broker container and hostname is still operator work.
+      Once it is present, any Lightsail deploy will disconnect paired devices.
 - [x] **Product stack** — the product UI folds into the existing Vite + React SPA
       (no Next.js), auth is **Better Auth with Google only**, and `mvp/` merges
       into the root pnpm workspace (decided 2026-07-25 —
@@ -66,9 +67,13 @@ The state of the company, at a glance. This is the main thing to keep current.
         the broker is durable and survives a restart with devices still paired
   - [ ] **Server with login + basic chat UI** — in progress:
     - [x] Google-only Better Auth, the `/app` auth gate, cross-subdomain session
-          cookie, and broker-side signature verification
-    - [x] Device dashboard and pairing, wired to Postgres
-    - [ ] Provision the Google OAuth client and its three GitHub secrets; until
+          cookie, broker-side signature verification, and automated Postgres
+          integration coverage
+    - [x] Core device dashboard and pairing, wired to Postgres
+    - [ ] Add the dashboard rename control (the API/client method is already
+          implemented and tested)
+    - [ ] Provision the Google OAuth client and its three GitHub secrets, then
+          run the real Google callback and production-cookie checklist; until
           then the live demo still cannot sign in
     - [ ] Build the chat UI
           ([`docs/mvp/SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §6.9–6.10)
@@ -89,7 +94,7 @@ The state of the company, at a glance. This is the main thing to keep current.
 README.md                  You are here — roadmap + what this is.
 AGENTS.md                  How to work here (for people and coding agents).
 apps/
-  web/                     Vite + React SPA — the site (product UI later).
+  web/                     Vite + React SPA — marketing site + product UI.
   api/                     Express — serves the SPA + /api.
   broker/                  WebSocket relay — devices, pairing, presence.
 packages/
@@ -113,9 +118,15 @@ One pnpm workspace: `pnpm install`, then `pnpm typecheck` · `pnpm test` ·
 **Tests need Postgres** — `docker compose up -d postgres` first. The broker's
 store adapter and the API's routes are tested against a real database on
 purpose, so the suite fails with an actionable message rather than skipping.
+The current local run is 152 tests (117 broker, 19 protocol, 16 API), with
+typecheck, lint and build also clean. Those tests cover the generated Google
+authorization URL and signed-session behavior, but not Google's external
+callback/token exchange or a browser-level login; those remain in
+[`docs/DEPLOY.md`](docs/DEPLOY.md)'s manual checklist.
 
 ## Status
 
 Brand and name locked; the website is **live at
 [hearthscale.com](https://hearthscale.com)** and auto-deploys on push to `main`.
-Next up is the proof-of-concept product. Work the roadmap top to bottom.
+Next up is provisioning and live-verifying Google OAuth, then the chat UI and
+desktop client. Work the roadmap top to bottom.

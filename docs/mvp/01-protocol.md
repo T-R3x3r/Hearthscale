@@ -1,19 +1,17 @@
 # Plan: Wire Protocol (`packages/protocol`)
 
-> **Status (2026-07-23): ✅ implemented.** All three milestones done; verification passing (18 tests: round-trips for every message type, malformed-input rejection, version/type handling). Spec lives at [protocol.md](protocol.md). The exit criterion (broker + fake-device exchanging every message type) is deferred to the broker phase by design, since it requires those components to exist.
+> **Status (2026-07-25): ✅ implemented.** All three milestones and the
+> `chat.cancel` follow-up are done; 19 tests cover round-trips for every message
+> type, malformed-input rejection, and version/type handling. Spec lives at
+> [protocol.md](protocol.md).
 >
 > **Exit criterion met (2026-07-25)** with the broker phase. `apps/broker` and
-> `packages/fake-device` both import this package and exchange **all eight**
+> `packages/fake-device` both import this package and exchange **all nine**
 > message types over real sockets in `apps/broker/test/integration.test.ts`.
 > (`device.heartbeat` initially had no socket-level coverage — the harness's
 > 10-second cadence never elapses inside a one-second test — so that test drives
 > the device at a 50 ms interval and asserts the beat both lands and keeps the
 > device alive across a sweep.)
->
-> **One v1 gap has since been proven necessary**, not just theorised: the web
-> app's stop-generation button needs a browser → broker cancel, which v1 does
-> not have. See [Known gaps](protocol.md#known-gaps--candidates-for-v11) and
-> "Follow-up work" below.
 
 ## Context
 
@@ -76,11 +74,11 @@ Broker and fake-device (see broker plan) both import this package and exchange e
 Identified while building the broker and reading the web-app plan. None of it
 breaks v1; adding message types is backward-compatible under conformance rule 4.
 
-1. **`chat.cancel` (browser → broker)** — **needed for the web app's milestone 3.**
-   Without it "stop generating" can only be implemented by closing the socket,
-   which kills every other in-flight request on it. The broker side is already
-   written; this is a schema addition plus a case in `BrowserPlane`.
-2. **Flow control and payload bounds** — see [Known gaps](protocol.md#known-gaps--candidates-for-v11).
+1. ~~**`chat.cancel` (browser → broker).**~~ **Added 2026-07-25**, including
+   broker handling and an integration test proving it cancels one generation
+   without closing the socket.
+2. **Flow control and payload bounds** — see
+   [Known gaps](protocol.md#known-gaps--candidates-for-v11).
 3. **A diagnostic path for rejected frames.** Rule 1 makes parsers silent by
    design, which is right for robustness and painful when bringing up a new
    client — precisely the position the Rust client will be in. Consider a

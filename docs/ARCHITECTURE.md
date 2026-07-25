@@ -4,9 +4,11 @@ How the Hearthscale website and web app are built. This is the decided
 architecture — follow it. Deploy specifics live in [`DEPLOY.md`](DEPLOY.md);
 brand/visual rules in [`BRAND.md`](BRAND.md).
 
-> **Current state:** the marketing site, shared Postgres layer, Google auth,
-> broker, pairing flow, and device dashboard are built. The chat UI and desktop
-> client remain. Plans in §5–§7 record both the decisions and what landed.
+> **Current state:** the marketing site, shared Postgres layer, Google auth
+> implementation, broker, pairing flow, and device dashboard are built. The
+> Google OAuth client/secrets and live login verification are not; neither are
+> the chat UI, broker rollout, or desktop client. Plans in §5–§7 record both
+> the decisions and what landed.
 
 ---
 
@@ -33,6 +35,7 @@ apps/
   api/            Express — serves the SPA + /api + Better Auth             @hearthscale/api
   broker/         WebSocket relay — built                                   @hearthscale/broker
 packages/
+  db/             Shared Drizzle schema, migrations, pool factory           @hearthscale/db
   protocol/       Zod wire protocol — built                                 @hearthscale/protocol
   fake-device/    Device emulator / test fixture — built                    @hearthscale/fake-device
 client/
@@ -77,13 +80,21 @@ Two things the merge forced, worth knowing because they are load-bearing:
   persistence for the broker and API.
 - `apps/api`: Express + Better Auth (Google only), device/pairing routes,
   security headers, static SPA serving, and fail-soft database handling.
-- `apps/web`: on-brand landing page plus the authenticated `/app` shell,
-  device dashboard, and pairing form.
+- `apps/web`: on-brand landing page plus the authenticated `/app` shell, core
+  device dashboard, and pairing form. The rename API exists; its UI control
+  remains.
 - `apps/broker` + `packages/protocol`: durable WebSocket relay and wire protocol.
-- Container + deploy pipeline (Dockerfile, Caddy, cloudflared, Lightsail workflow).
+- App container + deploy pipeline (Dockerfile, Caddy, cloudflared, Lightsail
+  workflow); the broker image exists but is not yet in the live container set.
 
 **Next:** provision the Google OAuth client in the live environment, then build
 the chat UI and desktop client. Real marketing content remains separate work.
+
+**Verification boundary:** 152 tests pass locally (117 broker, 19 protocol, 16
+API), including real-Postgres store/API suites and signed-session behavior;
+typecheck, lint, build, and the production app image are clean. Google itself
+has not been called, `apps/web` has no browser/Playwright coverage, and the
+exact auth commit still needs its GitHub-runner result before deployment.
 
 ## 4. Conventions (load-bearing — match these)
 
@@ -105,46 +116,40 @@ the chat UI and desktop client. Real marketing content remains separate work.
   policy); `x-powered-by` off.
 - **Forward-only migrations** — regenerate, never edit shipped SQL.
 
-## 5. Adding the database (Drizzle → PlanetScale) — the plan
+## 5. Database (Drizzle → PlanetScale) — built 2026-07-25
 
-> **Built 2026-07-25**, with one deviation from the steps below: the schema does
-> **not** live in `apps/api/src/db/schema.ts`. It lives in
-> [`packages/db`](../packages/db), because `apps/broker` needs the same tables
-> and one app must not import another. `apps/api` and `apps/broker` both depend
-> on that package; it owns the schema, the migrations and the pool factory.
-> Everything else below — the `hearthscale` schema, `schemaFilter`, the
-> PlanetScale connection handling, migrating on startup — is as written.
->
+The schema lives in [`packages/db`](../packages/db), because `apps/broker`
+needs the same tables and one app must not import another. `apps/api` and
+`apps/broker` both depend on that package; it owns the schema, migrations, pool
+factory, and migrator.
+
 > One further note for whoever regenerates migrations: the first migration's
 > `CREATE SCHEMA` is hand-edited to `IF NOT EXISTS`, because Drizzle's migrator
 > creates that schema itself to hold its journal before applying it. The reason
 > is written into the SQL file; don't "fix" it back.
 
-We share Simon's existing **PlanetScale Postgres** instance, isolated in a dedicated
-`hearthscale` schema (so this project can never see another project's tables). When
-persistence is needed:
+We share Simon's existing **PlanetScale Postgres** instance, isolated in a
+dedicated `hearthscale` schema so this project cannot see another project's
+tables:
 
-1. **Deps** in `apps/api`: `drizzle-orm`, `pg`, and dev `drizzle-kit`, `@types/pg`.
-2. **Schema** — `apps/api/src/db/schema.ts`. Define a schema handle and put every
-   table under it, so all tables are schema-qualified:
+1. **Schema** — `packages/db/src/schema.ts`. Every table is schema-qualified:
    ```ts
    import { pgSchema } from 'drizzle-orm/pg-core';
    export const hs = pgSchema('hearthscale');
    export const example = hs.table('example', {/* … */});
    ```
-3. **Client** — `apps/api/src/db/client.ts`: a memoised, lazy `pg.Pool` that returns
-   `null` when `DATABASE_URL` is unset (keeps the site fail-soft). For PlanetScale:
-   strip `sslmode`/`sslcert`/… from the URL and pass `ssl: { rejectUnauthorized: false }`
-   as a client option instead; and pin the schema with `options: '-c search_path=hearthscale'`.
-4. **`drizzle.config.ts`** with `dialect: 'postgresql'`, `schema: './src/db/schema.ts'`,
-   `out: './drizzle'`, and **`schemaFilter: ['hearthscale']`** — this is what stops
-   `drizzle-kit` from ever seeing (or offering to drop) a co-tenant project's tables.
-5. **Migrations**: `pnpm db:generate` writes versioned SQL into `apps/api/drizzle/`
-   (committed). Apply them on container startup — memoised, idempotent, a no-op with
-   no DB — using Drizzle's migrator with `migrationsSchema: 'hearthscale'` so its
-   journal also lands in our schema.
-6. **Env/secret**: `DATABASE_URL` = the connection string for the dedicated
-   `hearthscale_app` role (the schema + role SQL is in [`DEPLOY.md`](DEPLOY.md)).
+2. **Client** — `packages/db/src/client.ts` strips PlanetScale's libpq TLS
+   parameters, configures `pg` TLS, and pins
+   `search_path=hearthscale`. `apps/api/src/db/client.ts` wraps it lazily and
+   returns `null` without `DATABASE_URL`, preserving the fail-soft site.
+3. **Drizzle config** — `packages/db/drizzle.config.ts` sets
+   `schemaFilter: ['hearthscale']`; this prevents `drizzle-kit` from inspecting
+   or offering to drop a co-tenant project's tables.
+4. **Migrations** — `pnpm --filter @hearthscale/db db:generate` writes committed,
+   forward-only SQL to `packages/db/drizzle/`. API and broker call the shared
+   idempotent migrator on startup, with its journal in the same schema.
+5. **Env/secret** — `DATABASE_URL` is the connection string for the dedicated
+   `hearthscale_app` role.
 
 ## 6. Auth (Better Auth) — built 2026-07-25
 
@@ -171,28 +176,33 @@ Production uses:
 - The React client at `/app` as the auth gate. Signed-out users see the
   Google-only entry point; signed-in users see the device and pairing routes.
 
-The code and tests are complete. The remaining one-time operator work is to
-create the Google OAuth web client and add its credentials to GitHub; see
-[`DEPLOY.md`](DEPLOY.md).
+Automated implementation coverage is complete: API tests exercise Better
+Auth's session endpoint, the Google authorization URL, real-Postgres sessions,
+and signed/tampered-cookie behavior; broker tests cover signature, expiry, and
+the production cookie name. This does **not** prove Google's external callback,
+the browser gate, or the cross-subdomain cookie on the real hosts.
+
+Remaining operator work is to create the Google OAuth web client, add its
+credentials to GitHub, deploy, and execute the live callback/cookie/sign-out
+checklist in [`DEPLOY.md`](DEPLOY.md). Until then auth is implemented but not
+operationally complete.
 
 ## 7. The product layer (Andi's domain)
 
-- **`packages/protocol`** — the Zod wire protocol; single source of truth shared by
-  the broker, the client, and (later) the API. Already implemented on Andi's `mvp` branch.
-- **`packages/protocol`** and **`apps/broker`** are implemented on the `mvp` branch —
-  see [`mvp/docs/00-overview.md`](mvp/00-overview.md).
-- **`apps/broker`** — a Node WebSocket relay. It deploys as a **second container**
-  behind the same Caddy + tunnel on `broker.hearthscale.com`: add that public hostname
-  (→ `http://localhost:80`) and uncomment the broker block already stubbed in
-  `infra/caddy/Caddyfile`. Cloudflare Tunnel + Caddy carry WebSockets natively.
-- **`client/core` + `client/macos`** — the Rust daemon and Tauri "Hearth" app.
-
-These merge in from `mvp`; this repo's `apps/*` · `packages/*` · `client/*` layout is
-set up to receive them without moving anything.
+- **`packages/protocol`** — the built Zod wire protocol; single source of truth
+  shared by the broker, browser, and future client.
+- **`packages/db`** — the built shared Postgres schema, migrations, and pool
+  factory used by API and broker.
+- **`apps/broker`** — the built Node WebSocket relay. Its image is ready, but it
+  is not in the Lightsail deployment yet. Rollout adds a second container
+  behind Caddy + the tunnel at `broker.hearthscale.com`.
+- **`client/core` + `client/macos`** — the planned Rust daemon and Tauri
+  "Hearth" app; neither exists yet.
 
 ### Hosting the MVP here — decided 2026-07-25
 
-The whole MVP runs on **this one Lightsail service, alongside the marketing site**.
+The whole MVP targets **this one Lightsail service, alongside the marketing
+site**. The app runs there today; the broker rollout is still pending.
 That settles a contradiction: the `mvp` plans had previously named Hetzner/Fly.io
 for the broker and Vercel for the web app. Postgres stays **PlanetScale** per §5 —
 Lightsail container services are stateless, so the database was never going to live
@@ -205,16 +215,12 @@ Four consequences fall out of it, and they are not obvious:
    disconnects **every paired device** and kills every in-flight answer. There is no
    independent deploy of the site and the relay, and no zero-downtime path, because
    broker presence is in-memory and single-instance.
-2. **The heartbeat is now load-bearing for the transport, not just for liveness.**
-   Cloudflare closes idle proxied WebSocket connections. Devices send
-   `device.heartbeat` every 10 s so their sockets stay warm — but the **browser**
-   relay socket sends nothing while a user reads a long answer, and nothing in the
-   stack pings it. Needs WebSocket ping/pong before the phone demo.
-3. **`trustProxy` is now concrete.** The chain is Cloudflare → tunnel → Caddy →
-   broker on localhost, so the broker sees `127.0.0.1` for every request and its
-   pairing rate limiter degenerates into one shared bucket. Trust Caddy's
-   `X-Forwarded-For`, which must in turn be derived from Cloudflare's
-   `CF-Connecting-IP`.
+2. **Keepalive is load-bearing for the transport.** Devices have protocol
+   heartbeats and the broker now pings both WebSocket planes. The behavior is
+   tested locally; the real Cloudflare idle path remains a rollout check.
+3. **`trustProxy` is concrete and implemented.** It is configurable and defaults
+   on in production. Rollout must verify that Caddy's `X-Forwarded-For` derives
+   from Cloudflare's real client IP, or the limiter silently becomes global.
 4. **Nano is a demo size.** Thousands of long-lived sockets on 512 MB and a shared
    vCPU is not a launch configuration; it is fine for the YC demo.
 
@@ -228,14 +234,15 @@ superseded.
 ```
 apps/web/    Vite SPA + react-router + Tailwind
   /              marketing site (live today)
-  /app/*         chat, devices, pair
-apps/api/    Express — /api, Better Auth, chat CRUD
-apps/broker/ WebSocket relay (its own container)
+  /app/*         auth gate, devices, pair; chat planned
+apps/api/    Express — /api, Better Auth; chat CRUD planned
+apps/broker/ WebSocket relay (separate image/container; rollout pending)
 ```
 
 - **`app.hearthscale.com`** stays the product surface per [`PRODUCT.md`](PRODUCT.md);
   Caddy routes that hostname to the same app container, and the SPA renders the
-  product shell for it. One image, two app containers (app + broker).
+  product shell for it. The app and broker are separate images/containers in
+  the same service once broker rollout is complete.
 - **Auth lives in `apps/api`**, mounted per §6 — the Express app is already the
   place for it, and now there is no competing Next.js route handler.
 - **Tailwind is added for the app surface**, since hand-rolling a full chat UI in

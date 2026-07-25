@@ -1,12 +1,38 @@
 # Deploy runbook — Hearthscale MVP
 
-The stack, in one line: **one pnpm monorepo → the app and broker containers on
-one AWS Lightsail Container Service → Caddy → Cloudflare Tunnel → Postgres on
-PlanetScale.**
+The target stack, in one line: **one pnpm monorepo → the app and broker
+containers on one AWS Lightsail Container Service → Caddy → Cloudflare Tunnel
+→ Postgres on PlanetScale.** The app is deployed today; broker rollout remains
+pending.
 
 The workflow lives in
 [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml). Architecture
 and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+---
+
+## Current Google auth rollout status
+
+- [x] Google-only Better Auth implementation in the API.
+- [x] React `/app` auth gate and sign-in/sign-out controls.
+- [x] Shared Drizzle auth tables and startup migrations.
+- [x] Cross-subdomain cookie configuration and broker HMAC verification.
+- [x] Local automated verification: 152 tests, including 16 API tests on real
+      Postgres and broker coverage for signed/tampered/expired cookies.
+- [x] Typecheck, lint, build, formatting, peer checks, and production app image.
+- [ ] Push the exact auth commit and confirm its 152-test GitHub Actions run.
+- [ ] Create the Google OAuth client and add demo test users.
+- [ ] Store `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, and
+      `GOOGLE_CLIENT_SECRET` in GitHub's `production` environment.
+- [ ] Run a real Google login locally.
+- [ ] Deploy and verify the callback, production cookie, database session, and
+      sign-out behavior.
+- [ ] Deploy the broker and verify the cross-subdomain cookie/relay path.
+
+Automated tests generate Google's authorization URL but do not contact Google
+or exchange a real authorization code. There is no browser/Playwright auth
+test. The unchecked items above are therefore release requirements, not
+ceremonial smoke tests.
 
 ---
 
@@ -85,7 +111,9 @@ The second value is load-bearing: it lets the signed session cookie reach
 
 ### 5. Deploy and verify
 
-Merge to `main` or run the workflow manually. Then verify:
+First push the implementation and require the repository's
+typecheck/lint/test/build job to pass on that exact commit. Then merge to `main`
+or run the workflow manually and verify:
 
 1. `https://app.hearthscale.com/api/health` returns 200 with
    `"db":"configured"` and `"auth":"configured"`.

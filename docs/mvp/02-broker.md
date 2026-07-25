@@ -9,25 +9,29 @@ The broker is the rendezvous point that makes "your hardware, cloud UX" work: de
 ## Stack
 
 - Node 22 + TypeScript, `ws` for WebSockets, Fastify for HTTP (health, pairing, internal REST)
-- Drizzle for Postgres access (schema/migrations owned by `apps/web`)
+- Drizzle for Postgres access (schema/migrations owned by `packages/db`)
 - Structured logging with pino
 - **Single instance, in-memory presence map** — no Redis. Accepted MVP constraint; horizontal scaling is a later problem.
 
-## Status — built (2026-07-25)
+## Status — implementation built, rollout pending (2026-07-25)
 
-Milestones 1–5 are implemented in [`apps/broker`](../../apps/broker) and
-[`packages/fake-device`](../../packages/fake-device); 59 tests pass, 13 of them
-end to end over real sockets. Milestone 6 has a Dockerfile; the VPS and TLS
-hostname are not provisioned. Implementation notes live in
+Milestones 1–5 and 7 are implemented in
+[`apps/broker`](../../apps/broker),
+[`packages/fake-device`](../../packages/fake-device), and
+[`packages/db`](../../packages/db). The 117 broker tests cover the relay over
+real sockets plus identical `MemoryStore`/`DrizzleStore` contracts against real
+Postgres. The broker selects `DrizzleStore` when `DATABASE_URL` is set, migrates
+on startup, and refuses an in-memory production start.
+
+Security work discovered during implementation is also complete: proxy-aware
+configuration, a fail-closed production origin allowlist, socket keepalive,
+signed Better Auth cookie verification, session rechecks, device revocation,
+and per-user quotas.
+
+Milestone 6 is the remaining boundary. The Docker image exists, but the broker
+container, Caddy route, Cloudflare hostname, production environment, and live
+proxy-chain tests are not deployed. Implementation notes live in
 [`apps/broker/README.md`](../../apps/broker/README.md).
-
-**One deviation from the stack below.** Drizzle/Postgres is _not_ wired up yet.
-This plan gives schema and migration ownership to `apps/web`, which doesn't
-exist, so rather than invent tables it doesn't own the broker talks to a
-`Store` port (`apps/broker/src/store/types.ts`) with an in-memory
-implementation. A Drizzle adapter implements the same interface when `apps/web`
-lands the schema — that is now part of the web app's work. Until then the
-broker is not durable.
 
 ## Milestones
 
@@ -59,9 +63,10 @@ Fastify + ws server, env-based config, `/healthz`, graceful shutdown (close devi
 
 CLI that speaks the full device side of the protocol: pairs with a code, reports fake hardware + models, answers inference requests with scripted or lorem-ipsum token streams at a configurable rate. This unblocks all web app development and becomes the permanent integration-test fixture.
 
-### 6. Deploy — **not done**
+### 6. Deploy — **image ready, rollout not done**
 
-Dockerfile ✅; rollout and hardening outstanding.
+The production Dockerfile builds cleanly. Application hardening is complete;
+the external rollout is not.
 
 **Hosting decided 2026-07-25: AWS Lightsail, on the same container service as the
 marketing site** — not Hetzner or Fly.io as this plan originally said. The broker
@@ -72,48 +77,41 @@ and containers in one Lightsail service share localhost. Postgres stays
 **PlanetScale** ([`ARCHITECTURE.md`](../ARCHITECTURE.md) §5) — Lightsail
 container services are stateless, so the database was never going on the box.
 
-Rollout steps: add the `broker.hearthscale.com` public hostname to the Cloudflare
-Tunnel, uncomment the Caddyfile block, add the container to `deploy.yml` with its
-env, and give it its own health check against `/healthz`.
+Rollout steps:
+
+1. Add the `broker.hearthscale.com` public hostname to the Cloudflare Tunnel.
+2. Uncomment the Caddyfile broker block.
+3. Add the broker container to `deploy.yml`, including `DATABASE_URL`,
+   `BETTER_AUTH_SECRET`, `INTERNAL_API_SECRET`, and
+   `ALLOWED_ORIGINS=https://app.hearthscale.com`.
+4. Give it a health check against `/healthz`.
+5. Verify WebSocket upgrade, cookie sharing, forwarded client IP, keepalive,
+   session revocation, and device reconnect through the real Cloudflare → Caddy
+   chain.
 
 Two consequences of co-hosting, both real:
 
 - **A Lightsail deployment replaces the entire service.** Shipping a marketing copy
   change will disconnect every paired device and kill every in-flight answer. There
   is no independent deploy of site and relay. See [`SHORTCUTS.md`](SHORTCUTS.md) §2.1.
-- **Idle browser sockets will be dropped.** Cloudflare closes idle proxied
-  WebSockets. Device sockets stay warm on their 10-second heartbeat; the browser
-  relay socket sends nothing while a user reads, and nothing pings it
+- **Idle browser sockets need active keepalive.** The broker now sends WebSocket
+  ping frames and terminates peers that stop answering. Unit coverage proves
+  the behavior; Cloudflare's real idle path still needs the rollout test
   ([`SHORTCUTS.md`](SHORTCUTS.md) §2.6).
 
-**Do not expose the broker publicly without these three.** Each is harmless in
-local development and wrong the moment there is a proxy and a real user in
-front of it (detail and severity in [`SHORTCUTS.md`](SHORTCUTS.md) §3.1–3.3):
+The production controls that used to block deployment are implemented:
+`trustProxy` is configurable and defaults on in production,
+`ALLOWED_ORIGINS` fails closed in production, and Better Auth's cookie HMAC is
+verified before the session lookup. The rollout must still prove that the
+proxy headers and origins supplied by the actual infrastructure match those
+assumptions.
 
-- **`trustProxy`** — Fastify is constructed without it, so behind Caddy or
-  Cloudflare `request.ip` is the _proxy's_ address. Every client then shares one
-  rate-limit bucket, turning the pairing limiter from a protection into a
-  global denial-of-service switch.
-- **`ALLOWED_ORIGINS`** — empty means any origin may open a relay socket. It
-  warns at startup and continues. Make it fail closed in production; this is
-  the check standing between a signed-in user and another site driving their
-  device.
-- **Session signature verification** — the broker looks the session token up in
-  the sessions table but ignores Better Auth's cookie signature. Needs the
-  shared `BETTER_AUTH_SECRET` (see [`03-web-app.md`](03-web-app.md)).
+### 7. Device revocation — **built 2026-07-25**
 
-### 7. Device revocation — **designed 2026-07-25, not built**
-
-Surfaced by the web-app plan: its device dashboard offers **rename/remove**
-([`03-web-app.md`](03-web-app.md) milestone 2), and the broker has no answer for
-removal today. The device token is checked only at `device.hello`, so a device
-removed in the dashboard keeps its live socket and stays fully usable until it
-happens to reconnect. `Store` also has no revoke or delete method.
-
-**Mechanism: database state as the source of truth, plus an internal endpoint for
-immediacy.** Both halves, because either alone is wrong — an endpoint alone leaves
-a valid token behind if the call fails, and a column alone lets a revoked device
-keep streaming until the next poll.
+The dashboard's remove action uses database state as the source of truth plus
+an internal broker endpoint for immediacy. Both halves are required: an
+endpoint alone leaves a valid token behind if the call fails, and a column
+alone lets a revoked live device continue until it reconnects.
 
 1. **`revokedAt` on the device row**, set by the web app. The broker checks it in
    `device.hello`, which already loads the device by token hash — so this costs
@@ -122,26 +120,38 @@ keep streaming until the next poll.
    the column. Closes the live socket immediately and fails that device's in-flight
    requests. Same `x-hearthscale-internal-key` auth as `/internal/pair/confirm`.
 
-Ordering matters: **set the column first, then call the endpoint.** That way a
-failed or lost endpoint call degrades to "revoked when it next connects" rather
-than "not revoked at all". Add `revokeDevice`/`getDevice` revocation state to the
-`Store` port. Roughly 20 lines in the broker. See [`SHORTCUTS.md`](SHORTCUTS.md) §3.5.
+Ordering is implemented and tested: **set the column first, then call the
+endpoint.** A failed endpoint call therefore degrades to "revoked when it next
+connects" rather than "not revoked at all". The broker rejects a revoked token
+on `device.hello`; the internal endpoint closes an existing socket and fails
+its in-flight work. See [`SHORTCUTS.md`](SHORTCUTS.md) §3.5.
 
 ## Verification
 
-- Integration test (docker-compose Postgres): fake-device pairs → shows online → scripted chat streams end-to-end → heartbeat stops → marked offline.
-- Lifecycle tests: disconnect mid-stream, cancel, timeout, invalid token, expired pairing code.
+- **Automated:** 117 broker tests. The same store contract runs against
+  `MemoryStore` and `DrizzleStore` on real Postgres. Real-socket integration
+  covers pair → online → stream → terminal response, `chat.cancel`, heartbeat,
+  device disconnect, timeout, invalid token, expired pairing, wrong owner,
+  signed/unsigned/tampered/expired sessions, and the production
+  `__Secure-` cookie name.
+- **Manually verified locally:** stop/restart the broker, reconnect a device
+  with its original token, and unpair through the web API so the socket closes
+  with `4401` and the dashboard no longer lists it.
+- **Still manual after deployment:** Cloudflare/Caddy WebSocket upgrade,
+  cross-subdomain browser cookie, forwarded client IP, keepalive over the
+  proxy, service-wide restart behavior, and a reconnect storm.
 
 ## Exit criterion
 
 `fake-device` can pair, appear online in Postgres, and answer a chat streamed end-to-end (browser-side test client → broker → fake device → back), with all failure paths returning protocol errors rather than hanging.
 
-**Met 2026-07-25**, with one substitution: "online in Postgres" is currently
-"online in the `Store`", because the Postgres adapter is the web app's to write
-(see the Status note at the top). Everything else holds — `test/integration.test.ts`
-runs the full loop over real sockets, plus device-offline, wrong-owner,
-model-not-loaded, device-drop-mid-stream, browser-disconnect, request-timeout,
-unauthenticated-upgrade and garbage-input paths.
+**Met 2026-07-25 without substitution.** The Postgres store is implemented and
+held to the same contract as memory. `test/integration.test.ts` runs the full
+loop over real sockets, plus device-offline, wrong-owner, model-not-loaded,
+device-drop-mid-stream, browser-disconnect, request-timeout,
+unauthenticated-upgrade, signed-session, cancellation, and garbage-input paths.
+Production rollout remains milestone 6, not part of this implementation exit
+criterion.
 
 ## Open questions
 
@@ -149,11 +159,10 @@ Flagged rather than decided, per [`AGENTS.md`](../../AGENTS.md) — these are op
 
 - ~~**Where the broker runs.**~~ **Decided 2026-07-25** — Lightsail, same container
   service as the marketing site; see milestone 6.
-- **`trustProxy`, concretely.** The chain is Cloudflare → tunnel → Caddy → broker
-  on localhost, so `request.ip` is `127.0.0.1` for every caller and the pairing
-  rate limiter becomes one shared bucket. Trust Caddy's `X-Forwarded-For`, which
-  must itself derive from Cloudflare's `CF-Connecting-IP`. Getting this chain
-  wrong is silent — the limiter still "works", it just protects nothing.
+- ~~**`trustProxy`, concretely.**~~ **Implementation decided and built:** it is
+  configurable and enabled by default in production. The remaining task is
+  operational verification that Caddy's `X-Forwarded-For` derives from
+  Cloudflare's real client IP; getting that chain wrong is silent.
 - **Whether the relay stays single-instance past the demo.** In-memory presence
   means no failover and no zero-downtime deploys — now sharper, because on
   Lightsail a deploy of _anything_ in the service restarts the broker

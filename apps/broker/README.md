@@ -9,14 +9,13 @@ Plan: [`docs/mvp/02-broker.md`](../../docs/mvp/02-broker.md) · wire protocol:
 [`docs/mvp/protocol.md`](../../docs/mvp/protocol.md) · known debt:
 [`docs/mvp/SHORTCUTS.md`](../../docs/mvp/SHORTCUTS.md)
 
-> **Not durable yet.** There is no database: devices and pairing codes live only
-> as long as the process, because the Postgres schema belongs to `apps/web`
-> ([`SHORTCUTS.md`](../../docs/mvp/SHORTCUTS.md) §1.1). The security hardening
-> that used to be listed here — proxy-aware rate limiting, a fail-closed origin
-> allowlist, socket keepalive, session re-validation, device revocation and
-> per-user quotas — is now implemented. One gap remains before a public
-> deployment: the session cookie's signature is still unverified (§3.3), pending
-> Better Auth actually being wired up.
+> **Implementation complete; production rollout pending.** `DrizzleStore` uses
+> the shared `packages/db` schema and survives restarts; production refuses to
+> start without Postgres. Proxy-aware rate limiting, a fail-closed origin
+> allowlist, socket keepalive, session re-validation, device revocation,
+> per-user quotas, and Better Auth cookie-signature verification are built and
+> tested. The broker container/hostname and live Cloudflare → Caddy checks are
+> still milestone 6 of the [broker plan](../../docs/mvp/02-broker.md).
 
 ## Surfaces
 
@@ -89,13 +88,11 @@ constraint. Postgres holds a _mirror_ so the web app can render the device
 dashboard without asking the broker what's online; the live map is the source
 of truth for routing.
 
-**Persistence is behind a port.** The MVP plan gives schema and migration
-ownership to `apps/web` (Drizzle), and that app does not exist yet, so the
-broker talks to the `Store` interface in [`src/store/types.ts`](src/store/types.ts)
-rather than inventing a schema it doesn't own. `MemoryStore` backs it today and
-stays the test fixture; a Drizzle adapter implements the same methods once the
-schema lands. **Until then the broker is not durable** — devices and pairing
-codes live only as long as the process.
+**Persistence is behind a port.** The shared schema, migrations, and pool
+factory live in `packages/db`. `DrizzleStore` implements the broker's `Store`
+interface and is selected whenever `DATABASE_URL` is set; production refuses
+to fall back to memory. `MemoryStore` remains the fast unit-test fixture, and
+the same contract suite runs against both implementations on real Postgres.
 
 **Every request reaches a terminal state exactly once**, whether by success,
 timeout, device loss, or caller disconnect. Callers never hang; that is the
@@ -104,9 +101,11 @@ plan's exit criterion and what most of the test suite is about.
 ## Running it locally
 
 ```sh
+cp .env.example .env
+# Fill BETTER_AUTH_SECRET (>=32 chars) and INTERNAL_API_SECRET (>=16 chars).
+docker compose up -d postgres
 pnpm install
-pnpm --filter @hearthscale/broker build
-INTERNAL_API_SECRET=dev-secret-0123456789 node apps/broker/dist/main.js
+pnpm --filter @hearthscale/broker dev
 ```
 
 Then pair a fake device (see [`packages/fake-device`](../../packages/fake-device)):
@@ -126,9 +125,11 @@ curl -X POST http://127.0.0.1:8080/internal/pair/confirm \
 
 `GET /healthz` then reports `devicesOnline: 1`.
 
-Note that the **relay plane can't be exercised by hand yet**: it needs a
-session row, and sessions are Better Auth's, which arrives with `apps/web`. The
-integration test covers that path with a seeded session.
+For a real browser session, also configure the Google credentials in `.env` and
+sign in through `http://localhost:5173/app`; the API and broker must share the
+same `BETTER_AUTH_SECRET`. The integration suite exercises the relay without an
+external Google call by inserting a session row and signing its cookie with
+Better Auth's own crypto implementation.
 
 ## Tests
 
@@ -140,3 +141,10 @@ pnpm --filter @hearthscale/broker test
 sockets — pair, appear online, stream a chat — plus the failure paths: device
 offline, wrong owner, model not loaded, device dropping mid-stream, browser
 disconnect, request timeout, unauthenticated upgrade, and garbage input.
+
+The broker currently has 117 tests. The Postgres half of the store-contract
+suite requires the Compose database and fails rather than silently skipping
+it; real-socket integration uses `MemoryStore`. Signed, unsigned, tampered,
+unknown, expired, and production `__Secure-` session cookies are covered. The
+real cross-subdomain browser handshake remains a deployment check, not an
+automated claim.
