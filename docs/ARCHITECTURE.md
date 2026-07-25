@@ -135,7 +135,11 @@ persistence is needed:
    the `user` / `session` / `account` / `verification` tables defined in the
    `hearthscale` schema.
 2. Configure the **Google** social provider; `secret` = `BETTER_AUTH_SECRET`;
-   `baseURL` = the site's public origin.
+   `baseURL` = the site's public origin. **Share that secret with the broker in
+   the same step** and implement cookie-signature verification there — the
+   broker currently looks the session token up without checking the signature,
+   which is the one security gap it cannot close on its own
+   ([`mvp/SHORTCUTS.md`](mvp/SHORTCUTS.md) §3.3).
 3. **Mount before `express.json()`** — Better Auth reads the raw body:
    `app.all('/api/auth/*', toNodeHandler(auth))`.
 4. **Fail-soft guard**: build `auth` only when DB + secret + Google client are all

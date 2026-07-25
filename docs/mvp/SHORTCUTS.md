@@ -201,6 +201,18 @@ from a wrong one.
 **Fix:** verify the HMAC with Better Auth's secret before the lookup. Cheap, and
 it turns a database round trip into a fast local rejection for garbage.
 
+**Deliberately deferred (decided 2026-07-25)** until Better Auth is actually
+wired in `apps/api`. Nothing in the system has a `BETTER_AUTH_SECRET` yet, so
+implementing now means coding against an assumed signing scheme with no way to
+test it — and a subtly wrong verifier either locks everyone out or checks
+nothing. **Do this in the same pass that wires Better Auth**
+([`ARCHITECTURE.md`](../ARCHITECTURE.md) §6); it is listed there as a step.
+
+Scope of the exposure meanwhile: access is still gated on an unguessable session
+token, and a tampered cookie fails because its token won't match a row. What's
+missing is proof the cookie was issued by us, and a cheap local reject for
+garbage. Defence in depth, not an open door.
+
 ### 3.4 Sessions are checked once, at upgrade — ~~**High**~~ **fixed 2026-07-25**
 
 A relay socket authenticated at connect time stays authorised for its whole

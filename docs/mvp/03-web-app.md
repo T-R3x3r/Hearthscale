@@ -60,8 +60,11 @@ let people type `7gx k4p`.
   currently defaults to allow-any with a startup warning, which is exactly the
   kind of default that works in dev and is wrong in production.
 - **`INTERNAL_API_SECRET`** shared with the broker for `/internal/*`.
-- **`BETTER_AUTH_SECRET`** will need sharing too, once the broker verifies the
-  cookie signature rather than only looking the token up ([`SHORTCUTS.md`](SHORTCUTS.md) §3.3).
+- **`BETTER_AUTH_SECRET`** must be shared with the broker, and the broker's
+  cookie-signature verification implemented, **in the same pass that wires
+  Better Auth**. It was deliberately deferred to here (2026-07-25) because it
+  cannot be written against anything real until Better Auth exists
+  ([`SHORTCUTS.md`](SHORTCUTS.md) §3.3). Don't consider auth done without it.
 
 ### The handoff this app owns
 
