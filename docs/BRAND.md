@@ -3,6 +3,12 @@
 Working guidelines, locked enough to build with, loose enough to revisit before
 launch. If you change the mark or the colour, change it here first.
 
+> **Surfaces moved to paper.** As of 2026-07-25 the site and web app render on
+> cream paper with navy ink and an ember accent — see [`DESIGN.md`](DESIGN.md),
+> which is the **surface** layer and supersedes the dark-page assumption in §2
+> below. The mark, the Molten Gold gradient, the type pairing and the industrial
+> art direction (§5) are unchanged and still live here.
+
 ---
 
 ## 1. The mark
