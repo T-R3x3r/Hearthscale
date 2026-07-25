@@ -38,9 +38,13 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @hearthscale/web exec playwright install --with-deps chromium
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
         env:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5433/hearthscale
       - run: pnpm build
+      - run: pnpm test:e2e
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5433/hearthscale

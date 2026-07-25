@@ -76,8 +76,9 @@ from another.
    (deploying the broker container and hostname) remains.
 3. Web app — **in progress.** The shared database, Google-only Better Auth,
    signed-in shell, core device dashboard, pairing, and unpair flow are built. The
-   16 API tests run against real Postgres. A human must still provision Google
-   OAuth and live-test the callback/cookie; the chat UI is not built. See
+   16 API tests and two real-session Chromium tests run against Postgres. A
+   human must still provision Google OAuth and live-test the callback/cookie;
+   the chat UI is not built. See
    [`SHORTCUTS.md`](SHORTCUTS.md) §6.9–6.10.
 4. macOS client
 5. Integration hardening
@@ -148,12 +149,14 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 **Automated and complete locally:**
 
-- 152 tests: 117 broker, 19 protocol, and 16 API.
+- 152 Vitest tests: 117 broker, 19 protocol, and 16 API, plus two Playwright
+  browser tests for the auth gate and a correctly signed seeded session.
 - Store-contract and API-route suites use real Postgres; they fail rather than
   skip when Docker/Postgres is unavailable.
 - Auth coverage includes a real Better Auth session endpoint, a generated
   Google authorization URL, signed and tampered cookies, the production
-  `__Secure-` cookie name on the broker, expiry, and ownership rejection.
+  `__Secure-` cookie name on the broker, expiry, ownership rejection, and the
+  real browser/API session boundary.
 - Typecheck, lint, build, formatting, peer-dependency checks, and the production
   app Docker build are clean.
 
@@ -162,12 +165,10 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 - The real Google consent → callback → token exchange. No OAuth client or
   credentials are provisioned yet; automated tests deliberately do not call
   Google.
-- The browser-level login gate and the cross-subdomain production cookie over
+- The real Google consent/callback and cross-subdomain production cookie over
   `app.hearthscale.com` → `broker.hearthscale.com`.
-- Playwright sign in → pair → chat → reload. There is no Playwright suite, and
-  the chat UI/history are not implemented.
-- The exact auth commit on the GitHub runner; push it and confirm the 152-test
-  suite before deploy.
+- The full Playwright pair → chat → stop/reconnect → reload loop. The auth-only
+  harness exists; chat UI/history are not implemented yet.
 - **Manual (the real test):** physical Mac on home Wi-Fi behind NAT, phone on
   cellular, full demo loop and failure states.
 - **Demo dry-run:** record the YC application demo flow end to end as the final

@@ -69,6 +69,8 @@ The state of the company, at a glance. This is the main thing to keep current.
     - [x] Google-only Better Auth, the `/app` auth gate, cross-subdomain session
           cookie, broker-side signature verification, and automated Postgres
           integration coverage
+    - [x] Test-only Playwright authentication with a real seeded Better Auth
+          session and signed cookie; no production bypass
     - [x] Core device dashboard and pairing, wired to Postgres
     - [ ] Add the dashboard rename control (the API/client method is already
           implemented and tested)
@@ -113,16 +115,17 @@ web/                       Brand assets + the original marketing mockup (BRAND.m
 ```
 
 One pnpm workspace: `pnpm install`, then `pnpm typecheck` · `pnpm test` ·
-`pnpm lint` · `pnpm build` at the root cover everything.
+`pnpm lint` · `pnpm build` at the root cover everything. `pnpm test:e2e` runs
+the Chromium suite.
 
 **Tests need Postgres** — `docker compose up -d postgres` first. The broker's
 store adapter and the API's routes are tested against a real database on
 purpose, so the suite fails with an actionable message rather than skipping.
-The current local run is 152 tests (117 broker, 19 protocol, 16 API), with
-typecheck, lint and build also clean. Those tests cover the generated Google
-authorization URL and signed-session behavior, but not Google's external
-callback/token exchange or a browser-level login; those remain in
-[`docs/DEPLOY.md`](docs/DEPLOY.md)'s manual checklist.
+The current local run is 152 Vitest tests (117 broker, 19 protocol, 16 API) plus
+two Playwright browser tests, with typecheck, lint and build also clean. The
+browser suite seeds a real Better Auth session and signed cookie without adding
+a production bypass. It does not cover Google's external callback/token
+exchange; that remains in [`docs/DEPLOY.md`](docs/DEPLOY.md)'s manual checklist.
 
 ## Status
 

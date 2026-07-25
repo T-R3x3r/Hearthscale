@@ -18,17 +18,18 @@ broker's pairing/presence APIs ([broker plan](02-broker.md)).
 
 ## Status — foundation and core device flows built; live auth and chat pending (2026-07-25)
 
-| Milestone               | Status                                                                                                                                                                                                                                     |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1. Foundation           | **Code complete:** shared Drizzle schema, Google-only Better Auth, `/app` auth gate, brand theme, cross-subdomain cookie configuration, and broker signature verification. **Manual:** provision Google and live-test the callback/cookie. |
-| 2. Device dashboard     | **Mostly complete:** list, pair, unpair, ownership enforcement, presence, and immediate broker disconnect are built. The rename API exists and is tested; its UI control is still missing.                                                 |
-| 3. Chat UI              | **Not built.** The broker/protocol side, including `chat.cancel`, is ready.                                                                                                                                                                |
-| 4. Persistence & polish | **Not built.** No chats/messages UI or persistence, mobile pass, or download page.                                                                                                                                                         |
-| 5. Deploy               | The app image/workflow exist. Auth credentials and live verification are pending; the broker container/hostname are also not deployed.                                                                                                     |
+| Milestone               | Status                                                                                                                                                                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Foundation           | **Code complete:** shared Drizzle schema, Google-only Better Auth, `/app` auth gate, brand theme, cross-subdomain cookie configuration, broker signature verification, and a real-session Playwright harness. **Manual:** provision Google and live-test the callback/cookie. |
+| 2. Device dashboard     | **Mostly complete:** list, pair, unpair, ownership enforcement, presence, and immediate broker disconnect are built. The rename API exists and is tested; its UI control is still missing.                                                                                    |
+| 3. Chat UI              | **Not built.** The broker/protocol side, including `chat.cancel`, is ready.                                                                                                                                                                                                   |
+| 4. Persistence & polish | **Not built.** No chats/messages UI or persistence, mobile pass, or download page.                                                                                                                                                                                            |
+| 5. Deploy               | The app image/workflow exist. Auth credentials and live verification are pending; the broker container/hostname are also not deployed.                                                                                                                                        |
 
-The current automated boundary is 16 API tests against real Postgres plus the
-broker's signed-session tests. The app compiles and builds, but there is no
-browser/component/Playwright suite and no real Google token exchange yet.
+The current automated boundary is 16 API tests against real Postgres, the
+broker's signed-session tests, and two Chromium tests for the unauthenticated
+gate and a correctly signed seeded Better Auth session. There is no real Google
+token exchange yet, and the full broker + fake-device browser loop remains.
 
 ## Stack
 
@@ -108,6 +109,12 @@ Auth, sign-in gate, brand tokens, and broker cookie verification are built.
 Better Auth is deliberately fail-soft: without the database, a ≥32-character
 secret, and both Google credentials, auth routes stay unmounted while the
 marketing site remains available.
+
+Playwright global setup creates one test-only user and session in Postgres, and
+the browser fixture signs that session token with Better Auth's own HMAC
+implementation. Requests still traverse the real Vite proxy, Express auth
+handler, and database lookup. There is no production bypass; the fixture
+replaces only Google's external consent and code exchange.
 
 Remaining work is external: create the Google OAuth web client, install
 `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET`, then
@@ -192,6 +199,9 @@ the web app also restarts the broker and disconnects every device
   rejection, device ownership, rename, pairing, and revocation ordering.
 - Broker tests independently cover Better Auth HMAC verification, the
   production `__Secure-` cookie name, session expiry/recheck, and socket close.
+- Two Playwright/Chromium tests start the real API and Vite app against
+  Postgres, proving both the unauthenticated sign-in gate and a seeded,
+  correctly signed Better Auth session.
 - `apps/web` typechecks and builds with the session gate and Google-only sign-in
   panel.
 
@@ -201,11 +211,13 @@ the web app also restarts the broker and disconnects every device
   locally and at `app.hearthscale.com`.
 - Verify the production cookie is `HttpOnly`, `Secure`, scoped to
   `hearthscale.com`, and accepted by `broker.hearthscale.com`.
-- Add Playwright e2e against Postgres + broker + fake-device: sign in → pair →
-  send chat → streamed tokens render → reload → history persists.
+- Extend Playwright from its current auth boundary to Postgres + broker +
+  fake-device: pair → send chat → streamed tokens render → stop/reconnect →
+  reload → history persists, including device rename.
 - Manual mobile pass on a real phone (Safari iOS at minimum) for login, pairing,
   chat, sign-out, and revoked-session behavior.
-- Push the exact implementation commit and confirm its full 152-test CI run.
+- Confirm the Playwright-enabled commit on the GitHub runner, including its
+  Postgres service and downloaded Chromium.
 
 ## Exit criterion
 
@@ -213,4 +225,4 @@ the web app also restarts the broker and disconnects every device
 history — must work against `fake-device` on desktop and phone, deployed at
 `app.hearthscale.com`, and look like Hearthscale rather than a component-kit
 default. Foundation and the core device flow are built; the rename control,
-live Google auth, chat, history, browser e2e, and mobile pass remain.
+live Google auth, chat, history, full-stack browser e2e, and mobile pass remain.

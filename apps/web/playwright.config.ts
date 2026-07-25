@@ -1,0 +1,59 @@
+import { defineConfig, devices } from '@playwright/test';
+import {
+  E2E_API_URL,
+  E2E_AUTH_SECRET,
+  E2E_DATABASE_URL,
+  E2E_WEB_URL,
+} from './e2e/support/constants.ts';
+
+export default defineConfig({
+  testDir: './e2e',
+  fullyParallel: false,
+  workers: 1,
+  timeout: 30_000,
+  expect: { timeout: 5_000 },
+  forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 2 : 0,
+  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
+  outputDir: '../../test-results/web',
+  globalSetup: './e2e/global-setup.ts',
+  use: {
+    baseURL: E2E_WEB_URL,
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
+  },
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
+  webServer: [
+    {
+      command:
+        'pnpm --filter @hearthscale/api exec node --env-file-if-exists=../../.env --import tsx src/server.ts',
+      url: `${E2E_API_URL}/api/health`,
+      timeout: 60_000,
+      reuseExistingServer: false,
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        PORT: '3001',
+        DATABASE_URL: E2E_DATABASE_URL,
+        INTERNAL_API_SECRET: 'e2e-internal-api-secret',
+        BROKER_URL: 'http://127.0.0.1:8080',
+        PUBLIC_URL: E2E_WEB_URL,
+        BETTER_AUTH_SECRET: E2E_AUTH_SECRET,
+        GOOGLE_CLIENT_ID: 'e2e.apps.googleusercontent.com',
+        GOOGLE_CLIENT_SECRET: 'e2e-google-client-secret',
+      },
+    },
+    {
+      command: 'pnpm --filter @hearthscale/web exec vite --host 127.0.0.1',
+      url: E2E_WEB_URL,
+      timeout: 60_000,
+      reuseExistingServer: false,
+    },
+  ],
+});

@@ -228,9 +228,9 @@ with `4401` once it is gone, so signing out drops live sockets. A store error
 leaves the socket open and retries on the next tick — a database blip must not
 sign everyone out.
 
-Note this covers _revocation and expiry_, not §3.3: the cookie signature is still
-unverified, so this re-checks that the session row exists, not that the cookie
-was authentic.
+This periodic check covers revocation and expiry. The initial upgrade separately
+verifies the cookie signature as described in §3.3, so both the presented cookie
+and the backing session row must be valid.
 
 ### 3.5 Device tokens cannot be revoked, rotated, or expired — ~~**High**~~ **fixed 2026-07-25**
 
@@ -383,19 +383,24 @@ workspace was merged into the root one: there is now a single job running
 Verified against a fresh clone of the committed tree, not just the working
 directory.
 
-### 6.2 The website and API have no tests at all — **Medium**
+### 6.2 Browser coverage is incomplete — **Medium**
 
-Separate from 6.1 and easy to conflate with it: the root workspace has no test
-script and no test files. `apps/web` and `apps/api` — the thing that is
-actually deployed and live at hearthscale.com — are covered by typecheck, lint
-and build, and nothing else.
+Separate from 6.1 and easy to conflate with it: before product testing landed,
+`apps/web` and `apps/api` — the code actually deployed with hearthscale.com —
+were covered by typecheck, lint and build, and nothing else.
 
 **Partly fixed 2026-07-25:** `apps/api` now has 16 route/auth tests running
 against real Postgres, covering ownership, revocation ordering, Better Auth's
 session endpoint, Google authorization URL generation, and signed/tampered
-session rejection. `apps/web` still has none — no component or end-to-end tests
-exist for the auth gate, dashboard, or pair form. Playwright is what
-[`03-web-app.md`](03-web-app.md) asks for and remains outstanding.
+session rejection. `apps/web` has a Playwright harness that starts the real API
+and Vite app against Postgres. Its two browser tests prove the unauthenticated
+gate and an authenticated session made from a real Better Auth HMAC cookie.
+
+The harness seeds only a test user/session in global setup and deletes that
+exact identity in teardown; it adds no production route, flag, or auth bypass.
+Coverage is still incomplete until the Postgres + broker + fake-device loop
+exercises device management, streaming chat, cancellation, reconnect, and
+history reload.
 
 ### 6.3 `mvp/` follows different formatting conventions to the root — **Low**
 
@@ -460,9 +465,9 @@ cookie across subdomains, and is covered through the real Postgres API tests.
 
 The automated boundary is intentionally narrower than "Google login works":
 tests exercise the Better Auth session endpoint, generate Google's
-authorization URL, and reject tampered cookies, but they do not call Google,
-exchange an authorization code, run in a browser, or prove the production
-cross-subdomain cookie.
+authorization URL, reject tampered cookies, and run the sign-in gate plus a
+correctly signed seeded session in Chromium. They do not call Google, exchange
+an authorization code, or prove the production cross-subdomain cookie.
 
 What remains is external state: create the Google OAuth web client, add the
 authorised origins/callbacks from [`DEPLOY.md`](../DEPLOY.md), and store
