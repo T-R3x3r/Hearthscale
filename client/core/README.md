@@ -64,10 +64,19 @@ experiment cannot disturb a real pairing.
 ## Portability
 
 The MVP ships on macOS only, but Windows and Linux clients are on the roadmap,
-so **this crate is meant to stay cross-platform** and CI enforces it: the suite
-runs on `ubuntu-latest` as well as `macos-15`, and **72 of the 74 tests pass on
-Linux**. The two that do not are `hardware::tests`, which read real `sysctl`
-values.
+so **this crate is meant to stay cross-platform** — and it already is: **72 of
+the 74 tests pass on Linux**, the two exceptions being `hardware::tests`, which
+read real `sysctl` values. CI runs on `ubuntu-latest` for exactly that reason:
+it covers almost everything and fails the moment a macOS-only dependency or an
+unguarded platform API creeps in.
+
+**CI does not build the macOS-gated code.** There is no macOS runner (dropped
+2026-07-26 as not worth 10x billing yet), so anything inside
+`#[cfg(target_os = "macos")]` — the `sysctl` module, the Keychain store — is
+never compiled by CI. A type error there passes CI and breaks for whoever next
+builds on a Mac. Tolerable while everyone working on this uses one; not once
+someone develops on Linux or packaging is automated. `client.yml` says how to
+put the runner back.
 
 Exactly two things are Apple-specific, and both sit behind traits so the rest of
 the crate never sees them:

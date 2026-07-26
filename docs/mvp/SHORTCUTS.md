@@ -780,21 +780,38 @@ the machine.
 context length from available memory rather than always requesting the model's
 maximum.
 
-### 8.11 The Rust workspace is not in CI — **High**
+### 8.11 The Rust workspace is not in CI — ~~**High**~~ **mostly fixed 2026-07-26**
 
-`.github/workflows/ci.yml` does not build or test `client/core`. Nothing but a
-developer running `cargo test` locally exercises any of it.
+`.github/workflows/ci.yml` did not build or test `client/core`, so nothing but a
+developer running `cargo test` locally exercised any of it. That quietly undid
+decision 2: the cross-language protocol contract only holds if **both** suites
+run, and only the TypeScript half was automated, so a schema change Rust had not
+mirrored would merge green.
 
-_What breaks:_ this quietly undoes decision 2. The cross-language protocol
-contract is only enforced if **both** suites run, and only the TypeScript half
-is automated — so a schema change that Rust has not mirrored merges green, and
-is discovered by a device failing to connect.
+**Fixed:** `.github/workflows/client.yml` runs `fmt`, `clippy -D warnings` and
+`cargo test` on every change to `client/**` or `packages/protocol/**` — the
+latter because a schema change with no Rust file touched is exactly the drift
+this catches. `security-framework` also moved under
+`[target.'cfg(target_os = "macos")'.dependencies]`; it was unconditional, which
+meant the crate could not build on any other platform at all.
 
-**Fix:** a second CI job. Two specifics that make it more than a copy-paste:
-it needs a **macOS runner** (or a Linux build with the macOS-only pieces
-stubbed), and `security-framework` is currently an unconditional dependency, so
-it must move under `[target.'cfg(target_os = "macos")'.dependencies]` before the
-crate will build anywhere else at all.
+It runs on **Linux**, which covers 72 of the 74 tests. That is not a compromise
+so much as a second guarantee: Windows and Linux clients are roadmap, and the
+Linux job fails the moment someone couples the core to macOS.
+
+**Still owed — the reason this is "mostly":** there is no macOS runner. One was
+written and run green, then dropped as not worth 10x billing yet. So:
+
+- the two `sysctl` hardware tests run nowhere automated; and, more importantly,
+- **code inside `#[cfg(target_os = "macos")]` is never compiled by CI** — the
+  `sysctl` module and the Keychain-backed `TokenStore`. A type error in either
+  passes CI and breaks for whoever next builds on a Mac.
+
+Tolerable while everyone working on the client builds it on a Mac and would hit
+that immediately. It stops being tolerable the moment someone develops on Linux,
+or when packaging is automated — a signed build produced by CI is not produced
+by a person who would notice. `client.yml` carries the three lines that restore
+the runner.
 
 ### 8.12 A Keychain password prompt reaches the user — **High**
 
@@ -979,9 +996,9 @@ the engine will actually honour.
 10. ~~**8.1, 8.2, 8.19** — engine supervision, the two-instance flap, and the
     orphaned sidecar.~~ Done 2026-07-26, all three verified against the live
     broker.
-11. **8.11** — put the Rust workspace in CI. Now the last client **High**, and
-    until it is done the cross-language protocol contract is only half enforced
-    and the supervision work above can regress unnoticed.
+11. ~~**8.11** — put the Rust workspace in CI.~~ Mostly done 2026-07-26: Linux
+    only, so the macOS-gated code is still not compiled anywhere automated.
+    Finish it before packaging is automated.
 12. **8.6b** — retry a dropped download instead of giving up at 90%.
 13. Everything else, roughly by severity.
 
@@ -997,8 +1014,8 @@ E2EE roadmap item in [`PRODUCT.md`](../PRODUCT.md).
 The client's own bill is §8. The three **High**s that would have embarrassed us
 in front of a real user — **8.1** (no engine supervision), **8.2** (two
 instances flapping forever) and **8.19** (a 13.5 GB sidecar orphaned on quit) —
-were fixed and verified live on 2026-07-26. What remains at **High** is
-**8.11** (no Rust CI, which is what would let those regress unnoticed),
-**8.6b** (a dropped download gives up at 90% instead of resuming) and **8.12**
-(a Keychain modal asking for the user's login password, which on a consumer Mac
-reads as malware — mostly packaging discipline).
+were fixed and verified live on 2026-07-26. **8.11** (Rust CI) is now mostly closed — Linux
+runs the suite, but the macOS-gated code is compiled nowhere automated. What
+remains at **High** is **8.6b** (a dropped download gives up at 90% instead of
+resuming) and **8.12** (a Keychain modal asking for the user's login password,
+which on a consumer Mac reads as malware — mostly packaging discipline).
