@@ -142,8 +142,15 @@ async fn download(
     // Coarse steps: this fires per network chunk, and 9 GB of near-identical
     // lines is not progress reporting.
     let mut last_percent = u32::MAX;
+    let mut last_attempt = 0;
     let path = Downloader::new()
         .fetch(model, &config.models_dir(), &mut |progress| {
+            // A resume is worth saying out loud: otherwise the percentage
+            // appears to stall and then jump, with no explanation.
+            if progress.attempt != last_attempt {
+                last_attempt = progress.attempt;
+                println!("  connection dropped — resuming (attempt {})", progress.attempt + 1);
+            }
             let percent = (progress.fraction() * 100.0).floor() as u32;
             if percent != last_percent && percent.is_multiple_of(5) {
                 last_percent = percent;

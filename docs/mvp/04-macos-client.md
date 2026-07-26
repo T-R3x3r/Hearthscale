@@ -35,8 +35,8 @@ other.
 roadmap, not never, so only two pieces are Apple-specific — the `sysctl`
 hardware probe and the Keychain token store — and both sit behind traits
 (`HardwareProbe`, `TokenStore`) with non-macOS implementations that return
-`UnsupportedPlatform`. CI runs the suite on **Linux** to keep it honest — 73 of
-75 tests pass there, the exceptions being the two that read real `sysctl`
+`UnsupportedPlatform`. CI runs the suite on **Linux** to keep it honest — 77 of
+79 tests pass there, the exceptions being the two that read real `sysctl`
 values — so porting later should mean implementing two traits, not untangling
 platform assumptions from the protocol, downloader, engine supervision and
 broker link.
@@ -109,7 +109,7 @@ A headless daemon exposing the core over a CLI, so the whole device side is demo
 
 #### What branch 1 actually shipped (2026-07-26)
 
-All five items above are built, with 75 Rust tests plus opt-in suites
+All five items above are built, with 79 Rust tests plus opt-in suites
 against a real `llama-server` and a real broker, both of which have been run.
 `client/core` has paired with a Postgres-backed broker, come online, persisted a
 device row, survived a keepalive sweep, and treated revocation as terminal.

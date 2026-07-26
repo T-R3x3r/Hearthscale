@@ -161,7 +161,7 @@ web/                       Brand assets + the original marketing mockup (BRAND.m
 
 `client/` is a **separate Cargo workspace** that none of those touch — a green
 `pnpm test` says nothing about the desktop client. Use `cd client && cargo test`
-(75 tests). CI mirrors the split: `ci.yml` for pnpm, `client.yml` for cargo.
+(79 tests). CI mirrors the split: `ci.yml` for pnpm, `client.yml` for cargo.
 
 **Tests need Postgres** — `docker compose up -d postgres` first. The broker's
 store adapter and the API's routes are tested against a real database on

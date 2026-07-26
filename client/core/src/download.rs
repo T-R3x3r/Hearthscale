@@ -12,14 +12,23 @@
 //!    transfer that stitched together two different upstream files fails here
 //!    rather than at `llama-server` load time, where the error would be
 //!    "invalid GGUF magic" and mean nothing to anyone.
+//! 4. **It retries by itself.** Resuming only helps if something calls it a
+//!    second time. Fetching Qwen3-14B on 2026-07-26 died at 90% with a
+//!    transport error, and a manual re-run finished in seconds — all the
+//!    expensive machinery worked and only the loop was missing
+//!    (`SHORTCUTS.md` §8.6b). A stall is treated the same way: no bytes for
+//!    `idle_timeout` ends the attempt so the retry can resume it, rather than
+//!    hanging forever on a connection that will never speak again (§8.6).
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 use tokio::fs;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+use crate::backoff::{Backoff, BackoffConfig};
 use crate::catalog::CatalogModel;
 
 #[derive(Debug, thiserror::Error)]
@@ -34,6 +43,33 @@ pub enum DownloadError {
     SizeMismatch { id: String, expected: u64, actual: u64 },
     #[error("{id} failed checksum: expected {expected}, got {actual}")]
     ChecksumMismatch { id: String, expected: String, actual: String },
+    #[error("{url} sent no data for {after:?}")]
+    Stalled { url: String, after: std::time::Duration },
+    #[error("giving up on {url} after {attempts} attempts; last error: {last}")]
+    Exhausted { url: String, attempts: u32, last: Box<DownloadError> },
+}
+
+impl DownloadError {
+    /// Is another attempt worth making?
+    ///
+    /// Deliberately narrow. A dropped connection, a stall, a 5xx or a 429 are
+    /// all "the network or the origin is having a moment". A 404 is not, and
+    /// neither is a full disk — retrying those just delays the real message.
+    ///
+    /// Checksum and size failures are excluded on purpose. `verify` deletes the
+    /// `.part`, so a retry would re-download the whole file from scratch; for a
+    /// 9 GB model that is a very expensive way to repeat a failure that usually
+    /// means the upstream file changed.
+    fn is_retryable(&self) -> bool {
+        match self {
+            Self::Http { .. } | Self::Stalled { .. } => true,
+            Self::Status { status, .. } => *status >= 500 || *status == 429,
+            Self::Io { .. }
+            | Self::SizeMismatch { .. }
+            | Self::ChecksumMismatch { .. }
+            | Self::Exhausted { .. } => false,
+        }
+    }
 }
 
 /// Emitted often enough to animate a progress bar; the caller decides how to
@@ -42,6 +78,9 @@ pub enum DownloadError {
 pub struct DownloadProgress {
     pub downloaded_bytes: u64,
     pub total_bytes: u64,
+    /// 0 on the first try. Non-zero means the transfer dropped and resumed, so
+    /// a UI can say "reconnecting" instead of appearing to stall.
+    pub attempt: u32,
 }
 
 impl DownloadProgress {
@@ -53,9 +92,34 @@ impl DownloadProgress {
     }
 }
 
+/// How hard to try before giving up.
+#[derive(Debug, Clone, Copy)]
+pub struct DownloadPolicy {
+    /// Consecutive failed attempts before surfacing the error.
+    pub max_attempts: u32,
+    /// No bytes for this long ends the attempt. Not a total timeout — a 9 GB
+    /// download is legitimately long, and capping the whole transfer would
+    /// punish a slow connection for being slow.
+    pub idle_timeout: Duration,
+    pub backoff: BackoffConfig,
+}
+
+impl Default for DownloadPolicy {
+    fn default() -> Self {
+        Self {
+            // Enough to ride out a flaky few minutes; few enough that a
+            // genuinely dead origin is reported rather than retried all day.
+            max_attempts: 6,
+            idle_timeout: Duration::from_secs(60),
+            backoff: BackoffConfig::default(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Downloader {
     client: reqwest::Client,
+    policy: DownloadPolicy,
 }
 
 impl Default for Downloader {
@@ -66,11 +130,16 @@ impl Default for Downloader {
 
 impl Downloader {
     pub fn new() -> Self {
-        Self { client: reqwest::Client::new() }
+        Self { client: reqwest::Client::new(), policy: DownloadPolicy::default() }
     }
 
     pub fn with_client(client: reqwest::Client) -> Self {
-        Self { client }
+        Self { client, policy: DownloadPolicy::default() }
+    }
+
+    pub fn with_policy(mut self, policy: DownloadPolicy) -> Self {
+        self.policy = policy;
+        self
     }
 
     /// Where a model's weights live once complete.
@@ -94,6 +163,7 @@ impl Downloader {
             on_progress(DownloadProgress {
                 downloaded_bytes: model.size_bytes,
                 total_bytes: model.size_bytes,
+                attempt: 0,
             });
             return Ok(final_path);
         }
@@ -103,22 +173,48 @@ impl Downloader {
             .map_err(|source| DownloadError::Io { path: models_dir.to_owned(), source })?;
 
         let part_path = final_path.with_extension("gguf.part");
-        let already = match fs::metadata(&part_path).await {
-            Ok(meta) => meta.len(),
-            Err(_) => 0,
-        };
+        let mut backoff = Backoff::new(self.policy.backoff);
 
-        // A `.part` at or past the full size is not resumable — it is
-        // evidence of a changed upstream file or a corrupt local one. Start
-        // over rather than try to reason about it.
-        let resume_from = if already >= model.size_bytes { 0 } else { already };
-        if resume_from == 0 && already > 0 {
-            fs::remove_file(&part_path)
-                .await
-                .map_err(|source| DownloadError::Io { path: part_path.clone(), source })?;
+        for attempt in 0..self.policy.max_attempts {
+            // Re-read the `.part` each time: the point of retrying is to pick
+            // up from wherever the last attempt got to, so progress survives
+            // even when several attempts in a row drop early.
+            let already = match fs::metadata(&part_path).await {
+                Ok(meta) => meta.len(),
+                Err(_) => 0,
+            };
+
+            // A `.part` at or past the full size is not resumable — it is
+            // evidence of a changed upstream file or a corrupt local one. Start
+            // over rather than try to reason about it.
+            let resume_from = if already >= model.size_bytes { 0 } else { already };
+            if resume_from == 0 && already > 0 {
+                fs::remove_file(&part_path)
+                    .await
+                    .map_err(|source| DownloadError::Io { path: part_path.clone(), source })?;
+            }
+
+            match self.stream_to_part(model, &part_path, resume_from, attempt, on_progress).await {
+                Ok(()) => break,
+                Err(error) => {
+                    let last = attempt + 1 == self.policy.max_attempts;
+                    if last || !error.is_retryable() {
+                        return Err(if error.is_retryable() {
+                            DownloadError::Exhausted {
+                                url: model.url.clone(),
+                                attempts: self.policy.max_attempts,
+                                last: Box::new(error),
+                            }
+                        } else {
+                            error
+                        });
+                    }
+                    tracing::warn!(%error, attempt = attempt + 1, "download attempt failed; resuming");
+                    tokio::time::sleep(backoff.next_delay()).await;
+                }
+            }
         }
 
-        self.stream_to_part(model, &part_path, resume_from, on_progress).await?;
         self.verify(model, &part_path).await?;
 
         // Atomic within a filesystem: no observer ever sees a partial .gguf.
@@ -134,6 +230,7 @@ impl Downloader {
         model: &CatalogModel,
         part_path: &Path,
         resume_from: u64,
+        attempt: u32,
         on_progress: &mut (dyn FnMut(DownloadProgress) + Send),
     ) -> Result<(), DownloadError> {
         let mut request = self.client.get(&model.url);
@@ -169,12 +266,30 @@ impl Downloader {
                 .map_err(|source| DownloadError::Io { path: part_path.to_owned(), source })?
         };
 
-        on_progress(DownloadProgress { downloaded_bytes: written, total_bytes: model.size_bytes });
+        on_progress(DownloadProgress {
+            downloaded_bytes: written,
+            total_bytes: model.size_bytes,
+            attempt,
+        });
 
         let mut stream = response.bytes_stream();
-        while let Some(chunk) = stream.next().await {
-            let chunk =
-                chunk.map_err(|source| DownloadError::Http { url: model.url.clone(), source })?;
+        loop {
+            // Bounded per chunk, not per transfer: an origin that stops sending
+            // mid-file otherwise leaves this awaiting forever, which the user
+            // reads as a frozen progress bar with no error and no retry.
+            let next = tokio::time::timeout(self.policy.idle_timeout, stream.next()).await;
+            let chunk = match next {
+                Ok(Some(chunk)) => chunk
+                    .map_err(|source| DownloadError::Http { url: model.url.clone(), source })?,
+                Ok(None) => break,
+                Err(_) => {
+                    return Err(DownloadError::Stalled {
+                        url: model.url.clone(),
+                        after: self.policy.idle_timeout,
+                    })
+                }
+            };
+
             file.write_all(&chunk)
                 .await
                 .map_err(|source| DownloadError::Io { path: part_path.to_owned(), source })?;
@@ -182,6 +297,7 @@ impl Downloader {
             on_progress(DownloadProgress {
                 downloaded_bytes: written,
                 total_bytes: model.size_bytes,
+                attempt,
             });
         }
 

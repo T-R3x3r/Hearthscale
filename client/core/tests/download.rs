@@ -8,9 +8,12 @@ mod support;
 
 use std::path::Path;
 
+use std::time::Duration;
+
+use hearth_core::backoff::BackoffConfig;
 use hearth_core::catalog::CatalogModel;
-use hearth_core::download::{DownloadError, Downloader};
-use support::{deterministic_body, sha256_hex, RangeSupport, TestServer};
+use hearth_core::download::{DownloadError, DownloadPolicy, Downloader};
+use support::{deterministic_body, sha256_hex, FlakyServer, RangeSupport, TestServer};
 
 fn model(url: String, body: &[u8]) -> CatalogModel {
     CatalogModel {
@@ -174,16 +177,145 @@ async fn discards_a_part_that_is_already_too_long() {
     assert!(server.range_headers().is_empty(), "an over-long part is not resumable");
 }
 
+/// A dead origin is retried — a refused connection looks the same as a network
+/// blip — and then reported as having run out of attempts rather than hanging.
 #[tokio::test]
-async fn reports_a_missing_object_as_a_status_error() {
+async fn a_dead_origin_is_retried_then_reported() {
     let dir = tempfile::tempdir().unwrap();
     // Nothing is listening on this port.
     let model = model("http://127.0.0.1:1/missing.gguf".into(), b"unused");
 
     let error = Downloader::new()
+        .with_policy(fast_policy())
         .fetch(&model, dir.path(), &mut |_| {})
         .await
         .expect_err("a dead origin must not hang or panic");
 
-    assert!(matches!(error, DownloadError::Http { .. }), "got {error:?}");
+    match error {
+        DownloadError::Exhausted { attempts, last, .. } => {
+            assert_eq!(attempts, 3);
+            assert!(matches!(*last, DownloadError::Http { .. }), "got {last:?}");
+        }
+        other => panic!("expected Exhausted wrapping Http, got {other:?}"),
+    }
+}
+
+// ---------- Retry and stall recovery (SHORTCUTS §8.6, §8.6b) ----------
+
+/// The failure that actually happened, in miniature: the transfer drops
+/// part-way and nothing calls it again. The resume machinery was already
+/// correct; only the loop was missing.
+#[tokio::test]
+async fn a_dropped_connection_is_retried_and_resumed() {
+    let body = deterministic_body(150_000);
+    let server = FlakyServer::start(body.clone(), 2).await; // first two attempts die early
+    let dir = tempfile::tempdir().unwrap();
+    let model = model(server.url("/model.gguf"), &body);
+
+    let mut attempts_seen = 0;
+    let path = Downloader::new()
+        .with_policy(fast_policy())
+        .fetch(&model, dir.path(), &mut |p| attempts_seen = attempts_seen.max(p.attempt))
+        .await
+        .expect("a flaky origin should still produce the file");
+
+    assert_eq!(std::fs::read(&path).unwrap(), body, "the stitched file must be byte-correct");
+    assert_eq!(server.request_count(), 3, "two failures then a success");
+    assert!(attempts_seen > 0, "progress should report which attempt it is on");
+
+    // The point of retrying: each attempt continues rather than starting over.
+    let ranges = server.range_headers();
+    assert_eq!(ranges.len(), 2, "attempts after the first must resume: {ranges:?}");
+    assert!(ranges.iter().all(|r| r != "bytes=0-"), "resumed from the start: {ranges:?}");
+}
+
+/// A stall is not a drop: the socket stays open and simply goes quiet, so
+/// without a per-chunk deadline this waits forever and the user sees a frozen
+/// progress bar with no error.
+#[tokio::test]
+async fn a_stalled_transfer_times_out_and_is_retried() {
+    let body = deterministic_body(80_000);
+    let addr = support::start_stalling_server(body.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let model = model(format!("http://{addr}/model.gguf"), &body);
+
+    let policy = DownloadPolicy {
+        max_attempts: 2,
+        idle_timeout: Duration::from_millis(300),
+        backoff: BackoffConfig {
+            initial: Duration::from_millis(10),
+            max: Duration::from_millis(20),
+            factor: 2,
+        },
+    };
+
+    let started = std::time::Instant::now();
+    let error = Downloader::new()
+        .with_policy(policy)
+        .fetch(&model, dir.path(), &mut |_| {})
+        .await
+        .expect_err("a server that never speaks again must not hang");
+
+    // Bounded by the idle timeout, not by the absence of one.
+    assert!(started.elapsed() < Duration::from_secs(10), "took {:?}", started.elapsed());
+    match error {
+        DownloadError::Exhausted { last, attempts, .. } => {
+            assert_eq!(attempts, 2);
+            assert!(matches!(*last, DownloadError::Stalled { .. }), "got {last:?}");
+        }
+        other => panic!("expected Exhausted wrapping Stalled, got {other:?}"),
+    }
+}
+
+/// Retrying a 404 just delays the real message.
+#[tokio::test]
+async fn a_permanent_failure_is_not_retried() {
+    let addr = support::start_failing_server("HTTP/1.1 404 Not Found", "no such object").await;
+    let dir = tempfile::tempdir().unwrap();
+    let model = model(format!("http://{addr}/missing.gguf"), b"unused");
+
+    let error = Downloader::new()
+        .with_policy(fast_policy())
+        .fetch(&model, dir.path(), &mut |_| {})
+        .await
+        .expect_err("a 404 must fail");
+
+    assert!(
+        matches!(error, DownloadError::Status { status: 404, .. }),
+        "a 404 should surface as itself, not as Exhausted: {error:?}"
+    );
+}
+
+/// Giving up has to happen eventually, and say so clearly.
+#[tokio::test]
+async fn it_gives_up_after_the_attempt_budget() {
+    let body = deterministic_body(90_000);
+    let server = FlakyServer::start(body.clone(), 99).await; // never succeeds
+    let dir = tempfile::tempdir().unwrap();
+    let model = model(server.url("/model.gguf"), &body);
+
+    let error = Downloader::new()
+        .with_policy(fast_policy())
+        .fetch(&model, dir.path(), &mut |_| {})
+        .await
+        .expect_err("an origin that always drops must eventually fail");
+
+    match error {
+        DownloadError::Exhausted { attempts, .. } => assert_eq!(attempts, 3),
+        other => panic!("expected Exhausted, got {other:?}"),
+    }
+    assert_eq!(server.request_count(), 3, "exactly the budget, no more");
+}
+
+/// Short delays so the tests are quick; the shipped defaults are minutes.
+fn fast_policy() -> DownloadPolicy {
+    DownloadPolicy {
+        max_attempts: 3,
+        idle_timeout: Duration::from_secs(5),
+        backoff: BackoffConfig {
+            initial: Duration::from_millis(10),
+            max: Duration::from_millis(50),
+            factor: 2,
+        },
+    }
 }
