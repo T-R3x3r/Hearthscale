@@ -51,12 +51,43 @@ by someone who would have noticed.
 These were the plan's three open questions. They are closed; the milestones
 below assume these answers.
 
-1. **The model catalog is compiled into the client**, as a `catalog.json`
-   embedded with `include_str!` and parsed at startup. No endpoint serves one
-   today and the MVP ships one or two models, so an API for it would be
-   infrastructure without a user. Adding a model needs a client release — that
-   is the accepted cost. The catalog is read through a `CatalogSource` trait so
-   a remote source can be added post-MVP without restructuring callers.
+1. ~~**The model catalog is compiled into the client.**~~ **Reversed
+   2026-07-26 — the catalog is fetched from the API** at `GET /api/catalog`,
+   and nothing ships in the installer.
+
+   The original reasoning was that no endpoint served one and an API for three
+   models would be infrastructure without a user. What changed the balance was
+   the failure it left in place: a Hugging Face repo that re-uploads
+   invalidates a `sha256`, and every installed client then fails checksum
+   verification on a fresh download with no remote way to correct it. Adding a
+   model needing a release was an accepted cost; being unable to fix a broken
+   one was not.
+
+   The `CatalogSource` trait that existed as the seam for this is **gone**,
+   replaced by a concrete `CatalogLoader`. An abstraction over one
+   implementation was worth keeping while it named a future; now that the
+   future arrived, a loader with an explicit fallback is easier to follow.
+   Three properties make the dependency safe:
+   - **A disk cache of the last good catalog.** `run()` recommends on every
+     start, not just the first, so a purely remote catalog would let an API
+     outage stop a Mac that had been serving for weeks. An outage now costs
+     freshness, not availability.
+   - **Re-validation on arrival.** The catalog names URLs the client downloads
+     and digests it trusts, so it is a security boundary rather than
+     configuration. `Catalog::validate` enforces `https`, well-formed digests,
+     path-safe ids and coherent sizes — rules that used to be test-only
+     assertions over a file that could not change at runtime.
+   - **The endpoint is unauthenticated**, necessarily: onboarding shows "we
+     recommend Qwen3 14B for this Mac" before pairing completes, so there is no
+     device token yet. It exposes a list of public Hugging Face URLs and
+     nothing about any account.
+
+   **Deployment order now matters.** A client build expects `/api/catalog` to
+   exist; on a machine with no cache — every fresh install — a missing endpoint
+   is a hard startup failure, not a degraded one. **Deploy the API before
+   publishing a client that needs it.** The reverse order is safe: the API can
+   serve a catalog nobody is fetching yet.
+
 2. **Protocol sync is enforced by a shared JSON fixture corpus.** A script in
    `packages/protocol` emits one canonical example per message type into
    `packages/protocol/fixtures/`; the Vitest suite asserts every fixture still

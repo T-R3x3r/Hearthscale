@@ -763,20 +763,39 @@ also means the only way to change model is a client release.
 picker in the shell. `llama-server` can hold one model per process, so multiple
 models means multiple sidecars and a memory policy.
 
-### 8.9 The catalog is compiled in — **Medium**
+### 8.9 The catalog is compiled in — ~~**Medium**~~ **fixed 2026-07-26**
 
-Decision 1 in [`04-macos-client.md`](04-macos-client.md), taken deliberately: no
-endpoint serves a catalog, the MVP ships three models, and an API for it would
-be infrastructure without a user.
+Decision 1 in [`04-macos-client.md`](04-macos-client.md) was to compile the
+catalog into the binary. It has been **reversed**: the catalog is now served by
+the API at `GET /api/catalog` and fetched by the client at startup.
 
-_What breaks:_ every catalog change is a client release — a new model, a
-re-quantised file, or a Hugging Face repo that re-uploads and invalidates a
-`sha256`. That last one is the sharp edge: if an upstream file changes, existing
-clients fail checksum verification on a fresh download and there is no way to
-correct them remotely.
+The sharp edge it removes: a Hugging Face repo that re-uploads invalidates a
+`sha256`, and every existing client then fails checksum verification on a fresh
+download with no way to correct them remotely. That is now a data change on the
+server, live within the five-minute cache window.
 
-**Fix:** `CatalogSource` is already the seam. A signed static JSON on the app
-origin, with the compiled-in copy as the fallback, is the small version.
+How it is built, and why each part is there:
+
+- **The data has exactly one home**, `apps/api/src/catalog-data.ts`. Nothing
+  ships in the installer — `client/core/src/catalog.json` is deleted — so a
+  stale compiled-in copy cannot quietly win.
+- **The last good catalog is cached to disk** by the client. `Daemon::run`
+  asks for a recommendation on _every_ start, not only the first, so a purely
+  remote catalog would let an API outage stop a Mac that had been serving for
+  weeks. The cache makes an outage cost freshness, not availability.
+- **The client re-validates everything on arrival** (`Catalog::validate`):
+  `https` URLs, 64-char lowercase-hex digests, non-zero sizes, path-safe ids,
+  and weights that fit the memory they claim to need. The catalog names files
+  the client downloads and the hashes it trusts, so it is a security boundary;
+  "it came from our own API" is not a reason to skip checking. These rules used
+  to be test-only assertions over a file that could not change at runtime.
+- **The shape is pinned across languages** by fixture `19-catalog.json`, the
+  same mechanism as decision 2, so the Zod schema and the serde structs cannot
+  drift.
+
+What remains, smaller: the tiers themselves are still judgement (§8.10), and
+which model a user gets is still chosen for them (§8.8) — but changing the
+answer no longer needs a release.
 
 ### 8.10 The RAM tiers are judgement, not measurement — **Medium**
 

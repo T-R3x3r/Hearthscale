@@ -54,7 +54,9 @@ engine, and nothing is signed
    React SPA (**not** Next.js); Better Auth with **Google only**; Postgres on
    PlanetScale.
 6. **Desktop client** ([`docs/mvp/04-macos-client.md`](docs/mvp/04-macos-client.md),
-   decided 2026-07-26) — the model catalog is **compiled into the client**; the
+   decided 2026-07-26) — the model catalog is **served by the API** at
+   `GET /api/catalog` and cached on disk by the client (it was compiled in
+   until later the same day; the client no longer ships a copy); the
    Rust and TypeScript protocol implementations are held together by the
    **fixture corpus** in `packages/protocol/fixtures/`; and close code **4401 is
    terminal** (a revoked client parks, it never reconnect-loops). `client/core`

@@ -182,14 +182,37 @@ listen('pairing', ({ payload }) => {
   }
 });
 
+/**
+ * Bytes as a person would say them.
+ *
+ * Decimal units, not binary: macOS reports storage and every browser reports
+ * downloads in GB-as-10^9, so matching Finder matters more here than matching
+ * the GiB the memory tiers are written in. One decimal place at GB and MB
+ * scale — "2.4 GB" reads; "2.44 GB" and "2 GB" both read worse.
+ */
+function formatBytes(bytes) {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`;
+  if (bytes >= 1e3) return `${Math.round(bytes / 1e3)} KB`;
+  return `${bytes} B`;
+}
+
 listen('download', ({ payload }) => {
   const percent = Math.round(payload.fraction * 100);
   el('meter').style.width = `${percent}%`;
   el('progress-title').textContent = 'Downloading the model';
+
+  // "0.1 / 2.4 GB" is the line that answers "how long is this going to take",
+  // which a bare percentage never does on a first run.
+  const size = `${formatBytes(payload.downloadedBytes)} / ${formatBytes(payload.totalBytes)}`;
+  // Withheld until the meter has a real sample, so the first half-second
+  // shows a size rather than a rate of zero.
+  const speed = payload.bytesPerSecond > 0 ? ` · ${formatBytes(payload.bytesPerSecond)}/s` : '';
+
   el('progress-note').textContent =
     payload.attempt > 0
-      ? `${percent}% · connection dropped, resuming`
-      : `${percent}% of ${payload.model}`;
+      ? `${percent}% · ${size} · connection dropped, resuming`
+      : `${percent}% · ${size}${speed}`;
 });
 
 listen('notice', ({ payload }) => {

@@ -28,3 +28,10 @@ export {
   type PairInitResponse,
   type PairPollResponse,
 } from './pairing.js';
+export {
+  catalogSchema,
+  catalogModelSchema,
+  catalogProblems,
+  type Catalog,
+  type CatalogModel,
+} from './catalog.js';

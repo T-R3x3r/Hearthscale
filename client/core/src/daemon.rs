@@ -18,7 +18,7 @@ use tokio::time::{interval, MissedTickBehavior};
 use uuid::Uuid;
 
 use crate::backoff::{Backoff, BackoffConfig};
-use crate::catalog::{Catalog, CatalogError, CatalogModel};
+use crate::catalog::{Catalog, CatalogError, CatalogLoader, CatalogModel};
 use crate::config::{Config, ConfigError};
 use crate::download::{DownloadError, DownloadProgress, Downloader};
 use crate::engine::{self, EngineConfig, EngineError, LlamaClient, LlamaServer};
@@ -148,12 +148,32 @@ pub struct Daemon {
 }
 
 impl Daemon {
-    pub fn new(
+    /// Loads the catalog from the API, falling back to the cached copy.
+    ///
+    /// Async because there is no catalog without I/O — it is fetched now
+    /// rather than lazily so that a failure is reported once, at startup, with
+    /// a message about the API, instead of surfacing later as a mysteriously
+    /// absent model recommendation part-way through onboarding.
+    pub async fn new(
         config: Config,
         store: Arc<dyn TokenStore>,
         probe: Arc<dyn HardwareProbe>,
     ) -> Result<Self, DaemonError> {
-        Ok(Self { config, store, probe, catalog: Catalog::embedded()? })
+        let catalog =
+            CatalogLoader::new(config.catalog_url(), config.catalog_cache_path()).load().await?;
+        Ok(Self::with_catalog(config, store, probe, catalog))
+    }
+
+    /// For tests, and for any caller that already has a catalog. Keeps the
+    /// suite hermetic — nothing in it should reach the network to find out
+    /// which model a 32 GB Mac gets.
+    pub fn with_catalog(
+        config: Config,
+        store: Arc<dyn TokenStore>,
+        probe: Arc<dyn HardwareProbe>,
+        catalog: Catalog,
+    ) -> Self {
+        Self { config, store, probe, catalog }
     }
 
     pub fn config(&self) -> &Config {
@@ -570,8 +590,10 @@ mod tests {
     use crate::hardware::FixedProbe;
     use crate::storage::MemoryStore;
 
+    /// A catalog is passed in rather than fetched: the suite must not need a
+    /// running API to check which model a 32 GB Mac is offered.
     fn daemon(store: Arc<dyn TokenStore>) -> Daemon {
-        Daemon::new(
+        Daemon::with_catalog(
             Config {
                 broker_url: "http://127.0.0.1:8080".into(),
                 app_url: "http://127.0.0.1:8080".into(),
@@ -580,8 +602,24 @@ mod tests {
             },
             store,
             Arc::new(FixedProbe::with_memory(32 * 1024 * 1024 * 1024)),
+            test_catalog(),
         )
-        .expect("the embedded catalog parses")
+    }
+
+    fn test_catalog() -> Catalog {
+        Catalog {
+            version: 1,
+            models: vec![crate::catalog::CatalogModel {
+                id: "qwen3-14b-q4_k_m".to_owned(),
+                name: "Qwen3 14B".to_owned(),
+                quant: "Q4_K_M".to_owned(),
+                context_length: 32_768,
+                size_bytes: 9_001_752_960,
+                sha256: "a".repeat(64),
+                url: "https://example.invalid/qwen3-14b.gguf".to_owned(),
+                min_memory_bytes: 32 * 1024 * 1024 * 1024,
+            }],
+        }
     }
 
     /// Decision 3, the half the broker cannot enforce for us.

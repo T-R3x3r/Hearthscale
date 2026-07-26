@@ -93,12 +93,16 @@ pub struct Shell {
 }
 
 impl Shell {
-    pub fn new() -> Result<Self, DaemonError> {
+    /// Async because the daemon fetches the model catalog from the API, with
+    /// the last good one on disk as the fallback. That is a network call on a
+    /// short timeout, taken once at launch rather than lazily so the window
+    /// never appears without knowing what it can recommend.
+    pub async fn new() -> Result<Self, DaemonError> {
         let mut config = Config::from_env()?;
         resolve_sidecar(&mut config);
         let store: Arc<dyn TokenStore> = Arc::new(KeychainStore);
         let probe: Arc<dyn HardwareProbe> = Arc::new(SysctlProbe);
-        let daemon = Arc::new(Daemon::new(config, Arc::clone(&store), Arc::clone(&probe))?);
+        let daemon = Arc::new(Daemon::new(config, Arc::clone(&store), Arc::clone(&probe)).await?);
 
         Ok(Self { daemon, store, probe, running: Mutex::new(None) })
     }

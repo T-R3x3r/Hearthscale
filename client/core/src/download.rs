@@ -21,7 +21,7 @@
 //!    hanging forever on a connection that will never speak again (§8.6).
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
@@ -81,6 +81,9 @@ pub struct DownloadProgress {
     /// 0 on the first try. Non-zero means the transfer dropped and resumed, so
     /// a UI can say "reconnecting" instead of appearing to stall.
     pub attempt: u32,
+    /// Smoothed transfer rate. `0` until there is enough of a sample to mean
+    /// anything, which a UI should render as nothing rather than as "0 B/s".
+    pub bytes_per_second: u64,
 }
 
 impl DownloadProgress {
@@ -89,6 +92,90 @@ impl DownloadProgress {
             return 0.0;
         }
         (self.downloaded_bytes as f64 / self.total_bytes as f64).clamp(0.0, 1.0)
+    }
+
+    /// Seconds left at the current rate, or `None` while the rate is unknown
+    /// or the transfer is done.
+    pub fn eta_seconds(&self) -> Option<u64> {
+        let remaining = self.total_bytes.checked_sub(self.downloaded_bytes)?;
+        if remaining == 0 || self.bytes_per_second == 0 {
+            return None;
+        }
+        Some(remaining / self.bytes_per_second)
+    }
+}
+
+/// Turns a running byte count into a rate a human can read.
+///
+/// Two obvious approaches both read badly. Bytes-since-the-last-chunk swings
+/// between zero and enormous, because chunks arrive in bursts and a progress
+/// bar updating per chunk would show noise. Total-bytes-over-total-elapsed is
+/// stable but stale: after a connection halves in speed it takes minutes to
+/// reflect it, so the number is confidently wrong exactly when the user is
+/// looking at it to decide whether something is stuck.
+///
+/// So: sample on a fixed interval and smooth with an exponential moving
+/// average. The interval keeps the divisor meaningful, and the average tracks
+/// a real change within a few seconds without chasing every burst.
+///
+/// One of these lives per attempt, so a resume starts a fresh measurement
+/// rather than averaging across the gap where nothing was transferring.
+#[derive(Debug)]
+struct RateMeter {
+    last_sample: Instant,
+    bytes_at_last_sample: u64,
+    /// `None` until a full interval has been measured. That is also what makes
+    /// the rate 0 for the first half-second of a transfer — a "0 B/s" on
+    /// screen while it spins up looks like a failure to start.
+    smoothed: Option<f64>,
+}
+
+impl RateMeter {
+    /// Long enough that a burst of chunks does not produce a wild divisor,
+    /// short enough that the first number appears while the user is still
+    /// looking at the screen.
+    const SAMPLE_EVERY: Duration = Duration::from_millis(500);
+    /// Weight on the newest sample. Reacts to a genuine change in a handful of
+    /// samples while still ignoring one anomalous burst.
+    const ALPHA: f64 = 0.3;
+
+    fn new(bytes_already_present: u64) -> Self {
+        Self::new_at(bytes_already_present, Instant::now())
+    }
+
+    fn new_at(bytes_already_present: u64, now: Instant) -> Self {
+        Self { last_sample: now, bytes_at_last_sample: bytes_already_present, smoothed: None }
+    }
+
+    /// Feed the running total; get back the current rate in bytes per second.
+    fn update(&mut self, downloaded_bytes: u64) -> u64 {
+        self.update_at(downloaded_bytes, Instant::now())
+    }
+
+    /// The clock is a parameter so the smoothing can be tested against exact
+    /// intervals instead of by sleeping, which is both slow and flaky on a
+    /// loaded machine.
+    fn update_at(&mut self, downloaded_bytes: u64, now: Instant) -> u64 {
+        let elapsed = now.duration_since(self.last_sample);
+        if elapsed < Self::SAMPLE_EVERY {
+            return self.rate();
+        }
+
+        // Saturating because a restarted attempt can hand back a smaller total
+        // than the previous one — that is a reset, not negative throughput.
+        let delta = downloaded_bytes.saturating_sub(self.bytes_at_last_sample);
+        let sample = delta as f64 / elapsed.as_secs_f64();
+        self.smoothed = Some(match self.smoothed {
+            Some(previous) => Self::ALPHA * sample + (1.0 - Self::ALPHA) * previous,
+            None => sample,
+        });
+        self.last_sample = now;
+        self.bytes_at_last_sample = downloaded_bytes;
+        self.rate()
+    }
+
+    fn rate(&self) -> u64 {
+        self.smoothed.map(|rate| rate.max(0.0) as u64).unwrap_or(0)
     }
 }
 
@@ -164,6 +251,8 @@ impl Downloader {
                 downloaded_bytes: model.size_bytes,
                 total_bytes: model.size_bytes,
                 attempt: 0,
+                // Nothing was transferred, so there is no rate to report.
+                bytes_per_second: 0,
             });
             return Ok(final_path);
         }
@@ -266,10 +355,15 @@ impl Downloader {
                 .map_err(|source| DownloadError::Io { path: part_path.to_owned(), source })?
         };
 
+        // Seeded with what is already on disk so a resumed transfer does not
+        // count the bytes it inherited as throughput.
+        let mut meter = RateMeter::new(written);
+
         on_progress(DownloadProgress {
             downloaded_bytes: written,
             total_bytes: model.size_bytes,
             attempt,
+            bytes_per_second: 0,
         });
 
         let mut stream = response.bytes_stream();
@@ -298,6 +392,7 @@ impl Downloader {
                 downloaded_bytes: written,
                 total_bytes: model.size_bytes,
                 attempt,
+                bytes_per_second: meter.update(written),
             });
         }
 
@@ -368,4 +463,105 @@ pub async fn sha256_file(path: &Path) -> Result<String, DownloadError> {
     }
 
     Ok(hex::encode(hasher.finalize()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MIB: u64 = 1024 * 1024;
+
+    /// The first half-second reports nothing rather than zero, so a UI can
+    /// show "starting" instead of a rate that looks like a stall.
+    #[test]
+    fn no_rate_until_a_full_interval_has_passed() {
+        let start = Instant::now();
+        let mut meter = RateMeter::new_at(0, start);
+
+        assert_eq!(meter.update_at(4 * MIB, start + Duration::from_millis(100)), 0);
+        assert_eq!(meter.update_at(8 * MIB, start + Duration::from_millis(499)), 0);
+        assert!(meter.update_at(10 * MIB, start + Duration::from_millis(500)) > 0);
+    }
+
+    #[test]
+    fn reports_a_steady_rate_for_a_steady_transfer() {
+        let start = Instant::now();
+        let mut meter = RateMeter::new_at(0, start);
+
+        // 10 MiB/s, sampled every second for five seconds.
+        let mut rate = 0;
+        for second in 1..=5 {
+            rate = meter.update_at(second * 10 * MIB, start + Duration::from_secs(second));
+        }
+
+        let observed = rate as f64 / MIB as f64;
+        assert!((observed - 10.0).abs() < 0.5, "expected ~10 MiB/s, got {observed:.2}");
+    }
+
+    /// The whole reason for smoothing rather than dividing totals: a
+    /// connection that halves should be visible in seconds, not minutes.
+    #[test]
+    fn tracks_a_real_slowdown_within_a_few_samples() {
+        let start = Instant::now();
+        let mut meter = RateMeter::new_at(0, start);
+
+        let mut total = 0;
+        for second in 1..=5 {
+            total = second * 20 * MIB;
+            meter.update_at(total, start + Duration::from_secs(second));
+        }
+
+        let mut rate = 0;
+        for second in 6..=12 {
+            total += 5 * MIB;
+            rate = meter.update_at(total, start + Duration::from_secs(second));
+        }
+
+        let observed = rate as f64 / MIB as f64;
+        assert!(observed < 8.0, "should have converged towards 5 MiB/s, still at {observed:.2}");
+    }
+
+    /// A resumed attempt seeds the meter with the bytes already on disk. Those
+    /// were not transferred now, and counting them would report a rate several
+    /// hundred times the real one at the exact moment the user is wondering
+    /// whether the resume worked.
+    #[test]
+    fn inherited_bytes_are_not_counted_as_throughput() {
+        let start = Instant::now();
+        let mut meter = RateMeter::new_at(900 * MIB, start);
+
+        let rate = meter.update_at(910 * MIB, start + Duration::from_secs(1));
+
+        let observed = rate as f64 / MIB as f64;
+        assert!((observed - 10.0).abs() < 0.5, "expected ~10 MiB/s, got {observed:.2}");
+    }
+
+    /// A restarted attempt can hand back a smaller total than the last one.
+    #[test]
+    fn a_reset_total_does_not_produce_a_nonsense_rate() {
+        let start = Instant::now();
+        let mut meter = RateMeter::new_at(0, start);
+
+        meter.update_at(500 * MIB, start + Duration::from_secs(1));
+        let rate = meter.update_at(10 * MIB, start + Duration::from_secs(2));
+
+        assert!(rate < 500 * MIB, "a backwards total must not read as throughput");
+    }
+
+    #[test]
+    fn eta_is_withheld_until_there_is_a_rate() {
+        let unknown = DownloadProgress {
+            downloaded_bytes: MIB,
+            total_bytes: 100 * MIB,
+            attempt: 0,
+            bytes_per_second: 0,
+        };
+        assert_eq!(unknown.eta_seconds(), None);
+
+        let known = DownloadProgress { bytes_per_second: 10 * MIB, ..unknown };
+        assert_eq!(known.eta_seconds(), Some(9));
+
+        let done = DownloadProgress { downloaded_bytes: 100 * MIB, ..known };
+        assert_eq!(done.eta_seconds(), None);
+    }
 }

@@ -52,7 +52,7 @@ experiment cannot disturb a real pairing.
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `protocol`    | Serde mirror of `packages/protocol`, plus the never-panicking parser                                                                 |
 | `hardware`    | `sysctl` probe → the `hardwareInfoSchema` shape `device.hello` carries                                                               |
-| `catalog`     | The compiled-in model list and the RAM-tier recommendation                                                                           |
+| `catalog`     | Fetches the model list from `GET /api/catalog`, validates it, caches it; RAM-tier recommendation                                     |
 | `download`    | Resumable, checksum-verified weight fetching                                                                                         |
 | `engine`      | `llama-server`: process supervision (`LlamaServer`) and SSE (`LlamaClient`)                                                          |
 | `pairing`     | The HTTPS device-code exchange                                                                                                       |

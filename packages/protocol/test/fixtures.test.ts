@@ -8,6 +8,9 @@ import {
   messageSchema,
   pairInitResponseSchema,
   pairPollResponseSchema,
+  catalogSchema,
+  catalogProblems,
+  type Catalog,
   type MessageType,
 } from '../src/index.js';
 
@@ -40,7 +43,7 @@ const MSG_ID = '11111111-1111-4111-8111-111111111111';
 const REQUEST_ID = '0f8a1c2d-3e4b-4a5c-9d6e-7f8a9b0c1d2e';
 const DEVICE_ID = '9d2c7b6a-5e4f-4321-8765-fedcba987654';
 
-type FixtureKind = 'message' | 'pair-init' | 'pair-poll';
+type FixtureKind = 'message' | 'pair-init' | 'pair-poll' | 'catalog';
 
 interface Fixture {
   /** File basename; the number orders the directory the way the spec reads. */
@@ -214,6 +217,26 @@ const fixtures: Fixture[] = [
     note: 'also what an unknown code returns, deliberately',
     value: { status: 'expired' },
   },
+  {
+    name: '19-catalog',
+    kind: 'catalog',
+    note: 'served by GET /api/catalog; the client fetches this instead of shipping one',
+    value: {
+      version: 1,
+      models: [
+        {
+          id: 'qwen3-4b-q4_k_m',
+          name: 'Qwen3 4B',
+          quant: 'Q4_K_M',
+          contextLength: 32768,
+          sizeBytes: 2497280256,
+          sha256: '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5',
+          url: 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf',
+          minMemoryBytes: 8589934592,
+        },
+      ],
+    } satisfies Catalog,
+  },
 ];
 
 function validate(fixture: Fixture): void {
@@ -227,6 +250,12 @@ function validate(fixture: Fixture): void {
     case 'pair-poll':
       pairPollResponseSchema.parse(fixture.value);
       return;
+    case 'catalog': {
+      const parsed = catalogSchema.parse(fixture.value);
+      const problems = catalogProblems(parsed);
+      if (problems.length > 0) throw new Error(problems.join('; '));
+      return;
+    }
   }
 }
 

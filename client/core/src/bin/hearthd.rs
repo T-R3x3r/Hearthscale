@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
-use hearth_core::catalog::Catalog;
+use hearth_core::catalog::{Catalog, CatalogLoader};
 use hearth_core::config::Config;
 use hearth_core::daemon::{Daemon, DaemonError, DaemonEvent, Outcome};
 use hearth_core::download::Downloader;
@@ -101,11 +101,8 @@ async fn run() -> Result<(), DaemonError> {
     let probe: Arc<dyn HardwareProbe> = Arc::new(SysctlProbe);
 
     match cli.command {
-        Command::Models => {
-            print_models();
-            Ok(())
-        }
-        Command::Status => print_status(&config, store.as_ref(), probe.as_ref()),
+        Command::Models => print_models(&config).await,
+        Command::Status => print_status(&config, store.as_ref(), probe.as_ref()).await,
         Command::Unpair => {
             store.clear()?;
             println!("Local credentials cleared.");
@@ -113,7 +110,7 @@ async fn run() -> Result<(), DaemonError> {
             Ok(())
         }
         Command::Pair => {
-            let daemon = Daemon::new(config, store, probe)?;
+            let daemon = Daemon::new(config, store, probe).await?;
             let credentials = daemon.pair(&mut print_pairing_event).await?;
             println!("\n  Paired. Device id {}", credentials.device_id);
             println!("  Run `hearthd run` to bring it online.");
@@ -129,7 +126,7 @@ async fn download(
     probe: &dyn HardwareProbe,
     model_id: Option<&str>,
 ) -> Result<(), DaemonError> {
-    let catalog = Catalog::embedded()?;
+    let catalog = load_catalog(config).await?;
     let model = match model_id {
         Some(id) => catalog.require(id)?,
         None => catalog.recommend(probe.probe()?.memory_bytes)?,
@@ -189,7 +186,7 @@ async fn serve(
     store: Arc<dyn TokenStore>,
     probe: Arc<dyn HardwareProbe>,
 ) -> Result<(), DaemonError> {
-    let daemon = Daemon::new(config, store, probe)?;
+    let daemon = Daemon::new(config, store, probe).await?;
 
     let (events_tx, mut events_rx) = mpsc::channel(256);
     let (shutdown_tx, shutdown_rx) = oneshot::channel();
@@ -252,8 +249,8 @@ async fn serve(
     }
 }
 
-fn print_models() {
-    let catalog = Catalog::embedded().expect("the embedded catalog is validated by its own tests");
+async fn print_models(config: &Config) -> Result<(), DaemonError> {
+    let catalog = load_catalog(config).await?;
     println!("Catalog v{} — {} models\n", catalog.version, catalog.models.len());
 
     for model in &catalog.models {
@@ -265,9 +262,18 @@ fn print_models() {
             gigabytes(model.min_memory_bytes)
         );
     }
+    Ok(())
 }
 
-fn print_status(
+/// The catalog, fetched or cached.
+///
+/// Shared by the commands that only want to look at it. Each is a one-shot
+/// CLI invocation, so there is nothing to keep it in.
+async fn load_catalog(config: &Config) -> Result<Catalog, DaemonError> {
+    Ok(CatalogLoader::new(config.catalog_url(), config.catalog_cache_path()).load().await?)
+}
+
+async fn print_status(
     config: &Config,
     store: &dyn TokenStore,
     probe: &dyn HardwareProbe,
@@ -289,7 +295,7 @@ fn print_status(
         None => println!("  Not paired · run `hearthd pair`"),
     }
 
-    let catalog = Catalog::embedded()?;
+    let catalog = load_catalog(config).await?;
     println!("\nModel");
     match catalog.recommend(hardware.memory_bytes) {
         Ok(model) => {
