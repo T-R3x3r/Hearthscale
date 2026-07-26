@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  THE FALLBACK, NOT THE DEFAULT. `sign-app.sh` does not apply this file
+	  unless asked with --relax-sidecar.
+
+	  Hardened runtime turns on Library Validation, which requires every dylib
+	  a process loads to carry the same Team ID as the main executable.
+	  `llama-server` loads 35 of them through @rpath, and under an ad-hoc
+	  signature — which has no Team ID at all — it dies at launch with
+	  "Library not loaded: @rpath/libllama-server-impl.dylib"
+	  (docs/mvp/04-macos-client.md, branch 3).
+
+	  Signing all 37 files with one Developer ID should fix that properly,
+	  because then they genuinely do share a team. This entitlement is what to
+	  reach for only if that turns out not to hold. It is a real weakening:
+	  it lets the engine load any dylib, signed by anyone, from anywhere.
+	  Prefer same-team signing.
+	-->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>

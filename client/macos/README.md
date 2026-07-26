@@ -82,3 +82,36 @@ stops claiming "Online", that active requests collapse into one "Serving"
 state, that Paused is not an error. **The onboarding screens have no automated
 coverage** (`SHORTCUTS.md` §8.23); the four screens a new user cannot avoid are
 verified by hand.
+
+## Packaging
+
+```sh
+# no Apple account needed: builds, ad-hoc signs and produces a mountable DMG
+./scripts/package.sh --adhoc --skip-notarize
+
+# the real thing
+./scripts/package.sh --identity "Developer ID Application: Name (TEAMID)"
+```
+
+`scripts/` also holds `make-csr.sh` and `import-cert.sh` for getting a
+certificate in the first place. CI does the same work on a tag in
+[`.github/workflows/release.yml`](../../.github/workflows/release.yml); the
+whole sequence, and what is still blocked on Apple, is
+[`docs/mvp/REMAINING.md`](../../docs/mvp/REMAINING.md) §1.
+
+**Do not put `signingIdentity` in `tauri.conf.json`.** It is the obvious thing
+to do and it produces a broken app. Tauri's bundler assembles its list of things
+to sign from frameworks and `externalBin` sidecars; our engine is a bundle
+**resource**, because `llama-server` needs its 35 dylibs in the same directory
+and `externalBin` copies a single file. `copy_resources` output never reaches
+that list, so the app would get a valid outer signature wrapped around 36
+unsigned binaries — and the failure is at launch on someone else's Mac, not at
+build time. `package.sh` builds with `--no-sign` and `sign-app.sh` signs all 37
+files inside-out. `entitlements` **is** set in the config, deliberately: it is
+the right place to declare them and `sign-app.sh` reads the same files.
+
+The ad-hoc path signs without hardened runtime on purpose. An ad-hoc signature
+has no Team ID, Library Validation rejects every dylib without one, and the
+engine would not start — so that path checks bundle structure and signing order,
+never runtime behaviour. Only a real certificate can tell you the engine still
+runs, which is why `sign-app.sh` launches it as its final step.
