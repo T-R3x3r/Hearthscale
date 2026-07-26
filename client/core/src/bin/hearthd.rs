@@ -53,6 +53,16 @@ enum Command {
     Pair,
     /// Serve inference until stopped.
     Run,
+    /// Fetch a model's weights and stop.
+    ///
+    /// `run` downloads before it connects, so a first run is invisible in the
+    /// web app until 9 GB has arrived. This pre-fetches instead, and is
+    /// resumable — re-run it after an interruption.
+    Download {
+        /// Catalog id. Defaults to the recommendation for this Mac.
+        #[arg(long)]
+        model: Option<String>,
+    },
     /// Show what this Mac is, what it would run, and whether it is paired.
     Status,
     /// List the compiled-in model catalog.
@@ -110,7 +120,44 @@ async fn run() -> Result<(), DaemonError> {
             Ok(())
         }
         Command::Run => serve(config, store, probe).await,
+        Command::Download { model } => download(&config, probe.as_ref(), model.as_deref()).await,
     }
+}
+
+async fn download(
+    config: &Config,
+    probe: &dyn HardwareProbe,
+    model_id: Option<&str>,
+) -> Result<(), DaemonError> {
+    let catalog = Catalog::embedded()?;
+    let model = match model_id {
+        Some(id) => catalog.require(id)?,
+        None => catalog.recommend(probe.probe()?.memory_bytes)?,
+    };
+
+    let target = Downloader::destination(&config.models_dir(), model);
+    println!("{} ({})", model.name, model.id);
+    println!("  {:.1} GB → {}", gigabytes(model.size_bytes), target.display());
+
+    // Coarse steps: this fires per network chunk, and 9 GB of near-identical
+    // lines is not progress reporting.
+    let mut last_percent = u32::MAX;
+    let path = Downloader::new()
+        .fetch(model, &config.models_dir(), &mut |progress| {
+            let percent = (progress.fraction() * 100.0).floor() as u32;
+            if percent != last_percent && percent.is_multiple_of(5) {
+                last_percent = percent;
+                println!(
+                    "  {percent}% ({:.1}/{:.1} GB)",
+                    gigabytes(progress.downloaded_bytes),
+                    gigabytes(progress.total_bytes)
+                );
+            }
+        })
+        .await?;
+
+    println!("\n  Verified and ready: {}", path.display());
+    Ok(())
 }
 
 fn build_config(cli: &Cli) -> Result<Config, DaemonError> {

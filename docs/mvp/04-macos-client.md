@@ -138,3 +138,17 @@ both and they are hard to see from the UI.
 ## Exit criterion
 
 Fresh Mac → install DMG → onboard in under 5 minutes → device shows online on the website → chat works from a phone on cellular (true NAT test) → survives client kill mid-stream with a clean error in the web UI → survives a broker redeploy by reconnecting on its own.
+
+### Where it stands (2026-07-26, live against `broker.hearthscale.com`)
+
+| Step                               | Status                                                         |
+| ---------------------------------- | -------------------------------------------------------------- |
+| Install DMG, onboard in 5 minutes  | ❌ no shell, no DMG — pairing is a terminal command            |
+| Device shows online on the website | ✅                                                             |
+| Chat from a phone on cellular      | ✅ the true NAT test, Wi-Fi off                                |
+| Survives client kill mid-stream    | ⏳ untested                                                    |
+| Survives a broker redeploy         | ✅ unstaged — drained socket, two reconnects, jittered backoff |
+
+Everything green above ran against a **19 MB stand-in model**, deliberately: the
+point was to prove the network path before spending 9 GB. The real Qwen3-14B run
+is the remaining step before this reads as a demo rather than a plumbing test.

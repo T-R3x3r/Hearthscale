@@ -837,6 +837,46 @@ say "can't reach Hearthscale, retrying" rather than quoting a status code. Note
 this cannot be fully solved client-side: 10 `/pair/init` calls per minute per
 IP is the rate limit, so the retry budget is small.
 
+### 8.17 A first run is invisible in the web app until 9 GB has arrived — **Medium**
+
+`Daemon::run` is a straight line: credentials, hardware, **download**, engine,
+socket. The socket is last, so a freshly paired Mac does not appear in the
+device list at all until its weights have finished downloading — twenty minutes
+on a normal connection for the 14B tier.
+
+_What breaks:_ the worst possible first impression. The user pairs, the website
+says they have no devices, and nothing contradicts that for twenty minutes. The
+obvious reading is that pairing failed, so they pair again — which is also how
+they end up with duplicate device rows.
+
+Partly mitigated 2026-07-26 by `hearthd download`, which pre-fetches without
+connecting, but that is a workaround for developers rather than a fix: the
+daemon still behaves this way.
+
+**Fix:** connect first and report progress over the wire. The device row
+already exists from pairing, so the honest design is to come online in a
+"preparing" state with a percentage the web app can render, and only advertise
+models once they are loadable. That needs a protocol addition — `device.hello`
+has no state field, only a model list, and an empty list is indistinguishable
+from a broken install.
+
+### 8.18 The advertised context length is the catalog's, not the engine's — **Low**
+
+`device.hello` reports `contextLength` from the compiled-in catalog entry.
+`llama-server` independently clamps context to what the model was trained for,
+and nothing reconciles the two.
+
+Seen during the live test on 2026-07-26 with a stand-in model: the catalog
+claimed 32768, llama.cpp clamped to 128, and a request from a phone was
+rejected with `exceeds the available context size (128 tokens)` — surfaced
+correctly as `inference.error`, but only after the user had typed and sent it.
+The shipped catalog entries match their models, so this is latent rather than
+live.
+
+**Fix:** read the effective context back from `llama-server` — `/props`
+reports `n_ctx` — and advertise that, so the number in the web app is the one
+the engine will actually honour.
+
 ---
 
 ## Suggested order

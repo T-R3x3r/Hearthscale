@@ -154,12 +154,17 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 - [x] Device disconnect mid-generation — automated broker integration test.
 - [x] Durable broker restart with an existing device token — manually verified
       locally; the device reconnected without pairing again.
-- [x] Keepalive against a real client — a device stays online across a sweep
-      ([`SHORTCUTS.md`](SHORTCUTS.md) §2.7; it did not, before 2026-07-26).
+- [x] Keepalive against a real client — a device stays online across a sweep,
+      verified in production ([`SHORTCUTS.md`](SHORTCUTS.md) §2.7; it did not,
+      before 2026-07-26).
 - [x] Revocation is terminal for the real client — close 4401 stops it dead
       instead of reconnect-looping (`client/core/tests/broker.rs`).
-- [ ] Reconnect storm with multiple devices after a broker deployment. The
-      client backs off with jitter for exactly this; unverified at fleet scale.
+- [x] **Broker redeploy with a real device attached** — survived unstaged during
+      the live test on 2026-07-26: drained socket, two reconnects, jittered
+      backoff, no re-pairing.
+- [ ] Reconnect storm with **multiple** devices after a broker deployment. One
+      device is now proven; the jittered backoff exists for exactly this, but
+      fleet scale is unverified.
 - [ ] Mac sleep/wake behavior.
 - [ ] Slow-network model download resume.
 - [ ] Two devices on one account.
@@ -194,20 +199,39 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 - The cross-subdomain production cookie over `app.hearthscale.com` →
   `broker.hearthscale.com`, via a browser reporting "Relay connected".
 
+**Proven live on 2026-07-26 — the demo loop, end to end.** A real Mac
+(`client/core` + `hearthd`, not `fake-device`) paired with
+`broker.hearthscale.com` through the device-code flow, came online in the web
+app, and answered chats streamed back from `llama-server` — including from a
+**phone on cellular with Wi-Fi off**, which is the NAT claim the whole product
+rests on. Also observed, unstaged:
+
+- **A broker redeploy mid-session was survived without intervention.** The
+  container drained (close 1001), the client reconnected 250 ms later, hit a
+  second drop, backed off 858 ms with jitter, and resumed. No re-pairing, no
+  lost device.
+- **The keepalive fix holds in production.** The socket stayed up across four
+  30 s sweeps. Before [`SHORTCUTS.md`](SHORTCUTS.md) §2.7 it would have been
+  terminated at the first, and heartbeats could not have saved it — untracked
+  sockets were never in the alive set at all.
+- **The error path is real.** An over-long prompt came back as
+  `inference.error` carrying `llama-server`'s own message rather than hanging.
+
+Two bugs were found by pointing a real client at the system, neither visible to
+any existing test: §2.7 above, and the Docker build context silently growing by
+~1.7 GB once `client/` existed.
+
 **Not yet proven:**
 
 - The pairing-code UI and device rename/unpair controls inside the full-stack
   browser suite. Chat → stop → relay re-authentication → reload is covered.
-- **A real device against the _deployed_ broker.** `client/core` has connected to
-  a real broker on the real **Postgres** store — `tests/broker.rs` pairs, comes
-  online, persists a device row carrying its hardware and model list, stays up
-  across a keepalive sweep, and treats revocation as terminal (2026-07-26).
-  What is still unproven is `broker.hearthscale.com` itself, and any device
-  driven from a browser. That first run paid for itself: it found
-  [`SHORTCUTS.md`](SHORTCUTS.md) §2.7, a broker bug that was terminating every
-  socket 30 s after it connected.
-- **Manual (the real test):** physical Mac on home Wi-Fi behind NAT, phone on
-  cellular, full demo loop and failure states.
+- **Client kill mid-stream**, seen from the web UI — the last untested failure
+  state in the exit criterion.
+- **A real model.** Everything above ran against a 19 MB stand-in so the
+  plumbing could be proven before spending 9 GB. Qwen3-14B is what the demo
+  ships with.
+- **The packaged app.** There is no Tauri shell and no DMG, so "fresh Mac →
+  install → onboard in five minutes" is still a terminal exercise.
 - **Demo dry-run:** record the YC application demo flow end to end as the final
   acceptance test.
 
