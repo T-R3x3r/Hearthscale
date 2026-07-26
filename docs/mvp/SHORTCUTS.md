@@ -797,6 +797,26 @@ distinguish that from a broker that is simply unreachable, so a misconfigured
 the first `/pair/init` already succeeded, so the origin is known to have worked
 moments earlier.
 
+### 8.15 `hearthd pair --ephemeral` throws the token away — **Low**
+
+`--ephemeral` swaps the Keychain for `MemoryStore` so a local experiment cannot
+disturb a real pairing. That works for `run`, which holds the store for its
+whole life, but `pair` is a separate process: it completes the exchange, saves
+into a store that dies with the process, and prints "Paired." The next command
+finds no credentials.
+
+Found while dry-running the client against a local broker on 2026-07-26.
+
+_What breaks:_ only a developer's afternoon — the flag is documented as "for
+testing against a local broker", which is exactly when someone will pair with
+it and then wonder why `run` says the Mac is not paired. It also burns a
+pairing code and leaves an orphan device row on the broker.
+
+**Fix:** either have `--ephemeral` write to a file under `--data-dir` (still
+outside the Keychain, but surviving the process), or make `pair` refuse the flag
+outright with a message saying so. The second is a one-line change and loses
+nothing.
+
 ---
 
 ## Suggested order
