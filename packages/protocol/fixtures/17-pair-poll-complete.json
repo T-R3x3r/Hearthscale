@@ -1,0 +1,9 @@
+{
+  "kind": "pair-poll",
+  "note": "the only response carrying a device token",
+  "value": {
+    "status": "complete",
+    "deviceId": "9d2c7b6a-5e4f-4321-8765-fedcba987654",
+    "deviceToken": "tok_live_abc123"
+  }
+}

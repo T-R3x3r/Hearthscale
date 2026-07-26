@@ -1,0 +1,40 @@
+[package]
+name = "hearth-core"
+description = "Device-side daemon logic for Hearthscale: pairing, hardware, models, inference, broker link."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "hearth_core"
+path = "src/lib.rs"
+
+# Headless daemon. A development and integration-test surface for the core, not
+# a shipped product — the user-facing `hearth` CLI is roadmap (00-overview.md).
+[[bin]]
+name = "hearthd"
+path = "src/bin/hearthd.rs"
+
+[dependencies]
+clap = { version = "4.6.4", features = ["derive"] }
+futures-util = "0.3.33"
+hex = "0.4.3"
+libc = "0.2.189"
+rand = "0.10.2"
+reqwest = { version = "0.13.4", default-features = false, features = ["rustls", "json", "stream", "http2", "charset"] }
+security-framework = "3.7.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+sha2 = "0.11.0"
+thiserror = "2.0.19"
+tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "time", "process", "sync", "fs", "io-util", "signal", "net"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+uuid = { version = "1.24.0", features = ["serde", "v4"] }
+
+[dev-dependencies]
+hex = "0.4.3"
+sha2 = "0.11.0"
+tempfile = "3.27.0"

@@ -8,123 +8,132 @@ The client — named **"Hearth"** per [`NAMING.md`](../NAMING.md) — is a tray 
 > before the broker existed. The broker is now live at `broker.hearthscale.com`
 > and the protocol is pinned by Zod schemas in `packages/protocol`, so the
 > milestones below name the real endpoints, message shapes, and timeouts rather
-> than sketches. Three decisions are still open — see
-> [Open decisions](#open-decisions); they change what gets built, so settle them
-> before starting milestone 1 or 3.
+> than sketches.
+>
+> **Refined 2026-07-26.** The three open decisions are settled (see
+> [Decisions](#decisions-settled-2026-07-26)) and the milestones are split into
+> the two branches they actually ship on: `client/core` + a headless `hearthd`
+> binary first, the Tauri shell second. Everything the client talks to is
+> deployed and verified; it can be developed against a local broker
+> (`docker compose`) or the live one.
 
-It is the last missing MVP component: everything it connects to is deployed and
-verified. It can be developed against a local broker (`docker compose`) or the
-live one.
+It is the last missing MVP component.
 
 ## Stack
 
 - Tauri 2 with a Rust core crate (`client/core`) holding all logic; the Tauri app (`client/macos`) is a thin shell (tray + onboarding webview)
 - Inference: llama.cpp's **`llama-server` bundled as a sidecar binary** (Metal build), spoken to over localhost HTTP (OpenAI-compatible). Sidecar over FFI bindings: crash isolation, trivial llama.cpp upgrades, no binding maintenance.
 - Device token stored in the macOS Keychain
+- Async runtime: Tokio. WebSocket via `tokio-tungstenite` (rustls), HTTP via `reqwest` (rustls) — no OpenSSL in the build.
+
+`client/core` is a **standalone Cargo workspace**, not part of the pnpm
+workspace. It depends on `packages/protocol` only through the checked-in fixture
+corpus (see decision 2), so `pnpm install` and `cargo build` never need each
+other.
+
+## Decisions (settled 2026-07-26)
+
+These were the plan's three open questions. They are closed; the milestones
+below assume these answers.
+
+1. **The model catalog is compiled into the client**, as a `catalog.json`
+   embedded with `include_str!` and parsed at startup. No endpoint serves one
+   today and the MVP ships one or two models, so an API for it would be
+   infrastructure without a user. Adding a model needs a client release — that
+   is the accepted cost. The catalog is read through a `CatalogSource` trait so
+   a remote source can be added post-MVP without restructuring callers.
+2. **Protocol sync is enforced by a shared JSON fixture corpus.** A script in
+   `packages/protocol` emits one canonical example per message type into
+   `packages/protocol/fixtures/`; the Vitest suite asserts every fixture still
+   parses against the live Zod schemas, and the Rust suite serde round-trips the
+   same files. A schema change that is not mirrored in Rust fails the Rust
+   suite; a fixture that drifts from the schemas fails the TS suite. No codegen,
+   and no Rust job needed in the existing CI to get the first half of the
+   guarantee.
+3. **On revocation the client parks in a "signed out" state.** Close code
+   `4401` is terminal, not transient: stop reconnecting, delete the Keychain
+   token, stop `llama-server`, and surface a re-pair affordance (a tray item in
+   the shell; a non-zero exit with a clear message in `hearthd`). The one thing
+   it must never do is reconnect-loop — the same bug `useRelay` has today
+   ([`DEPLOY.md`](../DEPLOY.md) gotchas).
 
 ## Milestones
 
-### 1. Core crate — hardware & models
+### Branch 1 — `client/core` + `hearthd` (this branch)
 
-- Apple Silicon detection via `sysctl` (chip family, unified memory size). The
-  result must serialise to `hardwareInfoSchema`, which the broker validates on
-  `device.hello`.
-- Curated model catalog: GGUF models keyed to RAM tiers (e.g. 8 GB → 4B-class,
-  16 GB → 8B-class, 32 GB+ → 14–30B-class), with quant recommendations.
-  **Where this catalog comes from is an open decision — no endpoint serves one
-  today** (open decision 1).
-- Resumable downloader from Hugging Face with checksum verification and progress reporting
+#### 1. Protocol
 
-### 2. Core crate — inference
+- Serde structs mirroring `packages/protocol`: envelope (`v`/`type`/`id`/`payload`), the seven device-relevant message types, and the wire/parse error catalogs.
+- `parse_message` returns a parse-level error rather than panicking on any input (conformance rule 1), ignores unknown payload fields (rule 4), and rejects unknown types and versions without closing the socket.
+- Round-trip tests over `packages/protocol/fixtures/`.
 
-- `llama-server` lifecycle: spawn with model + Metal flags, health check, restart on crash
-- Model load/swap; streaming completion passthrough
+#### 2. Hardware & models
 
-### 3. Core crate — broker link
+- Apple Silicon detection via `sysctlbyname` (`machdep.cpu.brand_string` → chip, `hw.memsize` → unified memory). The result must serialise to `hardwareInfoSchema`, which the broker validates on `device.hello`.
+- Curated GGUF catalog keyed to RAM tiers (8 GB → 4B-class, 16 GB → 8B-class, 32 GB+ → 14B-class), with quant recommendations. Table-driven tests over the tier boundaries.
+- Resumable downloader: HTTP `Range` continuation onto a `.part` file, SHA-256 verification before the file is promoted, progress reporting via callback.
 
-All of this is already pinned by `packages/protocol`; match those schemas
-exactly rather than inventing shapes.
+#### 3. Inference
 
-- **Device-code pairing over HTTPS, not the socket.** `POST
-https://broker.hearthscale.com/pair/init` returns `{ code, expiresAt,
-pollIntervalSeconds }`; send the user to
-  **`https://app.hearthscale.com/app/pair`** to type it, then `POST /pair/poll`
-  with `{ code }` until it answers `{ status: "complete", deviceId, deviceToken }`.
-  `pending` and `expired` are the other two states, and an unknown code is
-  deliberately reported as `expired`. Store the token in the Keychain.
-  Codes live 10 minutes; `/pair/init` is rate-limited to 10/min per IP and
-  `/pair/poll` to 120/min, so honour `pollIntervalSeconds` and `retry-after`.
-- **Persistent WSS to `wss://broker.hearthscale.com/ws/device`** with
-  exponential-backoff reconnect. Note the socket opens _before_ authentication:
-  the broker closes it if `device.hello` does not arrive within 10 s
-  (`HELLO_TIMEOUT`, code 4003).
-- `device.hello` carries `{ deviceToken, deviceName?, hardware, models }`;
-  heartbeats carry `{ activeRequests, memoryUsedBytes? }` and must arrive inside
-  the 30 s timeout or the device is marked offline. The broker also pings idle
-  sockets every 30 s and drops one that fails to pong within 90 s.
-- Translate `inference.request` → local `llama-server` call → stream
-  `inference.chunk` upstream, terminating with `inference.done` or
-  `inference.error`; handle `inference.cancel`. A request with no terminal
-  message inside 120 s is failed as `TIMEOUT` by the broker.
-- **Revocation is not a transient failure.** When a user unpairs a device the
-  broker closes its socket with code **4401** and refuses the token forever.
-  What the client does then is an open decision (open decision 3) — but it must
-  not reconnect-loop, which is exactly the bug the web relay client has today.
+- `llama-server` lifecycle: spawn with model + Metal flags on a free localhost port, poll `/health` until ready. **Restart on crash is not built** — see [`SHORTCUTS.md`](SHORTCUTS.md) §8.1; the daemon starts the engine once and never watches it again.
+- Streaming passthrough: `POST /v1/chat/completions` with `stream: true`, SSE parsed to deltas, cancellation by dropping the upstream request.
 
-### 4. Tauri shell
+#### 4. Broker link
 
-- Onboarding window: sign-in/pair → hardware summary → "we recommend model X" → download with progress → done. Styled per [`BRAND.md`](../BRAND.md) (flat/industrial, Space Grotesk + JetBrains Mono).
-- Tray menu: status dot (online/offline/serving), active model, pause serving, open dashboard, quit
-- Launch-at-login
-- Sleep prevention via IOKit power assertion, exposed as a "keep this Mac available" toggle — critical for the Mac-mini-as-home-server story
+All of this is pinned by `packages/protocol` and the deployed broker; match those shapes exactly rather than inventing them.
 
-### 5. Packaging
+- **Device-code pairing over HTTPS, not the socket.** `POST /pair/init` returns `{ code, expiresAt, pollIntervalSeconds }`; send the user to **`https://app.hearthscale.com/app/pair`** to type it, then `POST /pair/poll` with `{ code }` until it answers `{ status: "complete", deviceId, deviceToken }`. `pending` and `expired` are the other two states, and an unknown code is deliberately reported as `expired`. Store the token in the Keychain. Codes live 10 minutes; `/pair/init` is rate-limited to 10/min per IP and `/pair/poll` to 120/min, so honour `pollIntervalSeconds` and `retry-after`.
+- **Persistent WSS to `wss://broker.hearthscale.com/ws/device`** with exponential-backoff reconnect. The socket opens _before_ authentication: the broker closes it if `device.hello` does not arrive within 10 s (`HELLO_TIMEOUT`, code 4003).
+- `device.hello` carries `{ deviceToken, deviceName?, hardware, models }`; heartbeats carry `{ activeRequests, memoryUsedBytes? }` every 10 s and must arrive inside the 30 s timeout or the device is marked offline. The broker also pings idle sockets every 30 s and drops one that fails to pong within 90 s.
+- Translate `inference.request` → local `llama-server` call → stream `inference.chunk` upstream, terminating with `inference.done` or `inference.error`; handle `inference.cancel` with `inference.done` (`finishReason: "cancelled"`). A request with no terminal message inside 120 s is failed as `TIMEOUT` by the broker.
+- Close-code handling: `4401` is terminal (decision 3); everything else, including a bare `1006` from a rejected upgrade behind Cloudflare, is transient and retried with backoff.
 
-- App icon: build the `.icns` from the existing brand icon set (`web/brand/icon-1024.png` down through 16, per [`BRAND.md`](../BRAND.md) §4 — `iconutil`)
-- Developer ID codesigning + notarization, DMG build, CI script. An Apple
-  Developer account is in place. Two specifics that are cheaper to settle now
-  than at packaging time:
-  - The certificate must be **Developer ID Application** — not Apple
-    Distribution / Mac App Store, which cannot sign self-distributed DMGs — and
-    `notarytool` needs separate credentials (an App Store Connect API key or an
-    app-specific password).
-  - On an **Individual** account the signature carries the developer's legal
-    name, and that is what Gatekeeper shows on first launch. Showing
-    "Hearthscale" instead needs an Organization account, which is not an instant
-    conversion.
-- Auto-update via Tauri updater: stretch goal, not MVP-blocking
+#### 5. `hearthd` binary
 
-## Open decisions
+A headless daemon exposing the core over a CLI, so the whole device side is demoable and integration-testable before any UI exists: `pair`, `run`, `status`, `models`. It is a development and test surface, not a shipped product — the `hearth` CLI remains roadmap.
 
-These change what gets built. Settle them before milestone 1 or 3 starts.
+#### What branch 1 actually shipped (2026-07-26)
 
-1. **Who owns the model catalog.** The plan assumed "static JSON fetched from
-   the web app", but no such endpoint exists in `apps/api` or `apps/web`, and
-   [`03-web-app.md`](03-web-app.md) does not claim it either. Either the client
-   ships a compiled-in catalog (simplest, but a new model needs a client
-   release) or the API serves one (a new endpoint, versioning, and a fail-soft
-   path for when it is unreachable).
-2. **How the Rust protocol implementation stays in sync.** `packages/protocol`
-   is TypeScript + Zod and is the single source of truth; the Rust structs will
-   be a hand-written second implementation. The current mitigation is only
-   "serde round-trips against examples in [`protocol.md`](protocol.md)". Decide
-   whether to emit JSON Schema from Zod and assert the Rust types against it in
-   CI, or to accept manual sync and treat `protocol.md` as the contract.
-3. **What the client does when it is revoked.** The broker closes with `4401`
-   and will never accept that token again. Options: exit and require re-pairing,
-   or sit in a tray "signed out" state offering to re-pair. The requirement
-   either way is that it stops trying — see the same failure mode in
-   [`DEPLOY.md`](../DEPLOY.md)'s gotchas.
+All five items above are built, with 63 hermetic Rust tests plus opt-in suites
+against a real `llama-server` and a real broker, both of which have been run.
+`client/core` has paired with a Postgres-backed broker, come online, persisted a
+device row, survived a keepalive sweep, and treated revocation as terminal.
+
+Three things it does **not** do, none of which the milestones above made
+obvious, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
+
+- **No engine supervision** (§8.1). A crashed `llama-server` leaves the device
+  reporting itself online and failing every request, indefinitely.
+- **No single-instance guard** (§8.2). Two daemons on one token replace each
+  other forever; close code `4000` is treated as transient.
+- **Not in CI** (§8.11). Nothing automated runs `cargo test`, which means the
+  cross-language protocol contract is only enforced on the TypeScript side.
+
+The first two are worth fixing before the shell, because the shell will inherit
+both and they are hard to see from the UI.
+
+### Branch 2 — `client/macos` (Tauri shell)
+
+- Onboarding window: pair → hardware summary → "we recommend model X" → download with progress → done. Styled per [`BRAND.md`](../BRAND.md) (flat/industrial, Space Grotesk + JetBrains Mono).
+- Tray menu: status dot (online/offline/serving/signed out), active model, pause serving, open dashboard, quit.
+- Launch-at-login.
+- Sleep prevention via IOKit power assertion, exposed as a "keep this Mac available" toggle — critical for the Mac-mini-as-home-server story.
+
+### Branch 3 — Packaging
+
+- App icon: build the `.icns` from the existing brand icon set (`web/brand/icon-1024.png` down through 16, per [`BRAND.md`](../BRAND.md) §4 — `iconutil`).
+- Developer ID codesigning + notarization, DMG build, CI script. An Apple Developer account is in place. Two specifics that are cheaper to settle now than at packaging time:
+  - The certificate must be **Developer ID Application** — not Apple Distribution / Mac App Store, which cannot sign self-distributed DMGs — and `notarytool` needs separate credentials (an App Store Connect API key or an app-specific password).
+  - On an **Individual** account the signature carries the developer's legal name, and that is what Gatekeeper shows on first launch. Showing "Hearthscale" instead needs an Organization account, which is not an instant conversion.
+- The `llama-server` sidecar is fetched by `client/core/scripts/fetch-llama-server.sh` from a pinned llama.cpp release and checksum-verified; it is **not** committed. Packaging copies it into the bundle and it must be signed with the app.
+- Auto-update via Tauri updater: stretch goal, not MVP-blocking.
 
 ## Verification
 
-- Unit: RAM-tier → model-recommendation logic (table-driven); protocol serde round-trips against examples from [`protocol.md`](protocol.md)
-- Integration: core crate against a local broker instance — pair, hello, scripted inference request, cancel, reconnect after broker restart
-- Manual: sleep/wake behavior with the power-assertion toggle on and off; download resume on flaky network
-- **Redeploy behaviour:** the broker shares a container set with the website, so
-  any site deploy restarts it and drops every device socket. Reconnect must be
-  automatic and the tray must not show a scary state for the few seconds it
-  takes ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1).
+- Unit: RAM-tier → model-recommendation logic (table-driven); protocol serde round-trips against `packages/protocol/fixtures/`; backoff schedule; SSE delta parsing; resumable download against a local test server, including a mid-file restart.
+- Integration: core crate against a local broker instance — pair, hello, scripted inference request, cancel, reconnect after broker restart. Gated behind `HEARTH_BROKER_URL` so `cargo test` stays hermetic.
+- Manual: sleep/wake behavior with the power-assertion toggle on and off; download resume on flaky network.
+- **Redeploy behaviour:** the broker shares a container set with the website, so any site deploy restarts it and drops every device socket. Reconnect must be automatic and the tray must not show a scary state for the few seconds it takes ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1).
 
 ## Exit criterion
 

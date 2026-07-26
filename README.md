@@ -86,7 +86,26 @@ The state of the company, at a glance. This is the main thing to keep current.
           production cookie, and the broker relay handshake were verified
           against the live site on 2026-07-25
           ([`docs/DEPLOY.md`](docs/DEPLOY.md))
-  - [ ] Installer for Windows and/or macOS
+  - [ ] **macOS client** — the last MVP component
+        ([`docs/mvp/04-macos-client.md`](docs/mvp/04-macos-client.md)):
+    - [x] `client/core` — the Rust daemon: hardware detection, the compiled-in
+          model catalog, a resumable checksum-verified downloader, `llama-server`
+          supervision, device-code pairing, and the broker link with backoff
+          reconnect and terminal handling of revocation
+          ([`client/core`](client/core))
+    - [x] Cross-language protocol contract — `packages/protocol/fixtures/` is
+          asserted against the Zod schemas by Vitest and round-tripped through
+          serde by `cargo test`, so the two implementations cannot drift apart
+    - [x] `hearthd`, a headless daemon for driving and testing all of it
+    - [ ] **Engine supervision and a single-instance guard** — a crashed
+          `llama-server` is never restarted, and two daemons on one token
+          replace each other forever
+          ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.1, §8.2)
+    - [ ] **`client/core` in CI** — nothing automated runs `cargo test`, so the
+          cross-language protocol contract is only half enforced (§8.11)
+    - [ ] `client/macos` — the Tauri tray + onboarding shell
+    - [ ] Signed, notarized DMG
+  - [ ] Installer for Windows
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
 - [ ] **Decide pricing** — the numbers on the mockup are placeholders
@@ -109,7 +128,9 @@ apps/
 packages/
   protocol/                The wire protocol — Zod schemas + TS types.
   fake-device/             Device emulator: CLI + integration-test fixture.
-client/                    Reserved for the Rust/Tauri desktop client.
+client/                    The desktop client — its own Cargo workspace.
+  core/                    Rust daemon: pairing, hardware, models, inference, broker link.
+  macos/                   Tauri "Hearth" tray app (not built yet).
 infra/caddy/               Public router container.
 docs/
   ARCHITECTURE.md          How it's all built + hosted. CANON.
@@ -128,7 +149,7 @@ the Chromium suite.
 **Tests need Postgres** — `docker compose up -d postgres` first. The broker's
 store adapter and the API's routes are tested against a real database on
 purpose, so the suite fails with an actionable message rather than skipping.
-The current local run is 174 Vitest tests (117 broker, 19 protocol, 38 API) plus
+The current local run is 213 Vitest tests (118 broker, 57 protocol, 38 API) plus
 seven Playwright browser tests, with typecheck, lint and build also clean. The
 browser suite seeds a real Better Auth session and signed cookie without adding
 a production bypass, then runs Postgres + broker + `fake-device` for streaming,
@@ -143,6 +164,17 @@ all **live** and auto-deploy on push to `main`: Google sign-in, chat
 persistence, and the browser → broker relay were verified against production on
 2026-07-25.
 
-The next major component is the desktop client, and it is now the only thing
-standing between this and the demo — `client/` does not exist yet, so no real
-hardware can join an account.
+The desktop client is the only thing standing between this and the demo. Its
+core — [`client/core`](client/core), a Rust crate plus the `hearthd` daemon —
+now exists and covers the whole device side: pairing, model download,
+`llama-server`, and the broker socket. What is left is the Tauri tray shell and
+a signed DMG, so real hardware can join an account without a terminal.
+
+"Covers" is not "finished": the client's own compromises are catalogued in
+[`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8, and two of them (no engine
+supervision, no single-instance guard) are the kind that look fine until they
+are running on someone else's Mac.
+
+`client/` is a **separate Cargo workspace**; `pnpm` commands do not build or
+test it. Use `cargo test` in `client/core` (see its
+[README](client/core/README.md)).

@@ -1,0 +1,18 @@
+{
+  "kind": "message",
+  "note": "no deviceName, no per-model contextLength/sizeBytes, empty model list",
+  "value": {
+    "v": 1,
+    "type": "device.hello",
+    "id": "11111111-1111-4111-8111-111111111111",
+    "payload": {
+      "deviceToken": "tok_abc123",
+      "hardware": {
+        "platform": "macos",
+        "chip": "Apple M1",
+        "memoryBytes": 8589934592
+      },
+      "models": []
+    }
+  }
+}

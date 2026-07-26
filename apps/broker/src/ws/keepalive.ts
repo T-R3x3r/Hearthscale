@@ -36,7 +36,16 @@ export class Keepalive {
     this.#options = options;
   }
 
-  /** Track every socket this server accepts, now and in future. */
+  /**
+   * Sweep this server's sockets.
+   *
+   * The `connection` listener only helps a server in normal mode. Both of this
+   * broker's servers are `noServer`, where `handleUpgrade` never emits
+   * `connection` — so each plane calls {@link track} itself. Registering the
+   * listener anyway keeps `watch` correct for either mode; forgetting `track`
+   * is the failure that matters, and it looks like every socket being dropped
+   * one sweep after it connects.
+   */
   watch(server: WebSocketServer): void {
     this.#servers.push(server);
     server.on('connection', (socket: WebSocket) => this.track(socket));

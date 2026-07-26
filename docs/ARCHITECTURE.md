@@ -208,8 +208,12 @@ operationally complete.
 - **`apps/broker`** — the built Node WebSocket relay. Its image is ready, but it
   is not in the Lightsail deployment yet. Rollout adds a second container
   behind Caddy + the tunnel at `broker.hearthscale.com`.
-- **`client/core` + `client/macos`** — the planned Rust daemon and Tauri
-  "Hearth" app; neither exists yet.
+- **`client/core`** — the built Rust daemon (pairing, hardware, model catalog
+  and download, `llama-server` supervision, broker link) plus `hearthd`, a
+  headless CLI over it. It is a **separate Cargo workspace**: `pnpm` never
+  builds or tests it, and its only tie to the TypeScript side is the fixture
+  corpus in `packages/protocol/fixtures/` that both suites read.
+- **`client/macos`** — the planned Tauri "Hearth" tray app; does not exist yet.
 
 ### Hosting the MVP here — decided 2026-07-25
 

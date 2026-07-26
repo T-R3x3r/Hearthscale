@@ -38,7 +38,11 @@ Each of these is independently executable once the protocol (the shared contract
 3. [Web app](03-web-app.md) — auth, core device dashboard, chat persistence,
    streaming UI, device rename, and full-stack browser loop **implemented**;
    Google auth is live, mobile pass **pending**
-4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models — **not started; plan corrected 2026-07-26 with three open decisions**
+4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models —
+   **in progress.** The three open decisions were settled 2026-07-26 and
+   `client/core` is built: protocol, hardware, catalog, downloader, engine,
+   pairing, broker link and the `hearthd` daemon (63 Rust tests). The Tauri
+   shell and packaging are the remaining branches.
 
 ## Repo layout (monorepo: pnpm workspaces + Cargo workspace)
 
@@ -85,7 +89,12 @@ from another.
    suite also starts `fake-device`. Google OAuth is provisioned and a real
    login and sign-out were verified live on 2026-07-25. See
    [`SHORTCUTS.md`](SHORTCUTS.md) §6.9.
-4. macOS client
+4. macOS client — **in progress.** `client/core` + `hearthd` are built and
+   tested (63 Rust tests, hermetic; plus opt-in suites against a real
+   `llama-server` and a real broker, both run). Its own compromises are
+   catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8 — engine supervision (§8.1),
+   the two-instance flap (§8.2) and Rust CI (§8.11) are the ones to fix before
+   the shell inherits them. `client/macos` and packaging are next.
 5. Integration hardening
 
 Monorepo scaffold is also in place: pnpm workspace (`apps/*`, `packages/*`), shared strict `tsconfig.base.json`, root `test`/`build`/`typecheck` scripts.
@@ -145,7 +154,12 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 - [x] Device disconnect mid-generation — automated broker integration test.
 - [x] Durable broker restart with an existing device token — manually verified
       locally; the device reconnected without pairing again.
-- [ ] Reconnect storm with multiple devices after a broker deployment.
+- [x] Keepalive against a real client — a device stays online across a sweep
+      ([`SHORTCUTS.md`](SHORTCUTS.md) §2.7; it did not, before 2026-07-26).
+- [x] Revocation is terminal for the real client — close 4401 stops it dead
+      instead of reconnect-looping (`client/core/tests/broker.rs`).
+- [ ] Reconnect storm with multiple devices after a broker deployment. The
+      client backs off with jitter for exactly this; unverified at fleet scale.
 - [ ] Mac sleep/wake behavior.
 - [ ] Slow-network model download resume.
 - [ ] Two devices on one account.
@@ -154,9 +168,17 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 **Automated and complete locally:**
 
-- 174 Vitest tests: 117 broker, 19 protocol, and 38 API, plus seven Playwright
+- 213 Vitest tests: 118 broker, 57 protocol, and 38 API, plus seven Playwright
   browser tests for the auth gate, a correctly signed seeded session, and the
-  Postgres + broker + `fake-device` chat loop.
+  Postgres + broker + `fake-device` chat loop. The protocol package also carries
+  38 fixture tests holding `packages/protocol/fixtures/` to the Zod schemas.
+- 63 Rust tests in `client/core` (`cargo test` — a separate workspace, not part
+  of `pnpm test`), including serde round-trips of those same fixtures, the
+  RAM-tier recommendation table, resumable download against a live loopback
+  origin, SSE streaming and cancellation, and the reconnect backoff schedule.
+- Opt-in beyond that: `tests/llama_server.rs` runs against a real `llama-server`
+  and a small GGUF, and `tests/broker.rs` pairs against a running broker and
+  proves revocation stops the client.
 - Store-contract and API-route suites use real Postgres; they fail rather than
   skip when Docker/Postgres is unavailable.
 - Auth coverage includes a real Better Auth session endpoint, a generated
@@ -176,8 +198,14 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 - The pairing-code UI and device rename/unpair controls inside the full-stack
   browser suite. Chat → stop → relay re-authentication → reload is covered.
-- Any real device: there is no desktop client, so nothing but `fake-device` has
-  ever connected to the broker.
+- **A real device against the _deployed_ broker.** `client/core` has connected to
+  a real broker on the real **Postgres** store — `tests/broker.rs` pairs, comes
+  online, persists a device row carrying its hardware and model list, stays up
+  across a keepalive sweep, and treats revocation as terminal (2026-07-26).
+  What is still unproven is `broker.hearthscale.com` itself, and any device
+  driven from a browser. That first run paid for itself: it found
+  [`SHORTCUTS.md`](SHORTCUTS.md) §2.7, a broker bug that was terminating every
+  socket 30 s after it connected.
 - **Manual (the real test):** physical Mac on home Wi-Fi behind NAT, phone on
   cellular, full demo loop and failure states.
 - **Demo dry-run:** record the YC application demo flow end to end as the final

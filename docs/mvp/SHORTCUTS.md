@@ -6,8 +6,9 @@ here works as intended for the YC demo. It's the bill.
 
 Scope: the product implementation — [`apps/broker`](../../apps/broker),
 [`apps/api`](../../apps/api), the `/app` surface of
-[`apps/web`](../../apps/web), and [`packages/`](../../packages)
-(protocol, db, fake-device). Items the product canon has
+[`apps/web`](../../apps/web), [`packages/`](../../packages)
+(protocol, db, fake-device), and the desktop client
+[`client/core`](../../client/core) (§8). Items the product canon has
 already deferred (Windows client, P2P, orgs, billing…) are listed once at the
 bottom rather than repeated — see [`00-overview.md`](00-overview.md#explicitly-out-of-scope-for-mvp).
 
@@ -180,6 +181,29 @@ covers it, but only after a visible stall.
 that misses a full round trip. Ordinary traffic counts as proof of life, so busy
 sockets are never pinged needlessly. It also catches peers that vanished without
 a close frame — a slept laptop — far faster than TCP would.
+
+### 2.7 The keepalive terminated every socket it was meant to protect — ~~**High**~~ **fixed 2026-07-26**
+
+The fix for §2.6 was inverted in practice. `Keepalive.watch()` learns about new
+sockets through the server's `connection` event, but both planes run in
+`noServer` mode, where `handleUpgrade` **does not emit** it — that is the
+caller's job. Every socket therefore landed in `wss.clients`, where the sweep
+finds it, without ever entering the alive set. The first sweep after a
+connection then terminated it, however healthy it was.
+
+_What broke:_ every device and every browser relay socket was dropped within
+`keepaliveIntervalMs` (30 s) of connecting, permanently, in production. Both
+sides reconnect automatically, so it presented as devices flickering offline and
+chat sockets dying mid-answer — indistinguishable from the Cloudflare
+instability §2.6 exists to work around.
+
+The unit tests could not catch it: they call `track()` themselves, which is
+precisely the call production was missing.
+
+**Found** by the Rust client's first-ever connection to a broker (2026-07-26),
+which was dropped 5 s after coming online. **Fixed** by tracking explicitly in
+both upgrade callbacks, with a regression test that goes through the real
+`handleUpgrade` path rather than a hand-tracked fake.
 
 ---
 
@@ -563,6 +587,218 @@ are not enabled yet. The target is decided: the existing Lightsail service at
 
 ---
 
+## 8. Desktop client (`client/core`)
+
+Everything here is from the first client branch (2026-07-26), which built the
+Rust daemon and `hearthd`. The Tauri shell and packaging are separate branches
+and their absence is scope, not a shortcut — see
+[`04-macos-client.md`](04-macos-client.md).
+
+### 8.1 `llama-server` is started once and never supervised — **High**
+
+[`04-macos-client.md`](04-macos-client.md) milestone 3 says "restart on crash".
+It does not. `LlamaServer::start` spawns the engine and waits for `/health`;
+after that nothing watches it. `is_running()` exists and is called by no
+production code — only tests.
+
+_What breaks:_ llama.cpp crashes are not rare — a bad GGUF, an OOM on a Mac
+doing something else, a Metal fault. When it happens the daemon stays connected
+to the broker and keeps reporting itself **online**, so the web app cheerfully
+routes chats to it, and every one fails with a transport error until the user
+notices and restarts the app. The failure is silent and indefinite; the device
+looks healthy the whole time.
+
+**Fix:** a supervision arm in the daemon's `select!` — poll `is_running()` (or
+watch the child) and, on exit, restart with backoff. While it is down the device
+should either deregister or report zero models, so the broker stops routing to
+it. This is the largest single gap in the client and the reason the exit
+criterion's "survives a client kill mid-stream" is only half true: the browser
+gets a clean error, but the device never comes back.
+
+### 8.2 Two client instances fight over the socket forever — **High**
+
+Nothing stops two daemons running with the same credentials — `hearthd run`
+alongside the Tauri app, or two copies of the app. The broker handles the
+collision correctly: `DeviceRegistry.register` closes the older socket with
+**4000** ("replaced by a newer connection"). The client does not. Only `4401`
+is terminal; `4000` is treated as an ordinary disconnect and retried with
+backoff, which replaces the other instance, which retries, and so on.
+
+_What breaks:_ an endless flap. The device oscillates online/offline every few
+seconds, in-flight requests die on every swap, and the broker's presence mirror
+and the user's device list churn. Nothing errors — it just never settles.
+
+**Fix:** two halves. Treat `4000` as terminal-for-this-process ("another copy of
+Hearth took over") rather than transient, and take a local single-instance lock
+(a lockfile or a named Mach port) so the second copy refuses to start.
+
+### 8.3 A killed engine reports a complete answer — **Medium**
+
+If the SSE stream ends without `[DONE]` — engine killed, connection dropped —
+`stream_chat` returns what it has with `finishReason: "stop"`
+(`tests/engine.rs::a_stream_that_ends_without_done_still_returns_what_it_had`).
+That is deliberate: the user watched the text appear and discarding it would be
+worse.
+
+_What breaks:_ "stop" means _the model finished_. The browser renders and
+persists a truncated answer as a complete one, with nothing to distinguish it
+from a real ending — mid-sentence, in the chat history, forever.
+
+**Fix:** the protocol has no "truncated" finish reason. Either add one (v1.1,
+alongside §4) or report the case as `inference.error` with
+`INTERNAL` and let the web app show the partial text with an explicit failure.
+
+### 8.4 Daemon events are dropped when the consumer lags — **Medium**
+
+`emit` uses `try_send` on a bounded channel and discards the event if it is
+full, so nothing can block the daemon. Reasonable for progress ticks; wrong for
+state transitions, which are not idempotent replays — a dropped
+`State(SignedOut)` or `State(Online)` is simply never seen.
+
+_What breaks:_ the tray shows a stale state indefinitely. The worst case is
+revocation: the token is cleared and the daemon parks, but the UI still says
+"online" because the one event announcing otherwise was dropped.
+
+**Fix:** split the channels — lossy for progress, reliable (or last-value, e.g.
+`tokio::sync::watch`) for state. `watch` is the natural fit: a tray only ever
+needs the current state, never the history.
+
+### 8.5 Chunks are queued without bound — **Medium**
+
+`serve` forwards deltas through `mpsc::unbounded_channel`. A device generating
+faster than the socket drains buffers the difference in memory, without limit.
+The client-side twin of §2.4; the whole path
+from GPU to browser now has no backpressure at any hop.
+
+_What breaks:_ a fast Mac answering a phone on a weak cellular link grows the
+daemon's memory for the length of the answer. Survivable for chat-sized
+replies, not for a long generation on a slow link.
+
+**Fix:** a bounded channel, and let the natural `await` on a full queue slow the
+reader of the SSE stream — which propagates back to `llama-server` as TCP
+backpressure, exactly as it should.
+
+### 8.6 The download has no stall detection — **Medium**
+
+`Downloader` uses a `reqwest::Client` with no timeout, by design for the engine
+client (a long generation is legitimately slow) but copied to the downloader
+too. A connection that opens and then delivers nothing hangs forever rather
+than failing and resuming.
+
+_What breaks:_ first run appears frozen at some percentage, with no error and
+no retry. Resume works perfectly — but only if something ends the attempt.
+
+**Fix:** an idle timeout between chunks (not a total timeout — a 9 GB download
+is legitimately long), then fall into the existing resume path.
+
+### 8.7 No disk-space check before a 9 GB download — **Low**
+
+Nothing looks at free space. The 14B model is 9 GB and the `.part` file grows
+until the write fails with `ENOSPC`, deep into the transfer.
+
+**Fix:** `statfs` before starting; refuse with a real message. Cheap, and the
+tier that needs the most space (32 GB Macs) is also the one most likely to be a
+well-used machine.
+
+### 8.8 One model, chosen for the user, no switching — **Medium**
+
+The daemon picks the single recommended model, downloads it, loads it, and
+advertises exactly that one in `device.hello`. Anything else is answered
+`MODEL_NOT_LOADED`. So the web app's model picker shows one entry per device,
+and the user cannot choose a smaller/faster model, run a second one, or
+override the recommendation.
+
+_What breaks:_ nothing in the demo — but "which model am I talking to" is the
+first question a real user asks, and the answer is "the one we picked, and you
+can't change it". Combined with §8.9 it
+also means the only way to change model is a client release.
+
+**Fix:** model management in the daemon (download/select/evict) and a real
+picker in the shell. `llama-server` can hold one model per process, so multiple
+models means multiple sidecars and a memory policy.
+
+### 8.9 The catalog is compiled in — **Medium**
+
+Decision 1 in [`04-macos-client.md`](04-macos-client.md), taken deliberately: no
+endpoint serves a catalog, the MVP ships three models, and an API for it would
+be infrastructure without a user.
+
+_What breaks:_ every catalog change is a client release — a new model, a
+re-quantised file, or a Hugging Face repo that re-uploads and invalidates a
+`sha256`. That last one is the sharp edge: if an upstream file changes, existing
+clients fail checksum verification on a fresh download and there is no way to
+correct them remotely.
+
+**Fix:** `CatalogSource` is already the seam. A signed static JSON on the app
+origin, with the compiled-in copy as the fallback, is the small version.
+
+### 8.10 The RAM tiers are judgement, not measurement — **Medium**
+
+`min_memory_bytes` (8 / 16 / 32 GB for 4B / 8B / 14B at Q4_K_M) was reasoned
+about, not measured. Nothing has verified that a 14B Q4 model with a 32k context
+actually runs comfortably on a 32 GB Mac that is also running macOS, a browser
+and whatever else the user has open.
+
+_What breaks:_ a bad recommendation is the worst possible first run — the model
+downloads for ten minutes, then swaps and crawls. The 32 GB tier is the one to
+distrust: 9 GB of weights plus a full-context KV cache is a large fraction of
+the machine.
+
+**Fix:** measure on real hardware at each tier and adjust; consider deriving the
+context length from available memory rather than always requesting the model's
+maximum.
+
+### 8.11 The Rust workspace is not in CI — **High**
+
+`.github/workflows/ci.yml` does not build or test `client/core`. Nothing but a
+developer running `cargo test` locally exercises any of it.
+
+_What breaks:_ this quietly undoes decision 2. The cross-language protocol
+contract is only enforced if **both** suites run, and only the TypeScript half
+is automated — so a schema change that Rust has not mirrored merges green, and
+is discovered by a device failing to connect.
+
+**Fix:** a second CI job. Two specifics that make it more than a copy-paste:
+it needs a **macOS runner** (or a Linux build with the macOS-only pieces
+stubbed), and `security-framework` is currently an unconditional dependency, so
+it must move under `[target.'cfg(target_os = "macos")'.dependencies]` before the
+crate will build anywhere else at all.
+
+### 8.12 The Keychain item is shared by name between binaries — **Low**
+
+`hearthd` and the future Tauri app both use service `com.hearthscale.hearth`,
+account `device-credentials`. macOS scopes Keychain ACLs to the creating
+binary, so the signed app reading an item created by an unsigned dev build
+prompts the user for permission — and vice versa.
+
+_What breaks:_ confusing "hearthd wants to access your keychain" prompts during
+development, and a possible one on first launch after switching from a dev
+build to a signed app.
+
+**Fix:** nothing, probably — it is correct behaviour. Worth knowing before it is
+mistaken for a bug at packaging time.
+
+### 8.13 `memoryUsedBytes` is never reported — **Low**
+
+The heartbeat always sends `None`. Reporting it means sampling the child
+process's resident size every 10 s, and nothing consumes the field yet.
+
+**Fix:** trivial once something wants it — a "this Mac is under load" indicator
+in the device list is the obvious consumer.
+
+### 8.14 A dead pairing origin polls for fifteen minutes — **Low**
+
+The pairing loop deliberately treats transport failures as "still waiting", so a
+Wi-Fi blip does not force the user to re-read a new code. It does not
+distinguish that from a broker that is simply unreachable, so a misconfigured
+`--broker-url` shows "Waiting…" until the 15-minute cap.
+
+**Fix:** give up after N consecutive transport failures with a distinct message;
+the first `/pair/init` already succeeded, so the origin is known to have worked
+moments earlier.
+
+---
+
 ## Suggested order
 
 1. ~~**6.1** — put `mvp/` in CI.~~ Done.
@@ -575,13 +811,24 @@ are not enabled yet. The target is decided: the existing Lightsail service at
    Done; verified live.
 8. ~~**6.10** — build and full-stack-test the chat UI.~~ Done.
 9. ~~**6.13** — expose the already-built device rename route.~~ Done.
-10. Everything else, roughly by severity.
+10. **8.11** — put the Rust workspace in CI. Cheapest of the client **High**s,
+    and until it is done the cross-language protocol contract is only half
+    enforced.
+11. **8.1, 8.2** — engine supervision and the two-instance flap. Both are
+    "looks fine, silently broken forever" failures, which is the worst kind to
+    ship to someone else's Mac.
+12. Everything else, roughly by severity.
 
-**Where things stand (2026-07-25):** the broker is durable and every **High**
+**Where things stand (2026-07-26):** the broker is durable and every **High**
 fixable inside it is fixed. Google auth, the broker, and the chat surface are
-all deployed, and a real user can sign in and reach a connected relay socket —
-but not complete the demo, because no desktop client exists for their hardware
-to join. The seeded-session web loop works through the real stack, including
-persistent device rename.
+all deployed, and a real user can sign in and reach a connected relay socket.
+The desktop client's core now exists and has connected to a real
+Postgres-backed broker, so the missing piece for the demo is the Tauri shell
+and a signed DMG rather than the daemon itself.
 §1.2 and §2.1 only bite with more than one broker instance, and §5.1 is the
 E2EE roadmap item in [`PRODUCT.md`](../PRODUCT.md).
+
+The client's own bill is §8, and it is not small: **8.1** (no engine
+supervision) and **8.2** (two instances flap forever) are the two that would
+embarrass us in front of a real user, and **8.11** (no Rust CI) is what will let
+the others regress unnoticed.

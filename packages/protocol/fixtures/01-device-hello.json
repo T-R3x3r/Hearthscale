@@ -1,0 +1,26 @@
+{
+  "kind": "message",
+  "note": "every optional field present",
+  "value": {
+    "v": 1,
+    "type": "device.hello",
+    "id": "11111111-1111-4111-8111-111111111111",
+    "payload": {
+      "deviceToken": "tok_abc123",
+      "deviceName": "Mac mini (living room)",
+      "hardware": {
+        "platform": "macos",
+        "chip": "Apple M4",
+        "memoryBytes": 34359738368
+      },
+      "models": [
+        {
+          "id": "qwen3-8b-q4_k_m",
+          "name": "Qwen3 8B",
+          "contextLength": 32768,
+          "sizeBytes": 5030000000
+        }
+      ]
+    }
+  }
+}

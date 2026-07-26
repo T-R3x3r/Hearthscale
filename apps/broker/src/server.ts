@@ -135,6 +135,11 @@ export function createBroker(options: BrokerOptions): Broker {
 
     if (url.pathname === DEVICE_WS_PATH) {
       deviceWss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
+        // `handleUpgrade` does not emit `connection` — that is the caller's
+        // job in `noServer` mode — so tracking has to be explicit here.
+        // Without it the socket lands in `wss.clients` but never in the
+        // keepalive's alive set, and the first sweep terminates it.
+        keepalive.track(ws);
         devicePlane.handleConnection(ws);
       });
       return;
@@ -169,6 +174,7 @@ export function createBroker(options: BrokerOptions): Broker {
             return;
           }
           browserWss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
+            keepalive.track(ws); // see the device plane above
             browserPlane.handleConnection(ws, { userId: session.userId, token: session.token });
           });
         })

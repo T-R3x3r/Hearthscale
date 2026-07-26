@@ -1,0 +1,290 @@
+//! `hearthd` — the Hearth daemon, headless.
+//!
+//! A development and integration-test surface for `client/core`, not a shipped
+//! product: it exists so the whole device side can be paired, run and debugged
+//! before the Tauri shell exists, and so the broker integration test has
+//! something to drive. The user-facing `hearth` CLI is roadmap
+//! (`docs/mvp/00-overview.md`).
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use clap::{Parser, Subcommand};
+use hearth_core::catalog::Catalog;
+use hearth_core::config::Config;
+use hearth_core::daemon::{Daemon, DaemonError, DaemonEvent, Outcome};
+use hearth_core::download::Downloader;
+use hearth_core::hardware::{HardwareProbe, SysctlProbe};
+use hearth_core::pairing::PairingEvent;
+use hearth_core::storage::{KeychainStore, MemoryStore, TokenStore};
+use tokio::sync::{mpsc, oneshot};
+
+#[derive(Parser)]
+#[command(name = "hearthd", about = "Hearth device daemon", version)]
+struct Cli {
+    /// Broker origin. Overrides HEARTH_BROKER_URL.
+    #[arg(long, global = true)]
+    broker_url: Option<String>,
+
+    /// Web app origin, where the pairing code is entered.
+    #[arg(long, global = true)]
+    app_url: Option<String>,
+
+    /// Data directory for model weights.
+    #[arg(long, global = true)]
+    data_dir: Option<PathBuf>,
+
+    /// Path to the `llama-server` sidecar.
+    #[arg(long, global = true)]
+    engine_binary: Option<PathBuf>,
+
+    /// Keep credentials in memory instead of the Keychain. For testing against
+    /// a local broker without disturbing a real pairing.
+    #[arg(long, global = true)]
+    ephemeral: bool,
+
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Pair this Mac with a Hearthscale account.
+    Pair,
+    /// Serve inference until stopped.
+    Run,
+    /// Show what this Mac is, what it would run, and whether it is paired.
+    Status,
+    /// List the compiled-in model catalog.
+    Models,
+    /// Forget the local credentials.
+    ///
+    /// Local only — this does not tell the broker anything. Unpair from the
+    /// web app to actually revoke the device.
+    Unpair,
+}
+
+#[tokio::main]
+async fn main() -> std::process::ExitCode {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "hearth_core=info,hearthd=info".into()),
+        )
+        .init();
+
+    match run().await {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run() -> Result<(), DaemonError> {
+    let cli = Cli::parse();
+    let config = build_config(&cli)?;
+
+    let store: Arc<dyn TokenStore> =
+        if cli.ephemeral { Arc::new(MemoryStore::new()) } else { Arc::new(KeychainStore) };
+    let probe: Arc<dyn HardwareProbe> = Arc::new(SysctlProbe);
+
+    match cli.command {
+        Command::Models => {
+            print_models();
+            Ok(())
+        }
+        Command::Status => print_status(&config, store.as_ref(), probe.as_ref()),
+        Command::Unpair => {
+            store.clear()?;
+            println!("Local credentials cleared.");
+            println!("The broker still knows this device — unpair it at {}", config.app_url);
+            Ok(())
+        }
+        Command::Pair => {
+            let daemon = Daemon::new(config, store, probe)?;
+            let credentials = daemon.pair(&mut print_pairing_event).await?;
+            println!("\n  Paired. Device id {}", credentials.device_id);
+            println!("  Run `hearthd run` to bring it online.");
+            Ok(())
+        }
+        Command::Run => serve(config, store, probe).await,
+    }
+}
+
+fn build_config(cli: &Cli) -> Result<Config, DaemonError> {
+    let mut config = Config::from_env()?;
+    if let Some(url) = &cli.broker_url {
+        config.broker_url = url.trim_end_matches('/').to_owned();
+    }
+    if let Some(url) = &cli.app_url {
+        config.app_url = url.trim_end_matches('/').to_owned();
+    }
+    if let Some(dir) = &cli.data_dir {
+        config.data_dir = dir.clone();
+    }
+    if let Some(binary) = &cli.engine_binary {
+        config.engine_binary = binary.clone();
+    }
+    Ok(config)
+}
+
+async fn serve(
+    config: Config,
+    store: Arc<dyn TokenStore>,
+    probe: Arc<dyn HardwareProbe>,
+) -> Result<(), DaemonError> {
+    let daemon = Daemon::new(config, store, probe)?;
+
+    let (events_tx, mut events_rx) = mpsc::channel(256);
+    let (shutdown_tx, shutdown_rx) = oneshot::channel();
+
+    tokio::spawn(async move {
+        // Ctrl-C is the only stop signal a headless daemon gets. The tray's
+        // Quit item becomes a second one in the shell.
+        if tokio::signal::ctrl_c().await.is_ok() {
+            println!("\nStopping…");
+            let _ = shutdown_tx.send(());
+        }
+    });
+
+    let printer = tokio::spawn(async move {
+        while let Some(event) = events_rx.recv().await {
+            print_daemon_event(&event);
+        }
+    });
+
+    let outcome = daemon.run(events_tx, shutdown_rx).await?;
+    printer.abort();
+
+    match outcome {
+        Outcome::ShutDown => Ok(()),
+        Outcome::Revoked => {
+            // Decision 3: park, do not reconnect. The shell shows a tray
+            // "signed out" state here; headless, saying so and exiting is the
+            // equivalent — the important half is that nothing retries.
+            println!("This device was unpaired from your account. Credentials have been cleared.");
+            println!("Run `hearthd pair` to connect it again.");
+            Ok(())
+        }
+    }
+}
+
+fn print_models() {
+    let catalog = Catalog::embedded().expect("the embedded catalog is validated by its own tests");
+    println!("Catalog v{} — {} models\n", catalog.version, catalog.models.len());
+
+    for model in &catalog.models {
+        println!("  {}", model.id);
+        println!("    {} · {} · {} context", model.name, model.quant, model.context_length);
+        println!(
+            "    {:.1} GB download · needs {:.0} GB memory",
+            gigabytes(model.size_bytes),
+            gigabytes(model.min_memory_bytes)
+        );
+    }
+}
+
+fn print_status(
+    config: &Config,
+    store: &dyn TokenStore,
+    probe: &dyn HardwareProbe,
+) -> Result<(), DaemonError> {
+    let hardware = probe.probe()?;
+    println!("Hardware");
+    println!("  {} · {:.0} GB unified memory", hardware.chip, gigabytes(hardware.memory_bytes));
+    if let Some(name) = probe.suggested_device_name() {
+        println!("  Device name: {name}");
+    }
+
+    println!("\nBroker");
+    println!("  {}", config.broker_url);
+    println!("  {}", config.device_socket_url()?);
+
+    println!("\nPairing");
+    match store.load()? {
+        Some(credentials) => println!("  Paired · device {}", credentials.device_id),
+        None => println!("  Not paired · run `hearthd pair`"),
+    }
+
+    let catalog = Catalog::embedded()?;
+    println!("\nModel");
+    match catalog.recommend(hardware.memory_bytes) {
+        Ok(model) => {
+            let weights = Downloader::destination(&config.models_dir(), model);
+            println!("  Recommended: {} ({})", model.name, model.id);
+            println!(
+                "  Weights: {} {}",
+                weights.display(),
+                if weights.exists() { "· present" } else { "· not downloaded" }
+            );
+        }
+        Err(error) => println!("  {error}"),
+    }
+
+    println!("\nEngine");
+    println!(
+        "  {} {}",
+        config.engine_binary.display(),
+        if config.engine_binary.exists() { "· present" } else { "· missing" }
+    );
+
+    Ok(())
+}
+
+fn print_pairing_event(event: DaemonEvent) {
+    let DaemonEvent::Pairing(event) = event else { return };
+
+    match event {
+        PairingEvent::CodeIssued { code, verification_url, .. } => {
+            println!("\n  Go to {verification_url}");
+            println!("  Enter this code: {code}\n");
+            println!("  Waiting…");
+        }
+        PairingEvent::StillWaiting => {}
+        PairingEvent::Throttled { retry_after } => {
+            println!("  Broker asked us to slow down; retrying in {retry_after:?}");
+        }
+    }
+}
+
+fn print_daemon_event(event: &DaemonEvent) {
+    match event {
+        DaemonEvent::Download { model, progress } => {
+            // Coarse steps only: this fires per network chunk, and a scrolling
+            // log of 40 000 near-identical lines is not progress reporting.
+            let percent = (progress.fraction() * 100.0).floor() as u32;
+            if progress.downloaded_bytes == progress.total_bytes || percent.is_multiple_of(5) {
+                println!(
+                    "  downloading {model}: {percent}% ({:.1}/{:.1} GB)",
+                    gigabytes(progress.downloaded_bytes),
+                    gigabytes(progress.total_bytes)
+                );
+            }
+        }
+        DaemonEvent::ModelReady { model } => println!("  model ready: {model}"),
+        DaemonEvent::EngineStarted { port } => {
+            println!("  llama-server listening on 127.0.0.1:{port}");
+        }
+        DaemonEvent::Connected => println!("  connected to the broker — this Mac is online"),
+        DaemonEvent::Disconnected { reason } => println!("  disconnected: {reason}"),
+        DaemonEvent::Reconnecting { attempt, retry_in } => {
+            println!("  reconnecting (attempt {attempt}) in {retry_in:?}");
+        }
+        DaemonEvent::RequestStarted { request_id } => println!("  → request {request_id}"),
+        DaemonEvent::RequestFinished { request_id, finish_reason } => {
+            println!("  ← request {request_id} finished ({finish_reason:?})");
+        }
+        DaemonEvent::RequestFailed { request_id, code, message } => {
+            println!("  ← request {request_id} failed [{code}] {message}");
+        }
+        DaemonEvent::State(state) => println!("  state: {state:?}"),
+        DaemonEvent::Pairing(_) => {}
+    }
+}
+
+/// Decimal GB, matching how storage and downloads are labelled everywhere else.
+fn gigabytes(bytes: u64) -> f64 {
+    bytes as f64 / 1_000_000_000.0
+}
