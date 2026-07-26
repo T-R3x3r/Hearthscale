@@ -70,7 +70,8 @@ human decision instead of guessing.
 
 Known compromises in the MVP are catalogued with severity in
 [`docs/mvp/SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) — read it before treating any of
-the product code as production-ready.
+the product code as production-ready. What is left to build, in order, is
+[`docs/mvp/REMAINING.md`](docs/mvp/REMAINING.md).
 
 ## Conventions
 

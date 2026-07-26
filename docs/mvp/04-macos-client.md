@@ -160,6 +160,39 @@ Three things it does not do, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §
   [`SHORTCUTS.md`](SHORTCUTS.md) §8.12.
 - Auto-update via Tauri updater: stretch goal, not MVP-blocking.
 
+#### What signing actually involves — measured 2026-07-26
+
+Established against a real bundle with ad-hoc signatures, so none of it needed a
+certificate:
+
+- **37 Mach-O files must be signed**, not one: the app, `llama-server`, and 35
+  dylibs. They have to be signed **inside-out** — every nested binary first,
+  then the bundle. `--deep` is deprecated and does not reliably reach binaries
+  in `Resources`. Done that way, `codesign --verify --deep --strict` reports
+  "valid on disk / satisfies its Designated Requirement".
+- **Hardened runtime breaks the engine**, and notarization requires hardened
+  runtime. Signed with `--options runtime`, `llama-server` dies at launch with
+  `Library not loaded: @rpath/libllama-server-impl.dylib`. The cause is
+  **Library Validation**: it demands that loaded dylibs share the main
+  executable's Team ID, and ad-hoc signatures have none.
+
+  A real Developer ID certificate should satisfy it, because all 37 files would
+  then carry the same team — but that is an assumption until there is a
+  certificate to test. If it does not hold, the fallback is a
+  `com.apple.security.cs.disable-library-validation` entitlement **on the
+  sidecar only**, which was verified to work. Prefer same-team signing; reach
+  for the entitlement only if forced.
+
+- Bundling the engine under `Contents/Resources/` verifies cleanly. Whether the
+  **notary service** accepts executables there rather than in `Contents/MacOS/`
+  is still unknown, and is the first thing to find out once notarization can be
+  run at all.
+
+Only three things genuinely need Apple, and they gate everything else: a
+**Developer ID Application** certificate, notarization credentials, and the
+decision between an Individual and an Organization account — the latter changes
+the name Gatekeeper shows on first launch and is not an instant conversion.
+
 ## Verification
 
 - Unit: RAM-tier → model-recommendation logic (table-driven); protocol serde round-trips against `packages/protocol/fixtures/`; backoff schedule; SSE delta parsing; resumable download against a local test server, including a mid-file restart.
