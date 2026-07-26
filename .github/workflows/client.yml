@@ -1,0 +1,70 @@
+name: Client (Rust)
+
+# `client/` is a separate Cargo workspace and is not built by the pnpm CI job,
+# so without this nothing automated exercises the desktop client at all
+# (`docs/mvp/SHORTCUTS.md` §8.11). That matters most for the cross-language
+# protocol contract: `packages/protocol/fixtures/` is asserted against the Zod
+# schemas by Vitest and round-tripped through serde here, and the guarantee
+# only holds if **both** halves run.
+#
+# Scoped by path on purpose. This needs a macOS runner — the client targets
+# Apple Silicon and `hardware.rs` reads real `sysctl` values — and macOS
+# minutes bill at 10x on a private repo. Most pull requests touch only the
+# website, so firing on those would be pure cost. `packages/protocol` is in the
+# filter because a schema change there is exactly what this is meant to catch,
+# even when no Rust file is touched.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'client/**'
+      - 'packages/protocol/**'
+      - '.github/workflows/client.yml'
+  pull_request:
+    paths:
+      - 'client/**'
+      - 'packages/protocol/**'
+      - '.github/workflows/client.yml'
+
+jobs:
+  check:
+    # Apple Silicon, matching what the client actually ships on.
+    runs-on: macos-15
+
+    defaults:
+      run:
+        working-directory: client
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Rust ships preinstalled on the macOS runners; this pins the channel and
+      # adds the two components, without taking a third-party action for it.
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          rustc --version
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            client/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('client/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      # The suites needing a real `llama-server` or a real broker skip with a
+      # printed note; everything else, including the fixture round-trips, runs.
+      - name: Test
+        run: cargo test
