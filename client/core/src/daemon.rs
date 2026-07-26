@@ -347,6 +347,7 @@ impl Daemon {
                 Session::Stop(outcome) => break 'supervise outcome,
                 Session::EngineExited => {
                     let retry_in = engine_backoff.next_delay();
+                    tracing::warn!(?retry_in, "engine exited; going offline and restarting");
                     emit(&events, DaemonEvent::EngineCrashed { retry_in }).await;
                     emit(&events, DaemonEvent::State(DaemonState::Preparing)).await;
                     tokio::select! {
