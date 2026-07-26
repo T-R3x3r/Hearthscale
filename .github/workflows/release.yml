@@ -156,6 +156,11 @@ jobs:
           rustup default stable
           rustc --version
 
+      # `dist/` is excluded because the finished DMGs are output, not build
+      # state. Caching them carried one run's artifact into the next, where a
+      # glob published it alongside the real one — client-v0.1.1 shipped
+      # Hearth-0.1.0.dmg for exactly this reason. package.sh empties the
+      # directory now too; this stops it being repopulated from the cache.
       - name: Cache cargo
         uses: actions/cache@v4
         with:
@@ -165,6 +170,7 @@ jobs:
             ~/.cargo/git/db
             ~/.cargo/bin/cargo-tauri
             client/target
+            !client/target/release/dist
           key: macos-release-${{ hashFiles('client/Cargo.lock') }}
           restore-keys: macos-release-
 
@@ -234,12 +240,27 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          expected="client/target/release/dist/Hearth-${VERSION}.dmg"
+          dist=client/target/release/dist
+          expected="$dist/Hearth-${VERSION}.dmg"
           if [ ! -f "$expected" ]; then
             echo "::error::expected $expected, found:"
-            ls -1 client/target/release/dist/
+            ls -1 "$dist"
             exit 1
           fi
+
+          # Existence is not enough. `dist/` sits under the cached
+          # `client/target`, so a DMG from an earlier run used to survive into
+          # this one and get published alongside the real one — which is
+          # exactly how client-v0.1.1 shipped Hearth-0.1.0.dmg too. package.sh
+          # now empties the directory; this refuses to publish if that ever
+          # stops being true.
+          count=$(find "$dist" -maxdepth 1 -name '*.dmg' | wc -l | tr -d ' ')
+          if [ "$count" != "1" ]; then
+            echo "::error::$dist holds $count disk images, expected exactly 1:"
+            ls -1 "$dist"
+            exit 1
+          fi
+
           plist="client/target/release/bundle/macos/Hearth.app/Contents/Info.plist"
           built=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")
           if [ "$built" != "$VERSION" ]; then
@@ -255,10 +276,14 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
+          # Named explicitly rather than globbed. A glob publishes whatever
+          # happens to be in the directory, which is how a stale cached DMG
+          # ended up attached to a release; naming the file means an unexpected
+          # one cannot ride along even if the checks above are changed.
           gh release create "${GITHUB_REF_NAME}" \
             --title "Hearth ${VERSION}" \
             --generate-notes \
-            client/target/release/dist/*.dmg
+            "client/target/release/dist/Hearth-${VERSION}.dmg"
 
       # Uploaded whether or not a tag triggered this, so a manual run can be
       # installed on a real Mac — which is the only way to answer the two
