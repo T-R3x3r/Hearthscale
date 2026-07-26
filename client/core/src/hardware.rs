@@ -112,17 +112,21 @@ mod sysctl {
     /// one with a fixed buffer is how you truncate a brand string on some
     /// future chip with a longer name.
     pub fn string(name: &'static str) -> Result<String, HardwareError> {
-        let c_name = CString::new(name).map_err(|_| HardwareError::Unusable {
-            name,
-            detail: "name contained a NUL".into(),
-        })?;
+        let c_name = CString::new(name)
+            .map_err(|_| HardwareError::Unusable { name, detail: "name contained a NUL".into() })?;
 
         let mut size: libc::size_t = 0;
         // SAFETY: `c_name` is a valid NUL-terminated string, and passing a null
         // output pointer with a valid size pointer is the documented way to ask
         // sysctlbyname for the length.
         let rc = unsafe {
-            libc::sysctlbyname(c_name.as_ptr(), std::ptr::null_mut(), &mut size, std::ptr::null_mut(), 0)
+            libc::sysctlbyname(
+                c_name.as_ptr(),
+                std::ptr::null_mut(),
+                &mut size,
+                std::ptr::null_mut(),
+                0,
+            )
         };
         if rc != 0 {
             return Err(HardwareError::Sysctl { name, source: std::io::Error::last_os_error() });
@@ -152,10 +156,8 @@ mod sysctl {
     }
 
     pub fn u64_value(name: &'static str) -> Result<u64, HardwareError> {
-        let c_name = CString::new(name).map_err(|_| HardwareError::Unusable {
-            name,
-            detail: "name contained a NUL".into(),
-        })?;
+        let c_name = CString::new(name)
+            .map_err(|_| HardwareError::Unusable { name, detail: "name contained a NUL".into() })?;
 
         let mut value: u64 = 0;
         let mut size = std::mem::size_of::<u64>() as libc::size_t;
@@ -187,7 +189,10 @@ mod tests {
         let info = SysctlProbe.probe().expect("macOS always answers these sysctls");
 
         assert_eq!(info.platform, Platform::Macos);
-        assert!(!info.chip.is_empty(), "chip must be non-empty: hardwareInfoSchema requires min(1)");
+        assert!(
+            !info.chip.is_empty(),
+            "chip must be non-empty: hardwareInfoSchema requires min(1)"
+        );
         // Nothing that can run llama.cpp has under 1 GiB; a smaller answer
         // means we read the wrong sysctl, not that the Mac is tiny.
         assert!(info.memory_bytes > 1 << 30, "implausible memory: {}", info.memory_bytes);

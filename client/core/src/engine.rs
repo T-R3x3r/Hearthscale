@@ -88,7 +88,7 @@ impl LlamaClient {
         &self,
         request: &InferenceRequest,
         mut cancel: oneshot::Receiver<()>,
-        on_delta: &mut dyn FnMut(String),
+        on_delta: &mut (dyn FnMut(String) + Send),
     ) -> Result<Completion, EngineError> {
         let response = self
             .http
@@ -217,7 +217,11 @@ fn find_event_boundary(buffer: &[u8]) -> Option<Boundary> {
 }
 
 enum Event {
-    Delta { content: Option<String>, reason: Option<FinishReason>, usage: Option<Usage> },
+    Delta {
+        content: Option<String>,
+        reason: Option<FinishReason>,
+        usage: Option<Usage>,
+    },
     Done,
     /// Comments (`: ping`) and anything without a `data:` line.
     Ignored,
@@ -333,10 +337,8 @@ impl LlamaServer {
 
         let port = match config.port {
             Some(port) => port,
-            None => free_port().map_err(|source| EngineError::Spawn {
-                binary: config.binary.clone(),
-                source,
-            })?,
+            None => free_port()
+                .map_err(|source| EngineError::Spawn { binary: config.binary.clone(), source })?,
         };
 
         let mut command = Command::new(&config.binary);
@@ -368,11 +370,8 @@ impl LlamaServer {
             .spawn()
             .map_err(|source| EngineError::Spawn { binary: config.binary.clone(), source })?;
 
-        let mut server = Self {
-            child,
-            client: LlamaClient::new(format!("http://127.0.0.1:{port}")),
-            port,
-        };
+        let mut server =
+            Self { child, client: LlamaClient::new(format!("http://127.0.0.1:{port}")), port };
 
         server.wait_until_healthy(config.startup_timeout).await?;
         Ok(server)
@@ -502,8 +501,7 @@ mod tests {
 
     #[test]
     fn reads_finish_reason_and_usage_off_the_final_chunks() {
-        let event =
-            r#"data: {"choices":[{"delta":{},"finish_reason":"length"}],"usage":{"prompt_tokens":12,"completion_tokens":34}}"#;
+        let event = r#"data: {"choices":[{"delta":{},"finish_reason":"length"}],"usage":{"prompt_tokens":12,"completion_tokens":34}}"#;
         match parse_event(event).unwrap() {
             Event::Delta { reason, usage, .. } => {
                 assert_eq!(reason, Some(FinishReason::Length));

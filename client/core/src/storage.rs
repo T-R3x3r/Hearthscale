@@ -79,8 +79,8 @@ impl TokenStore for KeychainStore {
     fn save(&self, credentials: &DeviceCredentials) -> Result<(), StorageError> {
         use security_framework::passwords::set_generic_password;
 
-        let encoded =
-            serde_json::to_vec(credentials).map_err(|err| StorageError::Corrupt(err.to_string()))?;
+        let encoded = serde_json::to_vec(credentials)
+            .map_err(|err| StorageError::Corrupt(err.to_string()))?;
         set_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT, &encoded)
             .map_err(|err| StorageError::Keychain(err.to_string()))
     }
@@ -151,10 +151,7 @@ mod tests {
     use super::*;
 
     fn credentials() -> DeviceCredentials {
-        DeviceCredentials {
-            device_id: Uuid::nil(),
-            device_token: "tok_secret_value".into(),
-        }
+        DeviceCredentials { device_id: Uuid::nil(), device_token: "tok_secret_value".into() }
     }
 
     #[test]

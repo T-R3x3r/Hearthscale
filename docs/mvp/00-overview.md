@@ -38,7 +38,11 @@ Each of these is independently executable once the protocol (the shared contract
 3. [Web app](03-web-app.md) — auth, core device dashboard, chat persistence,
    streaming UI, device rename, and full-stack browser loop **implemented**;
    Google auth is live, mobile pass **pending**
-4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models — **not started; plan corrected 2026-07-26 with three open decisions**
+4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models —
+   **in progress.** The three open decisions were settled 2026-07-26 and
+   `client/core` is built: protocol, hardware, catalog, downloader, engine,
+   pairing, broker link and the `hearthd` daemon (60 Rust tests). The Tauri
+   shell and packaging are the remaining branches.
 
 ## Repo layout (monorepo: pnpm workspaces + Cargo workspace)
 
@@ -85,7 +89,9 @@ from another.
    suite also starts `fake-device`. Google OAuth is provisioned and a real
    login and sign-out were verified live on 2026-07-25. See
    [`SHORTCUTS.md`](SHORTCUTS.md) §6.9.
-4. macOS client
+4. macOS client — **in progress.** `client/core` + `hearthd` are built and
+   tested (60 Rust tests, hermetic; plus opt-in suites against a real
+   `llama-server` and a real broker). `client/macos` and packaging are next.
 5. Integration hardening
 
 Monorepo scaffold is also in place: pnpm workspace (`apps/*`, `packages/*`), shared strict `tsconfig.base.json`, root `test`/`build`/`typecheck` scripts.
@@ -156,7 +162,15 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 - 174 Vitest tests: 117 broker, 19 protocol, and 38 API, plus seven Playwright
   browser tests for the auth gate, a correctly signed seeded session, and the
-  Postgres + broker + `fake-device` chat loop.
+  Postgres + broker + `fake-device` chat loop. The protocol package also carries
+  38 fixture tests holding `packages/protocol/fixtures/` to the Zod schemas.
+- 60 Rust tests in `client/core` (`cargo test` — a separate workspace, not part
+  of `pnpm test`), including serde round-trips of those same fixtures, the
+  RAM-tier recommendation table, resumable download against a live loopback
+  origin, SSE streaming and cancellation, and the reconnect backoff schedule.
+- Opt-in beyond that: `tests/llama_server.rs` runs against a real `llama-server`
+  and a small GGUF, and `tests/broker.rs` pairs against a running broker and
+  proves revocation stops the client.
 - Store-contract and API-route suites use real Postgres; they fail rather than
   skip when Docker/Postgres is unavailable.
 - Auth coverage includes a real Better Auth session endpoint, a generated
@@ -176,8 +190,12 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 - The pairing-code UI and device rename/unpair controls inside the full-stack
   browser suite. Chat → stop → relay re-authentication → reload is covered.
-- Any real device: there is no desktop client, so nothing but `fake-device` has
-  ever connected to the broker.
+- **Any real device.** `client/core` implements the whole device side and has a
+  suite (`client/core/tests/broker.rs`) that pairs, connects and checks that
+  revocation is terminal — but that suite has **not been run yet**, against a
+  local broker or the deployed one, so nothing but `fake-device` has ever
+  connected. Running it is the next step, and it needs `docker compose up` plus
+  a seeded user id.
 - **Manual (the real test):** physical Mac on home Wi-Fi behind NAT, phone on
   cellular, full demo loop and failure states.
 - **Demo dry-run:** record the YC application demo flow end to end as the final

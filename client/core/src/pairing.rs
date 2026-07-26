@@ -140,7 +140,7 @@ impl PairingClient {
     /// refusing broker, or the deadline ends the loop.
     pub async fn pair(
         &self,
-        on_event: &mut dyn FnMut(PairingEvent),
+        on_event: &mut (dyn FnMut(PairingEvent) + Send),
     ) -> Result<DeviceCredentials, PairingError> {
         let issued = self.init().await?;
         on_event(PairingEvent::CodeIssued {

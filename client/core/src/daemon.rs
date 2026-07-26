@@ -1,0 +1,491 @@
+//! The state machine that makes this Mac a device.
+//!
+//! Everything else in the crate is a component; this is the thing that runs.
+//! Startup is a straight line — credentials, hardware, model, engine, socket —
+//! and after that it is an event loop over [`LinkEvent`].
+//!
+//! The one non-obvious rule is the terminal state. A revoked device
+//! ([`Outcome::Revoked`]) wipes its token, stops the engine and **returns**.
+//! It does not retry, because the broker will never accept that token again;
+//! parking with a re-pair affordance is decision 3 in
+//! `docs/mvp/04-macos-client.md`.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use tokio::sync::{mpsc, oneshot};
+use uuid::Uuid;
+
+use crate::catalog::{Catalog, CatalogError, CatalogModel};
+use crate::config::{Config, ConfigError};
+use crate::download::{DownloadError, DownloadProgress, Downloader};
+use crate::engine::{EngineConfig, EngineError, LlamaClient, LlamaServer};
+use crate::hardware::{HardwareError, HardwareProbe};
+use crate::link::{self, LinkConfig, LinkEvent, LinkHandle};
+use crate::pairing::{PairingClient, PairingError, PairingEvent};
+use crate::protocol::{
+    Body, FinishReason, InferenceChunk, InferenceDone, InferenceError, InferenceRequest, Message,
+    WireErrorCode,
+};
+use crate::storage::{DeviceCredentials, StorageError, TokenStore};
+
+#[derive(Debug, thiserror::Error)]
+pub enum DaemonError {
+    #[error("this Mac is not paired yet — run `hearthd pair` first")]
+    NotPaired,
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+    #[error(transparent)]
+    Hardware(#[from] HardwareError),
+    #[error(transparent)]
+    Catalog(#[from] CatalogError),
+    #[error(transparent)]
+    Download(#[from] DownloadError),
+    #[error(transparent)]
+    Engine(#[from] EngineError),
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+    #[error(transparent)]
+    Pairing(#[from] PairingError),
+}
+
+/// Coarse status, the shape a tray icon needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DaemonState {
+    /// No credentials on this Mac.
+    Unpaired,
+    /// Downloading weights or loading the model.
+    Preparing,
+    /// Engine up, socket not established.
+    Connecting,
+    /// Serving. `active` is what the heartbeat reports.
+    Online { active: u32 },
+    /// Terminal: the broker revoked this device.
+    SignedOut,
+}
+
+/// Everything worth showing a user or writing to a log.
+#[derive(Debug, Clone)]
+pub enum DaemonEvent {
+    State(DaemonState),
+    /// Pairing progress, when running [`Daemon::pair`].
+    Pairing(PairingEvent),
+    Download {
+        model: String,
+        progress: DownloadProgress,
+    },
+    ModelReady {
+        model: String,
+    },
+    EngineStarted {
+        port: u16,
+    },
+    Connected,
+    Disconnected {
+        reason: String,
+    },
+    Reconnecting {
+        attempt: u32,
+        retry_in: std::time::Duration,
+    },
+    RequestStarted {
+        request_id: Uuid,
+    },
+    RequestFinished {
+        request_id: Uuid,
+        finish_reason: FinishReason,
+    },
+    RequestFailed {
+        request_id: Uuid,
+        code: WireErrorCode,
+        message: String,
+    },
+}
+
+/// Why [`Daemon::run`] returned.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// Asked to stop.
+    ShutDown,
+    /// The broker closed with 4401. Credentials have been wiped.
+    Revoked,
+}
+
+pub struct Daemon {
+    config: Config,
+    store: Arc<dyn TokenStore>,
+    probe: Arc<dyn HardwareProbe>,
+    catalog: Catalog,
+}
+
+impl Daemon {
+    pub fn new(
+        config: Config,
+        store: Arc<dyn TokenStore>,
+        probe: Arc<dyn HardwareProbe>,
+    ) -> Result<Self, DaemonError> {
+        Ok(Self { config, store, probe, catalog: Catalog::embedded()? })
+    }
+
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    pub fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+
+    /// Which model this Mac should run.
+    pub fn recommended_model(&self) -> Result<&CatalogModel, DaemonError> {
+        let hardware = self.probe.probe()?;
+        Ok(self.catalog.recommend(hardware.memory_bytes)?)
+    }
+
+    /// Run the device-code exchange and store what comes back.
+    pub async fn pair(
+        &self,
+        on_event: &mut (dyn FnMut(DaemonEvent) + Send),
+    ) -> Result<DeviceCredentials, DaemonError> {
+        let client = PairingClient::new(self.config.broker_url.clone(), self.config.pairing_url());
+
+        let credentials = client.pair(&mut |event| on_event(DaemonEvent::Pairing(event))).await?;
+
+        self.store.save(&credentials)?;
+        Ok(credentials)
+    }
+
+    /// Bring the device online and serve until told to stop or revoked.
+    pub async fn run(
+        &self,
+        events: mpsc::Sender<DaemonEvent>,
+        mut shutdown: oneshot::Receiver<()>,
+    ) -> Result<Outcome, DaemonError> {
+        let credentials = self.store.load()?.ok_or(DaemonError::NotPaired)?;
+        let hardware = self.probe.probe()?;
+
+        emit(&events, DaemonEvent::State(DaemonState::Preparing)).await;
+
+        let model = self.catalog.recommend(hardware.memory_bytes)?.clone();
+        let weights = {
+            let events = events.clone();
+            let id = model.id.clone();
+            // The callback is sync, so progress is queued rather than awaited:
+            // a UI that stops reading must not be able to stall a download.
+            let mut on_progress = |progress: DownloadProgress| {
+                let _ = events.try_send(DaemonEvent::Download { model: id.clone(), progress });
+            };
+            Downloader::new().fetch(&model, &self.config.models_dir(), &mut on_progress).await?
+        };
+        emit(&events, DaemonEvent::ModelReady { model: model.id.clone() }).await;
+
+        let mut engine_config = EngineConfig::new(self.config.engine_binary.clone(), weights);
+        engine_config.context_length = model.context_length;
+        let mut engine = LlamaServer::start(&engine_config).await?;
+        emit(&events, DaemonEvent::EngineStarted { port: engine.port() }).await;
+
+        let mut link_config = LinkConfig::new(
+            self.config.device_socket_url()?,
+            credentials,
+            hardware,
+            vec![model.to_installed()],
+        );
+        link_config.device_name = self.probe.suggested_device_name();
+
+        let (link_events_tx, mut link_events_rx) = mpsc::channel(64);
+        let (handle, link_task) = link::spawn(link_config, link_events_tx);
+        emit(&events, DaemonEvent::State(DaemonState::Connecting)).await;
+
+        let inflight = Inflight::default();
+        let outcome = loop {
+            tokio::select! {
+                _ = &mut shutdown => break Outcome::ShutDown,
+
+                event = link_events_rx.recv() => {
+                    let Some(event) = event else { break Outcome::ShutDown };
+
+                    match event {
+                        LinkEvent::Connected => {
+                            emit(&events, DaemonEvent::Connected).await;
+                            emit(
+                                &events,
+                                DaemonEvent::State(DaemonState::Online { active: inflight.count() }),
+                            )
+                            .await;
+                        }
+                        LinkEvent::Disconnected { reason, .. } => {
+                            // Every in-flight request dies with the socket: the
+                            // broker fails them as DEVICE_OFFLINE the moment it
+                            // notices, so continuing to generate would burn GPU
+                            // on output nobody will ever receive
+                            // (SHORTCUTS.md §4.2).
+                            inflight.cancel_all();
+                            handle.set_active_requests(0);
+                            emit(&events, DaemonEvent::Disconnected { reason }).await;
+                            emit(&events, DaemonEvent::State(DaemonState::Connecting)).await;
+                        }
+                        LinkEvent::Retrying { attempt, retry_in } => {
+                            emit(&events, DaemonEvent::Reconnecting { attempt, retry_in }).await;
+                        }
+                        LinkEvent::Cancel(request_id) => inflight.cancel(request_id),
+                        LinkEvent::Request(request) => {
+                            self.dispatch(
+                                *request,
+                                engine.client().clone(),
+                                &model,
+                                &handle,
+                                &inflight,
+                                &events,
+                            )
+                            .await;
+                        }
+                        LinkEvent::Revoked => break Outcome::Revoked,
+                    }
+                }
+            }
+        };
+
+        inflight.cancel_all();
+        link_task.abort();
+        engine.stop().await;
+
+        if outcome == Outcome::Revoked {
+            // Order matters: clearing the token is what stops the next launch
+            // from reconnecting into the same rejection.
+            self.store.clear()?;
+            emit(&events, DaemonEvent::State(DaemonState::SignedOut)).await;
+        }
+
+        Ok(outcome)
+    }
+
+    /// Start one generation, or refuse it.
+    async fn dispatch(
+        &self,
+        request: InferenceRequest,
+        client: LlamaClient,
+        model: &CatalogModel,
+        handle: &LinkHandle,
+        inflight: &Inflight,
+        events: &mpsc::Sender<DaemonEvent>,
+    ) {
+        let request_id = request.request_id;
+
+        // One model is loaded at a time. Answering for a model we do not have
+        // would produce plausible text from the wrong weights, so this is a
+        // hard error — the same one `fake-device` returns, and the path the
+        // web app already renders.
+        if request.model != model.id {
+            let message = format!("model {} is not loaded on this device", request.model);
+            handle
+                .send(Message::new(Body::InferenceError(InferenceError {
+                    request_id,
+                    code: WireErrorCode::ModelNotLoaded,
+                    message: message.clone(),
+                })))
+                .await;
+            emit(
+                events,
+                DaemonEvent::RequestFailed {
+                    request_id,
+                    code: WireErrorCode::ModelNotLoaded,
+                    message,
+                },
+            )
+            .await;
+            return;
+        }
+
+        let cancel_rx = inflight.register(request_id);
+        handle.set_active_requests(inflight.count());
+        emit(events, DaemonEvent::RequestStarted { request_id }).await;
+        emit(events, DaemonEvent::State(DaemonState::Online { active: inflight.count() })).await;
+
+        let handle = handle.clone();
+        let events = events.clone();
+        let inflight = inflight.clone();
+
+        tokio::spawn(async move {
+            serve(client, request, cancel_rx, &handle, &events).await;
+            inflight.finish(request_id);
+            handle.set_active_requests(inflight.count());
+            emit(&events, DaemonEvent::State(DaemonState::Online { active: inflight.count() }))
+                .await;
+        });
+    }
+}
+
+/// Stream one request through the engine and back up the socket.
+///
+/// Deltas travel through an unbounded channel to a forwarder task rather than
+/// being sent inline. Two reasons: the SSE callback is synchronous and cannot
+/// await, and the forwarder guarantees every chunk is on the wire *before* the
+/// terminal message — conformance rule 3 makes anything after `inference.done`
+/// invisible, so an out-of-order chunk is a silently truncated answer.
+async fn serve(
+    client: LlamaClient,
+    request: InferenceRequest,
+    cancel: oneshot::Receiver<()>,
+    handle: &LinkHandle,
+    events: &mpsc::Sender<DaemonEvent>,
+) {
+    let request_id = request.request_id;
+    let (delta_tx, mut delta_rx) = mpsc::unbounded_channel::<String>();
+
+    let forwarder = {
+        let handle = handle.clone();
+        tokio::spawn(async move {
+            while let Some(delta) = delta_rx.recv().await {
+                if !handle
+                    .send(Message::new(Body::InferenceChunk(InferenceChunk { request_id, delta })))
+                    .await
+                {
+                    return;
+                }
+            }
+        })
+    };
+
+    let outcome = client
+        .stream_chat(&request, cancel, &mut |delta| {
+            let _ = delta_tx.send(delta);
+        })
+        .await;
+
+    // Closes the channel, which ends the forwarder once it has drained.
+    drop(delta_tx);
+    let _ = forwarder.await;
+
+    match outcome {
+        Ok(completion) => {
+            handle
+                .send(Message::new(Body::InferenceDone(InferenceDone {
+                    request_id,
+                    finish_reason: completion.finish_reason,
+                    usage: completion.usage,
+                })))
+                .await;
+            emit(
+                events,
+                DaemonEvent::RequestFinished {
+                    request_id,
+                    finish_reason: completion.finish_reason,
+                },
+            )
+            .await;
+        }
+        Err(error) => {
+            let message = error.to_string();
+            handle
+                .send(Message::new(Body::InferenceError(InferenceError {
+                    request_id,
+                    code: WireErrorCode::Internal,
+                    message: message.clone(),
+                })))
+                .await;
+            emit(
+                events,
+                DaemonEvent::RequestFailed { request_id, code: WireErrorCode::Internal, message },
+            )
+            .await;
+        }
+    }
+}
+
+/// Generations currently running, and the switch that stops each one.
+#[derive(Debug, Clone, Default)]
+struct Inflight {
+    slots: Arc<Mutex<HashMap<Uuid, oneshot::Sender<()>>>>,
+}
+
+impl Inflight {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, oneshot::Sender<()>>> {
+        self.slots.lock().expect("inflight mutex is never held across a panic")
+    }
+
+    fn register(&self, request_id: Uuid) -> oneshot::Receiver<()> {
+        let (tx, rx) = oneshot::channel();
+        self.lock().insert(request_id, tx);
+        rx
+    }
+
+    fn finish(&self, request_id: Uuid) {
+        self.lock().remove(&request_id);
+    }
+
+    /// Cancelling an unknown or already-finished request is a no-op, per spec.
+    fn cancel(&self, request_id: Uuid) {
+        if let Some(sender) = self.lock().remove(&request_id) {
+            let _ = sender.send(());
+        }
+    }
+
+    fn cancel_all(&self) {
+        for (_, sender) in self.lock().drain() {
+            let _ = sender.send(());
+        }
+    }
+
+    fn count(&self) -> u32 {
+        self.lock().len() as u32
+    }
+}
+
+/// Events are advisory. A caller that stops listening must not be able to
+/// block the daemon, so a full or closed channel is dropped rather than
+/// awaited.
+async fn emit(events: &mpsc::Sender<DaemonEvent>, event: DaemonEvent) {
+    let _ = events.try_send(event);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancelling_an_unknown_request_is_a_no_op() {
+        // The broker forwards `inference.cancel` without checking whether the
+        // device still has the request; per spec that must be silent.
+        let inflight = Inflight::default();
+        inflight.cancel(Uuid::new_v4());
+        assert_eq!(inflight.count(), 0);
+    }
+
+    #[tokio::test]
+    async fn cancelling_signals_exactly_the_named_request() {
+        let inflight = Inflight::default();
+        let first = Uuid::new_v4();
+        let second = Uuid::new_v4();
+
+        let mut first_rx = inflight.register(first);
+        let mut second_rx = inflight.register(second);
+        assert_eq!(inflight.count(), 2);
+
+        inflight.cancel(first);
+
+        assert!(first_rx.try_recv().is_ok(), "the cancelled request must be signalled");
+        assert!(second_rx.try_recv().is_err(), "the other request must be untouched");
+        assert_eq!(inflight.count(), 1, "a cancelled request no longer counts as active");
+    }
+
+    #[tokio::test]
+    async fn a_dropped_socket_cancels_everything() {
+        let inflight = Inflight::default();
+        let mut receivers: Vec<_> = (0..3).map(|_| inflight.register(Uuid::new_v4())).collect();
+
+        inflight.cancel_all();
+
+        assert_eq!(inflight.count(), 0);
+        for receiver in &mut receivers {
+            assert!(receiver.try_recv().is_ok(), "every request must be stopped");
+        }
+    }
+
+    #[test]
+    fn finishing_a_request_frees_its_slot() {
+        let inflight = Inflight::default();
+        let id = Uuid::new_v4();
+        let _rx = inflight.register(id);
+        inflight.finish(id);
+        assert_eq!(inflight.count(), 0);
+    }
+}

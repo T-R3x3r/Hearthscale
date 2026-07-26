@@ -52,9 +52,8 @@ pub fn parse_message(input: &str) -> Result<Message, ParseError> {
     let raw: Value = serde_json::from_str(input)
         .map_err(|err| ParseError::malformed(format!("not valid JSON: {err}")))?;
 
-    let object = raw
-        .as_object()
-        .ok_or_else(|| ParseError::malformed("message is not a JSON object"))?;
+    let object =
+        raw.as_object().ok_or_else(|| ParseError::malformed("message is not a JSON object"))?;
 
     let version = object
         .get("v")

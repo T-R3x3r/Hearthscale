@@ -176,9 +176,9 @@ mod tests {
         ];
 
         for (memory, expected) in cases {
-            let model = catalog.recommend(memory).unwrap_or_else(|err| {
-                panic!("{memory} bytes should get a recommendation: {err}")
-            });
+            let model = catalog
+                .recommend(memory)
+                .unwrap_or_else(|err| panic!("{memory} bytes should get a recommendation: {err}"));
             assert_eq!(model.id, expected, "wrong recommendation for {memory} bytes");
         }
     }
@@ -193,10 +193,7 @@ mod tests {
     #[test]
     fn recommendation_ignores_catalog_order() {
         // Same three tiers, listed largest-first.
-        let reversed = Catalog {
-            version: 1,
-            models: catalog().models.into_iter().rev().collect(),
-        };
+        let reversed = Catalog { version: 1, models: catalog().models.into_iter().rev().collect() };
         assert_eq!(reversed.recommend(16 * GIB).unwrap().id, "qwen3-8b-q4_k_m");
     }
 

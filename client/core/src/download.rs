@@ -87,7 +87,7 @@ impl Downloader {
         &self,
         model: &CatalogModel,
         models_dir: &Path,
-        on_progress: &mut dyn FnMut(DownloadProgress),
+        on_progress: &mut (dyn FnMut(DownloadProgress) + Send),
     ) -> Result<PathBuf, DownloadError> {
         let final_path = Self::destination(models_dir, model);
         if fs::try_exists(&final_path).await.unwrap_or(false) {
@@ -134,7 +134,7 @@ impl Downloader {
         model: &CatalogModel,
         part_path: &Path,
         resume_from: u64,
-        on_progress: &mut dyn FnMut(DownloadProgress),
+        on_progress: &mut (dyn FnMut(DownloadProgress) + Send),
     ) -> Result<(), DownloadError> {
         let mut request = self.client.get(&model.url);
         if resume_from > 0 {
@@ -169,10 +169,7 @@ impl Downloader {
                 .map_err(|source| DownloadError::Io { path: part_path.to_owned(), source })?
         };
 
-        on_progress(DownloadProgress {
-            downloaded_bytes: written,
-            total_bytes: model.size_bytes,
-        });
+        on_progress(DownloadProgress { downloaded_bytes: written, total_bytes: model.size_bytes });
 
         let mut stream = response.bytes_stream();
         while let Some(chunk) = stream.next().await {
