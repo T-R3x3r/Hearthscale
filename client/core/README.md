@@ -28,8 +28,13 @@ Against the live broker:
 
 ```sh
 cargo run --bin hearthd -- pair          # prints a code to enter at app.hearthscale.com/app/pair
+cargo run --bin hearthd -- download      # ~9 GB for a 32 GB Mac; resumable
 cargo run --bin hearthd -- run --engine-binary sidecar-bin/llama-server
 ```
+
+`download` is worth doing separately: `run` fetches weights _before_ it opens
+the socket, so a first run leaves the device invisible in the web app until the
+whole model has arrived (`SHORTCUTS.md` §8.17).
 
 Against a local one:
 
@@ -43,18 +48,18 @@ experiment cannot disturb a real pairing.
 
 ## Layout
 
-| Module        | Responsibility                                                              |
-| ------------- | --------------------------------------------------------------------------- |
-| `protocol`    | Serde mirror of `packages/protocol`, plus the never-panicking parser        |
-| `hardware`    | `sysctl` probe → the `hardwareInfoSchema` shape `device.hello` carries      |
-| `catalog`     | The compiled-in model list and the RAM-tier recommendation                  |
-| `download`    | Resumable, checksum-verified weight fetching                                |
-| `engine`      | `llama-server`: process supervision (`LlamaServer`) and SSE (`LlamaClient`) |
-| `pairing`     | The HTTPS device-code exchange                                              |
-| `link`        | The persistent broker socket: hello, heartbeats, reconnect, revocation      |
-| `storage`     | Device credentials, in the Keychain                                         |
-| `daemon`      | The state machine that runs all of the above                                |
-| `bin/hearthd` | Headless CLI over `daemon` — a dev and test surface, not a shipped product  |
+| Module        | Responsibility                                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `protocol`    | Serde mirror of `packages/protocol`, plus the never-panicking parser                                                                 |
+| `hardware`    | `sysctl` probe → the `hardwareInfoSchema` shape `device.hello` carries                                                               |
+| `catalog`     | The compiled-in model list and the RAM-tier recommendation                                                                           |
+| `download`    | Resumable, checksum-verified weight fetching                                                                                         |
+| `engine`      | `llama-server`: process supervision (`LlamaServer`) and SSE (`LlamaClient`)                                                          |
+| `pairing`     | The HTTPS device-code exchange                                                                                                       |
+| `link`        | The persistent broker socket: hello, heartbeats, reconnect, revocation                                                               |
+| `storage`     | Device credentials, in the Keychain                                                                                                  |
+| `daemon`      | The state machine that runs all of the above                                                                                         |
+| `bin/hearthd` | Headless CLI over `daemon` (`pair`, `download`, `run`, `status`, `models`, `unpair`) — a dev and test surface, not a shipped product |
 
 ## Known gaps
 
@@ -90,7 +95,7 @@ dylib as well as the executable.
 ## Tests
 
 ```sh
-cargo test          # hermetic: 63 tests, no network, no model, no broker
+cargo test          # 74 tests; the 8 that need a real engine or broker skip
 ```
 
 Three suites need something extra and skip with a printed note otherwise:

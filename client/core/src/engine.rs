@@ -381,6 +381,12 @@ impl LlamaServer {
         &self.client
     }
 
+    /// OS pid of the sidecar, once spawned. Used to record it for the
+    /// startup sweep — see [`sweep_stale_sidecar`].
+    pub fn pid(&self) -> Option<u32> {
+        self.child.id()
+    }
+
     pub fn port(&self) -> u16 {
         self.port
     }
@@ -537,5 +543,120 @@ mod tests {
     #[test]
     fn a_partial_event_is_not_a_boundary() {
         assert!(find_event_boundary(b"data: {\"choices\":[").is_none());
+    }
+}
+
+// ---------- Orphan recovery ----------
+//
+// `kill_on_drop` reaps the sidecar when `LlamaServer` is dropped, and the
+// daemon's signal handlers route SIGINT/SIGTERM through `stop()`. Neither can
+// help with `SIGKILL`, a panic, or a power cut: the daemon dies without
+// unwinding and the child is reparented to launchd, still holding whatever the
+// model weighs (`SHORTCUTS.md` §8.19).
+//
+// So the pid is written down, and the next start cleans up after the last one.
+
+/// Record the running sidecar's pid so a future run can reap it.
+pub async fn record_sidecar(path: &Path, pid: u32) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    tokio::fs::write(path, pid.to_string()).await
+}
+
+/// Forget the recorded sidecar. Called after a clean stop, so the next start
+/// has nothing to sweep.
+pub async fn clear_sidecar_record(path: &Path) {
+    let _ = tokio::fs::remove_file(path).await;
+}
+
+/// Kill a sidecar left behind by a previous run, if there is one.
+///
+/// Returns the pid it reaped. A recorded pid is **not** trusted on its own:
+/// pids are recycled, and killing whatever now happens to hold that number
+/// would be far worse than leaking memory. The process is only killed if it
+/// still looks like our engine.
+pub async fn sweep_stale_sidecar(path: &Path) -> Option<u32> {
+    let recorded = tokio::fs::read_to_string(path).await.ok()?;
+    let pid: u32 = recorded.trim().parse().ok()?;
+
+    // Never signal ourselves or pid 0/1.
+    if pid <= 1 || pid == std::process::id() {
+        clear_sidecar_record(path).await;
+        return None;
+    }
+
+    if !is_llama_server(pid).await {
+        clear_sidecar_record(path).await;
+        return None;
+    }
+
+    // SAFETY: `pid` has been confirmed to name a live `llama-server`.
+    let killed = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) } == 0;
+    clear_sidecar_record(path).await;
+    killed.then_some(pid)
+}
+
+/// Does this pid still name a `llama-server`? Asks `ps` rather than trusting
+/// the number, which is the whole point of the check.
+async fn is_llama_server(pid: u32) -> bool {
+    let Ok(output) =
+        Command::new("ps").args(["-p", &pid.to_string(), "-o", "args="]).output().await
+    else {
+        return false;
+    };
+
+    if !output.status.success() {
+        return false;
+    }
+
+    String::from_utf8_lossy(&output.stdout).contains("llama-server")
+}
+
+#[cfg(test)]
+mod sidecar_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn sweeping_nothing_is_harmless() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(sweep_stale_sidecar(&dir.path().join("engine.pid")).await, None);
+    }
+
+    #[tokio::test]
+    async fn a_recycled_pid_is_not_killed() {
+        // The dangerous case: the file names a live process that is not ours.
+        // `ps` for our own test binary will not say "llama-server", so the
+        // sweep must decline — killing here would take out an innocent process.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("engine.pid");
+
+        let mut victim = Command::new("sleep").arg("30").spawn().expect("can spawn sleep");
+        let pid = victim.id().expect("spawned process has a pid");
+        record_sidecar(&path, pid).await.unwrap();
+
+        assert_eq!(sweep_stale_sidecar(&path).await, None, "must not kill a non-engine process");
+        assert!(victim.try_wait().unwrap().is_none(), "the innocent process is still alive");
+        assert!(!path.exists(), "the stale record is cleaned up either way");
+
+        let _ = victim.kill().await;
+    }
+
+    #[tokio::test]
+    async fn refuses_to_signal_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("engine.pid");
+        record_sidecar(&path, std::process::id()).await.unwrap();
+
+        assert_eq!(sweep_stale_sidecar(&path).await, None);
+    }
+
+    #[tokio::test]
+    async fn a_cleared_record_leaves_nothing_to_sweep() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("engine.pid");
+        record_sidecar(&path, 12_345).await.unwrap();
+        clear_sidecar_record(&path).await;
+        assert!(!path.exists());
     }
 }

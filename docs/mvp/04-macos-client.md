@@ -94,7 +94,7 @@ A headless daemon exposing the core over a CLI, so the whole device side is demo
 
 #### What branch 1 actually shipped (2026-07-26)
 
-All five items above are built, with 63 hermetic Rust tests plus opt-in suites
+All five items above are built, with 74 Rust tests plus opt-in suites
 against a real `llama-server` and a real broker, both of which have been run.
 `client/core` has paired with a Postgres-backed broker, come online, persisted a
 device row, survived a keepalive sweep, and treated revocation as terminal.
@@ -102,15 +102,13 @@ device row, survived a keepalive sweep, and treated revocation as terminal.
 Three things it does **not** do, none of which the milestones above made
 obvious, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
 
-- **No engine supervision** (§8.1). A crashed `llama-server` leaves the device
-  reporting itself online and failing every request, indefinitely.
-- **No single-instance guard** (§8.2). Two daemons on one token replace each
-  other forever; close code `4000` is treated as transient.
+- ~~**No engine supervision** (§8.1)~~ and ~~**no single-instance guard**
+  (§8.2)~~ — fixed 2026-07-26 and verified live, along with §8.19 (a 13.5 GB
+  sidecar orphaned when the daemon is signalled). All three were invisible from
+  the UI, which is why they were worth fixing before the shell inherits them.
 - **Not in CI** (§8.11). Nothing automated runs `cargo test`, which means the
-  cross-language protocol contract is only enforced on the TypeScript side.
-
-The first two are worth fixing before the shell, because the shell will inherit
-both and they are hard to see from the UI.
+  cross-language protocol contract is only enforced on the TypeScript side —
+  and the supervision work above can now regress unnoticed.
 
 ### Branch 2 — `client/macos` (Tauri shell)
 
@@ -126,6 +124,14 @@ both and they are hard to see from the UI.
   - The certificate must be **Developer ID Application** — not Apple Distribution / Mac App Store, which cannot sign self-distributed DMGs — and `notarytool` needs separate credentials (an App Store Connect API key or an app-specific password).
   - On an **Individual** account the signature carries the developer's legal name, and that is what Gatekeeper shows on first launch. Showing "Hearthscale" instead needs an Organization account, which is not an instant conversion.
 - The `llama-server` sidecar is fetched by `client/core/scripts/fetch-llama-server.sh` from a pinned llama.cpp release and checksum-verified; it is **not** committed. Packaging copies it into the bundle and it must be signed with the app.
+- **Keychain: prove an update does not prompt.** A Keychain item's ACL is bound
+  to the creating code identity, and a mismatch shows the user a modal asking
+  for their **login password** — which on a consumer Mac reads as malware. Sign,
+  install, pair, then install a _second_ signed build and confirm no prompt.
+  Also ensure only one binary in the bundle reads the item, and set
+  `kSecAttrAccessibleAfterFirstUnlock` so a launch-at-login daemon can read it
+  after a reboot. Details and the three ways this reaches users:
+  [`SHORTCUTS.md`](SHORTCUTS.md) §8.12.
 - Auto-update via Tauri updater: stretch goal, not MVP-blocking.
 
 ## Verification
@@ -138,3 +144,30 @@ both and they are hard to see from the UI.
 ## Exit criterion
 
 Fresh Mac → install DMG → onboard in under 5 minutes → device shows online on the website → chat works from a phone on cellular (true NAT test) → survives client kill mid-stream with a clean error in the web UI → survives a broker redeploy by reconnecting on its own.
+
+### Where it stands (2026-07-26, live against `broker.hearthscale.com`)
+
+| Step                               | Status                                                            |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| Install DMG, onboard in 5 minutes  | ❌ no shell, no DMG — pairing is a terminal command               |
+| Device shows online on the website | ✅                                                                |
+| Chat from a phone on cellular      | ✅ the true NAT test, Wi-Fi off, real Qwen3-14B answers           |
+| Survives client kill mid-stream    | ✅ `SIGKILL` mid-generation → "client disconnected" in the web UI |
+| Survives a broker redeploy         | ✅ unstaged — drained socket, two reconnects, jittered backoff    |
+
+**Every behavioural clause is verified.** What remains is packaging: there is no
+`.app`, so "install and onboard in five minutes" is still a terminal exercise.
+
+Two more, outside the criterion but tested the same session:
+
+- **Stop mid-generation** — `chat.cancel` from the browser produced
+  `finished (Cancelled)` on the device, through production.
+- **Revocation is terminal** — Unpair in the web app closed the socket with
+  4401; the client parked in `SignedOut`, wiped its Keychain token (verified
+  independently with `security find-generic-password`), stopped `llama-server`,
+  and made **zero** reconnect attempts. Decision 3, working.
+
+The kill test also earned its keep: the broker marked the device offline within
+a second and the web UI showed a clean error, but 13.5 GB of `llama-server`
+survived the client's death ([`SHORTCUTS.md`](SHORTCUTS.md) §8.19). The
+graceful path reaps the sidecar correctly — only the signal path does not.

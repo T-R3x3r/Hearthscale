@@ -41,7 +41,7 @@ Each of these is independently executable once the protocol (the shared contract
 4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models —
    **in progress.** The three open decisions were settled 2026-07-26 and
    `client/core` is built: protocol, hardware, catalog, downloader, engine,
-   pairing, broker link and the `hearthd` daemon (63 Rust tests). The Tauri
+   pairing, broker link and the `hearthd` daemon (74 Rust tests). The Tauri
    shell and packaging are the remaining branches.
 
 ## Repo layout (monorepo: pnpm workspaces + Cargo workspace)
@@ -90,7 +90,7 @@ from another.
    login and sign-out were verified live on 2026-07-25. See
    [`SHORTCUTS.md`](SHORTCUTS.md) §6.9.
 4. macOS client — **in progress.** `client/core` + `hearthd` are built and
-   tested (63 Rust tests, hermetic; plus opt-in suites against a real
+   tested (74 Rust tests; plus opt-in suites against a real
    `llama-server` and a real broker, both run). Its own compromises are
    catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8 — engine supervision (§8.1),
    the two-instance flap (§8.2) and Rust CI (§8.11) are the ones to fix before
@@ -151,17 +151,28 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 ## Integration hardening checklist
 
-- [x] Device disconnect mid-generation — automated broker integration test.
+- [x] Device disconnect mid-generation — automated broker integration test, and
+      confirmed live 2026-07-26 by `SIGKILL`ing a real client mid-stream: the
+      broker marked it offline within a second and the web UI showed a clean
+      error. It also exposed [`SHORTCUTS.md`](SHORTCUTS.md) §8.19 — 13.5 GB of
+      `llama-server` outlived the client.
 - [x] Durable broker restart with an existing device token — manually verified
       locally; the device reconnected without pairing again.
-- [x] Keepalive against a real client — a device stays online across a sweep
-      ([`SHORTCUTS.md`](SHORTCUTS.md) §2.7; it did not, before 2026-07-26).
+- [x] Keepalive against a real client — a device stays online across a sweep,
+      verified in production ([`SHORTCUTS.md`](SHORTCUTS.md) §2.7; it did not,
+      before 2026-07-26).
 - [x] Revocation is terminal for the real client — close 4401 stops it dead
       instead of reconnect-looping (`client/core/tests/broker.rs`).
-- [ ] Reconnect storm with multiple devices after a broker deployment. The
-      client backs off with jitter for exactly this; unverified at fleet scale.
+- [x] **Broker redeploy with a real device attached** — survived unstaged during
+      the live test on 2026-07-26: drained socket, two reconnects, jittered
+      backoff, no re-pairing.
+- [ ] Reconnect storm with **multiple** devices after a broker deployment. One
+      device is now proven; the jittered backoff exists for exactly this, but
+      fleet scale is unverified.
 - [ ] Mac sleep/wake behavior.
-- [ ] Slow-network model download resume.
+- [x] Slow-network model download resume — proven in the wild 2026-07-26: the
+      9 GB fetch died at 90%, resumed from 8.6 GB, and the SHA-256 still
+      matched. It needed a manual re-run ([`SHORTCUTS.md`](SHORTCUTS.md) §8.6b).
 - [ ] Two devices on one account.
 
 ## Verification status
@@ -172,7 +183,7 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
   browser tests for the auth gate, a correctly signed seeded session, and the
   Postgres + broker + `fake-device` chat loop. The protocol package also carries
   38 fixture tests holding `packages/protocol/fixtures/` to the Zod schemas.
-- 63 Rust tests in `client/core` (`cargo test` — a separate workspace, not part
+- 74 Rust tests in `client/core` (`cargo test` — a separate workspace, not part
   of `pnpm test`), including serde round-trips of those same fixtures, the
   RAM-tier recommendation table, resumable download against a live loopback
   origin, SSE streaming and cancellation, and the reconnect backoff schedule.
@@ -194,20 +205,37 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 - The cross-subdomain production cookie over `app.hearthscale.com` →
   `broker.hearthscale.com`, via a browser reporting "Relay connected".
 
+**Proven live on 2026-07-26 — the demo loop, end to end.** A real Mac
+(`client/core` + `hearthd`, not `fake-device`) paired with
+`broker.hearthscale.com` through the device-code flow, came online in the web
+app, and answered chats streamed back from `llama-server` — including from a
+**phone on cellular with Wi-Fi off**, which is the NAT claim the whole product
+rests on. Also observed, unstaged:
+
+- **A broker redeploy mid-session was survived without intervention.** The
+  container drained (close 1001), the client reconnected 250 ms later, hit a
+  second drop, backed off 858 ms with jitter, and resumed. No re-pairing, no
+  lost device.
+- **The keepalive fix holds in production.** The socket stayed up across four
+  30 s sweeps. Before [`SHORTCUTS.md`](SHORTCUTS.md) §2.7 it would have been
+  terminated at the first, and heartbeats could not have saved it — untracked
+  sockets were never in the alive set at all.
+- **The error path is real.** An over-long prompt came back as
+  `inference.error` carrying `llama-server`'s own message rather than hanging.
+
+Two bugs were found by pointing a real client at the system, neither visible to
+any existing test: §2.7 above, and the Docker build context silently growing by
+~1.7 GB once `client/` existed.
+
 **Not yet proven:**
 
 - The pairing-code UI and device rename/unpair controls inside the full-stack
   browser suite. Chat → stop → relay re-authentication → reload is covered.
-- **A real device against the _deployed_ broker.** `client/core` has connected to
-  a real broker on the real **Postgres** store — `tests/broker.rs` pairs, comes
-  online, persists a device row carrying its hardware and model list, stays up
-  across a keepalive sweep, and treats revocation as terminal (2026-07-26).
-  What is still unproven is `broker.hearthscale.com` itself, and any device
-  driven from a browser. That first run paid for itself: it found
-  [`SHORTCUTS.md`](SHORTCUTS.md) §2.7, a broker bug that was terminating every
-  socket 30 s after it connected.
-- **Manual (the real test):** physical Mac on home Wi-Fi behind NAT, phone on
-  cellular, full demo loop and failure states.
+- Nothing in the exit criterion's **behaviour** — all of it is now verified,
+  including client kill mid-stream (a clean "client disconnected" in the web UI),
+  stop mid-generation, revocation, and Qwen3-14B answering for real.
+- **The packaged app.** There is no Tauri shell and no DMG, so "fresh Mac →
+  install → onboard in five minutes" is still a terminal exercise.
 - **Demo dry-run:** record the YC application demo flow end to end as the final
   acceptance test.
 

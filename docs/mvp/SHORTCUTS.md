@@ -594,43 +594,51 @@ Rust daemon and `hearthd`. The Tauri shell and packaging are separate branches
 and their absence is scope, not a shortcut — see
 [`04-macos-client.md`](04-macos-client.md).
 
-### 8.1 `llama-server` is started once and never supervised — **High**
+### 8.1 `llama-server` is started once and never supervised — ~~**High**~~ **fixed 2026-07-26**
 
-[`04-macos-client.md`](04-macos-client.md) milestone 3 says "restart on crash".
-It does not. `LlamaServer::start` spawns the engine and waits for `/health`;
-after that nothing watches it. `is_running()` exists and is called by no
-production code — only tests.
+The daemon spawned the engine and never looked at it again. A crash — a bad
+GGUF, an OOM, a Metal fault — left the daemon connected and still reporting
+itself **online**, so the web app kept routing chats to it and every one failed
+until a human noticed.
 
-_What breaks:_ llama.cpp crashes are not rare — a bad GGUF, an OOM on a Mac
-doing something else, a Metal fault. When it happens the daemon stays connected
-to the broker and keeps reporting itself **online**, so the web app cheerfully
-routes chats to it, and every one fails with a transport error until the user
-notices and restarts the app. The failure is silent and indefinite; the device
-looks healthy the whole time.
+**Fixed:** the daemon now checks the sidecar every 5 s, and on death **drops the
+socket** before restarting. Going offline is the load-bearing half: a device
+that cannot serve should say so, the web app already renders that state, and the
+broker stops routing there. The engine is then restarted with jittered backoff,
+retrying indefinitely with a 30 s cap — a home server that gives up needs
+someone physically at the machine, and the usual causes clear on their own.
 
-**Fix:** a supervision arm in the daemon's `select!` — poll `is_running()` (or
-watch the child) and, on exit, restart with backoff. While it is down the device
-should either deregister or report zero models, so the broker stops routing to
-it. This is the largest single gap in the client and the reason the exit
-criterion's "survives a client kill mid-stream" is only half true: the browser
-gets a clean error, but the device never comes back.
+Verified live against `broker.hearthscale.com`: `SIGKILL` of the engine took the
+device offline within 5 s and back online by 10 s, a ~7-second outage in place
+of a permanent lie.
 
-### 8.2 Two client instances fight over the socket forever — **High**
+### 8.2 Two client instances fight over the socket forever — ~~**High**~~ **fixed 2026-07-26**
 
-Nothing stops two daemons running with the same credentials — `hearthd run`
-alongside the Tauri app, or two copies of the app. The broker handles the
-collision correctly: `DeviceRegistry.register` closes the older socket with
-**4000** ("replaced by a newer connection"). The client does not. Only `4401`
-is terminal; `4000` is treated as an ordinary disconnect and retried with
-backoff, which replaces the other instance, which retries, and so on.
+Nothing stopped two daemons running with the same credentials. The broker
+handled the collision correctly — `DeviceRegistry.register` closes the older
+socket with **4000** — but the client treated that as an ordinary disconnect and
+reconnected, replacing the other instance, which reconnected, forever.
 
-_What breaks:_ an endless flap. The device oscillates online/offline every few
-seconds, in-flight requests die on every swap, and the broker's presence mirror
-and the user's device list churn. Nothing errors — it just never settles.
+**Fixed on both sides of the problem:**
 
-**Fix:** two halves. Treat `4000` as terminal-for-this-process ("another copy of
-Hearth took over") rather than transient, and take a local single-instance lock
-(a lockfile or a named Mach port) so the second copy refuses to start.
+- **A single-instance lock**, using `flock` rather than a pid file, because the
+  kernel releases it. A stale pid file after a crash would lock the user out of
+  their own app until they found and deleted it — worse than the flap. The lock
+  is keyed by **device id under the default support directory, not
+  `--data-dir`**: two daemons with different data directories still read the
+  same Keychain token, so keying on the directory would miss exactly the
+  collision this prevents.
+- **Close 4000 is now terminal.** The lock only covers one Mac, and a Time
+  Machine restore carries the Keychain to a second one. Standing down is safe
+  rather than risky: the link holds one socket at a time and only reads frames
+  from the socket it currently believes is live, so a 4000 arriving there means
+  something _else_ registered as this device — never our own reconnect racing
+  itself. The result is last-one-wins. Credentials are deliberately **not**
+  wiped, unlike revocation: the token is still valid, just in use elsewhere.
+
+Verified live: a second `hearthd run` exited immediately with
+`another copy of Hearth is already running for this device (pid 45254)`, and the
+first instance kept serving without a flicker.
 
 ### 8.3 A killed engine reports a complete answer — **Medium**
 
@@ -690,6 +698,30 @@ no retry. Resume works perfectly — but only if something ends the attempt.
 
 **Fix:** an idle timeout between chunks (not a total timeout — a 9 GB download
 is legitimately long), then fall into the existing resume path.
+
+### 8.6b A dropped connection ends the download instead of resuming it — **High**
+
+The resume machinery is correct and the retry that would use it does not exist.
+A transport failure mid-stream propagates straight out of `fetch`, so `run`
+gives up and the daemon exits.
+
+Not hypothetical: fetching Qwen3-14B from Hugging Face on 2026-07-26 died at
+**90%** with `error decoding response body`, after eight minutes. Re-running
+resumed from 8.6 GB and finished in seconds, and the SHA-256 matched — so
+everything expensive worked, and the only thing missing was the loop that tries
+again.
+
+_What breaks:_ the first-run experience, in the way most likely to lose a user.
+They wait eight minutes, watch it reach 90%, and get an error with no progress
+bar left and no obvious "resume" — even though the bytes are safe on disk and a
+retry costs seconds. Combined with §8.17 (the device is invisible for the whole
+download) there is nothing on the website contradicting the impression that the
+product is broken.
+
+**Fix:** retry inside `fetch` with backoff — the resume path already does the
+hard part, so this is a loop around `stream_to_part` plus a cap on consecutive
+failures. Worth pairing with §8.6's idle timeout, since a stall and a drop
+should land in the same recovery path.
 
 ### 8.7 No disk-space check before a 9 GB download — **Low**
 
@@ -764,19 +796,72 @@ stubbed), and `security-framework` is currently an unconditional dependency, so
 it must move under `[target.'cfg(target_os = "macos")'.dependencies]` before the
 crate will build anywhere else at all.
 
-### 8.12 The Keychain item is shared by name between binaries — **Low**
+### 8.12 A Keychain password prompt reaches the user — **High**
 
-`hearthd` and the future Tauri app both use service `com.hearthscale.hearth`,
-account `device-credentials`. macOS scopes Keychain ACLs to the creating
-binary, so the signed app reading an item created by an unsigned dev build
-prompts the user for permission — and vice versa.
+macOS scopes a Keychain item's ACL to the **code identity** that created it. Any
+binary with a different identity that reads it triggers a modal asking for the
+user's **login password**. That is an unacceptable thing to show someone who
+installed a chat app: it is indistinguishable from malware asking for
+credentials, and the correct instinct is to refuse and uninstall.
 
-_What breaks:_ confusing "hearthd wants to access your keychain" prompts during
-development, and a possible one on first launch after switching from a dev
-build to a signed app.
+Observed on 2026-07-26: the daemon was rebuilt mid-session to add a subcommand,
+and the next `run` prompted for the login password. The cause is that a dev
+build is `Signature=adhoc` with `TeamIdentifier=not set` — it has no stable
+identity, so **every rebuild is a different app** as far as the Keychain is
+concerned.
 
-**Fix:** nothing, probably — it is correct behaviour. Worth knowing before it is
-mistaken for a bug at packaging time.
+_What breaks:_ nothing today, because nothing is shipped. The risk is that this
+is easy to carry into the product, where it reaches real users through at least
+three routes:
+
+- **App updates.** A Developer ID signature has a stable designated requirement,
+  so a correctly signed update should keep the ACL — but "should" is doing a lot
+  of work, and a signing-identity change (renewed cert, new team, switching from
+  Individual to Organization per branch 3) breaks it.
+- **Two binaries, one item.** `hearthd` and the Tauri app currently share
+  service `com.hearthscale.hearth` / account `device-credentials`. Two distinct
+  code identities touching one item is the exact prompt condition, so the
+  shipped bundle must contain only one thing that reads it — or both must share
+  a Keychain access group, which needs an entitlement and provisioning.
+- **Launch-at-login.** The default accessibility class is
+  `kSecAttrAccessibleWhenUnlocked`. A daemon starting at boot may run before the
+  user unlocks and simply fail to read its own token.
+
+**Fix**, and it is mostly a packaging discipline rather than code:
+
+1. Ship Developer ID-signed and notarized, and treat any signing-identity change
+   as a migration that has to be tested.
+2. One reader per item in the bundle, or a shared access group.
+3. Set `kSecAttrAccessibleAfterFirstUnlock` so a login-item daemon can read the
+   token after a reboot without user presence.
+4. **Verify it, do not assume it:** install a signed build, pair, update to a
+   second signed build, and confirm no prompt appears. This belongs in the
+   packaging checklist in [`04-macos-client.md`](04-macos-client.md), because it
+   cannot be tested before there is something signed to test.
+
+Until then, expect the prompt on every dev rebuild and do not read it as a bug.
+
+### 8.19 Killing the daemon orphans `llama-server` and its memory — ~~**High**~~ **fixed 2026-07-26**
+
+`kill_on_drop` reaps the sidecar when `LlamaServer` is dropped, and `Ctrl-C` ran
+the graceful path. Neither applied when the daemon died by **signal**: nothing
+was dropped, and the child was reparented and kept running. Killing a daemon
+serving Qwen3-14B left `pid=39569 rss=13.5 GB` behind with nothing owning it.
+
+**Fixed in two parts, because `SIGKILL` cannot be caught:**
+
+- **`SIGTERM` now routes through the same shutdown path as `SIGINT`** — that
+  covers `pkill`, `killall`, logout, Force Quit's first signal, and a container
+  stop.
+- **The engine's pid is recorded and swept at the next start.** The sweep does
+  **not** trust the number: pids are recycled, and killing whatever inherited
+  one would be far worse than leaking memory, so it confirms the process is
+  still an `llama-server` via `ps` first. A test spawns an innocent `sleep`
+  under a recorded pid and asserts the sweep declines to kill it.
+
+Verified live, both paths: `SIGTERM` left **zero** `llama-server` processes and
+cleared the record; `SIGKILL` orphaned 13.4 GB as expected, and the next start
+reaped it — `reaped an llama-server orphaned by a previous run pid=46114`.
 
 ### 8.13 `memoryUsedBytes` is never reported — **Low**
 
@@ -797,6 +882,86 @@ distinguish that from a broker that is simply unreachable, so a misconfigured
 the first `/pair/init` already succeeded, so the origin is known to have worked
 moments earlier.
 
+### 8.15 `hearthd pair --ephemeral` throws the token away — **Low**
+
+`--ephemeral` swaps the Keychain for `MemoryStore` so a local experiment cannot
+disturb a real pairing. That works for `run`, which holds the store for its
+whole life, but `pair` is a separate process: it completes the exchange, saves
+into a store that dies with the process, and prints "Paired." The next command
+finds no credentials.
+
+Found while dry-running the client against a local broker on 2026-07-26.
+
+_What breaks:_ only a developer's afternoon — the flag is documented as "for
+testing against a local broker", which is exactly when someone will pair with
+it and then wonder why `run` says the Mac is not paired. It also burns a
+pairing code and leaves an orphan device row on the broker.
+
+**Fix:** either have `--ephemeral` write to a file under `--data-dir` (still
+outside the Keychain, but surviving the process), or make `pair` refuse the flag
+outright with a message saying so. The second is a one-line change and loses
+nothing.
+
+### 8.16 `/pair/init` has no retry, so a deploy kills pairing outright — **Low**
+
+The mirror image of §8.14. The poll loop is deliberately forgiving of transport
+failures, but `PairingClient::init` is not: one bad response and `hearthd pair`
+prints `broker answered 502` and exits.
+
+Hit on the first real pairing attempt against production (2026-07-26). A
+Lightsail deploy serves a mix of old and new containers for a few minutes
+([`DEPLOY.md`](../DEPLOY.md) gotchas), and one `/pair/init` landed on the wrong
+one. The retry seconds later succeeded.
+
+_What breaks:_ a user who installs Hearth during a deploy — which is exactly
+when they would, having just downloaded it from the site we deployed — sees a
+raw 502 on the very first thing the app does, and has to know to try again.
+
+**Fix:** retry `init` a few times with backoff before surfacing anything, and
+say "can't reach Hearthscale, retrying" rather than quoting a status code. Note
+this cannot be fully solved client-side: 10 `/pair/init` calls per minute per
+IP is the rate limit, so the retry budget is small.
+
+### 8.17 A first run is invisible in the web app until 9 GB has arrived — **Medium**
+
+`Daemon::run` is a straight line: credentials, hardware, **download**, engine,
+socket. The socket is last, so a freshly paired Mac does not appear in the
+device list at all until its weights have finished downloading — twenty minutes
+on a normal connection for the 14B tier.
+
+_What breaks:_ the worst possible first impression. The user pairs, the website
+says they have no devices, and nothing contradicts that for twenty minutes. The
+obvious reading is that pairing failed, so they pair again — which is also how
+they end up with duplicate device rows.
+
+Partly mitigated 2026-07-26 by `hearthd download`, which pre-fetches without
+connecting, but that is a workaround for developers rather than a fix: the
+daemon still behaves this way.
+
+**Fix:** connect first and report progress over the wire. The device row
+already exists from pairing, so the honest design is to come online in a
+"preparing" state with a percentage the web app can render, and only advertise
+models once they are loadable. That needs a protocol addition — `device.hello`
+has no state field, only a model list, and an empty list is indistinguishable
+from a broken install.
+
+### 8.18 The advertised context length is the catalog's, not the engine's — **Low**
+
+`device.hello` reports `contextLength` from the compiled-in catalog entry.
+`llama-server` independently clamps context to what the model was trained for,
+and nothing reconciles the two.
+
+Seen during the live test on 2026-07-26 with a stand-in model: the catalog
+claimed 32768, llama.cpp clamped to 128, and a request from a phone was
+rejected with `exceeds the available context size (128 tokens)` — surfaced
+correctly as `inference.error`, but only after the user had typed and sent it.
+The shipped catalog entries match their models, so this is latent rather than
+live.
+
+**Fix:** read the effective context back from `llama-server` — `/props`
+reports `n_ctx` — and advertise that, so the number in the web app is the one
+the engine will actually honour.
+
 ---
 
 ## Suggested order
@@ -811,13 +976,14 @@ moments earlier.
    Done; verified live.
 8. ~~**6.10** — build and full-stack-test the chat UI.~~ Done.
 9. ~~**6.13** — expose the already-built device rename route.~~ Done.
-10. **8.11** — put the Rust workspace in CI. Cheapest of the client **High**s,
-    and until it is done the cross-language protocol contract is only half
-    enforced.
-11. **8.1, 8.2** — engine supervision and the two-instance flap. Both are
-    "looks fine, silently broken forever" failures, which is the worst kind to
-    ship to someone else's Mac.
-12. Everything else, roughly by severity.
+10. ~~**8.1, 8.2, 8.19** — engine supervision, the two-instance flap, and the
+    orphaned sidecar.~~ Done 2026-07-26, all three verified against the live
+    broker.
+11. **8.11** — put the Rust workspace in CI. Now the last client **High**, and
+    until it is done the cross-language protocol contract is only half enforced
+    and the supervision work above can regress unnoticed.
+12. **8.6b** — retry a dropped download instead of giving up at 90%.
+13. Everything else, roughly by severity.
 
 **Where things stand (2026-07-26):** the broker is durable and every **High**
 fixable inside it is fixed. Google auth, the broker, and the chat surface are
@@ -828,7 +994,11 @@ and a signed DMG rather than the daemon itself.
 §1.2 and §2.1 only bite with more than one broker instance, and §5.1 is the
 E2EE roadmap item in [`PRODUCT.md`](../PRODUCT.md).
 
-The client's own bill is §8, and it is not small: **8.1** (no engine
-supervision) and **8.2** (two instances flap forever) are the two that would
-embarrass us in front of a real user, and **8.11** (no Rust CI) is what will let
-the others regress unnoticed.
+The client's own bill is §8. The three **High**s that would have embarrassed us
+in front of a real user — **8.1** (no engine supervision), **8.2** (two
+instances flapping forever) and **8.19** (a 13.5 GB sidecar orphaned on quit) —
+were fixed and verified live on 2026-07-26. What remains at **High** is
+**8.11** (no Rust CI, which is what would let those regress unnoticed),
+**8.6b** (a dropped download gives up at 90% instead of resuming) and **8.12**
+(a Keychain modal asking for the user's login password, which on a consumer Mac
+reads as malware — mostly packaging discipline).

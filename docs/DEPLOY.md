@@ -188,6 +188,22 @@ the `localhost:8080` callback listed in Google Cloud.
 
 ## Gotchas
 
+- **A green deploy workflow does _not_ mean the new code is live.** The job ends
+  at `create-container-service-deployment`, which only _triggers_ the rollout;
+  Lightsail then does it asynchronously and the workflow reports success
+  immediately. For several minutes afterwards the old containers are still
+  serving every request.
+
+  This is easy to act on wrongly: after merging the keepalive fix on 2026-07-26
+  the workflow was green while `broker.hearthscale.com` still reported an
+  11-hour uptime, i.e. the old build. Testing against it then would have
+  "reproduced" the bug that had just been fixed.
+
+  **Check before trusting a deploy:** poll `https://broker.hearthscale.com/healthz`
+  until `uptimeSeconds` _resets_ to a small number. That is the only signal from
+  outside that the new container is the one answering. (`aws lightsail
+get-container-service-deployments` shows the same thing from the inside.)
+
 - **A Lightsail deployment replaces the entire service.** The broker is now in
   the container set, so every site deploy disconnects devices and in-flight
   chats.
