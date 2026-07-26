@@ -71,6 +71,26 @@ below assume these answers.
    the shell; a non-zero exit with a clear message in `hearthd`). The one thing
    it must never do is reconnect-loop — the same bug `useRelay` has today
    ([`DEPLOY.md`](../DEPLOY.md) gotchas).
+4. **The app is signed by an Individual account, in the developer's own name**
+   (decided 2026-07-26). The certificate issued that day is
+   `Developer ID Application: Andreas K. (2W8D5VKT63)`, so Gatekeeper tells a
+   first-time user the app comes from **Andreas K.** — an abbreviated personal
+   name, not "Hearthscale". That is the accepted cost of there being no company
+   yet: an Organization account needs a D-U-N-S number and a verification
+   round, which is not something a prototype should wait on. Three consequences
+   to carry forward rather than rediscover:
+   - The name shown on first launch is a **demo-day question waiting to be
+     asked**, so expect it and answer it plainly. It is cosmetic, not a
+     security difference — a Developer ID is a Developer ID.
+   - **The certificate expires 2027-02-01**, roughly six months after issue
+     rather than the usual five years, tracking the membership rather than the
+     cert. Builds signed and notarized before then keep validating afterwards,
+     because `package.sh` signs with `--timestamp`; what stops is signing
+     anything _new_. Renew before the date, not after the demo breaks.
+   - Converting to an Organization later **changes the signing identity**, and
+     a signing-identity change is a Keychain ACL migration
+     ([`SHORTCUTS.md`](SHORTCUTS.md) §8.12), not a re-upload. Every already
+     paired Mac is the population at risk. Plan it as a migration.
 
 ## Milestones
 
@@ -145,10 +165,14 @@ Three things it does not do, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §
 
 ### Branch 3 — Packaging
 
+**Started 2026-07-26.** The machinery is written and exercised end to end with
+ad-hoc signatures; what is left genuinely requires Apple. See
+[What is built](#what-is-built-2026-07-26) below for the split.
+
 - App icon: build the `.icns` from the existing brand icon set (`web/brand/icon-1024.png` down through 16, per [`BRAND.md`](../BRAND.md) §4 — `iconutil`).
 - Developer ID codesigning + notarization, DMG build, CI script. An Apple Developer account is in place. Two specifics that are cheaper to settle now than at packaging time:
   - The certificate must be **Developer ID Application** — not Apple Distribution / Mac App Store, which cannot sign self-distributed DMGs — and `notarytool` needs separate credentials (an App Store Connect API key or an app-specific password).
-  - On an **Individual** account the signature carries the developer's legal name, and that is what Gatekeeper shows on first launch. Showing "Hearthscale" instead needs an Organization account, which is not an instant conversion.
+  - The account is **Individual**, so the signature carries the developer's legal name — settled as decision 4 above.
 - The `llama-server` sidecar is fetched by `client/core/scripts/fetch-llama-server.sh` from a pinned llama.cpp release and checksum-verified; it is **not** committed. Packaging copies it into the bundle and it must be signed with the app.
 - **Keychain: prove an update does not prompt.** A Keychain item's ACL is bound
   to the creating code identity, and a mismatch shows the user a modal asking
@@ -193,6 +217,56 @@ Only three things genuinely need Apple, and they gate everything else: a
 decision between an Individual and an Organization account — the latter changes
 the name Gatekeeper shows on first launch and is not an instant conversion.
 
+#### What is built (2026-07-26)
+
+The account question is answered (decision 4), the certificate exists, and the
+pipeline has produced a real notarized DMG:
+
+| Piece                                    | State                                                                |
+| ---------------------------------------- | -------------------------------------------------------------------- |
+| `scripts/make-csr.sh`                    | run — key + CSR in `~/.hearthscale/signing/`, outside the repo       |
+| `scripts/import-cert.sh`                 | run — `Developer ID Application: Andreas K. (2W8D5VKT63)` imported   |
+| `scripts/sign-app.sh`                    | run for real: 36 nested + the bundle = the measured 37, verify clean |
+| `scripts/package.sh`                     | run to a notarized, stapled 28 MB `Hearth-0.1.0.dmg`                 |
+| `entitlements/hearth.entitlements`       | empty dict — hardened runtime, no exceptions                         |
+| `entitlements/llama-server.entitlements` | the library-validation fallback; **proved unnecessary, unapplied**   |
+| `Info.plist` (`LSUIElement`)             | merged by the bundler; verified in the built app                     |
+| `.github/workflows/release.yml`          | written, **never run** — tag `client-v*` or dispatch manually        |
+
+The end state, assessed as a downloaded app rather than as a build artefact —
+mounted from the DMG, copied out, quarantine flag applied:
+
+```
+Hearth.app: accepted
+source=Notarized Developer ID
+```
+
+Two things this settled that were previously assumed:
+
+- **Tauri will not sign the engine.** The bundler builds its sign list from
+  frameworks and `externalBin` only; `copy_resources` output never reaches it.
+  Set `signingIdentity` in `tauri.conf.json` and you get a bundle whose outer
+  signature verifies and whose 36 nested Mach-O files are unsigned — finished
+  to look at, broken to run. Hence `sign-app.sh` and `--no-sign` on the build.
+- **`bundle.macOS.infoPlist` really does merge**, user keys winning, so
+  `LSUIElement` needed no patching of generated output.
+
+And two the certificate settled, both in the good direction — **neither forced a
+change to the bundle layout**:
+
+- **Same-team signing does satisfy Library Validation.** Under
+  `--options runtime` with all 37 files on team `2W8D5VKT63`, `llama-server`
+  starts and reports `version: 10107`. The ad-hoc failure was the missing Team
+  ID and nothing else, so `disable-library-validation` is not used.
+- **The notary service accepts an executable in `Contents/Resources/`.**
+  `status: Accepted` for the app and again for the DMG. No `install_name_tool`,
+  no dylibs moved to `Contents/Frameworks/`.
+
+What remains genuinely unknown is §8.12, which needs two signed builds on a Mac
+that is not the build machine. `sign-app.sh` runs the signed engine as its last
+step so that a Library Validation regression fails the build rather than
+surfacing on a user's Mac.
+
 ## Verification
 
 - Unit: RAM-tier → model-recommendation logic (table-driven); protocol serde round-trips against `packages/protocol/fixtures/`; backoff schedule; SSE delta parsing; resumable download against a local test server, including a mid-file restart.
@@ -206,13 +280,13 @@ Fresh Mac → install DMG → onboard in under 5 minutes → device shows online
 
 ### Where it stands (2026-07-26, live against `broker.hearthscale.com`)
 
-| Step                               | Status                                                                                            |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Install DMG, onboard in 5 minutes  | ⚠️ the app builds, bundles its own engine and onboards; not signed, notarized or shipped as a DMG |
-| Device shows online on the website | ✅                                                                                                |
-| Chat from a phone on cellular      | ✅ the true NAT test, Wi-Fi off, real Qwen3-14B answers                                           |
-| Survives client kill mid-stream    | ✅ `SIGKILL` mid-generation → "client disconnected" in the web UI                                 |
-| Survives a broker redeploy         | ✅ unstaged — drained socket, two reconnects, jittered backoff                                    |
+| Step                               | Status                                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Install DMG, onboard in 5 minutes  | ⚠️ signed, notarized and stapled DMG; Gatekeeper accepts it quarantined — but never installed on another Mac |
+| Device shows online on the website | ✅                                                                                                           |
+| Chat from a phone on cellular      | ✅ the true NAT test, Wi-Fi off, real Qwen3-14B answers                                                      |
+| Survives client kill mid-stream    | ✅ `SIGKILL` mid-generation → "client disconnected" in the web UI                                            |
+| Survives a broker redeploy         | ✅ unstaged — drained socket, two reconnects, jittered backoff                                               |
 
 **Every behavioural clause is verified.** What remains is signing. As of
 2026-07-26 `cargo tauri build` produces a `Hearth.app` that bundles its own

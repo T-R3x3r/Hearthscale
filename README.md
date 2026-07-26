@@ -111,14 +111,20 @@ The state of the company, at a glance. This is the main thing to keep current.
           down and a `SIGKILL`ed one is reaped at next start. All verified
           against the live broker
           ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.1, §8.2, §8.19)
-    - [ ] **`client/core` in CI** — nothing automated runs `cargo test`, so the
-          cross-language protocol contract is only half enforced (§8.11)
+    - [x] **`client/core` in CI** — `client.yml` runs the Rust suite on Linux,
+          so the cross-language protocol contract is enforced from both ends.
+          Still uncovered: `cfg(target_os = "macos")` code, and `client/macos`,
+          which no CI builds (§8.11)
     - [x] `client/macos` — the Tauri tray app: four onboarding screens and a
           menu bar item, over the same daemon
-    - [ ] **Bundle the inference engine** — a built app currently ships without
-          one ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.22)
+    - [x] **Bundle the inference engine** — the whole `sidecar-bin/` directory
+          ships as a bundle resource ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.22)
     - [ ] Launch-at-login and the "keep this Mac available" toggle
-    - [ ] Signed, notarized DMG
+    - [x] **Signed, notarized DMG** — `Hearth-0.1.0.dmg`, signed with a
+          Developer ID, notarized by Apple and stapled. Gatekeeper accepts it
+          copied out of the image and quarantined, so a stranger's Mac will open
+          it. Not yet built by CI, and not yet installed on a second machine
+          ([`REMAINING.md`](docs/mvp/REMAINING.md) §1)
   - [ ] Installer for Windows
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect

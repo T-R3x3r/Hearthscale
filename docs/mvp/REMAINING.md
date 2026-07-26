@@ -20,58 +20,100 @@ inference, and answers chats from a phone on cellular. Every behavioural clause
 of the client's exit criterion is verified live — coming online, stop
 mid-generation, client kill mid-stream, broker redeploy, revocation.
 
-What a stranger cannot do is **install it**. There is no signed, notarized DMG,
-and Gatekeeper will refuse an unsigned app. That is the whole remaining gap
-between "it works on our Mac" and "it works on someone else's".
+**As of 2026-07-26 there is a signed, notarized, stapled DMG.** `Hearth-0.1.0.dmg`,
+28 MB, signed by `Developer ID Application: Andreas K. (2W8D5VKT63)`, notarized
+by Apple and stapled — both the app and the disk image. Verified the way it will
+actually be met: mounted, copied out, marked with a quarantine flag as a browser
+download would, and assessed `accepted / source=Notarized Developer ID`.
 
-| Component              | State                                                         |
-| ---------------------- | ------------------------------------------------------------- |
-| Wire protocol, broker  | Built, deployed, verified live                                |
-| Web app                | Built, deployed; mobile pass still pending                    |
-| `client/core` + daemon | Built; 79 tests; verified against production                  |
-| `client/macos` shell   | Onboarding + tray built; launch-at-login and sleep toggle not |
-| Packaging              | **Not started** — the blocker                                 |
+The remaining gap is no longer Gatekeeper. It is that **the DMG has only ever
+been opened on the Mac that built it** — a fresh-machine install, and the
+two-build Keychain check ([`SHORTCUTS.md`](SHORTCUTS.md) §8.12), are still
+unrun.
+
+| Component              | State                                                          |
+| ---------------------- | -------------------------------------------------------------- |
+| Wire protocol, broker  | Built, deployed, verified live                                 |
+| Web app                | Built, deployed; mobile pass still pending                     |
+| `client/core` + daemon | Built; 79 tests; verified against production                   |
+| `client/macos` shell   | Onboarding + tray built; launch-at-login and sleep toggle not  |
+| Packaging              | Signed, notarized, stapled DMG builds locally; CI run untested |
 
 ---
 
-## 1. Packaging — the only thing between here and a shippable demo
+## 1. Packaging — was the only thing between here and a shippable demo
 
-### Blocked on a human (Apple)
+**Done 2026-07-26, end to end.** A signed and notarized DMG builds from a single
+command. What is left is running it in CI and on a Mac that is not this one.
 
-Nothing in this section can be done from a terminal, and everything else waits
-on it.
+### The Apple set-up — complete
 
-1. **Decide Individual vs Organization** on the Apple Developer account. On an
-   Individual account the signature carries the developer's **legal name**, and
-   that is what Gatekeeper shows a stranger on first launch — not "Hearthscale".
-   Converting is not instant (D-U-N-S, verification), so settle it before the
-   certificate, not after.
-2. **Create a Developer ID Application certificate.** Specifically that one.
-   Apple Distribution and Mac App Store certificates **cannot** sign
-   self-distributed apps, and the mistake only surfaces when signing fails.
-3. **Create notarization credentials.** An App Store Connect API key (issuer ID,
-   key ID, `.p8`) is preferable to an app-specific password because it works
-   unattended in CI. Note the **Team ID** while you are there.
-4. **Store them as GitHub secrets**: the certificate as a base64 `.p12`, its
-   password, and the notarization credentials.
+Kept as a record, because a certificate expires and this gets done again.
 
-### Code work — can be done before the certificate exists
+1. ~~**Decide Individual vs Organization.**~~ **Individual**, in the developer's
+   own name. Gatekeeper says the app is from **Andreas K.** — the abbreviated
+   form on the account, not "Hearthscale" — which is accepted, and worth having
+   an answer ready for at a demo. Converting later is a Keychain ACL migration
+   for every paired Mac, not a re-upload
+   ([`SHORTCUTS.md`](SHORTCUTS.md) §8.12); see
+   [`04-macos-client.md`](04-macos-client.md) decision 4.
+2. ~~**Create a Developer ID Application certificate.**~~ Issued 2026-07-26 as
+   `Developer ID Application: Andreas K. (2W8D5VKT63)`. Key and CSR came from
+   `client/macos/scripts/make-csr.sh` and live in `~/.hearthscale/signing/` —
+   **outside the repo, and Apple cannot reissue the private key, so back that
+   directory up.** It **expires 2027-02-01**, roughly six months out rather than
+   the usual five years; renew before then or signing stops.
+3. ~~**Import it.**~~ `client/macos/scripts/import-cert.sh` did it, bundling
+   Apple's intermediate — a `.p12` with only the leaf fails on CI runners with
+   "unable to build chain to self-signed root".
+4. ~~**Create notarization credentials.**~~ An App Store Connect API key, under
+   Users and Access → Integrations → Keys, **Team Key with the Developer role**
+   — the least privilege that can notarize. Note that the page needs API access
+   granted by the Account Holder first; until then it shows only "Permission is
+   required" and there is no issuer ID on it to read.
+5. ~~**Store the six GitHub secrets**~~ listed at the top of
+   [`.github/workflows/release.yml`](../../.github/workflows/release.yml).
+6. **Run the release workflow manually** (`workflow_dispatch`) before tagging
+   anything — **still to do.** The pipeline is proven locally, so this is
+   checking that a runner can do it too: that the `.p12` imports into a
+   throwaway keychain, that `set-key-partition-list` really stops `codesign`
+   blocking on a GUI prompt no one can answer, and that the DMG lands as an
+   artifact. `workflow_dispatch` needs `release.yml` on `main` before it appears
+   in the Actions UI.
 
-- Entitlements file(s) and hardened-runtime configuration.
-- `LSUIElement` in `Info.plist`. The app currently sets its accessory policy at
-  runtime, which can flash a Dock icon on launch.
-- An **inside-out signing script**. Already proven ad-hoc; see the measurements
-  below.
-- A **tag-triggered release workflow** on a macOS runner: build → sign →
-  notarize → staple → upload the DMG.
-- Keep an ad-hoc verification path so the bundle's structure can be checked
-  without a certificate, which is how everything below was learned.
+### Code work — done 2026-07-26
+
+- ~~Entitlements and hardened-runtime configuration.~~
+  `client/macos/entitlements/` — an empty dict for the app (hardened runtime,
+  no exceptions) and the library-validation fallback for the sidecar, which
+  `sign-app.sh` applies only under `--relax-sidecar`.
+- ~~`LSUIElement` in `Info.plist`.~~ `client/macos/Info.plist`, merged by the
+  bundler and verified present in a built app. The runtime
+  `set_activation_policy` call stays, for a binary run straight out of
+  `target/`.
+- ~~An inside-out signing script.~~ `client/macos/scripts/sign-app.sh`. Signs
+  36 nested Mach-O files plus the bundle — the measured 37 — clean
+  `--verify --deep --strict`, first ad-hoc and then with the real Developer ID.
+- ~~A tag-triggered release workflow.~~
+  [`.github/workflows/release.yml`](../../.github/workflows/release.yml), on
+  `client-v*` plus manual dispatch, on an Apple Silicon runner.
+- ~~Keep an ad-hoc verification path.~~ `--adhoc` on both scripts;
+  `package.sh --adhoc --skip-notarize` builds a mountable DMG with no Apple
+  involvement at all.
+
+One discovery worth knowing before reading any of it: **Tauri's bundler will not
+sign the engine.** It builds its sign list from frameworks and `externalBin`;
+our engine is a bundle _resource_, and `copy_resources` output never reaches
+that list. Setting `signingIdentity` in `tauri.conf.json` therefore produces a
+bundle that verifies at the top and has 36 unsigned binaries inside it. The
+build runs `--no-sign` and `sign-app.sh` owns signing for exactly this reason.
 
 ### Already measured, no certificate needed
 
-From [`04-macos-client.md`](04-macos-client.md) branch 3 — worth re-reading
-before writing the signing script, because two of these would otherwise only
-appear at the first signed build:
+From [`04-macos-client.md`](04-macos-client.md) branch 3. Both are handled by
+`sign-app.sh` now; they are kept here because they explain why it looks the way
+it does, and either would silently come back if someone "simplified" it into a
+single `codesign --deep`:
 
 - **37 Mach-O files need signing**, not one: the app, `llama-server`, and 35
   dylibs. Sign **inside-out** — nested binaries first, then the bundle.
@@ -81,22 +123,41 @@ appear at the first signed build:
   `Library not loaded: @rpath/libllama-server-impl.dylib`, because Library
   Validation demands loaded dylibs share the main executable's Team ID.
 
-### Open risks that need the certificate to settle
+### Risks that needed the certificate — both closed 2026-07-26
 
-Find these out **early**, not at the end:
+Settled by the first real signed build, run locally with
+`Developer ID Application: Andreas K. (2W8D5VKT63)`. Neither forced a change to
+the bundle layout, which is the outcome worth knowing: **nothing was rearranged
+to make signing work.**
 
-- **Does same-team signing satisfy Library Validation?** It should — all 37
-  files would carry one team — but it is an assumption. Verified fallback: a
-  `com.apple.security.cs.disable-library-validation` entitlement on the sidecar
-  alone. Prefer same-team; reach for the entitlement only if forced.
-- **Does the notary service accept executables in `Contents/Resources/`?** The
-  engine lives there because it needs its dylibs beside it. If notarization
-  refuses, the fix is `install_name_tool` to rewrite the rpath and move dylibs
-  to `Contents/Frameworks/` — real work, so attempt the first notarization
-  before building anything on top of the current layout.
+- ~~**Does same-team signing satisfy Library Validation?**~~ **Yes.** Signed
+  `--options runtime` with all 37 files carrying team `2W8D5VKT63`,
+  `llama-server` starts and reports `version: 10107`. The ad-hoc failure
+  (`Library not loaded: @rpath/libllama-server-impl.dylib`) was purely the
+  absent Team ID, exactly as suspected. **`--relax-sidecar` is therefore not
+  used**, and `llama-server.entitlements` stays unapplied — the sidecar runs
+  with library validation fully on. `sign-app.sh` launches the engine as its
+  last step, so a regression here fails the build rather than reaching a user.
+- ~~**Does the notary service accept executables in `Contents/Resources/`?**~~
+  **Yes.** `status: Accepted`, then `The staple and validate action worked!`.
+  No `install_name_tool` rpath surgery, no moving 35 dylibs to
+  `Contents/Frameworks/`. The engine stays where it is.
+
+Still open, and genuinely cannot be closed here:
+
 - **[`SHORTCUTS.md`](SHORTCUTS.md) §8.12 — the Keychain prompt.** Closing it
-  needs **two** signed builds: install, pair, update, confirm no password modal.
-  A modal asking for the login password reads as malware to a normal user.
+  needs **two** signed builds on a real Mac: install, pair, update, confirm no
+  password modal. A modal asking for the login password reads as malware to a
+  normal user. The release workflow uploads the DMG as an artifact on every run,
+  including manual ones, so the second build does not need a tag.
+
+One thing that cost time and is worth not repeating: **notarization credentials
+fail with a bare `401 Unauthenticated` that names nothing.** The cause was an
+unrelated `.p8` sitting in `~/Downloads` from months earlier — App Store Connect
+API keys and APNs keys are both 256-bit EC and indistinguishable on disk. The
+issuer ID was right all along. Both `package.sh` and the release workflow now
+authenticate against `notarytool history` **before** building or signing
+anything, so a bad credential costs a second rather than eight minutes at 10x.
 
 ### Cost
 
@@ -177,6 +238,10 @@ client/core/scripts/fetch-llama-server.sh
 
 cd client && cargo test          # 84 tests across the daemon and the shell
 cd macos && cargo tauri dev      # runs the app; watches files and restarts on save
+
+# the whole packaging pipeline, no Apple account involved: builds, signs
+# ad-hoc, produces a mountable DMG. Proves structure, never runtime.
+client/macos/scripts/package.sh --adhoc --skip-notarize
 ```
 
 `client/` is a **separate Cargo workspace** — no `pnpm` command builds or tests

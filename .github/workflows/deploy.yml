@@ -21,6 +21,7 @@ on:
       - '**/*.md'
       - '.github/workflows/ci.yml'
       - '.github/workflows/client.yml'
+      - '.github/workflows/release.yml'
   # Always available as an escape hatch — including for a change this filter
   # skipped that turns out to matter after all.
   workflow_dispatch:

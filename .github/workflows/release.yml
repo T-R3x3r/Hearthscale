@@ -1,0 +1,187 @@
+name: Release (macOS client)
+
+# Builds, signs, notarizes and publishes Hearth.dmg.
+#
+# ## Why this is tag-triggered and nothing else
+#
+# A macOS runner bills at **10x** on a private repo. A release build is roughly
+# 5–10 minutes, so 50–100 billed minutes each time this runs. That is fine for
+# a release and indefensible on every push, which is why there is no `push:
+# branches` trigger here and why the tag is scoped to `client-v*` — a website
+# tag must not start a ten-minute Rust build.
+#
+# The runner must be Apple Silicon (macos-14 or newer). The engine we bundle is
+# the Metal arm64 build and `fetch-llama-server.sh` refuses to run anywhere
+# else, so an x86 runner fails at the first step rather than producing a DMG
+# that dies on every modern Mac.
+#
+# ## Secrets it needs
+#
+#   APPLE_CERTIFICATE_P12       Developer ID Application cert + key + Apple's
+#                               intermediate, as base64 of a .p12
+#   APPLE_CERTIFICATE_PASSWORD  the password that .p12 was exported with
+#   APPLE_SIGNING_IDENTITY      "Developer ID Application: Name (TEAMID)"
+#   APPLE_NOTARY_KEY_P8         base64 of the App Store Connect .p8
+#   APPLE_NOTARY_KEY_ID         the key's ID
+#   APPLE_NOTARY_ISSUER_ID      the issuer UUID
+#
+# An API key rather than an app-specific password because it works unattended
+# and can be revoked on its own. `client/macos/scripts/import-cert.sh` produces
+# the first two locally.
+#
+# The certificate must be **Developer ID Application**. Apple Distribution and
+# Mac App Store certificates cannot sign a self-distributed app, and that only
+# surfaces here, as a signing failure that does not name the cause.
+
+on:
+  push:
+    tags:
+      - 'client-v*'
+  # So the first run — the one that finds out whether the notary service
+  # accepts an executable in Contents/Resources/ — does not need a tag pushed
+  # to main to try it.
+  workflow_dispatch:
+
+jobs:
+  dmg:
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    permissions:
+      contents: write # to create the release and upload the DMG
+
+    steps:
+      # First, before anything expensive. `notarytool history` is a cheap read
+      # that authenticates exactly as a submission does, and notarytool ships
+      # with the runner's Xcode, so this needs no setup at all. Everything
+      # below it — toolchain, `cargo install tauri-cli`, the engine download,
+      # the build — is roughly eight minutes at 10x billing, and none of it is
+      # worth spending to find out a UUID was pasted wrong.
+      - name: Check the notarization credentials
+        env:
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          NOTARY_KEY_P8: ${{ secrets.APPLE_NOTARY_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          echo -n "$NOTARY_KEY_P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          if ! out=$(xcrun notarytool history \
+                --key "$RUNNER_TEMP/notary.p8" \
+                --key-id "$NOTARY_KEY_ID" \
+                --issuer "$NOTARY_ISSUER_ID" 2>&1 | head -5); then
+            echo "::error::Apple rejected the notarization credentials"
+            printf '%s\n' "$out"
+            echo "On 401: the issuer ID is the UUID above the key list in App"
+            echo "Store Connect > Users and Access > Integrations > Keys, the"
+            echo "key ID must match the .p8, and the key needs the Developer"
+            echo "role. On 403: bump the role."
+            exit 1
+          fi
+          echo "credentials accepted"
+
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/bin/cargo-tauri
+            client/target
+          key: macos-release-${{ hashFiles('client/Cargo.lock') }}
+          restore-keys: macos-release-
+
+      - name: Install the Tauri CLI
+        run: |
+          if [ ! -x ~/.cargo/bin/cargo-tauri ]; then
+            cargo install tauri-cli --locked --version '^2'
+          fi
+          cargo tauri --version
+
+      # Not committed, checksum-verified by the script. A bundle without it
+      # pairs, comes online and cannot answer anything (SHORTCUTS.md §8.22).
+      - name: Fetch the inference engine
+        run: client/core/scripts/fetch-llama-server.sh
+
+      # A dedicated keychain, not the runner's login one: it is unlocked with a
+      # password that exists only for this job, and it is deleted afterwards
+      # even when the build fails.
+      - name: Import the signing certificate
+        env:
+          CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN=$RUNNER_TEMP/hearth-signing.keychain-db
+          KEYCHAIN_PASSWORD=$(uuidgen)
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+          echo -n "$CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          # Default keychains re-lock after five minutes of inactivity, which
+          # is shorter than this build and produces a hang rather than an error.
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" \
+            -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign -f pkcs12
+          # Without this, codesign blocks on a GUI prompt for keychain access
+          # that no one is there to answer — the job hangs until it times out.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychain -d user -s "$KEYCHAIN" login.keychain
+
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security find-identity -v -p codesigning "$KEYCHAIN"
+
+      - name: Build, sign, notarize
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          NOTARY_KEY_P8: ${{ secrets.APPLE_NOTARY_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          echo -n "$NOTARY_KEY_P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          export NOTARY_KEY="$RUNNER_TEMP/notary.p8"
+          client/macos/scripts/package.sh --identity "$APPLE_SIGNING_IDENTITY"
+
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "Hearth ${GITHUB_REF_NAME#client-v}" \
+            --generate-notes \
+            client/target/release/dist/*.dmg
+
+      # Uploaded whether or not a tag triggered this, so a manual run can be
+      # installed on a real Mac — which is the only way to answer the two
+      # questions signing cannot: whether the app opens on a machine that has
+      # never seen it, and whether a second build prompts for the login
+      # password (SHORTCUTS.md §8.12).
+      - name: Keep the DMG
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hearth-dmg
+          path: client/target/release/dist/*.dmg
+          if-no-files-found: warn
+
+      - name: Clean up credentials
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12"
+          if [ -n "${KEYCHAIN:-}" ]; then
+            security delete-keychain "$KEYCHAIN" || true
+          fi
