@@ -993,6 +993,15 @@ Verified live, both paths: `SIGTERM` left **zero** `llama-server` processes and
 cleared the record; `SIGKILL` orphaned 13.4 GB as expected, and the next start
 reaped it — `reaped an llama-server orphaned by a previous run pid=46114`.
 
+**Then found again in the shipped artifact, 2026-07-26.** The fix above went
+into `hearthd`'s `main`, and the Tauri app has its own. Tauri turns the Dock's
+Quit and a logout into `RunEvent::Exit`, but nothing catches a signal, so
+`SIGTERM`ing a built `Hearth.app` killed it outright and left the engine
+running. Caught by testing the bundle rather than assuming the earlier fix
+covered it — the dev tool was protected and the product was not. The shell now
+routes `SIGTERM` and `SIGINT` through the same shutdown path; re-verified
+against a rebuilt bundle.
+
 ### 8.20 The design tokens are vendored, not imported — **Medium**
 
 The shell has no JS toolchain — `client/` is a Cargo workspace, deliberately not
@@ -1038,27 +1047,28 @@ editable source.
 hint that its output is unsuitable. Worth a note there, or a genuine template
 variant in the brand set.
 
-### 8.22 A packaged app would have no inference engine — **High**
+### 8.22 A packaged app would have no inference engine — ~~**High**~~ **fixed 2026-07-26**
 
-`llama-server` is fetched by `client/core/scripts/fetch-llama-server.sh` into
-`client/core/sidecar-bin/` and is deliberately not committed. Nothing copies it
-into the bundle: `tauri.conf.json` declares no `externalBin`, so `cargo tauri
-build` produces a `Hearth.app` whose engine is missing.
+`llama-server` is fetched into `client/core/sidecar-bin/` and not committed, and
+nothing copied it into the bundle. `cargo tauri build` produced a `Hearth.app`
+whose engine was simply absent — invisible in development, because the shell
+falls back to the repo's copy when the configured path does not exist.
 
-Invisible in development, because `Shell::new` falls back to the repo's copy
-when the configured path does not exist — which is right for `cargo tauri dev`
-and precisely what would hide this until the first DMG.
+**Fixed** as a bundle **resource**, not a Tauri sidecar. `externalBin` copies a
+single binary, and this is a directory: `llama-server` resolves 35 dylibs
+through `@rpath` with an `LC_RPATH` of `@loader_path`, so they must travel
+together and sit beside it. `Shell::resolve_sidecar` looks in
+`Contents/Resources/sidecar-bin/` before the repo, with an explicit
+`HEARTH_ENGINE_BINARY` or an existing configured path winning over both.
 
-_What breaks:_ the packaged app pairs, downloads 9 GB, and then fails to start
-an engine forever. The supervision loop retries with backoff and the device
-never comes online, which is the correct behaviour for an impossible situation
-and a terrible first run.
+Verified against a real bundle rather than reasoned about: the engine is
+present, the 35 dylibs are beside it, the executable bit survives bundling,
+`llama-server --version` runs from inside the `.app`, and the packaged app came
+online serving from `Hearth.app/Contents/Resources/`.
 
-**Fix:** declare the sidecar in `tauri.conf.json` and remember it is a
-**directory**, not a binary — `llama-server` resolves 35 dylibs through
-`@rpath`/`@loader_path`, so all of them must be bundled beside it and each must
-be signed. Belongs with branch 3 packaging in
-[`04-macos-client.md`](04-macos-client.md).
+The repo fallback stays, because it is what makes `cargo tauri dev` work — but
+it is deliberately last, deliberately narrow, and it is exactly what hid this
+for an afternoon.
 
 ### 8.23 The onboarding screens have no automated coverage — **Medium**
 
@@ -1105,8 +1115,8 @@ cheaper to catch than that: a test asserting every `invoke(...)` string in
     Finish it before packaging is automated.
 12. ~~**8.6, 8.6b** — stall detection and retry for the download.~~ Done
     2026-07-26.
-13. **8.22** — bundle the `llama-server` sidecar. Blocks packaging outright: a
-    built `.app` has no engine, and development hides it.
+13. ~~**8.22** — bundle the `llama-server` sidecar.~~ Done 2026-07-26, verified
+    against a real bundle.
 14. **8.23** — a way to replay onboarding without unpairing, and coverage for
     the four screens a new user cannot avoid.
 15. Everything else, roughly by severity.

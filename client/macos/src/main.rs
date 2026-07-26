@@ -259,6 +259,36 @@ fn main() {
                 .build(app)?;
             tray::refresh(&handle, &tray, initial, None)?;
 
+            // Tauri turns the Dock's Quit and a logout into `RunEvent::Exit`,
+            // but nothing catches a signal. `pkill`, `killall` and a script
+            // stopping the app therefore killed it outright and left
+            // `llama-server` reparented and running — the same defect as
+            // `SHORTCUTS.md` §8.19, which was fixed in `hearthd` and not here,
+            // where it actually ships. Verified by SIGTERMing a built bundle
+            // and finding the engine still alive.
+            let signals = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                use tokio::signal::unix::{signal, SignalKind};
+
+                let (mut term, mut interrupt) =
+                    match (signal(SignalKind::terminate()), signal(SignalKind::interrupt())) {
+                        (Ok(term), Ok(interrupt)) => (term, interrupt),
+                        _ => {
+                            tracing::warn!("cannot listen for signals; quit from the menu bar");
+                            return;
+                        }
+                    };
+
+                tokio::select! {
+                    _ = term.recv() => tracing::info!("SIGTERM — stopping"),
+                    _ = interrupt.recv() => tracing::info!("SIGINT — stopping"),
+                }
+
+                // Stop the engine before exiting, or it outlives us.
+                signals.state::<AppState>().shell.stop().await;
+                signals.exit(0);
+            });
+
             if paired {
                 // Already set up: start serving quietly, window stays hidden.
                 let handle = handle.clone();

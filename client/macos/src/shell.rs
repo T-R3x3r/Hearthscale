@@ -95,7 +95,7 @@ pub struct Shell {
 impl Shell {
     pub fn new() -> Result<Self, DaemonError> {
         let mut config = Config::from_env()?;
-        resolve_dev_sidecar(&mut config);
+        resolve_sidecar(&mut config);
         let store: Arc<dyn TokenStore> = Arc::new(KeychainStore);
         let probe: Arc<dyn HardwareProbe> = Arc::new(SysctlProbe);
         let daemon = Arc::new(Daemon::new(config, Arc::clone(&store), Arc::clone(&probe))?);
@@ -200,28 +200,52 @@ impl Shell {
     }
 }
 
-/// Point a development build at the sidecar in the repo.
+/// Find `llama-server`.
 ///
-/// `Config` defaults the engine to a binary sitting next to the executable,
-/// which is right for a bundle (`Hearth.app/Contents/MacOS/`) and wrong for
-/// `cargo tauri dev`, where the executable is in `target/debug/`. Without this
-/// the daemon starts, takes its lock, finds no engine, and retries quietly
-/// forever — which looks exactly like nothing happening.
+/// `Config` defaults it to a path beside the executable, which is where a
+/// Tauri **sidecar** would land. Ours is not a sidecar: `llama-server` resolves
+/// 35 dylibs through `@rpath` with an `LC_RPATH` of `@loader_path`, so the
+/// whole directory has to travel together, and Tauri's `externalBin` copies a
+/// single binary. It ships as a bundle **resource** instead.
 ///
-/// Only applies when the configured path is missing and the repo copy exists,
-/// so it can never override a real bundle or an explicit
-/// `HEARTH_ENGINE_BINARY`.
-fn resolve_dev_sidecar(config: &mut Config) {
-    if config.engine_binary.exists() || std::env::var_os("HEARTH_ENGINE_BINARY").is_some() {
+/// Order matters. An explicit `HEARTH_ENGINE_BINARY` or an existing configured
+/// path wins, so this can never override a deliberate choice; then the bundle;
+/// then the repo, which is what makes `cargo tauri dev` work.
+///
+/// The repo fallback is the dangerous one — it is why a packaged app with no
+/// engine at all looked fine in development for a whole afternoon
+/// (`SHORTCUTS.md` §8.22). It is deliberately last and deliberately narrow.
+fn resolve_sidecar(config: &mut Config) {
+    if std::env::var_os("HEARTH_ENGINE_BINARY").is_some() || config.engine_binary.exists() {
         return;
     }
 
-    let in_repo =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/sidecar-bin/llama-server");
-    if in_repo.exists() {
-        tracing::info!(path = %in_repo.display(), "using the repo's llama-server (development)");
-        config.engine_binary = in_repo;
+    for candidate in [bundled_sidecar(), repo_sidecar()].into_iter().flatten() {
+        if candidate.exists() {
+            tracing::info!(path = %candidate.display(), "found llama-server");
+            config.engine_binary = candidate;
+            return;
+        }
     }
+
+    tracing::error!(
+        configured = %config.engine_binary.display(),
+        "no llama-server found — the engine cannot start"
+    );
+}
+
+/// `Hearth.app/Contents/Resources/sidecar-bin/llama-server`, derived from the
+/// executable rather than from Tauri's resource resolver so that this stays a
+/// plain function the daemon can use before any app exists.
+fn bundled_sidecar() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let macos_dir = exe.parent()?;
+    Some(macos_dir.join("../Resources/sidecar-bin/llama-server"))
+}
+
+/// The copy `client/core/scripts/fetch-llama-server.sh` installs.
+fn repo_sidecar() -> Option<std::path::PathBuf> {
+    Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/sidecar-bin/llama-server"))
 }
 
 /// What onboarding shows before committing the user to a download.

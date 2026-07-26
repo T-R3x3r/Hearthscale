@@ -56,12 +56,13 @@ so `ui/tokens.css` is a verbatim copy of the `:root` block from
 palette or type change. Only tokens are vendored — components are not, so there
 is one place to look when a colour changes. Recorded as `SHORTCUTS.md` §8.20.
 
-**A packaged app has no engine.** `tauri.conf.json` declares no `externalBin`,
-so `cargo tauri build` produces a bundle without `llama-server`. Development
-hides this: `Shell::new` falls back to the repo's `sidecar-bin` when the
-configured path is missing. Packaging has to bundle the sidecar — and it is a
-**directory**, not a binary, because `llama-server` resolves 35 dylibs through
-`@rpath`/`@loader_path`. Recorded as `SHORTCUTS.md` §8.22.
+**The engine ships as a resource, not a sidecar.** Tauri's `externalBin` copies
+a single binary; `llama-server` needs its 35 dylibs beside it, because it
+resolves them through `@rpath` with an `LC_RPATH` of `@loader_path`. So the
+whole `sidecar-bin/` directory is a bundle resource, and `resolve_sidecar` looks
+in `Contents/Resources/` before falling back to the repo copy. That fallback is
+what makes `cargo tauri dev` work — and is what hid a bundle with no engine in
+it for an afternoon (`SHORTCUTS.md` §8.22).
 
 ## Tests
 

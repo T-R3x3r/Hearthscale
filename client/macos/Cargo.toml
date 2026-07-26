@@ -16,6 +16,6 @@ serde_json = "1"
 # `image-png` provides Image::from_bytes — without it the only
 # constructor takes raw RGBA, and the tray icon is a PNG.
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "signal", "sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
