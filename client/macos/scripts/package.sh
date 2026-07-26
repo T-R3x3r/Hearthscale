@@ -180,8 +180,18 @@ if [[ $SKIP_NOTARIZE -eq 0 ]]; then
 fi
 
 echo "==> building the disk image"
+# The whole directory, not just this build's filename.
+#
+# `dist/` lives under `client/target`, which CI caches, so a DMG built by an
+# earlier run is restored into it — with a different version in its name, since
+# the version now comes from the tag. Removing only "$DMG" left the old one
+# sitting there, and `gh release create dist/*.dmg` duly published both:
+# release client-v0.1.1 shipped Hearth-0.1.0.dmg alongside Hearth-0.1.1.dmg.
+#
+# Treating this as a build output directory that is emptied first also fixes
+# the same accumulation locally, where nothing ever cleans it.
+rm -rf "$DIST"
 mkdir -p "$DIST"
-rm -f "$DMG"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 cp -R "$APP" "$STAGE/"
