@@ -149,14 +149,27 @@ Fresh Mac → install DMG → onboard in under 5 minutes → device shows online
 
 ### Where it stands (2026-07-26, live against `broker.hearthscale.com`)
 
-| Step                               | Status                                                         |
-| ---------------------------------- | -------------------------------------------------------------- |
-| Install DMG, onboard in 5 minutes  | ❌ no shell, no DMG — pairing is a terminal command            |
-| Device shows online on the website | ✅                                                             |
-| Chat from a phone on cellular      | ✅ the true NAT test, Wi-Fi off                                |
-| Survives client kill mid-stream    | ⏳ untested                                                    |
-| Survives a broker redeploy         | ✅ unstaged — drained socket, two reconnects, jittered backoff |
+| Step                               | Status                                                            |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| Install DMG, onboard in 5 minutes  | ❌ no shell, no DMG — pairing is a terminal command               |
+| Device shows online on the website | ✅                                                                |
+| Chat from a phone on cellular      | ✅ the true NAT test, Wi-Fi off, real Qwen3-14B answers           |
+| Survives client kill mid-stream    | ✅ `SIGKILL` mid-generation → "client disconnected" in the web UI |
+| Survives a broker redeploy         | ✅ unstaged — drained socket, two reconnects, jittered backoff    |
 
-Everything green above ran against a **19 MB stand-in model**, deliberately: the
-point was to prove the network path before spending 9 GB. The real Qwen3-14B run
-is the remaining step before this reads as a demo rather than a plumbing test.
+**Every behavioural clause is verified.** What remains is packaging: there is no
+`.app`, so "install and onboard in five minutes" is still a terminal exercise.
+
+Two more, outside the criterion but tested the same session:
+
+- **Stop mid-generation** — `chat.cancel` from the browser produced
+  `finished (Cancelled)` on the device, through production.
+- **Revocation is terminal** — Unpair in the web app closed the socket with
+  4401; the client parked in `SignedOut`, wiped its Keychain token (verified
+  independently with `security find-generic-password`), stopped `llama-server`,
+  and made **zero** reconnect attempts. Decision 3, working.
+
+The kill test also earned its keep: the broker marked the device offline within
+a second and the web UI showed a clean error, but 13.5 GB of `llama-server`
+survived the client's death ([`SHORTCUTS.md`](SHORTCUTS.md) §8.19). The
+graceful path reaps the sidecar correctly — only the signal path does not.

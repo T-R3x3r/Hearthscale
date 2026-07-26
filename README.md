@@ -174,8 +174,9 @@ a signed DMG, so real hardware can join an account without a terminal.
 `broker.hearthscale.com`, appeared online in the web app, and answered chats
 from a **phone on cellular with Wi-Fi off** — the NAT claim the product rests
 on. It also survived a broker redeploy mid-session by reconnecting on its own.
-That run used a stand-in model to prove the network path first; the real
-Qwen3-14B run and the packaged app are what remain.
+Every behavioural clause of the exit criterion is verified — including stop
+mid-generation, revocation, and surviving a client kill mid-stream. What remains
+is packaging: there is no `.app`, so onboarding is still a terminal exercise.
 
 "Covers" is not "finished": the client's own compromises are catalogued in
 [`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8, and two of them (no engine

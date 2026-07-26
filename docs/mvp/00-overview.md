@@ -151,7 +151,11 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 ## Integration hardening checklist
 
-- [x] Device disconnect mid-generation — automated broker integration test.
+- [x] Device disconnect mid-generation — automated broker integration test, and
+      confirmed live 2026-07-26 by `SIGKILL`ing a real client mid-stream: the
+      broker marked it offline within a second and the web UI showed a clean
+      error. It also exposed [`SHORTCUTS.md`](SHORTCUTS.md) §8.19 — 13.5 GB of
+      `llama-server` outlived the client.
 - [x] Durable broker restart with an existing device token — manually verified
       locally; the device reconnected without pairing again.
 - [x] Keepalive against a real client — a device stays online across a sweep,
@@ -227,11 +231,9 @@ any existing test: §2.7 above, and the Docker build context silently growing by
 
 - The pairing-code UI and device rename/unpair controls inside the full-stack
   browser suite. Chat → stop → relay re-authentication → reload is covered.
-- **Client kill mid-stream**, seen from the web UI — the last untested failure
-  state in the exit criterion.
-- **A real model.** Everything above ran against a 19 MB stand-in so the
-  plumbing could be proven before spending 9 GB. Qwen3-14B is what the demo
-  ships with.
+- Nothing in the exit criterion's **behaviour** — all of it is now verified,
+  including client kill mid-stream (a clean "client disconnected" in the web UI),
+  stop mid-generation, revocation, and Qwen3-14B answering for real.
 - **The packaged app.** There is no Tauri shell and no DMG, so "fresh Mac →
   install → onboard in five minutes" is still a terminal exercise.
 - **Demo dry-run:** record the YC application demo flow end to end as the final
