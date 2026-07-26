@@ -1,0 +1,76 @@
+# Hearth — the macOS app
+
+The tray app. Deliberately thin: it owns a window, a menu bar item, and the
+translation between them. Everything that decides anything — pairing,
+revocation, engine supervision, reconnection, the single-instance lock — lives
+in [`../core`](../core) and is tested there.
+
+Plan: [`docs/mvp/04-macos-client.md`](../../docs/mvp/04-macos-client.md) branch 2.
+
+## Run it
+
+```sh
+../core/scripts/fetch-llama-server.sh   # the inference sidecar, once
+cargo tauri dev                          # from this directory
+```
+
+`cargo tauri dev` **watches the source tree and restarts the app on every file
+change**, including the icons. From the menu bar that looks exactly like a crash
+loop, and each restart reloads a multi-gigabyte model. When iterating on assets,
+run the built binary instead:
+
+```sh
+cargo build -p hearth-macos
+../target/debug/hearth-macos
+```
+
+An already-paired Mac skips onboarding and starts serving with the window
+hidden. There is currently **no way to replay onboarding without unpairing**
+(`SHORTCUTS.md` §8.23).
+
+## Layout
+
+| Path                | What it is                                                         |
+| ------------------- | ------------------------------------------------------------------ |
+| `src/main.rs`       | Tauri wiring: commands, events, tray callbacks, lifecycle          |
+| `src/shell.rs`      | One daemon, started and stopped on request; `DaemonState` → status |
+| `src/tray.rs`       | The menu bar item and its menu                                     |
+| `ui/`               | Four static onboarding screens — no framework, no build step       |
+| `ui/tokens.css`     | Design tokens **vendored** from `apps/web` — see below             |
+| `icons/icon-gs.png` | The menu bar icon; `icon-gs.tga` is its editable source            |
+
+## Three things that will bite you
+
+**The tray icon must be a template image.** macOS draws it from the **alpha
+channel only** — RGB is discarded so the system can recolour the silhouette for
+light and dark menu bars. Anything largely opaque renders as a featureless
+block, which is what both the colour app icon and the brand's
+`icon-mono-32.png` (93% opaque, despite looking monochrome) did. The current
+asset is 56% transparent. It is embedded with `include_bytes!`, so **a new icon
+needs a rebuild** to take effect.
+
+**The design tokens are copied, not imported.** `client/` has no JS toolchain,
+so `ui/tokens.css` is a verbatim copy of the `:root` block from
+`apps/web/src/styles/design-system.css`. Re-copy it with
+`./scripts/sync-design-tokens.sh` (or `--check` to fail when stale) after any
+palette or type change. Only tokens are vendored — components are not, so there
+is one place to look when a colour changes. Recorded as `SHORTCUTS.md` §8.20.
+
+**A packaged app has no engine.** `tauri.conf.json` declares no `externalBin`,
+so `cargo tauri build` produces a bundle without `llama-server`. Development
+hides this: `Shell::new` falls back to the repo's `sidecar-bin` when the
+configured path is missing. Packaging has to bundle the sidecar — and it is a
+**directory**, not a binary, because `llama-server` resolves 35 dylibs through
+`@rpath`/`@loader_path`. Recorded as `SHORTCUTS.md` §8.22.
+
+## Tests
+
+```sh
+cargo test -p hearth-macos
+```
+
+Five, all on the state mapping the tray renders from — that a crashed engine
+stops claiming "Online", that active requests collapse into one "Serving"
+state, that Paused is not an error. **The onboarding screens have no automated
+coverage** (`SHORTCUTS.md` §8.23); the four screens a new user cannot avoid are
+verified by hand.

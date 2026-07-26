@@ -127,10 +127,25 @@ obvious, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
 
 ### Branch 2 — `client/macos` (Tauri shell)
 
-- Onboarding window: pair → hardware summary → "we recommend model X" → download with progress → done. Styled per [`BRAND.md`](../BRAND.md) (flat/industrial, Space Grotesk + JetBrains Mono).
-- Tray menu: status dot (online/offline/serving/signed out), active model, pause serving, open dashboard, quit.
-- Launch-at-login.
-- Sleep prevention via IOKit power assertion, exposed as a "keep this Mac available" toggle — critical for the Mac-mini-as-home-server story.
+- ~~Onboarding window: pair → hardware summary → "we recommend model X" → download with progress → done.~~ **Built 2026-07-26.** Four static screens, no framework — `client/` stays a pure Cargo workspace with no JS toolchain, and the design tokens are vendored rather than imported ([`SHORTCUTS.md`](SHORTCUTS.md) §8.20).
+- ~~Tray menu: status, active model, pause serving, open dashboard, quit.~~ **Built 2026-07-26.** The menu is rebuilt on every state change rather than mutated, so it cannot keep a stale label — a tray insisting "Online" after the engine died is the lie §8.1 was about.
+- Launch-at-login. **Not built.**
+- Sleep prevention via IOKit power assertion, exposed as a "keep this Mac available" toggle — critical for the Mac-mini-as-home-server story. **Not built.**
+
+The shell is deliberately thin: it owns a window, a menu bar item, and the
+translation between them. Pairing, revocation, engine supervision, reconnection
+and the single-instance lock all stay in `client/core`, where they are tested.
+
+Three things it does not do, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
+
+- **§8.22 — a packaged app would have no engine.** Nothing declares the
+  `llama-server` sidecar in `tauri.conf.json`, and the development fallback to
+  the repo's copy hides it until the first DMG. This is why branch 3 cannot be
+  skipped.
+- **§8.23 — the onboarding screens have no automated coverage**, and cannot be
+  reached on a paired Mac without unpairing it.
+- **§8.20 — the design tokens are copied**, so a palette change in the web app
+  does not reach the shell.
 
 ### Branch 3 — Packaging
 
@@ -162,16 +177,18 @@ Fresh Mac → install DMG → onboard in under 5 minutes → device shows online
 
 ### Where it stands (2026-07-26, live against `broker.hearthscale.com`)
 
-| Step                               | Status                                                            |
-| ---------------------------------- | ----------------------------------------------------------------- |
-| Install DMG, onboard in 5 minutes  | ❌ no shell, no DMG — pairing is a terminal command               |
-| Device shows online on the website | ✅                                                                |
-| Chat from a phone on cellular      | ✅ the true NAT test, Wi-Fi off, real Qwen3-14B answers           |
-| Survives client kill mid-stream    | ✅ `SIGKILL` mid-generation → "client disconnected" in the web UI |
-| Survives a broker redeploy         | ✅ unstaged — drained socket, two reconnects, jittered backoff    |
+| Step                               | Status                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| Install DMG, onboard in 5 minutes  | ⚠️ the shell exists and onboards; no DMG, and a bundle would ship without an engine (§8.22) |
+| Device shows online on the website | ✅                                                                                          |
+| Chat from a phone on cellular      | ✅ the true NAT test, Wi-Fi off, real Qwen3-14B answers                                     |
+| Survives client kill mid-stream    | ✅ `SIGKILL` mid-generation → "client disconnected" in the web UI                           |
+| Survives a broker redeploy         | ✅ unstaged — drained socket, two reconnects, jittered backoff                              |
 
-**Every behavioural clause is verified.** What remains is packaging: there is no
-`.app`, so "install and onboard in five minutes" is still a terminal exercise.
+**Every behavioural clause is verified.** What remains is packaging. As of
+2026-07-26 there _is_ an app in development — it pairs, downloads, serves and
+sits in the menu bar — but `cargo tauri build` would produce a bundle with no
+inference engine in it (§8.22), and nothing is signed or notarized.
 
 Two more, outside the criterion but tested the same session:
 

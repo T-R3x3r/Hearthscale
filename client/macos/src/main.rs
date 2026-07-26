@@ -1,0 +1,335 @@
+//! Hearth — the macOS tray app.
+//!
+//! A thin shell over `hearth-core`, which is where every rule that matters
+//! lives: pairing, revocation, engine supervision, reconnection, the
+//! single-instance lock. This binary owns a window, a menu bar item, and the
+//! translation between them.
+//!
+//! Hearth is a background service with a switch, not something you alt-tab to,
+//! so closing the window leaves it running in the menu bar.
+
+// A tray app has no console to print to, and a stray terminal window behind the
+// menu bar on every launch would be worse than no logs.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod shell;
+mod tray;
+
+use std::sync::Arc;
+
+use hearth_core::daemon::{DaemonEvent, Outcome};
+use hearth_core::pairing::PairingEvent;
+use tauri::image::Image;
+use tauri::menu::MenuEvent;
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+use tokio::sync::Mutex;
+
+use shell::{MachineSummary, Shell, ShellStatus};
+
+/// Everything the commands and the tray share.
+struct AppState {
+    shell: Arc<Shell>,
+    status: Mutex<ShellStatus>,
+    model: Mutex<Option<String>>,
+}
+
+impl AppState {
+    /// Push a new status into the tray and the window.
+    async fn publish(app: &AppHandle, status: ShellStatus) {
+        let state = app.state::<AppState>();
+        *state.status.lock().await = status;
+        let model = state.model.lock().await.clone();
+
+        if let Some(tray) = app.tray_by_id("hearth") {
+            if let Err(error) = tray::refresh(app, &tray, status, model.as_deref()) {
+                tracing::error!(%error, "could not update the tray");
+            }
+        }
+        // The window may be hidden; emitting anyway keeps it right when shown.
+        let _ = app.emit("status", status);
+    }
+}
+
+// ---------- Commands the onboarding window calls ----------
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Setup {
+    paired: bool,
+    machine: Option<MachineSummary>,
+    /// Present when this Mac could not be described. A machine we cannot size
+    /// is one we must not silently recommend a 9 GB model to.
+    error: Option<String>,
+}
+
+#[tauri::command]
+async fn setup(state: State<'_, AppState>) -> Result<Setup, String> {
+    let paired = state.shell.is_paired();
+    Ok(match state.shell.machine_summary() {
+        Ok(machine) => Setup { paired, machine: Some(machine), error: None },
+        Err(error) => Setup { paired, machine: None, error: Some(error.to_string()) },
+    })
+}
+
+/// Run the device-code exchange.
+///
+/// The code reaches the window as an event rather than a return value: the user
+/// has to read and type it while this call is still polling.
+#[tauri::command]
+async fn pair(app: AppHandle) -> Result<(), String> {
+    let daemon = app.state::<AppState>().shell.daemon();
+    let emitter = app.clone();
+
+    daemon
+        .pair(&mut move |event| {
+            if let DaemonEvent::Pairing(pairing) = event {
+                let _ = emitter.emit("pairing", PairingUpdate::from(pairing));
+            }
+        })
+        .await
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+enum PairingUpdate {
+    Code { code: String, url: String },
+    Waiting,
+    Throttled,
+}
+
+impl From<PairingEvent> for PairingUpdate {
+    fn from(event: PairingEvent) -> Self {
+        match event {
+            PairingEvent::CodeIssued { code, verification_url, .. } => {
+                Self::Code { code, url: verification_url }
+            }
+            PairingEvent::StillWaiting => Self::Waiting,
+            PairingEvent::Throttled { .. } => Self::Throttled,
+        }
+    }
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DownloadUpdate {
+    model: String,
+    fraction: f64,
+    /// Non-zero means the transfer dropped and resumed, so the window can say
+    /// "reconnecting" rather than appear to freeze (`SHORTCUTS.md` §8.6b).
+    attempt: u32,
+}
+
+#[tauri::command]
+async fn start(app: AppHandle) -> Result<(), String> {
+    start_serving(app).await.map_err(|error| error.to_string())
+}
+
+/// Start the daemon and wire its events to the tray and the window.
+///
+/// Shared by the command, the tray's Resume item, and launch — so there is one
+/// definition of what "start" means.
+async fn start_serving(app: AppHandle) -> Result<(), hearth_core::daemon::DaemonError> {
+    let shell = app.state::<AppState>().shell.clone();
+    let emitter = app.clone();
+
+    shell
+        .start(move |event| {
+            match &event {
+                DaemonEvent::Download { model, progress } => {
+                    let _ = emitter.emit(
+                        "download",
+                        DownloadUpdate {
+                            model: model.clone(),
+                            fraction: progress.fraction(),
+                            attempt: progress.attempt,
+                        },
+                    );
+                }
+                DaemonEvent::ModelReady { model } => {
+                    let app = emitter.clone();
+                    let model = model.clone();
+                    tauri::async_runtime::spawn(async move {
+                        *app.state::<AppState>().model.lock().await = Some(model);
+                    });
+                }
+                DaemonEvent::EngineCrashed { .. } => {
+                    let _ = emitter.emit("notice", "The engine stopped. Restarting it.");
+                }
+                DaemonEvent::EngineFailed { error, .. } => {
+                    let _ = emitter.emit("notice", format!("Could not start the engine: {error}"));
+                }
+                _ => {}
+            }
+
+            if let Some(status) = Shell::status_for(&event) {
+                let app = emitter.clone();
+                tauri::async_runtime::spawn(async move {
+                    AppState::publish(&app, status).await;
+                });
+            }
+        })
+        .await
+}
+
+#[tauri::command]
+async fn open_dashboard(app: AppHandle) -> Result<(), String> {
+    open_dashboard_url(&app);
+    Ok(())
+}
+
+/// Open the page where the pairing code is entered.
+///
+/// The URL comes from config rather than from the window, so the two cannot
+/// disagree about which host to trust.
+#[tauri::command]
+async fn open_pairing_page(app: AppHandle) -> Result<(), String> {
+    let url = app.state::<AppState>().shell.daemon().config().pairing_url();
+    open_url(&url);
+    Ok(())
+}
+
+fn open_dashboard_url(app: &AppHandle) {
+    let url = format!("{}/app/devices", app.state::<AppState>().shell.daemon().config().app_url);
+    open_url(&url);
+}
+
+/// Hand a URL to the system browser. `open(1)` rather than another dependency,
+/// for the two links this app has.
+fn open_url(url: &str) {
+    if let Err(error) = std::process::Command::new("open").arg(url).spawn() {
+        tracing::error!(%error, url, "could not open a browser");
+    }
+}
+
+fn main() {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "hearth_core=info,hearth_macos=info".into()),
+        )
+        .init();
+
+    let shell = match Shell::new() {
+        Ok(shell) => Arc::new(shell),
+        Err(error) => {
+            eprintln!("Hearth cannot start: {error}");
+            std::process::exit(1);
+        }
+    };
+
+    let paired = shell.is_paired();
+    let initial = if paired { ShellStatus::Preparing } else { ShellStatus::Unpaired };
+
+    tauri::Builder::default()
+        .manage(AppState { shell, status: Mutex::new(initial), model: Mutex::new(None) })
+        .invoke_handler(tauri::generate_handler![
+            setup,
+            pair,
+            start,
+            open_dashboard,
+            open_pairing_page
+        ])
+        .setup(move |app| {
+            let handle = app.handle().clone();
+
+            // No Dock icon: Hearth lives in the menu bar. Without this it would
+            // also steal focus on every login.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            // A macOS template image is drawn from its **alpha channel** only:
+            // the RGB is discarded and the system recolours the silhouette for
+            // light and dark menu bars. So the mark has to be carried by
+            // transparency, and anything largely opaque renders as a block.
+            //
+            // Two earlier attempts did exactly that — the colour app icon
+            // (fully opaque) and `web/brand/icon-mono-32.png`, which measures
+            // 93% opaque despite looking monochrome. This asset is 56%
+            // transparent. `icons/icon-gs.tga` is its editable source.
+            let tray_icon = Image::from_bytes(include_bytes!("../icons/icon-gs.png"))?;
+
+            let tray = TrayIconBuilder::with_id("hearth")
+                .icon(tray_icon)
+                .icon_as_template(true)
+                .menu(&tray::build_menu(&handle, initial, None)?)
+                .on_menu_event(on_menu_event)
+                .build(app)?;
+            tray::refresh(&handle, &tray, initial, None)?;
+
+            if paired {
+                // Already set up: start serving quietly, window stays hidden.
+                let handle = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = start_serving(handle).await {
+                        tracing::error!(%error, "could not start serving on launch");
+                    }
+                });
+            } else {
+                tray::show_window(&handle);
+            }
+
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("Hearth failed to start")
+        .run(|app, event| match event {
+            // Closing the window leaves Hearth running in the menu bar. Quitting
+            // on close would silently take the user's device offline.
+            RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::CloseRequested { api, .. },
+                ..
+            } if label == "onboarding" => {
+                api.prevent_close();
+                if let Some(window) = app.get_webview_window("onboarding") {
+                    let _ = window.hide();
+                }
+            }
+            // Stop the engine before the process goes away, or a
+            // multi-gigabyte `llama-server` is orphaned until the next launch
+            // sweeps it (`SHORTCUTS.md` §8.19).
+            RunEvent::Exit => {
+                let shell = app.state::<AppState>().shell.clone();
+                tauri::async_runtime::block_on(async move {
+                    shell.stop().await;
+                });
+            }
+            _ => {}
+        });
+}
+
+fn on_menu_event(app: &AppHandle, event: MenuEvent) {
+    let id = event.id().as_ref().to_owned();
+    let app = app.clone();
+
+    tauri::async_runtime::spawn(async move {
+        match id.as_str() {
+            tray::ITEM_SETUP => tray::show_window(&app),
+            tray::ITEM_DASHBOARD => open_dashboard_url(&app),
+            tray::ITEM_TOGGLE => {
+                let shell = app.state::<AppState>().shell.clone();
+                if shell.is_running().await {
+                    // Revocation can land while the user is pausing; reporting
+                    // "paused" then would hide the fact that they need to sign
+                    // in again.
+                    let status = match shell.stop().await {
+                        Some(Outcome::Revoked) => ShellStatus::SignedOut,
+                        Some(Outcome::Replaced) => ShellStatus::Replaced,
+                        _ => ShellStatus::Paused,
+                    };
+                    AppState::publish(&app, status).await;
+                } else if let Err(error) = start_serving(app.clone()).await {
+                    tracing::error!(%error, "could not resume serving");
+                }
+            }
+            tray::ITEM_QUIT => {
+                app.state::<AppState>().shell.stop().await;
+                app.exit(0);
+            }
+            _ => {}
+        }
+    });
+}

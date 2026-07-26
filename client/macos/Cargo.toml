@@ -1,0 +1,21 @@
+[package]
+name = "hearth-macos"
+description = "Hearth — the macOS tray app. A thin shell over hearth-core."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+hearth-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# `image-png` provides Image::from_bytes — without it the only
+# constructor takes raw RGBA, and the tray icon is a PNG.
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
