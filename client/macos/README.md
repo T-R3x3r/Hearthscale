@@ -93,6 +93,26 @@ verified by hand.
 ./scripts/package.sh --identity "Developer ID Application: Name (TEAMID)"
 ```
 
+### Cutting a release
+
+**The tag is the version.** Push `client-v1.2.3` and the workflow rewrites
+`tauri.conf.json` from it before building, so the app's
+`CFBundleShortVersionString`, the DMG filename and the GitHub release title all
+say `1.2.3`. Nothing to bump by hand.
+
+```sh
+git tag client-v1.2.3 && git push origin client-v1.2.3
+```
+
+A tag that is not semver (`client-v1.2`, `client-vbeta`) fails in the first few
+seconds rather than deep in the bundler, and the build asserts afterwards that
+the DMG it produced actually carries the tagged version.
+
+The `version` in `tauri.conf.json` is therefore only what **local** builds use;
+in CI it is overwritten. The Cargo workspace version in `client/Cargo.toml` is
+separate again, is never shown to a user, and is deliberately left alone —
+changing it would rewrite `Cargo.lock` and bust the release cache key.
+
 `scripts/` also holds `make-csr.sh` and `import-cert.sh` for getting a
 certificate in the first place. CI does the same work on a tag in
 [`.github/workflows/release.yml`](../../.github/workflows/release.yml); the
