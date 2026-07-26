@@ -15,6 +15,7 @@
 //! Only [`hardware`] and [`storage::KeychainStore`] are macOS-specific, and
 //! both sit behind traits.
 
+pub mod backoff;
 pub mod catalog;
 pub mod config;
 pub mod daemon;
