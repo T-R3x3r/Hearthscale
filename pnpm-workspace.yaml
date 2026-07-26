@@ -1,7 +1,10 @@
 # Hearthscale monorepo. apps/* are the deployable services (web = the site,
-# api = the Express server). packages/* and client/* are reserved for the product
-# pieces that slot in later (the shared wire protocol, the broker, the desktop
-# client) — see docs/ARCHITECTURE.md.
+# api = the Express server, broker = the WebSocket relay); packages/* are the
+# shared libraries. See docs/ARCHITECTURE.md.
+#
+# `client/` is deliberately NOT a member: the desktop client is a separate Cargo
+# workspace with its own toolchain, so no pnpm command builds or tests it. Adding
+# it here would be wrong — there is nothing for pnpm to do with a Rust crate.
 packages:
   - apps/*
   - packages/*

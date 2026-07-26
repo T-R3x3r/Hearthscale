@@ -8,13 +8,21 @@ purpose.
 Hearthscale — "one click to bring your local AI online." The repo holds a
 **locked brand identity**, a **live marketing site**, and the **MVP
 implementation**: the wire protocol ([`packages/protocol`](packages/protocol/)),
-the broker ([`apps/broker`](apps/broker/)), and a device emulator
-([`packages/fake-device`](packages/fake-device/)). One pnpm workspace — the
-former nested `mvp/` workspace was merged in on 2026-07-25.
+the broker ([`apps/broker`](apps/broker/)), a device emulator
+([`packages/fake-device`](packages/fake-device/)), and the desktop client's
+daemon ([`client/core`](client/core/)).
 
-The marketing site, the signed-in web app, and the broker are all deployed and
-verified in production as of 2026-07-25. The desktop client (`client/`) does not
-exist yet and is the only missing MVP component.
+**Two workspaces.** pnpm covers `apps/` and `packages/` (the former nested `mvp/`
+workspace was merged in on 2026-07-25). `client/` is a **separate Cargo
+workspace**: no `pnpm` command builds or tests it, and `pnpm test` passing tells
+you nothing about the client. Use `cargo` in `client/`.
+
+As of 2026-07-26 the whole demo loop works against production. A real Mac running
+`client/core` pairs with `broker.hearthscale.com`, appears online in the web app,
+and answers chats from a phone on cellular. **What is missing is the packaging**,
+not the daemon: there is no Tauri shell and no signed DMG
+([`docs/mvp/04-macos-client.md`](docs/mvp/04-macos-client.md)), so onboarding is
+still a terminal exercise.
 
 ## The one rule that matters
 
@@ -43,6 +51,14 @@ exist yet and is the only missing MVP component.
    alongside the marketing site; the product UI folds into the existing Vite +
    React SPA (**not** Next.js); Better Auth with **Google only**; Postgres on
    PlanetScale.
+6. **Desktop client** ([`docs/mvp/04-macos-client.md`](docs/mvp/04-macos-client.md),
+   decided 2026-07-26) — the model catalog is **compiled into the client**; the
+   Rust and TypeScript protocol implementations are held together by the
+   **fixture corpus** in `packages/protocol/fixtures/`; and close code **4401 is
+   terminal** (a revoked client parks, it never reconnect-loops). `client/core`
+   is also **cross-platform on purpose** — Windows and Linux clients are roadmap,
+   so only the `sysctl` probe and the Keychain store are Apple-specific, both
+   behind traits.
 
 **Everything else is open and must not be assumed** — pricing and legal above
 all. The mockup site contains placeholder copy and invented pricing; do **not**
@@ -65,6 +81,20 @@ the product code as production-ready.
 - **`web/` at the repo root is brand assets + the original mockup** (the source for
   `docs/BRAND.md`), not the shipped site — that's `apps/web`. Fonts load from a CDN
   today; self-host before any deployment.
+- **The desktop client is Rust, in `client/`** — see
+  [`client/core/README.md`](client/core/README.md). Run `cargo test` there; the
+  pnpm suites never touch it. Two rules that are easy to break silently:
+  - **After changing a Zod schema**, regenerate the fixtures
+    (`UPDATE_FIXTURES=1 pnpm --filter @hearthscale/protocol test`) and re-run
+    `cargo test`, or the two protocol implementations drift apart.
+  - **Keep the core portable.** A macOS-only dependency belongs under
+    `[target.'cfg(target_os = "macos")'.dependencies]`; the Linux CI job exists
+    to catch the ones that don't.
+- **CI is two workflows.** `ci.yml` runs the pnpm suites; `client.yml` runs the
+  Rust ones, and only when `client/**` or `packages/protocol/**` changes.
+  `deploy.yml` skips paths that cannot affect a container image — see
+  [`docs/mvp/SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §6.14 before editing either
+  filter.
 
 ## Layout
 

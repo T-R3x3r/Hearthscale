@@ -817,7 +817,7 @@ this catches. `security-framework` also moved under
 `[target.'cfg(target_os = "macos")'.dependencies]`; it was unconditional, which
 meant the crate could not build on any other platform at all.
 
-It runs on **Linux**, which covers 72 of the 74 tests. That is not a compromise
+It runs on **Linux**, which covers 73 of the 75 tests. That is not a compromise
 so much as a second guarantee: Windows and Linux clients are roadmap, and the
 Linux job fails the moment someone couples the core to macOS.
 

@@ -41,7 +41,7 @@ Each of these is independently executable once the protocol (the shared contract
 4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models —
    **in progress.** The three open decisions were settled 2026-07-26 and
    `client/core` is built: protocol, hardware, catalog, downloader, engine,
-   pairing, broker link and the `hearthd` daemon (74 Rust tests). The Tauri
+   pairing, broker link and the `hearthd` daemon (75 Rust tests). The Tauri
    shell and packaging are the remaining branches.
 
 ## Repo layout (monorepo: pnpm workspaces + Cargo workspace)
@@ -90,7 +90,7 @@ from another.
    login and sign-out were verified live on 2026-07-25. See
    [`SHORTCUTS.md`](SHORTCUTS.md) §6.9.
 4. macOS client — **in progress.** `client/core` + `hearthd` are built and
-   tested (74 Rust tests; plus opt-in suites against a real
+   tested (75 Rust tests; plus opt-in suites against a real
    `llama-server` and a real broker, both run). Its own compromises are
    catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8 — engine supervision (§8.1),
    the two-instance flap (§8.2) and Rust CI (§8.11) are the ones to fix before
@@ -183,7 +183,7 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
   browser tests for the auth gate, a correctly signed seeded session, and the
   Postgres + broker + `fake-device` chat loop. The protocol package also carries
   38 fixture tests holding `packages/protocol/fixtures/` to the Zod schemas.
-- 74 Rust tests in `client/core` (`cargo test` — a separate workspace, not part
+- 75 Rust tests in `client/core` (`cargo test` — a separate workspace, not part
   of `pnpm test`), including serde round-trips of those same fixtures, the
   RAM-tier recommendation table, resumable download against a live loopback
   origin, SSE streaming and cancellation, and the reconnect backoff schedule.

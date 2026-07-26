@@ -129,8 +129,10 @@ apps/
   broker/                  WebSocket relay — devices, pairing, presence.
 packages/
   protocol/                The wire protocol — Zod schemas + TS types.
+    fixtures/              Canonical messages both implementations are held to.
+  db/                      Shared Drizzle schema, migrations, pool factory.
   fake-device/             Device emulator: CLI + integration-test fixture.
-client/                    The desktop client — its own Cargo workspace.
+client/                    The desktop client — its own Cargo workspace, not pnpm's.
   core/                    Rust daemon: pairing, hardware, models, inference, broker link.
   macos/                   Tauri "Hearth" tray app (not built yet).
 infra/caddy/               Public router container.
@@ -144,9 +146,13 @@ docs/
 web/                       Brand assets + the original marketing mockup (BRAND.md source).
 ```
 
-One pnpm workspace: `pnpm install`, then `pnpm typecheck` · `pnpm test` ·
-`pnpm lint` · `pnpm build` at the root cover everything. `pnpm test:e2e` runs
-the Chromium suite.
+**Two workspaces.** pnpm covers `apps/` and `packages/`: `pnpm install`, then
+`pnpm typecheck` · `pnpm test` · `pnpm lint` · `pnpm build` at the root, and
+`pnpm test:e2e` for the Chromium suite.
+
+`client/` is a **separate Cargo workspace** that none of those touch — a green
+`pnpm test` says nothing about the desktop client. Use `cd client && cargo test`
+(75 tests). CI mirrors the split: `ci.yml` for pnpm, `client.yml` for cargo.
 
 **Tests need Postgres** — `docker compose up -d postgres` first. The broker's
 store adapter and the API's routes are tested against a real database on

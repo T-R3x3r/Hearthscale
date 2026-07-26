@@ -64,8 +64,8 @@ experiment cannot disturb a real pairing.
 ## Portability
 
 The MVP ships on macOS only, but Windows and Linux clients are on the roadmap,
-so **this crate is meant to stay cross-platform** — and it already is: **72 of
-the 74 tests pass on Linux**, the two exceptions being `hardware::tests`, which
+so **this crate is meant to stay cross-platform** — and it already is: **73 of
+the 75 tests pass on Linux**, the two exceptions being `hardware::tests`, which
 read real `sysctl` values. CI runs on `ubuntu-latest` for exactly that reason:
 it covers almost everything and fails the moment a macOS-only dependency or an
 unguarded platform API creeps in.
@@ -129,7 +129,7 @@ dylib as well as the executable.
 ## Tests
 
 ```sh
-cargo test          # 74 tests; the 8 that need a real engine or broker skip
+cargo test          # 75 tests; the 8 that need a real engine or broker skip
 ```
 
 Three suites need something extra and skip with a printed note otherwise:

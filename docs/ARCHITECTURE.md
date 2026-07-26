@@ -8,9 +8,13 @@ brand/visual rules in [`BRAND.md`](BRAND.md).
 > broker, pairing flow, device dashboard, and chat persistence API plus
 > streaming chat UI are built **and deployed**. Google sign-in, sign-out, and
 > the browser → broker relay handshake were verified against production on
-> 2026-07-25. The desktop client does not exist yet, which is the one thing
-> keeping a real user from completing the demo. Plans in §5–§7 record both the
-> decisions and what landed.
+> 2026-07-25.
+>
+> The desktop client's daemon (`client/core`) followed on 2026-07-26, and the
+> **whole demo loop now works against production** — a real Mac pairs, appears
+> online, and answers chats from a phone on cellular. What keeps a user from
+> completing it unaided is **packaging**: there is no Tauri shell and no signed
+> DMG. Plans in §5–§7 record both the decisions and what landed.
 
 ---
 
@@ -18,13 +22,13 @@ brand/visual rules in [`BRAND.md`](BRAND.md).
 
 | Layer    | Choice                                                                                                                                                              |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Monorepo | **pnpm workspaces**, Node ≥ 22, TypeScript 5.6 strict everywhere                                                                                                    |
+| Monorepo | **pnpm workspaces**, Node ≥ 22, TypeScript 5.6 strict everywhere — plus a **separate Cargo workspace** in `client/` that pnpm does not touch                        |
 | Frontend | **Vite 5 + React 18** SPA (`apps/web`) — marketing site **and** the product UI (decided 2026-07-25, §7). Adds **react-router** and **Tailwind** for the app surface |
 | Backend  | **Express** (`apps/api`) — one Node process serves the SPA _and_ `/api`                                                                                             |
 | Hosting  | **AWS Lightsail Container Service** (nano) behind **Caddy** + a **Cloudflare Tunnel** — **the whole MVP, product included** (decided 2026-07-25; see §7)            |
 | Database | **Drizzle ORM + node-postgres → PlanetScale Postgres**, in a dedicated `hearthscale` schema                                                                         |
 | Auth     | **Better Auth**, **Google only** — no email/password for the MVP (decided 2026-07-25)                                                                               |
-| Product  | **Zod** wire protocol + **WebSocket broker** (built), **Rust/Tauri** desktop client (planned)                                                                       |
+| Product  | **Zod** wire protocol + **WebSocket broker** (built); **Rust** client daemon `client/core` (built), **Tauri** shell + DMG (planned)                                 |
 
 Deliberately few, boring dependencies — no Next.js/Nest, no state library. Add
 libraries only when a real need appears.
@@ -40,15 +44,18 @@ packages/
   db/             Shared Drizzle schema, migrations, pool factory           @hearthscale/db
   protocol/       Zod wire protocol — built                                 @hearthscale/protocol
   fake-device/    Device emulator / test fixture — built                    @hearthscale/fake-device
-client/
-  core/           Rust daemon (planned)
+client/           SEPARATE CARGO WORKSPACE — no pnpm command builds or tests it
+  core/           Rust daemon: protocol, hardware, catalog, download, engine, link — built
+  core/sidecar-bin/  llama.cpp `llama-server`, fetched by script, never committed
   macos/          Tauri "Hearth" app (planned)
 infra/caddy/      public router container (Caddyfile + Dockerfile)
 Dockerfile        builds apps/web + apps/api into one image (the site container)
 apps/broker/Dockerfile   the broker container — build context is the REPO ROOT
 docker-compose.yml  local mirror: caddy → app
 docs/mvp/         product implementation plans + the wire-protocol spec
-.github/workflows/  ci.yml (typecheck+lint+test+build+Playwright) · deploy.yml (Lightsail)
+.github/workflows/  ci.yml (pnpm: typecheck+lint+test+build+Playwright)
+                    client.yml (cargo: fmt+clippy+test, on client/ or protocol changes)
+                    deploy.yml (Lightsail; skips paths that cannot change an image)
 ```
 
 The `apps/` · `packages/` · `client/` split mirrors the `mvp` scaffold, so the
@@ -89,14 +96,24 @@ Two things the merge forced, worth knowing because they are load-bearing:
 - `apps/broker` + `packages/protocol`: durable WebSocket relay and wire protocol.
 - App **and broker** containers + deploy pipeline (Dockerfile, Caddy,
   cloudflared, Lightsail workflow), all live in the same container set.
+- `client/core`: the device daemon — wire protocol in Rust, hardware detection,
+  compiled-in model catalog, resumable verified downloader, `llama-server`
+  supervision, device-code pairing, and the broker link. Plus `hearthd`, a
+  headless CLI over it. **Verified against production** on 2026-07-26: paired,
+  online, chats answered from a phone on cellular, survives a broker redeploy,
+  and treats revocation as terminal.
 
-**Next code work:** build the desktop client. It is the last missing component;
-everything it will connect to is deployed and verified.
+**Next code work:** package the client — the Tauri shell (`client/macos`), then
+signing, notarization and a DMG. Every behavioural clause of the client's exit
+criterion is already verified; what remains is that a user cannot install it.
 Real marketing content remains separate work.
 
-**Verification boundary:** 174 Vitest tests pass locally (117 broker, 19
+**Verification boundary:** 213 Vitest tests pass locally (118 broker, 57
 protocol, 38 API), including real-Postgres store/API suites, conversation
-lifecycle constraints, and signed-session behavior. Seven Playwright tests cover
+lifecycle constraints, and signed-session behavior. Separately, 75 Rust tests
+cover `client/core` (`cargo test` — **not** part of `pnpm test`), including
+serde round-trips of the shared protocol fixtures; further suites covering a
+real `llama-server` and a real broker are opt-in and skip without them. Seven Playwright tests cover
 the browser auth gate, a real signed seeded session, and the full Postgres +
 broker + `fake-device` stream/stop/re-authenticate/reload path plus persistent
 device rename. The chat/full-stack harness commit passed on the GitHub runner.
@@ -294,5 +311,18 @@ pnpm build       # SPA (vite) + API (tsc)
 # full container mirror (needs Docker running):
 docker compose up --build   # → http://localhost:8080
 ```
+
+The desktop client is a separate workspace with its own toolchain — none of the
+above builds or tests it:
+
+```bash
+cd client
+cargo test       # 75 tests; those needing a real engine or broker skip
+cargo clippy --all-targets -- -D warnings
+core/scripts/fetch-llama-server.sh   # the inference sidecar, once
+```
+
+See [`client/core/README.md`](../client/core/README.md) for pairing it and
+running it against the live broker.
 
 Ship: see [`DEPLOY.md`](DEPLOY.md).
