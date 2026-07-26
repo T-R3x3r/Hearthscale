@@ -25,6 +25,8 @@ mid-generation, client kill mid-stream, broker redeploy, revocation.
 by Apple and stapled — both the app and the disk image. Verified the way it will
 actually be met: mounted, copied out, marked with a quarantine flag as a browser
 download would, and assessed `accepted / source=Notarized Developer ID`.
+That artifact predates `feat/prevent-sleep-auto-start`; it is packaging evidence,
+not availability-feature evidence.
 
 CI builds it too: a manual dispatch of
 [`release.yml`](../../.github/workflows/release.yml) went green in 12m54s, and
@@ -42,8 +44,11 @@ workflows remain deliberately independent.
 | Wire protocol, broker  | Built, deployed, verified live                                |
 | Web app                | Built, deployed; authenticated client download wired          |
 | `client/core` + daemon | Built; 79 tests; verified against production                  |
-| `client/macos` shell   | Signed off; launch-at-login and sleep prevention built        |
+| `client/macos` shell   | Signed off; availability controls await owner testing (§8.25) |
 | Packaging/distribution | Signed DMG in CI; latest stable release baked into web deploy |
+
+The signed-off, distributed client **predates the availability controls**. No
+published `client-v*` release contains them.
 
 ---
 
@@ -202,9 +207,21 @@ do not put it on every push.
 
 ## 2. Accepted client follow-ups
 
-Launch-at-login and idle-sleep prevention were completed 2026-07-26. Both
-default on after setup, persist independently, and are exposed as checked tray
-items. The only remaining branch-2 item is:
+Launch-at-login and idle-sleep prevention are implemented on the unmerged
+`feat/prevent-sleep-auto-start` branch. They are **not complete**: ordinary CI
+does not compile `client/macos`, the local compile omitted bundle resources, and
+no installed signed build has exercised a LaunchAgent, login/reboot, or a real
+sleep/wake cycle. The implementation also carries the explicit shortcuts in
+[`SHORTCUTS.md`](SHORTCUTS.md) §8.25.
+
+Before building a signed candidate, the owner must decide whether the raw
+LaunchAgent, battery policy, silent failure behavior, preference recovery, and
+temporary-path handling are acceptable. Then the branch needs the free real-
+resource package check, a non-publishing signed candidate, and the full login,
+sleep, update, and cleanup matrix. The authoritative, checkable sequence is
+[`CLIENT-AVAILABILITY-RELEASE-GATE.md`](CLIENT-AVAILABILITY-RELEASE-GATE.md).
+
+Separately, the pre-existing branch-2 item remains:
 
 - **[`SHORTCUTS.md`](SHORTCUTS.md) §8.23 — onboarding cannot be replayed.** The
   shell hardcodes the Keychain store, so once a Mac is set up the only way to
@@ -230,8 +247,8 @@ Linux. Two gaps remain:
 
 ## 4. The rest of the bill
 
-[`SHORTCUTS.md`](SHORTCUTS.md) §8 is the client's full list. Beyond §8.12 and
-§8.23 above, the ones most likely to bite a real user:
+[`SHORTCUTS.md`](SHORTCUTS.md) §8 is the client's full list. Beyond §8.12,
+§8.23, and §8.25 above, the ones most likely to bite a real user:
 
 - **§8.3** — a killed engine reports `finishReason: "stop"`, so a truncated
   answer is persisted as a complete one.
@@ -285,6 +302,11 @@ it, so a green `pnpm test` says nothing about the client.
 An already-paired Mac skips onboarding and starts serving with its window
 hidden. To reach the onboarding screens you currently have to unpair for real
 (§8.23).
+
+Do not treat `feat/prevent-sleep-auto-start` as release-ready from the commands
+above. Its compile-only validation omitted the real resource bundle; follow the
+[availability release gate](CLIENT-AVAILABILITY-RELEASE-GATE.md) before a paid
+signed build, merge, or tag.
 
 Read [`client/core/README.md`](../../client/core/README.md) and
 [`client/macos/README.md`](../../client/macos/README.md) before changing either

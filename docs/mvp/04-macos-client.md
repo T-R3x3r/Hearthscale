@@ -195,23 +195,31 @@ obvious, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
 
 - ~~Onboarding window: pair → hardware summary → "we recommend model X" → download with progress → done.~~ **Built 2026-07-26.** Four static screens, no framework — `client/` stays a pure Cargo workspace with no JS toolchain, and the design tokens are vendored rather than imported ([`SHORTCUTS.md`](SHORTCUTS.md) §8.20).
 - ~~Tray menu: status, active model, pause serving, open dashboard, quit.~~ **Built 2026-07-26.** The menu is rebuilt on every state change rather than mutated, so it cannot keep a stale label — a tray insisting "Online" after the engine died is the lie §8.1 was about.
-- ~~Launch-at-login.~~ **Built 2026-07-26.** The official Tauri autostart plugin
-  installs a per-user LaunchAgent after setup. It defaults on, is reconciled on
-  every app launch so a moved bundle repairs its executable path, and has an
-  independent "Open Hearth at login" tray toggle. Source binaries and apps run
-  from a mounted DMG do not automatically register their temporary paths.
-- ~~Sleep prevention via IOKit power assertion, exposed as a "keep this Mac
-  available" toggle.~~ **Built 2026-07-26.** A
-  `PreventUserIdleSystemSleep` assertion is held only while Hearth is running
-  and the default-on tray preference remains checked. It deliberately does not
-  keep the display awake or override explicit/system-forced sleep.
+- Launch-at-login. **Implemented on `feat/prevent-sleep-auto-start`, not signed
+  off.** The Tauri autostart plugin writes a per-user LaunchAgent after setup.
+  It defaults on, is reconciled on every app launch so a moved bundle repairs
+  its executable path, and has an independent "Open Hearth at login" tray
+  toggle. Source binaries and apps run from a mounted DMG do not automatically
+  register their temporary paths. No installed build has yet exercised login or
+  reboot; see §8.25 and the
+  [release gate](CLIENT-AVAILABILITY-RELEASE-GATE.md).
+- Sleep prevention via an IOKit power assertion, exposed as a "keep this Mac
+  available" toggle. **Implemented on the same branch, not signed off.** A
+  `PreventUserIdleSystemSleep` assertion is intended to be held only while
+  Hearth is running and the default-on tray preference remains checked. It
+  deliberately does not keep the display awake or override
+  explicit/system-forced sleep. Only a direct create/release unit test has run;
+  the real daemon and a real idle-sleep cycle have not.
 
 The shell is deliberately thin: it owns a window, a menu bar item, and the
 translation between them. Pairing, revocation, engine supervision, reconnection
 and the single-instance lock all stay in `client/core`, where they are tested.
 
-Two things it does not do, both catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
+Three open gaps are catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
 
+- **§8.25 — availability controls have not passed installed-app acceptance.**
+  Ordinary CI does not compile them, and their LaunchAgent, power, migration,
+  and error-reporting shortcuts still need explicit owner acceptance.
 - **§8.23 — the onboarding screens have no automated coverage**, and cannot be
   reached on a paired Mac without unpairing it.
 - **§8.20 — the design tokens are copied**, so a palette change in the web app
@@ -356,6 +364,11 @@ bundles its own inference engine, pairs, downloads, serves and sits in the menu
 bar — verified by running the bundle, not by reading the config. The next web
 deploy makes the newest stable private Release asset available to signed-in
 users at `app.hearthscale.com`.
+
+This table predates the availability branch and contains no launch-at-login or
+sleep assertion check. Those later behaviors have their own unresolved
+[release gate](CLIENT-AVAILABILITY-RELEASE-GATE.md); do not use the table as
+evidence for them.
 
 Two more, outside the criterion but tested the same session:
 

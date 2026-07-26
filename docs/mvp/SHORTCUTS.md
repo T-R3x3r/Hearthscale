@@ -1195,6 +1195,59 @@ bug, not the instance.
 Worth knowing generally: **anything hand-scaffolded from Tauri's docs will miss
 this**, and the symptom points away from the cause.
 
+### 8.25 Availability controls are compile-tested, not release-verified — **High**
+
+Launch-at-login and idle-sleep prevention exist on
+`feat/prevent-sleep-auto-start`, but the first implementation was incorrectly
+described as finished before an installed app had exercised either one.
+
+The validation shortcut was concrete: `hearth-macos` was compiled and tested
+with `TAURI_CONFIG='{"bundle":{"resources":[]}}'` because the uncommitted
+`sidecar-bin/` directory was absent. That override removes the resource whose
+presence distinguishes the real app from a Rust binary. No `.app` or DMG
+containing this feature was built, no signed candidate was installed, no
+LaunchAgent was written, and no login, reboot, or idle-sleep cycle was run. The
+green GitHub jobs did not close the gap: Linux CI builds only `hearth-core`, and
+the pnpm workflow never touches `client/`.
+
+There are also deliberate implementation shortcuts:
+
+- The Tauri plugin's LaunchAgent backend writes a raw per-user plist rather
+  than using `SMAppService`. It is `RunAtLoad` only, with no crash restart. Its
+  “enabled” check means only that the file exists, not that its contents or
+  executable path are valid or that launchd ran it. The file is truncated and
+  rewritten in place rather than replaced atomically.
+- The stable-path guard applies only to automatic registration. The explicit
+  toggle can persist a source or mounted-DMG executable, moving an app is
+  repaired only after a manual launch from the new path, and deleting the app
+  leaves the plist behind. The dependency also writes the path into XML without
+  escaping XML-special characters.
+- There is no handling for Background Items restrictions or an MDM/user
+  disabling the raw LaunchAgent. It has not been tried on the minimum supported
+  macOS 13 or across an OS-version matrix.
+- `PreventUserIdleSystemSleep` applies on battery as well as AC and remains
+  active during preparation, downloads, and broker reconnection. It does not
+  wake a sleeping Mac or override lid close/manual/system-forced sleep. The tray
+  shows the desired preference, not whether IOKit actually accepted it.
+- The two settings live in an unversioned JSON file. A missing field defaults
+  on; a malformed or unreadable file falls back to both defaults on and may be
+  rewritten that way for an already-paired Mac.
+- The daemon's single-instance lock is acquired after preferences and the
+  LaunchAgent are reconciled. Two forced Tauri instances cannot both serve, but
+  they can race on a shared fixed `.tmp` preference path and on the plist.
+- All preference, LaunchAgent, and IOKit failures are written only to
+  `tracing`/stderr. The menu-bar app has no persistent diagnostics or
+  user-visible error for them. A failed background launch can therefore be
+  silent.
+- The Keychain store was not migrated. A post-login LaunchAgent is expected to
+  read the existing login-Keychain item, but the signed update/no-password-prompt
+  test in §8.12 is still open.
+
+**Do not close this item from unit tests or a green PR.** The full evidence
+ledger, decisions the owner must make, no-cost package check, signed candidate
+procedure, and login/sleep/update acceptance matrix are in
+[`CLIENT-AVAILABILITY-RELEASE-GATE.md`](CLIENT-AVAILABILITY-RELEASE-GATE.md).
+
 ---
 
 ## Suggested order
@@ -1219,9 +1272,11 @@ this**, and the symptom points away from the cause.
     2026-07-26.
 13. ~~**8.22** — bundle the `llama-server` sidecar.~~ Done 2026-07-26, verified
     against a real bundle.
-14. **8.23** — a way to replay onboarding without unpairing, and coverage for
+14. **8.25** — make the owner decisions, build a non-publishing signed
+    availability candidate, and run the login/sleep/update acceptance matrix.
+15. **8.23** — a way to replay onboarding without unpairing, and coverage for
     the four screens a new user cannot avoid.
-15. Everything else, roughly by severity.
+16. Everything else, roughly by severity.
 
 **Where things stand (2026-07-26):** the broker is durable and every **High**
 fixable inside it is fixed. Google auth, the broker, and the chat surface are
@@ -1236,7 +1291,9 @@ The client's own bill is §8. The three **High**s that would have embarrassed us
 in front of a real user — **8.1** (no engine supervision), **8.2** (two
 instances flapping forever) and **8.19** (a 13.5 GB sidecar orphaned on quit) —
 were fixed and verified live on 2026-07-26. **8.11** (Rust CI) is now mostly closed — Linux
-runs the suite, but the macOS-gated code is compiled nowhere automated. **8.6b** (dropped downloads) is fixed too, leaving
-**8.12** at **High** — a Keychain modal asking for the user's login password,
-which on a consumer Mac reads as malware. That one is mostly packaging
-discipline and cannot be closed until there is something signed to test.
+runs the suite, but the macOS-gated code is compiled nowhere automated. **8.6b**
+(dropped downloads) is fixed too. **8.12** remains **High** because a Keychain
+modal asking for the user's login password reads as malware, and **8.25** is
+**High** because the new default-on availability behavior has not run from an
+installed build. Both require a signed candidate and human observation; green
+unit tests cannot close either one.

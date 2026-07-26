@@ -120,9 +120,11 @@ The state of the company, at a glance. This is the main thing to keep current.
           menu bar item, over the same daemon
     - [x] **Bundle the inference engine** — the whole `sidecar-bin/` directory
           ships as a bundle resource ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.22)
-    - [x] **Launch-at-login and "keep this Mac available"** — both default on
-          after setup, persist independently, and remain controllable from the
-          tray; the IOKit assertion exists only while Hearth is running
+    - [ ] **Launch-at-login and "keep this Mac available"** — implemented on
+          `feat/prevent-sleep-auto-start`, but no installed signed build has
+          exercised login, reboot, or real sleep/wake behavior. Owner decisions
+          and the manual release gate remain
+          ([`CLIENT-AVAILABILITY-RELEASE-GATE.md`](docs/mvp/CLIENT-AVAILABILITY-RELEASE-GATE.md))
     - [x] **Signed, notarized DMG** — versioned `Hearth-<version>.dmg`, signed
           with a Developer ID, notarized by Apple and stapled, and built by CI
           on a tag or a manual dispatch. Gatekeeper accepts it copied out of
@@ -134,7 +136,8 @@ The state of the company, at a glance. This is the main thing to keep current.
           web deploy fetches the newest stable `client-v*` asset from this
           private repo's GitHub Releases, bakes it into the Lightsail app image,
           and serves it to signed-in users. Client releases deliberately do not
-          trigger web deploys ([`REMAINING.md`](docs/mvp/REMAINING.md) §1)
+          trigger web deploys ([`REMAINING.md`](docs/mvp/REMAINING.md) §1).
+          Everything published so far predates the availability controls
     - [ ] Confirm a second signed build installed over the first prompts for no
           password — accepted as a post-sign-off risk, not a distribution blocker
           ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.12)

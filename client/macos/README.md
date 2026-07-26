@@ -25,15 +25,25 @@ cargo build -p hearth-macos
 ```
 
 An already-paired Mac skips onboarding and starts serving with the window
-hidden. Once setup is complete, Hearth opens at user login and keeps the Mac
-from idle-sleep while preparing, connecting or serving. Both defaults can be
-changed independently from the menu bar and persist across launches. The sleep
-assertion does not keep the display awake or override lid close, manual sleep or
-macOS safety conditions.
+hidden. The availability branch intends to open Hearth at user login and keep
+the Mac from idle-sleep while preparing, connecting or serving. Both settings
+default on, can be changed independently from the menu bar, and persist across
+launches. The sleep assertion does not keep the display awake or override lid
+close, manual sleep or macOS safety conditions.
+
+**This behavior is not release-verified.** It has compile and unit coverage,
+but no installed signed build has exercised the LaunchAgent, login/reboot, or a
+real sleep/wake cycle. The compile-only build also omitted the real engine
+resource. Read the complete shortcut ledger and owner-side acceptance matrix in
+[`CLIENT-AVAILABILITY-RELEASE-GATE.md`](../../docs/mvp/CLIENT-AVAILABILITY-RELEASE-GATE.md)
+before producing a signed candidate.
 
 The automatic login-item default only applies from a persistent `.app` bundle.
-A source build and an app run directly from a mounted DMG do not register their
-temporary executable paths; use the tray toggle explicitly when testing either.
+A source build and an app run directly from a mounted DMG do not automatically
+register their temporary executable paths. **Do not enable the tray item from
+either location:** the explicit toggle bypasses that guard and can leave a
+LaunchAgent pointing at a path that disappears. Copy the app to `/Applications`
+first.
 
 There is currently **no way to replay onboarding without unpairing**
 (`SHORTCUTS.md` §8.23).
@@ -90,9 +100,10 @@ cargo test -p hearth-macos
 ```
 
 Twelve: six on the state mapping the tray renders from, four on persisted
-preferences and their default-on migration, one on safe login-item paths, and
-one real IOKit assertion create/release cycle. **The onboarding screens have no
-automated coverage**
+preferences and their default-on migration, one on classifying login-item paths,
+and one direct IOKit assertion create/release cycle. None drives an installed
+app, tray interaction, LaunchAgent, login, or sleep/wake cycle. **The onboarding
+screens have no automated coverage**
 (`SHORTCUTS.md` §8.23); the four screens a new user cannot avoid are verified by
 hand.
 
@@ -107,6 +118,11 @@ hand.
 ```
 
 ### Cutting a release
+
+Do not start here for the availability branch. First complete its
+[release gate](../../docs/mvp/CLIENT-AVAILABILITY-RELEASE-GATE.md), including a
+manual, non-publishing workflow dispatch and real-Mac acceptance. Merging,
+dispatching, and tagging each require explicit owner authorization.
 
 **The tag is the version.** Push `client-v1.2.3` and the workflow rewrites
 `tauri.conf.json` from it before building, so the app's

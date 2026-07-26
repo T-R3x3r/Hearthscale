@@ -77,6 +77,10 @@ the product code as production-ready. What is left to build, in order, is
 
 ## Conventions
 
+- **A green branch is not permission to ship it.** Do not merge a feature
+  branch to `main`, push a release tag, dispatch a paid release workflow, or
+  publish an artifact unless the human owner explicitly asks for that exact
+  action. Opening or updating a PR is not merge authorization.
 - **Document decisions as Markdown in `docs/`.** When something moves from "open"
   to "decided", write it down there and update `README.md`'s decided/open list.
 - **Brand changes go through `docs/BRAND.md` first**, then the assets. Everything
