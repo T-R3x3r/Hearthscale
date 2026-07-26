@@ -49,7 +49,7 @@ export function AppShell({ basePath }: { basePath: '' | '/app' }) {
                   <a
                     href={MACOS_CLIENT_DOWNLOAD_URL}
                     download
-                    className="border border-transparent px-3 py-1.5 text-fg-muted transition-colors hover:border-line-strong hover:text-fg"
+                    className="border border-gold px-3 py-1.5 text-gold-light transition-colors hover:bg-gold hover:text-gold-ink"
                   >
                     Download
                   </a>

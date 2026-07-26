@@ -38,7 +38,7 @@ export function PairPage() {
       <a
         href={MACOS_CLIENT_DOWNLOAD_URL}
         download
-        className="mb-6 inline-flex min-h-9 items-center border border-line-strong px-4 py-2 text-sm font-medium text-fg transition-colors hover:border-fg-muted"
+        className="mb-6 inline-flex min-h-9 items-center border border-gold px-4 py-2 text-sm font-medium text-gold-light transition-colors hover:bg-gold hover:text-gold-ink"
       >
         Download Hearth for Mac
       </a>
