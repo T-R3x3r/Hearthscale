@@ -4,6 +4,9 @@ Product canon lives in the parent repo: scope in [`docs/PRODUCT.md`](../PRODUCT.
 
 Every deliberate compromise made to reach the demo is tracked in [`SHORTCUTS.md`](SHORTCUTS.md) — read it before treating any of this as production-ready.
 
+**What is still to do, in order, is [`REMAINING.md`](REMAINING.md)** — start
+there after a break; it says what is blocked on a human and what is not.
+
 ## What we're building
 
 **One click to bring your local AI online.** Hearthscale lets users run AI models on their own hardware with cloud UX: the web app at app.hearthscale.com looks and works like chatgpt.com, but inference runs on the user's Mac mini / gaming PC via a lightweight installed daemon ("Hearth"). The client is zero-knowledge: it installs and manages its own inference engine — no existing Ollama/LM Studio setup required or assumed. Devices connect _outbound_ to a broker, so there is no port forwarding or network setup — install the client, sign in, and your hardware appears in your account, usable from any browser including your phone.
