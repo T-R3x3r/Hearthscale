@@ -37,6 +37,68 @@ test('streams a broker response, persists it, and resumes after reload', async (
   await expect(page.getByText('Interrupted', { exact: true })).not.toBeVisible();
 });
 
+test('keeps a long conversation inside the transcript viewport', async ({ page }) => {
+  const prompt = 'Write a response long enough to exercise the chat layout.';
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/chat');
+  await expect(page.getByText('Relay connected')).toBeVisible();
+
+  const composer = page.getByLabel('Message your local model');
+  const initialComposerBox = await composer.boundingBox();
+  expect(initialComposerBox).not.toBeNull();
+
+  await composer.fill(prompt);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+
+  const conversationId = new URL(page.url()).pathname.split('/').at(-1);
+  expect(conversationId).toBeTruthy();
+  const longAnswer = Array.from(
+    { length: 120 },
+    (_, index) =>
+      `Long response paragraph ${index + 1}. The transcript should scroll while the composer remains fixed in place.`,
+  ).join('\n\n');
+  const pool = createPool({ connectionString: E2E_DATABASE_URL, max: 1 });
+  try {
+    await pool.query(
+      `update hearthscale.message
+       set content = $1, updated_at = now()
+       where conversation_id = $2 and role = 'assistant'`,
+      [longAnswer, conversationId],
+    );
+  } finally {
+    await pool.end();
+  }
+
+  await page.reload();
+  await expect(page.getByText('Long response paragraph 120.', { exact: false })).toBeAttached();
+
+  const transcript = page.getByRole('log', { name: 'Conversation transcript' });
+  const layout = await transcript.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    scrollTop: element.scrollTop,
+    documentHeight: document.scrollingElement?.scrollHeight ?? 0,
+    viewportHeight: window.innerHeight,
+  }));
+  const finalComposerBox = await composer.boundingBox();
+
+  expect(layout.clientHeight).toBeGreaterThan(0);
+  expect(layout.scrollHeight).toBeGreaterThan(layout.clientHeight);
+  expect(layout.scrollTop).toBeGreaterThan(0);
+  expect(layout.documentHeight).toBeLessThanOrEqual(layout.viewportHeight);
+  expect(finalComposerBox).not.toBeNull();
+  expect(finalComposerBox!.y).toBeCloseTo(initialComposerBox!.y, 0);
+  await expect(composer).toBeInViewport();
+
+  await composer.fill('Continue from this long answer until I stop you.');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  const stopButton = page.getByRole('button', { name: 'Stop generation', exact: true });
+  await expect(stopButton).toBeInViewport();
+  await stopButton.click();
+  await expect(page.getByText('Stopped', { exact: true })).toBeVisible();
+});
+
 test('stops one generation and persists the cancelled state', async ({ page }) => {
   const prompt = 'Start a response that I will stop.';
   await page.goto('/chat');

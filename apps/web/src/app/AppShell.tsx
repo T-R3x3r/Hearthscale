@@ -19,6 +19,7 @@ export function AppShell({ basePath }: { basePath: '' | '/app' }) {
   const chatPath = toApp('/chat');
   const loginRoute = location.pathname === loginPath;
   const chatRoute = location.pathname === chatPath || location.pathname.startsWith(`${chatPath}/`);
+  const boundedChatRoute = chatRoute && Boolean(session);
 
   if (!isPending && !session && !loginRoute) {
     return <Navigate to={loginPath} replace />;
@@ -29,8 +30,10 @@ export function AppShell({ basePath }: { basePath: '' | '/app' }) {
 
   return (
     <AppPathProvider basePath={basePath}>
-      <div className="min-h-dvh bg-ink font-display text-fg">
-        <header className="border-b border-line">
+      <div
+        className={`${boundedChatRoute ? 'flex h-dvh flex-col overflow-hidden' : 'min-h-dvh'} bg-ink font-display text-fg`}
+      >
+        <header className={`border-b border-line ${boundedChatRoute ? 'shrink-0' : ''}`}>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-4 px-5 py-4 sm:gap-6">
             <Link to={appHome} className="flex items-center gap-2 text-sm tracking-wide">
               <Mark />
@@ -60,7 +63,9 @@ export function AppShell({ basePath }: { basePath: '' | '/app' }) {
 
         <main
           className={
-            chatRoute && session ? 'mx-auto max-w-7xl px-0 py-0' : 'mx-auto max-w-5xl px-5 py-10'
+            boundedChatRoute
+              ? 'mx-auto min-h-0 w-full max-w-7xl flex-1 px-0 py-0'
+              : 'mx-auto max-w-5xl px-5 py-10'
           }
         >
           {isPending ? (

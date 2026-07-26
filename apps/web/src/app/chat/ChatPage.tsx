@@ -505,7 +505,7 @@ export function ChatPage() {
     !active;
 
   return (
-    <section className="grid min-h-[calc(100dvh-69px)] border-x border-line lg:grid-cols-[17rem_minmax(0,1fr)]">
+    <section className="flex h-full min-h-0 flex-col overflow-hidden border-x border-line lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
       <ConversationSidebar
         conversations={conversations}
         currentId={conversationId}
@@ -519,8 +519,8 @@ export function ChatPage() {
         onLoadMore={loadMoreConversations}
       />
 
-      <div className="flex min-h-[38rem] min-w-0 flex-col bg-ink">
-        <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-ink">
+        <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-4 py-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{conversation?.title ?? 'New chat'}</p>
             <RelayBadge status={relay.status} />
@@ -576,7 +576,11 @@ export function ChatPage() {
           onDismissError={() => setPageError(null)}
         />
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div
+          role="log"
+          aria-label="Conversation transcript"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        >
           {detailLoading ? (
             <p className="px-6 py-10 text-sm text-fg-muted">Loading conversation…</p>
           ) : detailError ? (
@@ -601,7 +605,7 @@ export function ChatPage() {
 
         <form
           onSubmit={(event) => void startGeneration(event)}
-          className="border-t border-line bg-panel px-4 py-4"
+          className="shrink-0 border-t border-line bg-panel px-4 py-4"
         >
           <div className="mx-auto max-w-3xl border border-line-strong bg-ink focus-within:border-gold">
             <label htmlFor="chat-prompt" className="sr-only">
