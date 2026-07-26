@@ -85,7 +85,7 @@ from another.
    conversation/message persistence API are built. The chat route now streams
    through the real broker, persists/resumes history, stops one request, and
    reconnects without automatic replay. Device rename is also exposed inline.
-   The 38 API tests and seven Chromium tests run against Postgres; the browser
+   The 38 API tests and ten Chromium tests run against Postgres; the browser
    suite also starts `fake-device`. Google OAuth is provisioned and a real
    login and sign-out were verified live on 2026-07-25. See
    [`SHORTCUTS.md`](SHORTCUTS.md) §6.9.
@@ -179,7 +179,7 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 **Automated and complete locally:**
 
-- 213 Vitest tests: 118 broker, 57 protocol, and 38 API, plus seven Playwright
+- 213 Vitest tests: 118 broker, 57 protocol, and 38 API, plus ten Playwright
   browser tests for the auth gate, a correctly signed seeded session, and the
   Postgres + broker + `fake-device` chat loop. The protocol package also carries
   38 fixture tests holding `packages/protocol/fixtures/` to the Zod schemas.

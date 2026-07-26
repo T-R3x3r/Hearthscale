@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { listDevices, renameDevice, unpairDevice, type DeviceSummary } from './api.ts';
+import { useAppPath } from './route-paths.tsx';
 
 /** Presence is mirrored from the broker, so it can lag; show when, not just whether. */
 function lastSeen(device: DeviceSummary): string {
@@ -187,6 +188,8 @@ export function DevicesPage() {
 }
 
 function EmptyState() {
+  const toApp = useAppPath();
+
   return (
     <div className="border border-line bg-panel px-6 py-10 text-center">
       <p className="mb-2 font-medium">No devices yet</p>
@@ -194,7 +197,7 @@ function EmptyState() {
         Install the Hearth client on the machine running your models, then pair it here.
       </p>
       <Link
-        to="/app/pair"
+        to={toApp('/pair')}
         className="inline-block bg-gold px-4 py-2 text-sm font-medium text-gold-ink"
       >
         Pair a device

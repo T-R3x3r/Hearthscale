@@ -110,8 +110,8 @@
 /*
  * IMPORTANT — why the element resets below are scoped to `.sheet`.
  *
- * The product surface at /app/* is Tailwind (`app/app.css`), and both surfaces
- * are loaded into the same document by `main.tsx`. Tailwind v4 emits its
+ * The product surface on the app host is Tailwind (`app/app.css`), and both
+ * surfaces are loaded into the same document by `main.tsx`. Tailwind v4 emits its
  * utilities inside `@layer utilities`, and *unlayered* CSS outranks any layered
  * rule regardless of source order — so a bare `button { padding: 0 }` here
  * would silently beat `px-4 py-2` over there.

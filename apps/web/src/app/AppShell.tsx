@@ -1,71 +1,95 @@
 import { useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { authClient } from './auth-client.ts';
+import { AppPathProvider, appPath } from './route-paths.tsx';
 
 /**
- * Chrome for the product surface at /app/*.
+ * Chrome and auth gate for the product surface. Production routes live at the
+ * root of app.hearthscale.com; localhost keeps the legacy `/app` base.
  *
  * Flat and industrial per docs/BRAND.md: hard 1px hairlines instead of card
  * shadows, square corners, Molten Gold as a solid fill only.
  */
-export function AppShell() {
+export function AppShell({ basePath }: { basePath: '' | '/app' }) {
   const { data: session, isPending, error } = authClient.useSession();
   const location = useLocation();
-  const chatRoute = location.pathname === '/app/chat' || location.pathname.startsWith('/app/chat/');
+  const toApp = (path: string) => appPath(basePath, path);
+  const appHome = toApp('/');
+  const loginPath = toApp('/login');
+  const chatPath = toApp('/chat');
+  const loginRoute = location.pathname === loginPath;
+  const chatRoute = location.pathname === chatPath || location.pathname.startsWith(`${chatPath}/`);
+
+  if (!isPending && !session && !loginRoute) {
+    return <Navigate to={loginPath} replace />;
+  }
+  if (!isPending && session && loginRoute) {
+    return <Navigate to={appHome} replace />;
+  }
 
   return (
-    <div className="min-h-dvh bg-ink font-display text-fg">
-      <header className="border-b border-line">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-4 px-5 py-4 sm:gap-6">
-          <Link to="/" className="flex items-center gap-2 text-sm tracking-wide">
-            <Mark />
-            <span className="font-semibold">Hearthscale</span>
-          </Link>
-          {session && (
-            <>
-              <nav className="flex items-center gap-1 text-sm">
-                <Tab to="/app/chat">Chat</Tab>
-                <Tab to="/app/devices">Devices</Tab>
-                <Tab to="/app/pair">Pair a device</Tab>
-              </nav>
-              <div className="ml-auto flex items-center gap-3 text-xs text-fg-muted">
-                <span className="hidden sm:inline">{session.user.email}</span>
-                <button
-                  type="button"
-                  onClick={() => void signOut()}
-                  className="border border-line-strong px-3 py-1.5 transition-colors hover:border-fg-muted hover:text-fg"
-                >
-                  Sign out
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      </header>
+    <AppPathProvider basePath={basePath}>
+      <div className="min-h-dvh bg-ink font-display text-fg">
+        <header className="border-b border-line">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-4 px-5 py-4 sm:gap-6">
+            <Link to={appHome} className="flex items-center gap-2 text-sm tracking-wide">
+              <Mark />
+              <span className="font-semibold">Hearthscale</span>
+            </Link>
+            {session && (
+              <>
+                <nav className="flex items-center gap-1 text-sm">
+                  <Tab to={chatPath}>Chat</Tab>
+                  <Tab to={toApp('/devices')}>Devices</Tab>
+                  <Tab to={toApp('/pair')}>Pair a device</Tab>
+                </nav>
+                <div className="ml-auto flex items-center gap-3 text-xs text-fg-muted">
+                  <span className="hidden sm:inline">{session.user.email}</span>
+                  <button
+                    type="button"
+                    onClick={() => void signOut(appHome)}
+                    className="border border-line-strong px-3 py-1.5 transition-colors hover:border-fg-muted hover:text-fg"
+                  >
+                    Sign out
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </header>
 
-      <main
-        className={
-          chatRoute && session ? 'mx-auto max-w-7xl px-0 py-0' : 'mx-auto max-w-5xl px-5 py-10'
-        }
-      >
-        {isPending ? (
-          <p className="text-sm text-fg-muted">Checking your session…</p>
-        ) : session ? (
-          <Outlet />
-        ) : (
-          <SignIn error={error?.message} />
-        )}
-      </main>
-    </div>
+        <main
+          className={
+            chatRoute && session ? 'mx-auto max-w-7xl px-0 py-0' : 'mx-auto max-w-5xl px-5 py-10'
+          }
+        >
+          {isPending ? (
+            <p className="text-sm text-fg-muted">Checking your session…</p>
+          ) : session ? (
+            <Outlet />
+          ) : (
+            <SignIn error={error?.message} callbackPath={appHome} errorPath={loginPath} />
+          )}
+        </main>
+      </div>
+    </AppPathProvider>
   );
 }
 
-async function signOut(): Promise<void> {
+async function signOut(destination: string): Promise<void> {
   await authClient.signOut();
-  window.location.assign('/');
+  window.location.assign(destination);
 }
 
-function SignIn({ error: sessionError }: { error: string | undefined }) {
+function SignIn({
+  error: sessionError,
+  callbackPath,
+  errorPath,
+}: {
+  error: string | undefined;
+  callbackPath: string;
+  errorPath: string;
+}) {
   const [submitting, setSubmitting] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
 
@@ -75,8 +99,8 @@ function SignIn({ error: sessionError }: { error: string | undefined }) {
     const origin = window.location.origin;
     const result = await authClient.signIn.social({
       provider: 'google',
-      callbackURL: `${origin}/app/devices`,
-      errorCallbackURL: `${origin}/app`,
+      callbackURL: `${origin}${callbackPath}`,
+      errorCallbackURL: `${origin}${errorPath}`,
     });
 
     // A successful request redirects to Google, so this branch normally only

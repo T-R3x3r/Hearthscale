@@ -13,12 +13,13 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 ## Current Google auth rollout status
 
 - [x] Google-only Better Auth implementation in the API.
-- [x] React `/app` auth gate and sign-in/sign-out controls.
+- [x] React app-host auth gate, device-aware root routing, and sign-in/sign-out
+      controls.
 - [x] Shared Drizzle auth tables and startup migrations.
 - [x] Cross-subdomain cookie configuration and broker HMAC verification.
 - [x] Local automated verification: 174 Vitest tests, including 38 API tests on
       real Postgres and broker coverage for signed/tampered/expired cookies,
-      plus seven Chromium tests.
+      plus ten Chromium tests.
 - [x] Typecheck, lint, build, formatting, peer checks, and production app image.
 - [x] Push the exact auth commit and confirm its 152-test GitHub Actions run.
 - [x] Create the Google OAuth client and add demo test users.
@@ -46,7 +47,7 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - [x] Push the full-stack chat commit and confirm its Postgres + broker +
       `fake-device` Chromium run on GitHub Actions.
 - [x] Verify the cross-subdomain cookie on a real relay socket: a signed-in
-      browser at `/app/chat` reports **Relay connected**, which is only possible
+      browser at `/chat` reports **Relay connected**, which is only possible
       if the `hearthscale.com`-scoped session cookie reached
       `broker.hearthscale.com` and the broker verified its HMAC.
 
@@ -144,15 +145,16 @@ or run the workflow manually and verify:
 
 1. `https://app.hearthscale.com/api/health` returns 200 with
    `"db":"configured"` and `"auth":"configured"`.
-2. Opening `https://app.hearthscale.com/app` shows the Google sign-in entry
-   point.
-3. Google returns to `/app/devices`, the user appears in the
-   `hearthscale.user` table, and `/api/auth/get-session` returns that user.
+2. Opening `https://app.hearthscale.com/` while signed out redirects to
+   `/login` and shows the Google sign-in entry point.
+3. Google returns to `/`; the device-aware entry route then chooses `/pair`,
+   `/devices`, or `/chat`. The user appears in the `hearthscale.user` table,
+   and `/api/auth/get-session` returns that user.
 4. The browser's session cookie is `HttpOnly`, `Secure`, and scoped to
    `hearthscale.com`.
 5. Sign out removes the database session, and the broker's next session recheck
    closes any open relay socket.
-6. A signed-in browser at `/app/chat` reports **Relay connected**, which proves
+6. A signed-in browser at `/chat` reports **Relay connected**, which proves
    the `hearthscale.com`-scoped cookie reached `broker.hearthscale.com`.
 
 The raw `*.cs.amazonlightsail.com` URL remains useful for health debugging, but

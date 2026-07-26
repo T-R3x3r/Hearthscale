@@ -4,13 +4,13 @@ import { E2E_DATABASE_URL, E2E_DEVICE_REPLY, E2E_SESSION, E2E_USER } from './sup
 
 test('streams a broker response, persists it, and resumes after reload', async ({ page }) => {
   const prompt = 'Explain where this answer is running.';
-  await page.goto('/app/chat');
+  await page.goto('/chat');
   await expect(page.getByText('Relay connected')).toBeVisible();
 
   await page.getByLabel('Message your local model').fill(prompt);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
 
-  await expect(page).toHaveURL(/\/app\/chat\/[0-9a-f-]+$/);
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]+$/);
   await expect(
     page.getByRole('article', { name: 'User message' }).getByText(prompt, { exact: true }),
   ).toBeVisible();
@@ -39,7 +39,7 @@ test('streams a broker response, persists it, and resumes after reload', async (
 
 test('stops one generation and persists the cancelled state', async ({ page }) => {
   const prompt = 'Start a response that I will stop.';
-  await page.goto('/app/chat');
+  await page.goto('/chat');
   await expect(page.getByText('Relay connected')).toBeVisible();
 
   await page.getByLabel('Message your local model').fill(prompt);
@@ -58,7 +58,7 @@ test('stops one generation and persists the cancelled state', async ({ page }) =
 
 test('reauthenticates a relay socket after the backing session returns', async ({ page }) => {
   const pool = createPool({ connectionString: E2E_DATABASE_URL, max: 1 });
-  await page.goto('/app/chat');
+  await page.goto('/chat');
   await expect(page.getByText('Relay connected')).toBeVisible();
 
   await pool.query('delete from hearthscale.session where id = $1', [E2E_SESSION.id]);

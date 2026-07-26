@@ -17,6 +17,7 @@
  */
 import { SiteFooter } from './components/SiteFooter.tsx';
 import { SiteHeader } from './components/SiteHeader.tsx';
+import { appHomeHref } from './surface.ts';
 import { useHeroFit } from './useHeroFit.ts';
 
 /** 23 concentric hairline rounded rects filling the hero's pill. */
@@ -133,6 +134,7 @@ const FAQ = [
 
 export function App() {
   useHeroFit();
+  const loginHref = appHomeHref();
 
   return (
     <div className="sheet">
@@ -378,7 +380,7 @@ export function App() {
             <a className="btn btn-on-ember-solid" href="#download">
               DOWNLOAD FOR MACOS
             </a>
-            <a className="btn btn-on-ember-ghost" href="#download">
+            <a className="btn btn-on-ember-ghost" href={loginHref}>
               LOG IN
             </a>
           </div>

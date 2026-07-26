@@ -2,7 +2,7 @@
 //!
 //! Pairing does not use the WebSocket — the client has no token to connect
 //! with yet. `POST /pair/init` mints a short code, the user types it at
-//! `app.hearthscale.com/app/pair`, and `POST /pair/poll` answers `complete`
+//! `app.hearthscale.com/pair`, and `POST /pair/poll` answers `complete`
 //! with the credentials once they do.
 //!
 //! Both endpoints are rate limited (10/min and 120/min per IP), so the poll

@@ -125,7 +125,7 @@ describe('device + pairing routes', () => {
       },
       body: JSON.stringify({
         provider: 'google',
-        callbackURL: 'http://localhost:5173/app/devices',
+        callbackURL: 'http://localhost:5173/',
         disableRedirect: true,
       }),
     });

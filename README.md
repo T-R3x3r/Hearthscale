@@ -66,10 +66,14 @@ The state of the company, at a glance. This is the main thing to keep current.
   - [x] **Database** — Drizzle schema + migrations in [`packages/db`](packages/db);
         the broker is durable and survives a restart with devices still paired
   - [x] **Server with login + basic chat UI** — live at
-        [app.hearthscale.com](https://app.hearthscale.com/app):
-    - [x] Google-only Better Auth, the `/app` auth gate, cross-subdomain session
+        [app.hearthscale.com](https://app.hearthscale.com):
+    - [x] Google-only Better Auth, the app-host auth gate, cross-subdomain session
           cookie, broker-side signature verification, and automated Postgres
           integration coverage
+    - [x] Session/device-aware entry routing: the app root sends a signed-out
+          user to login, an account with no devices to pairing, an account with
+          only offline devices to the dashboard, and an account with a usable
+          online device to chat
     - [x] Test-only Playwright authentication with a real seeded Better Auth
           session and signed cookie; no production bypass
     - [x] Core device dashboard and pairing, wired to Postgres
@@ -158,7 +162,7 @@ web/                       Brand assets + the original marketing mockup (BRAND.m
 store adapter and the API's routes are tested against a real database on
 purpose, so the suite fails with an actionable message rather than skipping.
 The current local run is 213 Vitest tests (118 broker, 57 protocol, 38 API) plus
-seven Playwright browser tests, with typecheck, lint and build also clean. The
+ten Playwright browser tests, with typecheck, lint and build also clean. The
 browser suite seeds a real Better Auth session and signed cookie without adding
 a production bypass, then runs Postgres + broker + `fake-device` for streaming,
 stop, relay re-authentication, history reload, and persistent device rename. It

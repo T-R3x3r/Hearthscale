@@ -1,4 +1,4 @@
-import { test as base } from '@playwright/test';
+import { test as base, type BrowserContext } from '@playwright/test';
 import { makeSignature } from 'better-auth/crypto';
 import { E2E_AUTH_SECRET, E2E_SESSION, E2E_WEB_URL } from './constants.ts';
 
@@ -15,22 +15,29 @@ interface AuthenticatedFixtures {
 export const test = base.extend<AuthenticatedFixtures>({
   authenticatedSession: [
     async ({ context }, use) => {
-      const signature = await makeSignature(E2E_SESSION.token, E2E_AUTH_SECRET);
-      await context.addCookies([
-        {
-          name: 'better-auth.session_token',
-          value: `${E2E_SESSION.token}.${signature}`,
-          url: E2E_WEB_URL,
-          httpOnly: true,
-          secure: false,
-          sameSite: 'Lax',
-          expires: Math.floor(Date.now() / 1000) + 3600,
-        },
-      ]);
+      await addAuthenticatedSession(context, E2E_SESSION.token);
       await use();
     },
     { auto: true },
   ],
 });
+
+export async function addAuthenticatedSession(
+  context: BrowserContext,
+  token: string,
+): Promise<void> {
+  const signature = await makeSignature(token, E2E_AUTH_SECRET);
+  await context.addCookies([
+    {
+      name: 'better-auth.session_token',
+      value: `${token}.${signature}`,
+      url: E2E_WEB_URL,
+      httpOnly: true,
+      secure: false,
+      sameSite: 'Lax',
+      expires: Math.floor(Date.now() / 1000) + 3600,
+    },
+  ]);
+}
 
 export { expect } from '@playwright/test';

@@ -1,17 +1,56 @@
 import { expect, test as unauthenticatedTest } from '@playwright/test';
-import { test } from './support/authenticated-test.ts';
-import { E2E_DEVICE, E2E_RENAMED_DEVICE_NAME, E2E_USER } from './support/constants.ts';
+import { addAuthenticatedSession, test } from './support/authenticated-test.ts';
+import {
+  E2E_DEVICE,
+  E2E_NO_DEVICE_SESSION,
+  E2E_OFFLINE_DEVICE,
+  E2E_OFFLINE_SESSION,
+  E2E_RENAMED_DEVICE_NAME,
+  E2E_USER,
+} from './support/constants.ts';
 
-unauthenticatedTest('keeps the product behind Google sign-in', async ({ page }) => {
-  await page.goto('/app');
+unauthenticatedTest('routes a signed-out app root to Google sign-in', async ({ page }) => {
+  await page.goto('/');
 
+  await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('heading', { name: 'Sign in to your local AI' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
   await expect(page.getByText(E2E_USER.email)).not.toBeVisible();
 });
 
+unauthenticatedTest(
+  'routes a signed-in account with no devices to pairing',
+  async ({ context, page }) => {
+    await addAuthenticatedSession(context, E2E_NO_DEVICE_SESSION.token);
+    await page.goto('/');
+
+    await expect(page).toHaveURL(/\/pair$/);
+    await expect(page.getByRole('heading', { name: 'Pair a device' })).toBeVisible();
+  },
+);
+
+unauthenticatedTest(
+  'routes a signed-in account with only offline devices to the dashboard',
+  async ({ context, page }) => {
+    await addAuthenticatedSession(context, E2E_OFFLINE_SESSION.token);
+    await page.goto('/');
+
+    await expect(page).toHaveURL(/\/devices$/);
+    await expect(page.getByText(E2E_OFFLINE_DEVICE.name, { exact: true })).toBeVisible();
+    await expect(page.getByText('Never connected', { exact: true })).toBeVisible();
+  },
+);
+
+test('routes a signed-in account with an online model to chat', async ({ page }) => {
+  await page.goto('/');
+
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page.getByRole('heading', { name: 'What are you working on?' })).toBeVisible();
+  await expect(page.getByText('Relay connected')).toBeVisible();
+});
+
 test('accepts a seeded, correctly signed Better Auth session', async ({ page }) => {
-  await page.goto('/app/devices');
+  await page.goto('/devices');
 
   await expect(page.getByText(E2E_USER.email)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Devices' })).toBeVisible();
@@ -22,7 +61,7 @@ test('accepts a seeded, correctly signed Better Auth session', async ({ page }) 
 });
 
 test('renders the chat shell with the live device and model selected', async ({ page }) => {
-  await page.goto('/app/chat');
+  await page.goto('/chat');
 
   await expect(page.getByRole('heading', { name: 'What are you working on?' })).toBeVisible();
   await expect(page.getByText('Relay connected')).toBeVisible();
@@ -32,7 +71,7 @@ test('renders the chat shell with the live device and model selected', async ({ 
 });
 
 test('renames a device inline and keeps the name after reload', async ({ page }) => {
-  await page.goto('/app/devices');
+  await page.goto('/devices');
 
   await page.getByRole('button', { name: `Rename ${E2E_DEVICE.name}`, exact: true }).click();
   await page.getByLabel('Device name').fill(E2E_RENAMED_DEVICE_NAME);

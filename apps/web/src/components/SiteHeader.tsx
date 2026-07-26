@@ -12,6 +12,7 @@
  * `.drawer-group` sections above the actions, without changing this shell.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { appHomeHref } from '../surface.ts';
 import { Mark } from './Mark.tsx';
 
 /** Matches the reflow breakpoint in `design-system.css`. */
@@ -33,6 +34,7 @@ const LINKS: NavLink[] = [
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
+  const loginHref = appHomeHref();
   const close = useCallback(() => {
     setOpen(false);
   }, []);
@@ -95,7 +97,7 @@ export function SiteHeader() {
           <a className="nav-link" href="#pricing">
             PRICING
           </a>
-          <a className="btn btn-nav-ghost" href="#download">
+          <a className="btn btn-nav-ghost" href={loginHref}>
             LOG IN
           </a>
           <a className="btn btn-nav-primary" href="#download">
@@ -127,7 +129,7 @@ export function SiteHeader() {
             <a className="btn btn-primary" href="#download" onClick={close}>
               DOWNLOAD FOR MACOS
             </a>
-            <a className="btn btn-secondary" href="#download" onClick={close}>
+            <a className="btn btn-secondary" href={loginHref} onClick={close}>
               LOG IN
             </a>
           </div>

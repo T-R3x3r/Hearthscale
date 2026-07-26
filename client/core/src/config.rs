@@ -25,7 +25,7 @@ pub enum ConfigError {
 pub struct Config {
     /// Origin for `/pair/init` and `/pair/poll`, without a trailing slash.
     pub broker_url: String,
-    /// Origin of the web app, for the pairing instructions.
+    /// Base URL of the web app, for the pairing instructions.
     pub app_url: String,
     /// `~/Library/Application Support/Hearthscale` by default.
     pub data_dir: PathBuf,
@@ -77,7 +77,7 @@ impl Config {
 
     /// Where the user enters the pairing code.
     pub fn pairing_url(&self) -> String {
-        format!("{}/app/pair", self.app_url)
+        format!("{}/pair", self.app_url)
     }
 
     pub fn models_dir(&self) -> PathBuf {
@@ -147,11 +147,8 @@ mod tests {
 
     #[test]
     fn pairing_url_matches_the_route_the_web_app_serves() {
-        // apps/web/src/app/AppShell.tsx routes /app/pair.
-        assert_eq!(
-            config(DEFAULT_BROKER_URL).pairing_url(),
-            "https://app.hearthscale.com/app/pair"
-        );
+        // The app hostname is the product namespace; no extra /app prefix.
+        assert_eq!(config(DEFAULT_BROKER_URL).pairing_url(), "https://app.hearthscale.com/pair");
     }
 
     #[test]

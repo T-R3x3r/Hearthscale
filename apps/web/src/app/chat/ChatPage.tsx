@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { ChatMessage } from '@hearthscale/protocol';
+import { useAppPath } from '../route-paths.tsx';
 import {
   appendConversationTurn,
   createConversation,
@@ -45,6 +46,7 @@ interface ActiveGeneration {
 export function ChatPage() {
   const { conversationId } = useParams<{ conversationId?: string }>();
   const navigate = useNavigate();
+  const toApp = useAppPath();
   const [devices, setDevices] = useState<DeviceSummary[] | null>(null);
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[] | null>(null);
@@ -393,7 +395,7 @@ export function ChatPage() {
 
     if (!conversationId) {
       skipConversationLoadRef.current = detail.id;
-      void navigate(`/app/chat/${detail.id}`, { replace: true });
+      void navigate(toApp(`/chat/${detail.id}`), { replace: true });
     }
 
     const sent = relay.sendChat({
@@ -437,14 +439,14 @@ export function ChatPage() {
   const selectConversation = (id: string) => {
     if (activeRef.current) return;
     setPageError(null);
-    void navigate(`/app/chat/${id}`);
+    void navigate(toApp(`/chat/${id}`));
   };
 
   const newConversation = () => {
     if (activeRef.current) return;
     setPageError(null);
     setDetailError(null);
-    void navigate('/app/chat');
+    void navigate(toApp('/chat'));
     textareaRef.current?.focus();
   };
 
@@ -470,7 +472,7 @@ export function ChatPage() {
       return;
     }
     setConversations((current) => current?.filter(({ id }) => id !== item.id) ?? []);
-    if (conversationId === item.id) void navigate('/app/chat', { replace: true });
+    if (conversationId === item.id) void navigate(toApp('/chat'), { replace: true });
   };
 
   const reusePrompt = (assistantSequence: number) => {
@@ -706,6 +708,7 @@ function ChatNotices({
   onReconnect: () => void;
   onDismissError: () => void;
 }) {
+  const toApp = useAppPath();
   const relayProblem =
     relayStatus === 'unavailable'
       ? 'Chat relay is not configured for this deployment.'
@@ -732,7 +735,7 @@ function ChatNotices({
       {!hasDevices && (
         <p className="text-fg-muted">
           No device is paired.{' '}
-          <Link to="/app/pair" className="text-gold underline underline-offset-2">
+          <Link to={toApp('/pair')} className="text-gold underline underline-offset-2">
             Pair one
           </Link>{' '}
           to chat.

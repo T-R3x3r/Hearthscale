@@ -5,7 +5,7 @@ Hearthscale becomes a real product. This is **not** a list of bugs: everything
 here works as intended for the YC demo. It's the bill.
 
 Scope: the product implementation — [`apps/broker`](../../apps/broker),
-[`apps/api`](../../apps/api), the `/app` surface of
+[`apps/api`](../../apps/api), the `app.hearthscale.com` surface of
 [`apps/web`](../../apps/web), [`packages/`](../../packages)
 (protocol, db, fake-device), and the desktop client
 [`client/core`](../../client/core) (§8). Items the product canon has
@@ -440,7 +440,7 @@ were covered by typecheck, lint and build, and nothing else.
 against real Postgres, covering ownership, revocation ordering, Better Auth's
 session endpoint, Google authorization URL generation, signed/tampered session
 rejection, and the conversation/message lifecycle. `apps/web` has a Playwright
-harness with seven Chromium tests. It starts the real API and Vite app against
+harness with ten Chromium tests. It starts the real API and Vite app against
 Postgres, then the production broker entrypoint and the repository's
 `fake-device`; WebSockets are not mocked. It proves the unauthenticated gate, a
 real Better Auth HMAC session, live device/model selection, streamed chat,
@@ -513,7 +513,7 @@ mistake.
 ### 6.9 Google OAuth is not provisioned yet — ~~**Blocker (web app)**~~ **fixed 2026-07-25**
 
 The code side is complete as of 2026-07-25: Google-only Better Auth is mounted
-before JSON parsing, uses the shared Drizzle tables, gates `/app`, scopes its
+before JSON parsing, uses the shared Drizzle tables, gates the app host, scopes its
 cookie across subdomains, and is covered through the real Postgres API tests.
 §3.3 landed in the same pass.
 
@@ -536,7 +536,7 @@ in — publishing and verification remain a pre-launch decision, not a bug.
 
 ### 6.10 The chat UI does not exist — ~~**High (web app)**~~ **fixed 2026-07-25**
 
-**Fixed:** `/app/chat` now has the conversation sidebar, online device/model
+**Fixed:** `/chat` now has the conversation sidebar, online device/model
 selectors, safe streamed Markdown, stop, explicit errors/empty states,
 conversation rename/delete, and durable reload. The WebSocket reconnects with
 bounded backoff but deliberately does not replay an interrupted request; the
@@ -563,7 +563,7 @@ operation comes directly from `better-auth/crypto`.
 
 ### 6.13 Device rename has an API but no UI — ~~**Low (web app)**~~ **fixed 2026-07-25**
 
-**Fixed:** `/app/devices` now exposes an inline rename form with save/cancel,
+**Fixed:** `/devices` now exposes an inline rename form with save/cancel,
 validation, busy state, and API errors. It calls the existing
 ownership-predicated route; Playwright renames the real seeded device and
 reloads the page to prove the new name is durable.

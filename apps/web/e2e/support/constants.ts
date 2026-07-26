@@ -1,7 +1,12 @@
-export const E2E_WEB_URL = 'http://127.0.0.1:5173';
+// `app.localhost` exercises the same host-based, prefix-free routes as
+// app.hearthscale.com while still resolving to the local Vite server.
+export const E2E_WEB_URL = 'http://app.localhost:5173';
 export const E2E_API_URL = 'http://127.0.0.1:3001';
 export const E2E_BROKER_URL = 'http://127.0.0.1:18080';
-export const E2E_BROKER_WS_URL = 'ws://127.0.0.1:18080';
+// Cookies are scoped by host rather than port. Keeping the browser relay on
+// app.localhost mirrors production's shared-domain cookie while the API and
+// fake device can continue using the broker's loopback URL.
+export const E2E_BROKER_WS_URL = 'ws://app.localhost:18080';
 
 export const E2E_DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgres://postgres:postgres@127.0.0.1:5433/hearthscale';
@@ -16,6 +21,34 @@ export const E2E_USER = {
 export const E2E_SESSION = {
   id: 'playwright-session',
   token: 'playwright-session-token',
+} as const;
+
+export const E2E_NO_DEVICE_USER = {
+  id: 'playwright-no-device-user',
+  name: 'Playwright No Device User',
+  email: 'playwright-no-device@hearthscale.test',
+} as const;
+
+export const E2E_NO_DEVICE_SESSION = {
+  id: 'playwright-no-device-session',
+  token: 'playwright-no-device-session-token',
+} as const;
+
+export const E2E_OFFLINE_USER = {
+  id: 'playwright-offline-user',
+  name: 'Playwright Offline User',
+  email: 'playwright-offline@hearthscale.test',
+} as const;
+
+export const E2E_OFFLINE_SESSION = {
+  id: 'playwright-offline-session',
+  token: 'playwright-offline-session-token',
+} as const;
+
+export const E2E_OFFLINE_DEVICE = {
+  id: '00000000-0000-4000-8000-000000000002',
+  token: 'tok_playwright_offline_device_token',
+  name: 'Offline Playwright Mac',
 } as const;
 
 export const E2E_DEVICE = {

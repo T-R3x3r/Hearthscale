@@ -27,7 +27,7 @@ cargo run --bin hearthd -- status
 Against the live broker:
 
 ```sh
-cargo run --bin hearthd -- pair          # prints a code to enter at app.hearthscale.com/app/pair
+cargo run --bin hearthd -- pair          # prints a code to enter at app.hearthscale.com/pair
 cargo run --bin hearthd -- download      # ~9 GB for a 32 GB Mac; resumable
 cargo run --bin hearthd -- run --engine-binary sidecar-bin/llama-server
 ```

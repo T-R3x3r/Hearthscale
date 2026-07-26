@@ -90,7 +90,7 @@ Two things the merge forced, worth knowing because they are load-bearing:
 - `apps/api`: Express + Better Auth (Google only), device/pairing routes,
   ownership-safe conversation/message persistence, security headers, static
   SPA serving, and fail-soft database handling.
-- `apps/web`: on-brand landing page plus the authenticated `/app` shell, core
+- `apps/web`: on-brand landing page plus the authenticated app-host shell, core
   device dashboard with inline rename, pairing form, and persisted streaming
   chat.
 - `apps/broker` + `packages/protocol`: durable WebSocket relay and wire protocol.
@@ -113,7 +113,7 @@ protocol, 38 API), including real-Postgres store/API suites, conversation
 lifecycle constraints, and signed-session behavior. Separately, 75 Rust tests
 cover `client/core` (`cargo test` — **not** part of `pnpm test`), including
 serde round-trips of the shared protocol fixtures; further suites covering a
-real `llama-server` and a real broker are opt-in and skip without them. Seven Playwright tests cover
+real `llama-server` and a real broker are opt-in and skip without them. Ten Playwright tests cover
 the browser auth gate, a real signed seeded session, and the full Postgres +
 broker + `fake-device` stream/stop/re-authenticate/reload path plus persistent
 device rename. The chat/full-stack harness commit passed on the GitHub runner.
@@ -200,8 +200,9 @@ Production uses:
 - The exact same `BETTER_AUTH_SECRET` in the API and broker. The broker accepts
   Better Auth's production `__Secure-` cookie name and verifies its HMAC with
   Better Auth's own crypto implementation before looking up the session row.
-- The React client at `/app` as the auth gate. Signed-out users see the
-  Google-only entry point; signed-in users see the device and pairing routes.
+- The React client on `app.hearthscale.com` as the auth gate. Signed-out users
+  are sent to `/login`; signed-in users enter through the device-aware root
+  route described in §7.
 
 Automated implementation coverage is complete: API tests exercise Better
 Auth's session endpoint, the Google authorization URL, real-Postgres sessions,
@@ -266,8 +267,12 @@ superseded.
 
 ```
 apps/web/    Vite SPA + react-router + Tailwind
-  /              marketing site (live today)
-  /app/*         auth gate, devices, pair, persisted streaming chat
+  hearthscale.com/       marketing site
+  app.hearthscale.com/   auth + device-aware product entry
+    /login               Google sign-in
+    /pair                device-code confirmation
+    /devices             paired-device dashboard
+    /chat[/<id>]         persisted streaming chat
 apps/api/    Express — /api, Better Auth, device + conversation/message CRUD
 apps/broker/ WebSocket relay (separate image/container, live at broker.hearthscale.com)
 ```
@@ -276,6 +281,14 @@ apps/broker/ WebSocket relay (separate image/container, live at broker.hearthsca
   Caddy routes that hostname to the same app container, and the SPA renders the
   product shell for it. The app and broker are separate images/containers in
   the same service, with Caddy routing `broker.hearthscale.com` to the latter.
+- **The hostname is the product namespace; there is no production `/app`
+  prefix.** The app root checks the session and device list, then routes to
+  `/login` when signed out, `/pair` with no paired devices, `/chat` with at
+  least one online device advertising a model, or `/devices` when paired
+  devices exist but none is usable. A failed device request stays on a retry
+  state rather than being mistaken for an empty account. Old `/app/*` URLs
+  redirect to their prefix-free equivalents. Localhost retains `/app/*` so the
+  existing single-origin OAuth and Compose workflow keeps working.
 - **Auth lives in `apps/api`**, mounted per §6 — the Express app is already the
   place for it, and now there is no competing Next.js route handler.
 - **Browser relay discovery is runtime configuration, not a Vite build-time

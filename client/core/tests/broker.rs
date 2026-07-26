@@ -87,8 +87,7 @@ async fn confirm_code(env: &Env, code: &str) -> Result<(), String> {
 }
 
 async fn pair(env: &Env) -> DeviceCredentials {
-    let client =
-        PairingClient::new(env.broker_url.clone(), "http://localhost/app/pair".to_string());
+    let client = PairingClient::new(env.broker_url.clone(), "http://localhost/pair".to_string());
 
     let issued = client.init().await.expect("broker issues a pairing code");
     confirm_code(env, &issued.code).await.expect("web app confirms the code");

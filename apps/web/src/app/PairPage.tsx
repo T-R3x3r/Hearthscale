@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { confirmPairingCode } from './api.ts';
+import { useAppPath } from './route-paths.tsx';
 
 /**
  * Step 2 of the device-code flow: the client shows a code, the user types it
@@ -8,6 +9,7 @@ import { confirmPairingCode } from './api.ts';
  */
 export function PairPage() {
   const navigate = useNavigate();
+  const toApp = useAppPath();
   const [code, setCode] = useState('');
   const [deviceName, setDeviceName] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +23,7 @@ export function PairPage() {
     setSubmitting(false);
 
     if (result.ok) {
-      void navigate('/app/devices');
+      void navigate(toApp('/devices'));
       return;
     }
     setError(result.error);

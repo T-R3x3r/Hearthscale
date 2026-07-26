@@ -19,16 +19,16 @@ so it can reach demo quality before the macOS client exists. Depends on
 
 ## Status — web product loop built and live; mobile pass pending (2026-07-25)
 
-| Milestone               | Status                                                                                                                                                                                                                                                                                                  |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Foundation           | **Done and live:** shared Drizzle schema, Google-only Better Auth, `/app` auth gate, brand theme, cross-subdomain cookie configuration, broker signature verification, and a real-session Playwright harness. Google is provisioned; login, sign-out, and the relay cookie were verified in production. |
-| 2. Device dashboard     | **Built:** list, inline rename, pair, unpair, ownership enforcement, presence, and immediate broker disconnect.                                                                                                                                                                                         |
-| 3. Chat UI              | **Built:** route/sidebar, online device and model selection, streamed Markdown, stop, reconnect without implicit replay, error/empty states, and prompt reuse.                                                                                                                                          |
-| 4. Persistence & polish | **Core loop built:** conversation/message tables and ownership-safe APIs are wired to stream checkpoints, resume, rename/delete, and keyset pagination in the UI. The manual mobile pass and download page remain.                                                                                      |
-| 5. Deploy               | **Done:** app and broker containers are both live behind Caddy + the tunnel, with all secrets installed and the auth and relay paths verified against production.                                                                                                                                       |
+| Milestone               | Status                                                                                                                                                                                                                                                                                                    |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Foundation           | **Done and live:** shared Drizzle schema, Google-only Better Auth, app-host auth gate, brand theme, cross-subdomain cookie configuration, broker signature verification, and a real-session Playwright harness. Google is provisioned; login, sign-out, and the relay cookie were verified in production. |
+| 2. Device dashboard     | **Built:** list, inline rename, pair, unpair, ownership enforcement, presence, and immediate broker disconnect.                                                                                                                                                                                           |
+| 3. Chat UI              | **Built:** route/sidebar, online device and model selection, streamed Markdown, stop, reconnect without implicit replay, error/empty states, and prompt reuse.                                                                                                                                            |
+| 4. Persistence & polish | **Core loop built:** conversation/message tables and ownership-safe APIs are wired to stream checkpoints, resume, rename/delete, and keyset pagination in the UI. The manual mobile pass and download page remain.                                                                                        |
+| 5. Deploy               | **Done:** app and broker containers are both live behind Caddy + the tunnel, with all secrets installed and the auth and relay paths verified against production.                                                                                                                                         |
 
 The current automated boundary is 38 API tests against real Postgres, the
-broker's signed-session tests, and seven Chromium tests. The browser suite covers
+broker's signed-session tests, and ten Chromium tests. The browser suite covers
 the unauthenticated gate, a correctly signed seeded Better Auth session, a live
 device/model, real broker streaming, stop, relay session re-authentication, and
 history reload and device rename against Postgres + `fake-device`. No automated
@@ -38,8 +38,9 @@ production instead.
 ## Stack
 
 - **Vite 5 + React 18 SPA** (`apps/web`), the same app that serves the marketing
-  site, with **react-router**; the product shell renders under `/app/*` and Caddy
-  points `app.hearthscale.com` at the same container. _(Was: Next.js App Router.)_
+  site, with **react-router**; the hostname separates `hearthscale.com/`
+  (marketing) from the prefix-free product routes on `app.hearthscale.com`, and
+  Caddy points both at the same container. _(Was: Next.js App Router.)_
 - **`apps/api`** (Express) owns Better Auth plus device and chat-persistence
   REST endpoints. _(Was: Next.js API routes.)_
 - Tailwind, **themed to [`BRAND.md`](../BRAND.md)**: Space Grotesk +
@@ -127,10 +128,18 @@ production cookie reaches the broker hostname.
 
 ### 2. Device dashboard — **built**
 
-- `/app/devices`: device list with live online/offline status, hardware summary,
+- `/devices`: device list with live online/offline status, hardware summary,
   installed models, inline rename, and remove.
-- `/app/pair`: enter the device code shown by the client → confirm via broker
+- `/pair`: enter the device code shown by the client → confirm via broker
   API → device appears in the list.
+
+The app root is a session/device-aware entry point: signed-out users go to
+`/login`; signed-in accounts go to `/pair` with no devices, `/chat` with a
+usable online device, or `/devices` when every paired device is offline. It
+does not redirect on an API error, and the decision runs only at `/` so a later
+presence transition never ejects the user from the page they chose. Legacy
+`/app/*` production URLs redirect to the prefix-free routes; localhost keeps
+the old mount for the single-origin development setup.
 
 Two things the broker's current behaviour forces here:
 
@@ -149,7 +158,7 @@ Two things the broker's current behaviour forces here:
 
 ### 3. Chat UI (the demo centerpiece) — **built**
 
-- `/app/chat` and `/app/chat/:conversationId`: conversation sidebar, streaming
+- `/chat` and `/chat/:conversationId`: conversation sidebar, streaming
   pane and composer; the route is code-split so Markdown tooling does not bloat
   the public landing-page bundle.
 - Safe streaming Markdown rendering plus a per-request stop-generation button.
@@ -223,7 +232,7 @@ and disconnects every device ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1).
   states, pagination, rename/delete, and database constraints.
 - Broker tests independently cover Better Auth HMAC verification, the
   production `__Secure-` cookie name, session expiry/recheck, and socket close.
-- Seven Playwright/Chromium tests start the real API, Vite app, production broker
+- Ten Playwright/Chromium tests start the real API, Vite app, production broker
   entrypoint, Postgres adapter, and `fake-device`. They prove the auth boundary,
   live device/model selection, streamed response, stop + persisted
   cancellation, relay-session rejection/re-authentication, history reload, and
