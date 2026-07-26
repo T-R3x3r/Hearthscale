@@ -2,8 +2,8 @@
  * Site header — the bar every page mounts at the top of the sheet.
  *
  * Desktop (>=1024px) renders the design's 62px bar: bottom-aligned lockup left,
- * mono caps links right, LOG IN as a bordered secondary, DOWNLOAD as the ember
- * primary (docs/DESIGN.md §4).
+ * mono caps links right, LOG IN as a bordered secondary, and GET STARTED as
+ * the Molten Gold primary action (docs/DESIGN.md §4).
  *
  * Below 1024px the bar becomes sticky and collapses to lockup + burger, and the
  * links move into a full-screen ink drawer. The drawer is the app's chrome
@@ -27,9 +27,9 @@ export interface NavLink {
 
 const LINKS: NavLink[] = [
   { label: 'HOW IT WORKS', href: '#how', idx: '§ 01' },
-  { label: 'PRICING', href: '#pricing', idx: '§ 04' },
-  { label: 'DOCS', href: '#download' },
-  { label: 'PRIVACY', href: '#privacy', idx: '§ 03' },
+  { label: 'WHY HEARTH', href: '#why', idx: '§ 02' },
+  { label: 'THE CONNECTION', href: '#security', idx: '§ 03' },
+  { label: 'QUESTIONS', href: '#questions', idx: '§ 04' },
 ];
 
 export function SiteHeader() {
@@ -94,14 +94,14 @@ export function SiteHeader() {
           <a className="nav-link" href="#how">
             HOW IT WORKS
           </a>
-          <a className="nav-link" href="#pricing">
-            PRICING
+          <a className="nav-link" href="#security">
+            THE CONNECTION
           </a>
           <a className="btn btn-nav-ghost" href={loginHref}>
             LOG IN
           </a>
-          <a className="btn btn-nav-primary" href="#download">
-            DOWNLOAD
+          <a className="btn btn-nav-primary" href={loginHref}>
+            GET STARTED
           </a>
         </nav>
       </header>
@@ -126,14 +126,14 @@ export function SiteHeader() {
         <div className="drawer-group">
           <span className="drawer-label">ACCOUNT</span>
           <div className="drawer-actions">
-            <a className="btn btn-primary" href="#download" onClick={close}>
-              DOWNLOAD FOR MACOS
+            <a className="btn btn-primary" href={loginHref} onClick={close}>
+              GET STARTED
             </a>
             <a className="btn btn-secondary" href={loginHref} onClick={close}>
               LOG IN
             </a>
           </div>
-          <p className="drawer-note">FREE · APPLE SILICON · 14 MB</p>
+          <p className="drawer-note">GOOGLE SIGN-IN · MACOS FIRST</p>
         </div>
       </div>
     </>

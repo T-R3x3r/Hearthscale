@@ -11,6 +11,66 @@
  * the authored number is in the comment.
  */
 
+/*
+ * Marketing keeps the cream paper surface but uses the same navy neutrals and
+ * Molten Gold accent as the product app. These overrides live on `.sheet` so
+ * the shared design-system defaults and the app host remain untouched.
+ */
+.sheet {
+  --ink: #050a13;
+  --ink-soft: #5e6b83;
+  --ink-25: rgba(5, 10, 19, 0.25);
+  --ink-30: rgba(5, 10, 19, 0.3);
+  --ink-35: rgba(5, 10, 19, 0.35);
+  --ember: #ff9d2e;
+  --ember-deep: #08101f;
+  --gold-ink: #08101f;
+  --rust: #5e6b83;
+  --blueprint: #2b3852;
+  --on-ink: #eaeff7;
+  --on-ink-2: #94a1b8;
+  --on-ink-3: #5e6b83;
+  --line-ink: #1d2740;
+  --hatch-ember-strong: repeating-linear-gradient(
+    90deg,
+    rgba(255, 157, 46, 0.22) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-ember-vert: repeating-linear-gradient(
+    90deg,
+    rgba(255, 157, 46, 0.12) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-ember: repeating-linear-gradient(
+    45deg,
+    rgba(255, 157, 46, 0.14) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-blueprint: repeating-linear-gradient(
+    -45deg,
+    rgba(43, 56, 82, 0.14) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-blueprint-mat: repeating-linear-gradient(
+    90deg,
+    rgba(43, 56, 82, 0.22) 0 1px,
+    transparent 1px 5px
+  );
+  --hatch-on-ink: repeating-linear-gradient(
+    45deg,
+    rgba(255, 157, 46, 0.08) 0 1px,
+    transparent 1px 7px
+  );
+}
+
+.sheet :is(.btn-primary, .btn-nav-primary) {
+  color: var(--gold-ink);
+}
+.sheet :is(.drawer-link:hover, .drawer-link:active),
+.sheet :is(.drawer-link:hover, .drawer-link:active) .idx {
+  color: var(--gold-ink);
+}
+
 /* ── hero ────────────────────────────────────────────────────────────────── */
 
 /*
@@ -50,8 +110,7 @@
   transform-origin: 100% 0;
   border-radius: 50%;
   background:
-    repeating-linear-gradient(-38deg, rgba(226, 85, 30, 0.5) 0 1px, transparent 1px 5px),
-    linear-gradient(160deg, var(--gold-2), var(--gold));
+    repeating-linear-gradient(-38deg, rgba(5, 10, 19, 0.16) 0 1px, transparent 1px 5px), var(--gold);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -82,7 +141,8 @@
   transition: background-color var(--t);
 }
 .hero-disc:hover .hero-disc-btn {
-  background: var(--ember);
+  background: var(--paper);
+  color: var(--ink);
 }
 .hero-disc-note {
   font: 600 9px var(--font-mono);
@@ -102,8 +162,8 @@
   transform-origin: 0 100%;
   border-radius: 50%;
   background:
-    repeating-radial-gradient(circle at 50% 50%, rgba(226, 85, 30, 0.5) 0 1px, transparent 1px 6px),
-    radial-gradient(circle at 50% 50%, #ffdf9e, #ffb95c);
+    repeating-radial-gradient(circle at 50% 50%, rgba(5, 10, 19, 0.18) 0 1px, transparent 1px 6px),
+    var(--gold-2);
 }
 
 /*
@@ -120,11 +180,7 @@
   width: calc(835px * var(--sw));
   height: calc(769px * var(--sw));
   clip-path: polygon(100% 0, 0 100%, 100% 100%);
-  background: repeating-linear-gradient(
-    52deg,
-    rgba(101, 150, 183, 0.75) 0 1px,
-    transparent 1px 4px
-  );
+  background: repeating-linear-gradient(52deg, rgba(43, 56, 82, 0.58) 0 1px, transparent 1px 4px);
 }
 
 /* concentric-ring pill, anchored top-left */
@@ -138,7 +194,7 @@
   transform-origin: 0 0;
   border-radius: 999px;
   background: var(--paper-2);
-  box-shadow: 0 0 0 1px #e07a1f; /* a border, not a glow — docs/DESIGN.md §3 */
+  box-shadow: 0 0 0 1px var(--gold); /* a border, not a glow — docs/DESIGN.md §3 */
   overflow: hidden;
 }
 
@@ -180,7 +236,8 @@
   top: calc(34px * var(--s));
   font: 700 calc(150px * var(--s)) var(--font-display);
   letter-spacing: -0.05em;
-  color: var(--ember);
+  color: var(--ink);
+  opacity: 0.16;
   line-height: 1;
 }
 
@@ -202,6 +259,15 @@
   font-size: 66px;
   letter-spacing: -0.03em;
   line-height: 1;
+}
+.hero-lede {
+  max-width: 430px;
+  margin-top: 20px;
+  color: var(--ink-soft);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.55;
+  text-wrap: pretty;
 }
 .hero-actions {
   position: absolute;
@@ -231,8 +297,7 @@
  * enough structure. The strip stays full-bleed: it belongs to the hero poster,
  * not to the scrolled content.
  */
-.caps-grid,
-.tiers {
+.caps-grid {
   margin-inline: var(--gutter);
 }
 /*
@@ -321,6 +386,118 @@
 }
 .how-cell .copy {
   margin-top: 8px;
+}
+
+/* Real HTML preview of the product surface — no placeholder screenshot. */
+.product-figure .figure-mat {
+  height: 422px;
+  padding: 28px;
+  background: var(--hatch-blueprint-mat), var(--paper-2);
+}
+.app-preview {
+  width: min(920px, 100%);
+  border: var(--hairline);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+}
+.preview-bar {
+  min-height: 46px;
+  padding: 0 16px;
+  border-bottom: var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.13em;
+}
+.preview-url {
+  color: var(--ink-soft);
+}
+.preview-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.preview-status i {
+  width: 8px;
+  height: 8px;
+  background: var(--gold);
+}
+.preview-body {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  min-height: 292px;
+}
+.preview-sidebar {
+  padding: 24px 20px;
+  border-right: var(--hairline);
+  background: var(--ink);
+  color: var(--on-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.preview-label {
+  font: 600 9px var(--font-mono);
+  letter-spacing: 0.2em;
+  color: var(--ink-soft);
+}
+.preview-sidebar .preview-label {
+  color: var(--on-ink-3);
+}
+.preview-sidebar strong {
+  margin-top: 8px;
+  font-size: 17px;
+}
+.preview-detail {
+  margin-top: 6px;
+  color: var(--on-ink-2);
+  font: 500 9px var(--font-mono);
+  letter-spacing: 0.1em;
+}
+.preview-model-label {
+  margin-top: 36px;
+}
+.preview-chat {
+  padding: 30px 34px;
+  display: flex;
+  flex-direction: column;
+}
+.preview-chat h3 {
+  margin-top: 9px;
+  font-size: 28px;
+  letter-spacing: -0.025em;
+}
+.preview-message {
+  align-self: flex-end;
+  max-width: 340px;
+  margin-top: 28px;
+  padding: 12px 14px;
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.preview-response {
+  margin-top: 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 500;
+}
+.preview-mark {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--gold);
+  font: 700 11px var(--font-mono);
 }
 
 /* ── § 02 what you get ───────────────────────────────────────────────────── */
@@ -419,99 +596,7 @@
   flex: none;
 }
 
-/* ── § 04 pricing ────────────────────────────────────────────────────────── */
-
-.pricing {
-  background: var(--paper);
-}
-.pricing-head {
-  padding: 52px var(--gutter) 34px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 40px;
-}
-.pricing-head h2 {
-  margin: 14px 0 0;
-}
-.pricing-note {
-  font: 600 9.5px var(--font-mono);
-  letter-spacing: 0.22em;
-  color: var(--blueprint);
-  text-align: right;
-}
-.tiers {
-  grid-template-columns: repeat(3, 1fr);
-}
-.tiers > *:not(:last-child) {
-  border-right: var(--hairline);
-}
-.tier {
-  padding: 30px 32px 34px;
-  display: flex;
-  flex-direction: column;
-}
-.tier-pro {
-  background: var(--hatch-ember-pro);
-}
-.tier-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.tier-badge {
-  font: 700 9px var(--font-mono);
-  letter-spacing: 0.2em;
-  background: var(--ember);
-  color: var(--paper);
-  padding: 5px 8px;
-}
-.tier-price {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  margin-top: 14px;
-}
-.tier-price b {
-  font-size: 46px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 0.9;
-}
-.tier-per {
-  font: 600 11px var(--font-mono);
-  letter-spacing: 0.12em;
-  color: var(--ink-soft);
-  padding-bottom: 4px;
-}
-.tier-desc {
-  color: var(--ink-soft);
-  font-size: 14px;
-  font-weight: 500;
-  margin-top: 12px;
-  line-height: 1.55;
-}
-.tier-feats {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  margin: 20px 0 0;
-  padding: 0;
-  list-style: none;
-  font: 500 12.5px var(--font-mono);
-  color: var(--ink);
-}
-.tier-cta {
-  margin-top: auto;
-  padding-top: 26px;
-}
-.tier-cta .btn {
-  display: flex;
-  width: 100%;
-  padding: 14px 0;
-}
-
-/* ── § 05 questions ──────────────────────────────────────────────────────── */
+/* ── § 04 questions ──────────────────────────────────────────────────────── */
 
 .faq {
   background: var(--paper);
@@ -539,7 +624,7 @@
 
 .cta {
   background: var(--ember);
-  color: var(--on-ink);
+  color: var(--gold-ink);
   padding: 48px var(--gutter);
   display: flex;
   align-items: center;
@@ -549,8 +634,8 @@
 .cta-kick {
   font: 600 10px var(--font-mono);
   letter-spacing: 0.28em;
-  color: var(--paper);
-  opacity: 0.75;
+  color: var(--ink);
+  opacity: 0.65;
 }
 .cta h2 {
   font-size: 38px;
@@ -564,23 +649,23 @@
   align-items: center;
   flex: none;
 }
-.btn-on-ember-solid {
+.btn-on-gold-solid {
   background: var(--ink);
   color: var(--paper);
   padding: 16px 26px;
 }
-.btn-on-ember-solid:hover {
+.btn-on-gold-solid:hover {
   background: var(--paper);
   color: var(--ink);
 }
-.btn-on-ember-ghost {
-  border: 1px solid var(--paper);
-  color: var(--paper);
+.btn-on-gold-ghost {
+  border: 1px solid var(--ink);
+  color: var(--ink);
   padding: 15px 22px;
 }
-.btn-on-ember-ghost:hover {
-  background: var(--paper);
-  color: var(--ember);
+.btn-on-gold-ghost:hover {
+  background: var(--ink);
+  color: var(--paper);
 }
 
 /* ── below the canvas: reflow ────────────────────────────────────────────── */
@@ -634,6 +719,10 @@
     font-size: clamp(38px, 11.5vw, 60px);
     margin-top: 12px;
   }
+  .hero-lede {
+    max-width: 560px;
+    font-size: 15px;
+  }
   .hero-disc-title {
     font-size: clamp(26px, 7.5vw, 32px);
   }
@@ -654,18 +743,12 @@
   .strip,
   .how-grid,
   .caps-grid,
-  .tiers,
   .faq-grid {
     grid-template-columns: 1fr;
   }
   .caps-grid > *:nth-child(odd) {
     border-right: 0;
   }
-  .tiers > *:not(:last-child) {
-    border-right: 0;
-    border-bottom: var(--hairline);
-  }
-
   .strip-cell {
     padding: 22px var(--gutter-mobile);
   }
@@ -678,13 +761,11 @@
     padding-top: 44px;
   }
   .caps-head,
-  .pricing-head,
   .faq {
     padding-top: 44px;
   }
   .how-head,
   .privacy-inner,
-  .pricing-head,
   .cta {
     flex-direction: column;
     align-items: flex-start;
@@ -719,11 +800,27 @@
     width: 100%;
   }
 
-  .tier {
-    padding: 26px var(--gutter-mobile) 30px;
+  .product-figure .figure-mat {
+    height: auto;
+    min-height: 0;
+    padding: 14px;
   }
-  .pricing-note {
-    text-align: left;
+  .preview-body {
+    grid-template-columns: 1fr;
+  }
+  .preview-sidebar {
+    display: none;
+  }
+  .preview-chat {
+    min-height: 250px;
+    padding: 24px 20px;
+  }
+  .preview-bar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+    padding-top: 12px;
+    padding-bottom: 12px;
   }
 
   .faq-grid {

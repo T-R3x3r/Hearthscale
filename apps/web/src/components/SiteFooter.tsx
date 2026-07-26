@@ -13,9 +13,9 @@ export function SiteFooter() {
       </div>
       <nav className="footer-links" aria-label="Footer">
         <a href="#how">HOW IT WORKS</a>
-        <a href="#pricing">PRICING</a>
-        <a href="#download">DOCS</a>
-        <a href="#privacy">PRIVACY</a>
+        <a href="#why">WHY HEARTH</a>
+        <a href="#security">THE CONNECTION</a>
+        <a href="#questions">QUESTIONS</a>
         <a href={loginHref}>LOG IN</a>
       </nav>
     </footer>
