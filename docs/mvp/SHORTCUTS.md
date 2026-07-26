@@ -937,28 +937,40 @@ say "can't reach Hearthscale, retrying" rather than quoting a status code. Note
 this cannot be fully solved client-side: 10 `/pair/init` calls per minute per
 IP is the rate limit, so the retry budget is small.
 
-### 8.17 A first run is invisible in the web app until 9 GB has arrived — **Medium**
+### 8.17 A first run has no models in the web app until 9 GB has arrived — ~~**Medium**~~ **Low, corrected 2026-07-26**
+
+> **This entry was wrong and overstated.** It claimed a freshly paired Mac "does
+> not appear in the device list at all", and then contradicted itself three
+> paragraphs later by noting the device row already exists from pairing. The
+> latter is correct: `createDevice` runs in the broker's **pairing** service
+> (`apps/broker/src/pairing/service.ts`), when `/pair/poll` completes — not when
+> the socket connects. Corrected against a real first run on a second Mac.
 
 `Daemon::run` is a straight line: credentials, hardware, **download**, engine,
-socket. The socket is last, so a freshly paired Mac does not appear in the
-device list at all until its weights have finished downloading — twenty minutes
-on a normal connection for the 14B tier.
+socket. The socket is last, so for the length of the download a device is
+listed but **offline, advertising no models** — twenty minutes on a normal
+connection for the 14B tier.
 
-_What breaks:_ the worst possible first impression. The user pairs, the website
-says they have no devices, and nothing contradicts that for twenty minutes. The
-obvious reading is that pairing failed, so they pair again — which is also how
-they end up with duplicate device rows.
+_What actually happens:_ the user pairs, the device appears in the web app, and
+**the client's own onboarding window shows the download with a progress bar**.
+So the user is not staring at an unexplained absence; they are watching a
+progress bar in the app they just installed, which is where their attention is.
+Verified on a second Mac, 2026-07-26.
 
-Partly mitigated 2026-07-26 by `hearthd download`, which pre-fetches without
-connecting, but that is a workaround for developers rather than a fix: the
-daemon still behaves this way.
+_What is still true:_ for those twenty minutes the web app cannot chat to that
+device, and the device reads as offline rather than as busy preparing. That is a
+"not ready yet" experience, not a "did it fail?" one — which is why this is Low
+and not the demo-blocker it was written as. The duplicate-device risk is
+correspondingly weaker: a user who can see their device listed has much less
+reason to pair again.
 
-**Fix:** connect first and report progress over the wire. The device row
-already exists from pairing, so the honest design is to come online in a
-"preparing" state with a percentage the web app can render, and only advertise
-models once they are loadable. That needs a protocol addition — `device.hello`
-has no state field, only a model list, and an empty list is indistinguishable
-from a broken install.
+`hearthd download` pre-fetches without connecting, which is a convenience for
+developers rather than a fix.
+
+**Fix, if it is ever worth it:** connect first and report progress over the
+wire, so the web app can render "preparing, 43%" instead of "offline". That
+needs a protocol addition — `device.hello` has no state field, only a model
+list, and an empty list is indistinguishable from a broken install.
 
 ### 8.18 The advertised context length is the catalog's, not the engine's — **Low**
 

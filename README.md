@@ -121,10 +121,17 @@ The state of the company, at a glance. This is the main thing to keep current.
           ships as a bundle resource ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.22)
     - [ ] Launch-at-login and the "keep this Mac available" toggle
     - [x] **Signed, notarized DMG** — `Hearth-0.1.0.dmg`, signed with a
-          Developer ID, notarized by Apple and stapled. Gatekeeper accepts it
-          copied out of the image and quarantined, so a stranger's Mac will open
-          it. Not yet built by CI, and not yet installed on a second machine
+          Developer ID, notarized by Apple and stapled, and built by CI on a
+          tag or a manual dispatch. Gatekeeper accepts it copied out of the
+          image and quarantined, so a stranger's Mac will open it
           ([`REMAINING.md`](docs/mvp/REMAINING.md) §1)
+    - [x] **Installed on a second Mac** — Gatekeeper let it through, it paired,
+          and onboarding showed the download progressing
+    - [ ] **Somewhere to download it from** — **deferred on purpose** until the
+          client is signed off; the site says "install the Hearth client" and
+          deliberately says nowhere ([`REMAINING.md`](docs/mvp/REMAINING.md) §1)
+    - [ ] Confirm a second signed build installed over the first prompts for no
+          password ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.12)
   - [ ] Installer for Windows
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
