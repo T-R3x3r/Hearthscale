@@ -1,18 +1,30 @@
 name: Client (Rust)
 
-# `client/` is a separate Cargo workspace and is not built by the pnpm CI job,
+# `client/` is a separate Cargo workspace that the pnpm CI job does not touch,
 # so without this nothing automated exercises the desktop client at all
 # (`docs/mvp/SHORTCUTS.md` §8.11). That matters most for the cross-language
 # protocol contract: `packages/protocol/fixtures/` is asserted against the Zod
 # schemas by Vitest and round-tripped through serde here, and the guarantee
 # only holds if **both** halves run.
 #
-# Scoped by path on purpose. This needs a macOS runner — the client targets
-# Apple Silicon and `hardware.rs` reads real `sysctl` values — and macOS
-# minutes bill at 10x on a private repo. Most pull requests touch only the
-# website, so firing on those would be pure cost. `packages/protocol` is in the
-# filter because a schema change there is exactly what this is meant to catch,
-# even when no Rust file is touched.
+# Two platforms, for two different reasons:
+#
+# - **macOS** is what the MVP ships on, and the only place `hardware.rs` can be
+#   exercised for real — its `sysctl` probe is the one piece that is genuinely
+#   Apple-specific.
+# - **Linux** is a portability guard. Windows and Linux clients are on the
+#   roadmap, so `client/core` is meant to stay cross-platform; 72 of its 74
+#   tests already pass on Linux, the two exceptions being the `sysctl` probe
+#   above. Without this job, the first macOS-only dependency or unguarded
+#   platform API would go unnoticed until someone tried to port it — by which
+#   point the coupling is spread across the crate. It is also 1x billing
+#   against macOS's 10x, so it carries most of the load for a tenth of the cost.
+#
+# Scoped by path because macOS minutes bill at 10x on a private repo and most
+# pull requests touch only the website. `packages/protocol` is in the filter
+# because a schema change there is exactly what this is meant to catch, even
+# when no Rust file is touched. Job-level path filters do not exist in Actions,
+# only workflow-level ones, which is why this is a separate file.
 
 on:
   push:
@@ -28,9 +40,17 @@ on:
       - '.github/workflows/client.yml'
 
 jobs:
-  check:
-    # Apple Silicon, matching what the client actually ships on.
-    runs-on: macos-15
+  # Named `client` rather than `check` so it is distinguishable from the pnpm
+  # workflow's job in the pull-request checks list.
+  client:
+    name: client (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      # One platform failing should not hide the other's result.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
 
     defaults:
       run:
@@ -39,8 +59,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Rust ships preinstalled on the macOS runners; this pins the channel and
-      # adds the two components, without taking a third-party action for it.
+      # Rust ships preinstalled on both runners; this pins the channel and adds
+      # the two components, without taking a third-party action for it.
       - name: Set up Rust
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt,clippy
@@ -55,12 +75,16 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             client/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('client/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-
+          key: ${{ matrix.os }}-cargo-${{ hashFiles('client/Cargo.lock') }}
+          restore-keys: ${{ matrix.os }}-cargo-
 
+      # Formatting is platform-independent; checking it twice is wasted time.
       - name: Format
+        if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all --check
 
+      # Clippy runs on both: the lint set differs by target, and a warning
+      # inside a `cfg(target_os = ...)` block is only visible on that target.
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 

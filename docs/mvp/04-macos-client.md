@@ -31,6 +31,16 @@ workspace. It depends on `packages/protocol` only through the checked-in fixture
 corpus (see decision 2), so `pnpm install` and `cargo build` never need each
 other.
 
+**The core is cross-platform on purpose.** Windows and Linux clients are
+roadmap, not never, so only two pieces are Apple-specific — the `sysctl`
+hardware probe and the Keychain token store — and both sit behind traits
+(`HardwareProbe`, `TokenStore`) with non-macOS implementations that return
+`UnsupportedPlatform`. CI runs the suite on Linux as well as macOS to keep it
+honest: 72 of 74 tests pass there, the exceptions being the two that read real
+`sysctl` values. Porting later should mean implementing two traits, not
+untangling platform assumptions from the protocol, downloader, engine
+supervision and broker link.
+
 ## Decisions (settled 2026-07-26)
 
 These were the plan's three open questions. They are closed; the milestones

@@ -61,6 +61,31 @@ experiment cannot disturb a real pairing.
 | `daemon`      | The state machine that runs all of the above                                                                                         |
 | `bin/hearthd` | Headless CLI over `daemon` (`pair`, `download`, `run`, `status`, `models`, `unpair`) — a dev and test surface, not a shipped product |
 
+## Portability
+
+The MVP ships on macOS only, but Windows and Linux clients are on the roadmap,
+so **this crate is meant to stay cross-platform** and CI enforces it: the suite
+runs on `ubuntu-latest` as well as `macos-15`, and **72 of the 74 tests pass on
+Linux**. The two that do not are `hardware::tests`, which read real `sysctl`
+values.
+
+Exactly two things are Apple-specific, and both sit behind traits so the rest of
+the crate never sees them:
+
+| Piece                    | Trait           | Non-macOS today       |
+| ------------------------ | --------------- | --------------------- |
+| `hardware::SysctlProbe`  | `HardwareProbe` | `UnsupportedPlatform` |
+| `storage::KeychainStore` | `TokenStore`    | `UnsupportedPlatform` |
+
+`security-framework` is declared under
+`[target.'cfg(target_os = "macos")'.dependencies]`, so the crate builds
+elsewhere. Porting is then a matter of implementing those two traits — a
+`/proc/meminfo` + `/proc/cpuinfo` probe and a Secret Service or DPAPI store —
+not of untangling platform assumptions from the protocol, downloader, engine
+supervision or broker link. Keep it that way: if a new dependency is
+macOS-only, scope it the same way, and the Linux job will tell you if you
+forget.
+
 ## Known gaps
 
 Read [`SHORTCUTS.md`](../../docs/mvp/SHORTCUTS.md) §8 before treating any of
