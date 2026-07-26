@@ -151,7 +151,12 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 - [x] Device disconnect mid-generation — automated broker integration test.
 - [x] Durable broker restart with an existing device token — manually verified
       locally; the device reconnected without pairing again.
-- [ ] Reconnect storm with multiple devices after a broker deployment.
+- [x] Keepalive against a real client — a device stays online across a sweep
+      ([`SHORTCUTS.md`](SHORTCUTS.md) §2.7; it did not, before 2026-07-26).
+- [x] Revocation is terminal for the real client — close 4401 stops it dead
+      instead of reconnect-looping (`client/core/tests/broker.rs`).
+- [ ] Reconnect storm with multiple devices after a broker deployment. The
+      client backs off with jitter for exactly this; unverified at fleet scale.
 - [ ] Mac sleep/wake behavior.
 - [ ] Slow-network model download resume.
 - [ ] Two devices on one account.
@@ -190,12 +195,13 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 - The pairing-code UI and device rename/unpair controls inside the full-stack
   browser suite. Chat → stop → relay re-authentication → reload is covered.
-- **Any real device.** `client/core` implements the whole device side and has a
-  suite (`client/core/tests/broker.rs`) that pairs, connects and checks that
-  revocation is terminal — but that suite has **not been run yet**, against a
-  local broker or the deployed one, so nothing but `fake-device` has ever
-  connected. Running it is the next step, and it needs `docker compose up` plus
-  a seeded user id.
+- **A real device against the _deployed_ broker.** `client/core` has connected to
+  a real broker — `tests/broker.rs` pairs, comes online, stays up across a
+  keepalive sweep, and treats revocation as terminal — but only against a local
+  instance on the in-memory store (2026-07-26). Nothing has yet connected to
+  `broker.hearthscale.com`, and no device has been driven from a browser.
+  That first run paid for itself: it found [`SHORTCUTS.md`](SHORTCUTS.md) §2.7,
+  a broker bug that was terminating every socket 30 s after it connected.
 - **Manual (the real test):** physical Mac on home Wi-Fi behind NAT, phone on
   cellular, full demo loop and failure states.
 - **Demo dry-run:** record the YC application demo flow end to end as the final

@@ -149,6 +149,22 @@ impl PairingClient {
             verification_url: self.verification_url.clone(),
         });
 
+        self.await_confirmation(&issued, on_event).await
+    }
+
+    /// The second half of [`pair`](Self::pair): poll an already-issued code.
+    ///
+    /// Separate because minting a code and waiting on it are two different
+    /// moments for a caller. The shell shows the code as soon as `init`
+    /// returns, and if the user closes and reopens the window it should keep
+    /// waiting on the code already on screen rather than mint a second one —
+    /// which would leave the first, still-valid code able to pair a device
+    /// nobody is watching for.
+    pub async fn await_confirmation(
+        &self,
+        issued: &PairInitResponse,
+        on_event: &mut (dyn FnMut(PairingEvent) + Send),
+    ) -> Result<DeviceCredentials, PairingError> {
         let interval =
             Duration::from_secs(u64::from(issued.poll_interval_seconds)).max(MIN_POLL_INTERVAL);
         let deadline = Instant::now() + POLL_DEADLINE;

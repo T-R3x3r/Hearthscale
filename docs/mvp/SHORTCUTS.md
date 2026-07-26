@@ -181,6 +181,29 @@ that misses a full round trip. Ordinary traffic counts as proof of life, so busy
 sockets are never pinged needlessly. It also catches peers that vanished without
 a close frame — a slept laptop — far faster than TCP would.
 
+### 2.7 The keepalive terminated every socket it was meant to protect — ~~**High**~~ **fixed 2026-07-26**
+
+The fix for §2.6 was inverted in practice. `Keepalive.watch()` learns about new
+sockets through the server's `connection` event, but both planes run in
+`noServer` mode, where `handleUpgrade` **does not emit** it — that is the
+caller's job. Every socket therefore landed in `wss.clients`, where the sweep
+finds it, without ever entering the alive set. The first sweep after a
+connection then terminated it, however healthy it was.
+
+_What broke:_ every device and every browser relay socket was dropped within
+`keepaliveIntervalMs` (30 s) of connecting, permanently, in production. Both
+sides reconnect automatically, so it presented as devices flickering offline and
+chat sockets dying mid-answer — indistinguishable from the Cloudflare
+instability §2.6 exists to work around.
+
+The unit tests could not catch it: they call `track()` themselves, which is
+precisely the call production was missing.
+
+**Found** by the Rust client's first-ever connection to a broker (2026-07-26),
+which was dropped 5 s after coming online. **Fixed** by tracking explicitly in
+both upgrade callbacks, with a regression test that goes through the real
+`handleUpgrade` path rather than a hand-tracked fake.
+
 ---
 
 ## 3. Security

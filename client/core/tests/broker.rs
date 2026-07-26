@@ -93,10 +93,9 @@ async fn pair(env: &Env) -> DeviceCredentials {
     let issued = client.init().await.expect("broker issues a pairing code");
     confirm_code(env, &issued.code).await.expect("web app confirms the code");
 
-    // Now that the code is bound to a user, the ordinary poll loop completes.
-    // Given a generous bound: it sleeps one poll interval before its first
-    // attempt, exactly as a real client does.
-    timeout(Duration::from_secs(30), client.pair(&mut |_| {}))
+    // `await_confirmation`, not `pair`: `pair` mints its own code, which would
+    // poll for one the test never confirmed.
+    timeout(Duration::from_secs(30), client.await_confirmation(&issued, &mut |_| {}))
         .await
         .expect("pairing completes well inside the code's 10-minute TTL")
         .expect("pairing succeeds")

@@ -96,6 +96,19 @@ HEARTH_TEST_USER_ID=<a user id that exists> \
   cargo test --test broker
 ```
 
+Without Docker, the broker will run on its in-memory store, which is enough for
+that suite and needs no seeded user row:
+
+```sh
+cd apps/broker && PORT=8099 NODE_ENV=development \
+  BETTER_AUTH_SECRET=0123456789abcdef0123456789abcdef0123 \
+  INTERNAL_API_SECRET=integration-test-secret-value node dist/main.js
+```
+
+Note the pairing rate limit: `/pair/init` allows 10 per minute per IP, so
+repeated runs of this suite will start failing at the `init` call. Wait a minute
+rather than debugging the client.
+
 A full inference round trip is not automated here: driving one needs a signed
 Better Auth session on the broker's browser plane, which is `apps/web`'s
 Playwright suite. The device half is covered by `tests/engine.rs` and

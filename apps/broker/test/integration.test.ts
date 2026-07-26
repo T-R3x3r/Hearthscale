@@ -404,3 +404,79 @@ describe('broker end-to-end', () => {
     expect(result.text).toBe(REPLY);
   });
 });
+
+/**
+ * Regression: sockets accepted through the real upgrade path must be tracked
+ * by the keepalive.
+ *
+ * `wss.handleUpgrade` does not emit `connection` in `noServer` mode, so a
+ * socket landed in `wss.clients` — where the sweep finds it — without ever
+ * entering the alive set. Every device and every browser relay was therefore
+ * terminated on the first sweep after connecting, within `keepaliveIntervalMs`
+ * of coming online, however healthy it was. In production that reads as a
+ * device flickering offline every 30 s and a chat socket dying mid-answer.
+ *
+ * The unit tests could not see it: they call `track` themselves, which is
+ * exactly the call production was missing. This one goes through
+ * `handleUpgrade` like the real thing.
+ *
+ * Found 2026-07-26 by the Rust client's first connection to a broker.
+ */
+describe('keepalive over the real upgrade path', () => {
+  let broker: Broker;
+  let baseUrl: string;
+  let config: ReturnType<typeof testConfig>;
+  const openDevices: FakeDevice[] = [];
+
+  beforeEach(async () => {
+    // Fast enough that several sweeps run inside the test; the bug shows up on
+    // the very first one.
+    config = testConfig({ keepaliveIntervalMs: 100, keepaliveTimeoutMs: 300 });
+    const store = new MemoryStore();
+    store.seedSession(SESSION_TOKEN, {
+      userId: USER_ID,
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+
+    broker = createBroker({ config, store, logger: silentLogger() });
+    baseUrl = await broker.listen();
+  });
+
+  afterEach(async () => {
+    await Promise.all(openDevices.splice(0).map((d) => d.close()));
+    await broker.close();
+  });
+
+  it('does not drop a healthy device socket', async () => {
+    const paired = await pairDevice({
+      brokerUrl: baseUrl,
+      onCode: (init) => {
+        void fetch(`${baseUrl}/internal/pair/confirm`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            [INTERNAL_KEY_HEADER]: config.internalApiSecret,
+          },
+          body: JSON.stringify({ code: init.code, userId: USER_ID }),
+        }).catch(() => undefined);
+      },
+    });
+
+    const device = new FakeDevice({
+      url: `${baseUrl.replace(/^http/, 'ws')}/ws/device`,
+      deviceToken: paired.deviceToken,
+      // Deliberately silent: heartbeats would mark the socket alive and mask
+      // the bug. A real device idles between beats too.
+      heartbeatIntervalMs: 60_000,
+      tokensPerSecond: 0,
+    });
+    openDevices.push(device);
+    await device.connect();
+    await waitFor(() => broker.registry.isOnline(paired.deviceId));
+
+    // Several sweeps' worth. Before the fix the socket was gone after one.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+
+    expect(broker.registry.isOnline(paired.deviceId)).toBe(true);
+  });
+});
