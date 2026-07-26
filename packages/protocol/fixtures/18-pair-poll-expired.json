@@ -1,0 +1,7 @@
+{
+  "kind": "pair-poll",
+  "note": "also what an unknown code returns, deliberately",
+  "value": {
+    "status": "expired"
+  }
+}

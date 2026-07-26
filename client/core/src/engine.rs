@@ -1,0 +1,543 @@
+//! The local inference engine: llama.cpp's `llama-server`, supervised.
+//!
+//! A sidecar process rather than FFI bindings, decided in
+//! `docs/mvp/00-overview.md`: a crash in a 30 GB inference run kills a child
+//! process instead of the daemon, llama.cpp upgrades are a file swap, and
+//! there are no bindings to maintain against a fast-moving C++ API.
+//!
+//! Split in two on purpose. [`LlamaClient`] is the HTTP/SSE conversation and
+//! can be pointed anywhere, so the streaming and cancellation logic is testable
+//! over loopback without a 5 GB model. [`LlamaServer`] owns the child process.
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+
+use futures_util::StreamExt;
+use serde::Deserialize;
+use tokio::process::{Child, Command};
+use tokio::sync::oneshot;
+use tokio::time::{sleep, timeout, Instant};
+
+use crate::protocol::{ChatMessage, FinishReason, InferenceRequest, Usage};
+
+#[derive(Debug, thiserror::Error)]
+pub enum EngineError {
+    #[error("cannot start {binary}: {source}")]
+    Spawn { binary: PathBuf, source: std::io::Error },
+    #[error("engine binary not found at {0} — run client/core/scripts/fetch-llama-server.sh")]
+    BinaryMissing(PathBuf),
+    #[error("model weights not found at {0}")]
+    ModelMissing(PathBuf),
+    #[error("engine did not become healthy within {0:?}")]
+    NotHealthy(Duration),
+    #[error("engine exited before it was ready")]
+    ExitedEarly,
+    #[error("engine transport error: {0}")]
+    Http(#[from] reqwest::Error),
+    #[error("engine answered {status}: {body}")]
+    Status { status: u16, body: String },
+    #[error("engine sent a response this client cannot read: {0}")]
+    Malformed(String),
+}
+
+/// How a generation ended, in the terms the wire protocol uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Completion {
+    pub finish_reason: FinishReason,
+    pub usage: Option<Usage>,
+}
+
+/// The OpenAI-compatible half of `llama-server`.
+#[derive(Debug, Clone)]
+pub struct LlamaClient {
+    base_url: String,
+    http: reqwest::Client,
+}
+
+impl LlamaClient {
+    pub fn new(base_url: impl Into<String>) -> Self {
+        Self {
+            base_url: base_url.into().trim_end_matches('/').to_owned(),
+            // No timeout: a long answer on a busy Mac legitimately takes
+            // minutes. The broker's 120 s request timeout and the caller's
+            // cancel channel are the two bounds that matter, and both are
+            // above this layer.
+            http: reqwest::Client::new(),
+        }
+    }
+
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
+    /// True once the model is loaded and the server will accept work.
+    pub async fn is_healthy(&self) -> bool {
+        match self.http.get(format!("{}/health", self.base_url)).send().await {
+            Ok(response) => response.status().is_success(),
+            Err(_) => false,
+        }
+    }
+
+    /// Stream one completion, forwarding each delta as it arrives.
+    ///
+    /// `cancel` firing drops the HTTP response, which closes the connection;
+    /// `llama-server` stops generating when its client goes away, so this
+    /// actually frees the GPU rather than just abandoning the output.
+    pub async fn stream_chat(
+        &self,
+        request: &InferenceRequest,
+        mut cancel: oneshot::Receiver<()>,
+        on_delta: &mut dyn FnMut(String),
+    ) -> Result<Completion, EngineError> {
+        let response = self
+            .http
+            .post(format!("{}/v1/chat/completions", self.base_url))
+            .json(&build_request(request))
+            .send()
+            .await?;
+
+        let status = response.status();
+        if !status.is_success() {
+            let body = response.text().await.unwrap_or_default();
+            return Err(EngineError::Status { status: status.as_u16(), body });
+        }
+
+        let mut stream = response.bytes_stream();
+        let mut pending = Vec::new();
+        let mut finish_reason = FinishReason::Stop;
+        let mut usage = None;
+
+        loop {
+            tokio::select! {
+                // Biased so a cancel that arrives with a chunk already queued
+                // still wins — the user pressed stop, and emitting one more
+                // token after that is exactly what they asked not to happen.
+                biased;
+
+                _ = &mut cancel => {
+                    return Ok(Completion { finish_reason: FinishReason::Cancelled, usage });
+                }
+
+                chunk = stream.next() => {
+                    let Some(chunk) = chunk else { break };
+                    pending.extend_from_slice(&chunk?);
+
+                    // SSE events are separated by a blank line; a chunk
+                    // boundary can fall anywhere, including mid-token.
+                    while let Some(split) = find_event_boundary(&pending) {
+                        let event: Vec<u8> = pending.drain(..split.end).take(split.len).collect();
+                        let event = String::from_utf8_lossy(&event).into_owned();
+
+                        match parse_event(&event)? {
+                            Event::Done => {
+                                return Ok(Completion { finish_reason, usage });
+                            }
+                            Event::Delta { content, reason, usage: reported } => {
+                                if let Some(content) = content {
+                                    if !content.is_empty() {
+                                        on_delta(content);
+                                    }
+                                }
+                                if let Some(reason) = reason {
+                                    finish_reason = reason;
+                                }
+                                if reported.is_some() {
+                                    usage = reported;
+                                }
+                            }
+                            Event::Ignored => {}
+                        }
+                    }
+                }
+            }
+        }
+
+        // The stream ended without `[DONE]` — llama-server was killed or the
+        // connection dropped. Whatever was emitted is still valid output, so
+        // report it as finished rather than discarding a whole answer.
+        Ok(Completion { finish_reason, usage })
+    }
+}
+
+fn build_request(request: &InferenceRequest) -> serde_json::Value {
+    let messages: Vec<serde_json::Value> = request
+        .messages
+        .iter()
+        .map(|ChatMessage { role, content }| {
+            serde_json::json!({
+                "role": serde_json::to_value(role).expect("role serialises"),
+                "content": content,
+            })
+        })
+        .collect();
+
+    let mut body = serde_json::json!({
+        "model": request.model,
+        "messages": messages,
+        "stream": true,
+        // Without this the final chunk carries no token counts, and
+        // `inference.done.usage` would always be absent.
+        "stream_options": { "include_usage": true },
+    });
+
+    if let Some(params) = request.params {
+        let map = body.as_object_mut().expect("just built as an object");
+        if let Some(temperature) = params.temperature {
+            map.insert("temperature".into(), serde_json::json!(temperature));
+        }
+        if let Some(top_p) = params.top_p {
+            map.insert("top_p".into(), serde_json::json!(top_p));
+        }
+        if let Some(max_tokens) = params.max_tokens {
+            map.insert("max_tokens".into(), serde_json::json!(max_tokens));
+        }
+    }
+
+    body
+}
+
+struct Boundary {
+    /// Bytes to drain, including the separator.
+    end: usize,
+    /// Bytes of actual event text, excluding the separator.
+    len: usize,
+}
+
+/// Accepts both `\n\n` and `\r\n\r\n`; the spec allows either and proxies
+/// rewrite line endings.
+fn find_event_boundary(buffer: &[u8]) -> Option<Boundary> {
+    if let Some(index) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+        return Some(Boundary { end: index + 4, len: index });
+    }
+    buffer
+        .windows(2)
+        .position(|w| w == b"\n\n")
+        .map(|index| Boundary { end: index + 2, len: index })
+}
+
+enum Event {
+    Delta { content: Option<String>, reason: Option<FinishReason>, usage: Option<Usage> },
+    Done,
+    /// Comments (`: ping`) and anything without a `data:` line.
+    Ignored,
+}
+
+#[derive(Deserialize)]
+struct ChunkBody {
+    #[serde(default)]
+    choices: Vec<ChunkChoice>,
+    #[serde(default)]
+    usage: Option<ChunkUsage>,
+}
+
+#[derive(Deserialize)]
+struct ChunkChoice {
+    #[serde(default)]
+    delta: ChunkDelta,
+    #[serde(default)]
+    finish_reason: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct ChunkDelta {
+    #[serde(default)]
+    content: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ChunkUsage {
+    prompt_tokens: u32,
+    completion_tokens: u32,
+}
+
+fn parse_event(event: &str) -> Result<Event, EngineError> {
+    let Some(data) = event.lines().find_map(|line| line.strip_prefix("data:")) else {
+        return Ok(Event::Ignored);
+    };
+    let data = data.trim();
+
+    if data == "[DONE]" {
+        return Ok(Event::Done);
+    }
+    if data.is_empty() {
+        return Ok(Event::Ignored);
+    }
+
+    let body: ChunkBody = serde_json::from_str(data)
+        .map_err(|err| EngineError::Malformed(format!("{err}: {data}")))?;
+
+    let choice = body.choices.into_iter().next();
+    let reason = choice.as_ref().and_then(|c| c.finish_reason.as_deref()).map(|reason| {
+        match reason {
+            "length" => FinishReason::Length,
+            // llama-server says "stop" for a normal end; anything else it
+            // invents is closer to "stop" than to an error, and the protocol
+            // has no other non-cancelled option.
+            _ => FinishReason::Stop,
+        }
+    });
+
+    Ok(Event::Delta {
+        content: choice.and_then(|c| c.delta.content),
+        reason,
+        usage: body.usage.map(|u| Usage {
+            prompt_tokens: u.prompt_tokens,
+            completion_tokens: u.completion_tokens,
+        }),
+    })
+}
+
+/// How to launch the sidecar.
+#[derive(Debug, Clone)]
+pub struct EngineConfig {
+    pub binary: PathBuf,
+    pub model_path: PathBuf,
+    pub context_length: u32,
+    /// `None` picks a free loopback port.
+    pub port: Option<u16>,
+    /// How long to wait for the model to load. Cold-loading 9 GB of weights
+    /// from a spinning-up SSD is slow the first time.
+    pub startup_timeout: Duration,
+}
+
+impl EngineConfig {
+    pub fn new(binary: impl Into<PathBuf>, model_path: impl Into<PathBuf>) -> Self {
+        Self {
+            binary: binary.into(),
+            model_path: model_path.into(),
+            context_length: 32_768,
+            port: None,
+            startup_timeout: Duration::from_secs(180),
+        }
+    }
+}
+
+/// A running `llama-server`.
+#[derive(Debug)]
+pub struct LlamaServer {
+    child: Child,
+    client: LlamaClient,
+    port: u16,
+}
+
+impl LlamaServer {
+    /// Spawn and wait until the model is loaded.
+    pub async fn start(config: &EngineConfig) -> Result<Self, EngineError> {
+        if !config.binary.exists() {
+            return Err(EngineError::BinaryMissing(config.binary.clone()));
+        }
+        if !config.model_path.exists() {
+            return Err(EngineError::ModelMissing(config.model_path.clone()));
+        }
+
+        let port = match config.port {
+            Some(port) => port,
+            None => free_port().map_err(|source| EngineError::Spawn {
+                binary: config.binary.clone(),
+                source,
+            })?,
+        };
+
+        let mut command = Command::new(&config.binary);
+        command
+            .arg("--model")
+            .arg(&config.model_path)
+            // Loopback only. This is an inference server on a home network;
+            // binding 0.0.0.0 would expose it to every device on the LAN, and
+            // the whole point of the broker is that nothing needs to be
+            // reachable from outside.
+            .arg("--host")
+            .arg("127.0.0.1")
+            .arg("--port")
+            .arg(port.to_string())
+            .arg("--ctx-size")
+            .arg(config.context_length.to_string())
+            // Offload every layer to Metal. Higher than any real layer count,
+            // which is the documented way to say "all of them".
+            .arg("--n-gpu-layers")
+            .arg("999")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            // A daemon that exits must not leave a multi-gigabyte model
+            // resident. This is the backstop for the paths that miss `stop`.
+            .kill_on_drop(true);
+
+        let child = command
+            .spawn()
+            .map_err(|source| EngineError::Spawn { binary: config.binary.clone(), source })?;
+
+        let mut server = Self {
+            child,
+            client: LlamaClient::new(format!("http://127.0.0.1:{port}")),
+            port,
+        };
+
+        server.wait_until_healthy(config.startup_timeout).await?;
+        Ok(server)
+    }
+
+    pub fn client(&self) -> &LlamaClient {
+        &self.client
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// Poll `/health` until the model is loaded, giving up at `limit`.
+    ///
+    /// Checks for an early exit as well: a bad model file makes `llama-server`
+    /// die in under a second, and waiting the full three minutes to report
+    /// that would be indistinguishable from a slow load.
+    async fn wait_until_healthy(&mut self, limit: Duration) -> Result<(), EngineError> {
+        let deadline = Instant::now() + limit;
+
+        while Instant::now() < deadline {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return Err(EngineError::ExitedEarly);
+            }
+            if self.client.is_healthy().await {
+                return Ok(());
+            }
+            sleep(Duration::from_millis(250)).await;
+        }
+
+        Err(EngineError::NotHealthy(limit))
+    }
+
+    /// Still running? Used by the supervisor to decide on a restart.
+    pub fn is_running(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+
+    /// Ask it to exit, then make sure it did.
+    pub async fn stop(&mut self) {
+        let _ = self.child.start_kill();
+        // Bounded: a wedged process must not hang daemon shutdown, and
+        // `kill_on_drop` still applies once we return.
+        let _ = timeout(Duration::from_secs(10), self.child.wait()).await;
+    }
+}
+
+/// Bind port 0, read what the OS assigned, release it.
+///
+/// Racy in principle — something else could take the port in the gap — but the
+/// alternative is a hard-coded port that collides with whatever the user is
+/// already running, which fails far more often in practice.
+fn free_port() -> Result<u16, std::io::Error> {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let port = listener.local_addr()?.port();
+    drop(listener);
+    Ok(port)
+}
+
+/// Where the bundled sidecar sits relative to the daemon binary.
+pub fn default_binary_path() -> PathBuf {
+    // In the Tauri bundle, sidecars live next to the executable in
+    // `Contents/MacOS/`. In development, `scripts/fetch-llama-server.sh` puts
+    // it in `client/core/sidecar-bin/`, which the root .gitignore already
+    // excludes — the binary is ~30 MB and is never committed.
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .map(|dir| dir.join("llama-server"))
+        .unwrap_or_else(|| PathBuf::from("llama-server"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::{InferenceParams, Role};
+    use uuid::Uuid;
+
+    fn request() -> InferenceRequest {
+        InferenceRequest {
+            request_id: Uuid::nil(),
+            model: "qwen3-8b-q4_k_m".into(),
+            messages: vec![ChatMessage { role: Role::User, content: "Hi".into() }],
+            params: Some(InferenceParams {
+                temperature: Some(0.7),
+                top_p: Some(0.9),
+                max_tokens: Some(64),
+            }),
+        }
+    }
+
+    #[test]
+    fn builds_a_streaming_request_with_usage_enabled() {
+        let body = build_request(&request());
+
+        assert_eq!(body["stream"], serde_json::json!(true));
+        assert_eq!(body["stream_options"]["include_usage"], serde_json::json!(true));
+        assert_eq!(body["messages"][0]["role"], "user");
+        assert_eq!(body["temperature"], serde_json::json!(0.7));
+        assert_eq!(body["max_tokens"], serde_json::json!(64));
+    }
+
+    #[test]
+    fn omits_params_that_were_not_asked_for() {
+        let mut request = request();
+        request.params = None;
+        let body = build_request(&request);
+
+        // Sending `"temperature": null` would be llama-server's problem to
+        // interpret; sending nothing means "your default", which is correct.
+        assert!(body.get("temperature").is_none());
+        assert!(body.get("max_tokens").is_none());
+    }
+
+    #[test]
+    fn parses_a_content_delta() {
+        let event = r#"data: {"choices":[{"delta":{"content":"Hel"},"finish_reason":null}]}"#;
+        match parse_event(event).unwrap() {
+            Event::Delta { content, reason, .. } => {
+                assert_eq!(content.as_deref(), Some("Hel"));
+                assert!(reason.is_none());
+            }
+            _ => panic!("expected a delta"),
+        }
+    }
+
+    #[test]
+    fn reads_finish_reason_and_usage_off_the_final_chunks() {
+        let event =
+            r#"data: {"choices":[{"delta":{},"finish_reason":"length"}],"usage":{"prompt_tokens":12,"completion_tokens":34}}"#;
+        match parse_event(event).unwrap() {
+            Event::Delta { reason, usage, .. } => {
+                assert_eq!(reason, Some(FinishReason::Length));
+                assert_eq!(usage, Some(Usage { prompt_tokens: 12, completion_tokens: 34 }));
+            }
+            _ => panic!("expected a delta"),
+        }
+    }
+
+    #[test]
+    fn recognises_the_terminator_and_ignores_comments() {
+        assert!(matches!(parse_event("data: [DONE]").unwrap(), Event::Done));
+        assert!(matches!(parse_event(": keep-alive ping").unwrap(), Event::Ignored));
+        assert!(matches!(parse_event("event: message").unwrap(), Event::Ignored));
+    }
+
+    #[test]
+    fn malformed_json_is_an_error_not_a_panic() {
+        assert!(matches!(parse_event("data: {not json"), Err(EngineError::Malformed(_))));
+    }
+
+    #[test]
+    fn splits_events_on_either_line_ending() {
+        let lf = b"data: a\n\ndata: b\n\n";
+        let boundary = find_event_boundary(lf).expect("finds the first boundary");
+        assert_eq!(&lf[..boundary.len], b"data: a");
+
+        let crlf = b"data: a\r\n\r\ndata: b\r\n\r\n";
+        let boundary = find_event_boundary(crlf).expect("finds the first boundary");
+        assert_eq!(&crlf[..boundary.len], b"data: a");
+    }
+
+    #[test]
+    fn a_partial_event_is_not_a_boundary() {
+        assert!(find_event_boundary(b"data: {\"choices\":[").is_none());
+    }
+}

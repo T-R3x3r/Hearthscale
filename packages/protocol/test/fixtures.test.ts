@@ -1,0 +1,269 @@
+import { readFileSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import {
+  MESSAGE_TYPES,
+  PROTOCOL_VERSION,
+  messageSchema,
+  pairInitResponseSchema,
+  pairPollResponseSchema,
+  type MessageType,
+} from '../src/index.js';
+
+/**
+ * The cross-language contract.
+ *
+ * `packages/protocol` is the single source of truth for the wire format, but
+ * the Rust client in `client/core` is a hand-written second implementation of
+ * it. Nothing in the type system spans both, so these fixtures do: this suite
+ * asserts each one still satisfies the live Zod schemas, and the Rust suite
+ * (`client/core/tests/fixtures.rs`) serde round-trips the same files.
+ *
+ * A schema change that Rust has not mirrored fails the Rust suite. A fixture
+ * that drifts from the schemas fails this one. Neither can be edited into
+ * agreement without the other noticing.
+ *
+ * Regenerate after an intentional schema change:
+ *
+ *   UPDATE_FIXTURES=1 pnpm --filter @hearthscale/protocol test
+ *
+ * and re-run `cargo test` in `client/core` to see what it costs on the other
+ * side. Values are fixed (no `crypto.randomUUID()`) so the files are stable
+ * and a diff means a real change.
+ */
+
+const FIXTURE_DIR = fileURLToPath(new URL('../fixtures', import.meta.url));
+
+/** Stable ids — request/response correlation is by `requestId`, so these repeat. */
+const MSG_ID = '11111111-1111-4111-8111-111111111111';
+const REQUEST_ID = '0f8a1c2d-3e4b-4a5c-9d6e-7f8a9b0c1d2e';
+const DEVICE_ID = '9d2c7b6a-5e4f-4321-8765-fedcba987654';
+
+type FixtureKind = 'message' | 'pair-init' | 'pair-poll';
+
+interface Fixture {
+  /** File basename; the number orders the directory the way the spec reads. */
+  name: string;
+  kind: FixtureKind;
+  /** What this fixture pins down that the others do not. */
+  note: string;
+  value: unknown;
+}
+
+const message = (type: MessageType, payload: unknown) => ({
+  v: PROTOCOL_VERSION,
+  type,
+  id: MSG_ID,
+  payload,
+});
+
+const fixtures: Fixture[] = [
+  {
+    name: '01-device-hello',
+    kind: 'message',
+    note: 'every optional field present',
+    value: message('device.hello', {
+      deviceToken: 'tok_abc123',
+      deviceName: 'Mac mini (living room)',
+      hardware: { platform: 'macos', chip: 'Apple M4', memoryBytes: 34_359_738_368 },
+      models: [
+        { id: 'qwen3-8b-q4_k_m', name: 'Qwen3 8B', contextLength: 32_768, sizeBytes: 5_030_000_000 },
+      ],
+    }),
+  },
+  {
+    name: '02-device-hello-minimal',
+    kind: 'message',
+    note: 'no deviceName, no per-model contextLength/sizeBytes, empty model list',
+    value: message('device.hello', {
+      deviceToken: 'tok_abc123',
+      hardware: { platform: 'macos', chip: 'Apple M1', memoryBytes: 8_589_934_592 },
+      models: [],
+    }),
+  },
+  {
+    name: '03-device-heartbeat',
+    kind: 'message',
+    note: 'with memoryUsedBytes',
+    value: message('device.heartbeat', { activeRequests: 1, memoryUsedBytes: 9_000_000_000 }),
+  },
+  {
+    name: '04-device-heartbeat-idle',
+    kind: 'message',
+    note: 'zero active requests and no memory reading',
+    value: message('device.heartbeat', { activeRequests: 0 }),
+  },
+  {
+    name: '05-inference-request',
+    kind: 'message',
+    note: 'full params block and a multi-turn conversation',
+    value: message('inference.request', {
+      requestId: REQUEST_ID,
+      model: 'qwen3-8b-q4_k_m',
+      messages: [
+        { role: 'system', content: 'You are helpful.' },
+        { role: 'user', content: 'Hello!' },
+        { role: 'assistant', content: 'Hi there.' },
+      ],
+      params: { temperature: 0.7, topP: 0.9, maxTokens: 512 },
+    }),
+  },
+  {
+    name: '06-inference-request-minimal',
+    kind: 'message',
+    note: 'no params at all — the field is optional, not merely nullable',
+    value: message('inference.request', {
+      requestId: REQUEST_ID,
+      model: 'qwen3-8b-q4_k_m',
+      messages: [{ role: 'user', content: 'Hi' }],
+    }),
+  },
+  {
+    name: '07-inference-chunk',
+    kind: 'message',
+    note: 'ordinary token batch',
+    value: message('inference.chunk', { requestId: REQUEST_ID, delta: 'Hel' }),
+  },
+  {
+    name: '08-inference-chunk-empty',
+    kind: 'message',
+    note: 'an empty delta is legal and must survive the round trip',
+    value: message('inference.chunk', { requestId: REQUEST_ID, delta: '' }),
+  },
+  {
+    name: '09-inference-done',
+    kind: 'message',
+    note: 'terminal, with usage',
+    value: message('inference.done', {
+      requestId: REQUEST_ID,
+      finishReason: 'stop',
+      usage: { promptTokens: 12, completionTokens: 34 },
+    }),
+  },
+  {
+    name: '10-inference-done-cancelled',
+    kind: 'message',
+    note: 'the answer to inference.cancel; usage omitted',
+    value: message('inference.done', { requestId: REQUEST_ID, finishReason: 'cancelled' }),
+  },
+  {
+    name: '11-inference-error',
+    kind: 'message',
+    note: 'wire error code, not a parse-level one',
+    value: message('inference.error', {
+      requestId: REQUEST_ID,
+      code: 'MODEL_NOT_LOADED',
+      message: 'model qwen3-8b is not loaded',
+    }),
+  },
+  {
+    name: '12-inference-cancel',
+    kind: 'message',
+    note: 'broker → device stop signal',
+    value: message('inference.cancel', { requestId: REQUEST_ID }),
+  },
+  {
+    name: '13-chat-send',
+    kind: 'message',
+    note: 'browser edge — a device never receives one, but must not mistake it for an unknown type',
+    value: message('chat.send', {
+      requestId: REQUEST_ID,
+      deviceId: DEVICE_ID,
+      model: 'qwen3-8b-q4_k_m',
+      messages: [{ role: 'user', content: 'Hi' }],
+      params: { temperature: 0.7 },
+    }),
+  },
+  {
+    name: '14-chat-cancel',
+    kind: 'message',
+    note: 'browser edge, as above',
+    value: message('chat.cancel', { requestId: REQUEST_ID }),
+  },
+  {
+    name: '15-pair-init',
+    kind: 'pair-init',
+    note: 'HTTPS pairing step 1 — note expiresAt is an ISO string, not epoch millis',
+    value: {
+      code: '7GX-K4P',
+      expiresAt: '2026-07-23T21:10:00Z',
+      pollIntervalSeconds: 5,
+    },
+  },
+  {
+    name: '16-pair-poll-pending',
+    kind: 'pair-poll',
+    note: 'keep polling',
+    value: { status: 'pending' },
+  },
+  {
+    name: '17-pair-poll-complete',
+    kind: 'pair-poll',
+    note: 'the only response carrying a device token',
+    value: { status: 'complete', deviceId: DEVICE_ID, deviceToken: 'tok_live_abc123' },
+  },
+  {
+    name: '18-pair-poll-expired',
+    kind: 'pair-poll',
+    note: 'also what an unknown code returns, deliberately',
+    value: { status: 'expired' },
+  },
+];
+
+function validate(fixture: Fixture): void {
+  switch (fixture.kind) {
+    case 'message':
+      messageSchema.parse(fixture.value);
+      return;
+    case 'pair-init':
+      pairInitResponseSchema.parse(fixture.value);
+      return;
+    case 'pair-poll':
+      pairPollResponseSchema.parse(fixture.value);
+      return;
+  }
+}
+
+const onDisk = (name: string) => join(FIXTURE_DIR, `${name}.json`);
+
+/** What lands on disk: the note travels with the value so the Rust side reads the same intent. */
+const serialize = (fixture: Fixture) =>
+  `${JSON.stringify({ kind: fixture.kind, note: fixture.note, value: fixture.value }, null, 2)}\n`;
+
+if (process.env.UPDATE_FIXTURES) {
+  mkdirSync(FIXTURE_DIR, { recursive: true });
+  for (const fixture of fixtures) writeFileSync(onDisk(fixture.name), serialize(fixture));
+}
+
+describe('protocol fixtures', () => {
+  it('covers every message type', () => {
+    const covered = new Set(
+      fixtures
+        .filter((f) => f.kind === 'message')
+        .map((f) => (f.value as { type: MessageType }).type),
+    );
+    expect([...covered].sort()).toEqual([...MESSAGE_TYPES].sort());
+  });
+
+  it.each(fixtures)('$name satisfies the schemas', (fixture) => {
+    expect(() => validate(fixture)).not.toThrow();
+  });
+
+  it.each(fixtures)('$name matches the file the Rust client reads', (fixture) => {
+    let actual: string;
+    try {
+      actual = readFileSync(onDisk(fixture.name), 'utf8');
+    } catch {
+      throw new Error(
+        `missing fixture ${fixture.name}.json — run UPDATE_FIXTURES=1 pnpm --filter @hearthscale/protocol test`,
+      );
+    }
+    expect(actual).toBe(serialize(fixture));
+  });
+
+  it('has no orphaned files', () => {
+    const expected = fixtures.map((f) => `${f.name}.json`).sort();
+    expect(readdirSync(FIXTURE_DIR).sort()).toEqual(expected);
+  });
+});

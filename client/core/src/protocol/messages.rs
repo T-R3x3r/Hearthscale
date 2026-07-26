@@ -1,0 +1,230 @@
+//! Payload structs, mirroring `packages/protocol/src/messages.ts`.
+//!
+//! Every `Option` field here is `skip_serializing_if = "Option::is_none"`
+//! rather than serialised as `null`: the Zod schemas use `.optional()`, which
+//! rejects an explicit `null`. Omitting is the only correct encoding.
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use super::errors::WireErrorCode;
+
+pub const PROTOCOL_VERSION: u8 = 1;
+
+// ---------- Shared fragments ----------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    System,
+    User,
+    Assistant,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatMessage {
+    pub role: Role,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Platform {
+    Macos,
+    Windows,
+    Linux,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledModel {
+    /// Catalog identifier, e.g. `qwen3-8b-q4_k_m`.
+    pub id: String,
+    /// Human-readable name shown in the web app's model picker.
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_length: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HardwareInfo {
+    pub platform: Platform,
+    /// e.g. `Apple M4`.
+    pub chip: String,
+    pub memory_bytes: u64,
+}
+
+/// `f64`, not `f32`: Zod's `z.number()` is a double, and narrowing here would
+/// turn a temperature of `0.7` into `0.699999988079071` the moment it was
+/// re-encoded — visible in the request we send to `llama-server`, and enough
+/// to fail a byte-level comparison against the fixtures.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InferenceParams {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_p: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_tokens: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FinishReason {
+    Stop,
+    Length,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Usage {
+    pub prompt_tokens: u32,
+    pub completion_tokens: u32,
+}
+
+// ---------- Payloads: device ↔ broker ----------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceHello {
+    pub device_token: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_name: Option<String>,
+    pub hardware: HardwareInfo,
+    pub models: Vec<InstalledModel>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceHeartbeat {
+    pub active_requests: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_used_bytes: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InferenceRequest {
+    pub request_id: Uuid,
+    pub model: String,
+    pub messages: Vec<ChatMessage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<InferenceParams>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InferenceChunk {
+    pub request_id: Uuid,
+    /// May be empty; an empty delta is legal and must not be dropped.
+    pub delta: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InferenceDone {
+    pub request_id: Uuid,
+    pub finish_reason: FinishReason,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InferenceError {
+    pub request_id: Uuid,
+    pub code: WireErrorCode,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InferenceCancel {
+    pub request_id: Uuid,
+}
+
+// ---------- Payloads: browser ↔ broker ----------
+//
+// A device never receives these. They exist so that one arriving is recognised
+// as a message sent in the wrong direction — which the broker logs and ignores
+// — rather than as an unknown type, which is a different failure.
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatSend {
+    pub request_id: Uuid,
+    pub device_id: Uuid,
+    pub model: String,
+    pub messages: Vec<ChatMessage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<InferenceParams>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatCancel {
+    pub request_id: Uuid,
+}
+
+// ---------- Message registry ----------
+
+/// The `type` + `payload` pair of the envelope.
+///
+/// Adjacently tagged, which is what produces the wire's two sibling keys
+/// (`"type": "...", "payload": {...}`) rather than a nested or flattened shape.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "payload")]
+pub enum Body {
+    #[serde(rename = "device.hello")]
+    DeviceHello(DeviceHello),
+    #[serde(rename = "device.heartbeat")]
+    DeviceHeartbeat(DeviceHeartbeat),
+    #[serde(rename = "inference.request")]
+    InferenceRequest(InferenceRequest),
+    #[serde(rename = "inference.chunk")]
+    InferenceChunk(InferenceChunk),
+    #[serde(rename = "inference.done")]
+    InferenceDone(InferenceDone),
+    #[serde(rename = "inference.error")]
+    InferenceError(InferenceError),
+    #[serde(rename = "inference.cancel")]
+    InferenceCancel(InferenceCancel),
+    #[serde(rename = "chat.send")]
+    ChatSend(ChatSend),
+    #[serde(rename = "chat.cancel")]
+    ChatCancel(ChatCancel),
+}
+
+/// Every `type` string the protocol defines, in registry order.
+pub const MESSAGE_TYPES: [&str; 9] = [
+    "device.hello",
+    "device.heartbeat",
+    "inference.request",
+    "inference.chunk",
+    "inference.done",
+    "inference.error",
+    "inference.cancel",
+    "chat.send",
+    "chat.cancel",
+];
+
+impl Body {
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Self::DeviceHello(_) => "device.hello",
+            Self::DeviceHeartbeat(_) => "device.heartbeat",
+            Self::InferenceRequest(_) => "inference.request",
+            Self::InferenceChunk(_) => "inference.chunk",
+            Self::InferenceDone(_) => "inference.done",
+            Self::InferenceError(_) => "inference.error",
+            Self::InferenceCancel(_) => "inference.cancel",
+            Self::ChatSend(_) => "chat.send",
+            Self::ChatCancel(_) => "chat.cancel",
+        }
+    }
+}

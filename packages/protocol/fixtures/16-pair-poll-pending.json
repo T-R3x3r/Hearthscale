@@ -1,0 +1,7 @@
+{
+  "kind": "pair-poll",
+  "note": "keep polling",
+  "value": {
+    "status": "pending"
+  }
+}

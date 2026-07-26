@@ -1,0 +1,9 @@
+{
+  "kind": "pair-init",
+  "note": "HTTPS pairing step 1 — note expiresAt is an ISO string, not epoch millis",
+  "value": {
+    "code": "7GX-K4P",
+    "expiresAt": "2026-07-23T21:10:00Z",
+    "pollIntervalSeconds": 5
+  }
+}
