@@ -48,8 +48,7 @@ by someone who would have noticed.
 
 ## Decisions (settled 2026-07-26)
 
-These were the plan's three open questions. They are closed; the milestones
-below assume these answers.
+These decisions are closed; the milestones below assume these answers.
 
 1. ~~**The model catalog is compiled into the client.**~~ **Reversed
    2026-07-26 — the catalog is fetched from the API** at `GET /api/catalog`,
@@ -122,6 +121,16 @@ below assume these answers.
      a signing-identity change is a Keychain ACL migration
      ([`SHORTCUTS.md`](SHORTCUTS.md) §8.12), not a re-upload. Every already
      paired Mac is the population at risk. Plan it as a migration.
+5. **The client is signed off for MVP distribution** (human decision,
+   2026-07-26). The existing Lightsail app container is the distribution origin:
+   on every web deploy, CI downloads the newest stable published `client-v*`
+   asset from this private repository and bakes it into the image. Signed-in
+   users download it through authenticated `GET /api/downloads/macos`; the DMG
+   is not in the SPA's public static tree. Client releases and web deploys stay
+   deliberately unconnected, so a release becomes downloadable on the next
+   ordinary or manually dispatched web deploy. Launch-at-login, the sleep
+   toggle, and the second-build Keychain prompt check remain recorded follow-ups
+   rather than distribution blockers.
 
 ## Milestones
 
@@ -194,11 +203,13 @@ Three things it does not do, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §
 - **§8.20 — the design tokens are copied**, so a palette change in the web app
   does not reach the shell.
 
-### Branch 3 — Packaging
+### Branch 3 — Packaging and distribution — complete for MVP
 
-**Started 2026-07-26.** The machinery is written and exercised end to end with
-ad-hoc signatures; what is left genuinely requires Apple. See
-[What is built](#what-is-built-2026-07-26) below for the split.
+**Completed and signed off 2026-07-26.** The machinery was first exercised end
+to end with ad-hoc signatures, then with the real Developer ID and notarization
+service. The signed DMG is published by CI and the next ordinary web deploy
+bakes the latest stable release into the authenticated Lightsail download. The
+list below preserves the gates that were worked through.
 
 - App icon: build the `.icns` from the existing brand icon set (`web/brand/icon-1024.png` down through 16, per [`BRAND.md`](../BRAND.md) §4 — `iconutil`).
 - Developer ID codesigning + notarization, DMG build, CI script. An Apple Developer account is in place. Two specifics that are cheaper to settle now than at packaging time:
@@ -243,7 +254,7 @@ certificate:
   is still unknown, and is the first thing to find out once notarization can be
   run at all.
 
-Only three things genuinely need Apple, and they gate everything else: a
+At that point, three things genuinely needed Apple and gated everything else: a
 **Developer ID Application** certificate, notarization credentials, and the
 decision between an Individual and an Organization account — the latter changes
 the name Gatekeeper shows on first launch and is not an instant conversion.
@@ -262,7 +273,8 @@ pipeline has produced a real notarized DMG:
 | `entitlements/hearth.entitlements`       | empty dict — hardened runtime, no exceptions                         |
 | `entitlements/llama-server.entitlements` | the library-validation fallback; **proved unnecessary, unapplied**   |
 | `Info.plist` (`LSUIElement`)             | merged by the bundler; verified in the built app                     |
-| `.github/workflows/release.yml`          | written, **never run** — tag `client-v*` or dispatch manually        |
+| `.github/workflows/release.yml`          | run successfully; publishes tagged `client-v*` DMGs                  |
+| Web deploy + authenticated API           | latest stable private Release staged and served from Lightsail       |
 
 The end state, assessed as a downloaded app rather than as a build artefact —
 mounted from the DMG, copied out, quarantine flag applied:
@@ -293,10 +305,11 @@ change to the bundle layout**:
   `status: Accepted` for the app and again for the DMG. No `install_name_tool`,
   no dylibs moved to `Contents/Frameworks/`.
 
-What remains genuinely unknown is §8.12, which needs two signed builds on a Mac
-that is not the build machine. `sign-app.sh` runs the signed engine as its last
-step so that a Library Validation regression fails the build rather than
-surfacing on a user's Mac.
+§8.12 remains genuinely unknown and needs two signed builds on a Mac that is not
+the build machine. It was explicitly accepted as a follow-up when the client was
+signed off for MVP distribution on 2026-07-26. `sign-app.sh` runs the signed
+engine as its last step so that a Library Validation regression fails the build
+rather than surfacing on a user's Mac.
 
 ## Verification
 
@@ -319,11 +332,12 @@ Fresh Mac → install DMG → onboard in under 5 minutes → device shows online
 | Survives client kill mid-stream    | ✅ `SIGKILL` mid-generation → "client disconnected" in the web UI                                          |
 | Survives a broker redeploy         | ✅ unstaged — drained socket, two reconnects, jittered backoff                                             |
 
-**Every behavioural clause is verified.** What remains is signing. As of
-2026-07-26 `cargo tauri build` produces a `Hearth.app` that bundles its own
-inference engine, pairs, downloads, serves and sits in the menu bar — verified
-by running the bundle, not by reading the config. Nothing is signed or
-notarized, so Gatekeeper would still stop a stranger from opening it.
+**Every behavioural clause is verified, the DMG is signed/notarized/stapled,
+and the client was signed off for MVP distribution on 2026-07-26.** The app
+bundles its own inference engine, pairs, downloads, serves and sits in the menu
+bar — verified by running the bundle, not by reading the config. The next web
+deploy makes the newest stable private Release asset available to signed-in
+users at `app.hearthscale.com`.
 
 Two more, outside the criterion but tested the same session:
 

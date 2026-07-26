@@ -26,6 +26,11 @@ export const config = {
    *  unset and Vite serves the frontend instead. */
   frontendDist: process.env.FRONTEND_DIST ?? '',
 
+  /** Signed macOS installer baked into the app image by the deploy workflow.
+   *  It deliberately sits outside `frontendDist`, so only the authenticated
+   *  download route can serve it. */
+  clientDmgPath: process.env.CLIENT_DMG_PATH ?? '',
+
   /** Postgres. Unset ⇒ the site still boots; product routes answer 503. */
   databaseUrl: process.env.DATABASE_URL ?? '',
 

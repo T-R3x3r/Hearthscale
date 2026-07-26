@@ -436,25 +436,25 @@ Separate from 6.1 and easy to conflate with it: before product testing landed,
 `apps/web` and `apps/api` — the code actually deployed with hearthscale.com —
 were covered by typecheck, lint and build, and nothing else.
 
-**Substantially fixed 2026-07-25:** `apps/api` now has 37 route/auth tests running
+**Substantially fixed 2026-07-25:** `apps/api` now has 45 route/auth tests running
 against real Postgres, covering ownership, revocation ordering, Better Auth's
 session endpoint, Google authorization URL generation, signed/tampered session
 rejection, and the conversation/message lifecycle. `apps/web` has a Playwright
-harness with ten Chromium tests. It starts the real API and Vite app against
+harness with 11 Chromium tests. It starts the real API and Vite app against
 Postgres, then the production broker entrypoint and the repository's
 `fake-device`; WebSockets are not mocked. It proves the unauthenticated gate, a
 real Better Auth HMAC session, live device/model selection, streamed chat,
 per-request cancellation, relay session rejection/re-authentication, history
-reload, and inline device rename.
+reload, inline device rename, and the authenticated DMG download.
 
-The harness seeds only one test user/session and one hashed device credential in
-global setup, then deletes that exact identity in teardown; it adds no
-production route, flag, or auth bypass. Remaining browser gaps are the
-pairing-code UI, destructive unpair, and mobile browsers. The external
-Google/proxy path is no longer a gap in practice — it was verified by hand
-against production on 2026-07-25 ([`../DEPLOY.md`](../DEPLOY.md)) — but it is
-still not covered by any automated test, so this item remains open rather than
-claiming end-to-end completeness.
+The harness seeds three test identities and the exact device credentials its
+branches need, then deletes those identities in teardown; it adds no production
+route, flag, or auth bypass. Remaining browser gaps are the pairing-code UI,
+destructive unpair, and mobile browsers. The external Google/proxy path is no
+longer a gap in practice — it was verified by hand against production on
+2026-07-25 ([`../DEPLOY.md`](../DEPLOY.md)) — but it is still not covered by any
+automated test, so this item remains open rather than claiming end-to-end
+completeness.
 
 ### 6.3 `mvp/` follows different formatting conventions to the root — **Low**
 
@@ -589,6 +589,44 @@ frequent doc commits this repo runs on.
 `**/*.md` — mirroring `.dockerignore`, which is the honest definition of "cannot
 change the image". Keep `workflow_dispatch` so a deploy can always be forced.
 Worth pairing with a note that the two lists must stay in step.
+
+### 6.15 The downloadable client advances only on a web deploy — **Low (accepted 2026-07-26)**
+
+The signed DMG lives as a versioned asset on a private `client-v*` GitHub
+Release. Publishing that release deliberately does **not** trigger Lightsail.
+Instead, every ordinary web deploy selects the newest stable release, bakes its
+single DMG into the app image, and serves it through the authenticated API.
+
+_What breaks:_ an urgent client fix is not downloadable until a web deploy is
+run, and every app image carries roughly 28 MB that changes with each client
+version. Conversely, cutting a client release cannot unexpectedly restart the
+shared broker and interrupt live chats; that separation is the reason this was
+chosen for the MVP.
+
+**Later fix:** move the binary to a dedicated public release repository or
+object storage when independent rollout, CDN caching, or higher download volume
+matters. Do not connect the release and web workflows while this decision
+stands.
+
+### 6.16 A failed download saves the error instead of showing it — **Low**
+
+Both entry points are plain `<a href="/api/downloads/macos" download>`. On the
+happy path that is exactly right — the browser sends the HttpOnly cookie and
+`res.download`'s `Content-Disposition` names the file. But the browser obeys the
+`download` attribute regardless of status, so a `401` (the SPA still rendering a
+nav from a session the server has since expired) or a `503` (an image built
+without a staged DMG — every local container build) silently writes a small file
+named `macos` containing `{"ok":false,"error":"…"}`. The user is told nothing.
+
+_What breaks:_ nothing in production while the deploy job hard-fails without a
+DMG, so `503` is effectively unreachable there. The `401` is reachable whenever a
+tab outlives its session, and the failure is silent rather than loud — the worst
+shape for a support conversation.
+
+**Fix:** intercept the click, `fetch` the URL, and on a non-`200` surface the
+JSON error (re-authenticating on `401`) instead of saving the response; only
+`URL.createObjectURL` the body on success. Deliberately not done for the MVP,
+where the plain anchor keeps the download working with no JavaScript in the path.
 
 ---
 
@@ -828,29 +866,20 @@ this catches. `security-framework` also moved under
 `[target.'cfg(target_os = "macos")'.dependencies]`; it was unconditional, which
 meant the crate could not build on any other platform at all.
 
-It runs on **Linux**, which covers 77 of the 79 tests. That is not a compromise
-so much as a second guarantee: Windows and Linux clients are roadmap, and the
-Linux job fails the moment someone couples the core to macOS.
+It runs on **Linux**. That is not a compromise so much as a second guarantee:
+Windows and Linux clients are roadmap, and the Linux job fails the moment
+someone couples the core to macOS.
 
-**Still owed — the reason this is "mostly":** there is no macOS runner. One was
-written and run green, then dropped as not worth 10x billing yet. So:
+`release.yml` now supplies the other compile boundary: a tag or manual dispatch
+runs on macOS, builds the Tauri shell and macOS-gated core code, signs every
+nested executable, notarizes and staples the DMG. Those paths can no longer be
+permanently type-broken while all CI stays green.
 
-- the two `sysctl` hardware tests run nowhere automated;
-- **code inside `#[cfg(target_os = "macos")]` is never compiled by CI** — the
-  `sysctl` module and the Keychain-backed `TokenStore`. A type error in either
-  passes CI and breaks for whoever next builds on a Mac; and
-- **`client/macos` is not built at all.** The Tauri app pulls GTK and glib on
-  Linux, which the runner does not have and which would be pointless to install
-  to compile a macOS-only app, so the job is scoped to `-p hearth-core`. The
-  entire shell — window, tray, capabilities, bundling — has no automated
-  coverage on any platform. Adding it to the workspace is what first broke the
-  Linux job, on 2026-07-26.
-
-Tolerable while everyone working on the client builds it on a Mac and would hit
-that immediately. It stops being tolerable the moment someone develops on Linux,
-or when packaging is automated — a signed build produced by CI is not produced
-by a person who would notice. `client.yml` carries the three lines that restore
-the runner.
+**Still owed — the reason this is "mostly":** the macOS release job builds and
+packages; it does not run dedicated behavioral tests for the `sysctl` probe or
+Keychain store, and nothing automates the window, tray, capabilities or four
+onboarding screens (§8.23). A release build catches compilation and packaging
+regressions, not interaction regressions.
 
 ### 8.12 A Keychain password prompt reaches the user — **High**
 

@@ -94,12 +94,13 @@ The state of the company, at a glance. This is the main thing to keep current.
           production cookie, and the broker relay handshake were verified
           against the live site on 2026-07-25
           ([`docs/DEPLOY.md`](docs/DEPLOY.md))
-  - [ ] **macOS client** — the last MVP component
+  - [x] **macOS MVP client** — signed off for distribution 2026-07-26; the
+        remaining unchecked items below are accepted follow-ups
         ([`docs/mvp/04-macos-client.md`](docs/mvp/04-macos-client.md)):
-    - [x] `client/core` — the Rust daemon: hardware detection, the compiled-in
-          model catalog, a resumable checksum-verified downloader, `llama-server`
-          supervision, device-code pairing, and the broker link with backoff
-          reconnect and terminal handling of revocation
+    - [x] `client/core` — the Rust daemon: hardware detection, the API-served
+          model catalog with a last-good disk cache, a resumable checksum-verified
+          downloader, `llama-server` supervision, device-code pairing, and the
+          broker link with backoff reconnect and terminal handling of revocation
           ([`client/core`](client/core))
     - [x] Cross-language protocol contract — `packages/protocol/fixtures/` is
           asserted against the Zod schemas by Vitest and round-tripped through
@@ -113,25 +114,28 @@ The state of the company, at a glance. This is the main thing to keep current.
           ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.1, §8.2, §8.19)
     - [x] **`client/core` in CI** — `client.yml` runs the Rust suite on Linux,
           so the cross-language protocol contract is enforced from both ends.
-          Still uncovered: `cfg(target_os = "macos")` code, and `client/macos`,
-          which no CI builds (§8.11)
+          Release CI now compiles and packages the macOS paths; their behavior
+          and the onboarding UI are still not automated (§8.11, §8.23)
     - [x] `client/macos` — the Tauri tray app: four onboarding screens and a
           menu bar item, over the same daemon
     - [x] **Bundle the inference engine** — the whole `sidecar-bin/` directory
           ships as a bundle resource ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.22)
     - [ ] Launch-at-login and the "keep this Mac available" toggle
-    - [x] **Signed, notarized DMG** — `Hearth-0.1.0.dmg`, signed with a
-          Developer ID, notarized by Apple and stapled, and built by CI on a
-          tag or a manual dispatch. Gatekeeper accepts it copied out of the
-          image and quarantined, so a stranger's Mac will open it
+    - [x] **Signed, notarized DMG** — versioned `Hearth-<version>.dmg`, signed
+          with a Developer ID, notarized by Apple and stapled, and built by CI
+          on a tag or a manual dispatch. Gatekeeper accepts it copied out of
+          the image and quarantined, so a stranger's Mac will open it
           ([`REMAINING.md`](docs/mvp/REMAINING.md) §1)
     - [x] **Installed on a second Mac** — Gatekeeper let it through, it paired,
           and onboarding showed the download progressing
-    - [ ] **Somewhere to download it from** — **deferred on purpose** until the
-          client is signed off; the site says "install the Hearth client" and
-          deliberately says nowhere ([`REMAINING.md`](docs/mvp/REMAINING.md) §1)
+    - [x] **Authenticated download from `app.hearthscale.com`** — every normal
+          web deploy fetches the newest stable `client-v*` asset from this
+          private repo's GitHub Releases, bakes it into the Lightsail app image,
+          and serves it to signed-in users. Client releases deliberately do not
+          trigger web deploys ([`REMAINING.md`](docs/mvp/REMAINING.md) §1)
     - [ ] Confirm a second signed build installed over the first prompts for no
-          password ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.12)
+          password — accepted as a post-sign-off risk, not a distribution blocker
+          ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.12)
   - [ ] Installer for Windows
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
@@ -183,12 +187,13 @@ web/                       Brand assets + the original marketing mockup (BRAND.m
 **Tests need Postgres** — `docker compose up -d postgres` first. The broker's
 store adapter and the API's routes are tested against a real database on
 purpose, so the suite fails with an actionable message rather than skipping.
-The current local run is 213 Vitest tests (118 broker, 57 protocol, 38 API) plus
-ten Playwright browser tests, with typecheck, lint and build also clean. The
+The current local run is 222 Vitest tests (118 broker, 59 protocol, 45 API) plus
+11 Playwright browser tests, with typecheck, lint and build also clean. The
 browser suite seeds a real Better Auth session and signed cookie without adding
 a production bypass, then runs Postgres + broker + `fake-device` for streaming,
-stop, relay re-authentication, history reload, and persistent device rename. It
-does not cover Google's external callback/token exchange; that remains in
+stop, relay re-authentication, history reload, persistent device rename, and the
+authenticated DMG download. It does not cover Google's external callback/token
+exchange; that remains in
 [`docs/DEPLOY.md`](docs/DEPLOY.md)'s manual checklist.
 
 ## Status
@@ -198,19 +203,16 @@ all **live** and auto-deploy on push to `main`: Google sign-in, chat
 persistence, and the browser → broker relay were verified against production on
 2026-07-25.
 
-The desktop client is the only thing standing between this and the demo. Its
-core — [`client/core`](client/core), a Rust crate plus the `hearthd` daemon —
-now exists and covers the whole device side: pairing, model download,
-`llama-server`, and the broker socket. What is left is the Tauri tray shell and
-a signed DMG, so real hardware can join an account without a terminal.
-
 **The demo loop is proven live (2026-07-26).** A real Mac paired with
 `broker.hearthscale.com`, appeared online in the web app, and answered chats
 from a **phone on cellular with Wi-Fi off** — the NAT claim the product rests
 on. It also survived a broker redeploy mid-session by reconnecting on its own.
 Every behavioural clause of the exit criterion is verified — including stop
-mid-generation, revocation, and surviving a client kill mid-stream. What remains
-is packaging: there is no `.app`, so onboarding is still a terminal exercise.
+mid-generation, revocation, and surviving a client kill mid-stream. The Tauri
+app and bundled engine are signed, notarized, stapled, installed on a second
+Mac, and explicitly signed off for MVP distribution. The next normal web deploy
+will bake the latest stable private Release DMG into Lightsail and expose its
+authenticated download in `app.hearthscale.com`.
 
 "Covers" is not "finished": the client's own compromises are catalogued in
 [`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8. The three that would have bitten a

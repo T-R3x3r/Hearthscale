@@ -6,10 +6,10 @@ docs
 web
 *.md
 
-# The desktop client is not a pnpm workspace member and nothing in either image
-# needs it — but both Dockerfiles `COPY . .`, so without this the build context
-# grows by ~2 GB of Cargo artifacts and the vendored llama.cpp sidecar, on every
-# deploy of the marketing site.
+# Neither image builds from desktop-client source — the app image receives the
+# already signed DMG through `.release/` instead. Both Dockerfiles `COPY . .`,
+# so including `client/` would grow the context by ~2 GB of Cargo artifacts and
+# the vendored llama.cpp sidecar on every web deploy.
 client
 .env
 .env.*

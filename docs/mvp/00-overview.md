@@ -83,21 +83,21 @@ from another.
    device revocation, signed-session verification, session rechecks, quotas,
    keepalive, and production config hardening are built. Milestone 6 is done
    too: the broker runs at `broker.hearthscale.com` as of 2026-07-25.
-3. Web app — **in progress.** The shared database, Google-only Better Auth,
+3. Web app — **built; mobile pass pending.** The shared database, Google-only Better Auth,
    signed-in shell, core device dashboard, pairing, unpair, and
    conversation/message persistence API are built. The chat route now streams
    through the real broker, persists/resumes history, stops one request, and
-   reconnects without automatic replay. Device rename is also exposed inline.
-   The 38 API tests and ten Chromium tests run against Postgres; the browser
-   suite also starts `fake-device`. Google OAuth is provisioned and a real
-   login and sign-out were verified live on 2026-07-25. See
+   reconnects without automatic replay. Device rename is exposed inline, and
+   the authenticated app now serves the signed DMG baked into each Lightsail
+   web deploy. The 45 API tests and 11 Chromium tests run against Postgres; the
+   browser suite also starts `fake-device`. Google OAuth is provisioned and a
+   real login and sign-out were verified live on 2026-07-25. See
    [`SHORTCUTS.md`](SHORTCUTS.md) §6.9.
-4. macOS client — **in progress.** `client/core` + `hearthd` are built and
-   tested (79 Rust tests; plus opt-in suites against a real
-   `llama-server` and a real broker, both run). Its own compromises are
-   catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8 — engine supervision (§8.1),
-   the two-instance flap (§8.2) and Rust CI (§8.11) are the ones to fix before
-   the shell inherits them. `client/macos` and packaging are next.
+4. macOS client — **signed off for MVP distribution 2026-07-26.** `client/core`
+   - `hearthd`, the Tauri onboarding/tray shell, bundled engine, codesigning,
+     notarization and stapled DMG are built and verified on real hardware. Known
+     follow-ups remain in [`SHORTCUTS.md`](SHORTCUTS.md) §8; they were explicitly
+     accepted as non-blocking for this distribution decision.
 5. Integration hardening
 
 Monorepo scaffold is also in place: pnpm workspace (`apps/*`, `packages/*`), shared strict `tsconfig.base.json`, root `test`/`build`/`typecheck` scripts.
@@ -182,10 +182,11 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 **Automated and complete locally:**
 
-- 213 Vitest tests: 118 broker, 57 protocol, and 38 API, plus ten Playwright
+- 222 Vitest tests: 118 broker, 59 protocol, and 45 API, plus 11 Playwright
   browser tests for the auth gate, a correctly signed seeded session, and the
-  Postgres + broker + `fake-device` chat loop. The protocol package also carries
-  38 fixture tests holding `packages/protocol/fixtures/` to the Zod schemas.
+  Postgres + broker + `fake-device` chat loop and authenticated DMG download.
+  The protocol package also carries 40 fixture tests holding
+  `packages/protocol/fixtures/` to the Zod schemas.
 - 79 Rust tests in `client/core` (`cargo test` — a separate workspace, not part
   of `pnpm test`), including serde round-trips of those same fixtures, the
   RAM-tier recommendation table, resumable download against a live loopback
@@ -230,15 +231,17 @@ Two bugs were found by pointing a real client at the system, neither visible to
 any existing test: §2.7 above, and the Docker build context silently growing by
 ~1.7 GB once `client/` existed.
 
-**Not yet proven:**
+**Not yet proven or still pending:**
 
-- The pairing-code UI and device rename/unpair controls inside the full-stack
-  browser suite. Chat → stop → relay re-authentication → reload is covered.
+- The pairing-code submission and destructive unpair controls inside the
+  full-stack browser suite. Device rename and chat → stop → relay
+  re-authentication → reload are covered.
 - Nothing in the exit criterion's **behaviour** — all of it is now verified,
   including client kill mid-stream (a clean "client disconnected" in the web UI),
   stop mid-generation, revocation, and Qwen3-14B answering for real.
-- **The packaged app.** There is no Tauri shell and no DMG, so "fresh Mac →
-  install → onboard in five minutes" is still a terminal exercise.
+- The authenticated Lightsail download is built and browser-tested locally; the
+  production check happens after the next ordinary web deploy stages the latest
+  stable private Release asset.
 - **Demo dry-run:** record the YC application demo flow end to end as the final
   acceptance test.
 

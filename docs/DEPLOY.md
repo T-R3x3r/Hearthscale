@@ -17,9 +17,9 @@ and its tradeoffs are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
       controls.
 - [x] Shared Drizzle auth tables and startup migrations.
 - [x] Cross-subdomain cookie configuration and broker HMAC verification.
-- [x] Local automated verification: 174 Vitest tests, including 38 API tests on
+- [x] Local automated verification: 222 Vitest tests, including 45 API tests on
       real Postgres and broker coverage for signed/tampered/expired cookies,
-      plus ten Chromium tests.
+      plus 11 Chromium tests.
 - [x] Typecheck, lint, build, formatting, peer checks, and production app image.
 - [x] Push the exact auth commit and confirm its 152-test GitHub Actions run.
 - [x] Create the Google OAuth client and add demo test users.
@@ -137,7 +137,26 @@ It also makes `/api/config` derive
 `PUBLIC_BROKER_URL` only when the public relay origin differs; do not reuse the
 internal container-only `BROKER_URL`.
 
-### 5. Deploy and verify
+### 5. macOS download input
+
+No additional long-lived secret is needed. The deploy job grants its ephemeral,
+same-repository `GITHUB_TOKEN` `contents: read`, then independently chooses the
+newest published, non-prerelease `client-v*` GitHub Release. It requires exactly
+one non-empty `Hearth-*.dmg`, verifies its SHA-256 against GitHub's Release-asset
+digest, stages it as `.release/Hearth.dmg`, and only then builds the app image.
+
+The versioned private Release asset is canonical; `.release/` is ignored and is
+never committed. The image stores the file at `/app/downloads/Hearth.dmg`,
+outside `FRONTEND_DIST`, and sets `CLIENT_DMG_PATH` for the authenticated API
+route. A local container build without a staged artifact still succeeds, but
+`GET /api/downloads/macos` returns `503` after authentication.
+
+The workflows are intentionally **not connected**. A `client-v*` release does
+not deploy or restart Lightsail. Its DMG becomes the website's current download
+on the next ordinary `main` web deploy, or after a human manually dispatches
+`deploy.yml`.
+
+### 6. Deploy and verify
 
 First push the implementation and require the repository's
 typecheck/lint/test/build job to pass on that exact commit. Then merge to `main`
@@ -156,6 +175,11 @@ or run the workflow manually and verify:
    closes any open relay socket.
 6. A signed-in browser at `/chat` reports **Relay connected**, which proves
    the `hearthscale.com`-scoped cookie reached `broker.hearthscale.com`.
+7. A signed-out `GET https://app.hearthscale.com/api/downloads/macos` returns
+   `401`. After signing in, both the product-nav **Download** link and the
+   pairing-page **Download Hearth for Mac** link download a non-empty file named
+   `Hearth.dmg`. Mount it and re-run the Gatekeeper check before announcing a
+   new client version.
 
 The raw `*.cs.amazonlightsail.com` URL remains useful for health debugging, but
 Google OAuth must use the configured `app.hearthscale.com` callback.
@@ -177,6 +201,10 @@ The backend dev scripts load the root `.env`. Vite serves
 callback. The API applies committed migrations on startup; without a database
 or complete auth configuration it still serves the marketing site.
 
+Local development normally has no distributable installer. Set
+`CLIENT_DMG_PATH` to a test file only when exercising the download itself;
+otherwise an authenticated request correctly reports `503`.
+
 For the container mirror:
 
 ```bash
@@ -189,6 +217,11 @@ the `localhost:8080` callback listed in Google Cloud.
 ---
 
 ## Gotchas
+
+- **Publishing a client is not deploying a client.** This is deliberate. The
+  site keeps serving the DMG baked into its current image until the next web
+  deploy selects the latest stable `client-v*` Release. For an urgent client
+  fix, publish the release and then manually dispatch `deploy.yml`.
 
 - **A green deploy workflow does _not_ mean the new code is live.** The job ends
   at `create-container-service-deployment`, which only _triggers_ the rollout;

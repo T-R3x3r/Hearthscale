@@ -12,9 +12,10 @@ on:
     # the build context", and the two must be kept in step. Anything excluded
     # there and *not* listed here only costs a needless deploy; anything listed
     # here but shipped in an image would silently fail to deploy, which is the
-    # dangerous direction. `client/` is safe on both counts: it is a separate
-    # Cargo workspace and is not a pnpm workspace member, so neither image
-    # contains it.
+    # dangerous direction. `client/` source is safe on both counts: it is a
+    # separate Cargo workspace and is not a pnpm workspace member. The signed
+    # client Release asset is fetched separately below, and publishing it does
+    # not trigger this workflow by design.
     paths-ignore:
       - 'docs/**'
       - 'client/**'
@@ -40,8 +41,76 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      # The source repo is private. Each web deploy reads its newest published
+      # client-v* Release asset, but a client release never triggers this job.
+      contents: read
     steps:
       - uses: actions/checkout@v4
+
+      - name: Stage latest signed macOS client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          # Releases are returned newest-first today, but sort explicitly so
+          # selecting the client is independent of API ordering. Drafts and
+          # prereleases do not become the default installer.
+          release_tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '[.[] | select(
+                    .draft == false and
+                    .prerelease == false and
+                    (.tag_name | startswith("client-v"))
+                  )] | sort_by(.published_at) | last | .tag_name // empty')
+
+          if [ -z "$release_tag" ]; then
+            echo "::error::No published, stable client-v* release found"
+            exit 1
+          fi
+
+          expected_digest=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/releases/tags/${release_tag}" \
+            --jq '[.assets[] | select(
+                    (.name | startswith("Hearth-")) and
+                    (.name | endswith(".dmg"))
+                  )] | if length == 1 then .[0].digest // empty else empty end')
+          if [ -z "$expected_digest" ]; then
+            echo "::error::Release $release_tag must expose one DMG with a digest"
+            exit 1
+          fi
+
+          release_dir="$RUNNER_TEMP/hearth-release"
+          mkdir -p "$release_dir" .release
+          gh release download "$release_tag" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'Hearth-*.dmg' \
+            --dir "$release_dir"
+
+          count=$(find "$release_dir" -maxdepth 1 -type f -name 'Hearth-*.dmg' \
+            | wc -l | tr -d ' ')
+          if [ "$count" != "1" ]; then
+            echo "::error::Release $release_tag has $count matching DMGs; expected exactly one"
+            find "$release_dir" -maxdepth 1 -type f -print
+            exit 1
+          fi
+
+          dmg=$(find "$release_dir" -maxdepth 1 -type f -name 'Hearth-*.dmg')
+          if [ ! -s "$dmg" ]; then
+            echo "::error::$dmg is empty"
+            exit 1
+          fi
+
+          actual_digest="sha256:$(sha256sum "$dmg" | cut -d ' ' -f1)"
+          if [ "$actual_digest" != "$expected_digest" ]; then
+            echo "::error::$release_tag DMG digest mismatch"
+            echo "expected: $expected_digest"
+            echo "actual:   $actual_digest"
+            exit 1
+          fi
+
+          install -m 0644 "$dmg" .release/Hearth.dmg
+          echo "Staged $release_tag ($(du -h .release/Hearth.dmg | cut -f1))"
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -85,6 +154,8 @@ jobs:
         run: |
           set -euo pipefail
           docker build -t app:latest .
+          docker run --rm --entrypoint /bin/sh app:latest \
+            -c 'test -s /app/downloads/Hearth.dmg'
           docker build -t broker:latest -f apps/broker/Dockerfile .
           docker build -t caddy:latest infra/caddy
 

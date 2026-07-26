@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 import {
   E2E_API_URL,
@@ -7,6 +8,10 @@ import {
   E2E_DATABASE_URL,
   E2E_WEB_URL,
 } from './e2e/support/constants.ts';
+
+const E2E_CLIENT_DMG_PATH = fileURLToPath(
+  new URL('../api/test/fixtures/hearth-client.fixture', import.meta.url),
+);
 
 export default defineConfig({
   testDir: './e2e',
@@ -50,6 +55,7 @@ export default defineConfig({
         BETTER_AUTH_SECRET: E2E_AUTH_SECRET,
         GOOGLE_CLIENT_ID: 'e2e.apps.googleusercontent.com',
         GOOGLE_CLIENT_SECRET: 'e2e-google-client-secret',
+        CLIENT_DMG_PATH: E2E_CLIENT_DMG_PATH,
       },
     },
     {

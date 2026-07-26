@@ -12,9 +12,11 @@ brand/visual rules in [`BRAND.md`](BRAND.md).
 >
 > The desktop client's daemon (`client/core`) followed on 2026-07-26, and the
 > **whole demo loop now works against production** — a real Mac pairs, appears
-> online, and answers chats from a phone on cellular. What keeps a user from
-> completing it unaided is **packaging**: there is no Tauri shell and no signed
-> DMG. Plans in §5–§7 record both the decisions and what landed.
+> online, and answers chats from a phone on cellular. The Tauri shell, bundled
+> engine, Developer ID signing, notarization, stapled DMG and release workflow
+> are complete. The client was signed off for MVP distribution on 2026-07-26;
+> the next web deploy exposes the latest stable private Release DMG to signed-in
+> users from the Lightsail app image.
 
 ---
 
@@ -28,7 +30,7 @@ brand/visual rules in [`BRAND.md`](BRAND.md).
 | Hosting  | **AWS Lightsail Container Service** (nano) behind **Caddy** + a **Cloudflare Tunnel** — **the whole MVP, product included** (decided 2026-07-25; see §7)            |
 | Database | **Drizzle ORM + node-postgres → PlanetScale Postgres**, in a dedicated `hearthscale` schema                                                                         |
 | Auth     | **Better Auth**, **Google only** — no email/password for the MVP (decided 2026-07-25)                                                                               |
-| Product  | **Zod** wire protocol + **WebSocket broker** (built); **Rust** client daemon `client/core` and **Tauri** shell `client/macos` (built); signed DMG (planned)         |
+| Product  | **Zod** wire protocol + **WebSocket broker**; **Rust** daemon `client/core`, **Tauri** shell `client/macos`, and signed/notarized DMG — all built                   |
 
 Deliberately few, boring dependencies — no Next.js/Nest, no state library. Add
 libraries only when a real need appears.
@@ -47,7 +49,7 @@ packages/
 client/           SEPARATE CARGO WORKSPACE — no pnpm command builds or tests it
   core/           Rust daemon: protocol, hardware, catalog, download, engine, link — built
   core/sidecar-bin/  llama.cpp `llama-server`, fetched by script, never committed
-  macos/          Tauri "Hearth" tray app — onboarding + menu bar built; not packaged
+  macos/          Tauri "Hearth" tray app — onboarding + menu bar, packaged and signed
   macos/ui/       four static onboarding screens; no JS toolchain, tokens vendored
 infra/caddy/      public router container (Caddyfile + Dockerfile)
 Dockerfile        builds apps/web + apps/api into one image (the site container)
@@ -56,6 +58,7 @@ docker-compose.yml  local mirror: caddy → app
 docs/mvp/         product implementation plans + the wire-protocol spec
 .github/workflows/  ci.yml (pnpm: typecheck+lint+test+build+Playwright)
                     client.yml (cargo: fmt+clippy+test, on client/ or protocol changes)
+                    release.yml (signed/notarized macOS DMG on client-v* tags)
                     deploy.yml (Lightsail; skips paths that cannot change an image)
 ```
 
@@ -89,36 +92,33 @@ Two things the merge forced, worth knowing because they are load-bearing:
 - `packages/db`: shared Drizzle schema, migrations, and pool factory; Postgres
   persistence for the broker and API.
 - `apps/api`: Express + Better Auth (Google only), device/pairing routes,
-  ownership-safe conversation/message persistence, security headers, static
-  SPA serving, and fail-soft database handling.
+  ownership-safe conversation/message persistence, authenticated macOS client
+  download, security headers, static SPA serving, and fail-soft database handling.
 - `apps/web`: on-brand landing page plus the authenticated app-host shell, core
-  device dashboard with inline rename, pairing form, and persisted streaming
-  chat.
+  device dashboard with inline rename, pairing form, persisted streaming chat,
+  and signed-in client download entry points.
 - `apps/broker` + `packages/protocol`: durable WebSocket relay and wire protocol.
 - App **and broker** containers + deploy pipeline (Dockerfile, Caddy,
   cloudflared, Lightsail workflow), all live in the same container set.
-- `client/core`: the device daemon — wire protocol in Rust, hardware detection,
-  compiled-in model catalog, resumable verified downloader, `llama-server`
-  supervision, device-code pairing, and the broker link. Plus `hearthd`, a
-  headless CLI over it. **Verified against production** on 2026-07-26: paired,
-  online, chats answered from a phone on cellular, survives a broker redeploy,
-  and treats revocation as terminal.
+- `client/core` + `client/macos`: the Rust daemon and Tauri shell — API-served
+  catalog with a last-good cache, verified downloader, bundled `llama-server`,
+  onboarding, tray, supervision, pairing and broker link. The signed,
+  notarized, stapled DMG is produced by release CI and verified on a second Mac.
 
-**Next code work:** package the client. The Tauri shell exists — it onboards,
-sits in the menu bar and serves — but `cargo tauri build` would produce a bundle
-with **no inference engine**, because nothing declares the `llama-server`
-sidecar ([`mvp/SHORTCUTS.md`](mvp/SHORTCUTS.md) §8.22). After that: signing,
-notarization and a DMG. Real marketing content remains separate work.
+**Next code work:** accepted client follow-ups (launch-at-login, the sleep
+toggle, onboarding automation and §8.12's update test), the web mobile pass, and
+real marketing content. None blocks the signed-off MVP distribution.
 
-**Verification boundary:** 213 Vitest tests pass locally (118 broker, 57
-protocol, 38 API), including real-Postgres store/API suites, conversation
+**Verification boundary:** 222 Vitest tests pass locally (118 broker, 59
+protocol, 45 API), including real-Postgres store/API suites, conversation
 lifecycle constraints, and signed-session behavior. Separately, 84 Rust tests
 cover `client/core` and the shell (`cargo test` — **not** part of `pnpm test`), including
 serde round-trips of the shared protocol fixtures; further suites covering a
-real `llama-server` and a real broker are opt-in and skip without them. Ten Playwright tests cover
+real `llama-server` and a real broker are opt-in and skip without them. 11 Playwright tests cover
 the browser auth gate, a real signed seeded session, and the full Postgres +
 broker + `fake-device` stream/stop/re-authenticate/reload path plus persistent
-device rename. The chat/full-stack harness commit passed on the GitHub runner.
+device rename and the authenticated DMG download. The chat/full-stack harness
+commit passed on the GitHub runner.
 Automated tests never call Google; that path was verified by hand in production
 instead ([`DEPLOY.md`](DEPLOY.md)).
 
@@ -275,7 +275,8 @@ apps/web/    Vite SPA + react-router + Tailwind
     /pair                device-code confirmation
     /devices             paired-device dashboard
     /chat[/<id>]         persisted streaming chat
-apps/api/    Express — /api, Better Auth, device + conversation/message CRUD
+apps/api/    Express — /api, Better Auth, authenticated client download,
+                       device + conversation/message CRUD
 apps/broker/ WebSocket relay (separate image/container, live at broker.hearthscale.com)
 ```
 
@@ -293,6 +294,17 @@ apps/broker/ WebSocket relay (separate image/container, live at broker.hearthsca
   existing single-origin OAuth and Compose workflow keeps working.
 - **Auth lives in `apps/api`**, mounted per §6 — the Express app is already the
   place for it, and now there is no competing Next.js route handler.
+- **The signed macOS client ships in the app image for the MVP** (decided
+  2026-07-26 after client sign-off). A web deploy authenticates to this private
+  repository with its job-scoped `GITHUB_TOKEN`, selects the newest published,
+  non-prerelease `client-v*` Release, and stages its single `Hearth-*.dmg` before
+  building. Express serves that file from outside the SPA static directory at
+  authenticated `GET /api/downloads/macos`; the response is an attachment and
+  is not cacheable. The release and deploy workflows are deliberately
+  independent: publishing a client does not restart Lightsail, and the next
+  ordinary web deploy picks it up. This adds the DMG to every app image and
+  couples advancing the served installer to a web deploy, both accepted for the
+  MVP.
 - **Browser relay discovery is runtime configuration, not a Vite build-time
   secret.** Public `GET /api/config` returns only the browser WebSocket URL.
   `PUBLIC_BROKER_URL` can set it explicitly; otherwise development uses

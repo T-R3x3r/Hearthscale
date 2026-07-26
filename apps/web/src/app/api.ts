@@ -58,6 +58,9 @@ export interface ConversationDetail extends ConversationSummary {
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; error: string };
 
+/** Same-origin so the browser sends its HttpOnly Better Auth cookie. */
+export const MACOS_CLIENT_DOWNLOAD_URL = '/api/downloads/macos';
+
 async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
   let response: Response;
   try {
