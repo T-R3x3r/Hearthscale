@@ -11,6 +11,7 @@ import { auth } from './auth/auth.js';
 import { config } from './config.js';
 import { healthRouter } from './routes/health.js';
 import { runtimeRouter } from './routes/runtime.js';
+import { catalogRouter } from './routes/catalog.js';
 import { devicesRouter } from './routes/devices.js';
 import { pairRouter } from './routes/pair.js';
 import { conversationsRouter } from './routes/conversations.js';
@@ -52,6 +53,7 @@ export function createApp(): Express {
 
   app.use('/api', healthRouter);
   app.use('/api', runtimeRouter);
+  app.use('/api', catalogRouter);
   app.use('/api', devicesRouter);
   app.use('/api', pairRouter);
   app.use('/api', conversationsRouter);

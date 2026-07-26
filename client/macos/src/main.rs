@@ -150,6 +150,13 @@ struct DownloadUpdate {
     /// Non-zero means the transfer dropped and resumed, so the window can say
     /// "reconnecting" rather than appear to freeze (`SHORTCUTS.md` §8.6b).
     attempt: u32,
+    /// Raw byte counts rather than a formatted string: a percentage alone
+    /// gives no sense of scale, and "3% of something" is a very different
+    /// wait from "3% of 9 GB". The window formats them.
+    downloaded_bytes: u64,
+    total_bytes: u64,
+    /// `0` while the rate is still unknown — render nothing, not "0 B/s".
+    bytes_per_second: u64,
 }
 
 #[tauri::command]
@@ -175,6 +182,9 @@ async fn start_serving(app: AppHandle) -> Result<(), hearth_core::daemon::Daemon
                             model: model.clone(),
                             fraction: progress.fraction(),
                             attempt: progress.attempt,
+                            downloaded_bytes: progress.downloaded_bytes,
+                            total_bytes: progress.total_bytes,
+                            bytes_per_second: progress.bytes_per_second,
                         },
                     );
                 }
@@ -242,7 +252,12 @@ fn main() {
         )
         .init();
 
-    let shell = match Shell::new() {
+    // Blocking here rather than inside Tauri's `setup`: the tray and the
+    // window both need a catalog to say anything useful, so there is nothing
+    // to show until this resolves. It is bounded by the loader's own timeout
+    // and falls back to the cached catalog, so a dead network costs seconds,
+    // not a hung launch.
+    let shell = match tauri::async_runtime::block_on(Shell::new()) {
         Ok(shell) => Arc::new(shell),
         Err(error) => {
             eprintln!("Hearth cannot start: {error}");

@@ -84,6 +84,22 @@ impl Config {
         self.data_dir.join("models")
     }
 
+    /// Where the model catalog is served from.
+    ///
+    /// On the app host rather than the broker: the broker is the device-facing
+    /// socket service, and this is fetched over plain HTTPS before a device
+    /// token exists.
+    pub fn catalog_url(&self) -> String {
+        format!("{}/api/catalog", self.app_url)
+    }
+
+    /// Last catalog the API served, kept so an outage cannot stop an
+    /// already-working Mac from coming online. Nothing else writes it, and a
+    /// corrupt one is treated as absent rather than repaired.
+    pub fn catalog_cache_path(&self) -> PathBuf {
+        self.data_dir.join("catalog.json")
+    }
+
     /// Where the running sidecar's pid is recorded, so the next start can reap
     /// one left behind by a `SIGKILL` (`SHORTCUTS.md` §8.19).
     pub fn sidecar_record_path(&self) -> PathBuf {

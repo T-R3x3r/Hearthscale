@@ -14,6 +14,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use hearth_core::catalog::Catalog;
 use hearth_core::protocol::{
     parse_message, PairInitResponse, PairPollResponse, ParseErrorCode, MESSAGE_TYPES,
 };
@@ -83,6 +84,17 @@ fn every_fixture_round_trips() {
             "pair-poll" => {
                 let parsed: PairPollResponse = serde_json::from_value(fixture.value.clone())
                     .unwrap_or_else(|err| panic!("{name} failed to parse: {err}"));
+                serde_json::to_value(&parsed).expect("re-serialisable")
+            }
+            // The catalog is not a wire message, but it crosses the same
+            // TypeScript/Rust boundary and gets the same guarantee: the shape
+            // the API serves is the shape the client parses.
+            "catalog" => {
+                let parsed: Catalog = serde_json::from_value(fixture.value.clone())
+                    .unwrap_or_else(|err| panic!("{name} failed to parse: {err}"));
+                parsed
+                    .validate(name)
+                    .unwrap_or_else(|err| panic!("{name} is not a usable catalog: {err}"));
                 serde_json::to_value(&parsed).expect("re-serialisable")
             }
             other => panic!("{name} has unknown fixture kind {other:?}"),
