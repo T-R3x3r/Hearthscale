@@ -817,6 +817,26 @@ outside the Keychain, but surviving the process), or make `pair` refuse the flag
 outright with a message saying so. The second is a one-line change and loses
 nothing.
 
+### 8.16 `/pair/init` has no retry, so a deploy kills pairing outright — **Low**
+
+The mirror image of §8.14. The poll loop is deliberately forgiving of transport
+failures, but `PairingClient::init` is not: one bad response and `hearthd pair`
+prints `broker answered 502` and exits.
+
+Hit on the first real pairing attempt against production (2026-07-26). A
+Lightsail deploy serves a mix of old and new containers for a few minutes
+([`DEPLOY.md`](../DEPLOY.md) gotchas), and one `/pair/init` landed on the wrong
+one. The retry seconds later succeeded.
+
+_What breaks:_ a user who installs Hearth during a deploy — which is exactly
+when they would, having just downloaded it from the site we deployed — sees a
+raw 502 on the very first thing the app does, and has to know to try again.
+
+**Fix:** retry `init` a few times with backoff before surfacing anything, and
+say "can't reach Hearthscale, retrying" rather than quoting a status code. Note
+this cannot be fully solved client-side: 10 `/pair/init` calls per minute per
+IP is the rate limit, so the retry budget is small.
+
 ---
 
 ## Suggested order
