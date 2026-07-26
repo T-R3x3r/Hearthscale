@@ -26,25 +26,59 @@ by Apple and stapled — both the app and the disk image. Verified the way it wi
 actually be met: mounted, copied out, marked with a quarantine flag as a browser
 download would, and assessed `accepted / source=Notarized Developer ID`.
 
-The remaining gap is no longer Gatekeeper. It is that **the DMG has only ever
-been opened on the Mac that built it** — a fresh-machine install, and the
-two-build Keychain check ([`SHORTCUTS.md`](SHORTCUTS.md) §8.12), are still
-unrun.
+CI builds it too: a manual dispatch of
+[`release.yml`](../../.github/workflows/release.yml) went green in 12m54s, and
+the artifact it produced was downloaded and re-verified here rather than taken
+on trust. It has since been **installed and paired on a second Mac**.
 
-| Component              | State                                                          |
-| ---------------------- | -------------------------------------------------------------- |
-| Wire protocol, broker  | Built, deployed, verified live                                 |
-| Web app                | Built, deployed; mobile pass still pending                     |
-| `client/core` + daemon | Built; 79 tests; verified against production                   |
-| `client/macos` shell   | Onboarding + tray built; launch-at-login and sleep toggle not  |
-| Packaging              | Signed, notarized, stapled DMG builds locally; CI run untested |
+Gatekeeper is no longer the gap. **Distribution is deferred on purpose** until
+the client is finished (§1), so what is left before that point is client work —
+§2 and the entries in §4.
+
+| Component              | State                                                         |
+| ---------------------- | ------------------------------------------------------------- |
+| Wire protocol, broker  | Built, deployed, verified live                                |
+| Web app                | Built, deployed; mobile pass still pending                    |
+| `client/core` + daemon | Built; 79 tests; verified against production                  |
+| `client/macos` shell   | Onboarding + tray built; launch-at-login and sleep toggle not |
+| Packaging              | Done — signed, notarized, stapled DMG, built by CI            |
 
 ---
 
 ## 1. Packaging — was the only thing between here and a shippable demo
 
-**Done 2026-07-26, end to end.** A signed and notarized DMG builds from a single
-command. What is left is running it in CI and on a Mac that is not this one.
+**Done 2026-07-26, end to end, including CI.** A signed, notarized, stapled DMG
+builds from one command locally and from a manual dispatch on a runner.
+
+**Installed on a second Mac 2026-07-26** — Gatekeeper let it through, it paired,
+and the onboarding window showed the download progressing. The exit criterion's
+install clause is met.
+
+Two things remain, one deferred on purpose and one still open:
+
+- **Distribution is deliberately deferred** (decided 2026-07-26) until the
+  client is considered finished. The site says "Install the Hearth client" in
+  the hero, the how-it-works section and on the pair page, and never says from
+  where; there is no link and nothing hosting the file. That is intentional for
+  now — **do not wire up a download before the client is signed off**, because
+  publishing a URL is the point after which the build someone has is not
+  necessarily the build you would want them to have.
+
+  When it is time, the options weighed were: a **public releases-only repo**
+  with `hearthscale.com/download` redirecting to
+  `/releases/latest/download/` (free, CDN-backed, exposes no source — the
+  recommendation); **Cloudflare R2** behind `dl.hearthscale.com` (zero egress,
+  nicest URL, one more service); serving from the **existing Lightsail
+  container** (no new service, but every site deploy restarts it); or **making
+  this repo public**, which would also publish [`SHORTCUTS.md`](SHORTCUTS.md)
+  and the YC planning and is not advised.
+
+  Note `release.yml` already publishes to GitHub Releases on a `client-v*` tag,
+  but this repo is private, so those assets are not publicly fetchable.
+
+- **[`SHORTCUTS.md`](SHORTCUTS.md) §8.12 is still open.** The second Mac got one
+  install, not two. The check needs a _second_ signed build installed over the
+  paired one, confirming no login-password modal appears.
 
 ### The Apple set-up — complete
 
@@ -73,13 +107,18 @@ Kept as a record, because a certificate expires and this gets done again.
    required" and there is no issuer ID on it to read.
 5. ~~**Store the six GitHub secrets**~~ listed at the top of
    [`.github/workflows/release.yml`](../../.github/workflows/release.yml).
-6. **Run the release workflow manually** (`workflow_dispatch`) before tagging
-   anything — **still to do.** The pipeline is proven locally, so this is
-   checking that a runner can do it too: that the `.p12` imports into a
-   throwaway keychain, that `set-key-partition-list` really stops `codesign`
-   blocking on a GUI prompt no one can answer, and that the DMG lands as an
-   artifact. `workflow_dispatch` needs `release.yml` on `main` before it appears
-   in the Actions UI.
+6. ~~**Run the release workflow manually.**~~ Run 2026-07-26, **green in
+   12m54s**. Both CI-only unknowns behaved: the `.p12` imported into a
+   throwaway keychain with its chain intact, and `set-key-partition-list` did
+   stop `codesign` blocking on the authorization prompt that would otherwise
+   have hung the job to its 60-minute timeout. The artifact was downloaded and
+   verified independently of the log — stapled, quarantined, `accepted`.
+   `Publish` correctly skipped, being a dispatch rather than a tag.
+
+   About **130 billed minutes** at the 10x macOS rate, ~7 of the 13 wall-clock
+   minutes being `cargo install tauri-cli` on a cold cache. Later runs should be
+   cheaper: both the CLI binary and `client/target` are cached against
+   `client/Cargo.lock`.
 
 ### Code work — done 2026-07-26
 
@@ -203,8 +242,11 @@ produces the DMG**, which is why this comes third:
 
 - **§8.3** — a killed engine reports `finishReason: "stop"`, so a truncated
   answer is persisted as a complete one.
-- **§8.17** — a first run is invisible in the web app until 9 GB has arrived,
-  which reads as "pairing failed" and produces duplicate devices.
+- ~~**§8.17**~~ — **corrected and downgraded to Low, 2026-07-26.** The entry
+  claimed a paired Mac is invisible until 9 GB lands; it is not. The device row
+  is created at pairing, so it is listed immediately, and the client's own
+  window shows the download progressing. What remains is that it reads as
+  offline rather than "preparing" for twenty minutes.
 - **§8.4** — daemon events are dropped when the consumer lags, so a tray can
   show a stale state indefinitely.
 - **§8.8 / §8.9** — one model, chosen for the user, changeable only by shipping

@@ -280,13 +280,13 @@ Fresh Mac → install DMG → onboard in under 5 minutes → device shows online
 
 ### Where it stands (2026-07-26, live against `broker.hearthscale.com`)
 
-| Step                               | Status                                                                                                       |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Install DMG, onboard in 5 minutes  | ⚠️ signed, notarized and stapled DMG; Gatekeeper accepts it quarantined — but never installed on another Mac |
-| Device shows online on the website | ✅                                                                                                           |
-| Chat from a phone on cellular      | ✅ the true NAT test, Wi-Fi off, real Qwen3-14B answers                                                      |
-| Survives client kill mid-stream    | ✅ `SIGKILL` mid-generation → "client disconnected" in the web UI                                            |
-| Survives a broker redeploy         | ✅ unstaged — drained socket, two reconnects, jittered backoff                                               |
+| Step                               | Status                                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Install DMG, onboard in 5 minutes  | ✅ signed, notarized, stapled; installed and paired on a second Mac 2026-07-26 — Gatekeeper let it through |
+| Device shows online on the website | ✅                                                                                                         |
+| Chat from a phone on cellular      | ✅ the true NAT test, Wi-Fi off, real Qwen3-14B answers                                                    |
+| Survives client kill mid-stream    | ✅ `SIGKILL` mid-generation → "client disconnected" in the web UI                                          |
+| Survives a broker redeploy         | ✅ unstaged — drained socket, two reconnects, jittered backoff                                             |
 
 **Every behavioural clause is verified.** What remains is signing. As of
 2026-07-26 `cargo tauri build` produces a `Hearth.app` that bundles its own
