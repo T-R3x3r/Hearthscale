@@ -119,7 +119,9 @@ The state of the company, at a glance. This is the main thing to keep current.
           menu bar item, over the same daemon
     - [x] **Bundle the inference engine** — the whole `sidecar-bin/` directory
           ships as a bundle resource ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.22)
-    - [ ] Launch-at-login and the "keep this Mac available" toggle
+    - [x] **Launch-at-login and "keep this Mac available"** — both default on
+          after setup, persist independently, and remain controllable from the
+          tray; the IOKit assertion exists only while Hearth is running
     - [x] **Signed, notarized DMG** — `Hearth-0.1.0.dmg`, signed with a
           Developer ID, notarized by Apple and stapled, and built by CI on a
           tag or a manual dispatch. Gatekeeper accepts it copied out of the

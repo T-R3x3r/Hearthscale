@@ -12,10 +12,12 @@
 // menu bar on every launch would be worse than no logs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod power;
+mod preferences;
 mod shell;
 mod tray;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 
 use hearth_core::daemon::{DaemonEvent, Outcome};
 use hearth_core::pairing::PairingEvent;
@@ -25,6 +27,8 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 use tokio::sync::Mutex;
 
+use power::SleepAssertion;
+use preferences::{Preferences, PreferencesStore};
 use shell::{MachineSummary, Shell, ShellStatus};
 
 /// Everything the commands and the tray share.
@@ -32,22 +36,192 @@ struct AppState {
     shell: Arc<Shell>,
     status: Mutex<ShellStatus>,
     model: Mutex<Option<String>>,
+    preferences_store: PreferencesStore,
+    availability: StdMutex<Availability>,
+}
+
+struct Availability {
+    preferences: Preferences,
+    setup_completed: bool,
+    /// Runtime-only: prevents the launch path and `start_serving` from writing
+    /// the same LaunchAgent twice. It resets on every process launch so a moved
+    /// app repairs the executable path in its plist.
+    activated: bool,
+    /// The menu reports what macOS actually has registered, not just what the
+    /// preferences file asked for.
+    launch_at_login_active: bool,
+    sleep_assertion: SleepAssertion,
+}
+
+impl Availability {
+    fn new(preferences: Preferences, setup_completed: bool) -> Self {
+        Self {
+            preferences,
+            setup_completed,
+            activated: false,
+            launch_at_login_active: false,
+            sleep_assertion: SleepAssertion::default(),
+        }
+    }
+
+    fn menu_settings(&self) -> tray::AvailabilitySettings {
+        tray::AvailabilitySettings {
+            show_controls: self.setup_completed,
+            keep_awake: self.preferences.keep_awake,
+            launch_at_login: self.launch_at_login_active,
+        }
+    }
+
+    fn update_sleep_assertion(&mut self, status: ShellStatus) {
+        let enabled = self.preferences.keep_awake && status.is_running();
+        if let Err(error) = self.sleep_assertion.set_enabled(enabled) {
+            tracing::error!(%error, enabled, "could not change idle-sleep prevention");
+        }
+    }
 }
 
 impl AppState {
+    /// Apply the defaults after the first setup and reconcile the persisted
+    /// preference with macOS on every later launch. The preference is the
+    /// source of truth: disabling the login item in Hearth stays disabled when
+    /// the app is next opened manually.
+    fn activate_after_setup(app: &AppHandle) {
+        let state = app.state::<AppState>();
+        let mut availability =
+            state.availability.lock().expect("availability mutex is never held across a panic");
+        if availability.activated {
+            return;
+        }
+        availability.setup_completed = true;
+
+        let preferences_saved = match state.preferences_store.save(availability.preferences) {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::error!(%error, "could not save availability preferences");
+                false
+            }
+        };
+
+        let launch_configured =
+            match initialize_launch_at_login(app, availability.preferences.launch_at_login) {
+                Ok(active) => {
+                    availability.launch_at_login_active = active;
+                    true
+                }
+                Err(error) => {
+                    tracing::error!(%error, "could not configure launch at login");
+                    false
+                }
+            };
+        availability.activated = preferences_saved && launch_configured;
+    }
+
+    /// Prepare the persistent platform integration before the tray is shown.
+    /// The sleep assertion waits for the daemon's first real `Preparing` event,
+    /// after it has acquired the single-instance lock; the initial UI label
+    /// alone is not proof that this process is doing work.
+    fn initialize_availability(app: &AppHandle, configured: bool) -> tray::AvailabilitySettings {
+        if configured {
+            Self::activate_after_setup(app);
+        }
+
+        let state = app.state::<AppState>();
+        let availability =
+            state.availability.lock().expect("availability mutex is never held across a panic");
+        availability.menu_settings()
+    }
+
+    async fn refresh_tray(app: &AppHandle) {
+        let state = app.state::<AppState>();
+        let status = *state.status.lock().await;
+        let model = state.model.lock().await.clone();
+        let availability = state
+            .availability
+            .lock()
+            .expect("availability mutex is never held across a panic")
+            .menu_settings();
+
+        if let Some(tray) = app.tray_by_id("hearth") {
+            if let Err(error) = tray::refresh(app, &tray, status, model.as_deref(), availability) {
+                tracing::error!(%error, "could not update the tray");
+            }
+        }
+    }
+
     /// Push a new status into the tray and the window.
     async fn publish(app: &AppHandle, status: ShellStatus) {
         let state = app.state::<AppState>();
         *state.status.lock().await = status;
-        let model = state.model.lock().await.clone();
+        state
+            .availability
+            .lock()
+            .expect("availability mutex is never held across a panic")
+            .update_sleep_assertion(status);
+        Self::refresh_tray(app).await;
 
-        if let Some(tray) = app.tray_by_id("hearth") {
-            if let Err(error) = tray::refresh(app, &tray, status, model.as_deref()) {
-                tracing::error!(%error, "could not update the tray");
-            }
-        }
         // The window may be hidden; emitting anyway keeps it right when shown.
         let _ = app.emit("status", status);
+    }
+
+    async fn toggle_keep_awake(app: &AppHandle) {
+        let state = app.state::<AppState>();
+        let status = *state.status.lock().await;
+
+        {
+            let mut availability =
+                state.availability.lock().expect("availability mutex is never held across a panic");
+            let mut next = availability.preferences;
+            next.keep_awake = !next.keep_awake;
+
+            if let Err(error) = state.preferences_store.save(next) {
+                tracing::error!(%error, "could not save the keep-awake preference");
+            } else {
+                availability.preferences = next;
+                availability.update_sleep_assertion(status);
+            }
+        }
+
+        Self::refresh_tray(app).await;
+    }
+
+    async fn toggle_launch_at_login(app: &AppHandle) {
+        let state = app.state::<AppState>();
+
+        {
+            let mut availability =
+                state.availability.lock().expect("availability mutex is never held across a panic");
+            let previous = availability.preferences;
+            let mut next = previous;
+            next.launch_at_login = !availability.launch_at_login_active;
+
+            match configure_launch_at_login(app, next.launch_at_login) {
+                Ok(active) if active == next.launch_at_login => {
+                    if let Err(error) = state.preferences_store.save(next) {
+                        tracing::error!(%error, "could not save the launch-at-login preference");
+                        // Do not leave the OS and the persisted choice
+                        // disagreeing after a disk error.
+                        if let Ok(active) = configure_launch_at_login(app, previous.launch_at_login)
+                        {
+                            availability.launch_at_login_active = active;
+                        }
+                    } else {
+                        availability.preferences = next;
+                        availability.launch_at_login_active = active;
+                    }
+                }
+                Ok(active) => {
+                    availability.launch_at_login_active = active;
+                    tracing::error!(
+                        requested = next.launch_at_login,
+                        active,
+                        "macOS did not apply the launch-at-login preference"
+                    );
+                }
+                Err(error) => tracing::error!(%error, "could not change launch at login"),
+            }
+        }
+
+        Self::refresh_tray(app).await;
     }
 }
 
@@ -169,6 +343,10 @@ async fn start(app: AppHandle) -> Result<(), String> {
 /// Shared by the command, the tray's Resume item, and launch — so there is one
 /// definition of what "start" means.
 async fn start_serving(app: AppHandle) -> Result<(), hearth_core::daemon::DaemonError> {
+    // The first successful setup opts into both availability features. On
+    // resume this is an idempotent reconciliation with macOS.
+    AppState::activate_after_setup(&app);
+
     let shell = app.state::<AppState>().shell.clone();
     let emitter = app.clone();
 
@@ -268,8 +446,35 @@ fn main() {
     let paired = shell.is_paired();
     let initial = if paired { ShellStatus::Preparing } else { ShellStatus::Unpaired };
 
-    tauri::Builder::default()
-        .manage(AppState { shell, status: Mutex::new(initial), model: Mutex::new(None) })
+    let preferences_path = shell.daemon().config().data_dir.join("preferences.json");
+    let preferences_store = PreferencesStore::new(preferences_path);
+    let (preferences, preferences_exist) = match preferences_store.load() {
+        Ok(Some(preferences)) => (preferences, true),
+        Ok(None) => (Preferences::default(), false),
+        Err(error) => {
+            tracing::error!(%error, "could not read availability preferences; using defaults");
+            (Preferences::default(), false)
+        }
+    };
+    let availability = Availability::new(preferences, paired || preferences_exist);
+
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(
+        tauri_plugin_autostart::Builder::new()
+            .macos_launcher(tauri_plugin_autostart::MacosLauncher::LaunchAgent)
+            .app_name("com.hearthscale.hearth")
+            .build(),
+    );
+
+    builder
+        .manage(AppState {
+            shell,
+            status: Mutex::new(initial),
+            model: Mutex::new(None),
+            preferences_store,
+            availability: StdMutex::new(availability),
+        })
         .invoke_handler(tauri::generate_handler![
             setup,
             pair,
@@ -279,6 +484,12 @@ fn main() {
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
+
+            // Existing paired installations are migrated to the new defaults
+            // immediately. A preferences file also proves setup completed in
+            // the past, even if this Mac has since been revoked.
+            let availability =
+                AppState::initialize_availability(&handle, paired || preferences_exist);
 
             // No Dock icon: Hearth lives in the menu bar. Without this it would
             // also steal focus on every login.
@@ -299,10 +510,10 @@ fn main() {
             let tray = TrayIconBuilder::with_id("hearth")
                 .icon(tray_icon)
                 .icon_as_template(true)
-                .menu(&tray::build_menu(&handle, initial, None)?)
+                .menu(&tray::build_menu(&handle, initial, None, availability)?)
                 .on_menu_event(on_menu_event)
                 .build(app)?;
-            tray::refresh(&handle, &tray, initial, None)?;
+            tray::refresh(&handle, &tray, initial, None, availability)?;
 
             // Tauri turns the Dock's Quit and a logout into `RunEvent::Exit`,
             // but nothing catches a signal. `pkill`, `killall` and a script
@@ -400,6 +611,8 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
                     tracing::error!(%error, "could not resume serving");
                 }
             }
+            tray::ITEM_KEEP_AWAKE => AppState::toggle_keep_awake(&app).await,
+            tray::ITEM_LAUNCH_AT_LOGIN => AppState::toggle_launch_at_login(&app).await,
             tray::ITEM_QUIT => {
                 app.state::<AppState>().shell.stop().await;
                 app.exit(0);
@@ -407,4 +620,75 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
             _ => {}
         }
     });
+}
+
+#[cfg(target_os = "macos")]
+fn configure_launch_at_login(app: &AppHandle, enabled: bool) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+
+    let autolaunch = app.autolaunch();
+    // `enable` replaces the plist, which repairs its executable path if the
+    // app moved between launches. `is_enabled` alone only checks that a file
+    // exists and cannot detect a stale path.
+    if enabled { autolaunch.enable() } else { autolaunch.disable() }
+        .map_err(|error| error.to_string())?;
+    autolaunch.is_enabled().map_err(|error| error.to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn initialize_launch_at_login(app: &AppHandle, enabled: bool) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+
+    // A source build would otherwise make `target/debug/hearth-macos` a login
+    // item merely because a developer tested an already-paired Mac. Likewise,
+    // an app launched from its mounted DMG points at a path that vanishes on
+    // eject. The explicit tray toggle still works in either case; only the
+    // automatic default waits for a stable app bundle.
+    if enabled && !current_executable_has_stable_bundle_path() {
+        return app.autolaunch().is_enabled().map_err(|error| error.to_string());
+    }
+    configure_launch_at_login(app, enabled)
+}
+
+#[cfg(target_os = "macos")]
+fn current_executable_has_stable_bundle_path() -> bool {
+    std::env::current_exe().is_ok_and(|path| is_stable_app_bundle_path(&path))
+}
+
+#[cfg(target_os = "macos")]
+fn is_stable_app_bundle_path(path: &std::path::Path) -> bool {
+    let in_app_bundle = path
+        .ancestors()
+        .any(|ancestor| ancestor.extension().is_some_and(|extension| extension == "app"));
+    in_app_bundle && !path.starts_with("/Volumes")
+}
+
+#[cfg(not(target_os = "macos"))]
+fn configure_launch_at_login(_app: &AppHandle, _enabled: bool) -> Result<bool, String> {
+    Err("launch at login requires macOS".into())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn initialize_launch_at_login(_app: &AppHandle, _enabled: bool) -> Result<bool, String> {
+    Err("launch at login requires macOS".into())
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::is_stable_app_bundle_path;
+    use std::path::Path;
+
+    #[test]
+    fn automatic_login_item_requires_a_persistent_app_bundle() {
+        assert!(is_stable_app_bundle_path(Path::new(
+            "/Applications/Hearth.app/Contents/MacOS/hearth-macos"
+        )));
+        assert!(is_stable_app_bundle_path(Path::new(
+            "/Users/test/Applications/Hearth.app/Contents/MacOS/hearth-macos"
+        )));
+        assert!(!is_stable_app_bundle_path(Path::new(
+            "/Volumes/Hearth/Hearth.app/Contents/MacOS/hearth-macos"
+        )));
+        assert!(!is_stable_app_bundle_path(Path::new("/repo/client/target/debug/hearth-macos")));
+    }
 }

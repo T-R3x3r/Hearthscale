@@ -25,19 +25,31 @@ cargo build -p hearth-macos
 ```
 
 An already-paired Mac skips onboarding and starts serving with the window
-hidden. There is currently **no way to replay onboarding without unpairing**
+hidden. Once setup is complete, Hearth opens at user login and keeps the Mac
+from idle-sleep while preparing, connecting or serving. Both defaults can be
+changed independently from the menu bar and persist across launches. The sleep
+assertion does not keep the display awake or override lid close, manual sleep or
+macOS safety conditions.
+
+The automatic login-item default only applies from a persistent `.app` bundle.
+A source build and an app run directly from a mounted DMG do not register their
+temporary executable paths; use the tray toggle explicitly when testing either.
+
+There is currently **no way to replay onboarding without unpairing**
 (`SHORTCUTS.md` §8.23).
 
 ## Layout
 
-| Path                | What it is                                                         |
-| ------------------- | ------------------------------------------------------------------ |
-| `src/main.rs`       | Tauri wiring: commands, events, tray callbacks, lifecycle          |
-| `src/shell.rs`      | One daemon, started and stopped on request; `DaemonState` → status |
-| `src/tray.rs`       | The menu bar item and its menu                                     |
-| `ui/`               | Four static onboarding screens — no framework, no build step       |
-| `ui/tokens.css`     | Design tokens **vendored** from `apps/web` — see below             |
-| `icons/icon-gs.png` | The menu bar icon; `icon-gs.tga` is its editable source            |
+| Path                 | What it is                                                         |
+| -------------------- | ------------------------------------------------------------------ |
+| `src/main.rs`        | Tauri wiring: commands, events, tray callbacks, lifecycle          |
+| `src/power.rs`       | Scoped macOS idle-sleep assertion                                  |
+| `src/preferences.rs` | Persistent, non-secret availability settings                       |
+| `src/shell.rs`       | One daemon, started and stopped on request; `DaemonState` → status |
+| `src/tray.rs`        | The menu bar item and its menu                                     |
+| `ui/`                | Four static onboarding screens — no framework, no build step       |
+| `ui/tokens.css`      | Design tokens **vendored** from `apps/web` — see below             |
+| `icons/icon-gs.png`  | The menu bar icon; `icon-gs.tga` is its editable source            |
 
 ## Four things that will bite you
 
@@ -77,11 +89,12 @@ it for an afternoon (`SHORTCUTS.md` §8.22).
 cargo test -p hearth-macos
 ```
 
-Five, all on the state mapping the tray renders from — that a crashed engine
-stops claiming "Online", that active requests collapse into one "Serving"
-state, that Paused is not an error. **The onboarding screens have no automated
-coverage** (`SHORTCUTS.md` §8.23); the four screens a new user cannot avoid are
-verified by hand.
+Twelve: six on the state mapping the tray renders from, four on persisted
+preferences and their default-on migration, one on safe login-item paths, and
+one real IOKit assertion create/release cycle. **The onboarding screens have no
+automated coverage**
+(`SHORTCUTS.md` §8.23); the four screens a new user cannot avoid are verified by
+hand.
 
 ## Packaging
 

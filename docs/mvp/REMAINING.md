@@ -35,13 +35,13 @@ Gatekeeper is no longer the gap. **Distribution is deferred on purpose** until
 the client is finished (§1), so what is left before that point is client work —
 §2 and the entries in §4.
 
-| Component              | State                                                         |
-| ---------------------- | ------------------------------------------------------------- |
-| Wire protocol, broker  | Built, deployed, verified live                                |
-| Web app                | Built, deployed; mobile pass still pending                    |
-| `client/core` + daemon | Built; 79 tests; verified against production                  |
-| `client/macos` shell   | Onboarding + tray built; launch-at-login and sleep toggle not |
-| Packaging              | Done — signed, notarized, stapled DMG, built by CI            |
+| Component              | State                                                        |
+| ---------------------- | ------------------------------------------------------------ |
+| Wire protocol, broker  | Built, deployed, verified live                               |
+| Web app                | Built, deployed; mobile pass still pending                   |
+| `client/core` + daemon | Built; 79 tests; verified against production                 |
+| `client/macos` shell   | Onboarding, tray, launch-at-login and sleep prevention built |
+| Packaging              | Done — signed, notarized, stapled DMG, built by CI           |
 
 ---
 
@@ -208,9 +208,10 @@ do not put it on every push.
 
 ## 2. Finish branch 2 of the client
 
-- **Launch-at-login.**
-- **Sleep prevention** via an IOKit power assertion, exposed as a "keep this Mac
-  available" toggle. Load-bearing for the Mac-mini-as-home-server story.
+Launch-at-login and idle-sleep prevention were completed 2026-07-26. Both
+default on after setup, persist independently, and are exposed as checked tray
+items. The only remaining branch-2 item is:
+
 - **[`SHORTCUTS.md`](SHORTCUTS.md) §8.23 — onboarding cannot be replayed.** The
   shell hardcodes the Keychain store, so once a Mac is set up the only way to
   see onboarding again is to unpair for real. That gap is exactly what forced a

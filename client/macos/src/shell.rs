@@ -325,6 +325,26 @@ mod tests {
     }
 
     #[test]
+    fn only_active_daemon_states_are_running() {
+        for status in [
+            ShellStatus::Preparing,
+            ShellStatus::Connecting,
+            ShellStatus::Online,
+            ShellStatus::Serving,
+        ] {
+            assert!(status.is_running(), "{status:?} needs the sleep assertion");
+        }
+        for status in [
+            ShellStatus::Unpaired,
+            ShellStatus::Paused,
+            ShellStatus::SignedOut,
+            ShellStatus::Replaced,
+        ] {
+            assert!(!status.is_running(), "{status:?} must release the sleep assertion");
+        }
+    }
+
+    #[test]
     fn every_status_has_a_label() {
         for status in [
             ShellStatus::Unpaired,
