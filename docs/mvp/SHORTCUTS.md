@@ -908,17 +908,25 @@ three routes:
   code identities touching one item is the exact prompt condition, so the
   shipped bundle must contain only one thing that reads it — or both must share
   a Keychain access group, which needs an entitlement and provisioning.
-- **Launch-at-login.** The default accessibility class is
-  `kSecAttrAccessibleWhenUnlocked`. A daemon starting at boot may run before the
-  user unlocks and simply fail to read its own token.
+- **Background Keychain access.** The shipped launch-at-login implementation is
+  a per-user LaunchAgent, so it starts after login and can read the current
+  legacy login-Keychain item. A future daemon that starts before login cannot.
+  The hardened end state is `kSecAttrAccessibleAfterFirstUnlock`, but macOS only
+  honors that class for the data-protection Keychain. That migration also needs
+  an embedded provisioning profile authorizing the app's Keychain entitlements;
+  the current Developer ID package has neither and must not switch stores
+  halfway.
 
 **Fix**, and it is mostly a packaging discipline rather than code:
 
 1. Ship Developer ID-signed and notarized, and treat any signing-identity change
    as a migration that has to be tested.
 2. One reader per item in the bundle, or a shared access group.
-3. Set `kSecAttrAccessibleAfterFirstUnlock` so a login-item daemon can read the
-   token after a reboot without user presence.
+3. Before any pre-login/background-daemon move, provision the app for the
+   data-protection Keychain, migrate the item with
+   `kSecUseDataProtectionKeychain`, and set
+   `kSecAttrAccessibleAfterFirstUnlock`. Adding that attribute to the legacy
+   macOS Keychain item does not implement the policy.
 4. **Verify it, do not assume it:** install a signed build, pair, update to a
    second signed build, and confirm no prompt appears. This belongs in the
    packaging checklist in [`04-macos-client.md`](04-macos-client.md), because it

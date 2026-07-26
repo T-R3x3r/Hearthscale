@@ -4,7 +4,7 @@
 //! one question at a glance — *is my Mac serving?* — and offer the two actions
 //! that follow from the answer.
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIcon;
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
@@ -13,13 +13,22 @@ use crate::shell::ShellStatus;
 pub const ITEM_STATUS: &str = "status";
 pub const ITEM_MODEL: &str = "model";
 pub const ITEM_TOGGLE: &str = "toggle";
+pub const ITEM_KEEP_AWAKE: &str = "keep-awake";
+pub const ITEM_LAUNCH_AT_LOGIN: &str = "launch-at-login";
 pub const ITEM_SETUP: &str = "setup";
 pub const ITEM_DASHBOARD: &str = "dashboard";
 pub const ITEM_QUIT: &str = "quit";
 
+#[derive(Debug, Clone, Copy)]
+pub struct AvailabilitySettings {
+    pub show_controls: bool,
+    pub keep_awake: bool,
+    pub launch_at_login: bool,
+}
+
 /// Build the menu for a given state.
 ///
-/// Rebuilt on every change rather than mutated: the menu is six items, and a
+/// Rebuilt on every change rather than mutated: the menu is tiny, and a
 /// rebuild cannot leave a stale label behind — which is the failure that
 /// matters here, since a tray insisting "Online" after the engine died is
 /// exactly the lie §8.1 was about.
@@ -27,6 +36,7 @@ pub fn build_menu(
     app: &AppHandle,
     status: ShellStatus,
     model: Option<&str>,
+    availability: AvailabilitySettings,
 ) -> tauri::Result<Menu<Wry>> {
     // Status and model are labels, not actions — disabled so they cannot be
     // clicked to no effect.
@@ -58,6 +68,27 @@ pub fn build_menu(
         menu.append(&MenuItem::with_id(app, ITEM_TOGGLE, label, true, None::<&str>)?)?;
     }
 
+    if availability.show_controls {
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+        menu.append(&CheckMenuItem::with_id(
+            app,
+            ITEM_KEEP_AWAKE,
+            "Keep this Mac available",
+            true,
+            availability.keep_awake,
+            None::<&str>,
+        )?)?;
+        menu.append(&CheckMenuItem::with_id(
+            app,
+            ITEM_LAUNCH_AT_LOGIN,
+            "Open Hearth at login",
+            true,
+            availability.launch_at_login,
+            None::<&str>,
+        )?)?;
+    }
+
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, ITEM_DASHBOARD, "Open dashboard", true, None::<&str>)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, ITEM_QUIT, "Quit Hearth", true, None::<&str>)?)?;
@@ -71,8 +102,9 @@ pub fn refresh(
     tray: &TrayIcon,
     status: ShellStatus,
     model: Option<&str>,
+    availability: AvailabilitySettings,
 ) -> tauri::Result<()> {
-    tray.set_menu(Some(build_menu(app, status, model)?))?;
+    tray.set_menu(Some(build_menu(app, status, model, availability)?))?;
     // The tooltip is what a hover shows, and is the only place the status
     // survives once the menu closes.
     tray.set_tooltip(Some(format!("Hearth — {}", status.menu_label())))?;

@@ -37,13 +37,13 @@ the next normal web deploy takes the newest stable private `client-v*` Release
 asset and exposes it only through the signed-in app (§1). The release and deploy
 workflows remain deliberately independent.
 
-| Component              | State                                                          |
-| ---------------------- | -------------------------------------------------------------- |
-| Wire protocol, broker  | Built, deployed, verified live                                 |
-| Web app                | Built, deployed; authenticated client download wired           |
-| `client/core` + daemon | Built; 79 tests; verified against production                   |
-| `client/macos` shell   | Signed off; launch-at-login and sleep toggle remain follow-ups |
-| Packaging/distribution | Signed DMG in CI; latest stable release baked into web deploy  |
+| Component              | State                                                         |
+| ---------------------- | ------------------------------------------------------------- |
+| Wire protocol, broker  | Built, deployed, verified live                                |
+| Web app                | Built, deployed; authenticated client download wired          |
+| `client/core` + daemon | Built; 79 tests; verified against production                  |
+| `client/macos` shell   | Signed off; launch-at-login and sleep prevention built        |
+| Packaging/distribution | Signed DMG in CI; latest stable release baked into web deploy |
 
 ---
 
@@ -202,9 +202,10 @@ do not put it on every push.
 
 ## 2. Accepted client follow-ups
 
-- **Launch-at-login.**
-- **Sleep prevention** via an IOKit power assertion, exposed as a "keep this Mac
-  available" toggle. Load-bearing for the Mac-mini-as-home-server story.
+Launch-at-login and idle-sleep prevention were completed 2026-07-26. Both
+default on after setup, persist independently, and are exposed as checked tray
+items. The only remaining branch-2 item is:
+
 - **[`SHORTCUTS.md`](SHORTCUTS.md) §8.23 — onboarding cannot be replayed.** The
   shell hardcodes the Keychain store, so once a Mac is set up the only way to
   see onboarding again is to unpair for real. That gap is exactly what forced a

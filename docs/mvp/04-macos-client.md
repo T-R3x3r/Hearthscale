@@ -10,7 +10,7 @@ The client — named **"Hearth"** per [`NAMING.md`](../NAMING.md) — is a tray 
 > milestones below name the real endpoints, message shapes, and timeouts rather
 > than sketches.
 >
-> **Refined 2026-07-26.** The three open decisions are settled (see
+> **Refined 2026-07-26.** The open decisions are settled (see
 > [Decisions](#decisions-settled-2026-07-26)) and the milestones are split into
 > the two branches they actually ship on: `client/core` + a headless `hearthd`
 > binary first, the Tauri shell second. Everything the client talks to is
@@ -131,6 +131,12 @@ These decisions are closed; the milestones below assume these answers.
    ordinary or manually dispatched web deploy. Launch-at-login, the sleep
    toggle, and the second-build Keychain prompt check remain recorded follow-ups
    rather than distribution blockers.
+6. **Availability defaults on after setup** (decided 2026-07-26). Hearth opens
+   at user login and prevents idle system sleep while it is preparing,
+   connecting, online or serving. Both are independent checked items in the
+   tray and persist when turned off. Pausing, signing out or quitting releases
+   the sleep assertion; the display may still sleep, and lid close, manual
+   sleep and macOS safety conditions still win.
 
 ## Milestones
 
@@ -189,14 +195,22 @@ obvious, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
 
 - ~~Onboarding window: pair → hardware summary → "we recommend model X" → download with progress → done.~~ **Built 2026-07-26.** Four static screens, no framework — `client/` stays a pure Cargo workspace with no JS toolchain, and the design tokens are vendored rather than imported ([`SHORTCUTS.md`](SHORTCUTS.md) §8.20).
 - ~~Tray menu: status, active model, pause serving, open dashboard, quit.~~ **Built 2026-07-26.** The menu is rebuilt on every state change rather than mutated, so it cannot keep a stale label — a tray insisting "Online" after the engine died is the lie §8.1 was about.
-- Launch-at-login. **Not built.**
-- Sleep prevention via IOKit power assertion, exposed as a "keep this Mac available" toggle — critical for the Mac-mini-as-home-server story. **Not built.**
+- ~~Launch-at-login.~~ **Built 2026-07-26.** The official Tauri autostart plugin
+  installs a per-user LaunchAgent after setup. It defaults on, is reconciled on
+  every app launch so a moved bundle repairs its executable path, and has an
+  independent "Open Hearth at login" tray toggle. Source binaries and apps run
+  from a mounted DMG do not automatically register their temporary paths.
+- ~~Sleep prevention via IOKit power assertion, exposed as a "keep this Mac
+  available" toggle.~~ **Built 2026-07-26.** A
+  `PreventUserIdleSystemSleep` assertion is held only while Hearth is running
+  and the default-on tray preference remains checked. It deliberately does not
+  keep the display awake or override explicit/system-forced sleep.
 
 The shell is deliberately thin: it owns a window, a menu bar item, and the
 translation between them. Pairing, revocation, engine supervision, reconnection
 and the single-instance lock all stay in `client/core`, where they are tested.
 
-Three things it does not do, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
+Two things it does not do, both catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
 
 - **§8.23 — the onboarding screens have no automated coverage**, and cannot be
   reached on a paired Mac without unpairing it.
@@ -220,9 +234,13 @@ list below preserves the gates that were worked through.
   to the creating code identity, and a mismatch shows the user a modal asking
   for their **login password** — which on a consumer Mac reads as malware. Sign,
   install, pair, then install a _second_ signed build and confirm no prompt.
-  Also ensure only one binary in the bundle reads the item, and set
-  `kSecAttrAccessibleAfterFirstUnlock` so a launch-at-login daemon can read it
-  after a reboot. Details and the three ways this reaches users:
+  Also ensure only one binary in the bundle reads the item. The shipped
+  per-user LaunchAgent starts after login and can read the current login
+  Keychain item. Moving that item to
+  `kSecAttrAccessibleAfterFirstUnlock` remains a separate hardening step: on
+  macOS it means opting into the data-protection Keychain and embedding a
+  provisioning profile, not adding an attribute to the legacy item. Details
+  and the three ways this reaches users:
   [`SHORTCUTS.md`](SHORTCUTS.md) §8.12.
 - Auto-update via Tauri updater: stretch goal, not MVP-blocking.
 
