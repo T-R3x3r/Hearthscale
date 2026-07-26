@@ -81,6 +81,75 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      # The tag is the version. Everything a user can see — the app's
+      # CFBundleShortVersionString and CFBundleVersion, the DMG filename, the
+      # release title — comes from here.
+      #
+      # Before this, `tauri.conf.json` was hand-edited and the tag was
+      # decoration. Nothing linked them, so tagging `client-v0.2.0` without
+      # remembering to edit the file produced a release titled "Hearth 0.2.0"
+      # containing `Hearth-0.1.0.dmg`, whose Get Info panel said 0.1.0. Nothing
+      # failed; the artifact just lied about itself, and only a bug report
+      # against a version that was never built would have surfaced it.
+      #
+      # A dispatch run has no tag, so it keeps whatever is in the file. Those
+      # builds are artifacts for testing, never releases.
+      - name: Resolve the version
+        id: version
+        run: |
+          set -euo pipefail
+          CONF=client/macos/tauri.conf.json
+
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            version=$(python3 -c "import json;print(json.load(open('$CONF'))['version'])")
+            echo "no tag — building $version from $CONF"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          version="${GITHUB_REF_NAME#client-v}"
+
+          # Tauri requires semver and rejects anything else deep inside the
+          # bundler, minutes into the build, with a message that does not
+          # mention the tag. Fail here instead, in seconds.
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not give a semver version (got '${version}')"
+            echo "Tags must look like client-v1.2.3 or client-v1.2.3-beta.1"
+            exit 1
+          fi
+
+          python3 - "$CONF" "$version" <<'PY'
+          import json, pathlib, re, sys
+
+          path, version = pathlib.Path(sys.argv[1]), sys.argv[2]
+          original = path.read_text()
+          previous = json.loads(original)["version"]
+
+          # Rewriting the one line rather than re-serialising the file:
+          # json.dumps re-flows every array onto its own lines, so a
+          # round-trip leaves a large diff that Prettier would then undo. This
+          # touches exactly the version and nothing else.
+          patched, count = re.subn(
+              r'^(\s*"version":\s*")[^"]*(")',
+              lambda m: f"{m.group(1)}{version}{m.group(2)}",
+              original,
+              count=1,
+              flags=re.MULTILINE,
+          )
+          if count != 1:
+              raise SystemExit(f"no version line to rewrite in {path}")
+
+          # Confirm the edit landed where it was meant to, rather than in some
+          # other object that happens to have a version field.
+          if json.loads(patched)["version"] != version:
+              raise SystemExit(f"rewrote the wrong version field in {path}")
+
+          path.write_text(patched)
+          print(f"{path}: {previous} -> {version}")
+          PY
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Set up Rust
         run: |
           rustup toolchain install stable --profile minimal
@@ -154,14 +223,40 @@ jobs:
           export NOTARY_KEY="$RUNNER_TEMP/notary.p8"
           client/macos/scripts/package.sh --identity "$APPLE_SIGNING_IDENTITY"
 
+      # The DMG is named from tauri.conf.json, which the version step has
+      # already rewritten, so this asserts the whole chain held rather than
+      # trusting it: tag -> config -> bundle -> filename. A mismatch here means
+      # something downstream ignored the resolved version, and shipping it
+      # would put a wrongly-labelled artifact in a release.
+      - name: Check the artifact matches the tag
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          expected="client/target/release/dist/Hearth-${VERSION}.dmg"
+          if [ ! -f "$expected" ]; then
+            echo "::error::expected $expected, found:"
+            ls -1 client/target/release/dist/
+            exit 1
+          fi
+          plist="client/target/release/bundle/macos/Hearth.app/Contents/Info.plist"
+          built=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")
+          if [ "$built" != "$VERSION" ]; then
+            echo "::error::the app says $built but the tag says $VERSION"
+            exit 1
+          fi
+          echo "$expected, CFBundleShortVersionString=$built"
+
       - name: Publish
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           gh release create "${GITHUB_REF_NAME}" \
-            --title "Hearth ${GITHUB_REF_NAME#client-v}" \
+            --title "Hearth ${VERSION}" \
             --generate-notes \
             client/target/release/dist/*.dmg
 
