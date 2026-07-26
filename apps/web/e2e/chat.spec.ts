@@ -95,8 +95,8 @@ test('keeps a long conversation inside the transcript viewport', async ({ page }
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   const stopButton = page.getByRole('button', { name: 'Stop generation', exact: true });
   await expect(stopButton).toBeInViewport();
-  await stopButton.click();
-  await expect(page.getByText('Stopped', { exact: true })).toBeVisible();
+  await stopButton.click({ trial: true });
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
 });
 
 test('stops one generation and persists the cancelled state', async ({ page }) => {
