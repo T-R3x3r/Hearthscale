@@ -95,7 +95,7 @@ dylib as well as the executable.
 ## Tests
 
 ```sh
-cargo test          # hermetic: 63 tests, no network, no model, no broker
+cargo test          # 74 tests; the 8 that need a real engine or broker skip
 ```
 
 Three suites need something extra and skip with a printed note otherwise:

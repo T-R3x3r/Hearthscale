@@ -14,19 +14,21 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::{mpsc, oneshot};
+use tokio::time::{interval, MissedTickBehavior};
 use uuid::Uuid;
 
 use crate::catalog::{Catalog, CatalogError, CatalogModel};
 use crate::config::{Config, ConfigError};
 use crate::download::{DownloadError, DownloadProgress, Downloader};
-use crate::engine::{EngineConfig, EngineError, LlamaClient, LlamaServer};
+use crate::engine::{self, EngineConfig, EngineError, LlamaClient, LlamaServer};
 use crate::hardware::{HardwareError, HardwareProbe};
-use crate::link::{self, LinkConfig, LinkEvent, LinkHandle};
+use crate::link::{self, Backoff, BackoffConfig, LinkConfig, LinkEvent, LinkHandle};
 use crate::pairing::{PairingClient, PairingError, PairingEvent};
 use crate::protocol::{
     Body, FinishReason, InferenceChunk, InferenceDone, InferenceError, InferenceRequest, Message,
     WireErrorCode,
 };
+use crate::singleton::{InstanceLock, LockError};
 use crate::storage::{DeviceCredentials, StorageError, TokenStore};
 
 #[derive(Debug, thiserror::Error)]
@@ -47,6 +49,8 @@ pub enum DaemonError {
     Storage(#[from] StorageError),
     #[error(transparent)]
     Pairing(#[from] PairingError),
+    #[error(transparent)]
+    Lock(#[from] LockError),
 }
 
 /// Coarse status, the shape a tray icon needs.
@@ -62,6 +66,8 @@ pub enum DaemonState {
     Online { active: u32 },
     /// Terminal: the broker revoked this device.
     SignedOut,
+    /// Terminal: another copy of Hearth took this device over.
+    Replaced,
 }
 
 /// Everything worth showing a user or writing to a log.
@@ -100,6 +106,16 @@ pub enum DaemonEvent {
         code: WireErrorCode,
         message: String,
     },
+    /// `llama-server` exited on its own. The socket is dropped while it is
+    /// down, so the device goes offline rather than failing every request.
+    EngineCrashed {
+        retry_in: std::time::Duration,
+    },
+    /// The engine could not be started at all.
+    EngineFailed {
+        error: String,
+        retry_in: std::time::Duration,
+    },
 }
 
 /// Why [`Daemon::run`] returned.
@@ -109,7 +125,19 @@ pub enum Outcome {
     ShutDown,
     /// The broker closed with 4401. Credentials have been wiped.
     Revoked,
+    /// The broker closed with 4000: another client took this device over.
+    /// Credentials are left alone — they are still valid, just in use.
+    Replaced,
 }
+
+/// Why one engine-lifetime pass ended.
+enum Session {
+    Stop(Outcome),
+    EngineExited,
+}
+
+/// How often to check that the sidecar is still alive.
+const ENGINE_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub struct Daemon {
     config: Config,
@@ -163,6 +191,22 @@ impl Daemon {
         let credentials = self.store.load()?.ok_or(DaemonError::NotPaired)?;
         let hardware = self.probe.probe()?;
 
+        // Before anything else: refuse to be the second daemon for this device.
+        // Two of them trade the socket back and forth indefinitely
+        // (`SHORTCUTS.md` §8.2). Held for the lifetime of `run`, and released
+        // by the kernel however this process ends.
+        let _instance = InstanceLock::acquire(&InstanceLock::path_for(
+            &Config::lock_base_dir()?,
+            credentials.device_id,
+        ))?;
+
+        // Reap a sidecar orphaned by a previous run that died without
+        // unwinding (`SHORTCUTS.md` §8.19). Safe to do now — the lock above
+        // guarantees no live daemon owns it.
+        if let Some(pid) = engine::sweep_stale_sidecar(&self.config.sidecar_record_path()).await {
+            tracing::warn!(pid, "reaped an llama-server orphaned by a previous run");
+        }
+
         emit(&events, DaemonEvent::State(DaemonState::Preparing)).await;
 
         let model = self.catalog.recommend(hardware.memory_bytes)?.clone();
@@ -180,76 +224,145 @@ impl Daemon {
 
         let mut engine_config = EngineConfig::new(self.config.engine_binary.clone(), weights);
         engine_config.context_length = model.context_length;
-        let mut engine = LlamaServer::start(&engine_config).await?;
-        emit(&events, DaemonEvent::EngineStarted { port: engine.port() }).await;
 
-        let mut link_config = LinkConfig::new(
-            self.config.device_socket_url()?,
-            credentials,
-            hardware,
-            vec![model.to_installed()],
-        );
-        link_config.device_name = self.probe.suggested_device_name();
-
-        let (link_events_tx, mut link_events_rx) = mpsc::channel(64);
-        let (handle, link_task) = link::spawn(link_config, link_events_tx);
-        emit(&events, DaemonEvent::State(DaemonState::Connecting)).await;
-
+        let sidecar_record = self.config.sidecar_record_path();
+        let link_url = self.config.device_socket_url()?;
+        let device_name = self.probe.suggested_device_name();
         let inflight = Inflight::default();
-        let outcome = loop {
-            tokio::select! {
-                _ = &mut shutdown => break Outcome::ShutDown,
+        let mut engine_backoff = Backoff::new(BackoffConfig::default());
 
-                event = link_events_rx.recv() => {
-                    let Some(event) = event else { break Outcome::ShutDown };
+        // Outer loop: one pass per engine lifetime. The engine dying takes the
+        // socket down with it, deliberately — see `EngineExited` below.
+        let outcome = 'supervise: loop {
+            let mut engine = match LlamaServer::start(&engine_config).await {
+                Ok(engine) => engine,
+                Err(error) => {
+                    // Retry rather than exit: the usual causes (memory pressure,
+                    // a GPU wedged by something else) clear on their own, and a
+                    // home server that gives up needs a human at the machine.
+                    let retry_in = engine_backoff.next_delay();
+                    emit(&events, DaemonEvent::EngineFailed { error: error.to_string(), retry_in })
+                        .await;
+                    tokio::select! {
+                        _ = &mut shutdown => break 'supervise Outcome::ShutDown,
+                        _ = tokio::time::sleep(retry_in) => continue 'supervise,
+                    }
+                }
+            };
+            engine_backoff.reset();
 
-                    match event {
-                        LinkEvent::Connected => {
-                            emit(&events, DaemonEvent::Connected).await;
-                            emit(
-                                &events,
-                                DaemonEvent::State(DaemonState::Online { active: inflight.count() }),
-                            )
-                            .await;
+            if let Some(pid) = engine.pid() {
+                let _ = engine::record_sidecar(&sidecar_record, pid).await;
+            }
+            emit(&events, DaemonEvent::EngineStarted { port: engine.port() }).await;
+
+            let mut link_config = LinkConfig::new(
+                link_url.clone(),
+                credentials.clone(),
+                hardware.clone(),
+                vec![model.to_installed()],
+            );
+            link_config.device_name = device_name.clone();
+
+            let (link_events_tx, mut link_events_rx) = mpsc::channel(64);
+            let (handle, link_task) = link::spawn(link_config, link_events_tx);
+            emit(&events, DaemonEvent::State(DaemonState::Connecting)).await;
+
+            // Cheap enough to run often; the point is to notice a crash in
+            // seconds rather than when the next request fails.
+            let mut engine_check = interval(ENGINE_CHECK_INTERVAL);
+            engine_check.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            engine_check.tick().await;
+
+            let session = loop {
+                tokio::select! {
+                    _ = &mut shutdown => break Session::Stop(Outcome::ShutDown),
+
+                    _ = engine_check.tick() => {
+                        if !engine.is_running() {
+                            break Session::EngineExited;
                         }
-                        LinkEvent::Disconnected { reason, .. } => {
-                            // Every in-flight request dies with the socket: the
-                            // broker fails them as DEVICE_OFFLINE the moment it
-                            // notices, so continuing to generate would burn GPU
-                            // on output nobody will ever receive
-                            // (SHORTCUTS.md §4.2).
-                            inflight.cancel_all();
-                            handle.set_active_requests(0);
-                            emit(&events, DaemonEvent::Disconnected { reason }).await;
-                            emit(&events, DaemonEvent::State(DaemonState::Connecting)).await;
+                    }
+
+                    event = link_events_rx.recv() => {
+                        let Some(event) = event else { break Session::Stop(Outcome::ShutDown) };
+
+                        match event {
+                            LinkEvent::Connected => {
+                                emit(&events, DaemonEvent::Connected).await;
+                                emit(
+                                    &events,
+                                    DaemonEvent::State(DaemonState::Online {
+                                        active: inflight.count(),
+                                    }),
+                                )
+                                .await;
+                            }
+                            LinkEvent::Disconnected { reason, .. } => {
+                                // Every in-flight request dies with the socket: the
+                                // broker fails them as DEVICE_OFFLINE the moment it
+                                // notices, so continuing to generate would burn GPU
+                                // on output nobody will ever receive
+                                // (SHORTCUTS.md §4.2).
+                                inflight.cancel_all();
+                                handle.set_active_requests(0);
+                                emit(&events, DaemonEvent::Disconnected { reason }).await;
+                                emit(&events, DaemonEvent::State(DaemonState::Connecting)).await;
+                            }
+                            LinkEvent::Retrying { attempt, retry_in } => {
+                                emit(&events, DaemonEvent::Reconnecting { attempt, retry_in })
+                                    .await;
+                            }
+                            LinkEvent::Cancel(request_id) => inflight.cancel(request_id),
+                            LinkEvent::Request(request) => {
+                                self.dispatch(
+                                    *request,
+                                    engine.client().clone(),
+                                    &model,
+                                    &handle,
+                                    &inflight,
+                                    &events,
+                                )
+                                .await;
+                            }
+                            LinkEvent::Revoked => break Session::Stop(Outcome::Revoked),
+                            LinkEvent::Replaced => break Session::Stop(Outcome::Replaced),
                         }
-                        LinkEvent::Retrying { attempt, retry_in } => {
-                            emit(&events, DaemonEvent::Reconnecting { attempt, retry_in }).await;
-                        }
-                        LinkEvent::Cancel(request_id) => inflight.cancel(request_id),
-                        LinkEvent::Request(request) => {
-                            self.dispatch(
-                                *request,
-                                engine.client().clone(),
-                                &model,
-                                &handle,
-                                &inflight,
-                                &events,
-                            )
-                            .await;
-                        }
-                        LinkEvent::Revoked => break Outcome::Revoked,
+                    }
+                }
+            };
+
+            // Drop the socket before anything else. While the engine is down
+            // this device cannot serve, and staying connected would have the
+            // broker keep routing chats to a Mac that fails every one of them —
+            // the exact defect this supervision exists to fix. Going offline is
+            // honest, and the web app already renders it.
+            inflight.cancel_all();
+            link_task.abort();
+            engine.stop().await;
+            engine::clear_sidecar_record(&sidecar_record).await;
+
+            match session {
+                Session::Stop(outcome) => break 'supervise outcome,
+                Session::EngineExited => {
+                    let retry_in = engine_backoff.next_delay();
+                    emit(&events, DaemonEvent::EngineCrashed { retry_in }).await;
+                    emit(&events, DaemonEvent::State(DaemonState::Preparing)).await;
+                    tokio::select! {
+                        _ = &mut shutdown => break 'supervise Outcome::ShutDown,
+                        _ = tokio::time::sleep(retry_in) => {}
                     }
                 }
             }
         };
 
-        inflight.cancel_all();
-        link_task.abort();
-        engine.stop().await;
+        engine::clear_sidecar_record(&sidecar_record).await;
 
-        if outcome == Outcome::Revoked {
+        if matches!(outcome, Outcome::Revoked) {
             self.sign_out(&events).await?;
+        }
+        if matches!(outcome, Outcome::Replaced) {
+            emit(&events, DaemonEvent::State(DaemonState::Replaced)).await;
         }
 
         Ok(outcome)

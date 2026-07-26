@@ -36,8 +36,18 @@ use crate::protocol::{
 };
 use crate::storage::DeviceCredentials;
 
-/// The broker's `CLOSE.UNAUTHORIZED`. The only code that ends the loop.
+/// The broker's `CLOSE.UNAUTHORIZED`. The token will never be accepted again.
 pub const CLOSE_UNAUTHORIZED: u16 = 4401;
+
+/// The broker's `CLOSE.REPLACED`: a newer socket took this device's place.
+///
+/// Also terminal, and safe to treat that way. The link holds one socket at a
+/// time and only ever reads frames from the socket it currently believes is
+/// live, so a 4000 arriving here means something *else* registered as this
+/// device — never our own reconnect racing itself. Retrying would replace that
+/// something, which would retry, which is the flap in `SHORTCUTS.md` §8.2.
+/// Standing down gives last-one-wins.
+pub const CLOSE_REPLACED: u16 = 4000;
 
 /// Heartbeat cadence. A third of the broker's 30 s offline threshold, so two
 /// heartbeats can be lost to a hiccup without the web app showing the device
@@ -89,6 +99,9 @@ pub enum LinkEvent {
     Cancel(Uuid),
     /// Terminal. The token is dead; the daemon wipes it and parks.
     Revoked,
+    /// Terminal. Another client is serving as this device now; the token is
+    /// still valid, so the daemon parks *without* wiping it.
+    Replaced,
     /// The connection attempt failed and will be retried after `retry_in`.
     Retrying {
         attempt: u32,
@@ -217,6 +230,10 @@ async fn run(
                 let _ = events.send(LinkEvent::Revoked).await;
                 return;
             }
+            Session::Replaced => {
+                let _ = events.send(LinkEvent::Replaced).await;
+                return;
+            }
             Session::ShutDown => return,
             Session::Retry => {
                 let delay = backoff.next_delay();
@@ -235,6 +252,8 @@ async fn run(
 }
 
 enum Session {
+    /// Another client took this device over.
+    Replaced,
     /// Connected and did some work; reconnect immediately-ish.
     Served,
     /// Never got going; back off.
@@ -330,6 +349,11 @@ async fn connect_and_serve(
                         if code == Some(CLOSE_UNAUTHORIZED) {
                             tracing::warn!(%reason, "broker revoked this device");
                             return Session::Revoked;
+                        }
+
+                        if code == Some(CLOSE_REPLACED) {
+                            tracing::warn!(%reason, "another client took this device over");
+                            return Session::Replaced;
                         }
 
                         tracing::info!(?code, %reason, "broker closed the socket");
@@ -458,9 +482,10 @@ mod tests {
     }
 
     #[test]
-    fn the_terminal_close_code_is_the_brokers() {
-        // apps/broker/src/ws/socket.ts — CLOSE.UNAUTHORIZED.
+    fn the_terminal_close_codes_are_the_brokers() {
+        // apps/broker/src/ws/socket.ts — CLOSE.UNAUTHORIZED and CLOSE.REPLACED.
         assert_eq!(CLOSE_UNAUTHORIZED, 4401);
+        assert_eq!(CLOSE_REPLACED, 4000);
     }
 
     #[test]

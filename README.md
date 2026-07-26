@@ -97,10 +97,12 @@ The state of the company, at a glance. This is the main thing to keep current.
           asserted against the Zod schemas by Vitest and round-tripped through
           serde by `cargo test`, so the two implementations cannot drift apart
     - [x] `hearthd`, a headless daemon for driving and testing all of it
-    - [ ] **Engine supervision and a single-instance guard** — a crashed
-          `llama-server` is never restarted, and two daemons on one token
-          replace each other forever
-          ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.1, §8.2)
+    - [x] **Engine supervision, a single-instance guard, and no orphaned
+          sidecar** — a crashed `llama-server` now takes the device offline and
+          restarts; a second daemon refuses to start; `SIGTERM` shuts the engine
+          down and a `SIGKILL`ed one is reaped at next start. All verified
+          against the live broker
+          ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.1, §8.2, §8.19)
     - [ ] **`client/core` in CI** — nothing automated runs `cargo test`, so the
           cross-language protocol contract is only half enforced (§8.11)
     - [ ] `client/macos` — the Tauri tray + onboarding shell
@@ -179,9 +181,10 @@ mid-generation, revocation, and surviving a client kill mid-stream. What remains
 is packaging: there is no `.app`, so onboarding is still a terminal exercise.
 
 "Covers" is not "finished": the client's own compromises are catalogued in
-[`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8, and two of them (no engine
-supervision, no single-instance guard) are the kind that look fine until they
-are running on someone else's Mac.
+[`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8. The three that would have bitten a
+real user — no engine supervision, no single-instance guard, and a multi-gigabyte
+sidecar orphaned on quit — are fixed and verified live; getting `cargo test` into
+CI (§8.11) is what stops them coming back.
 
 `client/` is a **separate Cargo workspace**; `pnpm` commands do not build or
 test it. Use `cargo test` in `client/core` (see its

@@ -594,43 +594,51 @@ Rust daemon and `hearthd`. The Tauri shell and packaging are separate branches
 and their absence is scope, not a shortcut — see
 [`04-macos-client.md`](04-macos-client.md).
 
-### 8.1 `llama-server` is started once and never supervised — **High**
+### 8.1 `llama-server` is started once and never supervised — ~~**High**~~ **fixed 2026-07-26**
 
-[`04-macos-client.md`](04-macos-client.md) milestone 3 says "restart on crash".
-It does not. `LlamaServer::start` spawns the engine and waits for `/health`;
-after that nothing watches it. `is_running()` exists and is called by no
-production code — only tests.
+The daemon spawned the engine and never looked at it again. A crash — a bad
+GGUF, an OOM, a Metal fault — left the daemon connected and still reporting
+itself **online**, so the web app kept routing chats to it and every one failed
+until a human noticed.
 
-_What breaks:_ llama.cpp crashes are not rare — a bad GGUF, an OOM on a Mac
-doing something else, a Metal fault. When it happens the daemon stays connected
-to the broker and keeps reporting itself **online**, so the web app cheerfully
-routes chats to it, and every one fails with a transport error until the user
-notices and restarts the app. The failure is silent and indefinite; the device
-looks healthy the whole time.
+**Fixed:** the daemon now checks the sidecar every 5 s, and on death **drops the
+socket** before restarting. Going offline is the load-bearing half: a device
+that cannot serve should say so, the web app already renders that state, and the
+broker stops routing there. The engine is then restarted with jittered backoff,
+retrying indefinitely with a 30 s cap — a home server that gives up needs
+someone physically at the machine, and the usual causes clear on their own.
 
-**Fix:** a supervision arm in the daemon's `select!` — poll `is_running()` (or
-watch the child) and, on exit, restart with backoff. While it is down the device
-should either deregister or report zero models, so the broker stops routing to
-it. This is the largest single gap in the client and the reason the exit
-criterion's "survives a client kill mid-stream" is only half true: the browser
-gets a clean error, but the device never comes back.
+Verified live against `broker.hearthscale.com`: `SIGKILL` of the engine took the
+device offline within 5 s and back online by 10 s, a ~7-second outage in place
+of a permanent lie.
 
-### 8.2 Two client instances fight over the socket forever — **High**
+### 8.2 Two client instances fight over the socket forever — ~~**High**~~ **fixed 2026-07-26**
 
-Nothing stops two daemons running with the same credentials — `hearthd run`
-alongside the Tauri app, or two copies of the app. The broker handles the
-collision correctly: `DeviceRegistry.register` closes the older socket with
-**4000** ("replaced by a newer connection"). The client does not. Only `4401`
-is terminal; `4000` is treated as an ordinary disconnect and retried with
-backoff, which replaces the other instance, which retries, and so on.
+Nothing stopped two daemons running with the same credentials. The broker
+handled the collision correctly — `DeviceRegistry.register` closes the older
+socket with **4000** — but the client treated that as an ordinary disconnect and
+reconnected, replacing the other instance, which reconnected, forever.
 
-_What breaks:_ an endless flap. The device oscillates online/offline every few
-seconds, in-flight requests die on every swap, and the broker's presence mirror
-and the user's device list churn. Nothing errors — it just never settles.
+**Fixed on both sides of the problem:**
 
-**Fix:** two halves. Treat `4000` as terminal-for-this-process ("another copy of
-Hearth took over") rather than transient, and take a local single-instance lock
-(a lockfile or a named Mach port) so the second copy refuses to start.
+- **A single-instance lock**, using `flock` rather than a pid file, because the
+  kernel releases it. A stale pid file after a crash would lock the user out of
+  their own app until they found and deleted it — worse than the flap. The lock
+  is keyed by **device id under the default support directory, not
+  `--data-dir`**: two daemons with different data directories still read the
+  same Keychain token, so keying on the directory would miss exactly the
+  collision this prevents.
+- **Close 4000 is now terminal.** The lock only covers one Mac, and a Time
+  Machine restore carries the Keychain to a second one. Standing down is safe
+  rather than risky: the link holds one socket at a time and only reads frames
+  from the socket it currently believes is live, so a 4000 arriving there means
+  something _else_ registered as this device — never our own reconnect racing
+  itself. The result is last-one-wins. Credentials are deliberately **not**
+  wiped, unlike revocation: the token is still valid, just in use elsewhere.
+
+Verified live: a second `hearthd run` exited immediately with
+`another copy of Hearth is already running for this device (pid 45254)`, and the
+first instance kept serving without a flicker.
 
 ### 8.3 A killed engine reports a complete answer — **Medium**
 
@@ -833,39 +841,27 @@ three routes:
 
 Until then, expect the prompt on every dev rebuild and do not read it as a bug.
 
-### 8.19 Killing the daemon orphans `llama-server` and its memory — **High**
+### 8.19 Killing the daemon orphans `llama-server` and its memory — ~~**High**~~ **fixed 2026-07-26**
 
-`Command::kill_on_drop(true)` reaps the sidecar when the `LlamaServer` value is
-dropped, and `Ctrl-C` runs the graceful path that calls `stop()`. Neither
-applies when the daemon dies by **signal**: `SIGTERM`/`SIGKILL` with no handler
-terminates the process immediately, nothing is dropped, and the child is
-reparented and keeps running.
+`kill_on_drop` reaps the sidecar when `LlamaServer` is dropped, and `Ctrl-C` ran
+the graceful path. Neither applied when the daemon died by **signal**: nothing
+was dropped, and the child was reparented and kept running. Killing a daemon
+serving Qwen3-14B left `pid=39569 rss=13.5 GB` behind with nothing owning it.
 
-Found during the live test on 2026-07-26, then demonstrated deliberately. Two
-orphaned `llama-server` processes were already running from daemons killed
-earlier in the session; they were only 15 MB because they had loaded a stand-in
-model. Killing the daemon mid-stream with `SIGKILL` while it served Qwen3-14B
-left this behind:
+**Fixed in two parts, because `SIGKILL` cannot be caught:**
 
-```
-orphan still running: pid=39569 rss=13.5 GB up=06:25
-```
+- **`SIGTERM` now routes through the same shutdown path as `SIGINT`** — that
+  covers `pkill`, `killall`, logout, Force Quit's first signal, and a container
+  stop.
+- **The engine's pid is recorded and swept at the next start.** The sweep does
+  **not** trust the number: pids are recycled, and killing whatever inherited
+  one would be far worse than leaking memory, so it confirms the process is
+  still an `llama-server` via `ps` first. A test spawns an innocent `sleep`
+  under a recorded pid and asserts the sweep declines to kill it.
 
-The device went offline at the broker within a second — that half is correct —
-while 13.5 GB stayed resident on the Mac with nothing owning it.
-
-_What breaks:_ the user quits Hearth, or force-quits it, or logs out, and a
-multi-gigabyte inference server stays resident until reboot. Launching the app
-again starts a second one. Nothing in the UI shows either, and the only symptom
-is a Mac that has mysteriously lost 14 GB of memory — which is precisely the
-complaint that gets a local-AI app uninstalled.
-
-**Fix:** handle `SIGTERM` alongside `SIGINT` and route both through the existing
-shutdown path (`tokio::signal::unix`). That closes the polite cases; `SIGKILL`
-cannot be caught, so also adopt one of the standard belts: write the child pid
-to the data dir and reap a stale one at startup, or have the sidecar exit when
-its parent goes away. The startup sweep is worth having regardless, since it
-also cleans up after a crash.
+Verified live, both paths: `SIGTERM` left **zero** `llama-server` processes and
+cleared the record; `SIGKILL` orphaned 13.4 GB as expected, and the next start
+reaped it — `reaped an llama-server orphaned by a previous run pid=46114`.
 
 ### 8.13 `memoryUsedBytes` is never reported — **Low**
 
@@ -980,13 +976,14 @@ the engine will actually honour.
    Done; verified live.
 8. ~~**6.10** — build and full-stack-test the chat UI.~~ Done.
 9. ~~**6.13** — expose the already-built device rename route.~~ Done.
-10. **8.11** — put the Rust workspace in CI. Cheapest of the client **High**s,
-    and until it is done the cross-language protocol contract is only half
-    enforced.
-11. **8.1, 8.2** — engine supervision and the two-instance flap. Both are
-    "looks fine, silently broken forever" failures, which is the worst kind to
-    ship to someone else's Mac.
-12. Everything else, roughly by severity.
+10. ~~**8.1, 8.2, 8.19** — engine supervision, the two-instance flap, and the
+    orphaned sidecar.~~ Done 2026-07-26, all three verified against the live
+    broker.
+11. **8.11** — put the Rust workspace in CI. Now the last client **High**, and
+    until it is done the cross-language protocol contract is only half enforced
+    and the supervision work above can regress unnoticed.
+12. **8.6b** — retry a dropped download instead of giving up at 90%.
+13. Everything else, roughly by severity.
 
 **Where things stand (2026-07-26):** the broker is durable and every **High**
 fixable inside it is fixed. Google auth, the broker, and the chat surface are
@@ -997,11 +994,11 @@ and a signed DMG rather than the daemon itself.
 §1.2 and §2.1 only bite with more than one broker instance, and §5.1 is the
 E2EE roadmap item in [`PRODUCT.md`](../PRODUCT.md).
 
-The client's own bill is §8, and it is not small. **8.1** (no engine
-supervision) and **8.2** (two instances flap forever) are the two that would
-embarrass us in front of a real user; **8.11** (no Rust CI) is what will let the
-others regress unnoticed. Two more were promoted after the live run on
-2026-07-26: **8.6b** (a dropped download gives up at 90% instead of resuming,
-which the resume machinery could fix in a loop) and **8.12** (a Keychain modal
-asking for the user's login password, which on a consumer Mac reads as
-malware).
+The client's own bill is §8. The three **High**s that would have embarrassed us
+in front of a real user — **8.1** (no engine supervision), **8.2** (two
+instances flapping forever) and **8.19** (a 13.5 GB sidecar orphaned on quit) —
+were fixed and verified live on 2026-07-26. What remains at **High** is
+**8.11** (no Rust CI, which is what would let those regress unnoticed),
+**8.6b** (a dropped download gives up at 90% instead of resuming) and **8.12**
+(a Keychain modal asking for the user's login password, which on a consumer Mac
+reads as malware — mostly packaging discipline).

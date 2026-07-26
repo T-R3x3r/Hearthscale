@@ -83,6 +83,20 @@ impl Config {
     pub fn models_dir(&self) -> PathBuf {
         self.data_dir.join("models")
     }
+
+    /// Where the running sidecar's pid is recorded, so the next start can reap
+    /// one left behind by a `SIGKILL` (`SHORTCUTS.md` §8.19).
+    pub fn sidecar_record_path(&self) -> PathBuf {
+        self.data_dir.join("engine.pid")
+    }
+
+    /// Base for the single-instance lock. Deliberately the **default**
+    /// application-support directory, not `data_dir`: two daemons pointed at
+    /// different `--data-dir`s still share one Keychain token, so keying the
+    /// lock on the directory would miss the collision it exists to prevent.
+    pub fn lock_base_dir() -> Result<PathBuf, ConfigError> {
+        default_data_dir()
+    }
 }
 
 fn env(name: &str) -> Option<String> {

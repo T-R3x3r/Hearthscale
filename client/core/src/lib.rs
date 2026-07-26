@@ -24,6 +24,7 @@ pub mod hardware;
 pub mod link;
 pub mod pairing;
 pub mod protocol;
+pub mod singleton;
 pub mod storage;
 
 pub use config::Config;

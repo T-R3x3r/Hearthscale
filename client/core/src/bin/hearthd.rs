@@ -188,10 +188,30 @@ async fn serve(
     let (shutdown_tx, shutdown_rx) = oneshot::channel();
 
     tokio::spawn(async move {
-        // Ctrl-C is the only stop signal a headless daemon gets. The tray's
-        // Quit item becomes a second one in the shell.
-        if tokio::signal::ctrl_c().await.is_ok() {
-            println!("\nStopping…");
+        // Both signals, not just Ctrl-C. `SIGTERM` is what `pkill`, `killall`,
+        // a logout and a Lightsail-style container stop all send, and routing
+        // it through the graceful path is what stops a multi-gigabyte
+        // `llama-server` being orphaned (`SHORTCUTS.md` §8.19).
+        //
+        // `SIGKILL` cannot be caught by anyone; the pid file swept at startup
+        // is the backstop for that.
+        use tokio::signal::unix::{signal, SignalKind};
+
+        let mut terminate = match signal(SignalKind::terminate()) {
+            Ok(stream) => stream,
+            Err(error) => {
+                eprintln!("warning: cannot listen for SIGTERM: {error}");
+                return;
+            }
+        };
+
+        let reason = tokio::select! {
+            result = tokio::signal::ctrl_c() => result.is_ok().then_some("interrupt"),
+            _ = terminate.recv() => Some("terminate"),
+        };
+
+        if let Some(reason) = reason {
+            println!("\nStopping ({reason})…");
             let _ = shutdown_tx.send(());
         }
     });
@@ -207,6 +227,13 @@ async fn serve(
 
     match outcome {
         Outcome::ShutDown => Ok(()),
+        Outcome::Replaced => {
+            // The token is still valid — another copy of Hearth is simply
+            // using it. Retrying would take the device back from it and start
+            // the flap this exists to prevent.
+            println!("Another copy of Hearth took this device over. This one has stopped.");
+            Ok(())
+        }
         Outcome::Revoked => {
             // Decision 3: park, do not reconnect. The shell shows a tray
             // "signed out" state here; headless, saying so and exiting is the
@@ -325,6 +352,12 @@ fn print_daemon_event(event: &DaemonEvent) {
         }
         DaemonEvent::RequestFailed { request_id, code, message } => {
             println!("  ← request {request_id} failed [{code}] {message}");
+        }
+        DaemonEvent::EngineCrashed { retry_in } => {
+            println!("  llama-server exited — going offline, restarting in {retry_in:?}");
+        }
+        DaemonEvent::EngineFailed { error, retry_in } => {
+            println!("  llama-server failed to start ({error}); retrying in {retry_in:?}");
         }
         DaemonEvent::State(state) => println!("  state: {state:?}"),
         DaemonEvent::Pairing(_) => {}
