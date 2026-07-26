@@ -23,6 +23,14 @@ RUN pnpm -r run build
 # inject-workspace-packages. It includes the built @hearthscale/db workspace.
 RUN pnpm --filter @hearthscale/api deploy --prod --legacy /prod/api
 
+# The production workflow stages the newest signed private Release asset here.
+# Keep an empty directory for local/container builds, where no distributable DMG
+# is expected; the authenticated endpoint reports unavailable in that case.
+RUN mkdir -p /prod/downloads && \
+    if [ -f .release/Hearth.dmg ]; then \
+      cp .release/Hearth.dmg /prod/downloads/Hearth.dmg; \
+    fi
+
 # ── Runner: prod deps + built artifacts only ───────────────────────────────────
 FROM node:22-alpine AS runner
 ENV NODE_ENV=production
@@ -31,7 +39,9 @@ WORKDIR /app
 # apps/api (dist + node_modules), and the built SPA where the API serves it from.
 COPY --from=builder /prod/api ./
 COPY --from=builder /app/apps/web/dist ./public
+COPY --from=builder --chown=node:node /prod/downloads ./downloads
 ENV FRONTEND_DIST=/app/public
+ENV CLIENT_DMG_PATH=/app/downloads/Hearth.dmg
 
 USER node
 EXPOSE 3001

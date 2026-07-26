@@ -22,6 +22,10 @@ dist/
 build/
 *.tsbuildinfo
 
+# Private release asset staged by the Lightsail deploy workflow. The signed DMG
+# lives in GitHub Releases; this directory is only a temporary Docker input.
+/.release/
+
 # Test output
 coverage/
 playwright-report/

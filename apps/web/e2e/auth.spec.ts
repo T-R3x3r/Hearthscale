@@ -15,7 +15,11 @@ unauthenticatedTest('routes a signed-out app root to Google sign-in', async ({ p
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('heading', { name: 'Sign in to your local AI' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Download' })).not.toBeVisible();
   await expect(page.getByText(E2E_USER.email)).not.toBeVisible();
+
+  const response = await page.request.get('/api/downloads/macos');
+  expect(response.status()).toBe(401);
 });
 
 unauthenticatedTest(
@@ -26,6 +30,11 @@ unauthenticatedTest(
 
     await expect(page).toHaveURL(/\/pair$/);
     await expect(page.getByRole('heading', { name: 'Pair a device' })).toBeVisible();
+
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Download Hearth for Mac' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('Hearth.dmg');
   },
 );
 

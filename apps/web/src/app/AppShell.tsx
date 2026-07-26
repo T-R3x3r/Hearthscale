@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { authClient } from './auth-client.ts';
+import { MACOS_CLIENT_DOWNLOAD_URL } from './api.ts';
 import { AppPathProvider, appPath } from './route-paths.tsx';
 
 /**
@@ -45,6 +46,13 @@ export function AppShell({ basePath }: { basePath: '' | '/app' }) {
                   <Tab to={chatPath}>Chat</Tab>
                   <Tab to={toApp('/devices')}>Devices</Tab>
                   <Tab to={toApp('/pair')}>Pair a device</Tab>
+                  <a
+                    href={MACOS_CLIENT_DOWNLOAD_URL}
+                    download
+                    className="border border-transparent px-3 py-1.5 text-fg-muted transition-colors hover:border-line-strong hover:text-fg"
+                  >
+                    Download
+                  </a>
                 </nav>
                 <div className="ml-auto flex items-center gap-3 text-xs text-fg-muted">
                   <span className="hidden sm:inline">{session.user.email}</span>

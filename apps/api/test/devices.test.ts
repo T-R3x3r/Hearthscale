@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { makeSignature } from 'better-auth/crypto';
 import {
@@ -27,6 +28,9 @@ process.env.PUBLIC_URL = 'http://localhost:5173';
 process.env.BETTER_AUTH_SECRET = 'test-better-auth-secret-0123456789abcdef';
 process.env.GOOGLE_CLIENT_ID = 'google-client-id.apps.googleusercontent.com';
 process.env.GOOGLE_CLIENT_SECRET = 'google-client-secret';
+process.env.CLIENT_DMG_PATH = fileURLToPath(
+  new URL('./fixtures/hearth-client.fixture', import.meta.url),
+);
 
 const { createApp } = await import('../src/app.js');
 
@@ -114,6 +118,22 @@ describe('device + pairing routes', () => {
       session: { token: SESSION_TOKEN, userId: 'user-1' },
       user: { id: 'user-1' },
     });
+  });
+
+  it('serves the macOS client as a non-cacheable attachment to a signed-in user', async () => {
+    const response = await get('/api/downloads/macos');
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-disposition')).toContain('filename="Hearth.dmg"');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.text()).toBe('signed-dmg-test-fixture\n');
+  });
+
+  it('does not expose the macOS client without a valid session', async () => {
+    const response = await get('/api/downloads/macos', 'theme=dark');
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ ok: false, error: 'Not signed in' });
   });
 
   it('starts the Google OAuth flow with the configured callback', async () => {

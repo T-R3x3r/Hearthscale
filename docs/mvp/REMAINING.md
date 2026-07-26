@@ -31,21 +31,23 @@ CI builds it too: a manual dispatch of
 the artifact it produced was downloaded and re-verified here rather than taken
 on trust. It has since been **installed and paired on a second Mac**.
 
-Gatekeeper is no longer the gap. **Distribution is deferred on purpose** until
-the client is finished (§1), so what is left before that point is client work —
-§2 and the entries in §4.
+**The client was signed off for MVP distribution by the product owner on
+2026-07-26.** Distribution is now wired into the existing Lightsail app deploy:
+the next normal web deploy takes the newest stable private `client-v*` Release
+asset and exposes it only through the signed-in app (§1). The release and deploy
+workflows remain deliberately independent.
 
-| Component              | State                                                         |
-| ---------------------- | ------------------------------------------------------------- |
-| Wire protocol, broker  | Built, deployed, verified live                                |
-| Web app                | Built, deployed; mobile pass still pending                    |
-| `client/core` + daemon | Built; 79 tests; verified against production                  |
-| `client/macos` shell   | Onboarding + tray built; launch-at-login and sleep toggle not |
-| Packaging              | Done — signed, notarized, stapled DMG, built by CI            |
+| Component              | State                                                          |
+| ---------------------- | -------------------------------------------------------------- |
+| Wire protocol, broker  | Built, deployed, verified live                                 |
+| Web app                | Built, deployed; authenticated client download wired           |
+| `client/core` + daemon | Built; 79 tests; verified against production                   |
+| `client/macos` shell   | Signed off; launch-at-login and sleep toggle remain follow-ups |
+| Packaging/distribution | Signed DMG in CI; latest stable release baked into web deploy  |
 
 ---
 
-## 1. Packaging — was the only thing between here and a shippable demo
+## 1. Packaging and distribution — done in code
 
 **Done 2026-07-26, end to end, including CI.** A signed, notarized, stapled DMG
 builds from one command locally and from a manual dispatch on a runner.
@@ -54,31 +56,23 @@ builds from one command locally and from a manual dispatch on a runner.
 and the onboarding window showed the download progressing. The exit criterion's
 install clause is met.
 
-Two things remain, one deferred on purpose and one still open:
+**Distribution decided 2026-07-26 after explicit client sign-off:** use the
+existing Lightsail app container for the MVP.
 
-- **Distribution is deliberately deferred** (decided 2026-07-26) until the
-  client is considered finished. The site says "Install the Hearth client" in
-  the hero, the how-it-works section and on the pair page, and never says from
-  where; there is no link and nothing hosting the file. That is intentional for
-  now — **do not wire up a download before the client is signed off**, because
-  publishing a URL is the point after which the build someone has is not
-  necessarily the build you would want them to have.
+- The canonical binary remains the versioned asset attached by `release.yml` to
+  a private `client-v*` GitHub Release. It is not committed to Git.
+- Every ordinary web deploy independently selects the newest published,
+  non-prerelease `client-v*` Release, requires exactly one `Hearth-*.dmg`, and
+  verifies GitHub's SHA-256 asset digest before building the app image.
+- The DMG sits outside the SPA static tree. Signed-in users receive it from
+  authenticated `GET /api/downloads/macos` as `Hearth.dmg`, with `private,
+no-store` caching. A direct signed-out request gets `401`.
+- A client release does **not** trigger a web deploy. The previous DMG stays live
+  until the next normal main-branch deploy or a deliberate manual web deploy.
 
-  When it is time, the options weighed were: a **public releases-only repo**
-  with `hearthscale.com/download` redirecting to
-  `/releases/latest/download/` (free, CDN-backed, exposes no source — the
-  recommendation); **Cloudflare R2** behind `dl.hearthscale.com` (zero egress,
-  nicest URL, one more service); serving from the **existing Lightsail
-  container** (no new service, but every site deploy restarts it); or **making
-  this repo public**, which would also publish [`SHORTCUTS.md`](SHORTCUTS.md)
-  and the YC planning and is not advised.
-
-  Note `release.yml` already publishes to GitHub Releases on a `client-v*` tag,
-  but this repo is private, so those assets are not publicly fetchable.
-
-- **[`SHORTCUTS.md`](SHORTCUTS.md) §8.12 is still open.** The second Mac got one
-  install, not two. The check needs a _second_ signed build installed over the
-  paired one, confirming no login-password modal appears.
+[`SHORTCUTS.md`](SHORTCUTS.md) §8.12 is still open: the second Mac got one
+install, not two. The product owner accepted that risk as a post-sign-off
+follow-up rather than a distribution blocker.
 
 ### The Apple set-up — complete
 
@@ -206,7 +200,7 @@ do not put it on every push.
 
 ---
 
-## 2. Finish branch 2 of the client
+## 2. Accepted client follow-ups
 
 - **Launch-at-login.**
 - **Sleep prevention** via an IOKit power assertion, exposed as a "keep this Mac
@@ -219,17 +213,15 @@ do not put it on every push.
 
 ---
 
-## 3. CI completeness — after packaging, not before
+## 3. CI completeness follow-ups
 
 [`SHORTCUTS.md`](SHORTCUTS.md) §8.11 is "mostly fixed": the Rust suite runs on
-Linux. Two gaps remain, and **a macOS runner only earns its cost once it
-produces the DMG**, which is why this comes third:
+Linux. Two gaps remain:
 
-- Code inside `#[cfg(target_os = "macos")]` — the `sysctl` probe, the Keychain
-  store — is compiled by no CI.
-- **`client/macos` is built by no CI at all.** The Tauri app pulls GTK and glib
-  on Linux, so the job is scoped to `-p hearth-core`. Window, tray,
-  capabilities and bundling have no automated coverage anywhere.
+- Code inside `#[cfg(target_os = "macos")]` — the `sysctl` probe and Keychain
+  store — is compiled by release CI, but has no automated behavioral coverage.
+- `client/macos` is built by the macOS release workflow, but its window, tray,
+  capabilities and onboarding screens still have no automated UI coverage.
 - §8.20 — the design-token sync script has a `--check` mode that is not wired
   into CI.
 

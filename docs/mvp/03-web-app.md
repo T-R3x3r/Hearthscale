@@ -5,9 +5,9 @@
 The web app is the product surface at **app.hearthscale.com** and shares the
 existing Vite SPA with the root-domain marketing site. Today it contains the
 Google auth gate, device dashboard, pairing flow, and conversation/message
-persistence API plus the streaming chat surface. The client download is still
-planned. It is developed and browser-tested against the `fake-device` harness
-so it can reach demo quality before the macOS client exists. Depends on
+persistence API plus the streaming chat surface. The signed client download is
+served to signed-in users from the Lightsail app image. The product loop is
+browser-tested against the `fake-device` harness. Depends on
 [`packages/protocol`](01-protocol.md) and the broker's pairing/presence APIs
 ([broker plan](02-broker.md)).
 
@@ -17,23 +17,23 @@ so it can reach demo quality before the macOS client exists. Depends on
 > (Express). See [`ARCHITECTURE.md`](../ARCHITECTURE.md) §7. The milestones
 > below still hold — only the framework underneath them changed.
 
-## Status — web product loop built and live; mobile pass pending (2026-07-25)
+## Status — web product loop built; client download wired; mobile pass pending (2026-07-26)
 
 | Milestone               | Status                                                                                                                                                                                                                                                                                                    |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Foundation           | **Done and live:** shared Drizzle schema, Google-only Better Auth, app-host auth gate, brand theme, cross-subdomain cookie configuration, broker signature verification, and a real-session Playwright harness. Google is provisioned; login, sign-out, and the relay cookie were verified in production. |
 | 2. Device dashboard     | **Built:** list, inline rename, pair, unpair, ownership enforcement, presence, and immediate broker disconnect.                                                                                                                                                                                           |
 | 3. Chat UI              | **Built:** route/sidebar, online device and model selection, streamed Markdown, stop, reconnect without implicit replay, error/empty states, and prompt reuse.                                                                                                                                            |
-| 4. Persistence & polish | **Core loop built:** conversation/message tables and ownership-safe APIs are wired to stream checkpoints, resume, rename/delete, and keyset pagination in the UI. The manual mobile pass and download page remain.                                                                                        |
+| 4. Persistence & polish | **Core loop built:** conversation/message tables and ownership-safe APIs are wired to stream checkpoints, resume, rename/delete, and keyset pagination in the UI. The signed DMG download is built; the manual mobile pass remains.                                                                       |
 | 5. Deploy               | **Done:** app and broker containers are both live behind Caddy + the tunnel, with all secrets installed and the auth and relay paths verified against production.                                                                                                                                         |
 
-The current automated boundary is 38 API tests against real Postgres, the
-broker's signed-session tests, and ten Chromium tests. The browser suite covers
+The current automated boundary is 45 API tests against real Postgres, the
+broker's signed-session tests, and 11 Chromium tests. The browser suite covers
 the unauthenticated gate, a correctly signed seeded Better Auth session, a live
 device/model, real broker streaming, stop, relay session re-authentication, and
-history reload and device rename against Postgres + `fake-device`. No automated
-test performs a real Google token exchange; that was verified by hand against
-production instead.
+history reload, device rename, and the authenticated DMG download against
+Postgres + `fake-device`. No automated test performs a real Google token
+exchange; that was verified by hand against production instead.
 
 ## Stack
 
@@ -42,7 +42,7 @@ production instead.
   (marketing) from the prefix-free product routes on `app.hearthscale.com`, and
   Caddy points both at the same container. _(Was: Next.js App Router.)_
 - **`apps/api`** (Express) owns Better Auth plus device and chat-persistence
-  REST endpoints. _(Was: Next.js API routes.)_
+  REST endpoints and the authenticated macOS download. _(Was: Next.js API routes.)_
 - Tailwind, **themed to [`BRAND.md`](../BRAND.md)**: Space Grotesk +
   JetBrains Mono (never Inter/system sans), flat/industrial, square corners,
   hard 1px hairlines instead of card shadows, and Molten Gold `#ff9d2e` as the
@@ -209,7 +209,12 @@ answer through the real broker; no WebSocket is mocked. See
 - **Built:** the chat UI uses those APIs for resume, conversation rename/delete,
   incremental stream persistence, cancellation, and terminal errors.
 - Mobile-responsive pass — **the phone demo must feel native-quality**, this is the money shot of the YC video
-- Download page serving the signed DMG (static link for MVP)
+- ~~Download page serving the signed DMG.~~ **Built 2026-07-26:** the signed-in
+  product chrome and pairing page link to `GET /api/downloads/macos`. The API
+  re-validates the Better Auth session and streams the non-cacheable attachment
+  from outside the SPA's public directory. Each web deploy bakes in the newest
+  stable `client-v*` private Release asset; a client release does not trigger a
+  deploy.
 
 ### 5. Deploy — **complete**
 
@@ -225,18 +230,20 @@ and disconnects every device ([`SHORTCUTS.md`](SHORTCUTS.md) §2.1).
 
 **Complete:**
 
-- 38 API tests against real Postgres: health/config state, Better Auth session
+- 45 API tests against real Postgres: health/config state, Better Auth session
   endpoint, Google authorization URL generation, signed/tampered session
   rejection, device ownership/pairing/revocation, plus conversation ownership,
   atomic and concurrent turns, request idempotency, stream revisions, terminal
   states, pagination, rename/delete, and database constraints.
 - Broker tests independently cover Better Auth HMAC verification, the
   production `__Secure-` cookie name, session expiry/recheck, and socket close.
-- Ten Playwright/Chromium tests start the real API, Vite app, production broker
+- 11 Playwright/Chromium tests start the real API, Vite app, production broker
   entrypoint, Postgres adapter, and `fake-device`. They prove the auth boundary,
   live device/model selection, streamed response, stop + persisted
   cancellation, relay-session rejection/re-authentication, history reload, and
-  persistent inline device rename.
+  persistent inline device rename. They also prove a signed-out installer
+  request gets `401` while a signed-in user receives a download named
+  `Hearth.dmg`.
 - `apps/web` typechecks and builds with chat code split from the landing bundle;
   root lint is clean.
 

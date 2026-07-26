@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { confirmPairingCode } from './api.ts';
+import { confirmPairingCode, MACOS_CLIENT_DOWNLOAD_URL } from './api.ts';
 import { useAppPath } from './route-paths.tsx';
 
 /**
@@ -32,9 +32,16 @@ export function PairPage() {
   return (
     <section className="max-w-md">
       <h1 className="mb-1 text-2xl font-semibold">Pair a device</h1>
-      <p className="mb-6 text-sm text-fg-muted">
+      <p className="mb-3 text-sm text-fg-muted">
         Install the Hearth client, then enter the code it shows you.
       </p>
+      <a
+        href={MACOS_CLIENT_DOWNLOAD_URL}
+        download
+        className="mb-6 inline-flex min-h-9 items-center border border-line-strong px-4 py-2 text-sm font-medium text-fg transition-colors hover:border-fg-muted"
+      >
+        Download Hearth for Mac
+      </a>
 
       <form onSubmit={(event) => void onSubmit(event)} className="border border-line bg-panel p-6">
         <label htmlFor="code" className="mb-2 block text-sm">
