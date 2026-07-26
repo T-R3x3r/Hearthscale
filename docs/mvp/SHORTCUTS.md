@@ -568,6 +568,28 @@ validation, busy state, and API errors. It calls the existing
 ownership-predicated route; Playwright renames the real seeded device and
 reloads the page to prove the new name is durable.
 
+### 6.14 Every merge to `main` redeploys production — **Medium**
+
+`deploy.yml` triggers on any push to `main`, with no path filter. Merging a
+docs-only or client-only change therefore replaces the entire Lightsail service,
+which disconnects every paired device and kills every in-flight answer (§2.1).
+
+The waste is provable rather than theoretical: `.dockerignore` already excludes
+`docs`, `*.md` and `client`, so **those files cannot affect either image**. The
+redeploy produces byte-identical containers and an outage for nothing.
+
+Noticed 2026-07-26 while merging a CI-only pull request, which would have
+dropped the live device for no reason at all.
+
+_What breaks:_ nothing today, with one device belonging to us. With real users
+it is an outage per documentation typo, and it discourages exactly the small
+frequent doc commits this repo runs on.
+
+**Fix:** `paths-ignore` on the deploy workflow for `docs/**`, `client/**`,
+`**/*.md` — mirroring `.dockerignore`, which is the honest definition of "cannot
+change the image". Keep `workflow_dispatch` so a deploy can always be forced.
+Worth pairing with a note that the two lists must stay in step.
+
 ---
 
 ## 7. Deferred by canon, not by us
