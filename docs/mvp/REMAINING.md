@@ -25,7 +25,7 @@ mid-generation, client kill mid-stream, broker redeploy, revocation.
 by Apple and stapled — both the app and the disk image. Verified the way it will
 actually be met: mounted, copied out, marked with a quarantine flag as a browser
 download would, and assessed `accepted / source=Notarized Developer ID`.
-That artifact predates `feat/prevent-sleep-auto-start`; it is packaging evidence,
+That artifact predates the availability work (§8.25); it is packaging evidence,
 not availability-feature evidence.
 
 CI builds it too: a manual dispatch of
@@ -207,8 +207,8 @@ do not put it on every push.
 
 ## 2. Accepted client follow-ups
 
-Launch-at-login and idle-sleep prevention are implemented on the unmerged
-`feat/prevent-sleep-auto-start` branch. They are **not complete**: ordinary CI
+Launch-at-login and idle-sleep prevention are implemented but unmerged. They
+are **not complete**: ordinary CI
 does not compile `client/macos`, the local compile omitted bundle resources, and
 no installed signed build has exercised a LaunchAgent, login/reboot, or a real
 sleep/wake cycle. The implementation also carries the explicit shortcuts in
@@ -303,7 +303,7 @@ An already-paired Mac skips onboarding and starts serving with its window
 hidden. To reach the onboarding screens you currently have to unpair for real
 (§8.23).
 
-Do not treat `feat/prevent-sleep-auto-start` as release-ready from the commands
+Do not treat the unmerged availability work as release-ready from the commands
 above. Its compile-only validation omitted the real resource bundle; follow the
 [availability release gate](CLIENT-AVAILABILITY-RELEASE-GATE.md) before a paid
 signed build, merge, or tag.

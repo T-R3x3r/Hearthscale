@@ -1,16 +1,16 @@
 # Client availability feature — release gate
 
-Written 2026-07-26 after the implementation was incorrectly treated as
-finished. This is the evidence ledger and the owner-side checklist for
-launch-at-login plus idle-sleep prevention.
+The evidence ledger and owner-side checklist for launch-at-login plus
+idle-sleep prevention. Written 2026-07-26.
 
 ## Status and authority
 
-The implementation commit is `81f4195` on
-`feat/prevent-sleep-auto-start`. It is **not merged, not release-verified, and
-not ready to be marked done**. No signed candidate containing this code has
-been produced. The owner reverted the earlier unauthorized merge; that merge is
-not part of the feature's status or evidence.
+The feature lives on `feat/prevent-sleep-auto-start`: one implementation commit
+plus a review-fix commit. It is **not merged, not release-verified, and not
+ready to be marked done**. No signed candidate containing this code has been
+produced, and nothing published through
+[`/api/downloads/macos`](REMAINING.md#1-packaging-and-distribution--done-in-code)
+contains it either — the signed-off, distributed client predates this work.
 
 Only the human owner can authorize each of these actions: merge the branch,
 dispatch the paid macOS release workflow, push a `client-v*` tag, publish a
@@ -25,7 +25,8 @@ them. A `client-v*` tag publishes immediately; it is never a test-build button.
   `~/Library/LaunchAgents/com.hearthscale.hearth.plist`, installed through
   `tauri-plugin-autostart` after setup.
 - An IOKit `PreventUserIdleSystemSleep` assertion while the daemon is preparing,
-  connecting, online, or serving.
+  connecting, online, or serving — and not while it is backing off after a
+  failure.
 - `preferences.json` under
   `~/Library/Application Support/Hearthscale/` for the two non-secret choices.
 
@@ -39,7 +40,8 @@ has been observed doing those things.
 | Formatting and strict Clippy          | Passed locally on a Mac                                                                                          | No packaged or signed runtime                                                                                                                                                 |
 | `hearth-macos` compile and Rust build | Passed with `TAURI_CONFIG='{"bundle":{"resources":[]}}'`                                                         | The override deliberately removed the real `sidecar-bin/` resource because it was absent. It did not validate resource copying, the `.app`, signing, notarization, or the DMG |
 | Rust workspace tests                  | Passed locally; loopback downloader tests needed an unsandboxed rerun                                            | No webview automation, launchd session, reboot, or real sleep/wake cycle                                                                                                      |
-| Preference tests                      | Defaults, persistence, atomic replacement, and one old-file shape passed                                         | No migration from an installed signed app; no corrupt-file or unwritable-disk UX                                                                                              |
+| Preference tests                      | Defaults, persistence, atomic replacement, one old-file shape, and unreadable-vs-missing passed                  | No migration from an installed signed app; no unwritable-disk UX. The recovery path itself is only asserted at the store, not through a running app                            |
+| Activity tests                        | Backoff events classify as stalled and progress events as productive, while the rendered status still reads active | Nothing drove a real crash loop or a real broker outage. The assertion was never observed appearing and disappearing under `pmset`                                             |
 | Path test                             | Four synthetic paths classified as stable or temporary                                                           | No LaunchAgent was written or loaded; no app was moved on disk                                                                                                                |
 | IOKit unit test                       | One assertion was created, idempotently reused, and released; `pmset` showed no Hearth assertion left afterwards | No assertion driven by the real daemon, no idle-sleep test, and no battery/lid/wake test                                                                                      |
 | GitHub checks                         | The Linux `client` job and pnpm CI passed                                                                        | `client.yml` builds only `hearth-core`; the pnpm job does not touch `client/`. Neither job compiles this feature's `client/macos` code                                        |
@@ -96,12 +98,20 @@ signed candidate.
   wake a sleeping Mac, schedule wake, keep the display on, defeat lid close,
   override manual sleep, or override macOS thermal/battery safety behavior.
 - The assertion is unconditional across AC power, battery, and Low Power Mode.
-  Preparing, downloading, a long broker outage, and reconnecting all count as
-  active, so the default can keep a laptop awake and consuming battery for an
-  unbounded time.
-- The checked tray item represents the saved preference, not confirmation that
-  IOKit accepted the assertion. An IOKit failure is logged but is not shown to
-  the user.
+  A **healthy** download or a Mac that simply stays online holds it for an
+  unbounded time on battery. Deciding AC-only or a Low Power Mode carve-out is
+  still open below.
+- It is **not** held while the daemon is backing off. An engine crash loop or a
+  broker outage releases it, because `Preparing` and `Connecting` render
+  identically whether the daemon is downloading or failing, and the earlier
+  version could not tell the two apart. Only measurable progress
+  (`Download`, `ModelReady`) or genuine reachability (`Connected`, `Online`)
+  re-arms it; `EngineStarted` deliberately does not, since an engine that
+  starts and immediately dies is a crash loop.
+- The checked tray item represents the saved preference, because that is what
+  it sets. When the preference is on, the daemon is running, and IOKit is not
+  actually holding the assertion, the item reads "Keep this Mac available — not
+  working" rather than silently claiming success.
 - Daemon state events are advisory and can be dropped (§8.4). If the daemon
   exits with an error after publishing an active state, the shell has no
   terminal-state monitor; the tray can stay stale and the assertion can remain
@@ -110,15 +120,23 @@ signed candidate.
 ### Preferences, migration, and errors
 
 - Preferences are an unversioned JSON file with serde defaults, not a migration
-  system. Missing fields default on. A malformed or unreadable file falls back
-  to both settings on; on an already-paired Mac the next activation can replace
-  the user's previous choice with those defaults.
+  system. Missing fields default on.
+- An unreadable file is distinguished from a missing one. A missing file means
+  "never set up" and is safe to write defaults over; an unreadable one means the
+  user's real choices are unknown, so neither the file nor the LaunchAgent is
+  touched and an explicit tray toggle is what rewrites them. The running process
+  still uses the default-on sleep behavior in that case, deliberately: the
+  assertion is process-local and vanishes on quit, whereas a login item is
+  persistent system state. Whether that asymmetry is the right recovery is
+  still an owner decision below.
 - Already-paired Macs are opted into both defaults on their first launch of this
   build. There is no migration notice or confirmation beyond the checked tray
   items.
 - Preference, LaunchAgent, and IOKit failures go only to `tracing`/stderr. The
   menu-bar app has no persistent log file, notification, or error screen for
-  these failures, so a normal login launch may fail silently.
+  these failures, so a normal login launch may fail silently. A failed sleep
+  assertion is the exception — it is named in the tray item's label. A log file
+  needs a rotation policy, which is an owner decision below.
 - The saved preference, plist, and actual launchd job are three sources of
   state. They are reconciled at app launch, not continuously.
 - The core's instance lock protects the serving daemon, not the Tauri process.
@@ -148,17 +166,26 @@ so an agent must not guess them.
       `SMAppService` before testing.
 - [ ] Accept “start once at login” with no crash restart, or require a
       `KeepAlive`/watchdog policy.
-- [ ] Accept always-on battery behavior, or specify AC-only / Low Power Mode
-      behavior.
-- [ ] Decide whether silent failures are acceptable for the MVP, or require a
-      visible error and persistent diagnostics.
-- [ ] Decide whether corrupt preferences should fail on, fail off, or prompt.
+- [ ] Decide whether availability should default **on** after setup at all. The
+      code does; nothing has ratified it.
+- [ ] Accept always-on battery behavior for a healthy device, or specify
+      AC-only / Low Power Mode behavior. (Backoff is already excluded.)
+- [ ] Decide whether the remaining silent failures are acceptable for the MVP,
+      or require persistent diagnostics — a log file needs a rotation policy.
+- [ ] Confirm the corrupt-preferences recovery: leave the file and the login
+      item alone, but keep the process's default-on sleep behavior until the
+      user toggles. The alternative is failing fully off, or prompting.
 - [ ] Decide whether the explicit toggle must reject source, DMG, Downloads,
       and XML-unsafe paths instead of merely guarding the automatic default.
 - [ ] Decide whether a shell-level single-instance guard and atomic plist write
       are required before release, or explicitly accept the multi-process race.
 - [ ] Decide which OS matrix is required; at minimum, record whether macOS 13
       and the current supported macOS release must both pass.
+- [ ] Decide whether to restore the macOS CI job that
+      [`client.yml`](../../.github/workflows/client.yml) documents as removed
+      for cost. This feature added sixteen tests that **no** automated job
+      compiles, let alone runs. It is a 10x-billing decision on a private repo,
+      which is why it was not made here.
 - [ ] Decide whether §8.23 onboarding replay/coverage must land before the
       client is called finished.
 - [ ] Review and approve the feature branch. Approval to test is not approval
@@ -224,6 +251,9 @@ paired by the previous signed version for the update check.
       `/Applications/Hearth.app/Contents/MacOS/`.
 - [ ] Quit and reopen Hearth; both choices must persist.
 - [ ] Turn each item off and on independently; neither may change the other.
+- [ ] Corrupt `preferences.json` by hand, relaunch, and confirm Hearth does
+      **not** rewrite it and does **not** re-create the LaunchAgent. Then use a
+      tray toggle and confirm the file is repaired.
 - [ ] Force a second app instance with `open -n /Applications/Hearth.app`.
       Confirm only one daemon and one sleep assertion exist, then inspect the
       preference and plist files for corruption. Record the second shell's
@@ -275,8 +305,15 @@ after writing the plist in the current session.
       the measured drain is acceptable for a default-on feature.
 - [ ] Put the Mac to sleep manually (and close the lid on a laptop). Hearth is
       expected to go offline. Wake it and confirm automatic reconnection.
-- [ ] Make the broker unreachable while Hearth is Connecting and confirm the
-      Mac remains awake; explicitly accept that behavior or change the policy.
+- [ ] Make the broker unreachable while Hearth is online. The assertion must
+      **disappear** once it starts backing off, and come back when the broker
+      returns and the device reconnects. This is the battery-drain case; verify
+      it directly rather than trusting the unit test.
+- [ ] Kill `llama-server` repeatedly to force a crash loop. The assertion must
+      not be held across the retries, and the tray must still not claim
+      "Online".
+- [ ] Confirm the assertion survives a long download without flapping — a slow
+      9 GB fetch is productive work, not a stall.
 
 ### Update identity and cleanup
 

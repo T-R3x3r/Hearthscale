@@ -48,7 +48,10 @@ impl SleepAssertion {
         Ok(())
     }
 
-    #[cfg(test)]
+    /// Whether IOKit is actually holding an assertion right now — not whether
+    /// one was asked for. The menu needs the difference: a checked item over a
+    /// failed `IOPMAssertionCreateWithName` tells the user their Mac is being
+    /// kept available when it is not.
     pub fn is_active(&self) -> bool {
         self.id.is_some()
     }

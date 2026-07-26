@@ -10,7 +10,7 @@ The client — named **"Hearth"** per [`NAMING.md`](../NAMING.md) — is a tray 
 > milestones below name the real endpoints, message shapes, and timeouts rather
 > than sketches.
 >
-> **Refined 2026-07-26.** The open decisions are settled (see
+> **Refined 2026-07-26.** The three open decisions are settled (see
 > [Decisions](#decisions-settled-2026-07-26)) and the milestones are split into
 > the two branches they actually ship on: `client/core` + a headless `hearthd`
 > binary first, the Tauri shell second. Everything the client talks to is
@@ -131,12 +131,14 @@ These decisions are closed; the milestones below assume these answers.
    ordinary or manually dispatched web deploy. Launch-at-login, the sleep
    toggle, and the second-build Keychain prompt check remain recorded follow-ups
    rather than distribution blockers.
-6. **Availability defaults on after setup** (decided 2026-07-26). Hearth opens
-   at user login and prevents idle system sleep while it is preparing,
-   connecting, online or serving. Both are independent checked items in the
-   tray and persist when turned off. Pausing, signing out or quitting releases
-   the sleep assertion; the display may still sleep, and lid close, manual
-   sleep and macOS safety conditions still win.
+
+**Availability defaults are _not_ settled.** The implementation opts a Mac into
+launch-at-login and idle-sleep prevention after setup, both as independent tray
+items that persist when turned off. Whether default-on is right — and what the
+battery policy should be — is an owner decision, still open in Gate A of
+[`CLIENT-AVAILABILITY-RELEASE-GATE.md`](CLIENT-AVAILABILITY-RELEASE-GATE.md).
+Do not read the current defaults as a decision; they are what the unmerged code
+does.
 
 ## Milestones
 
@@ -195,8 +197,7 @@ obvious, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
 
 - ~~Onboarding window: pair → hardware summary → "we recommend model X" → download with progress → done.~~ **Built 2026-07-26.** Four static screens, no framework — `client/` stays a pure Cargo workspace with no JS toolchain, and the design tokens are vendored rather than imported ([`SHORTCUTS.md`](SHORTCUTS.md) §8.20).
 - ~~Tray menu: status, active model, pause serving, open dashboard, quit.~~ **Built 2026-07-26.** The menu is rebuilt on every state change rather than mutated, so it cannot keep a stale label — a tray insisting "Online" after the engine died is the lie §8.1 was about.
-- Launch-at-login. **Implemented on `feat/prevent-sleep-auto-start`, not signed
-  off.** The Tauri autostart plugin writes a per-user LaunchAgent after setup.
+- Launch-at-login. **Implemented, unmerged, not signed off.** The Tauri autostart plugin writes a per-user LaunchAgent after setup.
   It defaults on, is reconciled on every app launch so a moved bundle repairs
   its executable path, and has an independent "Open Hearth at login" tray
   toggle. Source binaries and apps run from a mounted DMG do not automatically
@@ -206,10 +207,12 @@ obvious, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
 - Sleep prevention via an IOKit power assertion, exposed as a "keep this Mac
   available" toggle. **Implemented on the same branch, not signed off.** A
   `PreventUserIdleSystemSleep` assertion is intended to be held only while
-  Hearth is running and the default-on tray preference remains checked. It
-  deliberately does not keep the display awake or override
-  explicit/system-forced sleep. Only a direct create/release unit test has run;
-  the real daemon and a real idle-sleep cycle have not.
+  Hearth is running, the default-on tray preference remains checked, **and the
+  daemon is not waiting out a backoff** — a crash-looping engine or an
+  unreachable broker releases it rather than keeping a laptop awake all night
+  to accomplish nothing. It deliberately does not keep the display awake or
+  override explicit/system-forced sleep. Only a direct create/release unit test
+  has run; the real daemon and a real idle-sleep cycle have not.
 
 The shell is deliberately thin: it owns a window, a menu bar item, and the
 translation between them. Pairing, revocation, engine supervision, reconnection

@@ -127,6 +127,21 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_file_is_an_error_not_a_missing_one() {
+        // The distinction is load-bearing: `None` means "never set up" and is
+        // safe to write defaults over, while `Err` means the user's real
+        // choices are unknown. Collapsing the two turned both features back on
+        // — and re-created the LaunchAgent — for anyone who had turned them
+        // off, after a single bad write.
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("preferences.json");
+        std::fs::write(&path, b"{\"keep_awake\": tru").unwrap();
+
+        let store = PreferencesStore::new(path);
+        assert!(matches!(store.load(), Err(PreferencesError::Json(_))));
+    }
+
+    #[test]
     fn a_new_setting_defaults_on_for_an_older_file() {
         let preferences: Preferences = serde_json::from_str(r#"{"keep_awake":false}"#).unwrap();
         assert_eq!(preferences, Preferences { keep_awake: false, launch_at_login: true });

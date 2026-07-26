@@ -23,7 +23,22 @@ pub const ITEM_QUIT: &str = "quit";
 pub struct AvailabilitySettings {
     pub show_controls: bool,
     pub keep_awake: bool,
+    /// The preference is on and the daemon is running, but IOKit is not
+    /// actually holding the assertion. Say so: a checked item over a failed
+    /// assertion is the same class of lie as a tray reading "Online" after the
+    /// engine died (§8.1).
+    pub keep_awake_failed: bool,
     pub launch_at_login: bool,
+}
+
+impl AvailabilitySettings {
+    fn keep_awake_label(&self) -> &'static str {
+        if self.keep_awake_failed {
+            "Keep this Mac available — not working"
+        } else {
+            "Keep this Mac available"
+        }
+    }
 }
 
 /// Build the menu for a given state.
@@ -73,7 +88,7 @@ pub fn build_menu(
         menu.append(&CheckMenuItem::with_id(
             app,
             ITEM_KEEP_AWAKE,
-            "Keep this Mac available",
+            availability.keep_awake_label(),
             true,
             availability.keep_awake,
             None::<&str>,

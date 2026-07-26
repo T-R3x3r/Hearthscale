@@ -79,6 +79,22 @@ impl ShellStatus {
     }
 }
 
+/// Whether the daemon is doing something that keeping the Mac awake helps.
+///
+/// Deliberately orthogonal to [`ShellStatus`], which answers "what do I tell
+/// the user". `Preparing` is both a 9 GB download and the state a crash-looping
+/// engine sits in forever, and `Connecting` is both a first connection and an
+/// all-night broker outage. Holding an idle-sleep assertion through the second
+/// of each pair keeps a laptop awake on battery to accomplish nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Activity {
+    /// Measurable progress, or actually reachable.
+    Productive,
+    /// Waiting out a retry after a failure. The Mac is not reachable and will
+    /// not become reachable until the backoff fires.
+    Stalled,
+}
+
 /// A running daemon, and the switch that stops it.
 struct Running {
     shutdown: oneshot::Sender<()>,
@@ -206,6 +222,32 @@ impl Shell {
             DaemonEvent::EngineCrashed { .. } | DaemonEvent::EngineFailed { .. } => {
                 Some(ShellStatus::Preparing)
             }
+            _ => None,
+        }
+    }
+
+    /// Translate a daemon event into an activity change, if it implies one.
+    ///
+    /// `None` means "no new evidence either way" — the previous verdict stands,
+    /// so the assertion does not flap on every heartbeat.
+    ///
+    /// Note what counts as productive: `EngineStarted` does not, because an
+    /// engine that starts and immediately dies is a crash loop, not progress.
+    /// The Mac is only worth keeping awake once it is genuinely reachable
+    /// (`Connected`, `Online`) or measurably fetching what it needs to be.
+    pub fn activity_for(event: &DaemonEvent) -> Option<Activity> {
+        match event {
+            DaemonEvent::Download { .. }
+            | DaemonEvent::ModelReady { .. }
+            | DaemonEvent::Connected
+            | DaemonEvent::State(DaemonState::Online { .. })
+            | DaemonEvent::RequestStarted { .. } => Some(Activity::Productive),
+
+            DaemonEvent::Disconnected { .. }
+            | DaemonEvent::Reconnecting { .. }
+            | DaemonEvent::EngineCrashed { .. }
+            | DaemonEvent::EngineFailed { .. } => Some(Activity::Stalled),
+
             _ => None,
         }
     }
@@ -342,6 +384,64 @@ mod tests {
         ] {
             assert!(!status.is_running(), "{status:?} must release the sleep assertion");
         }
+    }
+
+    #[test]
+    fn a_backing_off_daemon_stops_holding_the_mac_awake() {
+        // The defect: `EngineCrashed` and `Reconnecting` both render as an
+        // active status, so an engine crash-looping or a broker that is down
+        // overnight would keep a laptop awake on battery indefinitely.
+        for event in [
+            DaemonEvent::EngineCrashed { retry_in: std::time::Duration::from_secs(1) },
+            DaemonEvent::EngineFailed {
+                error: "no engine".into(),
+                retry_in: std::time::Duration::from_secs(1),
+            },
+            DaemonEvent::Reconnecting { attempt: 9, retry_in: std::time::Duration::from_secs(30) },
+            DaemonEvent::Disconnected { reason: "broker went away".into() },
+        ] {
+            assert_eq!(
+                Shell::activity_for(&event),
+                Some(Activity::Stalled),
+                "{event:?} must release the assertion"
+            );
+            // The status still reads as running, which is exactly why the
+            // assertion cannot be decided from the status alone.
+            if let Some(status) = Shell::status_for(&event) {
+                assert!(status.is_running(), "{event:?} still renders as active");
+            }
+        }
+    }
+
+    #[test]
+    fn real_progress_keeps_the_mac_awake() {
+        let progress = hearth_core::download::DownloadProgress {
+            downloaded_bytes: 1,
+            total_bytes: 9,
+            attempt: 0,
+            bytes_per_second: 1,
+        };
+        for event in [
+            DaemonEvent::Download { model: "m".into(), progress },
+            DaemonEvent::ModelReady { model: "m".into() },
+            DaemonEvent::Connected,
+            DaemonEvent::State(DaemonState::Online { active: 0 }),
+            DaemonEvent::State(DaemonState::Online { active: 3 }),
+        ] {
+            assert_eq!(
+                Shell::activity_for(&event),
+                Some(Activity::Productive),
+                "{event:?} must hold the assertion"
+            );
+        }
+    }
+
+    #[test]
+    fn an_engine_that_merely_started_is_not_yet_progress() {
+        // An engine that starts and immediately dies is a crash loop. Only
+        // becoming reachable counts, or the loop would re-arm the assertion on
+        // every pass and never let the Mac sleep.
+        assert_eq!(Shell::activity_for(&DaemonEvent::EngineStarted { port: 8080 }), None);
     }
 
     #[test]

@@ -1197,9 +1197,8 @@ this**, and the symptom points away from the cause.
 
 ### 8.25 Availability controls are compile-tested, not release-verified — **High**
 
-Launch-at-login and idle-sleep prevention exist on
-`feat/prevent-sleep-auto-start`, but the first implementation was incorrectly
-described as finished before an installed app had exercised either one.
+Launch-at-login and idle-sleep prevention are implemented but unmerged, and
+were described as finished before an installed app had exercised either one.
 
 The validation shortcut was concrete: `hearth-macos` was compiled and tested
 with `TAURI_CONFIG='{"bundle":{"resources":[]}}'` because the uncommitted
@@ -1225,20 +1224,28 @@ There are also deliberate implementation shortcuts:
 - There is no handling for Background Items restrictions or an MDM/user
   disabling the raw LaunchAgent. It has not been tried on the minimum supported
   macOS 13 or across an OS-version matrix.
-- `PreventUserIdleSystemSleep` applies on battery as well as AC and remains
-  active during preparation, downloads, and broker reconnection. It does not
-  wake a sleeping Mac or override lid close/manual/system-forced sleep. The tray
-  shows the desired preference, not whether IOKit actually accepted it.
+- `PreventUserIdleSystemSleep` applies on battery as well as AC. It does not
+  wake a sleeping Mac or override lid close/manual/system-forced sleep. It is
+  released while the daemon is backing off after an engine crash or a lost
+  broker connection, so a failure loop no longer holds a laptop awake
+  indefinitely — but a **healthy** download or a genuinely long-running device
+  still keeps the Mac awake on battery with no AC-only policy. That policy is
+  Gate A's call.
 - The two settings live in an unversioned JSON file. A missing field defaults
-  on; a malformed or unreadable file falls back to both defaults on and may be
-  rewritten that way for an already-paired Mac.
+  on. A malformed or unreadable file is no longer overwritten with the defaults
+  and no longer re-creates the LaunchAgent, but it does leave the running
+  process using the default-on sleep behavior until the user toggles it.
 - The daemon's single-instance lock is acquired after preferences and the
   LaunchAgent are reconciled. Two forced Tauri instances cannot both serve, but
   they can race on a shared fixed `.tmp` preference path and on the plist.
 - All preference, LaunchAgent, and IOKit failures are written only to
   `tracing`/stderr. The menu-bar app has no persistent diagnostics or
-  user-visible error for them. A failed background launch can therefore be
-  silent.
+  user-visible error for them, and a Mac started by launchd has no console at
+  all, so a failed background launch can be entirely silent. The one exception
+  is the sleep assertion: the tray item reads "Keep this Mac available — not
+  working" when the preference is on, the daemon is running, and IOKit is not
+  actually holding the assertion. A log file with a rotation policy is still
+  open (Gate A).
 - The Keychain store was not migrated. A post-login LaunchAgent is expected to
   read the existing login-Keychain item, but the signed update/no-password-prompt
   test in §8.12 is still open.
