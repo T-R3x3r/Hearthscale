@@ -41,7 +41,7 @@ Each of these is independently executable once the protocol (the shared contract
 4. [macOS client](04-macos-client.md) — Tauri tray daemon serving local models —
    **in progress.** The three open decisions were settled 2026-07-26 and
    `client/core` is built: protocol, hardware, catalog, downloader, engine,
-   pairing, broker link and the `hearthd` daemon (60 Rust tests). The Tauri
+   pairing, broker link and the `hearthd` daemon (63 Rust tests). The Tauri
    shell and packaging are the remaining branches.
 
 ## Repo layout (monorepo: pnpm workspaces + Cargo workspace)
@@ -90,8 +90,8 @@ from another.
    login and sign-out were verified live on 2026-07-25. See
    [`SHORTCUTS.md`](SHORTCUTS.md) §6.9.
 4. macOS client — **in progress.** `client/core` + `hearthd` are built and
-   tested (60 Rust tests, hermetic; plus opt-in suites against a real
-   `llama-server` and a real broker). `client/macos` and packaging are next.
+   tested (63 Rust tests, hermetic; plus opt-in suites against a real
+   `llama-server` and a real broker, both run). `client/macos` and packaging are next.
 5. Integration hardening
 
 Monorepo scaffold is also in place: pnpm workspace (`apps/*`, `packages/*`), shared strict `tsconfig.base.json`, root `test`/`build`/`typecheck` scripts.
@@ -165,11 +165,11 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 
 **Automated and complete locally:**
 
-- 174 Vitest tests: 117 broker, 19 protocol, and 38 API, plus seven Playwright
+- 213 Vitest tests: 118 broker, 57 protocol, and 38 API, plus seven Playwright
   browser tests for the auth gate, a correctly signed seeded session, and the
   Postgres + broker + `fake-device` chat loop. The protocol package also carries
   38 fixture tests holding `packages/protocol/fixtures/` to the Zod schemas.
-- 60 Rust tests in `client/core` (`cargo test` — a separate workspace, not part
+- 63 Rust tests in `client/core` (`cargo test` — a separate workspace, not part
   of `pnpm test`), including serde round-trips of those same fixtures, the
   RAM-tier recommendation table, resumable download against a live loopback
   origin, SSE streaming and cancellation, and the reconnect backoff schedule.
@@ -196,12 +196,13 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
 - The pairing-code UI and device rename/unpair controls inside the full-stack
   browser suite. Chat → stop → relay re-authentication → reload is covered.
 - **A real device against the _deployed_ broker.** `client/core` has connected to
-  a real broker — `tests/broker.rs` pairs, comes online, stays up across a
-  keepalive sweep, and treats revocation as terminal — but only against a local
-  instance on the in-memory store (2026-07-26). Nothing has yet connected to
-  `broker.hearthscale.com`, and no device has been driven from a browser.
-  That first run paid for itself: it found [`SHORTCUTS.md`](SHORTCUTS.md) §2.7,
-  a broker bug that was terminating every socket 30 s after it connected.
+  a real broker on the real **Postgres** store — `tests/broker.rs` pairs, comes
+  online, persists a device row carrying its hardware and model list, stays up
+  across a keepalive sweep, and treats revocation as terminal (2026-07-26).
+  What is still unproven is `broker.hearthscale.com` itself, and any device
+  driven from a browser. That first run paid for itself: it found
+  [`SHORTCUTS.md`](SHORTCUTS.md) §2.7, a broker bug that was terminating every
+  socket 30 s after it connected.
 - **Manual (the real test):** physical Mac on home Wi-Fi behind NAT, phone on
   cellular, full demo loop and failure states.
 - **Demo dry-run:** record the YC application demo flow end to end as the final

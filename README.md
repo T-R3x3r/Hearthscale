@@ -143,7 +143,7 @@ the Chromium suite.
 **Tests need Postgres** — `docker compose up -d postgres` first. The broker's
 store adapter and the API's routes are tested against a real database on
 purpose, so the suite fails with an actionable message rather than skipping.
-The current local run is 174 Vitest tests (117 broker, 19 protocol, 38 API) plus
+The current local run is 213 Vitest tests (118 broker, 57 protocol, 38 API) plus
 seven Playwright browser tests, with typecheck, lint and build also clean. The
 browser suite seeds a real Better Auth session and signed cookie without adding
 a production bypass, then runs Postgres + broker + `fake-device` for streaming,

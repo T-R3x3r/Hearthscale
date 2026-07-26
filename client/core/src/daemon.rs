@@ -249,13 +249,25 @@ impl Daemon {
         engine.stop().await;
 
         if outcome == Outcome::Revoked {
-            // Order matters: clearing the token is what stops the next launch
-            // from reconnecting into the same rejection.
-            self.store.clear()?;
-            emit(&events, DaemonEvent::State(DaemonState::SignedOut)).await;
+            self.sign_out(&events).await?;
         }
 
         Ok(outcome)
+    }
+
+    /// Second half of decision 3: forget the token.
+    ///
+    /// The link stopping is only half of "revocation is terminal". A token that
+    /// survives on disk means the *next* launch dials the broker, is refused,
+    /// and parks again — an app that looks broken on every start with no way
+    /// back except deleting a Keychain entry by hand.
+    ///
+    /// Its own method so this is reachable from a test: the `run` loop around
+    /// it needs a downloaded model, a live engine and a socket.
+    async fn sign_out(&self, events: &mpsc::Sender<DaemonEvent>) -> Result<(), DaemonError> {
+        self.store.clear()?;
+        emit(events, DaemonEvent::State(DaemonState::SignedOut)).await;
+        Ok(())
     }
 
     /// Start one generation, or refuse it.
@@ -440,6 +452,61 @@ async fn emit(events: &mpsc::Sender<DaemonEvent>, event: DaemonEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hardware::FixedProbe;
+    use crate::storage::MemoryStore;
+
+    fn daemon(store: Arc<dyn TokenStore>) -> Daemon {
+        Daemon::new(
+            Config {
+                broker_url: "http://127.0.0.1:8080".into(),
+                app_url: "http://127.0.0.1:8080".into(),
+                data_dir: std::path::PathBuf::from("/tmp/hearth-test"),
+                engine_binary: std::path::PathBuf::from("/tmp/llama-server"),
+            },
+            store,
+            Arc::new(FixedProbe::with_memory(32 * 1024 * 1024 * 1024)),
+        )
+        .expect("the embedded catalog parses")
+    }
+
+    /// Decision 3, the half the broker cannot enforce for us.
+    #[tokio::test]
+    async fn signing_out_forgets_the_token() {
+        let store = Arc::new(MemoryStore::seeded(DeviceCredentials {
+            device_id: Uuid::new_v4(),
+            device_token: "tok_revoked".into(),
+        }));
+        let daemon = daemon(store.clone());
+
+        let (tx, mut rx) = mpsc::channel(8);
+        daemon.sign_out(&tx).await.expect("sign-out succeeds");
+
+        assert!(
+            store.load().unwrap().is_none(),
+            "a token that outlives revocation makes every future launch fail identically"
+        );
+        assert!(
+            matches!(rx.try_recv(), Ok(DaemonEvent::State(DaemonState::SignedOut))),
+            "the shell needs the state change to offer re-pairing"
+        );
+    }
+
+    #[tokio::test]
+    async fn running_without_credentials_is_a_clear_error() {
+        let daemon = daemon(Arc::new(MemoryStore::new()));
+        let (tx, _rx) = mpsc::channel(8);
+        let (_shutdown_tx, shutdown_rx) = oneshot::channel();
+
+        // Must fail on the missing token, not by trying to download 5 GB first.
+        let error = daemon.run(tx, shutdown_rx).await.expect_err("unpaired cannot run");
+        assert!(matches!(error, DaemonError::NotPaired), "got {error:?}");
+    }
+
+    #[test]
+    fn recommends_a_model_for_the_detected_hardware() {
+        let daemon = daemon(Arc::new(MemoryStore::new()));
+        assert_eq!(daemon.recommended_model().unwrap().id, "qwen3-14b-q4_k_m");
+    }
 
     #[test]
     fn cancelling_an_unknown_request_is_a_no_op() {

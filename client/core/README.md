@@ -78,7 +78,7 @@ dylib as well as the executable.
 ## Tests
 
 ```sh
-cargo test          # hermetic: 60 tests, no network, no model, no broker
+cargo test          # hermetic: 63 tests, no network, no model, no broker
 ```
 
 Three suites need something extra and skip with a printed note otherwise:
@@ -96,14 +96,25 @@ HEARTH_TEST_USER_ID=<a user id that exists> \
   cargo test --test broker
 ```
 
-Without Docker, the broker will run on its in-memory store, which is enough for
-that suite and needs no seeded user row:
+To bring that broker up on the real store — which is what production runs, and
+so the configuration worth testing against:
 
 ```sh
+docker compose up -d postgres
+psql "postgres://postgres:postgres@127.0.0.1:5433/hearthscale" -c \
+  "insert into hearthscale.\"user\" (id, name, email, email_verified, created_at, updated_at)
+   values ('<uuid>', 'Client test', 'client-test@example.com', true, now(), now());"
+
 cd apps/broker && PORT=8099 NODE_ENV=development \
+  DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5433/hearthscale \
   BETTER_AUTH_SECRET=0123456789abcdef0123456789abcdef0123 \
   INTERNAL_API_SECRET=integration-test-secret-value node dist/main.js
 ```
+
+`HEARTH_TEST_USER_ID` is that uuid — pairing writes a device row owned by it, so
+without a real user the foreign key rejects it. Dropping `DATABASE_URL` falls
+back to the in-memory store, which needs no seed but exercises `MemoryStore`
+instead of `DrizzleStore`.
 
 Note the pairing rate limit: `/pair/init` allows 10 per minute per IP, so
 repeated runs of this suite will start failing at the `init` call. Wait a minute
