@@ -110,7 +110,7 @@ Real marketing content remains separate work.
 
 **Verification boundary:** 213 Vitest tests pass locally (118 broker, 57
 protocol, 38 API), including real-Postgres store/API suites, conversation
-lifecycle constraints, and signed-session behavior. Separately, 75 Rust tests
+lifecycle constraints, and signed-session behavior. Separately, 79 Rust tests
 cover `client/core` (`cargo test` — **not** part of `pnpm test`), including
 serde round-trips of the shared protocol fixtures; further suites covering a
 real `llama-server` and a real broker are opt-in and skip without them. Seven Playwright tests cover
@@ -317,7 +317,7 @@ above builds or tests it:
 
 ```bash
 cd client
-cargo test       # 75 tests; those needing a real engine or broker skip
+cargo test       # 79 tests; those needing a real engine or broker skip
 cargo clippy --all-targets -- -D warnings
 core/scripts/fetch-llama-server.sh   # the inference sidecar, once
 ```

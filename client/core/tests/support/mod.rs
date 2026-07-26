@@ -235,3 +235,148 @@ pub async fn start_failing_server(status_line: &'static str, body: &'static str)
 
     addr
 }
+
+/// A server that fails the first `drop_first` requests part-way through the
+/// body, then behaves. Models the failure that actually happened: the
+/// Qwen3-14B fetch died at 90% with a transport error.
+///
+/// Honours `Range`, so a retry resumes rather than starting over — which is
+/// the property under test.
+pub struct FlakyServer {
+    pub addr: SocketAddr,
+    requests: Arc<Mutex<Vec<String>>>,
+}
+
+impl FlakyServer {
+    pub async fn start(body: Vec<u8>, drop_first: usize) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("can bind a loopback port");
+        let addr = listener.local_addr().expect("bound socket has an address");
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&requests);
+        let served = Arc::new(Mutex::new(0usize));
+
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else { return };
+                let body = body.clone();
+                let log = Arc::clone(&log);
+                let served = Arc::clone(&served);
+
+                tokio::spawn(async move {
+                    let mut request = Vec::new();
+                    let mut buffer = [0u8; 1024];
+                    while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match socket.read(&mut buffer).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => request.extend_from_slice(&buffer[..n]),
+                        }
+                    }
+                    let text = String::from_utf8_lossy(&request).into_owned();
+                    let index = {
+                        let mut n = served.lock().expect("test counter");
+                        *n += 1;
+                        *n - 1
+                    };
+                    log.lock().expect("test log mutex").push(text.clone());
+
+                    let start = range_start(&text).unwrap_or(0).min(body.len());
+                    let slice = &body[start..];
+
+                    let header = if start > 0 {
+                        format!(
+                            "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{}/{}\r\nConnection: close\r\n\r\n",
+                            slice.len(),
+                            body.len() - 1,
+                            body.len()
+                        )
+                    } else {
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            slice.len()
+                        )
+                    };
+                    if socket.write_all(header.as_bytes()).await.is_err() {
+                        return;
+                    }
+
+                    if index < drop_first {
+                        // Send a third of what was promised, then hang up.
+                        let cut = slice.len() / 3;
+                        let _ = socket.write_all(&slice[..cut]).await;
+                        let _ = socket.flush().await;
+                        return;
+                    }
+
+                    let _ = socket.write_all(slice).await;
+                    let _ = socket.flush().await;
+                });
+            }
+        });
+
+        Self { addr, requests }
+    }
+
+    pub fn url(&self, path: &str) -> String {
+        format!("http://{}{path}", self.addr)
+    }
+
+    pub fn request_count(&self) -> usize {
+        self.requests.lock().expect("test log mutex").len()
+    }
+
+    pub fn range_headers(&self) -> Vec<String> {
+        self.requests
+            .lock()
+            .expect("test log mutex")
+            .iter()
+            .filter_map(|r| {
+                r.lines().find_map(|l| {
+                    l.to_ascii_lowercase().strip_prefix("range:").map(|v| v.trim().to_owned())
+                })
+            })
+            .collect()
+    }
+}
+
+/// Sends headers and a little body, then goes quiet forever without closing —
+/// the stall case, which is not the same as a drop.
+pub async fn start_stalling_server(body: Vec<u8>) -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("can bind a loopback port");
+    let addr = listener.local_addr().expect("bound socket has an address");
+
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else { return };
+            let body = body.clone();
+            tokio::spawn(async move {
+                let mut request = Vec::new();
+                let mut buffer = [0u8; 1024];
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match socket.read(&mut buffer).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => request.extend_from_slice(&buffer[..n]),
+                    }
+                }
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = socket.write_all(header.as_bytes()).await;
+                let _ = socket.write_all(&body[..body.len() / 4]).await;
+                let _ = socket.flush().await;
+                // Hold the connection open, sending nothing. Never close.
+                std::future::pending::<()>().await;
+            });
+        }
+    });
+
+    addr
+}
+
+fn range_start(request: &str) -> Option<usize> {
+    request.lines().find_map(|line| {
+        let lower = line.to_ascii_lowercase();
+        let value = lower.strip_prefix("range:")?;
+        value.trim().strip_prefix("bytes=")?.split('-').next()?.trim().parse().ok()
+    })
+}

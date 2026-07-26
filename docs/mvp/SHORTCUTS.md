@@ -708,42 +708,34 @@ replies, not for a long generation on a slow link.
 reader of the SSE stream — which propagates back to `llama-server` as TCP
 backpressure, exactly as it should.
 
-### 8.6 The download has no stall detection — **Medium**
+### 8.6 The download has no stall detection — ~~**Medium**~~ **fixed 2026-07-26**
 
-`Downloader` uses a `reqwest::Client` with no timeout, by design for the engine
-client (a long generation is legitimately slow) but copied to the downloader
-too. A connection that opens and then delivers nothing hangs forever rather
-than failing and resuming.
+`Downloader` used a client with no timeout, copied from the engine client where
+a long generation is legitimately slow. A connection that opened and then
+delivered nothing hung forever rather than failing and resuming.
 
-_What breaks:_ first run appears frozen at some percentage, with no error and
-no retry. Resume works perfectly — but only if something ends the attempt.
+**Fixed:** an idle timeout **between chunks** — not a total timeout, since a
+9 GB download is legitimately long and capping the transfer would punish a slow
+connection for being slow. A stall now ends the attempt and falls into the retry
+path below, so the two failures share one recovery.
 
-**Fix:** an idle timeout between chunks (not a total timeout — a 9 GB download
-is legitimately long), then fall into the existing resume path.
+### 8.6b A dropped connection ends the download instead of resuming it — ~~**High**~~ **fixed 2026-07-26**
 
-### 8.6b A dropped connection ends the download instead of resuming it — **High**
+The resume machinery was correct and the retry that would use it did not exist,
+so a transport failure mid-stream propagated straight out of `fetch`. Fetching
+Qwen3-14B died at **90%** with `error decoding response body`; re-running
+resumed from 8.6 GB and finished in seconds with a matching SHA-256. Everything
+expensive worked; only the loop was missing.
 
-The resume machinery is correct and the retry that would use it does not exist.
-A transport failure mid-stream propagates straight out of `fetch`, so `run`
-gives up and the daemon exits.
+**Fixed:** `fetch` retries with jittered backoff, re-reading the `.part` each
+time so progress survives several drops in a row. The retry set is deliberately
+narrow — a drop, a stall, a 5xx or a 429 — because retrying a 404 or a full disk
+only delays the real message. Checksum and size failures are excluded too:
+`verify` deletes the `.part`, so a retry would re-download 9 GB to repeat a
+failure that usually means the upstream file changed.
 
-Not hypothetical: fetching Qwen3-14B from Hugging Face on 2026-07-26 died at
-**90%** with `error decoding response body`, after eight minutes. Re-running
-resumed from 8.6 GB and finished in seconds, and the SHA-256 matched — so
-everything expensive worked, and the only thing missing was the loop that tries
-again.
-
-_What breaks:_ the first-run experience, in the way most likely to lose a user.
-They wait eight minutes, watch it reach 90%, and get an error with no progress
-bar left and no obvious "resume" — even though the bytes are safe on disk and a
-retry costs seconds. Combined with §8.17 (the device is invisible for the whole
-download) there is nothing on the website contradicting the impression that the
-product is broken.
-
-**Fix:** retry inside `fetch` with backoff — the resume path already does the
-hard part, so this is a loop around `stream_to_part` plus a cap on consecutive
-failures. Worth pairing with §8.6's idle timeout, since a stall and a drop
-should land in the same recovery path.
+`DownloadProgress` now carries the attempt number, so a UI can say
+"reconnecting" instead of appearing to freeze; `hearthd download` prints it.
 
 ### 8.7 No disk-space check before a 9 GB download — **Low**
 
@@ -817,7 +809,7 @@ this catches. `security-framework` also moved under
 `[target.'cfg(target_os = "macos")'.dependencies]`; it was unconditional, which
 meant the crate could not build on any other platform at all.
 
-It runs on **Linux**, which covers 73 of the 75 tests. That is not a compromise
+It runs on **Linux**, which covers 77 of the 79 tests. That is not a compromise
 so much as a second guarantee: Windows and Linux clients are roadmap, and the
 Linux job fails the moment someone couples the core to macOS.
 
@@ -1021,7 +1013,8 @@ the engine will actually honour.
 11. ~~**8.11** — put the Rust workspace in CI.~~ Mostly done 2026-07-26: Linux
     only, so the macOS-gated code is still not compiled anywhere automated.
     Finish it before packaging is automated.
-12. **8.6b** — retry a dropped download instead of giving up at 90%.
+12. ~~**8.6, 8.6b** — stall detection and retry for the download.~~ Done
+    2026-07-26.
 13. Everything else, roughly by severity.
 
 **Where things stand (2026-07-26):** the broker is durable and every **High**
@@ -1037,7 +1030,7 @@ The client's own bill is §8. The three **High**s that would have embarrassed us
 in front of a real user — **8.1** (no engine supervision), **8.2** (two
 instances flapping forever) and **8.19** (a 13.5 GB sidecar orphaned on quit) —
 were fixed and verified live on 2026-07-26. **8.11** (Rust CI) is now mostly closed — Linux
-runs the suite, but the macOS-gated code is compiled nowhere automated. What
-remains at **High** is **8.6b** (a dropped download gives up at 90% instead of
-resuming) and **8.12** (a Keychain modal asking for the user's login password,
-which on a consumer Mac reads as malware — mostly packaging discipline).
+runs the suite, but the macOS-gated code is compiled nowhere automated. **8.6b** (dropped downloads) is fixed too, leaving
+**8.12** at **High** — a Keychain modal asking for the user's login password,
+which on a consumer Mac reads as malware. That one is mostly packaging
+discipline and cannot be closed until there is something signed to test.
