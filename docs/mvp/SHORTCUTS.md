@@ -816,10 +816,16 @@ Linux job fails the moment someone couples the core to macOS.
 **Still owed — the reason this is "mostly":** there is no macOS runner. One was
 written and run green, then dropped as not worth 10x billing yet. So:
 
-- the two `sysctl` hardware tests run nowhere automated; and, more importantly,
+- the two `sysctl` hardware tests run nowhere automated;
 - **code inside `#[cfg(target_os = "macos")]` is never compiled by CI** — the
   `sysctl` module and the Keychain-backed `TokenStore`. A type error in either
-  passes CI and breaks for whoever next builds on a Mac.
+  passes CI and breaks for whoever next builds on a Mac; and
+- **`client/macos` is not built at all.** The Tauri app pulls GTK and glib on
+  Linux, which the runner does not have and which would be pointless to install
+  to compile a macOS-only app, so the job is scoped to `-p hearth-core`. The
+  entire shell — window, tray, capabilities, bundling — has no automated
+  coverage on any platform. Adding it to the workspace is what first broke the
+  Linux job, on 2026-07-26.
 
 Tolerable while everyone working on the client builds it on a Mac and would hit
 that immediately. It stops being tolerable the moment someone develops on Linux,

@@ -94,10 +94,14 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
+      # Scoped to the daemon. `client/macos` is the Tauri app: it pulls GTK and
+      # glib on Linux, which the runner does not have and which would be
+      # pointless to install to compile a macOS-only app. The consequence is
+      # that **the shell is not built by CI at all** — see SHORTCUTS.md §8.11.
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy -p hearth-core --all-targets -- -D warnings
 
       # The suites needing a real `llama-server` or a real broker skip with a
       # printed note; everything else, including the fixture round-trips, runs.
       - name: Test
-        run: cargo test
+        run: cargo test -p hearth-core

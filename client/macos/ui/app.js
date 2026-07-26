@@ -26,8 +26,6 @@ function listen(event, handler) {
 const el = (name) => document.querySelector(`[data-el="${name}"]`);
 const screens = () => document.querySelectorAll('[data-screen]');
 
-let pairingUrl = null;
-
 function show(name) {
   for (const screen of screens()) {
     screen.hidden = screen.dataset.screen !== name;
@@ -178,7 +176,6 @@ document.addEventListener('click', (event) => {
 listen('pairing', ({ payload }) => {
   if (payload.kind === 'code') {
     el('code').textContent = payload.code;
-    pairingUrl = payload.url;
     el('pairing-status').textContent = `Waiting — enter it at ${payload.url}`;
   } else if (payload.kind === 'throttled') {
     el('pairing-status').textContent = 'Slowing down at the server’s request…';

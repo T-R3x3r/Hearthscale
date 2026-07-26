@@ -5,10 +5,24 @@ import prettier from 'eslint-config-prettier';
 
 export default tseslint.config(
   {
-    ignores: ['**/node_modules/**', '**/dist/**', '**/*.timestamp-*.mjs'],
+    // `**/target/**` is Cargo build output — Tauri generates JavaScript in
+    // there, and linting a build directory is never right.
+    ignores: ['**/node_modules/**', '**/dist/**', '**/target/**', '**/*.timestamp-*.mjs'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    // The desktop shell's onboarding UI. Plain browser script — no bundler, no
+    // modules — so it needs its own globals; the block below only covers
+    // TypeScript. `client/` is not a pnpm workspace member, but eslint and
+    // prettier are repo-wide tools and do cover it.
+    files: ['client/macos/ui/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'script',
+      globals: { ...globals.browser },
+    },
+  },
   {
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
