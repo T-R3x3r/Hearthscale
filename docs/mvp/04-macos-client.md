@@ -31,6 +31,21 @@ workspace. It depends on `packages/protocol` only through the checked-in fixture
 corpus (see decision 2), so `pnpm install` and `cargo build` never need each
 other.
 
+**The core is cross-platform on purpose.** Windows and Linux clients are
+roadmap, not never, so only two pieces are Apple-specific — the `sysctl`
+hardware probe and the Keychain token store — and both sit behind traits
+(`HardwareProbe`, `TokenStore`) with non-macOS implementations that return
+`UnsupportedPlatform`. CI runs the suite on **Linux** to keep it honest — 72 of
+74 tests pass there, the exceptions being the two that read real `sysctl`
+values — so porting later should mean implementing two traits, not untangling
+platform assumptions from the protocol, downloader, engine supervision and
+broker link.
+
+The trade-off: with no macOS runner, the `cfg(target_os = "macos")` code is
+never compiled by CI ([`SHORTCUTS.md`](SHORTCUTS.md) §8.11). Packaging is where
+that stops being acceptable, since a signed build is produced by CI rather than
+by someone who would have noticed.
+
 ## Decisions (settled 2026-07-26)
 
 These were the plan's three open questions. They are closed; the milestones

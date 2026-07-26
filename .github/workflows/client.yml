@@ -1,0 +1,103 @@
+name: Client (Rust)
+
+# `client/` is a separate Cargo workspace that the pnpm CI job does not touch,
+# so without this nothing automated exercises the desktop client at all
+# (`docs/mvp/SHORTCUTS.md` §8.11). That matters most for the cross-language
+# protocol contract: `packages/protocol/fixtures/` is asserted against the Zod
+# schemas by Vitest and round-tripped through serde here, and the guarantee
+# only holds if **both** halves run.
+#
+# ## Why Linux, when the client ships on macOS
+#
+# `client/core` is deliberately cross-platform — Windows and Linux clients are
+# roadmap — and **72 of its 74 tests pass on Linux**. The two that do not are
+# `hardware::tests`, which read real `sysctl` values. So a Linux runner covers
+# nearly everything, at 1x billing instead of macOS's 10x on a private repo, and
+# doubles as a portability guard: the first macOS-only dependency or unguarded
+# platform API fails here rather than being discovered whenever someone tries to
+# port.
+#
+# ## What this does NOT cover — decided 2026-07-26
+#
+# A macOS job was written, run green, and then deliberately removed as not worth
+# the cost yet. Two things are consequently unverified by CI:
+#
+#   1. The two `sysctl` hardware tests run nowhere automated.
+#   2. More importantly, **code inside `#[cfg(target_os = "macos")]` is not
+#      compiled at all** — the `sysctl` module and the Keychain-backed
+#      `TokenStore`. A type error in either would pass CI and only break for
+#      whoever next builds on a Mac.
+#
+# That risk is tolerable precisely because macOS is the ship target: everyone
+# working on this client builds it on a Mac and finds such a break immediately.
+# It stops being tolerable once someone develops on Linux, or once packaging is
+# automated. To restore, add back:
+#
+#     strategy:
+#       fail-fast: false
+#       matrix:
+#         os: [ubuntu-latest, macos-15]
+#
+# and run `runs-on: ${{ matrix.os }}`.
+#
+# Scoped by path because most pull requests touch only the website.
+# `packages/protocol` is in the filter because a schema change there is exactly
+# what this is meant to catch, even when no Rust file is touched. Job-level path
+# filters do not exist in Actions, only workflow-level ones, which is why this
+# is a separate file.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'client/**'
+      - 'packages/protocol/**'
+      - '.github/workflows/client.yml'
+  pull_request:
+    paths:
+      - 'client/**'
+      - 'packages/protocol/**'
+      - '.github/workflows/client.yml'
+
+jobs:
+  # Named `client`, not `check`, so it is distinguishable from the pnpm
+  # workflow's job in the pull-request checks list.
+  client:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: client
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Rust ships preinstalled on the runners; this pins the channel and adds
+      # the two components, without taking a third-party action for it.
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          rustc --version
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            client/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('client/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      # The suites needing a real `llama-server` or a real broker skip with a
+      # printed note; everything else, including the fixture round-trips, runs.
+      - name: Test
+        run: cargo test

@@ -23,7 +23,6 @@ hex = "0.4.3"
 libc = "0.2.189"
 rand = "0.10.2"
 reqwest = { version = "0.13.4", default-features = false, features = ["rustls", "json", "stream", "http2", "charset"] }
-security-framework = "3.7.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 sha2 = "0.11.0"
@@ -33,6 +32,13 @@ tokio-tungstenite = { version = "0.30.0", default-features = false, features = [
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 uuid = { version = "1.24.0", features = ["serde", "v4"] }
+
+# macOS-only, so the crate still builds elsewhere — needed for a Linux CI job
+# or a Linux dev box, and it is why `storage::KeychainStore` has a
+# non-macOS impl that returns `UnsupportedPlatform` rather than failing to
+# compile (`SHORTCUTS.md` §8.11).
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3.7.0"
 
 [dev-dependencies]
 hex = "0.4.3"

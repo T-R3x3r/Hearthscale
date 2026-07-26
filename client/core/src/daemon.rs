@@ -17,12 +17,13 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::{interval, MissedTickBehavior};
 use uuid::Uuid;
 
+use crate::backoff::{Backoff, BackoffConfig};
 use crate::catalog::{Catalog, CatalogError, CatalogModel};
 use crate::config::{Config, ConfigError};
 use crate::download::{DownloadError, DownloadProgress, Downloader};
 use crate::engine::{self, EngineConfig, EngineError, LlamaClient, LlamaServer};
 use crate::hardware::{HardwareError, HardwareProbe};
-use crate::link::{self, Backoff, BackoffConfig, LinkConfig, LinkEvent, LinkHandle};
+use crate::link::{self, LinkConfig, LinkEvent, LinkHandle};
 use crate::pairing::{PairingClient, PairingError, PairingEvent};
 use crate::protocol::{
     Body, FinishReason, InferenceChunk, InferenceDone, InferenceError, InferenceRequest, Message,
