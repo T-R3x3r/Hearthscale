@@ -39,7 +39,14 @@ hidden. There is currently **no way to replay onboarding without unpairing**
 | `ui/tokens.css`     | Design tokens **vendored** from `apps/web` — see below             |
 | `icons/icon-gs.png` | The menu bar icon; `icon-gs.tga` is its editable source            |
 
-## Three things that will bite you
+## Four things that will bite you
+
+**A missing capability fails silently.** Tauri 2 permits your own commands by
+default but gates `core:*` plugins — including `listen` — behind
+`capabilities/default.json`. Without it every listener rejects at load and the
+window simply never receives anything, while `invoke` keeps working and `emit`
+keeps returning `Ok`. It reads as a broken backend. `listen` is wrapped in
+`ui/app.js` so this surfaces rather than vanishing (`SHORTCUTS.md` §8.24).
 
 **The tray icon must be a template image.** macOS draws it from the **alpha
 channel only** — RGB is discarded so the system can recolour the silhouette for

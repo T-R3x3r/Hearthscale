@@ -1093,6 +1093,34 @@ run (`tauri-driver`) over the four screens. The command-name class of bug is
 cheaper to catch than that: a test asserting every `invoke(...)` string in
 `ui/app.js` appears in `generate_handler!`.
 
+### 8.24 A missing Tauri capability fails silently — ~~**High**~~ **fixed 2026-07-26**
+
+Tauri 2 gates the core plugins behind capability files. Your **own** commands
+are permitted by default; `listen` is a `core:event` call and is not. The
+project was hand-scaffolded rather than generated, so `capabilities/` did not
+exist — and every `listen(...)` in the onboarding window rejected at load.
+
+Nothing said so. `invoke` worked, the daemon ran, `emit` returned `Ok` from
+Rust, and the rejected promises had no `.catch`, so the failure existed only as
+an unhandled rejection inside the webview. The whole event channel was dead from
+the first launch: no pairing code, a progress bar that never moved, no status
+updates. Three reported symptoms, one cause.
+
+_What it cost:_ an afternoon, and a confidently wrong diagnosis in between. The
+evidence — `emit` succeeding while the window saw nothing — fits both "the
+webview is blocking delivery" and "the listener was never registered", and the
+first theory (a restrictive CSP, since Tauri pushes events by evaluating JS) is
+plausible enough to chase. It was wrong, and the `'unsafe-eval'` added to test
+it has been reverted.
+
+**Fixed:** `client/macos/capabilities/default.json` grants `core:default` plus
+`core:window:allow-hide`. More usefully, `listen` is now wrapped so a
+registration failure is shown in the window instead of vanishing — the class of
+bug, not the instance.
+
+Worth knowing generally: **anything hand-scaffolded from Tauri's docs will miss
+this**, and the symptom points away from the cause.
+
 ---
 
 ## Suggested order

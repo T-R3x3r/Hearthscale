@@ -6,7 +6,22 @@
 // side emits.
 
 const { invoke } = window.__TAURI__.core;
-const { listen } = window.__TAURI__.event;
+const { listen: tauriListen } = window.__TAURI__.event;
+
+/**
+ * `listen` with its failure made visible.
+ *
+ * Registration is a `core:event` call, so it needs a capability — and when one
+ * is missing the promise **rejects silently**. Every listener in this file
+ * failed that way once, which looked exactly like a broken backend: commands
+ * worked, the daemon ran, and nothing the daemon emitted ever arrived. A bare
+ * `listen(...)` gives no hint. This one says so.
+ */
+function listen(event, handler) {
+  tauriListen(event, handler).catch((error) => {
+    fail(`Hearth cannot receive "${event}" updates from the daemon: ${error}`);
+  });
+}
 
 const el = (name) => document.querySelector(`[data-el="${name}"]`);
 const screens = () => document.querySelectorAll('[data-screen]');
@@ -29,7 +44,7 @@ function clearError() {
   el('error').hidden = true;
 }
 
-/** Ask the Rust side what this Mac is and whether it is already set up. */
+/** Ask the Rust side what this Mac is and what state it is in. */
 async function loadSetup() {
   const info = await invoke('setup');
 
@@ -47,6 +62,59 @@ async function loadSetup() {
   el('model-name').textContent = machine.modelName;
   el('model-size').textContent = `${machine.modelDownloadGb} GB download, once`;
   return info;
+}
+
+/**
+ * Decide which screen to show from live state.
+ *
+ * Called on load and every time the window is opened — never only once. The
+ * window is long-lived and usually hidden, so its contents go stale, and an
+ * event that fires before the webview finishes loading is lost with no way to
+ * recover it. Deriving the screen from `setup` is what makes a revoked Mac
+ * offer pairing again instead of sitting on a dead progress bar.
+ */
+async function render() {
+  const info = await loadSetup();
+
+  if (info.status === 'signedOut') {
+    clearError();
+    fail('This Mac was removed from your account. Pair it again to bring it back.');
+    resetProgress();
+    show('welcome');
+    return;
+  }
+
+  if (info.status === 'replaced') {
+    fail('Another copy of Hearth took this device over. This one has stopped.');
+    resetProgress();
+    show('welcome');
+    return;
+  }
+
+  if (!info.paired || info.status === 'unpaired') {
+    resetProgress();
+    show('welcome');
+    return;
+  }
+
+  show('progress');
+}
+
+/** Put the progress screen back to its starting state before reusing it. */
+function resetProgress() {
+  el('meter').style.width = '0%';
+  el('progress-step').textContent = 'Step 3 of 3 · Getting ready';
+  el('progress-title').textContent = 'Downloading the model';
+  el('progress-detail').textContent = 'This happens once.';
+  el('progress-note').textContent = '';
+  el('done-actions').hidden = true;
+  el('tray-hint').hidden = true;
+  // The welcome button disables itself on click; re-enable it so a second
+  // attempt is possible.
+  const begin = document.querySelector('[data-action="begin"]');
+  if (begin) begin.disabled = false;
+  const start = document.querySelector('[data-action="start"]');
+  if (start) start.disabled = false;
 }
 
 // ---------- Actions ----------
@@ -149,20 +217,16 @@ listen('status', ({ payload }) => {
     el('progress-note').textContent = '';
     el('done-actions').hidden = false;
     el('tray-hint').hidden = false;
-  } else if (payload === 'signedOut') {
-    fail('This device was removed from your account. Set it up again to reconnect.');
-    show('welcome');
-  } else if (payload === 'replaced') {
-    fail('Another copy of Hearth took this device over. This one has stopped.');
+  } else if (payload === 'signedOut' || payload === 'replaced') {
+    // Re-derive rather than patch: these end the session, and the window has
+    // to go all the way back to a state the user can act from.
+    render();
   }
 });
 
+// Emitted when the tray opens the window.
+listen('refresh', () => render());
+
 // ---------- Start ----------
 
-loadSetup()
-  .then((info) => {
-    // Already set up: the daemon is starting on its own, so land on progress
-    // rather than asking the user to set up a Mac that is already set up.
-    show(info.paired ? 'progress' : 'welcome');
-  })
-  .catch((error) => fail(String(error)));
+render().catch((error) => fail(String(error)));

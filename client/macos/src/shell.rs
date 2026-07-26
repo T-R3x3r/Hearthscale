@@ -144,6 +144,13 @@ impl Shell {
         mut on_event: impl FnMut(DaemonEvent) + Send + 'static,
     ) -> Result<(), DaemonError> {
         let mut running = self.running.lock().await;
+        // A daemon that returned on its own — revoked, or replaced — leaves its
+        // handle behind. Treating that as "already running" makes every later
+        // start a silent no-op, which is what stopped a re-pair from ever
+        // bringing the device back.
+        if running.as_ref().is_some_and(|r| r.task.is_finished()) {
+            *running = None;
+        }
         if running.is_some() {
             return Ok(());
         }

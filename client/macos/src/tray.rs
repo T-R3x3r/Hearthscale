@@ -6,7 +6,7 @@
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIcon;
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use crate::shell::ShellStatus;
 
@@ -45,9 +45,11 @@ pub fn build_menu(
 
     if status.needs_attention() {
         // Nothing to pause or resume; the user has to go through the window.
+        // "Pair" is the word the web app and the docs use; "sign in" would be
+        // a third name for the same thing.
         let label = match status {
-            ShellStatus::Unpaired => "Set up Hearth…",
-            ShellStatus::SignedOut => "Sign in again…",
+            ShellStatus::Unpaired => "Pair this Mac…",
+            ShellStatus::SignedOut => "Pair this Mac again…",
             _ => "Open Hearth…",
         };
         menu.append(&MenuItem::with_id(app, ITEM_SETUP, label, true, None::<&str>)?)?;
@@ -85,5 +87,10 @@ pub fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("onboarding") {
         let _ = window.show();
         let _ = window.set_focus();
+        // Re-derive the screen from live state. The window is long-lived and
+        // usually hidden, so by the time it is opened its contents can be
+        // minutes stale — and any event it missed while loading is gone for
+        // good.
+        let _ = app.emit("refresh", ());
     }
 }

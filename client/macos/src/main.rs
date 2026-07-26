@@ -57,6 +57,11 @@ impl AppState {
 #[serde(rename_all = "camelCase")]
 struct Setup {
     paired: bool,
+    /// The live status. Without this the window could only learn its state from
+    /// events, and an event that fires before the webview has finished loading
+    /// is simply lost — which left a revoked Mac showing a download progress
+    /// bar and no way to pair.
+    status: ShellStatus,
     machine: Option<MachineSummary>,
     /// Present when this Mac could not be described. A machine we cannot size
     /// is one we must not silently recommend a 9 GB model to.
@@ -66,9 +71,10 @@ struct Setup {
 #[tauri::command]
 async fn setup(state: State<'_, AppState>) -> Result<Setup, String> {
     let paired = state.shell.is_paired();
+    let status = *state.status.lock().await;
     Ok(match state.shell.machine_summary() {
-        Ok(machine) => Setup { paired, machine: Some(machine), error: None },
-        Err(error) => Setup { paired, machine: None, error: Some(error.to_string()) },
+        Ok(machine) => Setup { paired, status, machine: Some(machine), error: None },
+        Err(error) => Setup { paired, status, machine: None, error: Some(error.to_string()) },
     })
 }
 
@@ -81,23 +87,47 @@ async fn pair(app: AppHandle) -> Result<(), String> {
     let daemon = app.state::<AppState>().shell.daemon();
     let emitter = app.clone();
 
-    daemon
+    tracing::info!("pairing: starting the device-code exchange");
+
+    let result = daemon
         .pair(&mut move |event| {
             if let DaemonEvent::Pairing(pairing) = event {
-                let _ = emitter.emit("pairing", PairingUpdate::from(pairing));
+                let update = PairingUpdate::from(pairing);
+                // Deliberately not logging the payload: a pairing code is a
+                // credential-in-waiting, and this log is a plain file.
+                match emitter.emit("pairing", &update) {
+                    Ok(()) => tracing::debug!(kind = update.kind(), "pairing: sent to the window"),
+                    Err(error) => tracing::error!(%error, "pairing: emit failed"),
+                }
             }
         })
-        .await
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+        .await;
+
+    match &result {
+        Ok(credentials) => tracing::info!(device = %credentials.device_id, "pairing: complete"),
+        Err(error) => tracing::error!(%error, "pairing: failed"),
+    }
+
+    result.map(|_| ()).map_err(|error| error.to_string())
 }
 
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 enum PairingUpdate {
     Code { code: String, url: String },
     Waiting,
     Throttled,
+}
+
+impl PairingUpdate {
+    /// The variant name alone — safe to log, unlike the code itself.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Code { .. } => "code",
+            Self::Waiting => "waiting",
+            Self::Throttled => "throttled",
+        }
+    }
 }
 
 impl From<PairingEvent> for PairingUpdate {
