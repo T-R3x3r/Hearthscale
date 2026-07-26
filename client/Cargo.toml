@@ -5,10 +5,9 @@
 # `packages/protocol` is the checked-in fixture corpus both suites read, so
 # `pnpm install` and `cargo build` never need to know about each other.
 #
-# `macos/` (the Tauri shell) joins this list when it exists.
 [workspace]
 resolver = "2"
-members = ["core"]
+members = ["core", "macos"]
 
 [workspace.package]
 version = "0.1.0"

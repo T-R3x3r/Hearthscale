@@ -1,0 +1,100 @@
+/* Design tokens, vendored from apps/web/src/styles/design-system.css.
+ *
+ * The shell is a separate Cargo workspace with no JS toolchain, so it cannot
+ * import the web app's stylesheet — see docs/mvp/SHORTCUTS.md §8.20. This file
+ * is the `:root` block copied verbatim; regenerate it with
+ * `client/macos/scripts/sync-design-tokens.sh` rather than editing by hand.
+ *
+ * Only tokens are vendored. Components are NOT copied: the shell's four
+ * onboarding screens are built from these variables directly, so there is one
+ * place to look when a colour or a typeface changes.
+ */
+
+:root {
+  /* surfaces */
+  --paper: #f7efdf;
+  --paper-2: #fbf5e9;
+  --ink: #0c162b;
+  --ink-soft: #4a5468;
+  --ink-25: rgba(12, 22, 43, 0.25);
+  --ink-30: rgba(12, 22, 43, 0.3);
+  --ink-35: rgba(12, 22, 43, 0.35);
+
+  /* accent — one, and only one */
+  --ember: #e2551e;
+  --ember-deep: #8a3c0c;
+  --rust: #b8641a;
+  --gold: #ff9d2e;
+  --gold-2: #ffd074;
+  --blueprint: #6596b7;
+
+  /* on-ink text */
+  --on-ink: #f7efdf;
+  --on-ink-2: #94a1b8;
+  --on-ink-3: #5e6b83;
+  --line-ink: #2b3852;
+
+  /* type */
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+
+  --radius: 0;
+  --hairline: 1px solid var(--ink);
+  --hairline-ink: 1px solid var(--line-ink);
+
+  /* hatch library — backgrounds only, 1px lines every 5-7px */
+  --hatch-ember-strong: repeating-linear-gradient(
+    90deg,
+    rgba(224, 122, 31, 0.22) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-ember-vert: repeating-linear-gradient(
+    90deg,
+    rgba(224, 122, 31, 0.12) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-ember-pro: repeating-linear-gradient(
+    90deg,
+    rgba(224, 122, 31, 0.14) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-ember: repeating-linear-gradient(
+    45deg,
+    rgba(224, 122, 31, 0.12) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-blueprint: repeating-linear-gradient(
+    -45deg,
+    rgba(101, 150, 183, 0.18) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-blueprint-mat: repeating-linear-gradient(
+    90deg,
+    rgba(101, 150, 183, 0.4) 0 1px,
+    transparent 1px 5px
+  );
+  --hatch-on-ink: repeating-linear-gradient(
+    45deg,
+    rgba(247, 239, 223, 0.07) 0 1px,
+    transparent 1px 7px
+  );
+
+  /* layout */
+  /*
+   * Below the hero every band is full-bleed but its CONTENT is capped and
+   * centred, so sections share one left edge and wide screens leave margin at
+   * the edges rather than a hole in the middle. `--gutter` resolves per element
+   * (the 100% is the element's own containing block), so it can be used for
+   * padding-inline on text bands and margin-inline on bordered grids.
+   */
+  --content-max: 1200px;
+  --content-inset: 40px;
+  --gutter: max(var(--content-inset), (100% - var(--content-max)) / 2);
+  --nav-h: 63px; /* 62px bar + 1px rule */
+  --nav-h-mobile: 60px;
+  --gutter-mobile: 20px;
+  --z-nav: 50;
+  --z-drawer: 45;
+
+  --t: 120ms linear; /* the only transition speed — docs/DESIGN.md §5 */
+}

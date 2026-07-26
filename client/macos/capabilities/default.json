@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The onboarding window: receive daemon events, and hide itself when the user closes it.",
+  "windows": ["onboarding"],
+  "permissions": ["core:default", "core:window:allow-hide"]
+}

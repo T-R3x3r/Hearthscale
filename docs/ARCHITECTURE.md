@@ -28,7 +28,7 @@ brand/visual rules in [`BRAND.md`](BRAND.md).
 | Hosting  | **AWS Lightsail Container Service** (nano) behind **Caddy** + a **Cloudflare Tunnel** — **the whole MVP, product included** (decided 2026-07-25; see §7)            |
 | Database | **Drizzle ORM + node-postgres → PlanetScale Postgres**, in a dedicated `hearthscale` schema                                                                         |
 | Auth     | **Better Auth**, **Google only** — no email/password for the MVP (decided 2026-07-25)                                                                               |
-| Product  | **Zod** wire protocol + **WebSocket broker** (built); **Rust** client daemon `client/core` (built), **Tauri** shell + DMG (planned)                                 |
+| Product  | **Zod** wire protocol + **WebSocket broker** (built); **Rust** client daemon `client/core` and **Tauri** shell `client/macos` (built); signed DMG (planned)         |
 
 Deliberately few, boring dependencies — no Next.js/Nest, no state library. Add
 libraries only when a real need appears.
@@ -47,7 +47,8 @@ packages/
 client/           SEPARATE CARGO WORKSPACE — no pnpm command builds or tests it
   core/           Rust daemon: protocol, hardware, catalog, download, engine, link — built
   core/sidecar-bin/  llama.cpp `llama-server`, fetched by script, never committed
-  macos/          Tauri "Hearth" app (planned)
+  macos/          Tauri "Hearth" tray app — onboarding + menu bar built; not packaged
+  macos/ui/       four static onboarding screens; no JS toolchain, tokens vendored
 infra/caddy/      public router container (Caddyfile + Dockerfile)
 Dockerfile        builds apps/web + apps/api into one image (the site container)
 apps/broker/Dockerfile   the broker container — build context is the REPO ROOT
@@ -103,15 +104,16 @@ Two things the merge forced, worth knowing because they are load-bearing:
   online, chats answered from a phone on cellular, survives a broker redeploy,
   and treats revocation as terminal.
 
-**Next code work:** package the client — the Tauri shell (`client/macos`), then
-signing, notarization and a DMG. Every behavioural clause of the client's exit
-criterion is already verified; what remains is that a user cannot install it.
-Real marketing content remains separate work.
+**Next code work:** package the client. The Tauri shell exists — it onboards,
+sits in the menu bar and serves — but `cargo tauri build` would produce a bundle
+with **no inference engine**, because nothing declares the `llama-server`
+sidecar ([`mvp/SHORTCUTS.md`](mvp/SHORTCUTS.md) §8.22). After that: signing,
+notarization and a DMG. Real marketing content remains separate work.
 
 **Verification boundary:** 213 Vitest tests pass locally (118 broker, 57
 protocol, 38 API), including real-Postgres store/API suites, conversation
-lifecycle constraints, and signed-session behavior. Separately, 79 Rust tests
-cover `client/core` (`cargo test` — **not** part of `pnpm test`), including
+lifecycle constraints, and signed-session behavior. Separately, 84 Rust tests
+cover `client/core` and the shell (`cargo test` — **not** part of `pnpm test`), including
 serde round-trips of the shared protocol fixtures; further suites covering a
 real `llama-server` and a real broker are opt-in and skip without them. Ten Playwright tests cover
 the browser auth gate, a real signed seeded session, and the full Postgres +
@@ -330,7 +332,7 @@ above builds or tests it:
 
 ```bash
 cd client
-cargo test       # 79 tests; those needing a real engine or broker skip
+cargo test       # 84 tests; those needing a real engine or broker skip
 cargo clippy --all-targets -- -D warnings
 core/scripts/fetch-llama-server.sh   # the inference sidecar, once
 ```

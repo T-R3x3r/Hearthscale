@@ -816,10 +816,16 @@ Linux job fails the moment someone couples the core to macOS.
 **Still owed — the reason this is "mostly":** there is no macOS runner. One was
 written and run green, then dropped as not worth 10x billing yet. So:
 
-- the two `sysctl` hardware tests run nowhere automated; and, more importantly,
+- the two `sysctl` hardware tests run nowhere automated;
 - **code inside `#[cfg(target_os = "macos")]` is never compiled by CI** — the
   `sysctl` module and the Keychain-backed `TokenStore`. A type error in either
-  passes CI and breaks for whoever next builds on a Mac.
+  passes CI and breaks for whoever next builds on a Mac; and
+- **`client/macos` is not built at all.** The Tauri app pulls GTK and glib on
+  Linux, which the runner does not have and which would be pointless to install
+  to compile a macOS-only app, so the job is scoped to `-p hearth-core`. The
+  entire shell — window, tray, capabilities, bundling — has no automated
+  coverage on any platform. Adding it to the workspace is what first broke the
+  Linux job, on 2026-07-26.
 
 Tolerable while everyone working on the client builds it on a Mac and would hit
 that immediately. It stops being tolerable the moment someone develops on Linux,
@@ -871,28 +877,6 @@ three routes:
    cannot be tested before there is something signed to test.
 
 Until then, expect the prompt on every dev rebuild and do not read it as a bug.
-
-### 8.19 Killing the daemon orphans `llama-server` and its memory — ~~**High**~~ **fixed 2026-07-26**
-
-`kill_on_drop` reaps the sidecar when `LlamaServer` is dropped, and `Ctrl-C` ran
-the graceful path. Neither applied when the daemon died by **signal**: nothing
-was dropped, and the child was reparented and kept running. Killing a daemon
-serving Qwen3-14B left `pid=39569 rss=13.5 GB` behind with nothing owning it.
-
-**Fixed in two parts, because `SIGKILL` cannot be caught:**
-
-- **`SIGTERM` now routes through the same shutdown path as `SIGINT`** — that
-  covers `pkill`, `killall`, logout, Force Quit's first signal, and a container
-  stop.
-- **The engine's pid is recorded and swept at the next start.** The sweep does
-  **not** trust the number: pids are recycled, and killing whatever inherited
-  one would be far worse than leaking memory, so it confirms the process is
-  still an `llama-server` via `ps` first. A test spawns an innocent `sleep`
-  under a recorded pid and asserts the sweep declines to kill it.
-
-Verified live, both paths: `SIGTERM` left **zero** `llama-server` processes and
-cleared the record; `SIGKILL` orphaned 13.4 GB as expected, and the next start
-reaped it — `reaped an llama-server orphaned by a previous run pid=46114`.
 
 ### 8.13 `memoryUsedBytes` is never reported — **Low**
 
@@ -993,6 +977,156 @@ live.
 reports `n_ctx` — and advertise that, so the number in the web app is the one
 the engine will actually honour.
 
+### 8.19 Killing the daemon orphans `llama-server` and its memory — ~~**High**~~ **fixed 2026-07-26**
+
+`kill_on_drop` reaps the sidecar when `LlamaServer` is dropped, and `Ctrl-C` ran
+the graceful path. Neither applied when the daemon died by **signal**: nothing
+was dropped, and the child was reparented and kept running. Killing a daemon
+serving Qwen3-14B left `pid=39569 rss=13.5 GB` behind with nothing owning it.
+
+**Fixed in two parts, because `SIGKILL` cannot be caught:**
+
+- **`SIGTERM` now routes through the same shutdown path as `SIGINT`** — that
+  covers `pkill`, `killall`, logout, Force Quit's first signal, and a container
+  stop.
+- **The engine's pid is recorded and swept at the next start.** The sweep does
+  **not** trust the number: pids are recycled, and killing whatever inherited
+  one would be far worse than leaking memory, so it confirms the process is
+  still an `llama-server` via `ps` first. A test spawns an innocent `sleep`
+  under a recorded pid and asserts the sweep declines to kill it.
+
+Verified live, both paths: `SIGTERM` left **zero** `llama-server` processes and
+cleared the record; `SIGKILL` orphaned 13.4 GB as expected, and the next start
+reaped it — `reaped an llama-server orphaned by a previous run pid=46114`.
+
+**Then found again in the shipped artifact, 2026-07-26.** The fix above went
+into `hearthd`'s `main`, and the Tauri app has its own. Tauri turns the Dock's
+Quit and a logout into `RunEvent::Exit`, but nothing catches a signal, so
+`SIGTERM`ing a built `Hearth.app` killed it outright and left the engine
+running. Caught by testing the bundle rather than assuming the earlier fix
+covered it — the dev tool was protected and the product was not. The shell now
+routes `SIGTERM` and `SIGINT` through the same shutdown path; re-verified
+against a rebuilt bundle.
+
+### 8.20 The design tokens are vendored, not imported — **Medium**
+
+The shell has no JS toolchain — `client/` is a Cargo workspace, deliberately not
+a pnpm member — so it cannot import `apps/web/src/styles/design-system.css`. It
+keeps a copy of the `:root` token block in `client/macos/ui/tokens.css`.
+
+Chosen over the alternatives on 2026-07-26: adding Vite and React to `client/`
+for four onboarding screens would have made the two-workspace split untrue and
+doubled the client's CI toolchain, and extracting a shared design package is a
+refactor of the shipped site to serve a window that did not exist yet.
+
+_What breaks:_ a palette or typeface change in the web app does not reach the
+shell, and nothing fails — the shell simply goes on rendering last month's
+colours. Silent divergence between two surfaces of the same brand is exactly
+what `BRAND.md` exists to prevent.
+
+**Fix:** `client/macos/scripts/sync-design-tokens.sh` re-copies the block and
+`--check` fails when it is stale, which makes the drift mechanical rather than
+manual. It is **not wired into CI** — the client workflow does not run it,
+because the token file and the web app change on different branches and a
+cross-workspace check would fail builds that touched neither. Wiring it in, or
+extracting the shared package, is the real fix.
+
+Only tokens are copied. Components are not, so there is one place to look when a
+colour changes rather than a divergent component library.
+
+### 8.21 The brand's monochrome icons are not macOS template images — **Low**
+
+A macOS menu-bar icon is a **template image**: drawn from its alpha channel
+alone, with RGB discarded so the system can recolour the silhouette for light
+and dark menu bars. The brand set's `icon-mono-*.png` files look monochrome but
+measure **93% opaque**, so as a template they render a solid block.
+
+Cost us two rounds on 2026-07-26: first the colour app icon, then the mono
+asset, each producing a featureless block in the menu bar. A hand-rolled check
+of the alpha channel reported the opposite and was wrong — it skipped reversing
+the PNG row filters, so it measured noise. The tray now ships
+`client/macos/icons/icon-gs.png` (56% transparent), with `icon-gs.tga` as its
+editable source.
+
+**Fix:** none needed for the tray, but the trap is live for anyone reaching for
+`web/brand/icon-mono-*.png` for a status item, and `generate-icons.py` gives no
+hint that its output is unsuitable. Worth a note there, or a genuine template
+variant in the brand set.
+
+### 8.22 A packaged app would have no inference engine — ~~**High**~~ **fixed 2026-07-26**
+
+`llama-server` is fetched into `client/core/sidecar-bin/` and not committed, and
+nothing copied it into the bundle. `cargo tauri build` produced a `Hearth.app`
+whose engine was simply absent — invisible in development, because the shell
+falls back to the repo's copy when the configured path does not exist.
+
+**Fixed** as a bundle **resource**, not a Tauri sidecar. `externalBin` copies a
+single binary, and this is a directory: `llama-server` resolves 35 dylibs
+through `@rpath` with an `LC_RPATH` of `@loader_path`, so they must travel
+together and sit beside it. `Shell::resolve_sidecar` looks in
+`Contents/Resources/sidecar-bin/` before the repo, with an explicit
+`HEARTH_ENGINE_BINARY` or an existing configured path winning over both.
+
+Verified against a real bundle rather than reasoned about: the engine is
+present, the 35 dylibs are beside it, the executable bit survives bundling,
+`llama-server --version` runs from inside the `.app`, and the packaged app came
+online serving from `Hearth.app/Contents/Resources/`.
+
+The repo fallback stays, because it is what makes `cargo tauri dev` work — but
+it is deliberately last, deliberately narrow, and it is exactly what hid this
+for an afternoon.
+
+### 8.23 The onboarding screens have no automated coverage — **Medium**
+
+`client/macos` has unit tests for the state mapping the tray renders from, and
+nothing that exercises the four onboarding screens. There is no headless run of
+the window, and no assertion that a command the JS calls actually exists — one
+invented command name (`open_dashboard_url_override`) made it into the first
+draft and would only have failed at the click.
+
+Worse for iteration: the screens cannot be reached on a paired Mac at all. The
+shell hardcodes the Keychain store with no `--ephemeral` equivalent, so once a
+machine is set up the app skips straight to serving and the only way to see
+onboarding again is to unpair for real.
+
+_What breaks:_ the first-run experience — the one flow a new user cannot avoid
+and the one this branch exists to provide — is verified by hand, once, on a
+machine that has to be unpaired first.
+
+**Fix:** an `--ephemeral` flag or `HEARTH_EPHEMERAL` env override on the shell
+so onboarding can be replayed without destroying a real pairing, and a WebDriver
+run (`tauri-driver`) over the four screens. The command-name class of bug is
+cheaper to catch than that: a test asserting every `invoke(...)` string in
+`ui/app.js` appears in `generate_handler!`.
+
+### 8.24 A missing Tauri capability fails silently — ~~**High**~~ **fixed 2026-07-26**
+
+Tauri 2 gates the core plugins behind capability files. Your **own** commands
+are permitted by default; `listen` is a `core:event` call and is not. The
+project was hand-scaffolded rather than generated, so `capabilities/` did not
+exist — and every `listen(...)` in the onboarding window rejected at load.
+
+Nothing said so. `invoke` worked, the daemon ran, `emit` returned `Ok` from
+Rust, and the rejected promises had no `.catch`, so the failure existed only as
+an unhandled rejection inside the webview. The whole event channel was dead from
+the first launch: no pairing code, a progress bar that never moved, no status
+updates. Three reported symptoms, one cause.
+
+_What it cost:_ an afternoon, and a confidently wrong diagnosis in between. The
+evidence — `emit` succeeding while the window saw nothing — fits both "the
+webview is blocking delivery" and "the listener was never registered", and the
+first theory (a restrictive CSP, since Tauri pushes events by evaluating JS) is
+plausible enough to chase. It was wrong, and the `'unsafe-eval'` added to test
+it has been reverted.
+
+**Fixed:** `client/macos/capabilities/default.json` grants `core:default` plus
+`core:window:allow-hide`. More usefully, `listen` is now wrapped so a
+registration failure is shown in the window instead of vanishing — the class of
+bug, not the instance.
+
+Worth knowing generally: **anything hand-scaffolded from Tauri's docs will miss
+this**, and the symptom points away from the cause.
+
 ---
 
 ## Suggested order
@@ -1015,7 +1149,11 @@ the engine will actually honour.
     Finish it before packaging is automated.
 12. ~~**8.6, 8.6b** — stall detection and retry for the download.~~ Done
     2026-07-26.
-13. Everything else, roughly by severity.
+13. ~~**8.22** — bundle the `llama-server` sidecar.~~ Done 2026-07-26, verified
+    against a real bundle.
+14. **8.23** — a way to replay onboarding without unpairing, and coverage for
+    the four screens a new user cannot avoid.
+15. Everything else, roughly by severity.
 
 **Where things stand (2026-07-26):** the broker is durable and every **High**
 fixable inside it is fixed. Google auth, the broker, and the chat surface are
