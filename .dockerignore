@@ -5,5 +5,11 @@
 docs
 web
 *.md
+
+# The desktop client is not a pnpm workspace member and nothing in either image
+# needs it — but both Dockerfiles `COPY . .`, so without this the build context
+# grows by ~2 GB of Cargo artifacts and the vendored llama.cpp sidecar, on every
+# deploy of the marketing site.
+client
 .env
 .env.*
