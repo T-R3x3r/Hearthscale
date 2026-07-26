@@ -3,6 +3,26 @@ name: Deploy (AWS Lightsail)
 on:
   push:
     branches: [main]
+    # A deployment replaces the ENTIRE Lightsail service, which disconnects
+    # every paired device and kills every in-flight answer (SHORTCUTS.md §2.1).
+    # These paths cannot change either image, so redeploying for them buys an
+    # outage and a byte-identical container.
+    #
+    # This list mirrors `.dockerignore` — that file is the definition of "not in
+    # the build context", and the two must be kept in step. Anything excluded
+    # there and *not* listed here only costs a needless deploy; anything listed
+    # here but shipped in an image would silently fail to deploy, which is the
+    # dangerous direction. `client/` is safe on both counts: it is a separate
+    # Cargo workspace and is not a pnpm workspace member, so neither image
+    # contains it.
+    paths-ignore:
+      - 'docs/**'
+      - 'client/**'
+      - '**/*.md'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/client.yml'
+  # Always available as an escape hatch — including for a change this filter
+  # skipped that turns out to matter after all.
   workflow_dispatch:
 
 concurrency:
