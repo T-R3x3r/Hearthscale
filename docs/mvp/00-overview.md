@@ -166,7 +166,9 @@ Everything knowingly deferred is catalogued with severity in [`SHORTCUTS.md`](SH
       device is now proven; the jittered backoff exists for exactly this, but
       fleet scale is unverified.
 - [ ] Mac sleep/wake behavior.
-- [ ] Slow-network model download resume.
+- [x] Slow-network model download resume — proven in the wild 2026-07-26: the
+      9 GB fetch died at 90%, resumed from 8.6 GB, and the SHA-256 still
+      matched. It needed a manual re-run ([`SHORTCUTS.md`](SHORTCUTS.md) §8.6b).
 - [ ] Two devices on one account.
 
 ## Verification status

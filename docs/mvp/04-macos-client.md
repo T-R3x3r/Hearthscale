@@ -126,6 +126,14 @@ both and they are hard to see from the UI.
   - The certificate must be **Developer ID Application** — not Apple Distribution / Mac App Store, which cannot sign self-distributed DMGs — and `notarytool` needs separate credentials (an App Store Connect API key or an app-specific password).
   - On an **Individual** account the signature carries the developer's legal name, and that is what Gatekeeper shows on first launch. Showing "Hearthscale" instead needs an Organization account, which is not an instant conversion.
 - The `llama-server` sidecar is fetched by `client/core/scripts/fetch-llama-server.sh` from a pinned llama.cpp release and checksum-verified; it is **not** committed. Packaging copies it into the bundle and it must be signed with the app.
+- **Keychain: prove an update does not prompt.** A Keychain item's ACL is bound
+  to the creating code identity, and a mismatch shows the user a modal asking
+  for their **login password** — which on a consumer Mac reads as malware. Sign,
+  install, pair, then install a _second_ signed build and confirm no prompt.
+  Also ensure only one binary in the bundle reads the item, and set
+  `kSecAttrAccessibleAfterFirstUnlock` so a launch-at-login daemon can read it
+  after a reboot. Details and the three ways this reaches users:
+  [`SHORTCUTS.md`](SHORTCUTS.md) §8.12.
 - Auto-update via Tauri updater: stretch goal, not MVP-blocking.
 
 ## Verification

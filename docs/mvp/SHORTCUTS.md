@@ -691,6 +691,30 @@ no retry. Resume works perfectly — but only if something ends the attempt.
 **Fix:** an idle timeout between chunks (not a total timeout — a 9 GB download
 is legitimately long), then fall into the existing resume path.
 
+### 8.6b A dropped connection ends the download instead of resuming it — **High**
+
+The resume machinery is correct and the retry that would use it does not exist.
+A transport failure mid-stream propagates straight out of `fetch`, so `run`
+gives up and the daemon exits.
+
+Not hypothetical: fetching Qwen3-14B from Hugging Face on 2026-07-26 died at
+**90%** with `error decoding response body`, after eight minutes. Re-running
+resumed from 8.6 GB and finished in seconds, and the SHA-256 matched — so
+everything expensive worked, and the only thing missing was the loop that tries
+again.
+
+_What breaks:_ the first-run experience, in the way most likely to lose a user.
+They wait eight minutes, watch it reach 90%, and get an error with no progress
+bar left and no obvious "resume" — even though the bytes are safe on disk and a
+retry costs seconds. Combined with §8.17 (the device is invisible for the whole
+download) there is nothing on the website contradicting the impression that the
+product is broken.
+
+**Fix:** retry inside `fetch` with backoff — the resume path already does the
+hard part, so this is a loop around `stream_to_part` plus a cap on consecutive
+failures. Worth pairing with §8.6's idle timeout, since a stall and a drop
+should land in the same recovery path.
+
 ### 8.7 No disk-space check before a 9 GB download — **Low**
 
 Nothing looks at free space. The 14B model is 9 GB and the `.part` file grows
@@ -764,19 +788,50 @@ stubbed), and `security-framework` is currently an unconditional dependency, so
 it must move under `[target.'cfg(target_os = "macos")'.dependencies]` before the
 crate will build anywhere else at all.
 
-### 8.12 The Keychain item is shared by name between binaries — **Low**
+### 8.12 A Keychain password prompt reaches the user — **High**
 
-`hearthd` and the future Tauri app both use service `com.hearthscale.hearth`,
-account `device-credentials`. macOS scopes Keychain ACLs to the creating
-binary, so the signed app reading an item created by an unsigned dev build
-prompts the user for permission — and vice versa.
+macOS scopes a Keychain item's ACL to the **code identity** that created it. Any
+binary with a different identity that reads it triggers a modal asking for the
+user's **login password**. That is an unacceptable thing to show someone who
+installed a chat app: it is indistinguishable from malware asking for
+credentials, and the correct instinct is to refuse and uninstall.
 
-_What breaks:_ confusing "hearthd wants to access your keychain" prompts during
-development, and a possible one on first launch after switching from a dev
-build to a signed app.
+Observed on 2026-07-26: the daemon was rebuilt mid-session to add a subcommand,
+and the next `run` prompted for the login password. The cause is that a dev
+build is `Signature=adhoc` with `TeamIdentifier=not set` — it has no stable
+identity, so **every rebuild is a different app** as far as the Keychain is
+concerned.
 
-**Fix:** nothing, probably — it is correct behaviour. Worth knowing before it is
-mistaken for a bug at packaging time.
+_What breaks:_ nothing today, because nothing is shipped. The risk is that this
+is easy to carry into the product, where it reaches real users through at least
+three routes:
+
+- **App updates.** A Developer ID signature has a stable designated requirement,
+  so a correctly signed update should keep the ACL — but "should" is doing a lot
+  of work, and a signing-identity change (renewed cert, new team, switching from
+  Individual to Organization per branch 3) breaks it.
+- **Two binaries, one item.** `hearthd` and the Tauri app currently share
+  service `com.hearthscale.hearth` / account `device-credentials`. Two distinct
+  code identities touching one item is the exact prompt condition, so the
+  shipped bundle must contain only one thing that reads it — or both must share
+  a Keychain access group, which needs an entitlement and provisioning.
+- **Launch-at-login.** The default accessibility class is
+  `kSecAttrAccessibleWhenUnlocked`. A daemon starting at boot may run before the
+  user unlocks and simply fail to read its own token.
+
+**Fix**, and it is mostly a packaging discipline rather than code:
+
+1. Ship Developer ID-signed and notarized, and treat any signing-identity change
+   as a migration that has to be tested.
+2. One reader per item in the bundle, or a shared access group.
+3. Set `kSecAttrAccessibleAfterFirstUnlock` so a login-item daemon can read the
+   token after a reboot without user presence.
+4. **Verify it, do not assume it:** install a signed build, pair, update to a
+   second signed build, and confirm no prompt appears. This belongs in the
+   packaging checklist in [`04-macos-client.md`](04-macos-client.md), because it
+   cannot be tested before there is something signed to test.
+
+Until then, expect the prompt on every dev rebuild and do not read it as a bug.
 
 ### 8.13 `memoryUsedBytes` is never reported — **Low**
 
@@ -908,7 +963,11 @@ and a signed DMG rather than the daemon itself.
 §1.2 and §2.1 only bite with more than one broker instance, and §5.1 is the
 E2EE roadmap item in [`PRODUCT.md`](../PRODUCT.md).
 
-The client's own bill is §8, and it is not small: **8.1** (no engine
+The client's own bill is §8, and it is not small. **8.1** (no engine
 supervision) and **8.2** (two instances flap forever) are the two that would
-embarrass us in front of a real user, and **8.11** (no Rust CI) is what will let
-the others regress unnoticed.
+embarrass us in front of a real user; **8.11** (no Rust CI) is what will let the
+others regress unnoticed. Two more were promoted after the live run on
+2026-07-26: **8.6b** (a dropped download gives up at 90% instead of resuming,
+which the resume machinery could fix in a loop) and **8.12** (a Keychain modal
+asking for the user's login password, which on a consumer Mac reads as
+malware).
