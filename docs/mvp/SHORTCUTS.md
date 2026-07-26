@@ -833,6 +833,40 @@ three routes:
 
 Until then, expect the prompt on every dev rebuild and do not read it as a bug.
 
+### 8.19 Killing the daemon orphans `llama-server` and its memory — **High**
+
+`Command::kill_on_drop(true)` reaps the sidecar when the `LlamaServer` value is
+dropped, and `Ctrl-C` runs the graceful path that calls `stop()`. Neither
+applies when the daemon dies by **signal**: `SIGTERM`/`SIGKILL` with no handler
+terminates the process immediately, nothing is dropped, and the child is
+reparented and keeps running.
+
+Found during the live test on 2026-07-26, then demonstrated deliberately. Two
+orphaned `llama-server` processes were already running from daemons killed
+earlier in the session; they were only 15 MB because they had loaded a stand-in
+model. Killing the daemon mid-stream with `SIGKILL` while it served Qwen3-14B
+left this behind:
+
+```
+orphan still running: pid=39569 rss=13.5 GB up=06:25
+```
+
+The device went offline at the broker within a second — that half is correct —
+while 13.5 GB stayed resident on the Mac with nothing owning it.
+
+_What breaks:_ the user quits Hearth, or force-quits it, or logs out, and a
+multi-gigabyte inference server stays resident until reboot. Launching the app
+again starts a second one. Nothing in the UI shows either, and the only symptom
+is a Mac that has mysteriously lost 14 GB of memory — which is precisely the
+complaint that gets a local-AI app uninstalled.
+
+**Fix:** handle `SIGTERM` alongside `SIGINT` and route both through the existing
+shutdown path (`tokio::signal::unix`). That closes the polite cases; `SIGKILL`
+cannot be caught, so also adopt one of the standard belts: write the child pid
+to the data dir and reap a stale one at startup, or have the sidecar exit when
+its parent goes away. The startup sweep is worth having regardless, since it
+also cleans up after a crash.
+
 ### 8.13 `memoryUsedBytes` is never reported — **Low**
 
 The heartbeat always sends `None`. Reporting it means sampling the child
