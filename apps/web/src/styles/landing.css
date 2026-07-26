@@ -12,25 +12,36 @@
  */
 
 /*
- * Marketing keeps the cream paper surface but uses the same navy neutrals and
- * Molten Gold accent as the product app. These overrides live on `.sheet` so
- * the shared design-system defaults and the app host remain untouched.
+ * Marketing has both paper themes. `App.tsx` selects dark for now; switching
+ * `data-theme` back to `light` restores the cream version without a rewrite.
+ * The overrides live on `.sheet` so the product host remains untouched.
  */
 .sheet {
+  --ember: #ff9d2e;
+  --ember-deep: #08101f;
+  --gold-ink: #08101f;
+  --night: #050a13;
+  --night-2: #0c162b;
+  --bone: #eaeff7;
+}
+
+.sheet[data-theme='light'] {
+  --paper: #f7efdf;
+  --paper-2: #fbf5e9;
   --ink: #050a13;
   --ink-soft: #5e6b83;
   --ink-25: rgba(5, 10, 19, 0.25);
   --ink-30: rgba(5, 10, 19, 0.3);
   --ink-35: rgba(5, 10, 19, 0.35);
-  --ember: #ff9d2e;
-  --ember-deep: #08101f;
-  --gold-ink: #08101f;
   --rust: #5e6b83;
   --blueprint: #2b3852;
   --on-ink: #eaeff7;
   --on-ink-2: #94a1b8;
   --on-ink-3: #5e6b83;
   --line-ink: #1d2740;
+  --panel-surface: #050a13;
+  --hairline: 1px solid #050a13;
+  --hairline-ink: 1px solid #1d2740;
   --hatch-ember-strong: repeating-linear-gradient(
     90deg,
     rgba(255, 157, 46, 0.22) 0 1px,
@@ -63,8 +74,69 @@
   );
 }
 
+.sheet[data-theme='dark'] {
+  --paper: #050a13;
+  --paper-2: #0c162b;
+  --ink: #eaeff7;
+  --ink-soft: #94a1b8;
+  --ink-25: rgba(234, 239, 247, 0.2);
+  --ink-30: rgba(234, 239, 247, 0.26);
+  --ink-35: rgba(234, 239, 247, 0.34);
+  --rust: #94a1b8;
+  --blueprint: #5e6b83;
+  --on-ink: #eaeff7;
+  --on-ink-2: #94a1b8;
+  --on-ink-3: #94a1b8;
+  --line-ink: #2b3852;
+  --panel-surface: #0c162b;
+  --hairline: 1px solid #2b3852;
+  --hairline-ink: 1px solid #2b3852;
+  --hatch-ember-strong: repeating-linear-gradient(
+    90deg,
+    rgba(255, 157, 46, 0.16) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-ember-vert: repeating-linear-gradient(
+    90deg,
+    rgba(255, 157, 46, 0.1) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-ember: repeating-linear-gradient(
+    45deg,
+    rgba(255, 157, 46, 0.1) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-blueprint: repeating-linear-gradient(
+    -45deg,
+    rgba(148, 161, 184, 0.1) 0 1px,
+    transparent 1px 6px
+  );
+  --hatch-blueprint-mat: repeating-linear-gradient(
+    90deg,
+    rgba(94, 107, 131, 0.2) 0 1px,
+    transparent 1px 5px
+  );
+  --hatch-on-ink: repeating-linear-gradient(
+    45deg,
+    rgba(255, 157, 46, 0.08) 0 1px,
+    transparent 1px 7px
+  );
+}
+
+body:has(.sheet[data-theme='light']) {
+  background: #f7efdf;
+  color: #050a13;
+}
+body:has(.sheet[data-theme='dark']) {
+  background: #050a13;
+  color: #eaeff7;
+}
+
 .sheet :is(.btn-primary, .btn-nav-primary) {
   color: var(--gold-ink);
+}
+.sheet .drawer {
+  background: var(--panel-surface);
 }
 .sheet :is(.drawer-link:hover, .drawer-link:active),
 .sheet :is(.drawer-link:hover, .drawer-link:active) .idx {
@@ -116,7 +188,7 @@
   align-items: flex-start;
   justify-content: center;
   padding: 0 0 0 62px;
-  color: var(--ink);
+  color: var(--gold-ink);
 }
 .hero-disc-kick {
   font: 600 10px var(--font-mono);
@@ -134,15 +206,15 @@
 .hero-disc-btn {
   font: 700 12px var(--font-mono);
   letter-spacing: 0.1em;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--night);
+  color: var(--bone);
   padding: 15px 26px;
   margin-top: 22px;
   transition: background-color var(--t);
 }
 .hero-disc:hover .hero-disc-btn {
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--bone);
+  color: var(--night);
 }
 .hero-disc-note {
   font: 600 9px var(--font-mono);
@@ -164,6 +236,20 @@
   background:
     repeating-radial-gradient(circle at 50% 50%, rgba(5, 10, 19, 0.18) 0 1px, transparent 1px 6px),
     var(--gold-2);
+}
+
+.sheet[data-theme='dark'] .hero-circle {
+  background:
+    repeating-radial-gradient(
+      circle at 50% 50%,
+      rgba(255, 157, 46, 0.34) 0 1px,
+      transparent 1px 6px
+    ),
+    var(--night-2);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.sheet[data-theme='dark'] .hero-actions .btn-secondary {
+  border-color: var(--gold);
 }
 
 /*
@@ -260,9 +346,24 @@
   letter-spacing: -0.03em;
   line-height: 1;
 }
+.hero-free {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  color: var(--ember);
+  font: 800 12px/1 var(--font-mono);
+  letter-spacing: 0.2em;
+}
+.hero-free::before {
+  width: 28px;
+  height: 1px;
+  background: currentColor;
+  content: '';
+}
 .hero-lede {
   max-width: 430px;
-  margin-top: 20px;
+  margin-top: 14px;
   color: var(--ink-soft);
   font-size: 16px;
   font-weight: 500;
@@ -433,7 +534,7 @@
 .preview-sidebar {
   padding: 24px 20px;
   border-right: var(--hairline);
-  background: var(--ink);
+  background: var(--panel-surface);
   color: var(--on-ink);
   display: flex;
   flex-direction: column;
@@ -495,7 +596,7 @@
   flex: none;
   display: grid;
   place-items: center;
-  background: var(--ink);
+  background: var(--night);
   color: var(--gold);
   font: 700 11px var(--font-mono);
 }
@@ -554,7 +655,7 @@
 /* ── § 03 privacy — the one ink panel ────────────────────────────────────── */
 
 .privacy {
-  background: var(--ink);
+  background: var(--panel-surface);
   color: var(--on-ink);
   padding: 58px var(--gutter) 54px;
   position: relative;
@@ -596,7 +697,103 @@
   flex: none;
 }
 
-/* ── § 04 questions ──────────────────────────────────────────────────────── */
+/* ── § 04 plans ──────────────────────────────────────────────────────────── */
+
+.pricing {
+  background: var(--paper);
+  padding: 52px var(--gutter) 0;
+}
+.pricing-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 40px;
+}
+.pricing-head h2 {
+  margin-top: 14px;
+}
+.pricing-head .copy {
+  max-width: 320px;
+}
+.pricing-grid {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 34px;
+}
+.plan-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 400px;
+  padding: 28px 26px 26px;
+  background: var(--paper);
+}
+.plan-card-current {
+  background: var(--paper-2);
+}
+.plan-card-current::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: var(--ember);
+  content: '';
+}
+.plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.plan-availability {
+  color: var(--rust);
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+.plan-card-current .plan-availability {
+  color: var(--ember);
+}
+.plan-index {
+  color: var(--ink-soft);
+  font: 600 9px var(--font-mono);
+  letter-spacing: 0.18em;
+}
+.plan-name {
+  margin-top: 22px;
+  font: 700 36px/1 var(--font-display);
+  letter-spacing: -0.03em;
+}
+.plan-features {
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-features li {
+  position: relative;
+  padding: 11px 0 11px 20px;
+  border-top: 1px solid var(--ink-25);
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.plan-features li::before {
+  position: absolute;
+  top: 16px;
+  left: 1px;
+  width: 7px;
+  height: 7px;
+  background: var(--ember);
+  content: '';
+}
+.plan-action {
+  margin-top: auto;
+  padding-top: 28px;
+}
+.plan-action .btn {
+  width: 100%;
+}
+
+/* ── § 05 questions ──────────────────────────────────────────────────────── */
 
 .faq {
   background: var(--paper);
@@ -634,7 +831,7 @@
 .cta-kick {
   font: 600 10px var(--font-mono);
   letter-spacing: 0.28em;
-  color: var(--ink);
+  color: var(--night);
   opacity: 0.65;
 }
 .cta h2 {
@@ -650,22 +847,22 @@
   flex: none;
 }
 .btn-on-gold-solid {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--night);
+  color: var(--bone);
   padding: 16px 26px;
 }
 .btn-on-gold-solid:hover {
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--bone);
+  color: var(--night);
 }
 .btn-on-gold-ghost {
-  border: 1px solid var(--ink);
-  color: var(--ink);
+  border: 1px solid var(--night);
+  color: var(--night);
   padding: 15px 22px;
 }
 .btn-on-gold-ghost:hover {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--night);
+  color: var(--bone);
 }
 
 /* ── below the canvas: reflow ────────────────────────────────────────────── */
@@ -743,6 +940,7 @@
   .strip,
   .how-grid,
   .caps-grid,
+  .pricing-grid,
   .faq-grid {
     grid-template-columns: 1fr;
   }
@@ -761,15 +959,23 @@
     padding-top: 44px;
   }
   .caps-head,
+  .pricing,
   .faq {
     padding-top: 44px;
   }
   .how-head,
   .privacy-inner,
+  .pricing-head,
   .cta {
     flex-direction: column;
     align-items: flex-start;
     gap: 22px;
+  }
+  .pricing-head .copy {
+    max-width: 560px;
+  }
+  .plan-card {
+    min-height: 0;
   }
   .how-head h2,
   .privacy h2 {

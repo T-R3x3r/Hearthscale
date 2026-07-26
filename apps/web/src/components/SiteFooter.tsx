@@ -15,6 +15,7 @@ export function SiteFooter() {
         <a href="#how">HOW IT WORKS</a>
         <a href="#why">WHY HEARTH</a>
         <a href="#security">THE CONNECTION</a>
+        <a href="#pricing">PRICING</a>
         <a href="#questions">QUESTIONS</a>
         <a href={loginHref}>LOG IN</a>
       </nav>

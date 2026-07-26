@@ -17,8 +17,9 @@ it's running on.
 > The name and the brand are locked, and **the site is live at
 > [hearthscale.com](https://hearthscale.com)** — a static site auto-deploying to AWS
 > Lightsail behind a Cloudflare tunnel (see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)).
-> The **product** — the local-AI client and broker — and pricing are still open
-> (see [`AGENTS.md`](AGENTS.md)); don't treat the mockup copy as a decision.
+> Personal use is free. Pro and Enterprise are coming soon; their exact prices
+> remain open, so don't treat old mockup numbers as a decision (see
+> [`docs/PRODUCT.md`](docs/PRODUCT.md)).
 
 ---
 
@@ -50,6 +51,9 @@ The state of the company, at a glance. This is the main thing to keep current.
       (no Next.js), auth is **Better Auth with Google only**, and `mvp/` merges
       into the root pnpm workspace (decided 2026-07-25 —
       [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §2, §7)
+- [x] **Plan boundaries** — Personal is free for one account and up to three
+      devices; Pro and Enterprise are coming soon with their feature boundaries
+      recorded in [`docs/PRODUCT.md`](docs/PRODUCT.md)
 
 ### Next
 
@@ -114,7 +118,8 @@ The state of the company, at a glance. This is the main thing to keep current.
   - [ ] Installer for Windows
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
-- [ ] **Decide pricing** — the numbers on the mockup are placeholders
+- [ ] **Decide paid rates** — the Pro price and Enterprise per-seat rate remain
+      open; old mockup numbers are placeholders
 - [ ] **Talk to customers** — line up design partners / early users
 - [ ] **Write the YC application** — the written answers
 - [ ] **Film the YC video** — the founder video

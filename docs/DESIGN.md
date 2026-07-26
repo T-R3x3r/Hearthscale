@@ -167,9 +167,12 @@ spring easing. Streaming text and a blinking 1px mono caret are the only
 ## 6. Voice
 
 Short declaratives, lowercase-free labels (mono is always caps), no exclamation
-marks, no "unleash / supercharge / seamless". Say the mechanism: _"Prompts stay
-on your machine."_ Privacy is stated as design, not as a feature. Numbers are
-concrete (14 MB, 90 seconds) — flag placeholders in mono, as pricing does.
+marks, no "unleash / supercharge / seamless". Say the mechanism honestly:
+traffic is encrypted in transit and inference runs locally. Remote prompts pass
+through the relay, so do not claim they never leave the user's machine. Use only
+decided numbers and claims. Personal use is free; Pro and Enterprise are coming
+soon. Do not invent paid prices: the Pro price and Enterprise per-seat rate are
+still open.
 
 ## 7. The dashboard exception
 

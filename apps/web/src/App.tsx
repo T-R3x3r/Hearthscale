@@ -106,12 +106,51 @@ const CONNECTION_SPEC = [
   ['ROUTER CHANGES', 'NONE'],
 ] as const;
 
+const PLANS = [
+  {
+    index: '01',
+    name: 'Personal',
+    availability: 'Free',
+    available: true,
+    features: ['1 account', 'Up to 3 devices', 'Web chat in any browser'],
+  },
+  {
+    index: '02',
+    name: 'Pro',
+    availability: 'Coming soon',
+    available: false,
+    features: [
+      '1 account',
+      'Unlimited devices',
+      'Web chat',
+      'OpenAI-compatible endpoint for agentic models',
+    ],
+  },
+  {
+    index: '03',
+    name: 'Enterprise',
+    availability: 'Coming soon',
+    available: false,
+    features: [
+      'Everything in Pro',
+      'Pricing per seat',
+      'Roles and access control',
+      'Shared billing',
+    ],
+  },
+] as const;
+
 const FAQ = [
   [
-    'Do I need to know how to run local AI?',
-    'No. Hearth is for people who want the benefits of local AI without learning runtimes, model formats, Docker, or terminal commands.',
+    'Do I need local AI already installed?',
+    'No. Hearth includes and manages its own inference engine, so you do not need to set up runtimes, model formats, Docker, or terminal commands first.',
   ],
   ['Which platforms are supported?', 'Currently macOS, with Windows and Linux coming soon.'],
+  [
+    'Do I need to be technical?',
+    'No. If you can install an app and sign in, you can use Hearth. It handles model setup and the connection for you.',
+  ],
+  ['How much does Hearth cost?', 'Personal use is free. Pro and Enterprise are coming soon.'],
 ] as const;
 
 export function App() {
@@ -119,7 +158,7 @@ export function App() {
   const appHref = appHomeHref();
 
   return (
-    <div className="sheet">
+    <div className="sheet" data-theme="dark">
       <SiteHeader />
 
       <main>
@@ -158,6 +197,7 @@ export function App() {
                 <br />
                 setup.
               </h1>
+              <div className="hero-free">PERSONAL USE IS FREE.</div>
               <p className="hero-lede">
                 Sign in, install Hearth, and use your own AI from any browser.
               </p>
@@ -287,8 +327,49 @@ export function App() {
           </div>
         </section>
 
+        <section id="pricing" className="pricing">
+          <div className="pricing-head">
+            <div>
+              <div className="sec-index">§ 04 — PLANS</div>
+              <h2 className="h-section">Plans and pricing.</h2>
+            </div>
+            <p className="copy">Personal is free. Pro and Enterprise are coming soon.</p>
+          </div>
+
+          <div className="grid-boxed pricing-grid">
+            {PLANS.map((plan) => (
+              <article
+                className={`plan-card${plan.available ? ' plan-card-current' : ''}`}
+                key={plan.name}
+              >
+                <div className="plan-head">
+                  <span className="plan-availability">{plan.availability}</span>
+                  <span className="plan-index">PLAN {plan.index}</span>
+                </div>
+                <h3 className="plan-name">{plan.name}</h3>
+                <ul className="plan-features">
+                  {plan.features.map((feature) => (
+                    <li key={feature}>{feature}</li>
+                  ))}
+                </ul>
+                <div className="plan-action">
+                  {plan.available ? (
+                    <a className="btn btn-primary" href={appHref}>
+                      GET STARTED
+                    </a>
+                  ) : (
+                    <span className="btn btn-secondary" aria-disabled="true">
+                      COMING SOON
+                    </span>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
         <section id="questions" className="faq">
-          <div className="sec-index">§ 04 — STRAIGHT ANSWERS</div>
+          <div className="sec-index">§ 05 — STRAIGHT ANSWERS</div>
           <div className="faq-grid">
             {FAQ.map(([question, answer]) => (
               <div className="faq-item" key={question}>

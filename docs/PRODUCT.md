@@ -28,8 +28,8 @@ internal, not messaging:
   this is non-negotiable. The MVP's server-side encrypted-at-rest chat history is
   a proof-of-concept compromise only; it must never be marketed as the design,
   and E2EE (or client-side history) is required before broad launch.
-- Company/team features described on the site (seats, on-prem servers, access
-  control) are the stage-2 product, not MVP scope.
+- Roles and access control plus shared billing belong to the coming Enterprise
+  plan, not MVP scope.
 
 ## Surfaces
 
@@ -37,9 +37,10 @@ internal, not messaging:
   **`app.hearthscale.com`**. No public API surface at launch.
 - **OpenAI-compatible endpoint is committed post-MVP**: a single host,
   **`api.hearthscale.com/v1`**, with per-device API keys that route through the
-  existing broker/relay to the right device. (Per-device subdomains as
-  illustrated in `NAMING.md` — `simon-desktop.hearthscale.com/v1` — are set
-  aside: wildcard DNS/TLS and edge routing aren't worth it yet.)
+  existing broker/relay to the right device. It is part of the coming Pro plan
+  and is intended for agentic models. (Per-device subdomains as illustrated in
+  `NAMING.md` — `simon-desktop.hearthscale.com/v1` — are set aside: wildcard
+  DNS/TLS and edge routing aren't worth it yet.)
 - **Marketing site stays at the root domain** (`hearthscale.com`), built from the
   `web/` mockup per the roadmap. It is a separate deliverable from the product
   app; the two are not one codebase.
@@ -62,7 +63,21 @@ internal, not messaging:
 | Transport    | Relay-only through the broker; P2P/WebRTC roadmap                                                                                                                                                                               |
 | Web app      | **Vite + React SPA**, folded into the app that serves the marketing site, styled per [`BRAND.md`](BRAND.md) (no default component-kit look). _Was Next.js; superseded 2026-07-25 — see [`ARCHITECTURE.md`](ARCHITECTURE.md) §7_ |
 
+## Pricing
+
+The plan boundaries are decided:
+
+- **Personal — free:** one account, up to three devices, and web chat in any
+  browser.
+- **Pro — coming soon:** one account, unlimited devices, web chat, and an
+  OpenAI-compatible endpoint for agentic models.
+- **Enterprise — coming soon, priced per seat:** everything in Pro, roles and
+  access control, and shared billing.
+
+The Pro price and Enterprise per-seat rate remain open. Numbers from earlier
+mockups are placeholders, not product decisions.
+
 ## Still open
 
-Pricing (mockup numbers are placeholders), trademark check
+Pro pricing and the Enterprise per-seat rate, trademark check
 (Hearthstone/Blizzard, see `NAMING.md`), hosting/infra vendor choices, legal.

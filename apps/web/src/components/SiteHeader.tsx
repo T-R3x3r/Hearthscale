@@ -29,7 +29,8 @@ const LINKS: NavLink[] = [
   { label: 'HOW IT WORKS', href: '#how', idx: '§ 01' },
   { label: 'WHY HEARTH', href: '#why', idx: '§ 02' },
   { label: 'THE CONNECTION', href: '#security', idx: '§ 03' },
-  { label: 'QUESTIONS', href: '#questions', idx: '§ 04' },
+  { label: 'PRICING', href: '#pricing', idx: '§ 04' },
+  { label: 'QUESTIONS', href: '#questions', idx: '§ 05' },
 ];
 
 export function SiteHeader() {
@@ -96,6 +97,9 @@ export function SiteHeader() {
           </a>
           <a className="nav-link" href="#security">
             THE CONNECTION
+          </a>
+          <a className="nav-link" href="#pricing">
+            PRICING
           </a>
           <a className="btn btn-nav-ghost" href={loginHref}>
             LOG IN
