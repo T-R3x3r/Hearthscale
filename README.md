@@ -97,6 +97,12 @@ The state of the company, at a glance. This is the main thing to keep current.
           asserted against the Zod schemas by Vitest and round-tripped through
           serde by `cargo test`, so the two implementations cannot drift apart
     - [x] `hearthd`, a headless daemon for driving and testing all of it
+    - [ ] **Engine supervision and a single-instance guard** — a crashed
+          `llama-server` is never restarted, and two daemons on one token
+          replace each other forever
+          ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.1, §8.2)
+    - [ ] **`client/core` in CI** — nothing automated runs `cargo test`, so the
+          cross-language protocol contract is only half enforced (§8.11)
     - [ ] `client/macos` — the Tauri tray + onboarding shell
     - [ ] Signed, notarized DMG
   - [ ] Installer for Windows
@@ -163,6 +169,11 @@ core — [`client/core`](client/core), a Rust crate plus the `hearthd` daemon �
 now exists and covers the whole device side: pairing, model download,
 `llama-server`, and the broker socket. What is left is the Tauri tray shell and
 a signed DMG, so real hardware can join an account without a terminal.
+
+"Covers" is not "finished": the client's own compromises are catalogued in
+[`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8, and two of them (no engine
+supervision, no single-instance guard) are the kind that look fine until they
+are running on someone else's Mac.
 
 `client/` is a **separate Cargo workspace**; `pnpm` commands do not build or
 test it. Use `cargo test` in `client/core` (see its

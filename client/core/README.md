@@ -56,6 +56,18 @@ experiment cannot disturb a real pairing.
 | `daemon`      | The state machine that runs all of the above                                |
 | `bin/hearthd` | Headless CLI over `daemon` — a dev and test surface, not a shipped product  |
 
+## Known gaps
+
+Read [`SHORTCUTS.md`](../../docs/mvp/SHORTCUTS.md) §8 before treating any of
+this as production-ready. The three that will bite first:
+
+- **§8.1** — a crashed `llama-server` is never restarted, and the device keeps
+  reporting itself online while failing every request.
+- **§8.2** — two daemons on one token replace each other forever, because close
+  code `4000` is treated as transient.
+- **§8.11** — none of this runs in CI, so the fixture contract below is only
+  enforced when someone runs `cargo test` by hand.
+
 ## Two things that are easy to get wrong
 
 **The protocol is not the source of truth here.** `packages/protocol` is; these

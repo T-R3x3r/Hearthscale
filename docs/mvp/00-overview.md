@@ -91,7 +91,10 @@ from another.
    [`SHORTCUTS.md`](SHORTCUTS.md) §6.9.
 4. macOS client — **in progress.** `client/core` + `hearthd` are built and
    tested (63 Rust tests, hermetic; plus opt-in suites against a real
-   `llama-server` and a real broker, both run). `client/macos` and packaging are next.
+   `llama-server` and a real broker, both run). Its own compromises are
+   catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8 — engine supervision (§8.1),
+   the two-instance flap (§8.2) and Rust CI (§8.11) are the ones to fix before
+   the shell inherits them. `client/macos` and packaging are next.
 5. Integration hardening
 
 Monorepo scaffold is also in place: pnpm workspace (`apps/*`, `packages/*`), shared strict `tsconfig.base.json`, root `test`/`build`/`typecheck` scripts.

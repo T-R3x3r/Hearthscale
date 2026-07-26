@@ -75,7 +75,7 @@ below assume these answers.
 
 #### 3. Inference
 
-- `llama-server` lifecycle: spawn with model + Metal flags on a free localhost port, poll `/health` until ready, restart with backoff on crash.
+- `llama-server` lifecycle: spawn with model + Metal flags on a free localhost port, poll `/health` until ready. **Restart on crash is not built** — see [`SHORTCUTS.md`](SHORTCUTS.md) §8.1; the daemon starts the engine once and never watches it again.
 - Streaming passthrough: `POST /v1/chat/completions` with `stream: true`, SSE parsed to deltas, cancellation by dropping the upstream request.
 
 #### 4. Broker link
@@ -91,6 +91,26 @@ All of this is pinned by `packages/protocol` and the deployed broker; match thos
 #### 5. `hearthd` binary
 
 A headless daemon exposing the core over a CLI, so the whole device side is demoable and integration-testable before any UI exists: `pair`, `run`, `status`, `models`. It is a development and test surface, not a shipped product — the `hearth` CLI remains roadmap.
+
+#### What branch 1 actually shipped (2026-07-26)
+
+All five items above are built, with 63 hermetic Rust tests plus opt-in suites
+against a real `llama-server` and a real broker, both of which have been run.
+`client/core` has paired with a Postgres-backed broker, come online, persisted a
+device row, survived a keepalive sweep, and treated revocation as terminal.
+
+Three things it does **not** do, none of which the milestones above made
+obvious, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
+
+- **No engine supervision** (§8.1). A crashed `llama-server` leaves the device
+  reporting itself online and failing every request, indefinitely.
+- **No single-instance guard** (§8.2). Two daemons on one token replace each
+  other forever; close code `4000` is treated as transient.
+- **Not in CI** (§8.11). Nothing automated runs `cargo test`, which means the
+  cross-language protocol contract is only enforced on the TypeScript side.
+
+The first two are worth fixing before the shell, because the shell will inherit
+both and they are hard to see from the UI.
 
 ### Branch 2 — `client/macos` (Tauri shell)
 
