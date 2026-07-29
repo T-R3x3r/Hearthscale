@@ -14,9 +14,9 @@ use hearth_core::catalog::{Catalog, CatalogLoader};
 use hearth_core::config::Config;
 use hearth_core::daemon::{Daemon, DaemonError, DaemonEvent, Outcome};
 use hearth_core::download::Downloader;
-use hearth_core::hardware::{HardwareProbe, SysctlProbe};
+use hearth_core::hardware::HardwareProbe;
 use hearth_core::pairing::PairingEvent;
-use hearth_core::storage::{KeychainStore, MemoryStore, TokenStore};
+use hearth_core::storage::{MemoryStore, TokenStore};
 use tokio::sync::{mpsc, oneshot};
 
 #[derive(Parser)]
@@ -97,8 +97,8 @@ async fn run() -> Result<(), DaemonError> {
     let config = build_config(&cli)?;
 
     let store: Arc<dyn TokenStore> =
-        if cli.ephemeral { Arc::new(MemoryStore::new()) } else { Arc::new(KeychainStore) };
-    let probe: Arc<dyn HardwareProbe> = Arc::new(SysctlProbe);
+        if cli.ephemeral { Arc::new(MemoryStore::new()) } else { hearth_core::system_store() };
+    let probe: Arc<dyn HardwareProbe> = hearth_core::system_probe();
 
     match cli.command {
         Command::Models => print_models(&config).await,

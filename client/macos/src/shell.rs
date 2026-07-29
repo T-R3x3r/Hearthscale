@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use hearth_core::config::Config;
 use hearth_core::daemon::{Daemon, DaemonError, DaemonEvent, DaemonState, Outcome};
-use hearth_core::hardware::{HardwareProbe, SysctlProbe};
-use hearth_core::storage::{KeychainStore, TokenStore};
+use hearth_core::hardware::HardwareProbe;
+use hearth_core::storage::TokenStore;
 use tokio::sync::{mpsc, oneshot, Mutex};
 
 /// What the tray and the onboarding window both render from.
@@ -100,8 +100,8 @@ impl Shell {
     pub async fn new() -> Result<Self, DaemonError> {
         let mut config = Config::from_env()?;
         resolve_sidecar(&mut config);
-        let store: Arc<dyn TokenStore> = Arc::new(KeychainStore);
-        let probe: Arc<dyn HardwareProbe> = Arc::new(SysctlProbe);
+        let store: Arc<dyn TokenStore> = hearth_core::system_store();
+        let probe: Arc<dyn HardwareProbe> = hearth_core::system_probe();
         let daemon = Arc::new(Daemon::new(config, Arc::clone(&store), Arc::clone(&probe)).await?);
 
         Ok(Self { daemon, store, probe, running: Mutex::new(None) })
