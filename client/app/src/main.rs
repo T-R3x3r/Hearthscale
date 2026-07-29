@@ -1,12 +1,13 @@
-//! Hearth — the macOS tray app.
+//! Hearth — the desktop tray app, macOS and Windows.
 //!
 //! A thin shell over `hearth-core`, which is where every rule that matters
 //! lives: pairing, revocation, engine supervision, reconnection, the
-//! single-instance lock. This binary owns a window, a menu bar item, and the
-//! translation between them.
+//! single-instance lock. This binary owns a window, a tray item (the menu bar
+//! on macOS, the notification area on Windows), and the translation between
+//! them.
 //!
 //! Hearth is a background service with a switch, not something you alt-tab to,
-//! so closing the window leaves it running in the menu bar.
+//! so closing the window leaves it running in the tray.
 
 // A tray app has no console to print to, and a stray terminal window behind the
 // menu bar on every launch would be worse than no logs.
@@ -236,10 +237,27 @@ fn open_dashboard_url(app: &AppHandle) {
     open_url(&url);
 }
 
-/// Hand a URL to the system browser. `open(1)` rather than another dependency,
-/// for the two links this app has.
+/// Hand a URL to the system browser. The OS launcher rather than another
+/// dependency, for the two links this app has — both config-derived app-origin
+/// URLs, never user input.
+#[cfg(not(windows))]
 fn open_url(url: &str) {
     if let Err(error) = std::process::Command::new("open").arg(url).spawn() {
+        tracing::error!(%error, url, "could not open a browser");
+    }
+}
+
+#[cfg(windows)]
+fn open_url(url: &str) {
+    use std::os::windows::process::CommandExt;
+
+    // `start`'s first quoted argument is the window title; the empty string
+    // keeps the URL out of that slot. CREATE_NO_WINDOW stops a console flash.
+    let result = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+        .spawn();
+    if let Err(error) = result {
         tracing::error!(%error, url, "could not open a browser");
     }
 }
@@ -248,7 +266,7 @@ fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "hearth_core=info,hearth_macos=info".into()),
+                .unwrap_or_else(|_| "hearth_core=info,hearth_app=info".into()),
         )
         .init();
 
@@ -294,14 +312,27 @@ fn main() {
             // (fully opaque) and `web/brand/icon-mono-32.png`, which measures
             // 93% opaque despite looking monochrome. This asset is 56%
             // transparent. `icons/icon-gs.tga` is its editable source.
+            //
+            // Windows is the opposite: the notification area composites the
+            // icon's colours as-is, so the template asset would render as a
+            // near-invisible smudge. It gets the brand-colour mark instead.
+            #[cfg(target_os = "macos")]
             let tray_icon = Image::from_bytes(include_bytes!("../icons/icon-gs.png"))?;
+            #[cfg(not(target_os = "macos"))]
+            let tray_icon = Image::from_bytes(include_bytes!("../icons/icon-tray-win.png"))?;
 
-            let tray = TrayIconBuilder::with_id("hearth")
+            let builder = TrayIconBuilder::with_id("hearth")
                 .icon(tray_icon)
-                .icon_as_template(true)
                 .menu(&tray::build_menu(&handle, initial, None)?)
-                .on_menu_event(on_menu_event)
-                .build(app)?;
+                .on_menu_event(on_menu_event);
+            // Template rendering is a macOS concept; left-click-opens-menu is
+            // the Windows tray convention (macOS opens it on either click).
+            #[cfg(target_os = "macos")]
+            let builder = builder.icon_as_template(true);
+            #[cfg(windows)]
+            let builder = builder.show_menu_on_left_click(true);
+
+            let tray = builder.build(app)?;
             tray::refresh(&handle, &tray, initial, None)?;
 
             // Tauri turns the Dock's Quit and a logout into `RunEvent::Exit`,
@@ -311,28 +342,41 @@ fn main() {
             // `SHORTCUTS.md` §8.19, which was fixed in `hearthd` and not here,
             // where it actually ships. Verified by SIGTERMing a built bundle
             // and finding the engine still alive.
-            let signals = handle.clone();
-            tauri::async_runtime::spawn(async move {
-                use tokio::signal::unix::{signal, SignalKind};
+            //
+            // Windows has no equivalent task: a GUI-subsystem process gets no
+            // console control events, logoff arrives as WM_ENDSESSION (which
+            // tao routes into `RunEvent::Exit`), and `taskkill /F` is the
+            // SIGKILL analogue nothing can catch — the kill-on-close job
+            // object around the engine is what covers it there. One known
+            // wrinkle, accepted and documented: a *graceful* `taskkill` sends
+            // WM_CLOSE to the window, which the close-to-hide handler below
+            // eats, so the app hides instead of quitting. The engine is never
+            // orphaned either way.
+            #[cfg(unix)]
+            {
+                let signals = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    use tokio::signal::unix::{signal, SignalKind};
 
-                let (mut term, mut interrupt) =
-                    match (signal(SignalKind::terminate()), signal(SignalKind::interrupt())) {
-                        (Ok(term), Ok(interrupt)) => (term, interrupt),
-                        _ => {
-                            tracing::warn!("cannot listen for signals; quit from the menu bar");
-                            return;
-                        }
-                    };
+                    let (mut term, mut interrupt) =
+                        match (signal(SignalKind::terminate()), signal(SignalKind::interrupt())) {
+                            (Ok(term), Ok(interrupt)) => (term, interrupt),
+                            _ => {
+                                tracing::warn!("cannot listen for signals; quit from the menu bar");
+                                return;
+                            }
+                        };
 
-                tokio::select! {
-                    _ = term.recv() => tracing::info!("SIGTERM — stopping"),
-                    _ = interrupt.recv() => tracing::info!("SIGINT — stopping"),
-                }
+                    tokio::select! {
+                        _ = term.recv() => tracing::info!("SIGTERM — stopping"),
+                        _ = interrupt.recv() => tracing::info!("SIGINT — stopping"),
+                    }
 
-                // Stop the engine before exiting, or it outlives us.
-                signals.state::<AppState>().shell.stop().await;
-                signals.exit(0);
-            });
+                    // Stop the engine before exiting, or it outlives us.
+                    signals.state::<AppState>().shell.stop().await;
+                    signals.exit(0);
+                });
+            }
 
             if paired {
                 // Already set up: start serving quietly, window stays hidden.

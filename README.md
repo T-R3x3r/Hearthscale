@@ -116,7 +116,7 @@ The state of the company, at a glance. This is the main thing to keep current.
           so the cross-language protocol contract is enforced from both ends.
           Release CI now compiles and packages the macOS paths; their behavior
           and the onboarding UI are still not automated (§8.11, §8.23)
-    - [x] `client/macos` — the Tauri tray app: four onboarding screens and a
+    - [x] `client/app` — the Tauri tray app: four onboarding screens and a
           menu bar item, over the same daemon
     - [x] **Bundle the inference engine** — the whole `sidecar-bin/` directory
           ships as a bundle resource ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.22)

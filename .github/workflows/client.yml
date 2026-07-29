@@ -95,7 +95,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all --check
 
-      # Scoped to the daemon. `client/macos` is the Tauri app: it pulls GTK and
+      # Scoped to the daemon. `client/app` is the Tauri app: it pulls GTK and
       # glib on Linux, which the runner does not have and which would be
       # pointless to install to compile a macOS-only app. The consequence is
       # that **the shell is not built by CI at all** — see SHORTCUTS.md §8.11.

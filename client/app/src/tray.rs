@@ -1,8 +1,8 @@
-//! The menu bar.
+//! The tray — the menu bar on macOS, the notification area on Windows.
 //!
 //! This is the only part of Hearth most users will ever see. It has to answer
-//! one question at a glance — *is my Mac serving?* — and offer the two actions
-//! that follow from the answer.
+//! one question at a glance — *is my machine serving?* — and offer the two
+//! actions that follow from the answer.
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIcon;
@@ -48,9 +48,9 @@ pub fn build_menu(
         // "Pair" is the word the web app and the docs use; "sign in" would be
         // a third name for the same thing.
         let label = match status {
-            ShellStatus::Unpaired => "Pair this Mac…",
-            ShellStatus::SignedOut => "Pair this Mac again…",
-            _ => "Open Hearth…",
+            ShellStatus::Unpaired => format!("Pair this {}…", crate::shell::MACHINE_NOUN),
+            ShellStatus::SignedOut => format!("Pair this {} again…", crate::shell::MACHINE_NOUN),
+            _ => "Open Hearth…".to_owned(),
         };
         menu.append(&MenuItem::with_id(app, ITEM_SETUP, label, true, None::<&str>)?)?;
     } else {

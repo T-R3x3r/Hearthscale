@@ -1072,7 +1072,7 @@ against a rebuilt bundle.
 
 The shell has no JS toolchain — `client/` is a Cargo workspace, deliberately not
 a pnpm member — so it cannot import `apps/web/src/styles/design-system.css`. It
-keeps a copy of the `:root` token block in `client/macos/ui/tokens.css`.
+keeps a copy of the `:root` token block in `client/app/ui/tokens.css`.
 
 Chosen over the alternatives on 2026-07-26: adding Vite and React to `client/`
 for four onboarding screens would have made the two-workspace split untrue and
@@ -1084,7 +1084,7 @@ shell, and nothing fails — the shell simply goes on rendering last month's
 colours. Silent divergence between two surfaces of the same brand is exactly
 what `BRAND.md` exists to prevent.
 
-**Fix:** `client/macos/scripts/sync-design-tokens.sh` re-copies the block and
+**Fix:** `client/app/scripts/sync-design-tokens.sh` re-copies the block and
 `--check` fails when it is stale, which makes the drift mechanical rather than
 manual. It is **not wired into CI** — the client workflow does not run it,
 because the token file and the web app change on different branches and a
@@ -1105,7 +1105,7 @@ Cost us two rounds on 2026-07-26: first the colour app icon, then the mono
 asset, each producing a featureless block in the menu bar. A hand-rolled check
 of the alpha channel reported the opposite and was wrong — it skipped reversing
 the PNG row filters, so it measured noise. The tray now ships
-`client/macos/icons/icon-gs.png` (56% transparent), with `icon-gs.tga` as its
+`client/app/icons/icon-gs.png` (56% transparent), with `icon-gs.tga` as its
 editable source.
 
 **Fix:** none needed for the tray, but the trap is live for anyone reaching for
@@ -1138,7 +1138,7 @@ for an afternoon.
 
 ### 8.23 The onboarding screens have no automated coverage — **Medium**
 
-`client/macos` has unit tests for the state mapping the tray renders from, and
+`client/app` has unit tests for the state mapping the tray renders from, and
 nothing that exercises the four onboarding screens. There is no headless run of
 the window, and no assertion that a command the JS calls actually exists — one
 invented command name (`open_dashboard_url_override`) made it into the first
@@ -1179,7 +1179,7 @@ first theory (a restrictive CSP, since Tauri pushes events by evaluating JS) is
 plausible enough to chase. It was wrong, and the `'unsafe-eval'` added to test
 it has been reverted.
 
-**Fixed:** `client/macos/capabilities/default.json` grants `core:default` plus
+**Fixed:** `client/app/capabilities/default.json` grants `core:default` plus
 `core:window:allow-hide`. More usefully, `listen` is now wrapped so a
 registration failure is shown in the window instead of vanishing — the class of
 bug, not the instance.

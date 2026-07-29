@@ -52,7 +52,10 @@ impl ShellStatus {
             Self::Serving => "Answering a request",
             Self::Paused => "Paused",
             Self::SignedOut => "Signed out",
+            #[cfg(target_os = "macos")]
             Self::Replaced => "Taken over by another Mac",
+            #[cfg(not(target_os = "macos"))]
+            Self::Replaced => "Taken over by another device",
         }
     }
 
@@ -118,12 +121,14 @@ impl Shell {
         matches!(self.store.load(), Ok(Some(_)))
     }
 
-    /// What onboarding needs to describe this Mac before anything is downloaded.
+    /// What onboarding needs to describe this machine before anything is
+    /// downloaded.
     pub fn machine_summary(&self) -> Result<MachineSummary, DaemonError> {
         let hardware = self.probe.probe()?;
         let model = self.daemon.recommended_model()?;
 
         Ok(MachineSummary {
+            platform: hardware.platform,
             chip: hardware.chip.clone(),
             memory_gb: (hardware.memory_bytes as f64 / 1_000_000_000.0).round() as u32,
             device_name: self.probe.suggested_device_name(),
@@ -211,13 +216,18 @@ impl Shell {
     }
 }
 
-/// Find `llama-server`.
+/// Find the engine.
 ///
-/// `Config` defaults it to a path beside the executable, which is where a
-/// Tauri **sidecar** would land. Ours is not a sidecar: `llama-server` resolves
-/// 35 dylibs through `@rpath` with an `LC_RPATH` of `@loader_path`, so the
-/// whole directory has to travel together, and Tauri's `externalBin` copies a
-/// single binary. It ships as a bundle **resource** instead.
+/// `Config` defaults `engine_binary` to a path beside the executable, which is
+/// where a Tauri **sidecar** would land. Ours is not a sidecar: the engine
+/// resolves its libraries from its own directory (dylibs via `@loader_path` on
+/// macOS, DLLs by the exe-directory rule on Windows), so the whole directory
+/// has to travel together, and Tauri's `externalBin` copies a single binary.
+/// It ships as a bundle **resource** instead.
+///
+/// macOS resolves a single Metal binary; Windows resolves the multi-backend
+/// **root** (`sidecar-bin\win-cuda` …) and leaves the choice of build to
+/// `hearth_core::engine::backend` — the same selection `hearthd` runs.
 ///
 /// Order matters. An explicit `HEARTH_ENGINE_BINARY` or an existing configured
 /// path wins, so this can never override a deliberate choice; then the bundle;
@@ -229,6 +239,23 @@ impl Shell {
 fn resolve_sidecar(config: &mut Config) {
     if std::env::var_os("HEARTH_ENGINE_BINARY").is_some() || config.engine_binary.exists() {
         return;
+    }
+
+    #[cfg(windows)]
+    {
+        if std::env::var_os("HEARTH_ENGINE_ROOT").is_none() {
+            for candidate in [bundled_engine_root(), repo_engine_root()].into_iter().flatten() {
+                // `win-cpu` is in every install, so its presence is the test
+                // for "a real multi-backend tree", not just an empty dir.
+                if candidate.join("win-cpu").is_dir() {
+                    tracing::info!(root = %candidate.display(), "found the engine backends");
+                    config.engine_root = Some(candidate);
+                    return;
+                }
+            }
+        } else if config.engine_root.is_some() {
+            return; // honour HEARTH_ENGINE_ROOT, already applied by Config
+        }
     }
 
     for candidate in [bundled_sidecar(), repo_sidecar()].into_iter().flatten() {
@@ -245,24 +272,53 @@ fn resolve_sidecar(config: &mut Config) {
     );
 }
 
-/// `Hearth.app/Contents/Resources/sidecar-bin/llama-server`, derived from the
-/// executable rather than from Tauri's resource resolver so that this stays a
-/// plain function the daemon can use before any app exists.
+/// The bundled engine location, derived from the executable rather than from
+/// Tauri's resource resolver so that this stays a plain function the daemon
+/// can use before any app exists. macOS: `Hearth.app/Contents/Resources/
+/// sidecar-bin/llama-server`. Windows: resources install beside the exe, so
+/// the root is `<install dir>\sidecar-bin\`.
 fn bundled_sidecar() -> Option<std::path::PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let macos_dir = exe.parent()?;
-    Some(macos_dir.join("../Resources/sidecar-bin/llama-server"))
+    let exe_dir = exe.parent()?;
+    #[cfg(target_os = "macos")]
+    {
+        Some(exe_dir.join("../Resources/sidecar-bin/llama-server"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Some(exe_dir.join("sidecar-bin").join("llama-server"))
+    }
 }
 
-/// The copy `client/core/scripts/fetch-llama-server.sh` installs.
+#[cfg(windows)]
+fn bundled_engine_root() -> Option<std::path::PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.join("sidecar-bin"))
+}
+
+#[cfg(windows)]
+fn repo_engine_root() -> Option<std::path::PathBuf> {
+    Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/sidecar-bin"))
+}
+
+/// The copy the fetch scripts install (single-binary layout).
 fn repo_sidecar() -> Option<std::path::PathBuf> {
     Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/sidecar-bin/llama-server"))
 }
+
+/// The one word most user-facing copy varies by platform: "your Mac" reads
+/// wrong on a ThinkPad. Kept next to the status labels that use it.
+#[cfg(target_os = "macos")]
+pub const MACHINE_NOUN: &str = "Mac";
+#[cfg(not(target_os = "macos"))]
+pub const MACHINE_NOUN: &str = "PC";
 
 /// What onboarding shows before committing the user to a download.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MachineSummary {
+    /// Serialized as `"macos"` / `"windows"` / `"linux"`; the window's copy
+    /// ("this Mac" vs "this PC", "menu bar" vs "system tray") keys off it.
+    pub platform: hearth_core::protocol::Platform,
     pub chip: String,
     pub memory_gb: u32,
     pub device_name: Option<String>,

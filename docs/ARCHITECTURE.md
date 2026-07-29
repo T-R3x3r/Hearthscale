@@ -30,7 +30,7 @@ brand/visual rules in [`BRAND.md`](BRAND.md).
 | Hosting  | **AWS Lightsail Container Service** (nano) behind **Caddy** + a **Cloudflare Tunnel** — **the whole MVP, product included** (decided 2026-07-25; see §7)            |
 | Database | **Drizzle ORM + node-postgres → PlanetScale Postgres**, in a dedicated `hearthscale` schema                                                                         |
 | Auth     | **Better Auth**, **Google only** — no email/password for the MVP (decided 2026-07-25)                                                                               |
-| Product  | **Zod** wire protocol + **WebSocket broker**; **Rust** daemon `client/core`, **Tauri** shell `client/macos`, and signed/notarized DMG — all built                   |
+| Product  | **Zod** wire protocol + **WebSocket broker**; **Rust** daemon `client/core`, **Tauri** shell `client/app`, and signed/notarized DMG — all built                   |
 
 Deliberately few, boring dependencies — no Next.js/Nest, no state library. Add
 libraries only when a real need appears.
@@ -100,7 +100,7 @@ Two things the merge forced, worth knowing because they are load-bearing:
 - `apps/broker` + `packages/protocol`: durable WebSocket relay and wire protocol.
 - App **and broker** containers + deploy pipeline (Dockerfile, Caddy,
   cloudflared, Lightsail workflow), all live in the same container set.
-- `client/core` + `client/macos`: the Rust daemon and Tauri shell — API-served
+- `client/core` + `client/app`: the Rust daemon and Tauri shell — API-served
   catalog with a last-good cache, verified downloader, bundled `llama-server`,
   onboarding, tray, supervision, pairing and broker link. The signed,
   notarized, stapled DMG is produced by release CI and verified on a second Mac.
@@ -233,7 +233,7 @@ operationally complete.
   headless CLI over it. It is a **separate Cargo workspace**: `pnpm` never
   builds or tests it, and its only tie to the TypeScript side is the fixture
   corpus in `packages/protocol/fixtures/` that both suites read.
-- **`client/macos`** — the planned Tauri "Hearth" tray app; does not exist yet.
+- **`client/app`** — the planned Tauri "Hearth" tray app; does not exist yet.
 
 ### Hosting the MVP here — decided 2026-07-25
 

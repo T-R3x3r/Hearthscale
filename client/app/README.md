@@ -20,8 +20,8 @@ loop, and each restart reloads a multi-gigabyte model. When iterating on assets,
 run the built binary instead:
 
 ```sh
-cargo build -p hearth-macos
-../target/debug/hearth-macos
+cargo build -p hearth-app
+../target/debug/hearth-app
 ```
 
 An already-paired Mac skips onboarding and starts serving with the window
@@ -74,7 +74,7 @@ it for an afternoon (`SHORTCUTS.md` §8.22).
 ## Tests
 
 ```sh
-cargo test -p hearth-macos
+cargo test -p hearth-app
 ```
 
 Five, all on the state mapping the tray renders from — that a crashed engine

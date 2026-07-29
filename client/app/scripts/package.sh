@@ -22,8 +22,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MACOS_DIR="$(cd "$HERE/.." && pwd)"
-CLIENT_DIR="$(cd "$MACOS_DIR/.." && pwd)"
+APP_DIR="$(cd "$HERE/.." && pwd)"
+CLIENT_DIR="$(cd "$APP_DIR/.." && pwd)"
 
 IDENTITY="${APPLE_SIGNING_IDENTITY:-}"
 SIGN_ARGS=()
@@ -54,7 +54,7 @@ fi
 
 read -r PRODUCT VERSION <<<"$(python3 -c '
 import json, pathlib
-c = json.loads(pathlib.Path("'"$MACOS_DIR"'/tauri.conf.json").read_text())
+c = json.loads(pathlib.Path("'"$APP_DIR"'/tauri.conf.json").read_text())
 print(c["productName"], c["version"])
 ')"
 
@@ -160,7 +160,7 @@ if [[ $SKIP_BUILD -eq 0 ]]; then
   # --no-sign matters even with no identity configured: it stops the bundler
   # reading APPLE_SIGNING_IDENTITY out of the environment and half-signing the
   # bundle behind our back.
-  (cd "$MACOS_DIR" && cargo tauri build --no-sign --bundles app)
+  (cd "$APP_DIR" && cargo tauri build --no-sign --bundles app)
 fi
 
 [[ -d "$APP" ]] || { echo "no app at $APP" >&2; exit 1; }

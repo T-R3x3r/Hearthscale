@@ -107,10 +107,13 @@ try {
     Expand-Archive -Path $Zip -DestinationPath $Extract -Force
 
     # Release zips have varied between flat and nested layouts; find the files
-    # rather than assuming. The cudart zip has no exe, only DLLs.
+    # rather than assuming. Only the server and the DLLs it loads: the zips
+    # also carry the whole llama.cpp tool suite (llama-quantize, llama-tts, …),
+    # which would ride into the installer as dead weight. The cudart zip has
+    # no exe at all, only runtime DLLs.
     $Target = Join-Path $SidecarRoot $Asset.Dest
     Get-ChildItem -Recurse -File $Extract | Where-Object {
-      $_.Extension -in @('.exe', '.dll') -or $_.Name -eq 'LICENSE'
+      $_.Extension -eq '.dll' -or $_.Name -eq 'llama-server.exe' -or $_.Name -eq 'LICENSE'
     } | ForEach-Object {
       $Name = if ($_.Name -eq 'LICENSE') { 'LICENSE.llama.cpp' } else { $_.Name }
       Copy-Item $_.FullName (Join-Path $Target $Name) -Force

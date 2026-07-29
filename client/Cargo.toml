@@ -7,7 +7,7 @@
 #
 [workspace]
 resolver = "2"
-members = ["core", "macos"]
+members = ["core", "app"]
 
 [workspace.package]
 version = "0.1.0"

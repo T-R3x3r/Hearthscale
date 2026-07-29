@@ -26,7 +26,7 @@ name: Release (macOS client)
 #   APPLE_NOTARY_ISSUER_ID      the issuer UUID
 #
 # An API key rather than an app-specific password because it works unattended
-# and can be revoked on its own. `client/macos/scripts/import-cert.sh` produces
+# and can be revoked on its own. `client/app/scripts/import-cert.sh` produces
 # the first two locally.
 #
 # The certificate must be **Developer ID Application**. Apple Distribution and
@@ -98,7 +98,7 @@ jobs:
         id: version
         run: |
           set -euo pipefail
-          CONF=client/macos/tauri.conf.json
+          CONF=client/app/tauri.conf.json
 
           if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
             version=$(python3 -c "import json;print(json.load(open('$CONF'))['version'])")
@@ -227,7 +227,7 @@ jobs:
           set -euo pipefail
           echo -n "$NOTARY_KEY_P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
           export NOTARY_KEY="$RUNNER_TEMP/notary.p8"
-          client/macos/scripts/package.sh --identity "$APPLE_SIGNING_IDENTITY"
+          client/app/scripts/package.sh --identity "$APPLE_SIGNING_IDENTITY"
 
       # The DMG is named from tauri.conf.json, which the version step has
       # already rewritten, so this asserts the whole chain held rather than

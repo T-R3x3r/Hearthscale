@@ -1,6 +1,6 @@
 [package]
-name = "hearth-macos"
-description = "Hearth — the macOS tray app. A thin shell over hearth-core."
+name = "hearth-app"
+description = "Hearth — the desktop tray app (macOS + Windows). A thin shell over hearth-core."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

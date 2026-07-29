@@ -175,12 +175,11 @@ fn ordered_candidates(
 
     // A forced backend skips the probes: the escape hatch must work exactly
     // when the probes are what is wrong.
-    if let Some(forced) = std::env::var("HEARTH_ENGINE_BACKEND").ok().map(|v| v.trim().to_lowercase())
+    if let Some(forced) =
+        std::env::var("HEARTH_ENGINE_BACKEND").ok().map(|v| v.trim().to_lowercase())
     {
         let (dir, backend, gpu_layers) = match forced.as_str() {
-            "cuda" => {
-                ("win-cuda", EngineBackend::Cuda, layers(report.nvidia_vram.unwrap_or(0)))
-            }
+            "cuda" => ("win-cuda", EngineBackend::Cuda, layers(report.nvidia_vram.unwrap_or(0))),
             "vulkan" => {
                 ("win-vulkan", EngineBackend::Vulkan, layers(report.hardware_vram.unwrap_or(0)))
             }
@@ -361,7 +360,12 @@ mod tests {
             root
         }
 
-        fn report(nvidia: Option<u64>, hardware: Option<u64>, cuda: bool, vulkan: bool) -> ProbeReport {
+        fn report(
+            nvidia: Option<u64>,
+            hardware: Option<u64>,
+            cuda: bool,
+            vulkan: bool,
+        ) -> ProbeReport {
             ProbeReport {
                 nvidia_vram: nvidia,
                 hardware_vram: hardware,

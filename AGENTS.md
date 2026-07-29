@@ -20,7 +20,7 @@ you nothing about the client. Use `cargo` in `client/`.
 As of 2026-07-26 the whole demo loop works against production. A real Mac running
 `client/core` pairs with `broker.hearthscale.com`, appears online in the web app,
 and answers chats from a phone on cellular. The Tauri shell
-([`client/macos`](client/macos/)) onboards and sits in the menu bar over the same
+([`client/app`](client/app/)) onboards and sits in the menu bar over the same
 daemon. **What is missing is the packaging**: a built app ships with no inference
 engine, and nothing is signed
 ([`docs/mvp/04-macos-client.md`](docs/mvp/04-macos-client.md),

@@ -1,6 +1,6 @@
 //! Hearth — the device side of Hearthscale.
 //!
-//! All daemon logic lives here so the Tauri shell (`client/macos`) can stay a
+//! All daemon logic lives here so the Tauri shell (`client/app`) can stay a
 //! thin tray + onboarding webview over it. The pieces, in dependency order:
 //!
 //! - [`protocol`] — the wire format, mirroring `packages/protocol`
