@@ -114,6 +114,14 @@ h1 {
   gap: 10px;
 }
 
+/* Author `display` beats the UA's `[hidden] { display: none }`, so every
+ * class that sets display needs its own [hidden] guard — `.screen` and
+ * `.error` had one, this did not, and `done-actions` rendered mid-download
+ * on both platforms because of it. */
+.actions[hidden] {
+  display: none;
+}
+
 .btn {
   padding: 10px 18px;
   border: var(--hairline);
