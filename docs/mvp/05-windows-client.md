@@ -47,20 +47,34 @@ Escape hatches: `HEARTH_ENGINE_BACKEND=cuda|vulkan|cpu` (probes ignored — the
 override must work precisely when the probes are wrong), `HEARTH_GPU_LAYERS`,
 and `HEARTH_ENGINE_BINARY`, which still short-circuits selection entirely.
 
-### 2. GPU offload is all-or-nothing
+### 2. GPU offload is `auto` — llama.cpp sizes it (revised 2026-07-29)
 
-`--n-gpu-layers` is 999 (everything) when `weights × 1.2 + 1.5 GiB` fits in
-the adapter's dedicated VRAM, else **0**. llama.cpp treats VRAM exhaustion as
-a crash, not a fallback, and a *partial* layer count needs the model's layer
-count — GGUF header parsing, a recorded follow-up, not MVP. Zero still runs
-the GPU build: prompt processing benefits with the weights in system RAM.
-Verified on the dev box (RTX 3080, 10 GB): the 14B model correctly stays off
-the card while CUDA still accelerates prompts.
+The first cut used an all-or-nothing rule (999 if `weights × 1.2 + 1.5 GiB`
+fit dedicated VRAM, else 0), which put the 14B model at **3.5 tok/s on an
+RTX 3080** — the card sat idle. The pinned llama.cpp (b10107) turns out to
+ship its own fit logic (`--n-gpu-layers auto` + `--fit`, its default), which
+sizes the offload against the device's actual *free* memory at load time —
+something a config-time rule cannot see. Benchmarks on the dev box (3080
+10 GB, 14B Q4, ctx 32768):
 
-Consequence accepted with eyes open: the catalog's `minMemoryBytes` stays
-**unchanged** (unified-memory semantics; Windows reports total system RAM),
-so a big-RAM/small-VRAM PC is recommended a model it will run at CPU speed
-rather than GPU speed. No protocol/fixture churn; catalogued in SHORTCUTS §9.
+| offload           | short gen | 9k-ctx gen | 9k-ctx prompt |
+| ----------------- | --------- | ---------- | ------------- |
+| `0` (first cut)   | 3.5 tok/s | —          | —             |
+| **`auto`**        | 7.5       | 4.0        | **769 tok/s** |
+| `999` (paging)    | 19.8      | 6.6        | 84 tok/s      |
+| `auto` 256 MiB margin | 0.7 (thrash) | —    | —             |
+
+`999` survives only via the NVIDIA driver's sysmem fallback and collapses
+prompt processing 9× at depth (first token on a long chat: ~109 s vs ~12 s);
+a hand-tuned margin is a knife edge. So Windows GPU candidates pass
+**`auto`** and the engine decides; CPU candidates pass 0; macOS keeps 999
+(unified memory, behaviour unchanged). `HEARTH_GPU_LAYERS` still pins an
+explicit count.
+
+The catalog's `minMemoryBytes` stays **unchanged** (unified-memory
+semantics; Windows reports total system RAM) — no protocol/fixture churn.
+With `auto`, a big-RAM/small-VRAM PC now gets the best split its card allows
+instead of CPU-only, which retires most of the old §9.3 concern.
 
 ### 3. Singleton via `LockFileEx`, orphans via a Job Object
 

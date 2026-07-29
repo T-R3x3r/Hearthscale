@@ -305,11 +305,16 @@ pub struct EngineConfig {
     /// How long to wait for the model to load. Cold-loading 9 GB of weights
     /// from a spinning-up SSD is slow the first time.
     pub startup_timeout: Duration,
-    /// Layers offloaded to the GPU. The default, 999, is higher than any real
-    /// layer count — the documented way to say "all of them" — and is always
-    /// right on Apple Silicon's unified memory. Backend selection on Windows
-    /// lowers it when the model would not fit in dedicated VRAM.
-    pub gpu_layers: u32,
+    /// Layers offloaded to the GPU. `Some(n)` passes the number through;
+    /// `None` passes `auto`, letting llama.cpp's own fit logic size the
+    /// offload against the device's actual free memory. The default,
+    /// `Some(999)`, is higher than any real layer count — the documented way
+    /// to say "all of them" — and is always right on Apple Silicon's unified
+    /// memory. Windows GPU backends use `None`: benchmarked on a 10 GB RTX
+    /// 3080 with the 14B model, `auto` holds 769 tok/s of prompt processing
+    /// at 9k context where a forced full offload collapses to 84 tok/s in
+    /// driver paging (docs/mvp/05-windows-client.md decision 2).
+    pub gpu_layers: Option<u32>,
 }
 
 impl EngineConfig {
@@ -320,7 +325,7 @@ impl EngineConfig {
             context_length: 32_768,
             port: None,
             startup_timeout: Duration::from_secs(180),
-            gpu_layers: 999,
+            gpu_layers: Some(999),
         }
     }
 }
@@ -372,7 +377,10 @@ impl LlamaServer {
             // See `EngineConfig::gpu_layers` for what the value means per
             // platform.
             .arg("--n-gpu-layers")
-            .arg(config.gpu_layers.to_string())
+            .arg(match config.gpu_layers {
+                Some(layers) => layers.to_string(),
+                None => "auto".to_owned(),
+            })
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

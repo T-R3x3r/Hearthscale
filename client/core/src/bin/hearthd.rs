@@ -323,10 +323,8 @@ async fn print_status(
 
     let catalog = load_catalog(config).await?;
     println!("\nModel");
-    let mut recommended_size_bytes = 0;
     match catalog.recommend(hardware.memory_bytes) {
         Ok(model) => {
-            recommended_size_bytes = model.size_bytes;
             let weights = Downloader::destination(&config.models_dir(), model);
             println!("  Recommended: {} ({})", model.name, model.id);
             println!(
@@ -342,16 +340,13 @@ async fn print_status(
     match &config.engine_root {
         Some(root) if !config.engine_binary_explicit => {
             println!("  Backend root: {}", root.display());
-            // The candidate order and layer counts `run` would use, sized for
-            // the recommended model.
-            for candidate in
-                hearth_core::engine::backend::candidates(config, recommended_size_bytes)
-            {
+            // The candidate order and offload `run` would use.
+            for candidate in hearth_core::engine::backend::candidates(config) {
                 println!(
                     "  {} · {} · gpu layers {}",
                     candidate.backend,
                     candidate.binary.display(),
-                    candidate.gpu_layers
+                    candidate.gpu_layers_label()
                 );
             }
         }

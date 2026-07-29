@@ -249,7 +249,7 @@ impl Daemon {
         // this run; a candidate that crashes *after* being healthy is
         // restarted through the backoff below — a mid-flight crash is not
         // evidence the backend is wrong.
-        let candidates = crate::engine::backend::candidates(&self.config, model.size_bytes);
+        let candidates = crate::engine::backend::candidates(&self.config);
         let mut candidate_index = 0;
 
         let sidecar_record = self.config.sidecar_record_path();
@@ -267,7 +267,7 @@ impl Daemon {
             engine_config.gpu_layers = selected.gpu_layers;
             tracing::info!(
                 backend = %selected.backend,
-                gpu_layers = selected.gpu_layers,
+                gpu_layers = %selected.gpu_layers_label(),
                 binary = %selected.binary.display(),
                 "starting engine"
             );

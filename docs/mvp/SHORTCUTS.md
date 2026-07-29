@@ -1230,17 +1230,19 @@ never been live-verified** because no such hardware was available.
 AMD and Intel machines available; if the crash reproduces there, bump the
 llama.cpp pin when upstream fixes it or reorder CPU ahead of Vulkan.
 
-### 9.3 The recommendation is VRAM-blind — **Medium**
+### 9.3 The recommendation is VRAM-blind — **Low** (downgraded 2026-07-29)
 
 `minMemoryBytes` keeps its unified-memory semantics and Windows reports total
-system RAM, so a 64 GB-RAM / 8 GB-VRAM tower is recommended the 14B model and
-runs it at CPU speed (offload rule says 0). The model *works*; it is just
-slower than the machine's GPU could serve a smaller one.
+system RAM, so a 64 GB-RAM / 8 GB-VRAM tower is recommended the 14B model
+even though it cannot hold it in VRAM. Since the offload moved to
+`--n-gpu-layers auto` (05-windows-client.md decision 2), the engine splits
+the model across GPU and RAM as well as the card allows — 2.1× the first
+cut's speed on the dev box — so the cost is "slower than a smaller model
+might feel", no longer "GPU idle".
 
-**Fix:** either per-platform sizing in the catalog schema (a cross-language
-contract change: Zod + serde + fixtures) or a client-side tier clamp against
-DXGI VRAM. Deferred until Windows telemetry shows it recommending
-configurations users actually reject.
+**Fix, if telemetry ever demands it:** per-platform sizing in the catalog
+schema (a cross-language contract change: Zod + serde + fixtures) or a
+client-side tier clamp against DXGI VRAM.
 
 ### 9.4 Graceful `taskkill` hides the app instead of quitting it — **Low**
 
