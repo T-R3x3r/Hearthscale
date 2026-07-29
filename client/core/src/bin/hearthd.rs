@@ -192,26 +192,50 @@ async fn serve(
     let (shutdown_tx, shutdown_rx) = oneshot::channel();
 
     tokio::spawn(async move {
-        // Both signals, not just Ctrl-C. `SIGTERM` is what `pkill`, `killall`,
-        // a logout and a Lightsail-style container stop all send, and routing
-        // it through the graceful path is what stops a multi-gigabyte
-        // `llama-server` being orphaned (`SHORTCUTS.md` §8.19).
+        // Every catchable "please stop", not just Ctrl-C. On Unix, `SIGTERM`
+        // is what `pkill`, `killall`, a logout and a Lightsail-style container
+        // stop all send; on Windows, console close and system shutdown arrive
+        // as control events with a few seconds' grace. Routing them through
+        // the graceful path is what stops a multi-gigabyte `llama-server`
+        // being orphaned (`SHORTCUTS.md` §8.19).
         //
-        // `SIGKILL` cannot be caught by anyone; the pid file swept at startup
-        // is the backstop for that.
-        use tokio::signal::unix::{signal, SignalKind};
+        // `SIGKILL`/`taskkill /F` cannot be caught by anyone; the pid file
+        // swept at startup (and the job object, on Windows) is the backstop.
+        #[cfg(unix)]
+        let reason = {
+            use tokio::signal::unix::{signal, SignalKind};
 
-        let mut terminate = match signal(SignalKind::terminate()) {
-            Ok(stream) => stream,
-            Err(error) => {
-                eprintln!("warning: cannot listen for SIGTERM: {error}");
-                return;
+            let mut terminate = match signal(SignalKind::terminate()) {
+                Ok(stream) => stream,
+                Err(error) => {
+                    eprintln!("warning: cannot listen for SIGTERM: {error}");
+                    return;
+                }
+            };
+
+            tokio::select! {
+                result = tokio::signal::ctrl_c() => result.is_ok().then_some("interrupt"),
+                _ = terminate.recv() => Some("terminate"),
             }
         };
 
-        let reason = tokio::select! {
-            result = tokio::signal::ctrl_c() => result.is_ok().then_some("interrupt"),
-            _ = terminate.recv() => Some("terminate"),
+        #[cfg(windows)]
+        let reason = {
+            use tokio::signal::windows::{ctrl_break, ctrl_close, ctrl_shutdown};
+
+            let (Ok(mut brk), Ok(mut close), Ok(mut shutdown)) =
+                (ctrl_break(), ctrl_close(), ctrl_shutdown())
+            else {
+                eprintln!("warning: cannot listen for console control events");
+                return;
+            };
+
+            tokio::select! {
+                result = tokio::signal::ctrl_c() => result.is_ok().then_some("interrupt"),
+                _ = brk.recv() => Some("break"),
+                _ = close.recv() => Some("console close"),
+                _ = shutdown.recv() => Some("shutdown"),
+            }
         };
 
         if let Some(reason) = reason {

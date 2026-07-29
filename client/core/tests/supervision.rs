@@ -16,12 +16,13 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use hearth_core::engine::{
-    clear_sidecar_record, record_sidecar, sweep_stale_sidecar, EngineConfig, LlamaServer,
+    clear_sidecar_record, engine_binary_name, record_sidecar, sweep_stale_sidecar, EngineConfig,
+    LlamaServer,
 };
 
 fn binary() -> Option<PathBuf> {
     let candidate = std::env::var("HEARTH_ENGINE_BINARY").map(PathBuf::from).unwrap_or_else(|_| {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("sidecar-bin/llama-server")
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("sidecar-bin").join(engine_binary_name())
     });
     candidate.exists().then_some(candidate)
 }
@@ -50,6 +51,7 @@ fn skip(test: &str) {
 /// without unwinding. `kill(pid, 0)` succeeds for a zombie, so it cannot tell
 /// "killed" from "still serving". In production the daemon really is gone, the
 /// orphan is reparented to launchd, and launchd reaps it at once.
+#[cfg(unix)]
 fn alive(pid: u32) -> bool {
     let Ok(output) =
         std::process::Command::new("ps").args(["-p", &pid.to_string(), "-o", "state="]).output()
@@ -59,6 +61,50 @@ fn alive(pid: u32) -> bool {
     let state = String::from_utf8_lossy(&output.stdout);
     let state = state.trim();
     !state.is_empty() && !state.starts_with('Z')
+}
+
+/// The Windows twin of the zombie distinction: a terminated child whose handle
+/// the test still holds keeps its pid queryable, so "can open the process" is
+/// not "still serving". `GetExitCodeProcess` reporting `STILL_ACTIVE` is.
+#[cfg(windows)]
+fn alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+
+    // SAFETY: plain Win32 calls; the handle is closed on every path.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return false;
+        }
+        let mut code: u32 = 0;
+        let ok = GetExitCodeProcess(handle, &mut code);
+        CloseHandle(handle);
+        ok != 0 && code == STILL_ACTIVE as u32
+    }
+}
+
+/// `SIGKILL` / `TerminateProcess`: the crash case, not the polite one.
+#[cfg(unix)]
+fn kill_without_ceremony(pid: u32) {
+    unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+}
+
+#[cfg(windows)]
+fn kill_without_ceremony(pid: u32) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+
+    // SAFETY: plain Win32 calls; the handle is closed on every path.
+    unsafe {
+        let handle = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if !handle.is_null() {
+            TerminateProcess(handle, 1);
+            CloseHandle(handle);
+        }
+    }
 }
 
 /// The core of §8.1: a crash must be *noticed*. Before this, the daemon held a
@@ -71,8 +117,7 @@ async fn a_killed_engine_is_detected() {
     assert!(server.is_running());
 
     let pid = server.pid().expect("a spawned child has a pid");
-    // SIGKILL: the crash case, not the polite one.
-    unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+    kill_without_ceremony(pid);
 
     // `is_running` reaps the child, so it may take a moment to reflect.
     let mut detected = false;

@@ -20,7 +20,6 @@ path = "src/bin/hearthd.rs"
 clap = { version = "4.6.4", features = ["derive"] }
 futures-util = "0.3.33"
 hex = "0.4.3"
-libc = "0.2.189"
 rand = "0.10.2"
 reqwest = { version = "0.13.4", default-features = false, features = ["rustls", "json", "stream", "http2", "charset"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -33,12 +32,35 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 uuid = { version = "1.24.0", features = ["serde", "v4"] }
 
+# Unix-only: every symbol we use from it (`flock`, `fcntl`, `kill`,
+# `sysctlbyname`) is POSIX, so keeping it unconditional would let a
+# Windows-breaking use slip in unnoticed on the Linux CI job.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.189"
+
 # macOS-only, so the crate still builds elsewhere — needed for a Linux CI job
 # or a Linux dev box, and it is why `storage::KeychainStore` has a
 # non-macOS impl that returns `UnsupportedPlatform` rather than failing to
 # compile (`SHORTCUTS.md` §8.11).
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3.7.0"
+
+# Windows-only. `windows-sys` for flat Win32 (locking, process control,
+# credentials, registry, system info); the COM-capable `windows` crate is
+# reserved for the DXGI GPU probe, which is miserable through raw vtables.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Threading",
+  "Win32_System_JobObjects",
+  "Win32_Security_Credentials",
+  "Win32_System_SystemInformation",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Registry",
+  "Win32_System_IO",
+] }
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_Foundation"] }
 
 [dev-dependencies]
 hex = "0.4.3"

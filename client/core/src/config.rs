@@ -119,9 +119,19 @@ fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.trim().is_empty())
 }
 
+#[cfg(unix)]
 fn default_data_dir() -> Result<PathBuf, ConfigError> {
     let home = std::env::var("HOME").map_err(|_| ConfigError::NoHomeDirectory)?;
     Ok(PathBuf::from(home).join("Library/Application Support/Hearthscale"))
+}
+
+/// `%LOCALAPPDATA%\Hearthscale` — local, not roaming: model weights are
+/// multi-gigabyte and machine-specific, exactly what roaming profiles must
+/// not synchronize.
+#[cfg(windows)]
+fn default_data_dir() -> Result<PathBuf, ConfigError> {
+    let base = std::env::var("LOCALAPPDATA").map_err(|_| ConfigError::NoHomeDirectory)?;
+    Ok(PathBuf::from(base).join("Hearthscale"))
 }
 
 #[cfg(test)]
