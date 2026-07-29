@@ -9,6 +9,8 @@
 //! can be pointed anywhere, so the streaming and cancellation logic is testable
 //! over loopback without a 5 GB model. [`LlamaServer`] owns the child process.
 
+pub mod backend;
+
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;

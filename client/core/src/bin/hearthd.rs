@@ -177,6 +177,8 @@ fn build_config(cli: &Cli) -> Result<Config, DaemonError> {
     }
     if let Some(binary) = &cli.engine_binary {
         config.engine_binary = binary.clone();
+        // A human picked it; backend selection stands aside.
+        config.engine_binary_explicit = true;
     }
     Ok(config)
 }
@@ -321,8 +323,10 @@ async fn print_status(
 
     let catalog = load_catalog(config).await?;
     println!("\nModel");
+    let mut recommended_size_bytes = 0;
     match catalog.recommend(hardware.memory_bytes) {
         Ok(model) => {
+            recommended_size_bytes = model.size_bytes;
             let weights = Downloader::destination(&config.models_dir(), model);
             println!("  Recommended: {} ({})", model.name, model.id);
             println!(
@@ -335,11 +339,30 @@ async fn print_status(
     }
 
     println!("\nEngine");
-    println!(
-        "  {} {}",
-        config.engine_binary.display(),
-        if config.engine_binary.exists() { "· present" } else { "· missing" }
-    );
+    match &config.engine_root {
+        Some(root) if !config.engine_binary_explicit => {
+            println!("  Backend root: {}", root.display());
+            // The candidate order and layer counts `run` would use, sized for
+            // the recommended model.
+            for candidate in
+                hearth_core::engine::backend::candidates(config, recommended_size_bytes)
+            {
+                println!(
+                    "  {} · {} · gpu layers {}",
+                    candidate.backend,
+                    candidate.binary.display(),
+                    candidate.gpu_layers
+                );
+            }
+        }
+        _ => {
+            println!(
+                "  {} {}",
+                config.engine_binary.display(),
+                if config.engine_binary.exists() { "· present" } else { "· missing" }
+            );
+        }
+    }
 
     Ok(())
 }
