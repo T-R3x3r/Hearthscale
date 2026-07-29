@@ -21,6 +21,10 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 # then refuses, which reads as "nothing happened". This routes the second
 # launch to the running instance instead.
 tauri-plugin-single-instance = "2"
+
+# For src/promote.rs: asking Windows 11 to keep the tray icon visible.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry"] }
 tokio = { version = "1", features = ["rt-multi-thread", "signal", "sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

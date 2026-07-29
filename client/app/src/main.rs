@@ -13,6 +13,8 @@
 // menu bar on every launch would be worse than no logs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod promote;
 mod shell;
 mod tray;
 
@@ -342,6 +344,12 @@ fn main() {
 
             let tray = builder.build(app)?;
             tray::refresh(&handle, &tray, initial, None)?;
+
+            // Windows parks new tray icons behind the overflow chevron by
+            // default, which makes a freshly launched Hearth invisible.
+            // One-shot, and never overrides a choice the user has made.
+            #[cfg(windows)]
+            promote::spawn();
 
             // Tauri turns the Dock's Quit and a logout into `RunEvent::Exit`,
             // but nothing catches a signal. `pkill`, `killall` and a script
