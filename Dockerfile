@@ -23,12 +23,17 @@ RUN pnpm -r run build
 # inject-workspace-packages. It includes the built @hearthscale/db workspace.
 RUN pnpm --filter @hearthscale/api deploy --prod --legacy /prod/api
 
-# The production workflow stages the newest signed private Release asset here.
-# Keep an empty directory for local/container builds, where no distributable DMG
-# is expected; the authenticated endpoint reports unavailable in that case.
+# The production workflow stages the newest private Release assets here. Keep
+# an empty directory for local/container builds, where no distributables are
+# expected; the authenticated endpoints report unavailable in that case. The
+# Windows installer is additionally absent in images built from a release
+# that predates the dual-artifact workflow.
 RUN mkdir -p /prod/downloads && \
     if [ -f .release/Hearth.dmg ]; then \
       cp .release/Hearth.dmg /prod/downloads/Hearth.dmg; \
+    fi && \
+    if [ -f .release/Hearth-setup.exe ]; then \
+      cp .release/Hearth-setup.exe /prod/downloads/Hearth-setup.exe; \
     fi
 
 # ── Runner: prod deps + built artifacts only ───────────────────────────────────
@@ -42,6 +47,7 @@ COPY --from=builder /app/apps/web/dist ./public
 COPY --from=builder --chown=node:node /prod/downloads ./downloads
 ENV FRONTEND_DIST=/app/public
 ENV CLIENT_DMG_PATH=/app/downloads/Hearth.dmg
+ENV CLIENT_WINDOWS_EXE_PATH=/app/downloads/Hearth-setup.exe
 
 USER node
 EXPOSE 3001

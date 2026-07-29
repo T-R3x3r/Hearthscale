@@ -31,6 +31,11 @@ export const config = {
    *  download route can serve it. */
   clientDmgPath: process.env.CLIENT_DMG_PATH ?? '',
 
+  /** The Windows installer, staged the same way. Unset (503 from its route)
+   *  until the first dual client release is baked into an image — deploys
+   *  from older releases carry only the DMG. */
+  clientWindowsExePath: process.env.CLIENT_WINDOWS_EXE_PATH ?? '',
+
   /** Postgres. Unset ⇒ the site still boots; product routes answer 503. */
   databaseUrl: process.env.DATABASE_URL ?? '',
 
