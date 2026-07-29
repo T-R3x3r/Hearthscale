@@ -185,10 +185,15 @@ jobs:
           key: macos-release-${{ hashFiles('client/Cargo.lock') }}
           restore-keys: macos-release-
 
+      # Prebuilt via cargo-binstall, not `cargo install`: compiling the CLI
+      # from source cost 19 cold-cache minutes on the windows job and ~7 on
+      # this one, for a binary its project already ships.
       - name: Install the Tauri CLI
         run: |
           if [ ! -x ~/.cargo/bin/cargo-tauri ]; then
-            cargo install tauri-cli --locked --version '^2'
+            curl -L --proto '=https' --tlsv1.2 -sSf \
+              https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+            cargo binstall tauri-cli --locked --version '^2' --no-confirm
           fi
           cargo tauri --version
 
@@ -366,10 +371,14 @@ jobs:
           key: windows-release-${{ hashFiles('client/Cargo.lock') }}
           restore-keys: windows-release-
 
+      # Prebuilt, same rationale as the mac job — this step alone was 19
+      # minutes of the first windows run.
       - name: Install the Tauri CLI
         run: |
           if [ ! -x ~/.cargo/bin/cargo-tauri.exe ]; then
-            cargo install tauri-cli --locked --version '^2'
+            curl -L --proto '=https' --tlsv1.2 -sSf \
+              https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+            cargo binstall tauri-cli --locked --version '^2' --no-confirm
           fi
           cargo tauri --version
 
