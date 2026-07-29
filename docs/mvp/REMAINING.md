@@ -40,10 +40,11 @@ workflows remain deliberately independent.
 | Component              | State                                                          |
 | ---------------------- | -------------------------------------------------------------- |
 | Wire protocol, broker  | Built, deployed, verified live                                 |
-| Web app                | Built, deployed; authenticated client download wired           |
-| `client/core` + daemon | Built; 79 tests; verified against production                   |
-| `client/app` shell   | Signed off; launch-at-login and sleep toggle remain follow-ups |
-| Packaging/distribution | Signed DMG in CI; latest stable release baked into web deploy  |
+| Web app                | Built, deployed; authenticated client downloads wired          |
+| `client/core` + daemon | Built; 101 tests on Windows, 79 on mac; verified vs production |
+| `client/app` shell     | Signed off (mac); builds and runs on Windows too               |
+| Packaging/distribution | Signed DMG in CI; NSIS installer job added; dual release pending |
+| Windows client         | Built 2026-07-29 ([`05-windows-client.md`](05-windows-client.md)); see §1b |
 
 ---
 
@@ -73,6 +74,30 @@ no-store` caching. A direct signed-out request gets `401`.
 [`SHORTCUTS.md`](SHORTCUTS.md) §8.12 is still open: the second Mac got one
 install, not two. The product owner accepted that risk as a post-sign-off
 follow-up rather than a distribution blocker.
+
+## 1b. Windows client — built 2026-07-29, release pending
+
+The port is code-complete with feature parity
+([`05-windows-client.md`](05-windows-client.md)): 101 core tests green on
+Windows, real-engine supervision verified with the CUDA and CPU builds, the
+NSIS per-user installer builds locally, `release.yml` gained the parallel
+windows job (one tag → one release → DMG + `Hearth-<version>-setup.exe`), and
+the app serves authenticated `GET /api/downloads/windows` with
+platform-detected download buttons. What remains, in order:
+
+1. **Tag the first dual release** (`client-vX.Y.Z`) after a `workflow_dispatch`
+   proves the windows job green in CI, then run a normal web deploy and
+   confirm both artifacts stage, both image assertions pass, and the Windows
+   download works from `app.hearthscale.com` on a real PC.
+2. **Flip deploy's Windows grace-warning to an error** once that release
+   exists — one line in `deploy.yml`'s staging step, marked with the trigger.
+3. **Decide Windows signing** (Azure Trusted Signing vs Authenticode;
+   SHORTCUTS §9.1). The hook is wired; this is a purchase + secrets, not
+   engineering.
+4. **Verify Vulkan on AMD/Intel hardware** the first time any is available
+   (SHORTCUTS §9.2).
+5. Partial GPU offload via GGUF layer counts, and VRAM-aware recommendation
+   (SHORTCUTS §9.3) — post-MVP unless telemetry forces them earlier.
 
 ### The Apple set-up — complete
 

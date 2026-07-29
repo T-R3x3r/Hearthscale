@@ -610,18 +610,21 @@ stands.
 
 ### 6.16 A failed download saves the error instead of showing it — **Low**
 
-Both entry points are plain `<a href="/api/downloads/macos" download>`. On the
-happy path that is exactly right — the browser sends the HttpOnly cookie and
-`res.download`'s `Content-Disposition` names the file. But the browser obeys the
-`download` attribute regardless of status, so a `401` (the SPA still rendering a
-nav from a session the server has since expired) or a `503` (an image built
-without a staged DMG — every local container build) silently writes a small file
-named `macos` containing `{"ok":false,"error":"…"}`. The user is told nothing.
+Every entry point is a plain `<a … download>` anchor, for both
+`/api/downloads/macos` and `/api/downloads/windows`. On the happy path that is
+exactly right — the browser sends the HttpOnly cookie and `res.download`'s
+`Content-Disposition` names the file. But the browser obeys the `download`
+attribute regardless of status, so a `401` (the SPA still rendering a nav from
+a session the server has since expired) or a `503` (an image built without the
+staged artifact — every local container build, and the Windows route on any
+image from a pre-Windows release) silently writes a small file named `macos`
+or `windows` containing `{"ok":false,"error":"…"}`. The user is told nothing.
 
-_What breaks:_ nothing in production while the deploy job hard-fails without a
-DMG, so `503` is effectively unreachable there. The `401` is reachable whenever a
-tab outlives its session, and the failure is silent rather than loud — the worst
-shape for a support conversation.
+_What breaks:_ the mac `503` is effectively unreachable in production while
+the deploy job hard-fails without a DMG; the **windows `503` is reachable**
+during the grace period in which the newest release predates the installer.
+The `401` is reachable whenever a tab outlives its session, and the failure is
+silent rather than loud — the worst shape for a support conversation.
 
 **Fix:** intercept the click, `fetch` the URL, and on a non-`200` surface the
 JSON error (re-authenticating on `401`) instead of saving the response; only
@@ -1186,6 +1189,77 @@ bug, not the instance.
 
 Worth knowing generally: **anything hand-scaffolded from Tauri's docs will miss
 this**, and the symptom points away from the cause.
+
+---
+
+## 9. Windows client (`client/app` on Windows)
+
+Catalogued at build time (2026-07-29); the decisions behind them are in
+[`05-windows-client.md`](05-windows-client.md).
+
+### 9.1 The installer is unsigned — **High**
+
+Every fresh download of `Hearth-setup.exe` hits SmartScreen: "Windows
+protected your PC", with the Run-anyway path hidden behind "More info".
+Browsers may add their own warning on top. That is the single largest piece of
+install friction on Windows, and it lands on exactly the first-run experience
+the product is sold on.
+
+_What breaks:_ nothing functionally — the per-user NSIS install needs no
+admin and works after the click-through. What breaks is trust and conversion.
+
+**Fix:** a certificate decision (Azure Trusted Signing or Authenticode), then
+secrets + `WINDOWS_SIGNING=1` in the release workflow's windows job. The
+`bundle.windows.signCommand` hook already signs every binary and the
+installer once enabled; no restructuring waits on it.
+
+### 9.2 The Vulkan backend crashes on the one machine we could test — **Medium**
+
+llama.cpp's Vulkan build (pinned b10107 *and* the newest release) dies with
+`0xC00000FD` (stack overflow) during backend init on the dev box — RTX 3080,
+driver 591.86, any model, even `--n-gpu-layers 0` — while `--list-devices`
+works. Upstream driver interaction, not our code.
+
+_What breaks:_ little in practice, by construction: NVIDIA boxes select CUDA
+ahead of Vulkan, and a Vulkan candidate that dies before first health is
+demoted to CPU automatically. The real exposure is AMD/Intel machines — a
+different Vulkan ICD entirely, plausibly unaffected — where **Vulkan has
+never been live-verified** because no such hardware was available.
+
+**Fix:** run `HEARTH_ENGINE_BACKEND=vulkan hearthd run` on the first
+AMD and Intel machines available; if the crash reproduces there, bump the
+llama.cpp pin when upstream fixes it or reorder CPU ahead of Vulkan.
+
+### 9.3 The recommendation is VRAM-blind — **Medium**
+
+`minMemoryBytes` keeps its unified-memory semantics and Windows reports total
+system RAM, so a 64 GB-RAM / 8 GB-VRAM tower is recommended the 14B model and
+runs it at CPU speed (offload rule says 0). The model *works*; it is just
+slower than the machine's GPU could serve a smaller one.
+
+**Fix:** either per-platform sizing in the catalog schema (a cross-language
+contract change: Zod + serde + fixtures) or a client-side tier clamp against
+DXGI VRAM. Deferred until Windows telemetry shows it recommending
+configurations users actually reject.
+
+### 9.4 Graceful `taskkill` hides the app instead of quitting it — **Low**
+
+A polite `taskkill` (no `/F`) delivers `WM_CLOSE` to the onboarding window,
+and the close-to-hide handler eats it — deliberately, for the human clicking
+the X. So a script's polite kill leaves the app running in the tray. The
+engine is never orphaned either way (`taskkill /F` is covered by the
+kill-on-close job object).
+
+**Fix:** distinguish a session-end/`taskkill` close from a user close if this
+ever bites a real workflow; until then, quit from the tray.
+
+### 9.5 Inherited unchanged from the mac client
+
+§8.20 (design tokens vendored into `ui/tokens.css`) and §8.23 (onboarding
+screens have no automated coverage) apply to Windows exactly as written —
+same files, same UI. The deploy-side grace period for releases without a
+Windows installer is documented in `deploy.yml` itself and listed in
+REMAINING.md with its flip-to-error trigger.
 
 ---
 
