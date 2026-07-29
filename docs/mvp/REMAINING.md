@@ -85,10 +85,13 @@ windows job (one tag → one release → DMG + `Hearth-<version>-setup.exe`), an
 the app serves authenticated `GET /api/downloads/windows` with
 platform-detected download buttons. What remains, in order:
 
-1. **Tag the first dual release** (`client-vX.Y.Z`) after a `workflow_dispatch`
-   proves the windows job green in CI, then run a normal web deploy and
-   confirm both artifacts stage, both image assertions pass, and the Windows
-   download works from `app.hearthscale.com` on a real PC.
+1. **Tag the first dual release** (`client-vX.Y.Z`). The `workflow_dispatch`
+   proof ran green on 2026-07-29 (run 30461050812): version → dmg ∥ windows →
+   both artifacts produced (28 MB signed DMG, 342 MB installer past the
+   engine-size floor), publish correctly skipped without a tag. After tagging,
+   run a normal web deploy and confirm both artifacts stage, both image
+   assertions pass, and the Windows download works from `app.hearthscale.com`
+   on a real PC.
 2. **Flip deploy's Windows grace-warning to an error** once that release
    exists — one line in `deploy.yml`'s staging step, marked with the trigger.
 3. **Decide Windows signing** (Azure Trusted Signing vs Authenticode;
