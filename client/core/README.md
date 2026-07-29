@@ -7,7 +7,7 @@ account. It pairs, detects hardware, downloads a model, supervises
 The plan this implements is [`docs/mvp/04-macos-client.md`](../../docs/mvp/04-macos-client.md);
 the wire format is [`docs/mvp/protocol.md`](../../docs/mvp/protocol.md).
 
-This crate is all the logic. `client/macos` (the Tauri tray + onboarding shell)
+This crate is all the logic. `client/app` (the Tauri tray + onboarding shell)
 does not exist yet and, when it does, should be a thin layer over this.
 
 ## Quick start

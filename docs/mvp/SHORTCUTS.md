@@ -610,18 +610,21 @@ stands.
 
 ### 6.16 A failed download saves the error instead of showing it — **Low**
 
-Both entry points are plain `<a href="/api/downloads/macos" download>`. On the
-happy path that is exactly right — the browser sends the HttpOnly cookie and
-`res.download`'s `Content-Disposition` names the file. But the browser obeys the
-`download` attribute regardless of status, so a `401` (the SPA still rendering a
-nav from a session the server has since expired) or a `503` (an image built
-without a staged DMG — every local container build) silently writes a small file
-named `macos` containing `{"ok":false,"error":"…"}`. The user is told nothing.
+Every entry point is a plain `<a … download>` anchor, for both
+`/api/downloads/macos` and `/api/downloads/windows`. On the happy path that is
+exactly right — the browser sends the HttpOnly cookie and `res.download`'s
+`Content-Disposition` names the file. But the browser obeys the `download`
+attribute regardless of status, so a `401` (the SPA still rendering a nav from
+a session the server has since expired) or a `503` (an image built without the
+staged artifact — every local container build, and the Windows route on any
+image from a pre-Windows release) silently writes a small file named `macos`
+or `windows` containing `{"ok":false,"error":"…"}`. The user is told nothing.
 
-_What breaks:_ nothing in production while the deploy job hard-fails without a
-DMG, so `503` is effectively unreachable there. The `401` is reachable whenever a
-tab outlives its session, and the failure is silent rather than loud — the worst
-shape for a support conversation.
+_What breaks:_ the mac `503` is effectively unreachable in production while
+the deploy job hard-fails without a DMG; the **windows `503` is reachable**
+during the grace period in which the newest release predates the installer.
+The `401` is reachable whenever a tab outlives its session, and the failure is
+silent rather than loud — the worst shape for a support conversation.
 
 **Fix:** intercept the click, `fetch` the URL, and on a non-`200` surface the
 JSON error (re-authenticating on `401`) instead of saving the response; only
@@ -1072,7 +1075,7 @@ against a rebuilt bundle.
 
 The shell has no JS toolchain — `client/` is a Cargo workspace, deliberately not
 a pnpm member — so it cannot import `apps/web/src/styles/design-system.css`. It
-keeps a copy of the `:root` token block in `client/macos/ui/tokens.css`.
+keeps a copy of the `:root` token block in `client/app/ui/tokens.css`.
 
 Chosen over the alternatives on 2026-07-26: adding Vite and React to `client/`
 for four onboarding screens would have made the two-workspace split untrue and
@@ -1084,7 +1087,7 @@ shell, and nothing fails — the shell simply goes on rendering last month's
 colours. Silent divergence between two surfaces of the same brand is exactly
 what `BRAND.md` exists to prevent.
 
-**Fix:** `client/macos/scripts/sync-design-tokens.sh` re-copies the block and
+**Fix:** `client/app/scripts/sync-design-tokens.sh` re-copies the block and
 `--check` fails when it is stale, which makes the drift mechanical rather than
 manual. It is **not wired into CI** — the client workflow does not run it,
 because the token file and the web app change on different branches and a
@@ -1105,7 +1108,7 @@ Cost us two rounds on 2026-07-26: first the colour app icon, then the mono
 asset, each producing a featureless block in the menu bar. A hand-rolled check
 of the alpha channel reported the opposite and was wrong — it skipped reversing
 the PNG row filters, so it measured noise. The tray now ships
-`client/macos/icons/icon-gs.png` (56% transparent), with `icon-gs.tga` as its
+`client/app/icons/icon-gs.png` (56% transparent), with `icon-gs.tga` as its
 editable source.
 
 **Fix:** none needed for the tray, but the trap is live for anyone reaching for
@@ -1138,7 +1141,7 @@ for an afternoon.
 
 ### 8.23 The onboarding screens have no automated coverage — **Medium**
 
-`client/macos` has unit tests for the state mapping the tray renders from, and
+`client/app` has unit tests for the state mapping the tray renders from, and
 nothing that exercises the four onboarding screens. There is no headless run of
 the window, and no assertion that a command the JS calls actually exists — one
 invented command name (`open_dashboard_url_override`) made it into the first
@@ -1179,13 +1182,86 @@ first theory (a restrictive CSP, since Tauri pushes events by evaluating JS) is
 plausible enough to chase. It was wrong, and the `'unsafe-eval'` added to test
 it has been reverted.
 
-**Fixed:** `client/macos/capabilities/default.json` grants `core:default` plus
+**Fixed:** `client/app/capabilities/default.json` grants `core:default` plus
 `core:window:allow-hide`. More usefully, `listen` is now wrapped so a
 registration failure is shown in the window instead of vanishing — the class of
 bug, not the instance.
 
 Worth knowing generally: **anything hand-scaffolded from Tauri's docs will miss
 this**, and the symptom points away from the cause.
+
+---
+
+## 9. Windows client (`client/app` on Windows)
+
+Catalogued at build time (2026-07-29); the decisions behind them are in
+[`05-windows-client.md`](05-windows-client.md).
+
+### 9.1 The installer is unsigned — **High**
+
+Every fresh download of `Hearth-setup.exe` hits SmartScreen: "Windows
+protected your PC", with the Run-anyway path hidden behind "More info".
+Browsers may add their own warning on top. That is the single largest piece of
+install friction on Windows, and it lands on exactly the first-run experience
+the product is sold on.
+
+_What breaks:_ nothing functionally — the per-user NSIS install needs no
+admin and works after the click-through. What breaks is trust and conversion.
+
+**Fix:** a certificate decision (Azure Trusted Signing or Authenticode), then
+secrets + `WINDOWS_SIGNING=1` in the release workflow's windows job. The
+`bundle.windows.signCommand` hook already signs every binary and the
+installer once enabled; no restructuring waits on it.
+
+### 9.2 The Vulkan backend crashes on the one machine we could test — **Medium**
+
+llama.cpp's Vulkan build (pinned b10107 *and* the newest release) dies with
+`0xC00000FD` (stack overflow) during backend init on the dev box — RTX 3080,
+driver 591.86, any model, even `--n-gpu-layers 0` — while `--list-devices`
+works. Upstream driver interaction, not our code.
+
+_What breaks:_ little in practice, by construction: NVIDIA boxes select CUDA
+ahead of Vulkan, and a Vulkan candidate that dies before first health is
+demoted to CPU automatically. The real exposure is AMD/Intel machines — a
+different Vulkan ICD entirely, plausibly unaffected — where **Vulkan has
+never been live-verified** because no such hardware was available.
+
+**Fix:** run `HEARTH_ENGINE_BACKEND=vulkan hearthd run` on the first
+AMD and Intel machines available; if the crash reproduces there, bump the
+llama.cpp pin when upstream fixes it or reorder CPU ahead of Vulkan.
+
+### 9.3 The recommendation is VRAM-blind — **Low** (downgraded 2026-07-29)
+
+`minMemoryBytes` keeps its unified-memory semantics and Windows reports total
+system RAM, so a 64 GB-RAM / 8 GB-VRAM tower is recommended the 14B model
+even though it cannot hold it in VRAM. Since the offload moved to
+`--n-gpu-layers auto` (05-windows-client.md decision 2), the engine splits
+the model across GPU and RAM as well as the card allows — 2.1× the first
+cut's speed on the dev box — so the cost is "slower than a smaller model
+might feel", no longer "GPU idle".
+
+**Fix, if telemetry ever demands it:** per-platform sizing in the catalog
+schema (a cross-language contract change: Zod + serde + fixtures) or a
+client-side tier clamp against DXGI VRAM.
+
+### 9.4 Graceful `taskkill` hides the app instead of quitting it — **Low**
+
+A polite `taskkill` (no `/F`) delivers `WM_CLOSE` to the onboarding window,
+and the close-to-hide handler eats it — deliberately, for the human clicking
+the X. So a script's polite kill leaves the app running in the tray. The
+engine is never orphaned either way (`taskkill /F` is covered by the
+kill-on-close job object).
+
+**Fix:** distinguish a session-end/`taskkill` close from a user close if this
+ever bites a real workflow; until then, quit from the tray.
+
+### 9.5 Inherited unchanged from the mac client
+
+§8.20 (design tokens vendored into `ui/tokens.css`) and §8.23 (onboarding
+screens have no automated coverage) apply to Windows exactly as written —
+same files, same UI. The deploy-side grace period for releases without a
+Windows installer is documented in `deploy.yml` itself and listed in
+REMAINING.md with its flip-to-error trigger.
 
 ---
 

@@ -40,10 +40,11 @@ workflows remain deliberately independent.
 | Component              | State                                                          |
 | ---------------------- | -------------------------------------------------------------- |
 | Wire protocol, broker  | Built, deployed, verified live                                 |
-| Web app                | Built, deployed; authenticated client download wired           |
-| `client/core` + daemon | Built; 79 tests; verified against production                   |
-| `client/macos` shell   | Signed off; launch-at-login and sleep toggle remain follow-ups |
-| Packaging/distribution | Signed DMG in CI; latest stable release baked into web deploy  |
+| Web app                | Built, deployed; authenticated client downloads wired          |
+| `client/core` + daemon | Built; 101 tests on Windows, 79 on mac; verified vs production |
+| `client/app` shell     | Signed off (mac); builds and runs on Windows too               |
+| Packaging/distribution | Signed DMG in CI; NSIS installer job added; dual release pending |
+| Windows client         | Built 2026-07-29 ([`05-windows-client.md`](05-windows-client.md)); see §1b |
 
 ---
 
@@ -74,6 +75,33 @@ no-store` caching. A direct signed-out request gets `401`.
 install, not two. The product owner accepted that risk as a post-sign-off
 follow-up rather than a distribution blocker.
 
+## 1b. Windows client — built 2026-07-29, release pending
+
+The port is code-complete with feature parity
+([`05-windows-client.md`](05-windows-client.md)): 101 core tests green on
+Windows, real-engine supervision verified with the CUDA and CPU builds, the
+NSIS per-user installer builds locally, `release.yml` gained the parallel
+windows job (one tag → one release → DMG + `Hearth-<version>-setup.exe`), and
+the app serves authenticated `GET /api/downloads/windows` with
+platform-detected download buttons. What remains, in order:
+
+1. **Tag the first dual release** (`client-vX.Y.Z`). The `workflow_dispatch`
+   proof ran green on 2026-07-29 (run 30461050812): version → dmg ∥ windows →
+   both artifacts produced (28 MB signed DMG, 342 MB installer past the
+   engine-size floor), publish correctly skipped without a tag. After tagging,
+   run a normal web deploy and confirm both artifacts stage, both image
+   assertions pass, and the Windows download works from `app.hearthscale.com`
+   on a real PC.
+2. **Flip deploy's Windows grace-warning to an error** once that release
+   exists — one line in `deploy.yml`'s staging step, marked with the trigger.
+3. **Decide Windows signing** (Azure Trusted Signing vs Authenticode;
+   SHORTCUTS §9.1). The hook is wired; this is a purchase + secrets, not
+   engineering.
+4. **Verify Vulkan on AMD/Intel hardware** the first time any is available
+   (SHORTCUTS §9.2).
+5. Partial GPU offload via GGUF layer counts, and VRAM-aware recommendation
+   (SHORTCUTS §9.3) — post-MVP unless telemetry forces them earlier.
+
 ### The Apple set-up — complete
 
 Kept as a record, because a certificate expires and this gets done again.
@@ -87,11 +115,11 @@ Kept as a record, because a certificate expires and this gets done again.
    [`04-macos-client.md`](04-macos-client.md) decision 4.
 2. ~~**Create a Developer ID Application certificate.**~~ Issued 2026-07-26 as
    `Developer ID Application: Andreas K. (2W8D5VKT63)`. Key and CSR came from
-   `client/macos/scripts/make-csr.sh` and live in `~/.hearthscale/signing/` —
+   `client/app/scripts/make-csr.sh` and live in `~/.hearthscale/signing/` —
    **outside the repo, and Apple cannot reissue the private key, so back that
    directory up.** It **expires 2027-02-01**, roughly six months out rather than
    the usual five years; renew before then or signing stops.
-3. ~~**Import it.**~~ `client/macos/scripts/import-cert.sh` did it, bundling
+3. ~~**Import it.**~~ `client/app/scripts/import-cert.sh` did it, bundling
    Apple's intermediate — a `.p12` with only the leaf fails on CI runners with
    "unable to build chain to self-signed root".
 4. ~~**Create notarization credentials.**~~ An App Store Connect API key, under
@@ -117,14 +145,14 @@ Kept as a record, because a certificate expires and this gets done again.
 ### Code work — done 2026-07-26
 
 - ~~Entitlements and hardened-runtime configuration.~~
-  `client/macos/entitlements/` — an empty dict for the app (hardened runtime,
+  `client/app/entitlements/` — an empty dict for the app (hardened runtime,
   no exceptions) and the library-validation fallback for the sidecar, which
   `sign-app.sh` applies only under `--relax-sidecar`.
-- ~~`LSUIElement` in `Info.plist`.~~ `client/macos/Info.plist`, merged by the
+- ~~`LSUIElement` in `Info.plist`.~~ `client/app/Info.plist`, merged by the
   bundler and verified present in a built app. The runtime
   `set_activation_policy` call stays, for a binary run straight out of
   `target/`.
-- ~~An inside-out signing script.~~ `client/macos/scripts/sign-app.sh`. Signs
+- ~~An inside-out signing script.~~ `client/app/scripts/sign-app.sh`. Signs
   36 nested Mach-O files plus the bundle — the measured 37 — clean
   `--verify --deep --strict`, first ad-hoc and then with the real Developer ID.
 - ~~A tag-triggered release workflow.~~
@@ -220,7 +248,7 @@ Linux. Two gaps remain:
 
 - Code inside `#[cfg(target_os = "macos")]` — the `sysctl` probe and Keychain
   store — is compiled by release CI, but has no automated behavioral coverage.
-- `client/macos` is built by the macOS release workflow, but its window, tray,
+- `client/app` is built by the macOS release workflow, but its window, tray,
   capabilities and onboarding screens still have no automated UI coverage.
 - §8.20 — the design-token sync script has a `--check` mode that is not wired
   into CI.
@@ -275,7 +303,7 @@ cd macos && cargo tauri dev      # runs the app; watches files and restarts on s
 
 # the whole packaging pipeline, no Apple account involved: builds, signs
 # ad-hoc, produces a mountable DMG. Proves structure, never runtime.
-client/macos/scripts/package.sh --adhoc --skip-notarize
+client/app/scripts/package.sh --adhoc --skip-notarize
 ```
 
 `client/` is a **separate Cargo workspace** — no `pnpm` command builds or tests
@@ -286,7 +314,7 @@ hidden. To reach the onboarding screens you currently have to unpair for real
 (§8.23).
 
 Read [`client/core/README.md`](../../client/core/README.md) and
-[`client/macos/README.md`](../../client/macos/README.md) before changing either
+[`client/app/README.md`](../../client/app/README.md) before changing either
 — between them they list the traps that have already cost a day: template
 icons, vendored design tokens, the sidecar being a directory rather than a
 binary, and Tauri capabilities failing silently.

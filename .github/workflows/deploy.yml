@@ -48,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Stage latest signed macOS client
+      - name: Stage latest client release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -69,48 +69,78 @@ jobs:
             exit 1
           fi
 
-          expected_digest=$(gh api \
-            "repos/${GITHUB_REPOSITORY}/releases/tags/${release_tag}" \
-            --jq '[.assets[] | select(
-                    (.name | startswith("Hearth-")) and
-                    (.name | endswith(".dmg"))
-                  )] | if length == 1 then .[0].digest // empty else empty end')
-          if [ -z "$expected_digest" ]; then
-            echo "::error::Release $release_tag must expose one DMG with a digest"
-            exit 1
-          fi
-
           release_dir="$RUNNER_TEMP/hearth-release"
           mkdir -p "$release_dir" .release
-          gh release download "$release_tag" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern 'Hearth-*.dmg' \
-            --dir "$release_dir"
 
-          count=$(find "$release_dir" -maxdepth 1 -type f -name 'Hearth-*.dmg' \
-            | wc -l | tr -d ' ')
-          if [ "$count" != "1" ]; then
-            echo "::error::Release $release_tag has $count matching DMGs; expected exactly one"
-            find "$release_dir" -maxdepth 1 -type f -print
-            exit 1
+          # One artifact of the given pattern: digest-verified against what
+          # GitHub recorded at upload, staged under its stable name, and
+          # required to be the release's only match — a second one riding
+          # along is exactly how a stale DMG once shipped.
+          stage() {
+            local kind="$1" pattern="$2" jq_suffix="$3" dest="$4"
+
+            local expected_digest
+            expected_digest=$(gh api \
+              "repos/${GITHUB_REPOSITORY}/releases/tags/${release_tag}" \
+              --jq "[.assets[] | select(
+                      (.name | startswith(\"Hearth-\")) and
+                      (.name | endswith(\"${jq_suffix}\"))
+                    )] | if length == 1 then .[0].digest // empty else empty end")
+            if [ -z "$expected_digest" ]; then
+              echo "::error::Release $release_tag must expose one $kind with a digest"
+              return 1
+            fi
+
+            gh release download "$release_tag" \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern "$pattern" \
+              --dir "$release_dir"
+
+            local count file actual_digest
+            count=$(find "$release_dir" -maxdepth 1 -type f -name "$pattern" | wc -l | tr -d ' ')
+            if [ "$count" != "1" ]; then
+              echo "::error::Release $release_tag has $count matching ${kind}s; expected exactly one"
+              find "$release_dir" -maxdepth 1 -type f -print
+              return 1
+            fi
+
+            file=$(find "$release_dir" -maxdepth 1 -type f -name "$pattern")
+            if [ ! -s "$file" ]; then
+              echo "::error::$file is empty"
+              return 1
+            fi
+
+            actual_digest="sha256:$(sha256sum "$file" | cut -d ' ' -f1)"
+            if [ "$actual_digest" != "$expected_digest" ]; then
+              echo "::error::$release_tag $kind digest mismatch"
+              echo "expected: $expected_digest"
+              echo "actual:   $actual_digest"
+              return 1
+            fi
+
+            install -m 0644 "$file" ".release/$dest"
+            echo "Staged $kind from $release_tag ($(du -h ".release/$dest" | cut -f1))"
+          }
+
+          stage "DMG" 'Hearth-*.dmg' '.dmg' 'Hearth.dmg'
+
+          # The Windows installer joined the release train later, so the
+          # newest stable release may predate it. Missing entirely -> deploy
+          # macOS-only with a loud warning rather than blocking every web
+          # deploy until the next client release; present -> held to the full
+          # DMG discipline. Once the dual-artifact release workflow has
+          # published, a release physically cannot miss the asset (publish
+          # needs both build jobs), so flip this warning to an error after the
+          # first one (REMAINING.md).
+          windows_assets=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/releases/tags/${release_tag}" \
+            --jq '[.assets[] | select(.name | endswith("-setup.exe"))] | length')
+          if [ "$windows_assets" = "0" ]; then
+            echo "::warning::Release $release_tag has no Windows installer — deploying macOS-only"
+          else
+            stage "Windows installer" 'Hearth-*-setup.exe' '-setup.exe' 'Hearth-setup.exe'
+            echo "windows_staged=1" >> "$GITHUB_ENV"
           fi
-
-          dmg=$(find "$release_dir" -maxdepth 1 -type f -name 'Hearth-*.dmg')
-          if [ ! -s "$dmg" ]; then
-            echo "::error::$dmg is empty"
-            exit 1
-          fi
-
-          actual_digest="sha256:$(sha256sum "$dmg" | cut -d ' ' -f1)"
-          if [ "$actual_digest" != "$expected_digest" ]; then
-            echo "::error::$release_tag DMG digest mismatch"
-            echo "expected: $expected_digest"
-            echo "actual:   $actual_digest"
-            exit 1
-          fi
-
-          install -m 0644 "$dmg" .release/Hearth.dmg
-          echo "Staged $release_tag ($(du -h .release/Hearth.dmg | cut -f1))"
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -156,6 +186,12 @@ jobs:
           docker build -t app:latest .
           docker run --rm --entrypoint /bin/sh app:latest \
             -c 'test -s /app/downloads/Hearth.dmg'
+          # Conditional on staging, so the grace period for pre-Windows
+          # releases does not fail the image check.
+          if [ "${windows_staged:-}" = "1" ]; then
+            docker run --rm --entrypoint /bin/sh app:latest \
+              -c 'test -s /app/downloads/Hearth-setup.exe'
+          fi
           docker build -t broker:latest -f apps/broker/Dockerfile .
           docker build -t caddy:latest infra/caddy
 

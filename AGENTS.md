@@ -20,7 +20,7 @@ you nothing about the client. Use `cargo` in `client/`.
 As of 2026-07-26 the whole demo loop works against production. A real Mac running
 `client/core` pairs with `broker.hearthscale.com`, appears online in the web app,
 and answers chats from a phone on cellular. The Tauri shell
-([`client/macos`](client/macos/)) onboards and sits in the menu bar over the same
+([`client/app`](client/app/)) onboards and sits in the menu bar over the same
 daemon. **What is missing is the packaging**: a built app ships with no inference
 engine, and nothing is signed
 ([`docs/mvp/04-macos-client.md`](docs/mvp/04-macos-client.md),
@@ -59,10 +59,18 @@ engine, and nothing is signed
    until later the same day; the client no longer ships a copy); the
    Rust and TypeScript protocol implementations are held together by the
    **fixture corpus** in `packages/protocol/fixtures/`; and close code **4401 is
-   terminal** (a revoked client parks, it never reconnect-loops). `client/core`
-   is also **cross-platform on purpose** — Windows and Linux clients are roadmap,
-   so only the `sysctl` probe and the Keychain store are Apple-specific, both
-   behind traits.
+   terminal** (a revoked client parks, it never reconnect-loops).
+7. **Windows client** ([`docs/mvp/05-windows-client.md`](docs/mvp/05-windows-client.md),
+   decided 2026-07-29) — the same `client/core` + `client/app` code ships both
+   platforms (the shell was renamed from `client/macos`; Linux remains
+   roadmap). Three bundled engine backends selected at runtime (CUDA 12.4 /
+   Vulkan / CPU), all-or-nothing GPU offload, `LockFileEx` singleton, a
+   kill-on-close job object around the engine, Credential Manager token
+   storage, an unsigned per-user NSIS installer with the signing hook
+   pre-wired, and **one `client-v*` tag releasing the DMG and the installer
+   together**. Platform choices live behind `system_store()` /
+   `system_probe()` and per-platform internals in `singleton`/`engine`;
+   `client.yml`'s Linux and Windows matrix legs are what keep both honest.
 
 **Everything else is open and must not be assumed** — pricing and legal above
 all. The mockup site contains placeholder copy and invented pricing; do **not**

@@ -31,7 +31,7 @@ header='/* Design tokens, vendored from apps/web/src/styles/design-system.css.
  * The shell is a separate Cargo workspace with no JS toolchain, so it cannot
  * import the web app'"'"'s stylesheet — see docs/mvp/SHORTCUTS.md §8.20. This file
  * is the `:root` block copied verbatim; regenerate it with
- * `client/macos/scripts/sync-design-tokens.sh` rather than editing by hand.
+ * `client/app/scripts/sync-design-tokens.sh` rather than editing by hand.
  *
  * Only tokens are vendored. Components are NOT copied: the shell'"'"'s four
  * onboarding screens are built from these variables directly, so there is one

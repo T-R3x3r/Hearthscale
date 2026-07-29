@@ -9,6 +9,8 @@
 //! can be pointed anywhere, so the streaming and cancellation logic is testable
 //! over loopback without a 5 GB model. [`LlamaServer`] owns the child process.
 
+pub mod backend;
+
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -303,6 +305,16 @@ pub struct EngineConfig {
     /// How long to wait for the model to load. Cold-loading 9 GB of weights
     /// from a spinning-up SSD is slow the first time.
     pub startup_timeout: Duration,
+    /// Layers offloaded to the GPU. `Some(n)` passes the number through;
+    /// `None` passes `auto`, letting llama.cpp's own fit logic size the
+    /// offload against the device's actual free memory. The default,
+    /// `Some(999)`, is higher than any real layer count — the documented way
+    /// to say "all of them" — and is always right on Apple Silicon's unified
+    /// memory. Windows GPU backends use `None`: benchmarked on a 10 GB RTX
+    /// 3080 with the 14B model, `auto` holds 769 tok/s of prompt processing
+    /// at 9k context where a forced full offload collapses to 84 tok/s in
+    /// driver paging (docs/mvp/05-windows-client.md decision 2).
+    pub gpu_layers: Option<u32>,
 }
 
 impl EngineConfig {
@@ -313,6 +325,7 @@ impl EngineConfig {
             context_length: 32_768,
             port: None,
             startup_timeout: Duration::from_secs(180),
+            gpu_layers: Some(999),
         }
     }
 }
@@ -323,6 +336,12 @@ pub struct LlamaServer {
     child: Child,
     client: LlamaClient,
     port: u16,
+    /// Kernel-enforced backstop: the engine sits in a kill-on-close job
+    /// object, so however this process dies — including `taskkill /F`, the
+    /// `SIGKILL` analogue no handler sees — the job's last handle closes and
+    /// takes the engine with it. §8.19 made structural rather than swept.
+    #[cfg(windows)]
+    _job: Option<KillOnCloseJob>,
 }
 
 impl LlamaServer {
@@ -355,10 +374,13 @@ impl LlamaServer {
             .arg(port.to_string())
             .arg("--ctx-size")
             .arg(config.context_length.to_string())
-            // Offload every layer to Metal. Higher than any real layer count,
-            // which is the documented way to say "all of them".
+            // See `EngineConfig::gpu_layers` for what the value means per
+            // platform.
             .arg("--n-gpu-layers")
-            .arg("999")
+            .arg(match config.gpu_layers {
+                Some(layers) => layers.to_string(),
+                None => "auto".to_owned(),
+            })
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -366,12 +388,27 @@ impl LlamaServer {
             // resident. This is the backstop for the paths that miss `stop`.
             .kill_on_drop(true);
 
+        // Without this every engine start flashes a console window under the
+        // GUI shell.
+        #[cfg(windows)]
+        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+
         let child = command
             .spawn()
             .map_err(|source| EngineError::Spawn { binary: config.binary.clone(), source })?;
 
-        let mut server =
-            Self { child, client: LlamaClient::new(format!("http://127.0.0.1:{port}")), port };
+        // Best effort — on failure the pid-file sweep still covers orphans,
+        // it just does so at the *next* start instead of immediately.
+        #[cfg(windows)]
+        let job = KillOnCloseJob::assign(&child);
+
+        let mut server = Self {
+            child,
+            client: LlamaClient::new(format!("http://127.0.0.1:{port}")),
+            port,
+            #[cfg(windows)]
+            _job: job,
+        };
 
         server.wait_until_healthy(config.startup_timeout).await?;
         Ok(server)
@@ -438,17 +475,90 @@ fn free_port() -> Result<u16, std::io::Error> {
     Ok(port)
 }
 
+/// `llama-server` with the platform's executable suffix (`.exe` on Windows).
+pub fn engine_binary_name() -> String {
+    format!("llama-server{}", std::env::consts::EXE_SUFFIX)
+}
+
 /// Where the bundled sidecar sits relative to the daemon binary.
 pub fn default_binary_path() -> PathBuf {
     // In the Tauri bundle, sidecars live next to the executable in
-    // `Contents/MacOS/`. In development, `scripts/fetch-llama-server.sh` puts
-    // it in `client/core/sidecar-bin/`, which the root .gitignore already
+    // `Contents/MacOS/`. In development, the fetch scripts put it in
+    // `client/core/sidecar-bin/`, which the root .gitignore already
     // excludes — the binary is ~30 MB and is never committed.
     std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
-        .map(|dir| dir.join("llama-server"))
-        .unwrap_or_else(|| PathBuf::from("llama-server"))
+        .map(|dir| dir.join(engine_binary_name()))
+        .unwrap_or_else(|| PathBuf::from(engine_binary_name()))
+}
+
+/// The engine's cage on Windows: a job object with "kill on close" set, whose
+/// only handle this daemon holds. Handles close when a process dies — there is
+/// no Windows equivalent of an orphan being reparented and living on — so the
+/// engine cannot outlive the daemon no matter how the daemon goes.
+#[cfg(windows)]
+#[derive(Debug)]
+struct KillOnCloseJob {
+    /// Owned job-object handle, stored as `isize` so the struct is `Send`.
+    handle: isize,
+}
+
+#[cfg(windows)]
+impl KillOnCloseJob {
+    /// Put the freshly spawned engine in a kill-on-close job. `None` means the
+    /// cage could not be built; the caller logs and relies on the sweep.
+    fn assign(child: &Child) -> Option<Self> {
+        use windows_sys::Win32::System::JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+            SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        };
+
+        let Some(process) = child.raw_handle() else {
+            tracing::warn!("engine already reaped before job assignment");
+            return None;
+        };
+
+        // SAFETY: plain Win32 calls; `info` outlives the call, and the job
+        // handle is owned by the returned struct.
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                tracing::warn!("CreateJobObjectW failed; relying on the pid sweep");
+                return None;
+            }
+
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let set = SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const core::ffi::c_void,
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+            if set == 0 || AssignProcessToJobObject(job, process) == 0 {
+                tracing::warn!("job-object setup failed; relying on the pid sweep");
+                windows_sys::Win32::Foundation::CloseHandle(job);
+                return None;
+            }
+
+            Some(Self { handle: job as isize })
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for KillOnCloseJob {
+    fn drop(&mut self) {
+        // Closing the last handle is what pulls the trigger on the job.
+        // SAFETY: `handle` is the owned job handle created in `assign`.
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(
+                self.handle as windows_sys::Win32::Foundation::HANDLE,
+            );
+        }
+    }
 }
 
 #[cfg(test)]
@@ -591,14 +701,39 @@ pub async fn sweep_stale_sidecar(path: &Path) -> Option<u32> {
         return None;
     }
 
-    // SAFETY: `pid` has been confirmed to name a live `llama-server`.
-    let killed = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) } == 0;
+    let killed = kill_hard(pid);
     clear_sidecar_record(path).await;
     killed.then_some(pid)
 }
 
+/// Terminate `pid` without ceremony. Only called after `is_llama_server`
+/// confirmed the pid still names our engine.
+#[cfg(unix)]
+fn kill_hard(pid: u32) -> bool {
+    // SAFETY: `pid` has been confirmed to name a live `llama-server`.
+    unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) == 0 }
+}
+
+#[cfg(windows)]
+fn kill_hard(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+
+    // SAFETY: plain Win32 calls; the handle is closed on every path.
+    unsafe {
+        let handle = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if handle.is_null() {
+            return false;
+        }
+        let ok = TerminateProcess(handle, 1) != 0;
+        CloseHandle(handle);
+        ok
+    }
+}
+
 /// Does this pid still name a `llama-server`? Asks `ps` rather than trusting
 /// the number, which is the whole point of the check.
+#[cfg(unix)]
 async fn is_llama_server(pid: u32) -> bool {
     let Ok(output) =
         Command::new("ps").args(["-p", &pid.to_string(), "-o", "args="]).output().await
@@ -613,9 +748,59 @@ async fn is_llama_server(pid: u32) -> bool {
     String::from_utf8_lossy(&output.stdout).contains("llama-server")
 }
 
+/// The Windows twin asks the kernel for the pid's executable path — stronger
+/// than the `ps` args grep, and no subprocess.
+#[cfg(windows)]
+async fn is_llama_server(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+
+    // SAFETY: plain Win32 calls; the handle is closed on every path and the
+    // buffer outlives the query.
+    let path = unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return false;
+        }
+        let mut buffer = [0u16; 1024];
+        let mut len = buffer.len() as u32;
+        let ok = QueryFullProcessImageNameW(handle, 0, buffer.as_mut_ptr(), &mut len);
+        CloseHandle(handle);
+        if ok == 0 {
+            return false;
+        }
+        String::from_utf16_lossy(&buffer[..len as usize])
+    };
+
+    std::path::Path::new(&path)
+        .file_stem()
+        .is_some_and(|stem| stem.to_string_lossy().eq_ignore_ascii_case("llama-server"))
+}
+
 #[cfg(test)]
 mod sidecar_tests {
     use super::*;
+
+    /// A harmless long-lived process to stand in for "a live pid that is not
+    /// our engine". Built from tools present on every install of each OS.
+    fn spawn_inert_child() -> std::io::Result<Child> {
+        #[cfg(unix)]
+        {
+            Command::new("sleep").arg("30").stdout(Stdio::null()).spawn()
+        }
+        #[cfg(windows)]
+        {
+            // `ping -n 31` ≈ sleep 30 using nothing but built-ins.
+            let mut command = Command::new("ping");
+            command
+                .args(["-n", "31", "127.0.0.1"])
+                .stdout(Stdio::null())
+                .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+            command.spawn()
+        }
+    }
 
     #[tokio::test]
     async fn sweeping_nothing_is_harmless() {
@@ -631,7 +816,7 @@ mod sidecar_tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("engine.pid");
 
-        let mut victim = Command::new("sleep").arg("30").spawn().expect("can spawn sleep");
+        let mut victim = spawn_inert_child().expect("can spawn an inert process");
         let pid = victim.id().expect("spawned process has a pid");
         record_sidecar(&path, pid).await.unwrap();
 

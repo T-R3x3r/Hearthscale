@@ -243,8 +243,14 @@ impl Daemon {
         };
         emit(&events, DaemonEvent::ModelReady { model: model.id.clone() }).await;
 
-        let mut engine_config = EngineConfig::new(self.config.engine_binary.clone(), weights);
-        engine_config.context_length = model.context_length;
+        // Ordered engine candidates, best first. One entry on macOS; on
+        // Windows CUDA → Vulkan → CPU as the hardware allows. A candidate
+        // that fails before its first health check is demoted permanently
+        // this run; a candidate that crashes *after* being healthy is
+        // restarted through the backoff below — a mid-flight crash is not
+        // evidence the backend is wrong.
+        let candidates = crate::engine::backend::candidates(&self.config);
+        let mut candidate_index = 0;
 
         let sidecar_record = self.config.sidecar_record_path();
         let link_url = self.config.device_socket_url()?;
@@ -255,8 +261,44 @@ impl Daemon {
         // Outer loop: one pass per engine lifetime. The engine dying takes the
         // socket down with it, deliberately — see `EngineExited` below.
         let outcome = 'supervise: loop {
+            let selected = &candidates[candidate_index];
+            let mut engine_config = EngineConfig::new(selected.binary.clone(), weights.clone());
+            engine_config.context_length = model.context_length;
+            engine_config.gpu_layers = selected.gpu_layers;
+            tracing::info!(
+                backend = %selected.backend,
+                gpu_layers = %selected.gpu_layers_label(),
+                binary = %selected.binary.display(),
+                "starting engine"
+            );
+
             let mut engine = match LlamaServer::start(&engine_config).await {
                 Ok(engine) => engine,
+                Err(error) if candidate_index + 1 < candidates.len() => {
+                    // This backend never got healthy — a broken driver, a
+                    // missing DLL. Demote to the next candidate immediately:
+                    // it must cost a slow start, never a dead app.
+                    let next = &candidates[candidate_index + 1];
+                    tracing::warn!(
+                        failed = %selected.backend,
+                        next = %next.backend,
+                        %error,
+                        "engine backend failed to start; demoting"
+                    );
+                    emit(
+                        &events,
+                        DaemonEvent::EngineFailed {
+                            error: format!(
+                                "{} engine failed to start ({error}); trying {}",
+                                selected.backend, next.backend
+                            ),
+                            retry_in: std::time::Duration::ZERO,
+                        },
+                    )
+                    .await;
+                    candidate_index += 1;
+                    continue 'supervise;
+                }
                 Err(error) => {
                     // Retry rather than exit: the usual causes (memory pressure,
                     // a GPU wedged by something else) clear on their own, and a
@@ -599,6 +641,8 @@ mod tests {
                 app_url: "http://127.0.0.1:8080".into(),
                 data_dir: std::path::PathBuf::from("/tmp/hearth-test"),
                 engine_binary: std::path::PathBuf::from("/tmp/llama-server"),
+                engine_binary_explicit: false,
+                engine_root: None,
             },
             store,
             Arc::new(FixedProbe::with_memory(32 * 1024 * 1024 * 1024)),

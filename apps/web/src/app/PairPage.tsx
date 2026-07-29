@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { confirmPairingCode, MACOS_CLIENT_DOWNLOAD_URL } from './api.ts';
+import { clientDownloads, confirmPairingCode } from './api.ts';
 import { useAppPath } from './route-paths.tsx';
 
 /**
@@ -14,6 +14,7 @@ export function PairPage() {
   const [deviceName, setDeviceName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const downloads = clientDownloads();
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -35,13 +36,21 @@ export function PairPage() {
       <p className="mb-3 text-sm text-fg-muted">
         Install the Hearth client, then enter the code it shows you.
       </p>
-      <a
-        href={MACOS_CLIENT_DOWNLOAD_URL}
-        download
-        className="mb-6 inline-flex min-h-9 items-center border border-gold px-4 py-2 text-sm font-medium text-gold-light transition-colors hover:bg-gold hover:text-gold-ink"
-      >
-        Download Hearth for Mac
-      </a>
+      <div className="mb-6">
+        <a
+          href={downloads.primary.href}
+          download
+          className="inline-flex min-h-9 items-center border border-gold px-4 py-2 text-sm font-medium text-gold-light transition-colors hover:bg-gold hover:text-gold-ink"
+        >
+          {downloads.primary.label}
+        </a>
+        <p className="mt-2 text-xs text-fg-muted">
+          On a different machine?{' '}
+          <a href={downloads.secondary.href} download className="underline hover:text-fg">
+            {downloads.secondary.label}
+          </a>
+        </p>
+      </div>
 
       <form onSubmit={(event) => void onSubmit(event)} className="border border-line bg-panel p-6">
         <label htmlFor="code" className="mb-2 block text-sm">

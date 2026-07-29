@@ -14,9 +14,9 @@ use hearth_core::catalog::{Catalog, CatalogLoader};
 use hearth_core::config::Config;
 use hearth_core::daemon::{Daemon, DaemonError, DaemonEvent, Outcome};
 use hearth_core::download::Downloader;
-use hearth_core::hardware::{HardwareProbe, SysctlProbe};
+use hearth_core::hardware::HardwareProbe;
 use hearth_core::pairing::PairingEvent;
-use hearth_core::storage::{KeychainStore, MemoryStore, TokenStore};
+use hearth_core::storage::{MemoryStore, TokenStore};
 use tokio::sync::{mpsc, oneshot};
 
 #[derive(Parser)]
@@ -97,8 +97,8 @@ async fn run() -> Result<(), DaemonError> {
     let config = build_config(&cli)?;
 
     let store: Arc<dyn TokenStore> =
-        if cli.ephemeral { Arc::new(MemoryStore::new()) } else { Arc::new(KeychainStore) };
-    let probe: Arc<dyn HardwareProbe> = Arc::new(SysctlProbe);
+        if cli.ephemeral { Arc::new(MemoryStore::new()) } else { hearth_core::system_store() };
+    let probe: Arc<dyn HardwareProbe> = hearth_core::system_probe();
 
     match cli.command {
         Command::Models => print_models(&config).await,
@@ -177,6 +177,8 @@ fn build_config(cli: &Cli) -> Result<Config, DaemonError> {
     }
     if let Some(binary) = &cli.engine_binary {
         config.engine_binary = binary.clone();
+        // A human picked it; backend selection stands aside.
+        config.engine_binary_explicit = true;
     }
     Ok(config)
 }
@@ -192,26 +194,50 @@ async fn serve(
     let (shutdown_tx, shutdown_rx) = oneshot::channel();
 
     tokio::spawn(async move {
-        // Both signals, not just Ctrl-C. `SIGTERM` is what `pkill`, `killall`,
-        // a logout and a Lightsail-style container stop all send, and routing
-        // it through the graceful path is what stops a multi-gigabyte
-        // `llama-server` being orphaned (`SHORTCUTS.md` §8.19).
+        // Every catchable "please stop", not just Ctrl-C. On Unix, `SIGTERM`
+        // is what `pkill`, `killall`, a logout and a Lightsail-style container
+        // stop all send; on Windows, console close and system shutdown arrive
+        // as control events with a few seconds' grace. Routing them through
+        // the graceful path is what stops a multi-gigabyte `llama-server`
+        // being orphaned (`SHORTCUTS.md` §8.19).
         //
-        // `SIGKILL` cannot be caught by anyone; the pid file swept at startup
-        // is the backstop for that.
-        use tokio::signal::unix::{signal, SignalKind};
+        // `SIGKILL`/`taskkill /F` cannot be caught by anyone; the pid file
+        // swept at startup (and the job object, on Windows) is the backstop.
+        #[cfg(unix)]
+        let reason = {
+            use tokio::signal::unix::{signal, SignalKind};
 
-        let mut terminate = match signal(SignalKind::terminate()) {
-            Ok(stream) => stream,
-            Err(error) => {
-                eprintln!("warning: cannot listen for SIGTERM: {error}");
-                return;
+            let mut terminate = match signal(SignalKind::terminate()) {
+                Ok(stream) => stream,
+                Err(error) => {
+                    eprintln!("warning: cannot listen for SIGTERM: {error}");
+                    return;
+                }
+            };
+
+            tokio::select! {
+                result = tokio::signal::ctrl_c() => result.is_ok().then_some("interrupt"),
+                _ = terminate.recv() => Some("terminate"),
             }
         };
 
-        let reason = tokio::select! {
-            result = tokio::signal::ctrl_c() => result.is_ok().then_some("interrupt"),
-            _ = terminate.recv() => Some("terminate"),
+        #[cfg(windows)]
+        let reason = {
+            use tokio::signal::windows::{ctrl_break, ctrl_close, ctrl_shutdown};
+
+            let (Ok(mut brk), Ok(mut close), Ok(mut shutdown)) =
+                (ctrl_break(), ctrl_close(), ctrl_shutdown())
+            else {
+                eprintln!("warning: cannot listen for console control events");
+                return;
+            };
+
+            tokio::select! {
+                result = tokio::signal::ctrl_c() => result.is_ok().then_some("interrupt"),
+                _ = brk.recv() => Some("break"),
+                _ = close.recv() => Some("console close"),
+                _ = shutdown.recv() => Some("shutdown"),
+            }
         };
 
         if let Some(reason) = reason {
@@ -311,11 +337,27 @@ async fn print_status(
     }
 
     println!("\nEngine");
-    println!(
-        "  {} {}",
-        config.engine_binary.display(),
-        if config.engine_binary.exists() { "· present" } else { "· missing" }
-    );
+    match &config.engine_root {
+        Some(root) if !config.engine_binary_explicit => {
+            println!("  Backend root: {}", root.display());
+            // The candidate order and offload `run` would use.
+            for candidate in hearth_core::engine::backend::candidates(config) {
+                println!(
+                    "  {} · {} · gpu layers {}",
+                    candidate.backend,
+                    candidate.binary.display(),
+                    candidate.gpu_layers_label()
+                );
+            }
+        }
+        _ => {
+            println!(
+                "  {} {}",
+                config.engine_binary.display(),
+                if config.engine_binary.exists() { "· present" } else { "· missing" }
+            );
+        }
+    }
 
     Ok(())
 }

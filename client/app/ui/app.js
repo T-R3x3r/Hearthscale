@@ -26,6 +26,33 @@ function listen(event, handler) {
 const el = (name) => document.querySelector(`[data-el="${name}"]`);
 const screens = () => document.querySelectorAll('[data-screen]');
 
+// "this Mac" reads wrong on a ThinkPad. The HTML ships the Mac phrasing (the
+// original ship target); `setup` reports the platform and this respecialises
+// the handful of strings that vary. A table, not a template pass — the UI is
+// deliberately toolchain-free.
+const COPY = {
+  macos: { machine: 'Mac', memory: 'unified memory', tray: 'menu bar' },
+  windows: { machine: 'PC', memory: 'memory', tray: 'system tray' },
+  linux: { machine: 'PC', memory: 'memory', tray: 'system tray' },
+};
+let copy = COPY.macos;
+
+function applyPlatformCopy() {
+  el('welcome-copy').textContent =
+    `Hearth turns this ${copy.machine} into a device on your Hearthscale account. ` +
+    `Models run here; you reach them from any browser, including your phone.`;
+  el('welcome-quiet').textContent =
+    `Nothing is opened on your router. This ${copy.machine} dials out — ` +
+    `the connection is always outbound.`;
+  document.querySelector('[data-action="begin"]').textContent = `Set up this ${copy.machine}`;
+  el('machine-label').textContent = `Step 2 of 3 · This ${copy.machine}`;
+  el('model-note').textContent =
+    `Chosen for this ${copy.machine}'s memory. It downloads once and runs entirely here.`;
+  el('tray-hint').textContent =
+    `Hearth keeps running in the ${copy.tray}. ` +
+    `Closing this window does not take your ${copy.machine} offline.`;
+}
+
 function show(name) {
   for (const screen of screens()) {
     screen.hidden = screen.dataset.screen !== name;
@@ -42,19 +69,21 @@ function clearError() {
   el('error').hidden = true;
 }
 
-/** Ask the Rust side what this Mac is and what state it is in. */
+/** Ask the Rust side what this machine is and what state it is in. */
 async function loadSetup() {
   const info = await invoke('setup');
 
   if (info.error) {
-    // A Mac we cannot size is one we must not recommend a 9 GB model to.
-    fail(`Hearth could not read this Mac's hardware: ${info.error}`);
+    // A machine we cannot size is one we must not recommend a 9 GB model to.
+    fail(`Hearth could not read this ${copy.machine}'s hardware: ${info.error}`);
     return info;
   }
 
   const machine = info.machine;
+  copy = COPY[machine.platform] ?? COPY.macos;
+  applyPlatformCopy();
   el('chip').textContent = machine.chip;
-  el('memory').textContent = `${machine.memoryGb} GB of unified memory${
+  el('memory').textContent = `${machine.memoryGb} GB of ${copy.memory}${
     machine.deviceName ? ` · ${machine.deviceName}` : ''
   }`;
   el('model-name').textContent = machine.modelName;
@@ -76,7 +105,7 @@ async function render() {
 
   if (info.status === 'signedOut') {
     clearError();
-    fail('This Mac was removed from your account. Pair it again to bring it back.');
+    fail(`This ${copy.machine} was removed from your account. Pair it again to bring it back.`);
     resetProgress();
     show('welcome');
     return;
@@ -227,10 +256,10 @@ listen('status', ({ payload }) => {
   } else if (payload === 'connecting') {
     el('meter').style.width = '100%';
     el('progress-title').textContent = 'Connecting';
-    el('progress-detail').textContent = 'Bringing this Mac online.';
+    el('progress-detail').textContent = `Bringing this ${copy.machine} online.`;
   } else if (payload === 'online' || payload === 'serving') {
     el('progress-step').textContent = 'Done';
-    el('progress-title').textContent = 'This Mac is online';
+    el('progress-title').textContent = `This ${copy.machine} is online`;
     el('progress-detail').textContent =
       'It now appears in your account and can answer from any browser.';
     el('meter').style.width = '100%';

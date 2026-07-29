@@ -31,6 +31,13 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// The `llama-server` sidecar.
     pub engine_binary: PathBuf,
+    /// `engine_binary` was chosen by a human (`HEARTH_ENGINE_BINARY` or
+    /// `--engine-binary`), so backend selection must stand aside.
+    pub engine_binary_explicit: bool,
+    /// Directory of per-backend engine builds (`win-cuda/`, `win-vulkan/`,
+    /// `win-cpu/`). `None` means single-build: always on macOS, and on
+    /// Windows when nothing multi-backend is installed.
+    pub engine_root: Option<PathBuf>,
 }
 
 impl Config {
@@ -44,16 +51,20 @@ impl Config {
             None => default_data_dir()?,
         };
 
-        let engine_binary = match env("HEARTH_ENGINE_BINARY") {
-            Some(path) => PathBuf::from(path),
-            None => crate::engine::default_binary_path(),
+        let (engine_binary, engine_binary_explicit) = match env("HEARTH_ENGINE_BINARY") {
+            Some(path) => (PathBuf::from(path), true),
+            None => (crate::engine::default_binary_path(), false),
         };
+
+        let engine_root = env("HEARTH_ENGINE_ROOT").map(PathBuf::from).or_else(default_engine_root);
 
         Ok(Self {
             broker_url: broker_url.trim_end_matches('/').to_owned(),
             app_url: app_url.trim_end_matches('/').to_owned(),
             data_dir,
             engine_binary,
+            engine_binary_explicit,
+            engine_root,
         })
     }
 
@@ -119,9 +130,36 @@ fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.trim().is_empty())
 }
 
+#[cfg(unix)]
 fn default_data_dir() -> Result<PathBuf, ConfigError> {
     let home = std::env::var("HOME").map_err(|_| ConfigError::NoHomeDirectory)?;
     Ok(PathBuf::from(home).join("Library/Application Support/Hearthscale"))
+}
+
+/// `%LOCALAPPDATA%\Hearthscale` — local, not roaming: model weights are
+/// multi-gigabyte and machine-specific, exactly what roaming profiles must
+/// not synchronize.
+#[cfg(windows)]
+fn default_data_dir() -> Result<PathBuf, ConfigError> {
+    let base = std::env::var("LOCALAPPDATA").map_err(|_| ConfigError::NoHomeDirectory)?;
+    Ok(PathBuf::from(base).join("Hearthscale"))
+}
+
+/// Where the installer leaves the per-backend engine builds: `sidecar-bin\`
+/// beside the executable. Only claimed when it actually exists, so a dev
+/// binary without an installed tree falls back to the single-build path and
+/// its explicit error message.
+#[cfg(windows)]
+fn default_engine_root() -> Option<PathBuf> {
+    let root = std::env::current_exe().ok()?.parent()?.join("sidecar-bin");
+    root.is_dir().then_some(root)
+}
+
+/// macOS is single-build; the Tauri shell fills this in for the bundle
+/// layout if multi-backend ever arrives there.
+#[cfg(not(windows))]
+fn default_engine_root() -> Option<PathBuf> {
+    None
 }
 
 #[cfg(test)]
@@ -134,6 +172,8 @@ mod tests {
             app_url: DEFAULT_APP_URL.into(),
             data_dir: PathBuf::from("/tmp/hearth"),
             engine_binary: PathBuf::from("/tmp/llama-server"),
+            engine_binary_explicit: false,
+            engine_root: None,
         }
     }
 

@@ -1,4 +1,4 @@
-# Plan: macOS Client (`client/core` + `client/macos`)
+# Plan: macOS Client (`client/core` + `client/app`)
 
 ## Context
 
@@ -21,7 +21,7 @@ It is the last missing MVP component.
 
 ## Stack
 
-- Tauri 2 with a Rust core crate (`client/core`) holding all logic; the Tauri app (`client/macos`) is a thin shell (tray + onboarding webview)
+- Tauri 2 with a Rust core crate (`client/core`) holding all logic; the Tauri app (`client/app`) is a thin shell (tray + onboarding webview)
 - Inference: llama.cpp's **`llama-server` bundled as a sidecar binary** (Metal build), spoken to over localhost HTTP (OpenAI-compatible). Sidecar over FFI bindings: crash isolation, trivial llama.cpp upgrades, no binding maintenance.
 - Device token stored in the macOS Keychain
 - Async runtime: Tokio. WebSocket via `tokio-tungstenite` (rustls), HTTP via `reqwest` (rustls) — no OpenSSL in the build.
@@ -185,7 +185,7 @@ obvious, all catalogued in [`SHORTCUTS.md`](SHORTCUTS.md) §8:
   cross-language protocol contract is only enforced on the TypeScript side —
   and the supervision work above can now regress unnoticed.
 
-### Branch 2 — `client/macos` (Tauri shell)
+### Branch 2 — `client/app` (Tauri shell)
 
 - ~~Onboarding window: pair → hardware summary → "we recommend model X" → download with progress → done.~~ **Built 2026-07-26.** Four static screens, no framework — `client/` stays a pure Cargo workspace with no JS toolchain, and the design tokens are vendored rather than imported ([`SHORTCUTS.md`](SHORTCUTS.md) §8.20).
 - ~~Tray menu: status, active model, pause serving, open dashboard, quit.~~ **Built 2026-07-26.** The menu is rebuilt on every state change rather than mutated, so it cannot keep a stale label — a tray insisting "Online" after the engine died is the lie §8.1 was about.

@@ -16,7 +16,7 @@ export default tseslint.config(
     // modules — so it needs its own globals; the block below only covers
     // TypeScript. `client/` is not a pnpm workspace member, but eslint and
     // prettier are repo-wide tools and do cover it.
-    files: ['client/macos/ui/**/*.js'],
+    files: ['client/app/ui/**/*.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'script',

@@ -9,11 +9,11 @@ use crate::protocol::{HardwareInfo, Platform};
 
 #[derive(Debug, thiserror::Error)]
 pub enum HardwareError {
-    #[error("sysctl {name} failed: {source}")]
-    Sysctl { name: &'static str, source: std::io::Error },
-    #[error("sysctl {name} returned something unusable: {detail}")]
+    #[error("hardware probe {name} failed: {source}")]
+    Probe { name: &'static str, source: std::io::Error },
+    #[error("hardware probe {name} returned something unusable: {detail}")]
     Unusable { name: &'static str, detail: String },
-    #[error("hardware detection is only implemented for macOS")]
+    #[error("hardware detection is not implemented for this platform")]
     UnsupportedPlatform,
 }
 
@@ -73,6 +73,60 @@ impl HardwareProbe for SysctlProbe {
     }
 }
 
+/// The real one on Windows: the registry for the CPU name, kernel32 for the
+/// rest. No WMI — COM is a heavy dependency for three values the OS hands out
+/// through flat calls.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct WindowsProbe;
+
+#[cfg(windows)]
+impl HardwareProbe for WindowsProbe {
+    fn probe(&self) -> Result<HardwareInfo, HardwareError> {
+        // e.g. "AMD Ryzen 7 7800X3D 8-Core Processor" — the same field the
+        // Settings app shows.
+        let chip = windows_probe::cpu_name()?;
+        let memory_bytes = windows_probe::physical_memory_bytes()?;
+
+        if memory_bytes == 0 {
+            return Err(HardwareError::Unusable {
+                name: "physical memory",
+                detail: "reported zero bytes of memory".into(),
+            });
+        }
+
+        Ok(HardwareInfo { platform: Platform::Windows, chip, memory_bytes })
+    }
+
+    fn suggested_device_name(&self) -> Option<String> {
+        windows_probe::computer_name()
+    }
+}
+
+#[cfg(not(windows))]
+impl HardwareProbe for WindowsProbe {
+    fn probe(&self) -> Result<HardwareInfo, HardwareError> {
+        Err(HardwareError::UnsupportedPlatform)
+    }
+
+    fn suggested_device_name(&self) -> Option<String> {
+        None
+    }
+}
+
+/// The platform's real probe: `sysctl` on macOS, registry + kernel32 on
+/// Windows. The one place the choice is made, shared by `hearthd` and the
+/// shell.
+pub fn system_probe() -> std::sync::Arc<dyn HardwareProbe> {
+    #[cfg(windows)]
+    {
+        std::sync::Arc::new(WindowsProbe)
+    }
+    #[cfg(not(windows))]
+    {
+        std::sync::Arc::new(SysctlProbe)
+    }
+}
+
 /// A probe that reports whatever it was told to. Tests only.
 #[derive(Debug, Clone)]
 pub struct FixedProbe {
@@ -129,7 +183,7 @@ mod sysctl {
             )
         };
         if rc != 0 {
-            return Err(HardwareError::Sysctl { name, source: std::io::Error::last_os_error() });
+            return Err(HardwareError::Probe { name, source: std::io::Error::last_os_error() });
         }
 
         let mut buffer = vec![0u8; size];
@@ -145,7 +199,7 @@ mod sysctl {
             )
         };
         if rc != 0 {
-            return Err(HardwareError::Sysctl { name, source: std::io::Error::last_os_error() });
+            return Err(HardwareError::Probe { name, source: std::io::Error::last_os_error() });
         }
 
         // The value is NUL-terminated inside the buffer.
@@ -173,9 +227,126 @@ mod sysctl {
             )
         };
         if rc != 0 {
-            return Err(HardwareError::Sysctl { name, source: std::io::Error::last_os_error() });
+            return Err(HardwareError::Probe { name, source: std::io::Error::last_os_error() });
         }
         Ok(value)
+    }
+}
+
+#[cfg(windows)]
+mod windows_probe {
+    use super::HardwareError;
+
+    /// UTF-16 with the terminating NUL.
+    fn wide(value: &str) -> Vec<u16> {
+        value.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// `ProcessorNameString` from the registry — the canonical marketing name,
+    /// present since NT and populated for every vendor.
+    pub fn cpu_name() -> Result<String, HardwareError> {
+        use windows_sys::Win32::System::Registry::{
+            RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ,
+        };
+
+        const NAME: &str = "ProcessorNameString";
+        let subkey = wide("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0");
+        let value = wide(NAME);
+
+        // Two calls: the first sizes the buffer, the second fills it — same
+        // discipline as the sysctl module, for the same truncation reason.
+        let mut size: u32 = 0;
+        // SAFETY: both name buffers are NUL-terminated and outlive the call;
+        // a null output pointer with a valid size pointer asks for the length.
+        let rc = unsafe {
+            RegGetValueW(
+                HKEY_LOCAL_MACHINE,
+                subkey.as_ptr(),
+                value.as_ptr(),
+                RRF_RT_REG_SZ,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut size,
+            )
+        };
+        if rc != 0 {
+            return Err(HardwareError::Probe {
+                name: NAME,
+                source: std::io::Error::from_raw_os_error(rc as i32),
+            });
+        }
+
+        let mut buffer = vec![0u16; size.div_ceil(2) as usize];
+        let mut written = (buffer.len() * 2) as u32;
+        // SAFETY: `buffer` holds exactly the bytes the sizing call asked for.
+        let rc = unsafe {
+            RegGetValueW(
+                HKEY_LOCAL_MACHINE,
+                subkey.as_ptr(),
+                value.as_ptr(),
+                RRF_RT_REG_SZ,
+                std::ptr::null_mut(),
+                buffer.as_mut_ptr().cast(),
+                &mut written,
+            )
+        };
+        if rc != 0 {
+            return Err(HardwareError::Probe {
+                name: NAME,
+                source: std::io::Error::from_raw_os_error(rc as i32),
+            });
+        }
+
+        let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+        Ok(String::from_utf16_lossy(&buffer[..end]).trim().to_owned())
+    }
+
+    /// Sticker RAM, which is what the catalog's memory tiers are written
+    /// against. Falls back to the amount the OS can see, which differs only
+    /// by carve-outs like integrated-GPU reservations.
+    pub fn physical_memory_bytes() -> Result<u64, HardwareError> {
+        use windows_sys::Win32::System::SystemInformation::{
+            GetPhysicallyInstalledSystemMemory, GlobalMemoryStatusEx, MEMORYSTATUSEX,
+        };
+
+        let mut kilobytes: u64 = 0;
+        // SAFETY: the output pointer is a valid u64.
+        if unsafe { GetPhysicallyInstalledSystemMemory(&mut kilobytes) } != 0 && kilobytes > 0 {
+            return Ok(kilobytes * 1024);
+        }
+
+        // SMBIOS data can be malformed on some boards; the API then fails and
+        // this answers instead.
+        let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+        status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+        // SAFETY: `status` is a properly sized MEMORYSTATUSEX with dwLength set.
+        if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
+            return Err(HardwareError::Probe {
+                name: "GlobalMemoryStatusEx",
+                source: std::io::Error::last_os_error(),
+            });
+        }
+        Ok(status.ullTotalPhys)
+    }
+
+    /// The machine's hostname — "DESKTOP-ABC123" or whatever the user renamed
+    /// it to. The rename control in the web app exists for the rest.
+    pub fn computer_name() -> Option<String> {
+        use windows_sys::Win32::System::SystemInformation::{
+            ComputerNameDnsHostname, GetComputerNameExW,
+        };
+
+        let mut buffer = [0u16; 256];
+        let mut len = buffer.len() as u32;
+        // SAFETY: `buffer` is a valid output buffer and `len` names its size.
+        let ok =
+            unsafe { GetComputerNameExW(ComputerNameDnsHostname, buffer.as_mut_ptr(), &mut len) };
+        if ok == 0 {
+            return None;
+        }
+        let name = String::from_utf16_lossy(&buffer[..len as usize]);
+        let trimmed = name.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
     }
 }
 
@@ -209,5 +380,29 @@ mod tests {
     fn fixed_probe_reports_what_it_was_given() {
         let probe = FixedProbe::with_memory(16 * 1024 * 1024 * 1024);
         assert_eq!(probe.probe().unwrap().memory_bytes, 17_179_869_184);
+    }
+
+    /// The twin of the macOS host test: the shape the broker accepts, from
+    /// the real machine this suite runs on.
+    #[cfg(windows)]
+    #[test]
+    fn describes_the_windows_host_in_a_shape_the_broker_accepts() {
+        let info = WindowsProbe.probe().expect("Windows always answers these probes");
+
+        assert_eq!(info.platform, Platform::Windows);
+        assert!(
+            !info.chip.is_empty(),
+            "chip must be non-empty: hardwareInfoSchema requires min(1)"
+        );
+        // Nothing that can run llama.cpp has under 1 GiB; a smaller answer
+        // means we read the wrong counter, not that the PC is tiny.
+        assert!(info.memory_bytes > 1 << 30, "implausible memory: {}", info.memory_bytes);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn suggests_a_windows_device_name() {
+        let name = WindowsProbe.suggested_device_name();
+        assert!(name.is_some_and(|n| !n.is_empty()));
     }
 }

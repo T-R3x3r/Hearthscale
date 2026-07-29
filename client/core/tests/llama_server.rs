@@ -21,7 +21,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use hearth_core::engine::{default_binary_path, EngineConfig, LlamaServer};
+use hearth_core::engine::{default_binary_path, engine_binary_name, EngineConfig, LlamaServer};
 use hearth_core::protocol::{ChatMessage, FinishReason, InferenceParams, InferenceRequest, Role};
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -29,7 +29,7 @@ use uuid::Uuid;
 /// The sidecar, from the env override or the usual dev location.
 fn binary() -> Option<PathBuf> {
     let candidate = std::env::var("HEARTH_ENGINE_BINARY").map(PathBuf::from).unwrap_or_else(|_| {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("sidecar-bin/llama-server")
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("sidecar-bin").join(engine_binary_name())
     });
 
     candidate.exists().then_some(candidate).or_else(|| {

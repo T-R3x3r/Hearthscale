@@ -1,8 +1,11 @@
 name: CI
 
+# Pull requests only, deliberately (decided 2026-07-29): every change lands
+# through a PR whose checks must be green, so re-running the same suites on
+# the merge commit doubled every CI bill for no information. The tradeoff is
+# explicit — a direct push to main is NOT tested (and deploy.yml will still
+# deploy it), so don't push to main directly.
 on:
-  push:
-    branches: [main, webapp, feature/mvp]
   pull_request:
 
 jobs:

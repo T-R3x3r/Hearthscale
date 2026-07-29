@@ -33,7 +33,7 @@ test-results/
 
 # Rust / Cargo / Tauri (client/*)
 target/
-client/macos/gen/
+client/app/gen/
 
 # Model weights & inference binaries (never commit these)
 *.gguf

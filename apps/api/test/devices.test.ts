@@ -31,6 +31,9 @@ process.env.GOOGLE_CLIENT_SECRET = 'google-client-secret';
 process.env.CLIENT_DMG_PATH = fileURLToPath(
   new URL('./fixtures/hearth-client.fixture', import.meta.url),
 );
+process.env.CLIENT_WINDOWS_EXE_PATH = fileURLToPath(
+  new URL('./fixtures/hearth-client-windows.fixture', import.meta.url),
+);
 
 const { createApp } = await import('../src/app.js');
 
@@ -131,6 +134,22 @@ describe('device + pairing routes', () => {
 
   it('does not expose the macOS client without a valid session', async () => {
     const response = await get('/api/downloads/macos', 'theme=dark');
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ ok: false, error: 'Not signed in' });
+  });
+
+  it('serves the Windows client as a non-cacheable attachment to a signed-in user', async () => {
+    const response = await get('/api/downloads/windows');
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-disposition')).toContain('filename="Hearth-setup.exe"');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.text()).toBe('windows-installer-test-fixture\n');
+  });
+
+  it('does not expose the Windows client without a valid session', async () => {
+    const response = await get('/api/downloads/windows', 'theme=dark');
 
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ ok: false, error: 'Not signed in' });

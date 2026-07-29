@@ -20,6 +20,8 @@ unauthenticatedTest('routes a signed-out app root to Google sign-in', async ({ p
 
   const response = await page.request.get('/api/downloads/macos');
   expect(response.status()).toBe(401);
+  const windowsResponse = await page.request.get('/api/downloads/windows');
+  expect(windowsResponse.status()).toBe(401);
 });
 
 unauthenticatedTest(
@@ -31,12 +33,24 @@ unauthenticatedTest(
     await expect(page).toHaveURL(/\/pair$/);
     await expect(page.getByRole('heading', { name: 'Pair a device' })).toBeVisible();
 
+    // Platform detection decides which link is primary, but both are always
+    // on the page, so targeting by label works wherever the suite runs.
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download Hearth for Mac' }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe('Hearth.dmg');
   },
 );
+
+unauthenticatedTest('serves the Windows installer from the pair page', async ({ context, page }) => {
+  await addAuthenticatedSession(context, E2E_NO_DEVICE_SESSION.token);
+  await page.goto('/pair');
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download Hearth for Windows' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('Hearth-setup.exe');
+});
 
 unauthenticatedTest(
   'routes a signed-in account with only offline devices to the dashboard',

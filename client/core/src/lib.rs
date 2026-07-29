@@ -1,6 +1,6 @@
 //! Hearth — the device side of Hearthscale.
 //!
-//! All daemon logic lives here so the Tauri shell (`client/macos`) can stay a
+//! All daemon logic lives here so the Tauri shell (`client/app`) can stay a
 //! thin tray + onboarding webview over it. The pieces, in dependency order:
 //!
 //! - [`protocol`] — the wire format, mirroring `packages/protocol`
@@ -12,8 +12,11 @@
 //! - [`link`] — the persistent broker socket
 //! - [`daemon`] — the state machine that ties them together
 //!
-//! Only [`hardware`] and [`storage::KeychainStore`] are macOS-specific, and
-//! both sit behind traits.
+//! Platform differences live behind two traits — [`hardware::HardwareProbe`]
+//! and [`storage::TokenStore`] — plus per-platform internals in [`singleton`]
+//! and [`engine`]. [`system_store`] and [`system_probe`] pick the platform's
+//! real implementations, in one place, for every binary that embeds this
+//! crate.
 
 pub mod backoff;
 pub mod catalog;
@@ -30,3 +33,5 @@ pub mod storage;
 
 pub use config::Config;
 pub use daemon::{Daemon, DaemonEvent, DaemonState, Outcome};
+pub use hardware::system_probe;
+pub use storage::system_store;

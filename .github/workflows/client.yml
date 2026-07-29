@@ -7,15 +7,17 @@ name: Client (Rust)
 # schemas by Vitest and round-tripped through serde here, and the guarantee
 # only holds if **both** halves run.
 #
-# ## Why Linux, when the client ships on macOS
+# ## Why Linux and Windows, when the client also ships on macOS
 #
-# `client/core` is deliberately cross-platform — Windows and Linux clients are
-# roadmap — and **72 of its 74 tests pass on Linux**. The two that do not are
-# `hardware::tests`, which read real `sysctl` values. So a Linux runner covers
-# nearly everything, at 1x billing instead of macOS's 10x on a private repo, and
-# doubles as a portability guard: the first macOS-only dependency or unguarded
-# platform API fails here rather than being discovered whenever someone tries to
-# port.
+# `client/core` is deliberately cross-platform. The Linux job is the cheap
+# portability guard (1x billing instead of macOS's 10x on a private repo): the
+# first macOS-only dependency or unguarded platform API fails here rather than
+# being discovered whenever someone tries to port. The Windows job (2x billing,
+# added with the Windows client) is load-bearing the same way in the other
+# direction: `#[cfg(windows)]` code — the `LockFileEx` singleton, the job
+# object, the Credential Manager store — compiles nowhere else in CI, which is
+# exactly the §8.11 failure mode this workflow exists to prevent. Both stay
+# affordable because the workflow is path-scoped.
 #
 # ## What this does NOT cover — decided 2026-07-26
 #
@@ -31,14 +33,7 @@ name: Client (Rust)
 # That risk is tolerable precisely because macOS is the ship target: everyone
 # working on this client builds it on a Mac and finds such a break immediately.
 # It stops being tolerable once someone develops on Linux, or once packaging is
-# automated. To restore, add back:
-#
-#     strategy:
-#       fail-fast: false
-#       matrix:
-#         os: [ubuntu-latest, macos-15]
-#
-# and run `runs-on: ${{ matrix.os }}`.
+# automated. To restore, add `macos-15` to the matrix.
 #
 # Scoped by path because most pull requests touch only the website.
 # `packages/protocol` is in the filter because a schema change there is exactly
@@ -46,13 +41,10 @@ name: Client (Rust)
 # filters do not exist in Actions, only workflow-level ones, which is why this
 # is a separate file.
 
+# Pull requests only, like ci.yml (decided 2026-07-29): merges of green PRs
+# were re-running identical suites on the merge commit. Direct pushes to main
+# are consequently untested — land through PRs.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'client/**'
-      - 'packages/protocol/**'
-      - '.github/workflows/client.yml'
   pull_request:
     paths:
       - 'client/**'
@@ -63,7 +55,11 @@ jobs:
   # Named `client`, not `check`, so it is distinguishable from the pnpm
   # workflow's job in the pull-request checks list.
   client:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
 
     defaults:
       run:
@@ -91,10 +87,12 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('client/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
 
+      # Formatting is byte-identical everywhere; once is enough.
       - name: Format
+        if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all --check
 
-      # Scoped to the daemon. `client/macos` is the Tauri app: it pulls GTK and
+      # Scoped to the daemon. `client/app` is the Tauri app: it pulls GTK and
       # glib on Linux, which the runner does not have and which would be
       # pointless to install to compile a macOS-only app. The consequence is
       # that **the shell is not built by CI at all** — see SHORTCUTS.md §8.11.

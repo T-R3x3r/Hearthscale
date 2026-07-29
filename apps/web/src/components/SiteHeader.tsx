@@ -137,7 +137,7 @@ export function SiteHeader() {
               LOG IN
             </a>
           </div>
-          <p className="drawer-note">GOOGLE SIGN-IN · MACOS FIRST</p>
+          <p className="drawer-note">GOOGLE SIGN-IN · MACOS + WINDOWS</p>
         </div>
       </div>
     </>

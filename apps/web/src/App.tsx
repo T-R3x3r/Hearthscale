@@ -145,7 +145,7 @@ const FAQ = [
     'Do I need local AI already installed?',
     'No. Hearth includes and manages its own inference engine, so you do not need to set up runtimes, model formats, Docker, or terminal commands first.',
   ],
-  ['Which platforms are supported?', 'Currently macOS, with Windows and Linux coming soon.'],
+  ['Which platforms are supported?', 'macOS and Windows, with Linux coming soon.'],
   [
     'Do I need to be technical?',
     'No. If you can install an app and sign in, you can use Hearth. It handles model setup and the connection for you.',
@@ -178,7 +178,7 @@ export function App() {
                 minutes.
               </span>
               <span className="hero-disc-btn">GET STARTED</span>
-              <span className="hero-disc-note">GOOGLE SIGN-IN · MACOS FIRST</span>
+              <span className="hero-disc-note">GOOGLE SIGN-IN · MACOS + WINDOWS</span>
             </a>
             <div className="hero-circle" aria-hidden="true" />
             <div className="hero-tri" aria-hidden="true" />

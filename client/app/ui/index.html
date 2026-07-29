@@ -13,15 +13,17 @@
       a pure Cargo workspace for the sake of four <section>s.
     -->
     <main id="app">
-      <!-- 1. Welcome -->
+      <!-- 1. Welcome. The machine-noun copy ships in Mac phrasing and app.js
+           respecialises it ("this PC", "system tray") once `setup` reports the
+           platform — one strings table, no build step. -->
       <section class="screen" data-screen="welcome">
         <p class="label">Hearth</p>
         <h1>Bring your local AI online.</h1>
-        <p class="copy">
+        <p class="copy" data-el="welcome-copy">
           Hearth turns this Mac into a device on your Hearthscale account. Models run here; you
           reach them from any browser, including your phone.
         </p>
-        <p class="copy quiet">
+        <p class="copy quiet" data-el="welcome-quiet">
           Nothing is opened on your router. This Mac dials out — the connection is always outbound.
         </p>
         <div class="actions">
@@ -46,9 +48,9 @@
         <p class="copy quiet" data-el="pairing-status">Waiting for the code to be entered…</p>
       </section>
 
-      <!-- 3. This Mac + the model -->
+      <!-- 3. This machine + the model -->
       <section class="screen" data-screen="machine" hidden>
-        <p class="label">Step 2 of 3 · This Mac</p>
+        <p class="label" data-el="machine-label">Step 2 of 3 · This Mac</p>
         <h1 data-el="chip">—</h1>
         <p class="copy" data-el="memory"></p>
 
@@ -56,7 +58,7 @@
           <p class="label">Recommended model</p>
           <p class="model" data-el="model-name">—</p>
           <p class="copy quiet" data-el="model-size"></p>
-          <p class="copy quiet">
+          <p class="copy quiet" data-el="model-note">
             Chosen for this Mac's memory. It downloads once and runs entirely here.
           </p>
         </div>

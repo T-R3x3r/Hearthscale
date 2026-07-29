@@ -116,7 +116,7 @@ The state of the company, at a glance. This is the main thing to keep current.
           so the cross-language protocol contract is enforced from both ends.
           Release CI now compiles and packages the macOS paths; their behavior
           and the onboarding UI are still not automated (§8.11, §8.23)
-    - [x] `client/macos` — the Tauri tray app: four onboarding screens and a
+    - [x] `client/app` — the Tauri tray app: four onboarding screens and a
           menu bar item, over the same daemon
     - [x] **Bundle the inference engine** — the whole `sidecar-bin/` directory
           ships as a bundle resource ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.22)
@@ -136,7 +136,16 @@ The state of the company, at a glance. This is the main thing to keep current.
     - [ ] Confirm a second signed build installed over the first prompts for no
           password — accepted as a post-sign-off risk, not a distribution blocker
           ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.12)
-  - [ ] Installer for Windows
+  - [x] **Windows client** — full feature parity with the Mac client from the
+        same `client/core` + `client/app` code: pairing, download, CUDA 12.4 /
+        Vulkan / CPU engine selection at runtime, supervision + job-object
+        orphan proofing, Credential Manager token, tray, NSIS per-user
+        installer (unsigned for now — SmartScreen warns), one `client-v*` tag
+        releasing DMG + installer together
+        ([`docs/mvp/05-windows-client.md`](docs/mvp/05-windows-client.md)):
+    - [ ] First dual-platform `client-v*` release published and a web deploy
+          serving the authenticated Windows download in production
+    - [ ] Windows code signing (hook is wired; needs a certificate decision)
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
 - [ ] **Decide paid rates** — the Pro price and Enterprise per-seat rate remain

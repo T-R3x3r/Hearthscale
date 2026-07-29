@@ -1,9 +1,10 @@
 //! Where the device token lives.
 //!
 //! The token is the device's whole identity: anything holding it can serve
-//! inference as this Mac until the user unpairs. It therefore goes in the
-//! macOS Keychain rather than a dotfile, and never into logs — the `Debug`
-//! impl below is hand-written to keep it out of one.
+//! inference as this machine until the user unpairs. It therefore goes in the
+//! platform credential store — the macOS Keychain, the Windows Credential
+//! Manager — rather than a dotfile, and never into logs; the `Debug` impl
+//! below is hand-written to keep it out of one.
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -31,9 +32,11 @@ impl std::fmt::Debug for DeviceCredentials {
 pub enum StorageError {
     #[error("keychain: {0}")]
     Keychain(String),
+    #[error("credential manager: {0}")]
+    CredentialManager(String),
     #[error("stored credentials are unreadable: {0}")]
     Corrupt(String),
-    #[error("storage is only implemented for macOS")]
+    #[error("no credential store is implemented for this platform")]
     UnsupportedPlatform,
 }
 
@@ -112,8 +115,172 @@ impl TokenStore for KeychainStore {
     }
 }
 
+/// The real store on Windows: a generic credential in the per-user Credential
+/// Manager. Unlike the Keychain there is no code-identity ACL on the entry
+/// (`SHORTCUTS.md` §8.12 has no Windows analogue): any process in the user's
+/// session can read it, which is the platform's model, and the entry is
+/// inspectable with `cmdkey /list`.
+#[derive(Debug, Clone)]
+pub struct CredentialManagerStore {
+    /// The credential's `TargetName`. Overridable so tests never touch the
+    /// entry a real pairing wrote. Only the Windows impl reads it; the stub
+    /// on other platforms answers `UnsupportedPlatform` without looking.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    target: String,
+}
+
+impl CredentialManagerStore {
+    pub fn new() -> Self {
+        // Service and account fused, mirroring the Keychain pair.
+        Self { target: format!("{KEYCHAIN_SERVICE}/{KEYCHAIN_ACCOUNT}") }
+    }
+
+    pub fn with_target(target: impl Into<String>) -> Self {
+        Self { target: target.into() }
+    }
+}
+
+impl Default for CredentialManagerStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// UTF-16 with the terminating NUL, the shape every `W` API wants.
+#[cfg(windows)]
+fn wide(value: &str) -> Vec<u16> {
+    value.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(windows)]
+impl TokenStore for CredentialManagerStore {
+    fn load(&self) -> Result<Option<DeviceCredentials>, StorageError> {
+        use windows_sys::Win32::Foundation::ERROR_NOT_FOUND;
+        use windows_sys::Win32::Security::Credentials::{
+            CredFree, CredReadW, CREDENTIALW, CRED_TYPE_GENERIC,
+        };
+
+        let target = wide(&self.target);
+        let mut credential: *mut CREDENTIALW = std::ptr::null_mut();
+
+        // SAFETY: `target` is NUL-terminated and outlives the call; the
+        // returned allocation is freed with `CredFree` on the success path.
+        let ok = unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut credential) };
+        if ok == 0 {
+            let error = std::io::Error::last_os_error();
+            // ERROR_NOT_FOUND: not an error, just an unpaired PC — the
+            // errSecItemNotFound analogue.
+            return if error.raw_os_error() == Some(ERROR_NOT_FOUND as i32) {
+                Ok(None)
+            } else {
+                Err(StorageError::CredentialManager(error.to_string()))
+            };
+        }
+
+        // SAFETY: `CredReadW` succeeded, so `credential` points at a valid
+        // CREDENTIALW whose blob pointer/size pair describe its own bytes.
+        let bytes = unsafe {
+            let entry = &*credential;
+            std::slice::from_raw_parts(entry.CredentialBlob, entry.CredentialBlobSize as usize)
+                .to_vec()
+        };
+        // SAFETY: freeing exactly what `CredReadW` allocated, once.
+        unsafe { CredFree(credential.cast()) };
+
+        let credentials =
+            serde_json::from_slice(&bytes).map_err(|err| StorageError::Corrupt(err.to_string()))?;
+        Ok(Some(credentials))
+    }
+
+    fn save(&self, credentials: &DeviceCredentials) -> Result<(), StorageError> {
+        use windows_sys::Win32::Foundation::FILETIME;
+        use windows_sys::Win32::Security::Credentials::{
+            CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
+        };
+
+        let encoded = serde_json::to_vec(credentials)
+            .map_err(|err| StorageError::Corrupt(err.to_string()))?;
+
+        let mut target = wide(&self.target);
+        let mut username = wide(KEYCHAIN_ACCOUNT);
+        // Despite the name, LOCAL_MACHINE persistence is still a per-user
+        // entry — it means "survives logoff", as opposed to SESSION.
+        let entry = CREDENTIALW {
+            Flags: 0,
+            Type: CRED_TYPE_GENERIC,
+            TargetName: target.as_mut_ptr(),
+            Comment: std::ptr::null_mut(),
+            LastWritten: FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 },
+            CredentialBlobSize: encoded.len() as u32,
+            CredentialBlob: encoded.as_ptr().cast_mut(),
+            Persist: CRED_PERSIST_LOCAL_MACHINE,
+            AttributeCount: 0,
+            Attributes: std::ptr::null_mut(),
+            TargetAlias: std::ptr::null_mut(),
+            UserName: username.as_mut_ptr(),
+        };
+
+        // SAFETY: every pointer in `entry` is valid for the duration of the
+        // call; `CredWriteW` copies what it needs before returning.
+        let ok = unsafe { CredWriteW(&entry, 0) };
+        if ok == 0 {
+            return Err(StorageError::CredentialManager(
+                std::io::Error::last_os_error().to_string(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn clear(&self) -> Result<(), StorageError> {
+        use windows_sys::Win32::Foundation::ERROR_NOT_FOUND;
+        use windows_sys::Win32::Security::Credentials::{CredDeleteW, CRED_TYPE_GENERIC};
+
+        let target = wide(&self.target);
+        // SAFETY: `target` is NUL-terminated and outlives the call.
+        let ok = unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) };
+        if ok == 0 {
+            let error = std::io::Error::last_os_error();
+            // Already absent is the state `clear` is trying to reach.
+            if error.raw_os_error() != Some(ERROR_NOT_FOUND as i32) {
+                return Err(StorageError::CredentialManager(error.to_string()));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(windows))]
+impl TokenStore for CredentialManagerStore {
+    fn load(&self) -> Result<Option<DeviceCredentials>, StorageError> {
+        Err(StorageError::UnsupportedPlatform)
+    }
+
+    fn save(&self, _credentials: &DeviceCredentials) -> Result<(), StorageError> {
+        Err(StorageError::UnsupportedPlatform)
+    }
+
+    fn clear(&self) -> Result<(), StorageError> {
+        Err(StorageError::UnsupportedPlatform)
+    }
+}
+
+/// The platform's credential store: Keychain on macOS, Credential Manager on
+/// Windows, and elsewhere a stub whose every call reports
+/// `UnsupportedPlatform`. The one place the choice is made — `hearthd` and
+/// the shell must agree, or the app would not see what `hearthd` paired.
+pub fn system_store() -> std::sync::Arc<dyn TokenStore> {
+    #[cfg(windows)]
+    {
+        std::sync::Arc::new(CredentialManagerStore::new())
+    }
+    #[cfg(not(windows))]
+    {
+        std::sync::Arc::new(KeychainStore)
+    }
+}
+
 /// In-process store. Tests, and `hearthd --ephemeral` for a run that must not
-/// touch the user's Keychain.
+/// touch the user's credential store.
 #[derive(Debug, Default)]
 pub struct MemoryStore {
     slot: std::sync::Mutex<Option<DeviceCredentials>>,
@@ -179,5 +346,29 @@ mod tests {
         let rendered = format!("{:?}", credentials());
         assert!(!rendered.contains("tok_secret_value"), "token leaked into Debug: {rendered}");
         assert!(rendered.contains("<redacted>"));
+    }
+
+    /// Against the real Credential Manager, under a test-only target name so
+    /// `cargo test` can never disturb a real pairing. The twin of the
+    /// `MemoryStore` round-trip, proving the Win32 plumbing end to end.
+    #[cfg(windows)]
+    #[test]
+    fn credential_manager_round_trips() {
+        let store = CredentialManagerStore::with_target(format!(
+            "com.hearthscale.hearth-test/{}",
+            std::process::id()
+        ));
+        // A leftover from a crashed previous run must not fail this one.
+        store.clear().unwrap();
+
+        assert!(store.load().unwrap().is_none());
+
+        store.save(&credentials()).unwrap();
+        let loaded = store.load().unwrap().expect("saved credentials load back");
+        assert_eq!(loaded, credentials());
+
+        store.clear().unwrap();
+        assert!(store.load().unwrap().is_none(), "revocation must leave nothing behind");
+        store.clear().expect("clearing twice is not an error");
     }
 }

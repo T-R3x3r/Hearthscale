@@ -12,6 +12,9 @@ import {
 const E2E_CLIENT_DMG_PATH = fileURLToPath(
   new URL('../api/test/fixtures/hearth-client.fixture', import.meta.url),
 );
+const E2E_CLIENT_WINDOWS_EXE_PATH = fileURLToPath(
+  new URL('../api/test/fixtures/hearth-client-windows.fixture', import.meta.url),
+);
 
 export default defineConfig({
   testDir: './e2e',
@@ -56,6 +59,7 @@ export default defineConfig({
         GOOGLE_CLIENT_ID: 'e2e.apps.googleusercontent.com',
         GOOGLE_CLIENT_SECRET: 'e2e-google-client-secret',
         CLIENT_DMG_PATH: E2E_CLIENT_DMG_PATH,
+        CLIENT_WINDOWS_EXE_PATH: E2E_CLIENT_WINDOWS_EXE_PATH,
       },
     },
     {
