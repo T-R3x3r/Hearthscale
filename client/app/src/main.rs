@@ -287,6 +287,14 @@ fn main() {
     let initial = if paired { ShellStatus::Preparing } else { ShellStatus::Unpaired };
 
     tauri::Builder::default()
+        // First, per its docs. Opening the app while it runs means "show me
+        // Hearth", not "run a second daemon": macOS gives that activation
+        // behaviour away, Windows starts a second process that the device
+        // lock would refuse into a do-nothing tray ghost. The new process
+        // exits and this one surfaces the window instead.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tray::show_window(app);
+        }))
         .manage(AppState { shell, status: Mutex::new(initial), model: Mutex::new(None) })
         .invoke_handler(tauri::generate_handler![
             setup,

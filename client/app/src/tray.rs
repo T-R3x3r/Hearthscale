@@ -54,6 +54,10 @@ pub fn build_menu(
         };
         menu.append(&MenuItem::with_id(app, ITEM_SETUP, label, true, None::<&str>)?)?;
     } else {
+        // The window is reachable in every state, not only the broken ones —
+        // "I opened the app and nothing happened" was the Windows experience
+        // of a tray whose window only surfaced on trouble.
+        menu.append(&MenuItem::with_id(app, ITEM_SETUP, "Open Hearth…", true, None::<&str>)?)?;
         let label = if status.is_running() { "Pause serving" } else { "Resume serving" };
         menu.append(&MenuItem::with_id(app, ITEM_TOGGLE, label, true, None::<&str>)?)?;
     }
@@ -85,6 +89,7 @@ pub fn refresh(
 /// launch: a background daemon that steals focus every login is a nuisance.
 pub fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("onboarding") {
+        let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
         // Re-derive the screen from live state. The window is long-lived and

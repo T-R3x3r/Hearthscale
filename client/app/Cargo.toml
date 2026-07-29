@@ -16,6 +16,11 @@ serde_json = "1"
 # `image-png` provides Image::from_bytes — without it the only
 # constructor takes raw RGBA, and the tray icon is a PNG.
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
+# The one plugin this shell carries. macOS activates a running app when its
+# icon is opened again; Windows starts a second process that the device lock
+# then refuses, which reads as "nothing happened". This routes the second
+# launch to the running instance instead.
+tauri-plugin-single-instance = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "signal", "sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
