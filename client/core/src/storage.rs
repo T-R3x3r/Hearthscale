@@ -123,7 +123,9 @@ impl TokenStore for KeychainStore {
 #[derive(Debug, Clone)]
 pub struct CredentialManagerStore {
     /// The credential's `TargetName`. Overridable so tests never touch the
-    /// entry a real pairing wrote.
+    /// entry a real pairing wrote. Only the Windows impl reads it; the stub
+    /// on other platforms answers `UnsupportedPlatform` without looking.
+    #[cfg_attr(not(windows), allow(dead_code))]
     target: String,
 }
 
