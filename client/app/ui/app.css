@@ -1,13 +1,7 @@
-/* Hearth's onboarding window.
- *
- * Built from the vendored tokens in tokens.css, following BRAND.md: flat and
- * industrial, square corners, hard hairlines, one accent. Components are not
- * copied from the web app — these are the handful of rules four screens need,
- * expressed in the shared variables so a palette change reaches both.
- *
- * Fonts are the system stack, not the brand webfonts: an offline first run must
- * not wait on a CDN, and BRAND.md's families already fall back to system-ui.
- */
+/* Hearth's onboarding window, restyled to the 2026-07 design study: soft
+ * warm surfaces, rounded corners, the Molten Gold gradient as the one accent,
+ * centered content with the lockup on top and a step rail at the bottom.
+ * Everything resolves through tokens.css, which carries light and dark. */
 
 * {
   box-sizing: border-box;
@@ -15,182 +9,282 @@
 
 body {
   margin: 0;
-  padding: 40px 44px 32px;
   min-height: 100vh;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-display);
-  font-size: 15px;
-  line-height: 1.5;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-app);
+  font-size: 14px;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   /* A setup window is not a document; nothing here should feel selectable. */
   user-select: none;
   cursor: default;
 }
 
-/* The hairline under the header echoes the site's rules without importing it. */
 main {
   display: flex;
   flex-direction: column;
-  min-height: calc(100vh - 72px);
+  align-items: center;
+  min-height: 100vh;
+  padding: 14px 44px 0;
+}
+
+/* The lockup — exact geometry from the design study: the mark bottom-aligned
+ * in a 38px box with a 10px baseline inset, wordmark 1px below center. */
+.lockup {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lockup-markbox {
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.lockup-markbox svg {
+  display: block;
+}
+
+.lockup-word {
+  position: relative;
+  top: 1px;
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
 }
 
 .screen {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  flex: 1;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+  min-height: 0;
+  padding-top: 10px;
 }
 
 .screen[hidden] {
   display: none;
 }
 
-.label {
-  margin: 0 0 18px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ember);
-}
-
 h1 {
-  margin: 0 0 14px;
-  font-size: 30px;
-  line-height: 1.15;
+  margin: 0 0 10px;
+  font-size: 26px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
 }
 
 .copy {
-  margin: 0 0 12px;
-  max-width: 54ch;
-  color: var(--ink-soft);
+  margin: 0;
+  max-width: 40ch;
+  color: var(--fg2);
+  text-wrap: pretty;
+}
+
+.copy + .copy {
+  margin-top: 8px;
 }
 
 .copy.quiet {
-  font-size: 13px;
-  color: var(--ink-soft);
-  opacity: 0.8;
+  font-size: 12.5px;
+  color: var(--fg3);
 }
 
-/* The pairing code is the one thing on screen the user must read accurately,
- * so it gets monospace, size, and letter spacing — and is the only selectable
- * text in the window. */
+/* The pairing code is the one thing on screen the user must read accurately —
+ * mono, large, and the only selectable text in the window. */
 .code {
-  margin: 22px 0;
+  margin: 20px 0 0;
   font-family: var(--font-mono);
-  font-size: 44px;
-  letter-spacing: 0.18em;
+  font-size: 34px;
+  letter-spacing: 0.16em;
   font-weight: 500;
-  color: var(--ink);
+  color: var(--fg);
   user-select: text;
   cursor: text;
 }
 
 .panel {
-  margin: 8px 0 4px;
-  padding: 18px 20px;
-  border: var(--hairline);
-  background: var(--paper-2);
+  margin: 18px 0 0;
+  width: 100%;
+  max-width: 340px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  text-align: left;
 }
 
-.panel .label {
-  margin-bottom: 8px;
+.panel-label {
+  margin: 0 0 7px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg3);
 }
 
 .model {
-  margin: 0 0 4px;
-  font-size: 19px;
+  margin: 0 0 3px;
+  font-size: 16px;
   font-weight: 600;
 }
 
-/* Actions sit at the bottom of the window, not under the text, so the button
- * is in the same place on every screen. */
+.model-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--fg2);
+}
+
 .actions {
-  margin-top: auto;
-  padding-top: 24px;
+  margin-top: 22px;
   display: flex;
+  justify-content: center;
   gap: 10px;
 }
 
 /* Author `display` beats the UA's `[hidden] { display: none }`, so every
- * class that sets display needs its own [hidden] guard — `.screen` and
- * `.error` had one, this did not, and `done-actions` rendered mid-download
- * on both platforms because of it. */
+ * class that sets display needs its own [hidden] guard (SHORTCUTS §8.23). */
 .actions[hidden] {
   display: none;
 }
 
 .btn {
-  padding: 10px 18px;
-  border: var(--hairline);
-  border-radius: var(--radius);
+  padding: 11px 20px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-sm);
   background: transparent;
-  color: var(--ink);
-  font-family: var(--font-display);
+  color: var(--fg);
+  font-family: var(--font-app);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
 }
 
 .btn:hover {
-  background: var(--ink);
-  color: var(--on-ink);
+  border-color: var(--fg2);
 }
 
 .btn-primary {
-  background: var(--ember);
-  border-color: var(--ember);
-  color: var(--paper);
+  border: 0;
+  padding: 11px 20px;
+  background: var(--grad);
+  color: var(--goldink);
+  font-weight: 600;
 }
 
 .btn-primary:hover {
-  background: var(--ember-deep);
-  border-color: var(--ember-deep);
-  color: var(--paper);
+  border: 0;
+  filter: brightness(1.06);
 }
 
 .btn:disabled {
   opacity: 0.45;
   cursor: default;
+  filter: none;
 }
 
 .btn:disabled:hover {
-  background: transparent;
-  color: var(--ink);
+  border-color: var(--line2);
 }
 
 .btn-primary:disabled:hover {
-  background: var(--ember);
-  color: var(--paper);
+  border: 0;
+  filter: none;
 }
 
-/* Square, hard-edged, one accent — a bar, not a rounded pill. */
+/* The download meter: gold gradient fill on a soft track. */
 .meter {
-  margin: 20px 0 10px;
-  height: 10px;
-  border: var(--hairline);
-  background: var(--paper-2);
+  margin: 22px 0 10px;
+  width: 100%;
+  max-width: 340px;
+  height: 8px;
+  border-radius: 3px;
+  background: var(--bubble);
+  overflow: hidden;
 }
 
 .meter-fill {
   height: 100%;
   width: 0;
-  background: var(--ember);
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--gold2), var(--gold));
   transition: width 200ms linear;
 }
 
+.mono-note {
+  margin: 0;
+  min-height: 18px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--fg2);
+}
+
+.tray-hint {
+  margin-top: 14px;
+}
+
+.tray-hint[hidden] {
+  display: none;
+}
+
 .error {
-  margin: 16px 0 0;
-  padding: 12px 14px;
-  border: 1px solid var(--ember);
-  background: var(--paper-2);
-  color: var(--ember-deep);
-  font-size: 13px;
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--danger);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--danger);
+  font-size: 12.5px;
   max-width: 54ch;
 }
 
 .error[hidden] {
   display: none;
+}
+
+/* Footer rail: three step dots and a mono counter. */
+.steps {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: calc(100% + 88px);
+  margin: 14px -44px 0;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel2);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line2);
+  opacity: 0.35;
+}
+
+.dot.on {
+  opacity: 1;
+}
+
+.steps-label {
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg3);
 }

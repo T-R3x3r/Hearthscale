@@ -19,7 +19,7 @@ const { listen: tauriListen } = window.__TAURI__.event;
  */
 function listen(event, handler) {
   tauriListen(event, handler).catch((error) => {
-    fail(`Hearth cannot receive "${event}" updates from the daemon: ${error}`);
+    fail(`Hearthscale cannot receive "${event}" updates from the daemon: ${error}`);
   });
 }
 
@@ -39,24 +39,43 @@ let copy = COPY.macos;
 
 function applyPlatformCopy() {
   el('welcome-copy').textContent =
-    `Hearth turns this ${copy.machine} into a device on your Hearthscale account. ` +
+    `Hearthscale turns this ${copy.machine} into a device on your Hearthscale account. ` +
     `Models run here; you reach them from any browser, including your phone.`;
   el('welcome-quiet').textContent =
     `Nothing is opened on your router. This ${copy.machine} dials out — ` +
     `the connection is always outbound.`;
   document.querySelector('[data-action="begin"]').textContent = `Set up this ${copy.machine}`;
-  el('machine-label').textContent = `Step 2 of 3 · This ${copy.machine}`;
   el('model-note').textContent =
     `Chosen for this ${copy.machine}'s memory. It downloads once and runs entirely here.`;
   el('tray-hint').textContent =
-    `Hearth keeps running in the ${copy.tray}. ` +
+    `Hearthscale keeps running in the ${copy.tray}. ` +
     `Closing this window does not take your ${copy.machine} offline.`;
+}
+
+/** The footer rail: which dots are lit and what the counter reads. */
+const STEP_RAIL = {
+  welcome: { on: 0, label: 'Welcome' },
+  pairing: { on: 1, label: 'Step 1 of 3 · Sign in' },
+  machine: { on: 2, label: 'Step 2 of 3' },
+  progress: { on: 3, label: 'Step 3 of 3 · Getting ready' },
+};
+
+function setStepRail(name, labelOverride) {
+  const rail = STEP_RAIL[name] ?? STEP_RAIL.welcome;
+  document.querySelectorAll('[data-step-dot]').forEach((dot, index) => {
+    dot.classList.toggle('on', index < rail.on);
+  });
+  el('step-label').textContent = labelOverride ?? rail.label;
+  if (name === 'machine') {
+    el('step-label').textContent = `Step 2 of 3 · This ${copy.machine}`;
+  }
 }
 
 function show(name) {
   for (const screen of screens()) {
     screen.hidden = screen.dataset.screen !== name;
   }
+  setStepRail(name);
 }
 
 function fail(message) {
@@ -75,7 +94,7 @@ async function loadSetup() {
 
   if (info.error) {
     // A machine we cannot size is one we must not recommend a 9 GB model to.
-    fail(`Hearth could not read this ${copy.machine}'s hardware: ${info.error}`);
+    fail(`Hearthscale could not read this ${copy.machine}'s hardware: ${info.error}`);
     return info;
   }
 
@@ -112,7 +131,7 @@ async function render() {
   }
 
   if (info.status === 'replaced') {
-    fail('Another copy of Hearth took this device over. This one has stopped.');
+    fail('Another copy of Hearthscale took this device over. This one has stopped.');
     resetProgress();
     show('welcome');
     return;
@@ -130,7 +149,6 @@ async function render() {
 /** Put the progress screen back to its starting state before reusing it. */
 function resetProgress() {
   el('meter').style.width = '0%';
-  el('progress-step').textContent = 'Step 3 of 3 · Getting ready';
   el('progress-title').textContent = 'Downloading the model';
   el('progress-detail').textContent = 'This happens once.';
   el('progress-note').textContent = '';
@@ -258,7 +276,7 @@ listen('status', ({ payload }) => {
     el('progress-title').textContent = 'Connecting';
     el('progress-detail').textContent = `Bringing this ${copy.machine} online.`;
   } else if (payload === 'online' || payload === 'serving') {
-    el('progress-step').textContent = 'Done';
+    setStepRail('progress', 'Done');
     el('progress-title').textContent = `This ${copy.machine} is online`;
     el('progress-detail').textContent =
       'It now appears in your account and can answer from any browser.';

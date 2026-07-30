@@ -26,6 +26,7 @@ interface JoinedConversation {
   title: string;
   model: string;
   deviceId: string | null;
+  pinned: boolean;
   createdAt: Date;
   updatedAt: Date;
   deviceName: string | null;
@@ -111,11 +112,13 @@ conversationsRouter.get(
           ),
         )
       : undefined;
+    // Archived conversations stay out of the sidebar; their messages remain
+    // reachable by direct id until deleted.
     const rows = await db
       .select(conversationSelection)
       .from(conversation)
       .leftJoin(device, and(eq(conversation.deviceId, device.id), eq(device.userId, userId)))
-      .where(and(eq(conversation.userId, userId), cursorFilter))
+      .where(and(eq(conversation.userId, userId), isNull(conversation.archivedAt), cursorFilter))
       .orderBy(desc(conversation.updatedAt), desc(conversation.id))
       .limit(page.limit + 1);
 
@@ -410,16 +413,12 @@ conversationsRouter.patch(
     if (!userId) return res.status(401).json({ ok: false, error: 'Not signed in' });
 
     const id = routeParam(req, 'id');
-    const title = valueFromObject(req.body, 'title');
-    if (typeof title !== 'string' || title.trim() === '' || title.trim().length > MAX_TITLE_CHARS) {
-      return res
-        .status(400)
-        .json({ ok: false, error: `A title of 1–${MAX_TITLE_CHARS} characters is required` });
-    }
+    const parsed = parseConversationPatch(req.body);
+    if (!parsed.ok) return res.status(400).json({ ok: false, error: parsed.error });
 
     const [updated] = await db
       .update(conversation)
-      .set({ title: title.trim(), updatedAt: new Date() })
+      .set(parsed.value)
       .where(and(eq(conversation.id, id), eq(conversation.userId, userId)))
       .returning({ id: conversation.id });
 
@@ -455,6 +454,7 @@ const conversationSelection = {
   // Select the joined id, not the raw foreign key: if inconsistent data ever
   // points at another account, no device metadata or identifier can leak.
   deviceId: device.id,
+  pinned: conversation.pinned,
   createdAt: conversation.createdAt,
   updatedAt: conversation.updatedAt,
   deviceName: device.name,
@@ -498,6 +498,7 @@ function serializeConversation(row: JoinedConversation) {
     id: row.id,
     title: row.title,
     model: row.model,
+    pinned: row.pinned,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     device:
@@ -769,6 +770,45 @@ function parseAssistantUpdate(
   }
 
   return { ok: false, error: 'Invalid message status' };
+}
+
+/**
+ * The sidebar's metadata verbs — rename, pin, archive — share one PATCH.
+ * `updatedAt` moves only on rename: pinning or archiving must not promote a
+ * conversation to the top of the recency-ordered list.
+ */
+function parseConversationPatch(
+  input: unknown,
+): { ok: true; value: Partial<typeof conversation.$inferInsert> } | { ok: false; error: string } {
+  const title = valueFromObject(input, 'title');
+  const pinned = valueFromObject(input, 'pinned');
+  const archived = valueFromObject(input, 'archived');
+
+  const patch: Partial<typeof conversation.$inferInsert> = {};
+  if (title !== undefined) {
+    if (typeof title !== 'string' || title.trim() === '' || title.trim().length > MAX_TITLE_CHARS) {
+      return { ok: false, error: `A title of 1–${MAX_TITLE_CHARS} characters is required` };
+    }
+    patch.title = title.trim();
+    patch.updatedAt = new Date();
+  }
+  if (pinned !== undefined) {
+    if (typeof pinned !== 'boolean') {
+      return { ok: false, error: 'pinned must be a boolean' };
+    }
+    patch.pinned = pinned;
+  }
+  if (archived !== undefined) {
+    if (typeof archived !== 'boolean') {
+      return { ok: false, error: 'archived must be a boolean' };
+    }
+    patch.archivedAt = archived ? new Date() : null;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return { ok: false, error: 'Provide at least one of title, pinned, archived' };
+  }
+  return { ok: true, value: patch };
 }
 
 function titleFromMessage(content: string): string {

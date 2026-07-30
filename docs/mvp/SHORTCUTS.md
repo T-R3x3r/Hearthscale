@@ -1087,12 +1087,13 @@ shell, and nothing fails — the shell simply goes on rendering last month's
 colours. Silent divergence between two surfaces of the same brand is exactly
 what `BRAND.md` exists to prevent.
 
-**Fix:** `client/app/scripts/sync-design-tokens.sh` re-copies the block and
-`--check` fails when it is stale, which makes the drift mechanical rather than
-manual. It is **not wired into CI** — the client workflow does not run it,
-because the token file and the web app change on different branches and a
-cross-workspace check would fail builds that touched neither. Wiring it in, or
-extracting the shared package, is the real fix.
+**Fix:** none mechanical since the 2026-07 redesign. The web app's tokens now
+live in `apps/web/src/app/app.css` (scoped under `.hs-app`, with a dark block)
+and the shell's in `client/app/ui/tokens.css` (`:root` +
+`prefers-color-scheme`) — the same values in two shapes, so the old
+copy-the-`:root`-block script no longer applies and was removed. A palette
+change must be applied in both files by hand; extracting a shared token source
+remains the real fix.
 
 Only tokens are copied. Components are not, so there is one place to look when a
 colour changes rather than a divergent component library.

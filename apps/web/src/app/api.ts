@@ -42,6 +42,7 @@ export interface ConversationSummary {
   id: string;
   title: string;
   model: string;
+  pinned: boolean;
   createdAt: string;
   updatedAt: string;
   device: {
@@ -221,11 +222,15 @@ export const updateAssistantMessage = (
     },
   );
 
-export const renameConversation = (id: string, title: string) =>
+/** Sidebar metadata verbs — rename, pin, archive — share one PATCH. */
+export const updateConversation = (
+  id: string,
+  patch: { title?: string; pinned?: boolean; archived?: boolean },
+) =>
   request<{ ok: true }>(`/api/conversations/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ title }),
+    body: JSON.stringify(patch),
   });
 
 export const deleteConversation = (id: string) =>

@@ -145,6 +145,13 @@ export const conversation = hs.table(
      * `max(sequence) + 1` races when two turns land together.
      */
     nextSequence: integer('next_sequence').notNull().default(0),
+    /** Sidebar affordance only — pinned conversations render a pin marker. */
+    pinned: boolean('pinned').notNull().default(false),
+    /**
+     * Archived conversations leave the sidebar but keep their messages; the
+     * timestamp (not a bool) records when, and doubles as the flag.
+     */
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

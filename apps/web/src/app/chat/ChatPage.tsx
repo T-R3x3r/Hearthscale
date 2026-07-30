@@ -1,34 +1,23 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { ChatMessage } from '@hearthscale/protocol';
 import { useAppPath } from '../route-paths.tsx';
 import {
   appendConversationTurn,
   createConversation,
-  deleteConversation,
   getConversation,
-  getRuntimeConfig,
-  listConversations,
-  listDevices,
-  renameConversation,
   updateAssistantMessage,
   type AssistantMessageUpdate,
   type ConversationDetail,
-  type ConversationSummary,
   type DeviceSummary,
   type PersistedMessage,
 } from '../api.ts';
+import { useAppData } from '../app-data.tsx';
+import { CheckIcon, ChevronDownIcon, StatusDot } from '../icons.tsx';
+import { RelayIndicator } from '../PageHeader.tsx';
 import { ChatTranscript } from './ChatTranscript.tsx';
-import { ConversationSidebar } from './ConversationSidebar.tsx';
-import { useRelay, type RelayInferenceMessage, type RelayStatus } from './useRelay.ts';
+import { Composer } from './Composer.tsx';
+import type { RelayInferenceMessage, RelayStatus } from './useRelay.ts';
 
 const MAX_PROMPT_CHARS = 32_000;
 
@@ -47,17 +36,13 @@ export function ChatPage() {
   const { conversationId } = useParams<{ conversationId?: string }>();
   const navigate = useNavigate();
   const toApp = useAppPath();
-  const [devices, setDevices] = useState<DeviceSummary[] | null>(null);
-  const [deviceError, setDeviceError] = useState<string | null>(null);
-  const [conversations, setConversations] = useState<ConversationSummary[] | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [sidebarError, setSidebarError] = useState<string | null>(null);
+  const data = useAppData();
   const [conversation, setConversation] = useState<ConversationDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [brokerUrl, setBrokerUrl] = useState<string | null | undefined>(undefined);
   const [selectedDeviceId, setSelectedDeviceId] = useState('');
   const [selectedModel, setSelectedModel] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -65,57 +50,13 @@ export function ChatPage() {
   const [activityVersion, setActivityVersion] = useState(0);
   const activeRef = useRef<ActiveGeneration | null>(null);
   const skipConversationLoadRef = useRef<string | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const refreshConversations = useCallback(async () => {
-    const result = await listConversations({ limit: 50 });
-    if (!result.ok) {
-      setSidebarError(result.error);
-      setConversations((current) => current ?? []);
-      return;
-    }
-    setConversations(result.data.conversations);
-    setNextCursor(result.data.nextCursor);
-    setSidebarError(null);
-  }, []);
-
-  const loadMoreConversations = useCallback(async () => {
-    if (!nextCursor) return;
-    const result = await listConversations({ limit: 50, cursor: nextCursor });
-    if (!result.ok) {
-      setSidebarError(result.error);
-      return;
-    }
-    setConversations((current) => [...(current ?? []), ...result.data.conversations]);
-    setNextCursor(result.data.nextCursor);
-    setSidebarError(null);
-  }, [nextCursor]);
-
-  const refreshDevices = useCallback(async () => {
-    const result = await listDevices();
-    if (!result.ok) {
-      setDeviceError(result.error);
-      setDevices((current) => current ?? []);
-      return;
-    }
-    setDevices(result.data.devices);
-    setDeviceError(null);
-  }, []);
-
-  useEffect(() => {
-    void getRuntimeConfig().then((result) => {
-      if (result.ok) {
-        setBrokerUrl(result.data.brokerWebSocketUrl);
-      } else {
-        setBrokerUrl(null);
-        setPageError(result.error);
-      }
-    });
-    void refreshConversations();
-    void refreshDevices();
-    const deviceTimer = setInterval(() => void refreshDevices(), 5_000);
-    return () => clearInterval(deviceTimer);
-  }, [refreshConversations, refreshDevices]);
+  const { setGenerationActive, refreshConversations } = data;
+  const syncActivity = useCallback(() => {
+    setActivityVersion((version) => version + 1);
+    setGenerationActive(activeRef.current !== null);
+  }, [setGenerationActive]);
 
   useEffect(() => {
     if (!conversationId) {
@@ -151,13 +92,13 @@ export function ChatPage() {
     };
   }, [conversationId]);
 
-  const onlineDevices = useMemo(() => (devices ?? []).filter((device) => device.online), [devices]);
+  const { devices, onlineDevices } = data;
   const selectedDevice = useMemo(
     () => onlineDevices.find((device) => device.id === selectedDeviceId) ?? null,
     [onlineDevices, selectedDeviceId],
   );
 
-  // Presence can change underneath the form. Keep a still-valid user choice;
+  // Presence can change underneath the picker. Keep a still-valid user choice;
   // otherwise move to the first device/model that can actually receive work.
   useEffect(() => {
     if (activeRef.current || devices === null) return;
@@ -187,7 +128,7 @@ export function ChatPage() {
       setConversation((current) =>
         patchMessage(current, active.messageId, localPatchFromUpdate(update)),
       );
-      setActivityVersion((version) => version + 1);
+      syncActivity();
 
       const result = await updateAssistantMessage(active.conversationId, active.messageId, update);
 
@@ -201,11 +142,11 @@ export function ChatPage() {
 
       if (activeRef.current === active) {
         activeRef.current = null;
-        setActivityVersion((version) => version + 1);
+        syncActivity();
       }
       void refreshConversations();
     },
-    [refreshConversations],
+    [refreshConversations, syncActivity],
   );
 
   const checkpointStreaming = useCallback((active: ActiveGeneration) => {
@@ -300,20 +241,28 @@ export function ChatPage() {
     });
   }, [settleActive]);
 
-  const relay = useRelay(brokerUrl, {
-    onMessage: onRelayMessage,
-    onDisconnect: onRelayDisconnect,
-    onProtocolError: setPageError,
-  });
+  // The socket lives in the shell; this page is its consumer while mounted.
+  const { registerRelayHandlers } = data;
+  useEffect(
+    () =>
+      registerRelayHandlers({
+        onMessage: onRelayMessage,
+        onDisconnect: onRelayDisconnect,
+        onProtocolError: setPageError,
+      }),
+    [registerRelayHandlers, onRelayMessage, onRelayDisconnect],
+  );
 
-  // A route change outside chat closes the relay, which makes the broker cancel
-  // the device request. Best-effort persistence prevents a forever-streaming
-  // row when React unmounts before the socket's close callback can run.
+  // Leaving the chat surface mid-generation persists the interruption so the
+  // row does not stay "streaming" forever. The relay socket itself survives
+  // route changes now, but with no consumer the stream has nowhere to land.
   useEffect(
     () => () => {
       const active = activeRef.current;
       if (!active || active.terminal) return;
       active.terminal = true;
+      activeRef.current = null;
+      setGenerationActive(false);
       if (active.checkpointTimer !== null) clearTimeout(active.checkpointTimer);
       void updateAssistantMessage(active.conversationId, active.messageId, {
         content: active.content,
@@ -323,108 +272,120 @@ export function ChatPage() {
         errorMessage: 'Generation was interrupted when the chat page closed.',
       });
     },
-    [],
+    [setGenerationActive],
   );
 
-  const startGeneration = async (event: FormEvent) => {
-    event.preventDefault();
-    const content = draft.trim();
-    if (content === '' || content.length > MAX_PROMPT_CHARS || submitting || activeRef.current) {
-      return;
-    }
-    if (!selectedDevice || !selectedModel) {
-      setPageError('Choose an online device and one of its installed models.');
-      return;
-    }
-    if (relay.status !== 'connected') {
-      setPageError('The relay must be connected before a prompt can be sent.');
-      return;
-    }
+  const send = useCallback(
+    async (content: string) => {
+      if (content === '' || content.length > MAX_PROMPT_CHARS || submitting || activeRef.current) {
+        return;
+      }
+      if (!selectedDevice || !selectedModel) {
+        setPageError('Choose an online device and one of its installed models.');
+        return;
+      }
+      if (data.relayStatus !== 'connected') {
+        setPageError('The relay must be connected before a prompt can be sent.');
+        return;
+      }
 
-    setSubmitting(true);
-    setPageError(null);
-    setPersistenceWarning(null);
-    const requestId = crypto.randomUUID();
-    const result = conversationId
-      ? await appendConversationTurn(conversationId, {
-          content,
-          requestId,
-          deviceId: selectedDevice.id,
-          model: selectedModel,
-        })
-      : await createConversation({
-          content,
-          requestId,
-          deviceId: selectedDevice.id,
-          model: selectedModel,
-        });
+      setSubmitting(true);
+      setPageError(null);
+      setPersistenceWarning(null);
+      const requestId = crypto.randomUUID();
+      const result = conversationId
+        ? await appendConversationTurn(conversationId, {
+            content,
+            requestId,
+            deviceId: selectedDevice.id,
+            model: selectedModel,
+          })
+        : await createConversation({
+            content,
+            requestId,
+            deviceId: selectedDevice.id,
+            model: selectedModel,
+          });
 
-    if (!result.ok) {
-      setSubmitting(false);
-      setPageError(result.error);
-      return;
-    }
+      if (!result.ok) {
+        setSubmitting(false);
+        setPageError(result.error);
+        return;
+      }
 
-    const detail = result.data.conversation;
-    const assistant = detail.messages.find(
-      (message) =>
-        message.role === 'assistant' &&
-        message.requestId === requestId &&
-        message.status === 'streaming',
-    );
-    if (!assistant) {
-      setSubmitting(false);
-      setPageError('The conversation was saved without a writable response slot.');
-      return;
-    }
+      const detail = result.data.conversation;
+      const assistant = detail.messages.find(
+        (message) =>
+          message.role === 'assistant' &&
+          message.requestId === requestId &&
+          message.status === 'streaming',
+      );
+      if (!assistant) {
+        setSubmitting(false);
+        setPageError('The conversation was saved without a writable response slot.');
+        return;
+      }
 
-    const active: ActiveGeneration = {
-      requestId,
-      conversationId: detail.id,
-      messageId: assistant.id,
-      content: assistant.content,
-      revision: assistant.revision,
-      phase: 'streaming',
-      terminal: false,
-      checkpointTimer: null,
-    };
-    activeRef.current = active;
-    setActivityVersion((version) => version + 1);
-    setConversation(detail);
-    setDraft('');
+      const active: ActiveGeneration = {
+        requestId,
+        conversationId: detail.id,
+        messageId: assistant.id,
+        content: assistant.content,
+        revision: assistant.revision,
+        phase: 'streaming',
+        terminal: false,
+        checkpointTimer: null,
+      };
+      activeRef.current = active;
+      syncActivity();
+      setConversation(detail);
+      setDraft('');
 
-    if (!conversationId) {
-      skipConversationLoadRef.current = detail.id;
-      void navigate(toApp(`/chat/${detail.id}`), { replace: true });
-    }
+      if (!conversationId) {
+        skipConversationLoadRef.current = detail.id;
+        void navigate(toApp(`/chat/${detail.id}`), { replace: true });
+      }
 
-    const sent = relay.sendChat({
-      requestId,
-      deviceId: selectedDevice.id,
-      model: selectedModel,
-      messages: toInferenceHistory(detail.messages),
-    });
-    setSubmitting(false);
-    void refreshConversations();
-
-    if (!sent) {
-      active.revision += 1;
-      void settleActive(active, {
-        content: active.content,
-        revision: active.revision,
-        status: 'error',
-        errorCode: 'INTERNAL',
-        errorMessage: 'The prompt was saved, but the relay connection closed before it was sent.',
+      const sent = data.relaySendChat({
+        requestId,
+        deviceId: selectedDevice.id,
+        model: selectedModel,
+        messages: toInferenceHistory(detail.messages),
       });
-    }
-  };
+      setSubmitting(false);
+      void refreshConversations();
+
+      if (!sent) {
+        active.revision += 1;
+        void settleActive(active, {
+          content: active.content,
+          revision: active.revision,
+          status: 'error',
+          errorCode: 'INTERNAL',
+          errorMessage: 'The prompt was saved, but the relay connection closed before it was sent.',
+        });
+      }
+    },
+    [
+      conversationId,
+      data,
+      navigate,
+      refreshConversations,
+      selectedDevice,
+      selectedModel,
+      settleActive,
+      submitting,
+      syncActivity,
+      toApp,
+    ],
+  );
 
   const stopGeneration = () => {
     const active = activeRef.current;
     if (!active || active.terminal || active.phase === 'stopping') return;
     active.phase = 'stopping';
-    setActivityVersion((version) => version + 1);
-    if (relay.cancel(active.requestId)) return;
+    syncActivity();
+    if (data.relayCancel(active.requestId)) return;
 
     active.revision += 1;
     void settleActive(active, {
@@ -436,265 +397,327 @@ export function ChatPage() {
     });
   };
 
-  const selectConversation = (id: string) => {
-    if (activeRef.current) return;
-    setPageError(null);
-    void navigate(toApp(`/chat/${id}`));
-  };
-
-  const newConversation = () => {
-    if (activeRef.current) return;
-    setPageError(null);
-    setDetailError(null);
-    void navigate(toApp('/chat'));
-    textareaRef.current?.focus();
-  };
-
-  const renameSavedConversation = async (id: string, title: string): Promise<boolean> => {
-    const result = await renameConversation(id, title);
-    if (!result.ok) {
-      setSidebarError(result.error);
-      return false;
-    }
-    setConversations(
-      (current) => current?.map((item) => (item.id === id ? { ...item, title } : item)) ?? [],
-    );
-    setConversation((current) => (current?.id === id ? { ...current, title } : current));
-    return true;
-  };
-
-  const removeConversation = async (item: ConversationSummary) => {
-    if (activeRef.current) return;
-    if (!confirm(`Delete “${item.title}” and all of its messages?`)) return;
-    const result = await deleteConversation(item.id);
-    if (!result.ok) {
-      setSidebarError(result.error);
-      return;
-    }
-    setConversations((current) => current?.filter(({ id }) => id !== item.id) ?? []);
-    if (conversationId === item.id) void navigate(toApp('/chat'), { replace: true });
-  };
-
-  const reusePrompt = (assistantSequence: number) => {
+  const priorUserContent = (assistantSequence: number): string | null => {
     const priorUser = [...(conversation?.messages ?? [])]
       .reverse()
       .find((message) => message.role === 'user' && message.sequence < assistantSequence);
-    if (!priorUser) return;
-    setDraft(priorUser.content);
+    return priorUser?.content ?? null;
+  };
+
+  const reusePrompt = (assistantSequence: number) => {
+    const content = priorUserContent(assistantSequence);
+    if (content === null) return;
+    setDraft(content);
     requestAnimationFrame(() => {
       textareaRef.current?.focus();
-      textareaRef.current?.setSelectionRange(priorUser.content.length, priorUser.content.length);
+      textareaRef.current?.setSelectionRange(content.length, content.length);
     });
   };
 
-  const onComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    event.currentTarget.form?.requestSubmit();
+  const regenerate = (assistantSequence: number) => {
+    const content = priorUserContent(assistantSequence);
+    if (content === null) return;
+    void send(content.trim());
   };
 
   const active = activeRef.current;
   void activityVersion; // State is the render trigger; the source of truth stays in the ref.
+  const title =
+    (conversationId
+      ? (data.conversations?.find((item) => item.id === conversationId)?.title ??
+        conversation?.title)
+      : undefined) ?? 'New chat';
   const canSend =
     draft.trim() !== '' &&
     draft.trim().length <= MAX_PROMPT_CHARS &&
     selectedDevice !== null &&
     selectedModel !== '' &&
-    relay.status === 'connected' &&
+    data.relayStatus === 'connected' &&
     !submitting &&
     !active;
+  const emptyState = !conversationId && (conversation?.messages.length ?? 0) === 0;
 
   return (
-    <section className="flex h-full min-h-0 flex-col overflow-hidden border-x border-line lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <ConversationSidebar
-        conversations={conversations}
-        currentId={conversationId}
-        nextCursor={nextCursor}
-        disabled={active !== null}
-        error={sidebarError}
-        onNew={newConversation}
-        onSelect={selectConversation}
-        onRename={renameSavedConversation}
-        onDelete={removeConversation}
-        onLoadMore={loadMoreConversations}
-      />
-
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-ink">
-        <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{conversation?.title ?? 'New chat'}</p>
-            <RelayBadge status={relay.status} />
-          </div>
-
-          <label className="flex items-center gap-2 text-xs text-fg-muted">
-            <span className="hidden sm:inline">Device</span>
-            <select
-              aria-label="Device"
-              value={selectedDeviceId}
-              onChange={(event) => setSelectedDeviceId(event.target.value)}
-              disabled={active !== null || onlineDevices.length === 0}
-              className="max-w-48 border border-line-strong bg-panel px-2 py-1.5 text-fg outline-none focus:border-gold disabled:opacity-50"
-            >
-              {onlineDevices.length === 0 && <option value="">No device online</option>}
-              {onlineDevices.map((device) => (
-                <option key={device.id} value={device.id}>
-                  {device.name ?? 'Unnamed device'}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex items-center gap-2 text-xs text-fg-muted">
-            <span className="hidden sm:inline">Model</span>
-            <select
-              aria-label="Model"
-              value={selectedModel}
-              onChange={(event) => setSelectedModel(event.target.value)}
-              disabled={active !== null || !selectedDevice || selectedDevice.models.length === 0}
-              className="max-w-52 border border-line-strong bg-panel px-2 py-1.5 text-fg outline-none focus:border-gold disabled:opacity-50"
-            >
-              {(selectedDevice?.models.length ?? 0) === 0 && (
-                <option value="">No model available</option>
-              )}
-              {selectedDevice?.models.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {model.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </header>
-
-        <ChatNotices
-          relayStatus={relay.status}
-          deviceError={deviceError}
-          pageError={pageError}
-          persistenceWarning={persistenceWarning}
-          hasDevices={(devices?.length ?? 0) > 0}
-          hasOnlineDevices={onlineDevices.length > 0}
-          onReconnect={relay.reconnect}
-          onDismissError={() => setPageError(null)}
-        />
-
-        <div
-          role="log"
-          aria-label="Conversation transcript"
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-        >
-          {detailLoading ? (
-            <p className="px-6 py-10 text-sm text-fg-muted">Loading conversation…</p>
-          ) : detailError ? (
-            <div className="mx-auto max-w-lg px-6 py-16 text-center">
-              <p className="mb-4 text-sm text-gold-light">{detailError}</p>
-              <button
-                type="button"
-                onClick={newConversation}
-                className="bg-gold px-4 py-2 text-sm font-medium text-gold-ink"
-              >
-                Start a new chat
-              </button>
-            </div>
-          ) : (
-            <ChatTranscript
-              messages={conversation?.messages ?? []}
-              activeMessageId={active?.messageId ?? null}
-              onReusePrompt={reusePrompt}
-            />
-          )}
+    <>
+      <header
+        className="flex shrink-0 items-center gap-3 border-b px-[18px] py-3"
+        style={{ borderColor: 'var(--line)' }}
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <p className="m-0 max-w-[280px] overflow-hidden text-[14.5px] font-semibold text-ellipsis whitespace-nowrap">
+            {title}
+          </p>
+          <ModelPicker
+            devices={devices ?? []}
+            onlineDevices={onlineDevices}
+            selectedDevice={selectedDevice}
+            selectedModel={selectedModel}
+            open={pickerOpen}
+            setOpen={setPickerOpen}
+            disabled={active !== null}
+            onPick={(deviceId, model) => {
+              setSelectedDeviceId(deviceId);
+              setSelectedModel(model);
+              setPickerOpen(false);
+            }}
+          />
         </div>
+        <RelayIndicator />
+      </header>
 
-        <form
-          onSubmit={(event) => void startGeneration(event)}
-          className="shrink-0 border-t border-line bg-panel px-4 py-4"
-        >
-          <div className="mx-auto max-w-3xl border border-line-strong bg-ink focus-within:border-gold">
-            <label htmlFor="chat-prompt" className="sr-only">
-              Message your local model
-            </label>
-            <textarea
-              ref={textareaRef}
-              id="chat-prompt"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={onComposerKeyDown}
-              rows={3}
-              maxLength={MAX_PROMPT_CHARS}
+      {emptyState ? (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6">
+          <h1 className="m-0 mb-[22px] text-center text-[28px] font-semibold tracking-[-0.02em]">
+            What are you working on?
+          </h1>
+          <div className="w-full max-w-[720px]">
+            <Notices
+              relayStatus={data.relayStatus}
+              runtimeError={data.runtimeError}
+              deviceError={data.deviceError}
+              pageError={pageError}
+              persistenceWarning={persistenceWarning}
+              hasDevices={(devices?.length ?? 0) > 0}
+              hasOnlineDevices={onlineDevices.length > 0}
+              onReconnect={data.relayReconnect}
+              onDismissError={() => setPageError(null)}
+            />
+            <Composer
+              draft={draft}
+              onDraftChange={setDraft}
+              onSend={() => void send(draft.trim())}
+              onStop={null}
+              canSend={canSend}
+              stopping={false}
+              disabled={false}
               placeholder={
                 onlineDevices.length === 0
                   ? 'Bring a paired device online to start chatting'
                   : 'Message your local model'
               }
-              disabled={active !== null}
-              className="block max-h-52 min-h-20 w-full resize-y bg-transparent px-4 py-3 text-sm leading-6 outline-none placeholder:text-fg-faint disabled:opacity-60"
+              autoFocus
+              textareaRef={textareaRef}
             />
-            <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-2">
-              <p className="text-[11px] text-fg-faint">
-                Enter to send · Shift+Enter for a new line
+          </div>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div
+            role="log"
+            aria-label="Conversation transcript"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+          >
+            {detailLoading ? (
+              <p className="px-6 py-10 text-sm" style={{ color: 'var(--fg2)' }}>
+                Loading conversation…
+              </p>
+            ) : detailError ? (
+              <div className="mx-auto max-w-lg px-6 py-16 text-center">
+                <p className="mb-4 text-sm" style={{ color: 'var(--fg2)' }}>
+                  {detailError}
+                </p>
+                <Link
+                  to={toApp('/chat')}
+                  className="inline-block rounded-(--r-sm) px-4 py-2 text-sm font-semibold no-underline"
+                  style={{
+                    background: 'linear-gradient(180deg,#ffd074,#ff9d2e)',
+                    color: 'var(--goldink)',
+                  }}
+                >
+                  Start a new chat
+                </Link>
+              </div>
+            ) : (
+              <ChatTranscript
+                messages={conversation?.messages ?? []}
+                activeMessageId={active?.messageId ?? null}
+                canAct={!active && !submitting}
+                onReusePrompt={reusePrompt}
+                onRegenerate={regenerate}
+              />
+            )}
+          </div>
+
+          <div className="shrink-0 px-6 pt-1 pb-5">
+            <div className="mx-auto max-w-[760px]">
+              <Notices
+                relayStatus={data.relayStatus}
+                runtimeError={data.runtimeError}
+                deviceError={data.deviceError}
+                pageError={pageError}
+                persistenceWarning={persistenceWarning}
+                hasDevices={(devices?.length ?? 0) > 0}
+                hasOnlineDevices={onlineDevices.length > 0}
+                onReconnect={data.relayReconnect}
+                onDismissError={() => setPageError(null)}
+              />
+              <Composer
+                draft={draft}
+                onDraftChange={setDraft}
+                onSend={() => void send(draft.trim())}
+                onStop={active && active.phase !== 'saving' ? stopGeneration : null}
+                canSend={canSend}
+                stopping={active?.phase === 'stopping'}
+                disabled={false}
+                placeholder="Message your local model"
+                textareaRef={textareaRef}
+              />
+              <p
+                className="mt-[9px] mb-0 text-center text-[11.5px]"
+                style={{ color: 'var(--fg3)' }}
+              >
+                Enter to send · Shift+Enter for a new line · runs on your hardware
                 {draft.length > MAX_PROMPT_CHARS - 1000 && (
                   <span className="ml-2 font-mono">
                     {draft.length.toLocaleString()}/{MAX_PROMPT_CHARS.toLocaleString()}
                   </span>
                 )}
               </p>
-
-              {active ? (
-                active.phase === 'saving' ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="border border-line-strong px-4 py-2 text-xs text-fg-muted opacity-60"
-                  >
-                    Saving…
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={stopGeneration}
-                    disabled={active.phase === 'stopping'}
-                    aria-label="Stop generation"
-                    className="border border-gold px-4 py-2 text-xs font-medium text-gold-light disabled:opacity-60"
-                  >
-                    {active.phase === 'stopping' ? 'Stopping…' : 'Stop'}
-                  </button>
-                )
-              ) : (
-                <button
-                  type="submit"
-                  disabled={!canSend}
-                  className="bg-gold px-4 py-2 text-xs font-semibold text-gold-ink disabled:opacity-40"
-                >
-                  {submitting ? 'Starting…' : 'Send'}
-                </button>
-              )}
             </div>
           </div>
-        </form>
-      </div>
-    </section>
+        </div>
+      )}
+    </>
   );
 }
 
-function RelayBadge({ status }: { status: RelayStatus }) {
-  const connected = status === 'connected';
-  const text: Record<RelayStatus, string> = {
-    loading: 'Loading relay configuration',
-    unavailable: 'Relay not configured',
-    connecting: 'Connecting to relay',
-    connected: 'Relay connected',
-    reconnecting: 'Reconnecting to relay',
-    offline: 'Browser offline',
-    unauthorized: 'Relay session rejected',
-  };
+function ModelPicker({
+  devices,
+  onlineDevices,
+  selectedDevice,
+  selectedModel,
+  open,
+  setOpen,
+  disabled,
+  onPick,
+}: {
+  devices: DeviceSummary[];
+  onlineDevices: DeviceSummary[];
+  selectedDevice: DeviceSummary | null;
+  selectedModel: string;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  disabled: boolean;
+  onPick: (deviceId: string, model: string) => void;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = () => setOpen(false);
+    document.addEventListener('mousedown', dismiss);
+    return () => document.removeEventListener('mousedown', dismiss);
+  }, [open, setOpen]);
+
+  const stopMouse = (event: MouseEvent) => event.stopPropagation();
+  const offlineDevices = devices.filter((device) => !device.online);
+  const selectedModelName =
+    selectedDevice?.models.find((model) => model.id === selectedModel)?.name ?? null;
+  const label = selectedDevice
+    ? `${selectedDevice.name ?? 'Unnamed device'}${selectedModelName ? ` · ${selectedModelName}` : ''}`
+    : 'No device online';
+
   return (
-    <p className="mt-1 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-fg-faint">
-      <span className={`size-1.5 ${connected ? 'bg-gold' : 'bg-fg-faint'}`} aria-hidden="true" />
-      {text[status]}
-    </p>
+    <div className="relative" onMouseDown={stopMouse}>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        disabled={disabled}
+        aria-label="Choose device and model"
+        className="flex cursor-pointer items-center gap-2 rounded-(--r-sm) border px-2.5 py-1.5 text-[12.5px] whitespace-nowrap hover:border-(--line2) hover:text-(--fg) disabled:cursor-default disabled:opacity-60"
+        style={{ borderColor: 'var(--line)', background: 'var(--panel)', color: 'var(--fg2)' }}
+      >
+        <StatusDot size={6} on={selectedDevice !== null} />
+        <span className="max-w-[260px] overflow-hidden text-ellipsis">{label}</span>
+        <ChevronDownIcon size={13} />
+      </button>
+
+      {open && (
+        <div
+          className="absolute top-[calc(100%+8px)] left-0 z-40 w-[320px] rounded-(--r) border p-2"
+          style={{
+            borderColor: 'var(--line)',
+            background: 'var(--panel)',
+            boxShadow: 'var(--shadow)',
+          }}
+        >
+          <p
+            className="mx-2 mt-1 mb-2 font-mono text-[10px] tracking-[0.12em] uppercase"
+            style={{ color: 'var(--fg3)' }}
+          >
+            Device · model
+          </p>
+
+          {onlineDevices.length === 0 && (
+            <p className="m-0 px-2.5 pb-2 text-[13px]" style={{ color: 'var(--fg2)' }}>
+              No device is online right now.
+            </p>
+          )}
+
+          {onlineDevices.map((device) => (
+            <div
+              key={device.id}
+              className="mb-1.5 rounded-(--r-sm) px-2.5 py-2 last:mb-0"
+              style={{ background: 'var(--panel2)' }}
+            >
+              <div className="flex items-center gap-2">
+                <StatusDot size={7} />
+                <span className="text-[13.5px] font-medium">{device.name ?? 'Unnamed device'}</span>
+                {device.hardware && (
+                  <span className="ml-auto font-mono text-[10px]" style={{ color: 'var(--fg3)' }}>
+                    {device.hardware.chip} · {formatMemory(device.hardware.memoryBytes)}
+                  </span>
+                )}
+              </div>
+              <div className="mt-1.5 flex flex-col gap-0.5">
+                {device.models.length === 0 && (
+                  <p className="m-0 px-2 py-1 text-[12.5px]" style={{ color: 'var(--fg3)' }}>
+                    No models installed yet
+                  </p>
+                )}
+                {device.models.map((model) => {
+                  const selected = selectedDevice?.id === device.id && selectedModel === model.id;
+                  return (
+                    <button
+                      key={model.id}
+                      type="button"
+                      onClick={() => onPick(device.id, model.id)}
+                      className={`flex cursor-pointer items-center gap-2 rounded border-0 px-2 py-[7px] text-left text-[13px] hover:bg-(--hover) ${
+                        selected ? '' : 'pl-[29px]'
+                      }`}
+                      style={{
+                        background: selected ? 'var(--panel)' : 'transparent',
+                        color: selected ? 'var(--fg)' : 'var(--fg2)',
+                      }}
+                    >
+                      {selected && <CheckIcon size={13} stroke="var(--gold)" />}
+                      {model.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+
+          {offlineDevices.map((device) => (
+            <div
+              key={device.id}
+              className="flex items-center gap-2 rounded-(--r-sm) p-2.5 opacity-55"
+            >
+              <StatusDot size={7} on={false} />
+              <span className="text-[13.5px]">{device.name ?? 'Unnamed device'}</span>
+              <span className="ml-auto text-[11.5px]" style={{ color: 'var(--fg3)' }}>
+                {lastSeenShort(device)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
-function ChatNotices({
+function Notices({
   relayStatus,
+  runtimeError,
   deviceError,
   pageError,
   persistenceWarning,
@@ -704,6 +727,7 @@ function ChatNotices({
   onDismissError,
 }: {
   relayStatus: RelayStatus;
+  runtimeError: string | null;
   deviceError: string | null;
   pageError: string | null;
   persistenceWarning: string | null;
@@ -715,11 +739,11 @@ function ChatNotices({
   const toApp = useAppPath();
   const relayProblem =
     relayStatus === 'unavailable'
-      ? 'Chat relay is not configured for this deployment.'
+      ? (runtimeError ?? 'Chat relay is not configured for this deployment.')
       : relayStatus === 'unauthorized'
         ? 'The relay rejected this session. Sign out and sign in again if reconnecting does not help.'
         : relayStatus === 'offline'
-          ? 'This browser is offline. Hearth will reconnect when the network returns.'
+          ? 'This browser is offline. Hearthscale will reconnect when the network returns.'
           : relayStatus === 'reconnecting'
             ? 'The relay connection dropped. Reconnecting automatically; interrupted prompts are never replayed.'
             : null;
@@ -735,52 +759,90 @@ function ChatNotices({
   }
 
   return (
-    <div className="space-y-2 border-b border-line px-4 py-3 text-xs">
+    <div className="mb-3 flex flex-col items-start gap-2">
       {!hasDevices && (
-        <p className="text-fg-muted">
-          No device is paired.{' '}
-          <Link to={toApp('/pair')} className="text-gold underline underline-offset-2">
-            Pair one
-          </Link>{' '}
-          to chat.
-        </p>
+        <Notice>
+          <StatusDot size={7} on={false} />
+          No device is paired yet.
+          <GoldLink to={toApp('/pair')}>Pair one</GoldLink>
+        </Notice>
       )}
       {hasDevices && !hasOnlineDevices && (
-        <p className="text-fg-muted">All paired devices are offline. Start Hearth on a device.</p>
+        <Notice>
+          <StatusDot size={7} on={false} />
+          All paired devices are offline. Start Hearthscale on a device.
+          <GoldLink to={toApp('/devices')}>View devices</GoldLink>
+        </Notice>
       )}
       {relayProblem && (
-        <p className="text-fg-muted">
-          {relayProblem}{' '}
+        <Notice>
+          <StatusDot size={7} on={false} />
+          {relayProblem}
           {(relayStatus === 'reconnecting' ||
             relayStatus === 'unauthorized' ||
             relayStatus === 'offline') && (
             <button
               type="button"
               onClick={onReconnect}
-              className="text-gold underline underline-offset-2"
+              className="hs-gold-text cursor-pointer border-0 bg-transparent p-0 text-[13px] underline decoration-[#ff9d2e] underline-offset-3"
             >
               Reconnect now
             </button>
           )}
-        </p>
+        </Notice>
       )}
-      {deviceError && <p className="text-gold-light">Device status: {deviceError}</p>}
-      {persistenceWarning && <p className="text-gold-light">{persistenceWarning}</p>}
+      {deviceError && <Notice>Device status: {deviceError}</Notice>}
+      {persistenceWarning && <Notice>{persistenceWarning}</Notice>}
       {pageError && (
-        <p className="flex items-start justify-between gap-3 text-gold-light">
-          <span>{pageError}</span>
+        <Notice>
+          {pageError}
           <button
             type="button"
             onClick={onDismissError}
             aria-label="Dismiss error"
-            className="text-fg-muted"
+            className="cursor-pointer border-0 bg-transparent p-0 text-[13px]"
+            style={{ color: 'var(--fg3)' }}
           >
             ×
           </button>
-        </p>
+        </Notice>
       )}
     </div>
   );
+}
+
+function Notice({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-(--r) border px-[13px] py-[9px] text-[13px]"
+      style={{ borderColor: 'var(--line)', color: 'var(--fg2)' }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function GoldLink({ to, children }: { to: string; children: string }) {
+  return (
+    <Link
+      to={to}
+      className="hs-gold-text text-[13px] underline decoration-[#ff9d2e] underline-offset-3"
+    >
+      {children}
+    </Link>
+  );
+}
+
+function formatMemory(bytes: number): string {
+  return `${Math.round(bytes / 1_000_000_000)} GB`;
+}
+
+function lastSeenShort(device: DeviceSummary): string {
+  if (!device.lastSeenAt) return 'Offline';
+  const seconds = Math.round((Date.now() - new Date(device.lastSeenAt).getTime()) / 1000);
+  if (seconds < 3600) return `Offline · ${Math.max(1, Math.floor(seconds / 60))} min ago`;
+  if (seconds < 86_400) return `Offline · ${Math.floor(seconds / 3600)} h ago`;
+  return `Offline · ${Math.floor(seconds / 86_400)} d ago`;
 }
 
 function toInferenceHistory(messages: PersistedMessage[]): ChatMessage[] {

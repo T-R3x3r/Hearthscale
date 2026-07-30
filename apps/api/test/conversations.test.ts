@@ -647,6 +647,62 @@ describe('conversation persistence routes', () => {
     ).toHaveLength(0);
   });
 
+  it('pins and archives only owned conversations, keeping recency untouched', async () => {
+    const mine = await createChat();
+    const theirs = await createChat(COOKIE_2, 'user-2');
+
+    const before = (
+      await db.select().from(conversation).where(eq(conversation.id, mine.conversationId))
+    )[0];
+
+    expect(
+      (await patch(`/api/conversations/${mine.conversationId}`, { pinned: true })).status,
+    ).toBe(200);
+    const pinnedRow = (
+      await db.select().from(conversation).where(eq(conversation.id, mine.conversationId))
+    )[0];
+    expect(pinnedRow?.pinned).toBe(true);
+    // Pinning is a marker, not activity: the list must not reorder.
+    expect(pinnedRow?.updatedAt.getTime()).toBe(before?.updatedAt.getTime());
+
+    const listed = (await (
+      await fetch(`${baseUrl}/api/conversations`, { headers: { cookie: COOKIE_1 } })
+    ).json()) as { conversations: { id: string; pinned: boolean }[] };
+    expect(listed.conversations.find(({ id }) => id === mine.conversationId)?.pinned).toBe(true);
+
+    expect(
+      (await patch(`/api/conversations/${mine.conversationId}`, { archived: true })).status,
+    ).toBe(200);
+    const afterArchive = (await (
+      await fetch(`${baseUrl}/api/conversations`, { headers: { cookie: COOKIE_1 } })
+    ).json()) as { conversations: { id: string }[] };
+    expect(afterArchive.conversations.find(({ id }) => id === mine.conversationId)).toBeUndefined();
+
+    // Archived conversations stay readable by id, and un-archive restores them.
+    expect(
+      (
+        await fetch(`${baseUrl}/api/conversations/${mine.conversationId}`, {
+          headers: { cookie: COOKIE_1 },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await patch(`/api/conversations/${mine.conversationId}`, { archived: false })).status,
+    ).toBe(200);
+    const restored = (await (
+      await fetch(`${baseUrl}/api/conversations`, { headers: { cookie: COOKIE_1 } })
+    ).json()) as { conversations: { id: string }[] };
+    expect(restored.conversations.find(({ id }) => id === mine.conversationId)).toBeDefined();
+
+    expect(
+      (await patch(`/api/conversations/${theirs.conversationId}`, { pinned: true })).status,
+    ).toBe(404);
+    expect((await patch(`/api/conversations/${mine.conversationId}`, {})).status).toBe(400);
+    expect(
+      (await patch(`/api/conversations/${mine.conversationId}`, { pinned: 'yes' })).status,
+    ).toBe(400);
+  });
+
   it('keeps history but marks its device unavailable after revocation', async () => {
     const deviceId = await addDevice(db, 'user-1');
     const created = (await (
