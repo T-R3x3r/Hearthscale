@@ -12,10 +12,6 @@ const { getCurrentWindow, LogicalPosition, LogicalSize } = window.__TAURI__.wind
 
 const el = (name) => document.querySelector(`[data-el="${name}"]`);
 
-// macOS runs the popover as an opaque window (no transparency without the
-// private API), so the panel renders edge-to-edge there.
-if (location.search.includes('flat')) document.body.classList.add('flat');
-
 const MACHINE = { macos: 'Mac', windows: 'PC', linux: 'PC' };
 
 const STATUS_TEXT = {
@@ -62,8 +58,13 @@ function render() {
   if (serving) {
     el('model').textContent = current.machine.modelName;
     const memory = current.machine.memoryGb ? `${current.machine.memoryGb} GB` : '';
-    const state = status === 'serving' ? 'answering' : online ? 'idle' : STATUS_TEXT[status] ?? '';
-    el('meta').textContent = [state, memory].filter(Boolean).join(' · ').toLowerCase();
+    const state =
+      status === 'serving'
+        ? 'answering'
+        : online
+          ? 'idle'
+          : (STATUS_TEXT[status] ?? '').toLowerCase();
+    el('meta').textContent = [state, memory].filter(Boolean).join(' · ');
   }
 
   el('attention').hidden = !attention;
@@ -97,7 +98,9 @@ async function refresh() {
 
 /** Size the window to the rendered panel, then pin it to the tray icon. */
 async function place(anchor) {
-  const height = Math.ceil(document.body.scrollHeight);
+  // Clamped: a transient mis-measure during load must never blow the flyout
+  // up into a screen-sized rectangle.
+  const height = Math.min(Math.ceil(document.querySelector('.panel').scrollHeight), 520);
   const width = 320;
   const appWindow = getCurrentWindow();
   await appWindow.setSize(new LogicalSize(width, height));

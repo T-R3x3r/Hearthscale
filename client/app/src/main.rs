@@ -501,30 +501,51 @@ fn main() {
 
 /// Create the hidden tray popover window.
 ///
-/// Transparent on Windows so the rounded panel and its shadow composite over
-/// the taskbar; macOS window transparency needs the private-API feature, so
-/// there the window is opaque and the page renders edge-to-edge (`?flat=1`).
+/// Deliberately plain: an opaque, undecorated, shadowless rectangle that the
+/// page fills edge-to-edge as a bordered menu in the system palette. No
+/// transparency anywhere — on Windows a transparent webview composited a
+/// large dark plate behind the panel, which read as a giant drop shadow.
 fn build_popover_window(app: &tauri::App) -> tauri::Result<()> {
-    #[cfg(target_os = "macos")]
-    let url = "popover.html?flat=1";
-    #[cfg(not(target_os = "macos"))]
-    let url = "popover.html";
+    let window = tauri::WebviewWindowBuilder::new(
+        app,
+        "tray",
+        tauri::WebviewUrl::App("popover.html".into()),
+    )
+    .title("Hearth")
+    .inner_size(320.0, 400.0)
+    .resizable(false)
+    .maximizable(false)
+    .minimizable(false)
+    .decorations(false)
+    .skip_taskbar(true)
+    .always_on_top(true)
+    .visible(false)
+    .shadow(false)
+    .build()?;
 
-    let builder = tauri::WebviewWindowBuilder::new(app, "tray", tauri::WebviewUrl::App(url.into()))
-        .title("Hearth")
-        .inner_size(320.0, 400.0)
-        .resizable(false)
-        .maximizable(false)
-        .minimizable(false)
-        .decorations(false)
-        .skip_taskbar(true)
-        .always_on_top(true)
-        .visible(false)
-        .shadow(false);
+    // Undecorated windows are square by default on Windows 11; ask DWM for
+    // the same rounded corners every system flyout gets. Best-effort — on
+    // Windows 10 the attribute simply does not exist and the call fails.
     #[cfg(windows)]
-    let builder = builder.transparent(true);
+    if let Ok(hwnd) = window.hwnd() {
+        use windows_sys::Win32::Graphics::Dwm::{
+            DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+        };
+        let preference: i32 = DWMWCP_ROUND;
+        // SAFETY: a live HWND, a valid attribute id, and a correctly sized
+        // value — the documented calling convention for this API.
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd.0 as _,
+                DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                std::ptr::addr_of!(preference).cast(),
+                std::mem::size_of::<i32>() as u32,
+            );
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = &window;
 
-    builder.build()?;
     Ok(())
 }
 
