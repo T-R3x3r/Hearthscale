@@ -1087,13 +1087,11 @@ shell, and nothing fails — the shell simply goes on rendering last month's
 colours. Silent divergence between two surfaces of the same brand is exactly
 what `BRAND.md` exists to prevent.
 
-**Fix:** none mechanical since the 2026-07 redesign. The web app's tokens now
-live in `apps/web/src/app/app.css` (scoped under `.hs-app`, with a dark block)
-and the shell's in `client/app/ui/tokens.css` (`:root` +
-`prefers-color-scheme`) — the same values in two shapes, so the old
-copy-the-`:root`-block script no longer applies and was removed. A palette
-change must be applied in both files by hand; extracting a shared token source
-remains the real fix.
+**Fix:** none mechanical. The same design-study palette lives in two
+hand-maintained shapes — `apps/web/src/app/app.css` (scoped under `.hs-app`,
+with a `data-theme` dark block) and `client/app/ui/tokens.css` (`:root` +
+`prefers-color-scheme`) — so a palette change must be applied in both files by
+hand. Extracting a shared token source remains the real fix.
 
 Only tokens are copied. Components are not, so there is one place to look when a
 colour changes rather than a divergent component library.

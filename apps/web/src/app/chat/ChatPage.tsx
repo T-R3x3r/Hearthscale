@@ -13,8 +13,10 @@ import {
   type PersistedMessage,
 } from '../api.ts';
 import { useAppData } from '../app-data.tsx';
+import { formatMemory, timeAgo } from '../format.ts';
 import { CheckIcon, ChevronDownIcon, StatusDot } from '../icons.tsx';
-import { RelayIndicator } from '../PageHeader.tsx';
+import { GoldActionButton, GoldLink, Notice } from '../Notice.tsx';
+import { PageHeader } from '../PageHeader.tsx';
 import { ChatTranscript } from './ChatTranscript.tsx';
 import { Composer } from './Composer.tsx';
 import type { RelayInferenceMessage, RelayStatus } from './useRelay.ts';
@@ -439,31 +441,22 @@ export function ChatPage() {
 
   return (
     <>
-      <header
-        className="flex shrink-0 items-center gap-3 border-b px-[18px] py-3"
-        style={{ borderColor: 'var(--line)' }}
-      >
-        <div className="flex min-w-0 items-center gap-2.5">
-          <p className="m-0 max-w-[280px] overflow-hidden text-[14.5px] font-semibold text-ellipsis whitespace-nowrap">
-            {title}
-          </p>
-          <ModelPicker
-            devices={devices ?? []}
-            onlineDevices={onlineDevices}
-            selectedDevice={selectedDevice}
-            selectedModel={selectedModel}
-            open={pickerOpen}
-            setOpen={setPickerOpen}
-            disabled={active !== null}
-            onPick={(deviceId, model) => {
-              setSelectedDeviceId(deviceId);
-              setSelectedModel(model);
-              setPickerOpen(false);
-            }}
-          />
-        </div>
-        <RelayIndicator />
-      </header>
+      <PageHeader title={title}>
+        <ModelPicker
+          devices={devices ?? []}
+          onlineDevices={onlineDevices}
+          selectedDevice={selectedDevice}
+          selectedModel={selectedModel}
+          open={pickerOpen}
+          setOpen={setPickerOpen}
+          disabled={active !== null}
+          onPick={(deviceId, model) => {
+            setSelectedDeviceId(deviceId);
+            setSelectedModel(model);
+            setPickerOpen(false);
+          }}
+        />
+      </PageHeader>
 
       {emptyState ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6">
@@ -520,7 +513,7 @@ export function ChatPage() {
                   to={toApp('/chat')}
                   className="inline-block rounded-(--r-sm) px-4 py-2 text-sm font-semibold no-underline"
                   style={{
-                    background: 'linear-gradient(180deg,#ffd074,#ff9d2e)',
+                    background: 'var(--grad)',
                     color: 'var(--goldink)',
                   }}
                 >
@@ -781,13 +774,7 @@ function Notices({
           {(relayStatus === 'reconnecting' ||
             relayStatus === 'unauthorized' ||
             relayStatus === 'offline') && (
-            <button
-              type="button"
-              onClick={onReconnect}
-              className="hs-gold-text cursor-pointer border-0 bg-transparent p-0 text-[13px] underline decoration-[#ff9d2e] underline-offset-3"
-            >
-              Reconnect now
-            </button>
+            <GoldActionButton onClick={onReconnect}>Reconnect now</GoldActionButton>
           )}
         </Notice>
       )}
@@ -811,38 +798,9 @@ function Notices({
   );
 }
 
-function Notice({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-(--r) border px-[13px] py-[9px] text-[13px]"
-      style={{ borderColor: 'var(--line)', color: 'var(--fg2)' }}
-    >
-      {children}
-    </div>
-  );
-}
-
-function GoldLink({ to, children }: { to: string; children: string }) {
-  return (
-    <Link
-      to={to}
-      className="hs-gold-text text-[13px] underline decoration-[#ff9d2e] underline-offset-3"
-    >
-      {children}
-    </Link>
-  );
-}
-
-function formatMemory(bytes: number): string {
-  return `${Math.round(bytes / 1_000_000_000)} GB`;
-}
-
 function lastSeenShort(device: DeviceSummary): string {
   if (!device.lastSeenAt) return 'Offline';
-  const seconds = Math.round((Date.now() - new Date(device.lastSeenAt).getTime()) / 1000);
-  if (seconds < 3600) return `Offline · ${Math.max(1, Math.floor(seconds / 60))} min ago`;
-  if (seconds < 86_400) return `Offline · ${Math.floor(seconds / 3600)} h ago`;
-  return `Offline · ${Math.floor(seconds / 86_400)} d ago`;
+  return `Offline · ${timeAgo(device.lastSeenAt)}`;
 }
 
 function toInferenceHistory(messages: PersistedMessage[]): ChatMessage[] {

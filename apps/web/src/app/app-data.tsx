@@ -22,11 +22,11 @@ import { useRelay, type RelayInferenceMessage, type RelayStatus } from './chat/u
 /**
  * Session-scoped product data, mounted once by AppShell.
  *
- * The redesign puts the conversation sidebar on every route and a relay
- * indicator in every page header, so devices, conversations and the broker
- * socket cannot live inside ChatPage anymore. The socket stays open across
- * route changes; ChatPage registers itself as the consumer of inference
- * messages while it is mounted.
+ * The conversation sidebar lives on every route and every page header shows
+ * the relay state, so devices, conversations and the broker socket belong to
+ * the shell, not to ChatPage. The socket stays open across route changes;
+ * ChatPage registers itself as the consumer of inference messages while it
+ * is mounted.
  */
 
 export interface RelayHandlers {

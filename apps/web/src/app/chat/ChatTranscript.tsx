@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { PersistedMessage } from '../api.ts';
 import { CopyIcon, EditIcon, RegenerateIcon } from '../icons.tsx';
+import { GoldActionButton, Notice } from '../Notice.tsx';
 import { CodeBlock } from './CodeBlock.tsx';
 
 interface ChatTranscriptProps {
@@ -95,12 +96,12 @@ function MessageRow({
       {streaming && active && (
         <div
           className="hs-gold-text mb-2 flex items-center gap-2 font-mono text-[10px] tracking-[0.12em] uppercase"
-          style={{ backgroundImage: 'linear-gradient(90deg,#ffd074,#ff9d2e)' }}
+          style={{ backgroundImage: 'linear-gradient(90deg, var(--gold2), var(--gold))' }}
         >
           <span
             className="size-1.5 rounded-full"
             style={{
-              background: 'linear-gradient(180deg,#ffd074,#ff9d2e)',
+              background: 'var(--grad)',
               animation: 'hs-pulse 1.4s ease-in-out infinite',
             }}
           />
@@ -115,7 +116,7 @@ function MessageRow({
               key={delay}
               className="size-1.5 rounded-full"
               style={{
-                background: 'linear-gradient(180deg,#ffd074,#ff9d2e)',
+                background: 'var(--grad)',
                 animation: `hs-pulse 1.4s ease-in-out ${delay}ms infinite`,
               }}
             />
@@ -230,26 +231,17 @@ function TranscriptNotice({
   action?: () => void;
 }) {
   return (
-    <div
-      className="mt-3 inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-(--r) border px-[13px] py-[9px] text-[13px]"
-      style={{ borderColor: 'var(--line)', color: 'var(--fg2)' }}
-    >
-      <span
-        className="font-mono text-[10px] tracking-[0.1em] uppercase"
-        style={{ color: 'var(--fg3)' }}
-      >
-        {label}
-      </span>
-      {detail}
-      {action && (
-        <button
-          type="button"
-          onClick={action}
-          className="hs-gold-text cursor-pointer border-0 bg-transparent p-0 text-[13px] underline decoration-[#ff9d2e] underline-offset-3"
+    <div className="mt-3">
+      <Notice>
+        <span
+          className="font-mono text-[10px] tracking-[0.1em] uppercase"
+          style={{ color: 'var(--fg3)' }}
         >
-          Use prompt again
-        </button>
-      )}
+          {label}
+        </span>
+        {detail}
+        {action && <GoldActionButton onClick={action}>Use prompt again</GoldActionButton>}
+      </Notice>
     </div>
   );
 }

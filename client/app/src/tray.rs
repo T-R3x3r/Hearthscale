@@ -50,21 +50,21 @@ pub fn build_menu(
         let label = match status {
             ShellStatus::Unpaired => format!("Pair this {}…", crate::shell::MACHINE_NOUN),
             ShellStatus::SignedOut => format!("Pair this {} again…", crate::shell::MACHINE_NOUN),
-            _ => "Open Hearth…".to_owned(),
+            _ => "Open Hearthscale…".to_owned(),
         };
         menu.append(&MenuItem::with_id(app, ITEM_SETUP, label, true, None::<&str>)?)?;
     } else {
         // The window is reachable in every state, not only the broken ones —
         // "I opened the app and nothing happened" was the Windows experience
         // of a tray whose window only surfaced on trouble.
-        menu.append(&MenuItem::with_id(app, ITEM_SETUP, "Open Hearth…", true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, ITEM_SETUP, "Open Hearthscale…", true, None::<&str>)?)?;
         let label = if status.is_running() { "Pause serving" } else { "Resume serving" };
         menu.append(&MenuItem::with_id(app, ITEM_TOGGLE, label, true, None::<&str>)?)?;
     }
 
     menu.append(&MenuItem::with_id(app, ITEM_DASHBOARD, "Open dashboard", true, None::<&str>)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, ITEM_QUIT, "Quit Hearth", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, ITEM_QUIT, "Quit Hearthscale", true, None::<&str>)?)?;
 
     Ok(menu)
 }
@@ -79,7 +79,7 @@ pub fn refresh(
     tray.set_menu(Some(build_menu(app, status, model)?))?;
     // The tooltip is what a hover shows, and is the only place the status
     // survives once the menu closes.
-    tray.set_tooltip(Some(format!("Hearth — {}", status.menu_label())))?;
+    tray.set_tooltip(Some(format!("Hearthscale — {}", status.menu_label())))?;
     Ok(())
 }
 

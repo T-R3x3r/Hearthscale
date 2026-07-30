@@ -12,7 +12,6 @@
 :root {
   /* surfaces */
   --bg: #f8f7f4;
-  --side: #f1efea;
   --panel: #ffffff;
   --panel2: #f4f2ee;
   --line: #e4e0d8;
@@ -32,9 +31,7 @@
   --grad: linear-gradient(180deg, var(--gold2), var(--gold));
   --danger: #d1483a;
 
-  --shadow: 0 8px 30px rgba(12, 22, 43, 0.1);
   --r: 8px;
-  --r-lg: 12px;
   --r-sm: 6px;
 
   --font-app: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;
@@ -44,7 +41,6 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #010409;
-    --side: #000102;
     --panel: #04080f;
     --panel2: #070c16;
     --line: #0d1522;
@@ -55,7 +51,5 @@
     --fg: #e8edf6;
     --fg2: #8b9ab4;
     --fg3: #5c6a83;
-
-    --shadow: 0 10px 34px rgba(0, 0, 0, 0.8);
   }
 }

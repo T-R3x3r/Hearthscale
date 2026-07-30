@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useAppData } from './app-data.tsx';
 import { StatusDot } from './icons.tsx';
 import type { RelayStatus } from './chat/useRelay.ts';
@@ -26,14 +27,20 @@ export function RelayIndicator() {
   );
 }
 
-/** Slim page header for non-chat routes: title left, relay state right. */
-export function PageHeader({ title }: { title: string }) {
+/**
+ * The slim page header: title left, relay state right, and anything a page
+ * wants beside its title (chat puts the device·model picker there) between.
+ */
+export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <header
-      className="flex shrink-0 items-center gap-3 border-b px-[18px] py-3"
+      className="flex shrink-0 items-center gap-2.5 border-b px-[18px] py-3"
       style={{ borderColor: 'var(--line)' }}
     >
-      <p className="m-0 text-[14.5px] font-semibold">{title}</p>
+      <p className="m-0 max-w-[280px] overflow-hidden text-[14.5px] font-semibold text-ellipsis whitespace-nowrap">
+        {title}
+      </p>
+      {children}
       <RelayIndicator />
     </header>
   );

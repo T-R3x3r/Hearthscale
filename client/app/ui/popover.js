@@ -125,9 +125,6 @@ const actions = {
     await invoke('toggle_serving');
     await refresh();
   },
-  settings() {
-    // In place per the design; the settings surface itself is not built yet.
-  },
   'open-window'() {
     void invoke('open_onboarding');
     void getCurrentWindow().hide();

@@ -211,7 +211,10 @@ export function Sidebar({ userEmail, userName, currentConversationId, onSignOut 
       className="relative z-20 flex w-[280px] shrink-0 flex-col overflow-visible border-r py-[12px] pb-[10px]"
       style={{ background: 'var(--side)', borderColor: 'var(--line)', minHeight: 0 }}
     >
-      {/* Header: the lockup, doubling as the expand control on the rail. */}
+      {/* Header: the lockup — mark bottom-aligned in a 38px box with a 10px
+          baseline inset, wordmark 1px below center. The geometry was tuned in
+          the design study; do not eyeball-adjust it. On the rail the mark box
+          doubles as the expand control. */}
       <div className="flex h-[38px] shrink-0 items-center">
         <div className="relative ml-[10px] size-[38px] shrink-0">
           <span className="absolute inset-0 flex items-end justify-center pb-[10px]">
@@ -657,7 +660,7 @@ function MenuButton({
       type="button"
       onClick={onClick}
       className={`flex w-full cursor-pointer items-center gap-[9px] rounded-(--r-sm) border-0 bg-transparent px-[9px] py-[7px] text-left text-[13px] whitespace-nowrap ${
-        danger ? 'hover:bg-[rgba(209,72,58,0.09)]' : 'hover:bg-(--hover)'
+        danger ? 'hover:bg-(--danger-soft)' : 'hover:bg-(--hover)'
       }`}
       style={{ color: danger ? 'var(--danger)' : 'var(--fg)' }}
     >

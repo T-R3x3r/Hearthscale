@@ -17,17 +17,18 @@ export function PairPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const downloads = clientDownloads();
-  // Detected platform first, so the near-certain click is the near one.
+  // One full-width button for the visitor's own OS; both only when the
+  // platform cannot be told (Linux, phones) and either might be right.
+  const platform = detectPlatform();
   const platformButtons =
-    detectPlatform() === 'windows'
-      ? ([
-          ['Windows', downloads.primary.href],
-          ['macOS', downloads.secondary.href],
-        ] as const)
-      : ([
-          ['macOS', downloads.primary.href],
-          ['Windows', downloads.secondary.href],
-        ] as const);
+    platform === 'windows'
+      ? ([['Download for Windows', downloads.primary.href]] as const)
+      : platform === 'mac'
+        ? ([['Download for macOS', downloads.primary.href]] as const)
+        : ([
+            ['Download for macOS', downloads.primary.href],
+            ['Download for Windows', downloads.secondary.href],
+          ] as const);
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -126,9 +127,9 @@ export function PairPage() {
             <button
               type="submit"
               disabled={submitting || code.trim() === ''}
-              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-(--r-sm) border-0 p-3 text-[14.5px] font-semibold hover:brightness-106 disabled:cursor-default disabled:opacity-50"
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-(--r-sm) border-0 p-3 text-[14.5px] font-semibold hover:brightness-105 disabled:cursor-default disabled:opacity-50"
               style={{
-                background: 'linear-gradient(180deg,#ffd074,#ff9d2e)',
+                background: 'var(--grad)',
                 color: 'var(--goldink)',
               }}
             >

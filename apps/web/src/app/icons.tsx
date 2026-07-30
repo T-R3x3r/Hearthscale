@@ -69,8 +69,6 @@ export const DownloadIcon = icon(<path d="M10 3v9M6.5 8.5L10 12l3.5-3.5M4 16h12"
 
 export const SignOutIcon = icon(<path d="M8 16.5H4.5v-13H8M12 6.5l3.5 3.5-3.5 3.5M7.5 10h8" />);
 
-export const DashboardIcon = icon(<path d="M3.5 4.5h13v11h-13zM3.5 8h13M8 15.5V8" />);
-
 export const RenameIcon = icon(<path d="M13.5 3.5l3 3L8 15H5v-3z" />);
 
 export const PinIcon = icon(
@@ -109,12 +107,6 @@ export function PinnedIcon({ size = 12 }: { size?: number }) {
 export const ArchiveIcon = icon(<path d="M3 4.5h14V8H3zM4.5 8h11v7.5h-11zM8 11h4" />);
 
 export const DeleteIcon = icon(<path d="M4 6h12M8 6V4h4v2M5.5 6l.7 10h7.6l.7-10" />);
-
-export const PauseIcon = icon(<path d="M7.5 5v10M12.5 5v10" />);
-
-export const PowerIcon = icon(<path d="M10 3v6M14.5 6a6 6 0 11-9 0" />);
-
-export const PlusIcon = icon(<path d="M10 4.5v11M4.5 10h11" />);
 
 export const SearchIcon = icon(
   <>
@@ -235,7 +227,7 @@ export function StatusDot({
         height: size,
         flexShrink: 0,
         borderRadius: '50%',
-        background: on ? 'linear-gradient(180deg,#ffd074,#ff9d2e)' : 'var(--fg3)',
+        background: on ? 'var(--grad)' : 'var(--fg3)',
         boxShadow: on && ring ? '0 0 0 3px rgba(255,157,46,.18)' : undefined,
       }}
     />

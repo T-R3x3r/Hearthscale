@@ -2,11 +2,12 @@
  * Tailwind + theme for the product surface (app.hearthscale.com), implementing
  * the 2026-07 Claude Design study (`Hearthscale App.dc.html`). The marketing
  * page keeps its hand-written CSS in styles.css — this file does not touch it:
- * every themed rule here is scoped under `.hs-app`.
+ * the theme variables are scoped under `.hs-app`, and the `hs-`/`chat-`
+ * prefixed helper classes below only resolve inside that scope.
  *
- * The app follows the system light/dark preference. Both palettes live here as
- * custom properties; `data-theme` on the `.hs-app` root picks the set. There is
- * deliberately no user-facing toggle yet — that arrives with the settings page.
+ * Both palettes live here as custom properties; `data-theme` on the `.hs-app`
+ * root picks the set. The default follows the system preference, and the
+ * settings modal's appearance control can pin light or dark per browser.
  */
 @import 'tailwindcss';
 
@@ -39,6 +40,7 @@
   --goldink: #08101f;
   --grad: linear-gradient(180deg, var(--gold2), var(--gold));
   --danger: #d1483a;
+  --danger-soft: rgba(209, 72, 58, 0.09);
 
   --shadow: 0 8px 30px rgba(12, 22, 43, 0.1);
   --r: 8px;
@@ -86,7 +88,7 @@
 
 /* Gradient text — the design's link/accent treatment. */
 .hs-gold-text {
-  background: linear-gradient(180deg, #ffd074, #ff9d2e);
+  background: var(--grad);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -217,12 +219,12 @@
 }
 
 .chat-markdown a {
-  background: linear-gradient(180deg, #ffd074, #ff9d2e);
+  background: var(--grad);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   text-decoration: underline;
-  text-decoration-color: #ff9d2e;
+  text-decoration-color: var(--gold);
   text-underline-offset: 3px;
 }
 

@@ -1,14 +1,20 @@
 import { useAppData } from './app-data.tsx';
-import { CloseIcon } from './icons.tsx';
+import { CheckIcon, CloseIcon } from './icons.tsx';
+import { useThemeControl, type ThemePreference } from './theme.ts';
+
+const APPEARANCE_OPTIONS: { name: string; value: ThemePreference }[] = [
+  { name: 'System', value: 'system' },
+  { name: 'Light', value: 'light' },
+  { name: 'Dark', value: 'dark' },
+];
 
 /**
- * Settings, as far as they exist today: the layout from the design study with
- * every control in place but inert. The appearance picker and the switches
- * gain behavior when the settings surface is actually built — the theme
- * follows the system preference until then.
+ * Settings. Appearance works; the availability switches are visibly disabled
+ * until the machine-side settings surface exists to back them.
  */
 export function SettingsModal() {
   const { settingsOpen, closeSettings } = useAppData();
+  const { preference, setPreference } = useThemeControl();
   if (!settingsOpen) return null;
 
   return (
@@ -49,57 +55,59 @@ export function SettingsModal() {
             Appearance
           </p>
           <div className="mb-[22px] flex gap-2">
-            {(['System', 'Light', 'Dark'] as const).map((name) => (
-              <button
-                key={name}
-                type="button"
-                className="flex-1 cursor-pointer rounded-(--r-sm) border p-2.5 text-[13.5px] hover:border-(--gold)"
-                style={{ borderColor: 'var(--line2)', background: 'var(--panel2)' }}
-              >
-                {name}
-              </button>
-            ))}
+            {APPEARANCE_OPTIONS.map(({ name, value }) => {
+              const selected = preference === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setPreference(value)}
+                  aria-pressed={selected}
+                  className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-(--r-sm) border p-2.5 text-[13.5px] hover:border-(--gold)"
+                  style={{
+                    borderColor: selected ? 'var(--gold)' : 'var(--line2)',
+                    background: selected ? 'var(--panel)' : 'var(--panel2)',
+                    fontWeight: selected ? 500 : 400,
+                  }}
+                >
+                  {selected && <CheckIcon size={13} stroke="var(--gold)" />}
+                  {name}
+                </button>
+              );
+            })}
           </div>
           <SettingRow
             title="Keep this machine available"
             detail="Stay online and answer chats after sign-out."
-            on
           />
-          <SettingRow
-            title="Launch at login"
-            detail="Start Hearthscale when this machine boots."
-            on={false}
-          />
+          <SettingRow title="Launch at login" detail="Start Hearthscale when this machine boots." />
         </div>
       </div>
     </div>
   );
 }
 
-function SettingRow({ title, detail, on }: { title: string; detail: string; on: boolean }) {
+/** A planned setting: visibly disabled until there is machinery behind it. */
+function SettingRow({ title, detail }: { title: string; detail: string }) {
   return (
-    <div className="flex items-center gap-3 border-t py-3.5" style={{ borderColor: 'var(--line)' }}>
+    <div
+      className="flex items-center gap-3 border-t py-3.5 opacity-45 select-none"
+      style={{ borderColor: 'var(--line)' }}
+      aria-disabled="true"
+      title="Coming soon"
+    >
       <div className="flex-1">
         <p className="m-0 text-[13.5px] font-medium">{title}</p>
         <p className="mt-[3px] mb-0 text-[12.5px]" style={{ color: 'var(--fg2)' }}>
           {detail}
         </p>
       </div>
-      {on ? (
-        <span
-          className="flex h-[23px] w-10 shrink-0 items-center justify-end rounded-md p-0.5"
-          style={{ background: 'linear-gradient(180deg,#ffd074,#ff9d2e)' }}
-        >
-          <span className="size-[19px] rounded" style={{ background: '#fff' }} />
-        </span>
-      ) : (
-        <span
-          className="flex h-[23px] w-10 shrink-0 items-center rounded-md border p-0.5"
-          style={{ background: 'var(--bubble)', borderColor: 'var(--line2)' }}
-        >
-          <span className="size-[19px] rounded" style={{ background: 'var(--fg3)' }} />
-        </span>
-      )}
+      <span
+        className="flex h-[23px] w-10 shrink-0 items-center rounded-md border p-0.5"
+        style={{ background: 'var(--bubble)', borderColor: 'var(--line2)' }}
+      >
+        <span className="size-[19px] rounded" style={{ background: 'var(--fg3)' }} />
+      </span>
     </div>
   );
 }

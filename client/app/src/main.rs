@@ -318,7 +318,7 @@ fn main() {
     let shell = match tauri::async_runtime::block_on(Shell::new()) {
         Ok(shell) => Arc::new(shell),
         Err(error) => {
-            eprintln!("Hearth cannot start: {error}");
+            eprintln!("Hearthscale cannot start: {error}");
             std::process::exit(1);
         }
     };
@@ -464,7 +464,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("Hearth failed to start")
+        .expect("Hearthscale failed to start")
         .run(|app, event| match event {
             // Closing the window leaves Hearth running in the menu bar. Quitting
             // on close would silently take the user's device offline.
@@ -511,7 +511,7 @@ fn build_popover_window(app: &tauri::App) -> tauri::Result<()> {
         "tray",
         tauri::WebviewUrl::App("popover.html".into()),
     )
-    .title("Hearth")
+    .title("Hearthscale")
     .inner_size(320.0, 400.0)
     .resizable(false)
     .maximizable(false)

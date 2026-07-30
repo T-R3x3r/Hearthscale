@@ -5,7 +5,7 @@ import { LoginPage } from './LoginPage.tsx';
 import { SettingsModal } from './SettingsModal.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { AppPathProvider, appPath } from './route-paths.tsx';
-import { useSystemTheme } from './theme.ts';
+import { ThemeContext, useThemePreference } from './theme.ts';
 
 /**
  * Chrome and auth gate for the product surface, per the 2026-07 design study:
@@ -19,7 +19,7 @@ import { useSystemTheme } from './theme.ts';
 export function AppShell({ basePath }: { basePath: '' | '/app' }) {
   const { data: session, isPending, error } = authClient.useSession();
   const location = useLocation();
-  const theme = useSystemTheme();
+  const { theme, preference, setPreference } = useThemePreference();
   const toApp = (path: string) => appPath(basePath, path);
   const appHome = toApp('/');
   const loginPath = toApp('/login');
@@ -35,35 +35,37 @@ export function AppShell({ basePath }: { basePath: '' | '/app' }) {
 
   return (
     <AppPathProvider basePath={basePath}>
-      <div className="hs-app flex h-dvh flex-col overflow-hidden" data-theme={theme}>
-        {isPending ? (
-          <div className="flex flex-1 items-center justify-center">
-            <p className="text-sm" style={{ color: 'var(--fg2)' }}>
-              Checking your session…
-            </p>
-          </div>
-        ) : !session ? (
-          <LoginPage sessionError={error?.message} callbackPath={appHome} errorPath={loginPath} />
-        ) : (
-          <AppDataProvider>
-            <div className="flex min-h-0 flex-1">
-              <Sidebar
-                userEmail={session.user.email}
-                userName={session.user.name ?? null}
-                currentConversationId={chatMatch?.params.conversationId ?? null}
-                onSignOut={() => void signOut(appHome)}
-              />
-              <div
-                className="flex min-h-0 min-w-0 flex-1 flex-col"
-                style={{ background: 'var(--bg)' }}
-              >
-                <Outlet />
-              </div>
+      <ThemeContext.Provider value={{ preference, setPreference }}>
+        <div className="hs-app flex h-dvh flex-col overflow-hidden" data-theme={theme}>
+          {isPending ? (
+            <div className="flex flex-1 items-center justify-center">
+              <p className="text-sm" style={{ color: 'var(--fg2)' }}>
+                Checking your session…
+              </p>
             </div>
-            <SettingsModal />
-          </AppDataProvider>
-        )}
-      </div>
+          ) : !session ? (
+            <LoginPage sessionError={error?.message} callbackPath={appHome} errorPath={loginPath} />
+          ) : (
+            <AppDataProvider>
+              <div className="flex min-h-0 flex-1">
+                <Sidebar
+                  userEmail={session.user.email}
+                  userName={session.user.name ?? null}
+                  currentConversationId={chatMatch?.params.conversationId ?? null}
+                  onSignOut={() => void signOut(appHome)}
+                />
+                <div
+                  className="flex min-h-0 min-w-0 flex-1 flex-col"
+                  style={{ background: 'var(--bg)' }}
+                >
+                  <Outlet />
+                </div>
+              </div>
+              <SettingsModal />
+            </AppDataProvider>
+          )}
+        </div>
+      </ThemeContext.Provider>
     </AppPathProvider>
   );
 }

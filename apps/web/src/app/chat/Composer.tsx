@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
 import { AttachIcon, SendIcon, StopIcon } from '../icons.tsx';
 
 interface ComposerProps {
@@ -11,7 +11,7 @@ interface ComposerProps {
   disabled: boolean;
   placeholder: string;
   autoFocus?: boolean;
-  textareaRef?: React.MutableRefObject<HTMLTextAreaElement | null>;
+  textareaRef?: RefObject<HTMLTextAreaElement>;
 }
 
 /**
@@ -97,8 +97,8 @@ export function Composer({
           disabled={!canSend}
           title="Send"
           aria-label="Send message"
-          className="grid size-[38px] shrink-0 cursor-pointer place-items-center rounded-(--r-sm) border-0 hover:brightness-106 disabled:cursor-default disabled:opacity-40"
-          style={{ background: 'linear-gradient(180deg,#ffd074,#ff9d2e)', color: 'var(--goldink)' }}
+          className="grid size-[38px] shrink-0 cursor-pointer place-items-center rounded-(--r-sm) border-0 hover:brightness-105 disabled:cursor-default disabled:opacity-40"
+          style={{ background: 'var(--grad)', color: 'var(--goldink)' }}
         >
           <SendIcon size={17} />
         </button>

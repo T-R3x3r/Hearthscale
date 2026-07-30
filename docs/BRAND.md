@@ -242,6 +242,13 @@ The live reference for this language is the site itself, [`web/index.html`](../w
 Note: the mark's own molten-gold gradient is the one sanctioned gradient (it's the
 logo). Everything else is solid.
 
+> **Product-surface carve-out (2026-07).** §5 and §6 govern the **marketing**
+> surfaces. The product — app.hearthscale.com and the desktop client — follows
+> the Claude Design study (`Hearthscale App.dc.html`; see
+> [`DESIGN.md`](DESIGN.md) §7): rounded corners, soft menu shadows, the native
+> UI font stack, and Molten Gold used as a gradient fill. The mark itself is
+> still never recoloured or stretched.
+
 ## 6. Quick don't list
 
 - ❌ a flame of any kind — the whole point was to avoid it

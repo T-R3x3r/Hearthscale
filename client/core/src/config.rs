@@ -136,13 +136,48 @@ fn default_data_dir() -> Result<PathBuf, ConfigError> {
     Ok(PathBuf::from(home).join("Library/Application Support/Hearthscale"))
 }
 
-/// `%LOCALAPPDATA%\Hearthscale` — local, not roaming: model weights are
-/// multi-gigabyte and machine-specific, exactly what roaming profiles must
-/// not synchronize.
+/// `%LOCALAPPDATA%\com.hearthscale.hearth` — local, not roaming: model
+/// weights are multi-gigabyte and machine-specific, exactly what roaming
+/// profiles must not synchronize. Keyed by the bundle identifier because the
+/// NSIS installer owns the friendly name: it installs the app into
+/// `%LOCALAPPDATA%\Hearthscale`, and data must never share a directory whose
+/// contents an uninstaller deletes.
 #[cfg(windows)]
 fn default_data_dir() -> Result<PathBuf, ConfigError> {
     let base = std::env::var("LOCALAPPDATA").map_err(|_| ConfigError::NoHomeDirectory)?;
-    Ok(PathBuf::from(base).join("Hearthscale"))
+    let dir = PathBuf::from(base).join("com.hearthscale.hearth");
+    migrate_legacy_data_dir(&dir);
+    Ok(dir)
+}
+
+/// Move the data entries out of the pre-rename location
+/// (`%LOCALAPPDATA%\Hearthscale`, which the installer now claims) into the
+/// identifier-keyed directory. Entry-by-entry rather than a whole-directory
+/// rename: after an upgrade the old directory also holds freshly installed
+/// application files, which must stay where the uninstaller expects them.
+/// Same-volume renames, so even the model weights move instantly.
+#[cfg(windows)]
+fn migrate_legacy_data_dir(new_dir: &std::path::Path) {
+    let Some(base) = new_dir.parent() else { return };
+    let legacy = base.join("Hearthscale");
+    if !legacy.is_dir() {
+        return;
+    }
+
+    for entry in ["catalog.json", "models", "locks"] {
+        let from = legacy.join(entry);
+        let to = new_dir.join(entry);
+        if !from.exists() || to.exists() {
+            continue;
+        }
+        if let Err(error) = std::fs::create_dir_all(new_dir) {
+            tracing::warn!(%error, "could not create the data directory; skipping migration");
+            return;
+        }
+        if let Err(error) = std::fs::rename(&from, &to) {
+            tracing::warn!(%error, entry, "could not migrate a legacy data entry");
+        }
+    }
 }
 
 /// Where the installer leaves the per-backend engine builds: `sidecar-bin\`

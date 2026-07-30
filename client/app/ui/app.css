@@ -1,7 +1,8 @@
-/* Hearth's onboarding window, restyled to the 2026-07 design study: soft
- * warm surfaces, rounded corners, the Molten Gold gradient as the one accent,
- * centered content with the lockup on top and a step rail at the bottom.
- * Everything resolves through tokens.css, which carries light and dark. */
+/* Hearth's onboarding window, styled to the 2026-07 Claude Design study:
+ * soft warm surfaces, rounded corners, the Molten Gold gradient as the one
+ * accent, centered content with the lockup on top and a step rail at the
+ * bottom. Everything resolves through tokens.css, which carries light and
+ * dark. */
 
 * {
   box-sizing: border-box;

@@ -30,14 +30,18 @@ hidden. There is currently **no way to replay onboarding without unpairing**
 
 ## Layout
 
-| Path                | What it is                                                         |
-| ------------------- | ------------------------------------------------------------------ |
-| `src/main.rs`       | Tauri wiring: commands, events, tray callbacks, lifecycle          |
-| `src/shell.rs`      | One daemon, started and stopped on request; `DaemonState` → status |
-| `src/tray.rs`       | The menu bar item and its menu                                     |
-| `ui/`               | Four static onboarding screens — no framework, no build step       |
-| `ui/tokens.css`     | Design tokens **vendored** from `apps/web` — see below             |
-| `icons/icon-gs.png` | The menu bar icon; `icon-gs.tga` is its editable source            |
+| Path                   | What it is                                                          |
+| ---------------------- | ------------------------------------------------------------------- |
+| `src/main.rs`          | Tauri wiring: commands, events, tray callbacks, popover, lifecycle  |
+| `src/shell.rs`         | One daemon, started and stopped on request; `DaemonState` → status  |
+| `src/tray.rs`          | The tray icon and its right-click menu                              |
+| `src/promote.rs`       | Windows 11 only: keeps the tray icon out of the overflow            |
+| `ui/`                  | Static pages — no framework, no build step                          |
+| `ui/index.html`        | The onboarding window: four screens, one at a time                  |
+| `ui/popover.{html,js}` | The left-click tray popover: status, served model, actions          |
+| `ui/tokens.css`        | The design-study palette, hand-maintained — see below               |
+| `icons/icon-gs.png`    | The macOS menu bar icon; `icon-gs.tga` is its editable source       |
+| `icons/icon-mac.svg`   | The white macOS tile — `scripts/make-mac-icons.mjs` renders it      |
 
 ## Four things that will bite you
 

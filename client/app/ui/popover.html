@@ -2,12 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Hearth</title>
+    <title>Hearthscale</title>
     <link rel="stylesheet" href="tokens.css" />
     <style>
-      /* The 320px tray popover from the design study. The window itself is
-       * transparent (where the platform allows); the visible surface is this
-       * rounded panel. */
+      /* The 320px tray popover from the design study. */
       * {
         box-sizing: border-box;
       }
@@ -60,7 +58,7 @@
       }
 
       .dot.on {
-        background: linear-gradient(180deg, var(--gold2), var(--gold));
+        background: var(--grad);
         box-shadow: 0 0 0 3px rgba(255, 157, 46, 0.18);
       }
 
@@ -136,7 +134,7 @@
         padding: 9px 14px;
         border: 0;
         border-radius: var(--r-sm);
-        background: linear-gradient(180deg, var(--gold2), var(--gold));
+        background: var(--grad);
         color: var(--goldink);
         font-family: var(--font-app);
         font-size: 13px;
@@ -177,6 +175,16 @@
         flex-shrink: 0;
       }
 
+      /* In place per the design, disabled until the surface exists. */
+      .menu button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+
+      .menu button:disabled:hover {
+        background: transparent;
+      }
+
       .menu button.quiet {
         color: var(--fg2);
       }
@@ -207,25 +215,77 @@
 
       <div class="attention" data-el="attention" hidden>
         <p data-el="attention-copy"></p>
-        <button type="button" data-action="open-window" data-el="attention-cta">Open Hearthscale…</button>
+        <button type="button" data-action="open-window" data-el="attention-cta">
+          Open Hearthscale…
+        </button>
       </div>
 
       <div class="menu">
         <button type="button" data-action="dashboard">
-          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="var(--fg3)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.5h13v11h-13zM3.5 8h13M8 15.5V8" /></svg>
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="var(--fg3)"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M3.5 4.5h13v11h-13zM3.5 8h13M8 15.5V8" />
+          </svg>
           Open the dashboard
         </button>
         <button type="button" data-action="toggle" data-el="toggle">
-          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="var(--fg3)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 5v10M12.5 5v10" /></svg>
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="var(--fg3)"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M7.5 5v10M12.5 5v10" />
+          </svg>
           <span data-el="toggle-label">Pause this Mac</span>
         </button>
-        <button type="button" data-action="settings" title="Settings are coming soon">
-          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="var(--fg3)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.7" /><circle cx="10" cy="10" r="6.2" /><g stroke-width="2.4"><path d="M16.2 10h2.2M13.1 15.37l1.1 1.9M6.9 15.37l-1.1 1.9M3.8 10H1.6M6.9 4.63L5.8 2.73M13.1 4.63l1.1-1.9" /></g></svg>
+        <button type="button" data-action="settings" disabled title="Settings are coming soon">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="var(--fg3)"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="10" cy="10" r="2.7" />
+            <circle cx="10" cy="10" r="6.2" />
+            <g stroke-width="2.4">
+              <path
+                d="M16.2 10h2.2M13.1 15.37l1.1 1.9M6.9 15.37l-1.1 1.9M3.8 10H1.6M6.9 4.63L5.8 2.73M13.1 4.63l1.1-1.9"
+              />
+            </g>
+          </svg>
           Settings
         </button>
         <div class="rule"></div>
         <button type="button" data-action="quit" class="quiet">
-          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="var(--fg3)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v6M14.5 6a6 6 0 11-9 0" /></svg>
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="var(--fg3)"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M10 3v6M14.5 6a6 6 0 11-9 0" />
+          </svg>
           Quit Hearthscale
         </button>
       </div>

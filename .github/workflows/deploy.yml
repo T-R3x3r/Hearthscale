@@ -83,7 +83,7 @@ jobs:
             expected_digest=$(gh api \
               "repos/${GITHUB_REPOSITORY}/releases/tags/${release_tag}" \
               --jq "[.assets[] | select(
-                      (.name | startswith(\"Hearth-\")) and
+                      (.name | startswith(\"Hearth\")) and
                       (.name | endswith(\"${jq_suffix}\"))
                     )] | if length == 1 then .[0].digest // empty else empty end")
             if [ -z "$expected_digest" ]; then
@@ -122,7 +122,7 @@ jobs:
             echo "Staged $kind from $release_tag ($(du -h ".release/$dest" | cut -f1))"
           }
 
-          stage "DMG" 'Hearth-*.dmg' '.dmg' 'Hearth.dmg'
+          stage "DMG" 'Hearth*.dmg' '.dmg' 'Hearth.dmg'
 
           # The Windows installer joined the release train later, so the
           # newest stable release may predate it. Missing entirely -> deploy
@@ -138,7 +138,7 @@ jobs:
           if [ "$windows_assets" = "0" ]; then
             echo "::warning::Release $release_tag has no Windows installer — deploying macOS-only"
           else
-            stage "Windows installer" 'Hearth-*-setup.exe' '-setup.exe' 'Hearth-setup.exe'
+            stage "Windows installer" 'Hearth*-setup.exe' '-setup.exe' 'Hearth-setup.exe'
             echo "windows_staged=1" >> "$GITHUB_ENV"
           fi
 

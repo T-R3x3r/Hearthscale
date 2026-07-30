@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Hearth</title>
+    <title>Hearthscale</title>
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="app.css" />
   </head>
@@ -28,7 +28,14 @@
               <path d="M50 46V31" />
             </g>
             <defs>
-              <linearGradient id="hsg" x1="32" y1="19" x2="32" y2="46" gradientUnits="userSpaceOnUse">
+              <linearGradient
+                id="hsg"
+                x1="32"
+                y1="19"
+                x2="32"
+                y2="46"
+                gradientUnits="userSpaceOnUse"
+              >
                 <stop stop-color="#ffd074" />
                 <stop offset="1" stop-color="#ff9d2e" />
               </linearGradient>
@@ -44,8 +51,8 @@
       <section class="screen" data-screen="welcome">
         <h1>Bring your local AI online.</h1>
         <p class="copy" data-el="welcome-copy">
-          Hearthscale turns this Mac into a device on your Hearthscale account. Models run here;
-          you reach them from any browser, including your phone.
+          Hearthscale turns this Mac into a device on your Hearthscale account. Models run here; you
+          reach them from any browser, including your phone.
         </p>
         <p class="copy quiet" data-el="welcome-quiet">
           Nothing is opened on your router. This Mac dials out — the connection is always outbound.
@@ -59,14 +66,16 @@
       <section class="screen" data-screen="pairing" hidden>
         <h1>Enter this code</h1>
         <p class="copy">
-          Open the link below on any device, sign in, and type the code. This window will move on
-          by itself.
+          Open the link below on any device, sign in, and type the code. This window will move on by
+          itself.
         </p>
 
         <p class="code" data-el="code">·······</p>
 
         <div class="actions">
-          <button class="btn btn-primary" data-action="open-pairing-url">Open the sign-in page</button>
+          <button class="btn btn-primary" data-action="open-pairing-url">
+            Open the sign-in page
+          </button>
         </div>
         <p class="copy quiet" data-el="pairing-status">Waiting for the code to be entered…</p>
       </section>
@@ -114,9 +123,9 @@
       <p class="error" data-el="error" hidden></p>
 
       <footer class="steps">
-        <span class="dot" data-step-dot="1"></span>
-        <span class="dot" data-step-dot="2"></span>
-        <span class="dot" data-step-dot="3"></span>
+        <span class="dot" data-step-dot></span>
+        <span class="dot" data-step-dot></span>
+        <span class="dot" data-step-dot></span>
         <span class="steps-label" data-el="step-label">Welcome</span>
       </footer>
     </main>

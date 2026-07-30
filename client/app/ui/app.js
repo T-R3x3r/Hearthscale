@@ -52,12 +52,13 @@ function applyPlatformCopy() {
     `Closing this window does not take your ${copy.machine} offline.`;
 }
 
-/** The footer rail: which dots are lit and what the counter reads. */
+/** The footer rail: which dots are lit and what the counter reads. The
+ * machine step's label carries the platform noun, so it is derived. */
 const STEP_RAIL = {
-  welcome: { on: 0, label: 'Welcome' },
-  pairing: { on: 1, label: 'Step 1 of 3 · Sign in' },
-  machine: { on: 2, label: 'Step 2 of 3' },
-  progress: { on: 3, label: 'Step 3 of 3 · Getting ready' },
+  welcome: { on: 0, label: () => 'Welcome' },
+  pairing: { on: 1, label: () => 'Step 1 of 3 · Sign in' },
+  machine: { on: 2, label: () => `Step 2 of 3 · This ${copy.machine}` },
+  progress: { on: 3, label: () => 'Step 3 of 3 · Getting ready' },
 };
 
 function setStepRail(name, labelOverride) {
@@ -65,10 +66,7 @@ function setStepRail(name, labelOverride) {
   document.querySelectorAll('[data-step-dot]').forEach((dot, index) => {
     dot.classList.toggle('on', index < rail.on);
   });
-  el('step-label').textContent = labelOverride ?? rail.label;
-  if (name === 'machine') {
-    el('step-label').textContent = `Step 2 of 3 · This ${copy.machine}`;
-  }
+  el('step-label').textContent = labelOverride ?? rail.label();
 }
 
 function show(name) {

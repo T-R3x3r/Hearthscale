@@ -82,13 +82,10 @@ export function detectPlatform(): ClientPlatform {
   return 'other';
 }
 
-/** The primary/secondary download pair for this visitor's platform. */
-export function clientDownloads(): {
-  primary: { href: string; label: string };
-  secondary: { href: string; label: string };
-} {
-  const mac = { href: MACOS_CLIENT_DOWNLOAD_URL, label: 'Download Hearth for Mac' };
-  const windows = { href: WINDOWS_CLIENT_DOWNLOAD_URL, label: 'Download Hearth for Windows' };
+/** The primary/secondary installer links for this visitor's platform. */
+export function clientDownloads(): { primary: { href: string }; secondary: { href: string } } {
+  const mac = { href: MACOS_CLIENT_DOWNLOAD_URL };
+  const windows = { href: WINDOWS_CLIENT_DOWNLOAD_URL };
   return detectPlatform() === 'windows'
     ? { primary: windows, secondary: mac }
     : { primary: mac, secondary: windows };

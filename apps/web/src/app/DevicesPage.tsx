@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { renameDevice, unpairDevice, type DeviceSummary } from './api.ts';
+import { formatMemory, timeAgo } from './format.ts';
 import { useAppData } from './app-data.tsx';
 import { PairIcon, RenameIcon, StatusDot, UnpairIcon } from './icons.tsx';
 import { PageHeader } from './PageHeader.tsx';
@@ -9,20 +10,11 @@ import { useAppPath } from './route-paths.tsx';
 /** Presence is mirrored from the broker, so it can lag; show when, not just whether. */
 function presenceLine(device: DeviceSummary): string {
   const hardware = device.hardware
-    ? ` · ${device.hardware.chip} · ${Math.round(device.hardware.memoryBytes / 1_000_000_000)} GB`
+    ? ` · ${device.hardware.chip} · ${formatMemory(device.hardware.memoryBytes)}`
     : '';
   if (device.online) return `Online now${hardware}`;
   if (!device.lastSeenAt) return `Never connected${hardware}`;
-  const seconds = Math.round((Date.now() - new Date(device.lastSeenAt).getTime()) / 1000);
-  const ago =
-    seconds < 60
-      ? 'just now'
-      : seconds < 3600
-        ? `${Math.floor(seconds / 60)} min ago`
-        : seconds < 86_400
-          ? `${Math.floor(seconds / 3600)} h ago`
-          : `${Math.floor(seconds / 86_400)} d ago`;
-  return `Last seen ${ago}${hardware}`;
+  return `Last seen ${timeAgo(device.lastSeenAt)}${hardware}`;
 }
 
 export function DevicesPage() {
@@ -134,7 +126,7 @@ export function DevicesPage() {
                           }
                           className="cursor-pointer rounded-(--r-sm) border-0 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-40"
                           style={{
-                            background: 'linear-gradient(180deg,#ffd074,#ff9d2e)',
+                            background: 'var(--grad)',
                             color: 'var(--goldink)',
                           }}
                         >
@@ -195,9 +187,9 @@ export function DevicesPage() {
               <button
                 type="button"
                 onClick={() => void navigate(toApp('/pair'))}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-(--r-sm) border-0 px-4 py-[9px] text-[13.5px] font-semibold hover:brightness-106"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-(--r-sm) border-0 px-4 py-[9px] text-[13.5px] font-semibold hover:brightness-105"
                 style={{
-                  background: 'linear-gradient(180deg,#ffd074,#ff9d2e)',
+                  background: 'var(--grad)',
                   color: 'var(--goldink)',
                 }}
               >
@@ -218,7 +210,7 @@ function DeviceButton({
   onClick,
   children,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   disabled: boolean;
   onClick: () => void;
   children: string;

@@ -33,12 +33,12 @@ unauthenticatedTest(
     await expect(page).toHaveURL(/\/pair$/);
     await expect(page.getByRole('heading', { name: 'Pair a device' })).toBeVisible();
 
-    // Platform detection decides which button comes first, but both are
-    // always on the page, so targeting by label works wherever the suite runs.
+    // On the Linux CI runners the platform cannot be told, so the pair page
+    // shows both download buttons — which is what lets this test target each.
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('link', { name: 'macOS', exact: true }).click();
+    await page.getByRole('link', { name: 'Download for macOS', exact: true }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe('Hearth.dmg');
+    expect(download.suggestedFilename()).toBe('Hearthscale.dmg');
   },
 );
 
@@ -49,9 +49,9 @@ unauthenticatedTest(
     await page.goto('/pair');
 
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('link', { name: 'Windows', exact: true }).click();
+    await page.getByRole('link', { name: 'Download for Windows', exact: true }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe('Hearth-setup.exe');
+    expect(download.suggestedFilename()).toBe('Hearthscale-setup.exe');
   },
 );
 
@@ -63,7 +63,7 @@ unauthenticatedTest(
 
     await expect(page).toHaveURL(/\/devices$/);
     await expect(page.getByText(E2E_OFFLINE_DEVICE.name, { exact: true })).toBeVisible();
-    // The presence line now folds in the hardware summary, so match its start.
+    // The presence line appends the hardware summary, so match its start.
     await expect(page.getByText(/^Never connected/)).toBeVisible();
   },
 );
@@ -79,7 +79,7 @@ test('routes a signed-in account with an online model to chat', async ({ page })
 test('accepts a seeded, correctly signed Better Auth session', async ({ page }) => {
   await page.goto('/devices');
 
-  // The email lives in the sidebar's account row now.
+  // The signed-in email renders in the sidebar's account row.
   await expect(page.getByText(E2E_USER.email)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Your devices' })).toBeVisible();
   await expect(page.getByText(E2E_DEVICE.name).first()).toBeVisible();
@@ -92,8 +92,7 @@ test('renders the chat shell with the live device and model selected', async ({ 
 
   await expect(page.getByRole('heading', { name: 'What are you working on?' })).toBeVisible();
   await expect(page.getByText('Relay connected')).toBeVisible();
-  // The device·model picker replaces the two dropdowns; its label carries the
-  // resolved selection.
+  // The device·model picker's label carries the resolved selection.
   await expect(page.getByRole('button', { name: 'Choose device and model' })).toContainText(
     E2E_DEVICE.name,
   );
