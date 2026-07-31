@@ -1,0 +1,248 @@
+/*
+ * The Hearthscale product theme — the single stylesheet every surface built
+ * with this library needs. It is the same theme app.hearthscale.com ships
+ * (`apps/web/src/app/app.css`), minus the app-only sidebar-collapse rules.
+ *
+ * Everything is scoped under `.hs-app`, which `<ThemeRoot>` renders. Nothing
+ * here leaks into a page that does not opt in, and `data-theme` on that root
+ * chooses the palette.
+ */
+/* The mono family is served at runtime, exactly as apps/web/index.html loads
+ * it — the product ships no font files of its own. The UI face is the native
+ * system stack, so this is the only family that needs fetching. */
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import 'tailwindcss';
+
+/* Load-bearing, and not only for this package's own stylesheet: apps that
+ * `@import` this file inherit the scan, which is what puts the library
+ * components' utilities into *their* build. Drop it and every consumer's
+ * Composer, Sheet and Menu render half-styled with no error anywhere. */
+@source './**/*.tsx';
+
+@theme {
+  /* The product's stack: native UI font, not the marketing serif/grotesk. */
+  --font-app: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+
+.hs-app {
+  /* surfaces */
+  --bg: #f8f7f4;
+  --side: #f1efea;
+  --panel: #ffffff;
+  --panel2: #f4f2ee;
+  --line: #e4e0d8;
+  --line2: #d2ccc0;
+  --hover: #eae7e0;
+  --bubble: #ecebe5;
+
+  /* text */
+  --fg: #0c162b;
+  --fg2: #5a6579;
+  --fg3: #8b93a3;
+
+  /* Molten Gold — the one accent. Gradient fills use --grad; --goldink is the
+   * text color that sits on it. */
+  --gold: #ff9d2e;
+  --gold2: #ffd074;
+  --goldink: #08101f;
+  --grad: linear-gradient(180deg, var(--gold2), var(--gold));
+  --danger: #d1483a;
+  --danger-soft: rgba(209, 72, 58, 0.09);
+
+  --shadow: 0 8px 30px rgba(12, 22, 43, 0.1);
+  --r: 8px;
+  --r-lg: 12px;
+  --r-sm: 6px;
+
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-app);
+  -webkit-font-smoothing: antialiased;
+}
+
+.hs-app[data-theme='dark'] {
+  --bg: #010409;
+  --side: #000102;
+  --panel: #04080f;
+  --panel2: #070c16;
+  --line: #0d1522;
+  --line2: #18202e;
+  --hover: #080e18;
+  --bubble: #0a111d;
+
+  --fg: #e8edf6;
+  --fg2: #8b9ab4;
+  --fg3: #5c6a83;
+
+  --shadow: 0 10px 34px rgba(0, 0, 0, 0.8);
+}
+
+.hs-app ::placeholder {
+  color: var(--fg3);
+}
+
+.hs-app ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.hs-app ::-webkit-scrollbar-thumb {
+  background: var(--line2);
+  border-radius: 6px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+/* Gradient text — the design's link/accent treatment. */
+.hs-gold-text {
+  background: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hs-gold-text:hover {
+  filter: brightness(1.1);
+}
+
+@keyframes hs-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes hs-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+/* While streaming, the last paragraph flows inline so the caret can sit at
+ * the end of the text instead of on its own line. Lists/code keep their block
+ * layout — the caret simply wraps below them. */
+/* (The caret span is the container's last child, so the final block is
+ * nth-last-child(2); only a paragraph there goes inline.) */
+.hs-stream-tail > p:nth-last-child(2) {
+  display: inline;
+}
+
+/* The streaming caret: a gold block glued to the end of the flowing text. */
+.hs-caret {
+  display: inline-block;
+  width: 8px;
+  height: 16px;
+  margin-left: 2px;
+  vertical-align: -3px;
+  background: var(--gold);
+  animation: hs-blink 1s step-end infinite;
+}
+
+/* ---------------------------------------------------------------------------
+ * Assistant Markdown. Presentation only; every rule resolves through the theme
+ * variables so one set serves light and dark.
+ * ------------------------------------------------------------------------- */
+
+.chat-markdown {
+  font-size: 14.5px;
+  line-height: 1.75;
+}
+
+.chat-markdown > :first-child {
+  margin-top: 0;
+}
+
+.chat-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.chat-markdown p,
+.chat-markdown ul,
+.chat-markdown ol,
+.chat-markdown blockquote,
+.chat-markdown table {
+  margin: 0 0 14px;
+}
+
+.chat-markdown h1,
+.chat-markdown h2,
+.chat-markdown h3 {
+  margin: 1.5rem 0 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.chat-markdown h1 {
+  font-size: 1.25rem;
+}
+
+.chat-markdown h2 {
+  font-size: 1.1rem;
+}
+
+.chat-markdown h3 {
+  font-size: 1rem;
+}
+
+.chat-markdown ul,
+.chat-markdown ol {
+  padding-left: 1.4rem;
+}
+
+.chat-markdown ul {
+  list-style: disc;
+}
+
+.chat-markdown ol {
+  list-style: decimal;
+}
+
+.chat-markdown a {
+  background: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-decoration: underline;
+  text-decoration-color: var(--gold);
+  text-underline-offset: 3px;
+}
+
+.chat-markdown blockquote {
+  border-left: 2px solid var(--gold);
+  padding-left: 1rem;
+  color: var(--fg2);
+}
+
+.chat-markdown :not(pre) > code {
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  border-radius: 4px;
+  padding: 0.1rem 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+.chat-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.chat-markdown th,
+.chat-markdown td {
+  border: 1px solid var(--line);
+  padding: 0.45rem 0.6rem;
+  text-align: left;
+}
+
+.chat-markdown th {
+  background: var(--panel2);
+}

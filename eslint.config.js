@@ -6,8 +6,19 @@ import prettier from 'eslint-config-prettier';
 export default tseslint.config(
   {
     // `**/target/**` is Cargo build output — Tauri generates JavaScript in
-    // there, and linting a build directory is never right.
-    ignores: ['**/node_modules/**', '**/dist/**', '**/target/**', '**/*.timestamp-*.mjs'],
+    // there, and linting a build directory is never right. `.ds-sync/` is the
+    // design-sync converter staged verbatim from the skill bundle, and
+    // `.design-sync/` holds its inputs (preview snippets compiled by that
+    // converter, not by our build) — neither is ours to lint.
+    ignores: [
+      '**/node_modules/**',
+      '**/dist/**',
+      '**/target/**',
+      '**/*.timestamp-*.mjs',
+      '.ds-sync/**',
+      '.design-sync/**',
+      'ds-bundle/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

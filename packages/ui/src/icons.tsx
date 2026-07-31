@@ -5,12 +5,14 @@ import type { CSSProperties, ReactNode } from 'react';
  *
  * One style only: 20×20 viewBox, stroked (1.5 default, heavier on large
  * buttons), round caps and joins, `currentColor` unless a call site passes a
- * stroke. Never mix a second icon vocabulary into the app — add missing
- * glyphs here instead.
+ * stroke. Never mix a second icon vocabulary into a Hearthscale surface — add
+ * missing glyphs here instead.
  */
 
-interface IconProps {
+export interface IconProps {
+  /** Rendered width and height in px. Defaults to 14 (18 on sidebar rows). */
   size?: number;
+  /** Stroke paint. Defaults to `currentColor`, so icons inherit the row's color. */
   stroke?: string;
   strokeWidth?: number;
   className?: string;
@@ -45,6 +47,7 @@ function icon(children: ReactNode, defaults?: Partial<IconProps>) {
   };
 }
 
+/** Settings. @category Icons */
 export const GearIcon = icon(
   <>
     <circle cx="10" cy="10" r="2.7" />
@@ -55,27 +58,34 @@ export const GearIcon = icon(
   </>,
 );
 
+/** A paired machine. @category Icons */
 export const LaptopIcon = icon(<path d="M4.5 4.5h11v8h-11zM2.5 15.5h15" />);
 
+/** Linked chain — pairing a device. @category Icons */
 export const PairIcon = icon(
   <path d="M8.5 11.5l-2 2a2.8 2.8 0 01-4-4l2-2M11.5 8.5l2-2a2.8 2.8 0 014 4l-2 2M7.5 12.5l5-5" />,
 );
 
+/** Broken chain — unpairing a device. @category Icons */
 export const UnpairIcon = icon(
   <path d="M8 12l-1.5 1.5a2.8 2.8 0 01-4-4L4 8M12 8l1.5-1.5a2.8 2.8 0 014 4L16 12M10 2.5V4M17.5 10H16M4 10H2.5M10 16v1.5" />,
 );
 
+/** Download the desktop client. @category Icons */
 export const DownloadIcon = icon(<path d="M10 3v9M6.5 8.5L10 12l3.5-3.5M4 16h12" />);
 
+/** @category Icons */
 export const SignOutIcon = icon(<path d="M8 16.5H4.5v-13H8M12 6.5l3.5 3.5-3.5 3.5M7.5 10h8" />);
 
+/** @category Icons */
 export const RenameIcon = icon(<path d="M13.5 3.5l3 3L8 15H5v-3z" />);
 
+/** Outlined pin — the "Pin" menu action. @category Icons */
 export const PinIcon = icon(
   <path d="M10 2.5l2.2 4.8 5.3.6-3.9 3.5 1.1 5.2L10 14l-4.7 2.6 1.1-5.2L2.5 7.9l5.3-.6z" />,
 );
 
-/** The gold, filled pin shown on pinned sidebar rows. */
+/** The gold, filled pin shown on pinned conversation rows. @category Icons */
 export function PinnedIcon({ size = 12 }: { size?: number }) {
   return (
     <svg
@@ -104,10 +114,13 @@ export function PinnedIcon({ size = 12 }: { size?: number }) {
   );
 }
 
+/** @category Icons */
 export const ArchiveIcon = icon(<path d="M3 4.5h14V8H3zM4.5 8h11v7.5h-11zM8 11h4" />);
 
+/** @category Icons */
 export const DeleteIcon = icon(<path d="M4 6h12M8 6V4h4v2M5.5 6l.7 10h7.6l.7-10" />);
 
+/** @category Icons */
 export const SearchIcon = icon(
   <>
     <circle cx="9" cy="9" r="5.5" />
@@ -116,12 +129,16 @@ export const SearchIcon = icon(
   { strokeWidth: 1.6 },
 );
 
+/** @category Icons */
 export const ChevronDownIcon = icon(<path d="M6 8.5l4 4 4-4" />, { strokeWidth: 1.7 });
 
+/** @category Icons */
 export const ChevronUpIcon = icon(<path d="M6 12l4-4 4 4" />, { strokeWidth: 1.6 });
 
+/** @category Icons */
 export const CloseIcon = icon(<path d="M5 5l10 10M15 5 5 15" />, { strokeWidth: 1.7 });
 
+/** @category Icons */
 export const NewChatIcon = icon(
   <>
     <path d="M10.5 3.5H4.5v12h12v-6" />
@@ -130,6 +147,7 @@ export const NewChatIcon = icon(
   { strokeWidth: 1.6 },
 );
 
+/** Recent history. @category Icons */
 export const ClockIcon = icon(
   <>
     <circle cx="10" cy="10" r="6.8" />
@@ -138,6 +156,7 @@ export const ClockIcon = icon(
   { strokeWidth: 1.6 },
 );
 
+/** Panel with a rail — the collapse/expand sidebar control. @category Icons */
 export const SidebarIcon = icon(
   <>
     <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
@@ -145,9 +164,10 @@ export const SidebarIcon = icon(
   </>,
 );
 
-/** Two stripes — the phone header's sidebar trigger. */
+/** Two stripes — the phone header's sidebar trigger. @category Icons */
 export const MenuIcon = icon(<path d="M3 7h14M3 13h14" />, { strokeWidth: 1.7 });
 
+/** @category Icons */
 export const CopyIcon = icon(
   <>
     <rect x="7" y="3" width="10" height="12" rx="2" />
@@ -155,6 +175,7 @@ export const CopyIcon = icon(
   </>,
 );
 
+/** @category Icons */
 export const RegenerateIcon = icon(
   <>
     <path d="M16 10a6 6 0 1 1-2-4.5" />
@@ -162,12 +183,15 @@ export const RegenerateIcon = icon(
   </>,
 );
 
+/** @category Icons */
 export const EditIcon = icon(<path d="M4 16h4l8-8-4-4-8 8z" />);
 
+/** @category Icons */
 export const AttachIcon = icon(
   <path d="M12.8 7.2 8.2 11.8a2 2 0 1 0 2.8 2.8l4.6-4.6a3.6 3.6 0 0 0-5.1-5.1L5.6 9.8a5.2 5.2 0 0 0 7.4 7.4l1.1-1.1" />,
 );
 
+/** @category Icons */
 export const SendIcon = icon(
   <>
     <path d="M10 15.5V5" />
@@ -176,9 +200,10 @@ export const SendIcon = icon(
   { strokeWidth: 2.1 },
 );
 
+/** @category Icons */
 export const CheckIcon = icon(<path d="M4 10.5l4 4 8-8.5" />, { strokeWidth: 2.2 });
 
-/** Filled square — the stop-generating control. */
+/** Filled square — the stop-generating control. @category Icons */
 export function StopIcon({ size = 13 }: { size?: number }) {
   return (
     <svg
@@ -194,7 +219,7 @@ export function StopIcon({ size = 13 }: { size?: number }) {
   );
 }
 
-/** Three dots — the per-conversation overflow menu trigger (14×14 viewBox). */
+/** Three dots — the per-row overflow menu trigger (14×14 viewBox). @category Icons */
 export function OverflowIcon({ size = 14 }: { size?: number }) {
   return (
     <svg
@@ -212,16 +237,16 @@ export function OverflowIcon({ size = 14 }: { size?: number }) {
   );
 }
 
-/** The gold status dot, with its soft ring on "online" rows. */
-export function StatusDot({
-  size = 8,
-  on = true,
-  ring = false,
-}: {
+export interface StatusDotProps {
   size?: number;
+  /** Gold when on, muted grey when off. */
   on?: boolean;
+  /** Adds the soft gold halo used on "online" rows. */
   ring?: boolean;
-}) {
+}
+
+/** The gold status dot, with its soft ring on "online" rows. @category Icons */
+export function StatusDot({ size = 8, on = true, ring = false }: StatusDotProps) {
   return (
     <span
       aria-hidden="true"

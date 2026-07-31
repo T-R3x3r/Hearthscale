@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useAppData } from './app-data.tsx';
-import { MenuIcon, StatusDot } from './icons.tsx';
+import { MenuIcon, StatusDot } from '@hearthscale/ui';
 import type { RelayStatus } from './chat/useRelay.ts';
 
 const RELAY_TEXT: Record<RelayStatus, string> = {

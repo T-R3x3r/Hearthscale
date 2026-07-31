@@ -1,0 +1,11 @@
+# Generated or vendored — not ours to format.
+pnpm-lock.yaml
+**/dist/**
+**/target/**
+packages/db/drizzle/meta/
+
+# design-sync: `.ds-sync/` is the converter staged from the skill bundle,
+# `.design-sync/` its inputs, `ds-bundle/` its output.
+.ds-sync/
+.design-sync/
+ds-bundle/

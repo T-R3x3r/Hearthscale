@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useAppData } from './app-data.tsx';
-import { CheckIcon, CloseIcon } from './icons.tsx';
+import { CheckIcon, CloseIcon } from '@hearthscale/ui';
 import { useIsMobile } from './media.ts';
 import { useThemeControl, type ThemePreference } from './theme.ts';
 

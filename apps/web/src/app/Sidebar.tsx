@@ -20,6 +20,7 @@ import {
   DownloadIcon,
   GearIcon,
   LaptopIcon,
+  Mark,
   NewChatIcon,
   OverflowIcon,
   PairIcon,
@@ -30,8 +31,7 @@ import {
   SidebarIcon,
   SignOutIcon,
   StatusDot,
-} from './icons.tsx';
-import { Mark } from './Logo.tsx';
+} from '@hearthscale/ui';
 import { useIsMobile } from './media.ts';
 import { useAppPath } from './route-paths.tsx';
 

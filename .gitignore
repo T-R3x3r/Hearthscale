@@ -39,3 +39,12 @@ client/app/gen/
 *.gguf
 models/
 sidecar-bin/
+
+# design-sync (Claude Design system sync) — staged scripts, build output and
+# machine-local verification state. The durable inputs under .design-sync/
+# (config.json, NOTES.md, conventions.md, previews/) ARE committed.
+.ds-sync/
+ds-bundle/
+.design-sync/.cache/
+.design-sync/learnings/
+.design-sync/node_modules

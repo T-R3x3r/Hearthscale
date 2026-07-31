@@ -1,54 +1,16 @@
-import { useState, type HTMLAttributes, type ReactNode } from 'react';
-import { CopyIcon } from '../icons.tsx';
+import type { HTMLAttributes, ReactNode } from 'react';
+import { CodeBlock as UiCodeBlock } from '@hearthscale/ui';
 
 /**
- * Fenced code inside assistant Markdown: a bordered block with the language
- * and a copy control in its header bar, exactly the design study's treatment.
- * Wired as react-markdown's `pre` renderer.
+ * react-markdown's `pre` renderer.
+ *
+ * The block itself is the design system's `CodeBlock`, which takes the code as
+ * a string. All this adapter does is dig the text and the language back out of
+ * the element tree react-markdown hands us.
  */
-export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
-  const { children, ...rest } = props;
-  const [copied, setCopied] = useState(false);
-
-  const code = extractText(children);
+export function CodeBlock({ children }: HTMLAttributes<HTMLPreElement>) {
   const language = extractLanguage(children);
-
-  const copy = () => {
-    void navigator.clipboard.writeText(code.replace(/\n$/, '')).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1_500);
-    });
-  };
-
-  return (
-    <div
-      className="mb-3.5 overflow-hidden rounded-(--r) border"
-      style={{ borderColor: 'var(--line)', background: 'var(--panel2)' }}
-    >
-      <div
-        className="flex items-center gap-2 border-b py-[7px] pr-2.5 pl-3 font-mono text-[10.5px] tracking-[0.1em] uppercase"
-        style={{ borderColor: 'var(--line)', color: 'var(--fg3)' }}
-      >
-        {language ?? 'code'}
-        <button
-          type="button"
-          onClick={copy}
-          className="ml-auto flex cursor-pointer items-center gap-[5px] rounded border px-[7px] py-[3px] font-mono text-[10px] tracking-[0.06em] hover:border-(--line2) hover:text-(--fg)"
-          style={{ borderColor: 'var(--line)', background: 'var(--panel)', color: 'var(--fg2)' }}
-        >
-          <CopyIcon size={11} strokeWidth={1.6} />
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-      </div>
-      <pre
-        {...rest}
-        className="m-0 overflow-x-auto px-3.5 py-[13px] font-mono text-[12.5px] leading-[1.7]"
-        style={{ color: 'var(--fg)' }}
-      >
-        {children}
-      </pre>
-    </div>
-  );
+  return <UiCodeBlock code={extractText(children)} {...(language ? { language } : {})} />;
 }
 
 function extractText(node: ReactNode): string {

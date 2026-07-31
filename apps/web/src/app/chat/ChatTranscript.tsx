@@ -2,8 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { PersistedMessage } from '../api.ts';
-import { CopyIcon, EditIcon, RegenerateIcon } from '../icons.tsx';
-import { GoldActionButton, Notice } from '../Notice.tsx';
+import { CopyIcon, EditIcon, GoldActionButton, Notice, RegenerateIcon } from '@hearthscale/ui';
 import { CodeBlock } from './CodeBlock.tsx';
 
 interface ChatTranscriptProps {

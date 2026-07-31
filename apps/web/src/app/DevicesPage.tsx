@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { renameDevice, unpairDevice, type DeviceSummary } from './api.ts';
 import { formatMemory, timeAgo } from './format.ts';
 import { useAppData } from './app-data.tsx';
-import { PairIcon, RenameIcon, StatusDot, UnpairIcon } from './icons.tsx';
+import { PairIcon, RenameIcon, StatusDot, UnpairIcon } from '@hearthscale/ui';
 import { PageHeader } from './PageHeader.tsx';
 import { useAppPath } from './route-paths.tsx';
 

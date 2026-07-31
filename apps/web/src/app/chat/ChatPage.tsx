@@ -14,11 +14,17 @@ import {
 } from '../api.ts';
 import { useAppData } from '../app-data.tsx';
 import { formatMemory, timeAgo } from '../format.ts';
-import { CheckIcon, ChevronDownIcon, StatusDot } from '../icons.tsx';
-import { GoldActionButton, GoldLink, Notice } from '../Notice.tsx';
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  Composer,
+  GoldActionButton,
+  Notice,
+  StatusDot,
+} from '@hearthscale/ui';
 import { PageHeader } from '../PageHeader.tsx';
+import { RouteLink } from '../RouteLink.tsx';
 import { ChatTranscript } from './ChatTranscript.tsx';
-import { Composer } from './Composer.tsx';
 import type { RelayInferenceMessage, RelayStatus } from './useRelay.ts';
 
 const MAX_PROMPT_CHARS = 32_000;
@@ -762,14 +768,14 @@ function Notices({
         <Notice>
           <StatusDot size={7} on={false} />
           No device is paired yet.
-          <GoldLink to={toApp('/pair')}>Pair one</GoldLink>
+          <RouteLink to={toApp('/pair')}>Pair one</RouteLink>
         </Notice>
       )}
       {hasDevices && !hasOnlineDevices && (
         <Notice>
           <StatusDot size={7} on={false} />
           All paired devices are offline. Start Hearthscale on a device.
-          <GoldLink to={toApp('/devices')}>View devices</GoldLink>
+          <RouteLink to={toApp('/devices')}>View devices</RouteLink>
         </Notice>
       )}
       {relayProblem && (

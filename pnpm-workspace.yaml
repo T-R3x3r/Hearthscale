@@ -10,4 +10,7 @@ packages:
   - packages/*
 # esbuild (via Vite/tsx) needs its install script to fetch its native binary.
 allowBuilds:
+  # The Tailwind CLI's optional file watcher. @hearthscale/ui only ever runs a
+  # one-shot stylesheet build, which needs no native binary.
+  '@parcel/watcher': false
   esbuild: true

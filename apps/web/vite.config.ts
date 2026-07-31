@@ -8,17 +8,25 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
-    // The workspace package publishes dist/ for production consumers, while
-    // Vite dev should work on a clean checkout before a protocol build exists.
+    // The workspace packages publish dist/ for production consumers, while
+    // Vite dev should work on a clean checkout before their builds exist.
     alias: {
       '@hearthscale/protocol': fileURLToPath(
         new URL('../../packages/protocol/src/index.ts', import.meta.url),
       ),
+      '@hearthscale/ui': fileURLToPath(new URL('../../packages/ui/src/index.ts', import.meta.url)),
     },
   },
   build: { outDir: 'dist', sourcemap: false },
   server: {
     port: 5173,
-    proxy: { '/api': { target: 'http://localhost:3001', changeOrigin: true } },
+    // Override when 3001 is taken by another project's API — the dev server is
+    // otherwise unusable alongside one.
+    proxy: {
+      '/api': {
+        target: process.env.VITE_API_PROXY ?? 'http://localhost:3001',
+        changeOrigin: true,
+      },
+    },
   },
 });

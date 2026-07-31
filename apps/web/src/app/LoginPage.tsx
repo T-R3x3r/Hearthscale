@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { authClient } from './auth-client.ts';
-import { Mark } from './Logo.tsx';
+import { Mark } from '@hearthscale/ui';
 
 /**
  * The sign-in screen. Every "log in" affordance in the product lands here

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { clientDownloads, confirmPairingCode, detectPlatform } from './api.ts';
-import { DownloadIcon, PairIcon } from './icons.tsx';
+import { DownloadIcon, PairIcon } from '@hearthscale/ui';
 import { PageHeader } from './PageHeader.tsx';
 import { useAppPath } from './route-paths.tsx';
 
