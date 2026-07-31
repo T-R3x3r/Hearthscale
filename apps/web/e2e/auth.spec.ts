@@ -1,4 +1,4 @@
-import { expect, test as unauthenticatedTest } from '@playwright/test';
+import { expect, test as unauthenticatedTest, type Page } from '@playwright/test';
 import { addAuthenticatedSession, test } from './support/authenticated-test.ts';
 import {
   E2E_DEVICE,
@@ -32,26 +32,51 @@ unauthenticatedTest(
 
     await expect(page).toHaveURL(/\/pair$/);
     await expect(page.getByRole('heading', { name: 'Pair a device' })).toBeVisible();
-
-    // On the Linux CI runners the platform cannot be told, so the pair page
-    // shows both download buttons — which is what lets this test target each.
-    const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('link', { name: 'Download for macOS', exact: true }).click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe('Hearthscale.dmg');
   },
 );
 
+/**
+ * The pair page offers the visitor's own operating system and nothing else,
+ * so the platform has to be stated rather than inherited from the runner —
+ * which is Linux, and would show both.
+ */
+async function forcePlatform(page: Page, platform: string): Promise<void> {
+  await page.addInitScript((value) => {
+    Object.defineProperty(navigator, 'userAgentData', {
+      value: { platform: value },
+      configurable: true,
+    });
+  }, platform);
+}
+
+unauthenticatedTest('offers a Mac visitor only the macOS installer', async ({ context, page }) => {
+  await addAuthenticatedSession(context, E2E_NO_DEVICE_SESSION.token);
+  await forcePlatform(page, 'macOS');
+  await page.goto('/pair');
+
+  const installer = page.getByRole('main').locator('a[download]');
+  await expect(installer).toHaveCount(1);
+  await expect(installer).toHaveAttribute('href', '/api/downloads/macos');
+
+  const downloadPromise = page.waitForEvent('download');
+  await installer.click();
+  expect((await downloadPromise).suggestedFilename()).toBe('Hearthscale.dmg');
+});
+
 unauthenticatedTest(
-  'serves the Windows installer from the pair page',
+  'offers a Windows visitor only the Windows installer',
   async ({ context, page }) => {
     await addAuthenticatedSession(context, E2E_NO_DEVICE_SESSION.token);
+    await forcePlatform(page, 'Windows');
     await page.goto('/pair');
 
+    const installer = page.getByRole('main').locator('a[download]');
+    await expect(installer).toHaveCount(1);
+    await expect(installer).toHaveAttribute('href', '/api/downloads/windows');
+
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('link', { name: 'Download for Windows', exact: true }).click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe('Hearthscale-setup.exe');
+    await installer.click();
+    expect((await downloadPromise).suggestedFilename()).toBe('Hearthscale-setup.exe');
   },
 );
 
@@ -62,9 +87,11 @@ unauthenticatedTest(
     await page.goto('/');
 
     await expect(page).toHaveURL(/\/devices$/);
-    await expect(page.getByText(E2E_OFFLINE_DEVICE.name, { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText(E2E_OFFLINE_DEVICE.name, { exact: true }),
+    ).toBeVisible();
     // The presence line appends the hardware summary, so match its start.
-    await expect(page.getByText(/^Never connected/)).toBeVisible();
+    await expect(page.getByRole('main').getByText(/^Never connected/)).toBeVisible();
   },
 );
 
@@ -82,8 +109,8 @@ test('accepts a seeded, correctly signed Better Auth session', async ({ page }) 
   // The signed-in email renders in the sidebar's account row.
   await expect(page.getByText(E2E_USER.email)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Your devices' })).toBeVisible();
-  await expect(page.getByText(E2E_DEVICE.name).first()).toBeVisible();
-  await expect(page.getByText(/^Online now/)).toBeVisible();
+  await expect(page.getByRole('main').getByText(E2E_DEVICE.name, { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText(/^Online now/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue with Google' })).not.toBeVisible();
 });
 
@@ -97,7 +124,7 @@ test('renders the chat shell with the live device and model selected', async ({ 
     E2E_DEVICE.name,
   );
   await expect(page.getByRole('button', { name: 'Choose device and model' })).toContainText(
-    E2E_DEVICE.modelName,
+    E2E_DEVICE.modelId,
   );
   await expect(page.getByRole('button', { name: 'Send message' })).toBeDisabled();
 });
@@ -108,8 +135,12 @@ test('renames a device inline and keeps the name after reload', async ({ page })
   await page.getByRole('button', { name: 'Rename', exact: true }).click();
   await page.getByLabel('Device name').fill(E2E_RENAMED_DEVICE_NAME);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText(E2E_RENAMED_DEVICE_NAME, { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText(E2E_RENAMED_DEVICE_NAME, { exact: true }),
+  ).toBeVisible();
 
   await page.reload();
-  await expect(page.getByText(E2E_RENAMED_DEVICE_NAME, { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText(E2E_RENAMED_DEVICE_NAME, { exact: true }),
+  ).toBeVisible();
 });

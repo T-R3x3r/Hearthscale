@@ -58,12 +58,15 @@ export function AppShell({ basePath }: { basePath: '' | '/app' }) {
                   currentConversationId={chatMatch?.params.conversationId ?? null}
                   onSignOut={() => void signOut(appHome)}
                 />
-                <div
+                {/* A landmark, not a div: the sidebar repeats device and
+                    conversation names that also appear in the page, so both
+                    assistive tech and tests need to tell the two apart. */}
+                <main
                   className="flex min-h-0 min-w-0 flex-1 flex-col max-md:w-full md:max-lg:w-[calc(100vw-58px)] md:max-lg:flex-none"
                   style={{ background: 'var(--bg)' }}
                 >
                   <Outlet />
-                </div>
+                </main>
               </div>
               <SettingsModal />
             </AppDataProvider>

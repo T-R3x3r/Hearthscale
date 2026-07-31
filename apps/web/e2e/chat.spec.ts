@@ -44,12 +44,23 @@ test('keeps a long conversation inside the transcript viewport', async ({ page }
   await expect(page.getByText('Relay connected')).toBeVisible();
 
   const composer = page.getByLabel('Message your local model');
-  const initialComposerBox = await composer.boundingBox();
-  expect(initialComposerBox).not.toBeNull();
-
   await composer.fill(prompt);
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeVisible();
+
+  // Wait for the answer itself, not for the send button to reappear: the
+  // composer keeps a send button in the empty state, so its presence says
+  // nothing about whether the stream has finished. Overwriting the row
+  // mid-stream would race the browser's own checkpoint writes.
+  await expect(
+    page
+      .getByRole('article', { name: 'Assistant message' })
+      .getByText(E2E_DEVICE_REPLY, { exact: true }),
+  ).toBeVisible();
+
+  // Measured once the thread exists: the empty state centres the composer,
+  // and comparing the two layouts would prove nothing about scrolling.
+  const initialComposerBox = await composer.boundingBox();
+  expect(initialComposerBox).not.toBeNull();
 
   const conversationId = new URL(page.url()).pathname.split('/').at(-1);
   expect(conversationId).toBeTruthy();
