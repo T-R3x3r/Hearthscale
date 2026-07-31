@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 import {
+  E2E_API_PORT,
   E2E_API_URL,
   E2E_AUTH_SECRET,
   E2E_BROKER_URL,
@@ -49,7 +50,7 @@ export default defineConfig({
       env: {
         ...process.env,
         NODE_ENV: 'test',
-        PORT: '3001',
+        PORT: E2E_API_PORT,
         DATABASE_URL: E2E_DATABASE_URL,
         INTERNAL_API_SECRET: 'e2e-internal-api-secret',
         BROKER_URL: E2E_BROKER_URL,

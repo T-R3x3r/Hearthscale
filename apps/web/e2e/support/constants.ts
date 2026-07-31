@@ -1,7 +1,11 @@
 // `app.localhost` exercises the same host-based, prefix-free routes as
 // app.hearthscale.com while still resolving to the local Vite server.
 export const E2E_WEB_URL = 'http://app.localhost:5173';
-export const E2E_API_URL = 'http://127.0.0.1:3001';
+// Overridable because 3001 is a common default: another project holding it
+// would otherwise make the whole suite unrunnable locally. Pair it with
+// VITE_API_PROXY so the dev server proxies to the same place.
+export const E2E_API_PORT = process.env.E2E_API_PORT ?? '3001';
+export const E2E_API_URL = `http://127.0.0.1:${E2E_API_PORT}`;
 export const E2E_BROKER_URL = 'http://127.0.0.1:18080';
 // Cookies are scoped by host rather than port. Keeping the browser relay on
 // app.localhost mirrors production's shared-domain cookie while the API and
