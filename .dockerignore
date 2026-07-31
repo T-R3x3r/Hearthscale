@@ -13,3 +13,9 @@ web
 client
 .env
 .env.*
+
+# End-to-end tests: never in either image. Mirrored in deploy.yml's
+# paths-ignore so editing a spec does not replace the Lightsail service —
+# which disconnects every paired device — for a byte-identical build.
+apps/web/e2e
+apps/web/playwright.config.ts

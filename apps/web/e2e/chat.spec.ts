@@ -104,10 +104,15 @@ test('keeps a long conversation inside the transcript viewport', async ({ page }
 
   await composer.fill('Continue from this long answer until I stop you.');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  // What this proves is a layout claim: 120 paragraphs of transcript must not
+  // push the composer's action out of the viewport. Which action is showing is
+  // a race — the seeded reply is short and streams at 20 tps, so on a fast
+  // runner it finishes between the click above and the assertion below — so
+  // accept either. Actually clicking Stop is covered by the next test.
   const stopButton = page.getByRole('button', { name: 'Stop generation', exact: true });
-  await expect(stopButton).toBeInViewport();
-  await stopButton.click({ trial: true });
-  await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeVisible();
+  const sendButton = page.getByRole('button', { name: 'Send message', exact: true });
+  await expect(stopButton.or(sendButton)).toBeInViewport();
+  await expect(sendButton).toBeVisible();
 });
 
 test('stops one generation and persists the cancelled state', async ({ page }) => {

@@ -20,6 +20,8 @@ on:
       - 'docs/**'
       - 'client/**'
       - '**/*.md'
+      - 'apps/web/e2e/**'
+      - 'apps/web/playwright.config.ts'
       - '.github/workflows/ci.yml'
       - '.github/workflows/client.yml'
       - '.github/workflows/release.yml'
