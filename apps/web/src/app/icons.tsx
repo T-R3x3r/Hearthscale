@@ -145,6 +145,9 @@ export const SidebarIcon = icon(
   </>,
 );
 
+/** Two stripes — the phone header's sidebar trigger. */
+export const MenuIcon = icon(<path d="M3 7h14M3 13h14" />, { strokeWidth: 1.7 });
+
 export const CopyIcon = icon(
   <>
     <rect x="7" y="3" width="10" height="12" rx="2" />

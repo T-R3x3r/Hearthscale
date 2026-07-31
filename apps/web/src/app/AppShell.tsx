@@ -47,7 +47,11 @@ export function AppShell({ basePath }: { basePath: '' | '/app' }) {
             <LoginPage sessionError={error?.message} callbackPath={appHome} errorPath={loginPath} />
           ) : (
             <AppDataProvider>
-              <div className="flex min-h-0 flex-1">
+              {/* Below lg the main pane keeps the width it has beside the
+                  rail, and an expanding sidebar shoves it off-screen — its
+                  layout must never reflow to a squeezed aspect. Phones drop
+                  the sidebar from the flow entirely (it becomes a drawer). */}
+              <div className="flex min-h-0 flex-1 max-lg:overflow-x-clip">
                 <Sidebar
                   userEmail={session.user.email}
                   userName={session.user.name ?? null}
@@ -55,7 +59,7 @@ export function AppShell({ basePath }: { basePath: '' | '/app' }) {
                   onSignOut={() => void signOut(appHome)}
                 />
                 <div
-                  className="flex min-h-0 min-w-0 flex-1 flex-col"
+                  className="flex min-h-0 min-w-0 flex-1 flex-col max-md:w-full md:max-lg:w-[calc(100vw-58px)] md:max-lg:flex-none"
                   style={{ background: 'var(--bg)' }}
                 >
                   <Outlet />

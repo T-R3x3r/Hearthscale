@@ -48,7 +48,7 @@ export function PairPage() {
     <>
       <PageHeader title="Pair a device" />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[480px] px-7 py-11">
+        <div className="mx-auto max-w-[480px] px-7 py-11 max-md:px-4 max-md:py-7">
           <h1 className="m-0 mb-1.5 text-[26px] font-semibold tracking-[-0.02em]">Pair a device</h1>
           <p className="m-0 mb-[18px] text-[14.5px]" style={{ color: 'var(--fg2)' }}>
             Install the Hearthscale client, then enter the code it shows you.

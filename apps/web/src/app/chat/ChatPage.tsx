@@ -459,7 +459,7 @@ export function ChatPage() {
       </PageHeader>
 
       {emptyState ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6 max-md:p-4">
           <h1 className="m-0 mb-[22px] text-center text-[28px] font-semibold tracking-[-0.02em]">
             What are you working on?
           </h1>
@@ -531,7 +531,7 @@ export function ChatPage() {
             )}
           </div>
 
-          <div className="shrink-0 px-6 pt-1 pb-5">
+          <div className="shrink-0 px-6 pt-1 pb-5 max-md:px-3 max-md:pb-3">
             <div className="mx-auto max-w-[760px]">
               <Notices
                 relayStatus={data.relayStatus}
@@ -556,7 +556,7 @@ export function ChatPage() {
                 textareaRef={textareaRef}
               />
               <p
-                className="mt-[9px] mb-0 text-center text-[11.5px]"
+                className="mt-[9px] mb-0 text-center text-[11.5px] max-md:hidden"
                 style={{ color: 'var(--fg3)' }}
               >
                 Enter to send · Shift+Enter for a new line · runs on your hardware
@@ -619,13 +619,15 @@ function ModelPicker({
         style={{ borderColor: 'var(--line)', background: 'var(--panel)', color: 'var(--fg2)' }}
       >
         <StatusDot size={6} on={selectedDevice !== null} />
-        <span className="max-w-[260px] overflow-hidden text-ellipsis">{label}</span>
+        <span className="max-w-[260px] overflow-hidden text-ellipsis max-md:max-w-[32vw]">
+          {label}
+        </span>
         <ChevronDownIcon size={13} />
       </button>
 
       {open && (
         <div
-          className="absolute top-[calc(100%+8px)] left-0 z-40 w-[320px] rounded-(--r) border p-2"
+          className="absolute top-[calc(100%+8px)] left-0 z-40 w-[320px] max-w-[calc(100vw-24px)] rounded-(--r) border p-2"
           style={{
             borderColor: 'var(--line)',
             background: 'var(--panel)',

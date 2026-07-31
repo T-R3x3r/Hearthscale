@@ -34,12 +34,17 @@ export function Composer({
   const innerRef = useRef<HTMLTextAreaElement | null>(null);
   const ref = textareaRef ?? innerRef;
 
-  // Grow with the draft up to the max height, then scroll.
+  // Grow with the draft up to the max height, then scroll. Overflow stays
+  // hidden until the cap is actually hit: the measured scrollHeight rounds
+  // down from a fractional line-height, and that sub-pixel "overflow" would
+  // otherwise paint a scrollbar next to a single empty line.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    const capped = el.scrollHeight > 160;
+    el.style.height = `${capped ? 160 : el.scrollHeight}px`;
+    el.style.overflowY = capped ? 'auto' : 'hidden';
   }, [draft, ref]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {

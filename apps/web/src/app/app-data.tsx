@@ -17,6 +17,7 @@ import {
   type ConversationSummary,
   type DeviceSummary,
 } from './api.ts';
+import { MOBILE_QUERY } from './media.ts';
 import { useRelay, type RelayInferenceMessage, type RelayStatus } from './chat/useRelay.ts';
 
 /**
@@ -64,6 +65,14 @@ interface AppData {
   settingsOpen: boolean;
   openSettings: () => void;
   closeSettings: () => void;
+
+  /**
+   * Sidebar state, owned here so the page headers can drive it: expanded vs
+   * rail on desktop/tablet (persisted), open vs hidden drawer on phones
+   * (always starts hidden).
+   */
+  sidebarOpen: boolean;
+  setSidebarOpen: (open: boolean) => void;
 }
 
 const AppDataContext = createContext<AppData | null>(null);
@@ -73,6 +82,8 @@ export function useAppData(): AppData {
   if (!data) throw new Error('useAppData outside AppDataProvider');
   return data;
 }
+
+const SIDEBAR_MODE_KEY = 'hs-sidebar';
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
   const [devices, setDevices] = useState<DeviceSummary[] | null>(null);
@@ -84,6 +95,29 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [generationActive, setGenerationActive] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpenState] = useState(
+    () =>
+      !window.matchMedia(MOBILE_QUERY).matches && localStorage.getItem(SIDEBAR_MODE_KEY) !== 'rail',
+  );
+
+  const setSidebarOpen = useCallback((open: boolean) => {
+    setSidebarOpenState(open);
+    // The drawer state on phones is ephemeral; only the desktop rail persists.
+    if (!window.matchMedia(MOBILE_QUERY).matches) {
+      localStorage.setItem(SIDEBAR_MODE_KEY, open ? 'full' : 'rail');
+    }
+  }, []);
+
+  // Entering phone width with the sidebar expanded would drop a full-screen
+  // drawer over the content; start closed instead.
+  useEffect(() => {
+    const media = window.matchMedia(MOBILE_QUERY);
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setSidebarOpenState(false);
+    };
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
 
   const refreshDevices = useCallback(async () => {
     const result = await listDevices();
@@ -225,6 +259,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       settingsOpen,
       openSettings: () => setSettingsOpen(true),
       closeSettings: () => setSettingsOpen(false),
+      sidebarOpen,
+      setSidebarOpen,
     }),
     [
       devices,
@@ -247,6 +283,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       runtimeError,
       generationActive,
       settingsOpen,
+      sidebarOpen,
+      setSidebarOpen,
     ],
   );
 

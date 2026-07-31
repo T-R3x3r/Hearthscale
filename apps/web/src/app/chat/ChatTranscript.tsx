@@ -33,7 +33,7 @@ export function ChatTranscript({
   }, [transcriptVersion]);
 
   return (
-    <div className="mx-auto w-full max-w-[760px] px-6 pt-8 pb-2">
+    <div className="mx-auto w-full max-w-[760px] px-6 pt-8 pb-2 max-md:px-4 max-md:pt-5">
       {messages.map((message) => (
         <MessageRow
           key={message.id}

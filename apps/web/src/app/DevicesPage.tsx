@@ -57,7 +57,7 @@ export function DevicesPage() {
     <>
       <PageHeader title="Devices" />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[840px] px-7 py-10">
+        <div className="mx-auto max-w-[840px] px-7 py-10 max-md:px-4 max-md:py-6">
           <h1 className="m-0 mb-1.5 text-[26px] font-semibold tracking-[-0.02em]">Your devices</h1>
           <p className="m-0 mb-[26px] text-[14.5px]" style={{ color: 'var(--fg2)' }}>
             Machines running the Hearthscale client. Models on these answer your chats.
@@ -88,7 +88,7 @@ export function DevicesPage() {
               {devices.map((device, index) => (
                 <div
                   key={device.id}
-                  className="flex flex-wrap items-center gap-4 px-5 py-[18px]"
+                  className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-5 py-[18px] max-md:px-4"
                   style={
                     index < devices.length - 1
                       ? { borderBottom: '1px solid var(--line)' }
@@ -96,7 +96,9 @@ export function DevicesPage() {
                   }
                 >
                   <StatusDot on={device.online} ring={device.online} />
-                  <div className="min-w-[180px] flex-1">
+                  {/* On phones the name block takes the rest of the first
+                      line, wrapping models and actions onto their own rows. */}
+                  <div className="min-w-[180px] flex-1 max-md:min-w-[calc(100%-24px)]">
                     {editing?.id === device.id ? (
                       <form
                         onSubmit={(event) => void onRename(event, device)}
@@ -151,25 +153,30 @@ export function DevicesPage() {
                       {presenceLine(device)}
                     </p>
                   </div>
-                  <p className="m-0 flex-1 font-mono text-[11.5px]" style={{ color: 'var(--fg2)' }}>
+                  <p
+                    className="m-0 flex-1 font-mono text-[11.5px] max-md:w-full max-md:flex-none max-md:pl-6"
+                    style={{ color: 'var(--fg2)' }}
+                  >
                     {device.models.length > 0
                       ? device.models.map((model) => model.id).join(', ')
                       : 'No models yet'}
                   </p>
-                  <DeviceButton
-                    icon={<RenameIcon />}
-                    disabled={busy?.id === device.id || editing?.id === device.id}
-                    onClick={() => setEditing({ id: device.id, name: device.name ?? '' })}
-                  >
-                    Rename
-                  </DeviceButton>
-                  <DeviceButton
-                    icon={<UnpairIcon />}
-                    disabled={busy?.id === device.id || editing?.id === device.id}
-                    onClick={() => void onUnpair(device)}
-                  >
-                    {busy?.id === device.id && busy.action === 'unpair' ? 'Unpairing…' : 'Unpair'}
-                  </DeviceButton>
+                  <div className="flex gap-2 max-md:pl-6">
+                    <DeviceButton
+                      icon={<RenameIcon />}
+                      disabled={busy?.id === device.id || editing?.id === device.id}
+                      onClick={() => setEditing({ id: device.id, name: device.name ?? '' })}
+                    >
+                      Rename
+                    </DeviceButton>
+                    <DeviceButton
+                      icon={<UnpairIcon />}
+                      disabled={busy?.id === device.id || editing?.id === device.id}
+                      onClick={() => void onUnpair(device)}
+                    >
+                      {busy?.id === device.id && busy.action === 'unpair' ? 'Unpairing…' : 'Unpair'}
+                    </DeviceButton>
+                  </div>
                 </div>
               ))}
             </div>
@@ -187,7 +194,7 @@ export function DevicesPage() {
               <button
                 type="button"
                 onClick={() => void navigate(toApp('/pair'))}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-(--r-sm) border-0 px-4 py-[9px] text-[13.5px] font-semibold hover:brightness-105"
+                className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-(--r-sm) border-0 px-4 py-[9px] text-[13.5px] font-semibold hover:brightness-105 max-md:w-full"
                 style={{
                   background: 'var(--grad)',
                   color: 'var(--goldink)',
