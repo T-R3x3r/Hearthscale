@@ -480,7 +480,7 @@ jobs:
           ls -l dist
           gh release create "${GITHUB_REF_NAME}" \
             --repo "$REPO" \
-            --title "Hearth ${VERSION}" \
+            --title "Hearthscale ${VERSION}" \
             --generate-notes \
             "dist/Hearthscale-${VERSION}.dmg" \
             "dist/Hearthscale-${VERSION}-setup.exe"
