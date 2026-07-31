@@ -164,6 +164,14 @@ export const SidebarIcon = icon(
   </>,
 );
 
+/** Shield — the operator surface. Reserved for admin-only affordances. @category Icons */
+export const ShieldIcon = icon(
+  <path d="M10 2.6l6 2.2v4.9c0 3.4-2.4 6.2-6 7.7-3.6-1.5-6-4.3-6-7.7V4.8z" />,
+  {
+    strokeWidth: 1.6,
+  },
+);
+
 /** Two stripes — the phone header's sidebar trigger. @category Icons */
 export const MenuIcon = icon(<path d="M3 7h14M3 13h14" />, { strokeWidth: 1.7 });
 

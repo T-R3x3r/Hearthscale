@@ -61,6 +61,7 @@
     "SendIcon": "src/icons.tsx",
     "SettingRow": "src/SettingRow.tsx",
     "Sheet": "src/Sheet.tsx",
+    "ShieldIcon": "src/icons.tsx",
     "SidebarIcon": "src/icons.tsx",
     "SidebarItem": "src/SidebarItem.tsx",
     "SignOutIcon": "src/icons.tsx",

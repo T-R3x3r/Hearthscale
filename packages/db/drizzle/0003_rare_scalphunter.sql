@@ -1,0 +1,2 @@
+ALTER TABLE "hearthscale"."user" ADD COLUMN "role" text DEFAULT 'user' NOT NULL;--> statement-breakpoint
+ALTER TABLE "hearthscale"."user" ADD CONSTRAINT "user_role_valid" CHECK ("hearthscale"."user"."role" in ('user', 'admin'));

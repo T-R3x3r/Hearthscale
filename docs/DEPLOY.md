@@ -74,10 +74,13 @@ the project's Cloudflare Tunnel, point these public hostnames to
 
 - `hearthscale.com`
 - `app.hearthscale.com`
+- `admin.hearthscale.com`
 - `broker.hearthscale.com`
 
-The Caddy catch-all sends the first two hosts to the app container; a dedicated
-vhost sends the third to the broker. Cloudflare terminates TLS; Caddy
+The Caddy catch-all sends the first three hosts to the app container; a
+dedicated vhost sends the last to the broker. The SPA picks its surface from
+the hostname alone, so adding the admin console needed a tunnel hostname and
+nothing else in `infra/caddy`. Cloudflare terminates TLS; Caddy
 intentionally has `auto_https off`.
 
 ### 3. Google OAuth client
@@ -109,15 +112,16 @@ public launch, decide the consent-screen publishing and verification work
 Repo → **Settings → Secrets and variables → Actions**. These names are consumed
 by `deploy.yml`:
 
-| Secret                                        | Value                                                    |
-| --------------------------------------------- | -------------------------------------------------------- |
-| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | from step 1                                              |
-| `CLOUDFLARE_TUNNEL_TOKEN`                     | token for the project's tunnel                           |
-| `DATABASE_URL`                                | PlanetScale URL for the dedicated `hearthscale_app` role |
-| `BETTER_AUTH_SECRET`                          | `openssl rand -base64 32`                                |
-| `GOOGLE_CLIENT_ID`                            | OAuth web client from step 3                             |
-| `GOOGLE_CLIENT_SECRET`                        | OAuth web client secret from step 3                      |
-| `INTERNAL_API_SECRET`                         | `openssl rand -base64 32`; shared by the app and broker  |
+| Secret                                        | Value                                                         |
+| --------------------------------------------- | ------------------------------------------------------------- |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | from step 1                                                   |
+| `CLOUDFLARE_TUNNEL_TOKEN`                     | token for the project's tunnel                                |
+| `DATABASE_URL`                                | PlanetScale URL for the dedicated `hearthscale_app` role      |
+| `BETTER_AUTH_SECRET`                          | `openssl rand -base64 32`                                     |
+| `GOOGLE_CLIENT_ID`                            | OAuth web client from step 3                                  |
+| `GOOGLE_CLIENT_SECRET`                        | OAuth web client secret from step 3                           |
+| `INTERNAL_API_SECRET`                         | `openssl rand -base64 32`; shared by the app and broker       |
+| `ADMIN_EMAILS`                                | optional; see [Granting admin access](#granting-admin-access) |
 
 `BETTER_AUTH_SECRET` must be stable and at least 32 characters. The workflow
 passes this **same production value** to the broker container; that is how it
@@ -183,6 +187,27 @@ or run the workflow manually and verify:
 
 The raw `*.cs.amazonlightsail.com` URL remains useful for health debugging, but
 Google OAuth must use the configured `app.hearthscale.com` callback.
+
+### Granting admin access
+
+`admin.hearthscale.com` is gated on `hearthscale.user.role`, which every
+account starts at `'user'`. An administrator promotes others from **Accounts**, so only
+the _first_ one needs granting from outside the product. Two ways, either is
+fine:
+
+- Set the `ADMIN_EMAILS` GitHub secret to a comma-separated list and redeploy.
+  Anyone listed is treated as an administrator whether or not their row says
+  so, which also makes it the way back in if the last admin row is lost.
+- Or run one statement against production:
+
+  ```sql
+  update hearthscale."user" set role = 'admin' where email = 'you@example.com';
+  ```
+
+The role is re-read from Postgres on every admin request, so both a promotion
+and a revocation take effect on the account's next request — not at their next
+sign-in. Removing an address from `ADMIN_EMAILS` needs a redeploy to take
+effect; a row demotion does not.
 
 ---
 

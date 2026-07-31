@@ -1,6 +1,10 @@
 // `app.localhost` exercises the same host-based, prefix-free routes as
 // app.hearthscale.com while still resolving to the local Vite server.
 export const E2E_WEB_URL = 'http://app.localhost:5173';
+// The operator console is its own host in production. Same Vite server, same
+// signed cookie — production scopes it to the apex so it reaches every
+// subdomain, and the fixture installs it on both origins for the same reason.
+export const E2E_ADMIN_URL = 'http://admin.localhost:5173';
 // Overridable because 3001 is a common default: another project holding it
 // would otherwise make the whole suite unrunnable locally. Pair it with
 // VITE_API_PROXY so the dev server proxies to the same place.

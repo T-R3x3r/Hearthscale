@@ -241,6 +241,10 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           INTERNAL_API_SECRET: ${{ secrets.INTERNAL_API_SECRET }}
+          # Optional. Bootstraps /admin for the addresses listed, so the first
+          # administrator does not need a psql session against production.
+          # Unset is fine: `user.role` remains the source of truth either way.
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
           CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
         run: |
           set -euo pipefail
@@ -255,6 +259,7 @@ jobs:
             --arg google_client_id "$GOOGLE_CLIENT_ID" \
             --arg google_client_secret "$GOOGLE_CLIENT_SECRET" \
             --arg internal_secret "$INTERNAL_API_SECRET" \
+            --arg admin_emails "${ADMIN_EMAILS:-}" \
             '{
               caddy: {
                 image: $caddy_image,
@@ -274,7 +279,8 @@ jobs:
                   GOOGLE_CLIENT_ID: $google_client_id,
                   GOOGLE_CLIENT_SECRET: $google_client_secret,
                   BROKER_URL: "http://localhost:3002",
-                  INTERNAL_API_SECRET: $internal_secret
+                  INTERNAL_API_SECRET: $internal_secret,
+                  ADMIN_EMAILS: $admin_emails
                 }
               },
               broker: {

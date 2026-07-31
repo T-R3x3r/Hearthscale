@@ -28,12 +28,14 @@ import {
   PinnedIcon,
   RenameIcon,
   SearchIcon,
+  ShieldIcon,
   SidebarIcon,
   SignOutIcon,
   StatusDot,
 } from '@hearthscale/ui';
 import { useIsMobile } from './media.ts';
 import { useAppPath } from './route-paths.tsx';
+import { adminHomeHref } from '../surface.ts';
 
 interface SidebarProps {
   userEmail: string;
@@ -596,6 +598,10 @@ export function Sidebar({ userEmail, userName, currentConversationId, onSignOut 
                   Pair a device
                 </AccountButton>
                 <AccountDownloadLink href={downloads.primary.href} />
+                {/* A link, not a route: the console is its own host. Hidden
+                    for everyone else as a courtesy — what actually gates it is
+                    the server, not this condition. */}
+                {data.isAdmin && <AccountAdminLink href={adminHomeHref()} />}
                 <div className="mx-1 my-[5px] h-px" style={{ background: 'var(--line)' }} />
                 <AccountButton
                   icon={<SignOutIcon stroke="var(--fg3)" />}
@@ -716,6 +722,19 @@ function AccountButton({
       {icon}
       {children}
     </button>
+  );
+}
+
+/** Same row treatment, but a cross-origin link to the admin console. */
+function AccountAdminLink({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      className="flex w-full cursor-pointer items-center gap-[9px] rounded-(--r-sm) px-2.5 py-2 text-left text-[13.5px] whitespace-nowrap text-(--fg) no-underline hover:bg-(--hover)"
+    >
+      <ShieldIcon stroke="var(--fg3)" />
+      Admin
+    </a>
   );
 }
 

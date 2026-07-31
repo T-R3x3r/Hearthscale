@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   deleteConversation,
+  getAdminAccess,
   getRuntimeConfig,
   listConversations,
   listDevices,
@@ -50,6 +51,13 @@ interface AppData {
   setConversationPinned: (id: string, pinned: boolean) => Promise<void>;
   archiveConversation: (id: string) => Promise<boolean>;
   removeConversation: (id: string) => Promise<boolean>;
+
+  /**
+   * Whether this account may open `/admin`. `null` while the check is in
+   * flight, so the nav never flashes an entry it is about to withdraw. This is
+   * presentation only — every admin route is gated again on the server.
+   */
+  isAdmin: boolean | null;
 
   relayStatus: RelayStatus;
   relaySendChat: ReturnType<typeof useRelay>['sendChat'];
@@ -93,6 +101,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [sidebarError, setSidebarError] = useState<string | null>(null);
   const [brokerUrl, setBrokerUrl] = useState<string | null | undefined>(undefined);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [generationActive, setGenerationActive] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sidebarOpen, setSidebarOpenState] = useState(
@@ -163,6 +172,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         setRuntimeError(result.error);
       }
     });
+    // Once per session. A failure resolves to "not an admin", which only ever
+    // hides a link — the routes themselves answer 403 regardless.
+    void getAdminAccess().then((result) => setIsAdmin(result.ok && result.data.admin));
     void refreshConversations();
     void refreshDevices();
     // Presence comes from a Postgres mirror the broker writes, so polling is
@@ -248,6 +260,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setConversationPinned,
       archiveConversation,
       removeConversation,
+      isAdmin,
       relayStatus: relay.status,
       relaySendChat: relay.sendChat,
       relayCancel: relay.cancel,
@@ -275,6 +288,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setConversationPinned,
       archiveConversation,
       removeConversation,
+      isAdmin,
       relay.status,
       relay.sendChat,
       relay.cancel,

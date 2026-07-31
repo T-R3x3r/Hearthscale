@@ -30,7 +30,7 @@ brand/visual rules in [`BRAND.md`](BRAND.md).
 | Hosting  | **AWS Lightsail Container Service** (nano) behind **Caddy** + a **Cloudflare Tunnel** — **the whole MVP, product included** (decided 2026-07-25; see §7)            |
 | Database | **Drizzle ORM + node-postgres → PlanetScale Postgres**, in a dedicated `hearthscale` schema                                                                         |
 | Auth     | **Better Auth**, **Google only** — no email/password for the MVP (decided 2026-07-25)                                                                               |
-| Product  | **Zod** wire protocol + **WebSocket broker**; **Rust** daemon `client/core`, **Tauri** shell `client/app`, and signed/notarized DMG — all built                   |
+| Product  | **Zod** wire protocol + **WebSocket broker**; **Rust** daemon `client/core`, **Tauri** shell `client/app`, and signed/notarized DMG — all built                     |
 
 Deliberately few, boring dependencies — no Next.js/Nest, no state library. Add
 libraries only when a real need appears.
@@ -275,6 +275,11 @@ apps/web/    Vite SPA + react-router + Tailwind
     /pair                device-code confirmation
     /devices             paired-device dashboard
     /chat[/<id>]         persisted streaming chat
+  admin.hearthscale.com/ operator console (admin accounts only)
+    /                    overview — counts and 30-day activity
+    /accounts            accounts, their devices and usage; role changes
+    /devices             every paired device on the deployment
+    /activity            conversation feed (size and outcome; never content)
 apps/api/    Express — /api, Better Auth, authenticated client download,
                        device + conversation/message CRUD
 apps/broker/ WebSocket relay (separate image/container, live at broker.hearthscale.com)
@@ -292,6 +297,12 @@ apps/broker/ WebSocket relay (separate image/container, live at broker.hearthsca
   state rather than being mistaken for an empty account. Old `/app/*` URLs
   redirect to their prefix-free equivalents. Localhost retains `/app/*` so the
   existing single-origin OAuth and Compose workflow keeps working.
+- **`admin.hearthscale.com` is a third surface, not a route** (decided
+  2026-07-31). It rides the same catch-all to the same container and the same
+  apex-scoped session cookie, so it cost one Cloudflare hostname and
+  `admin.<domain>` in `trustedOrigins`. Keeping it out of the product shell is
+  the point: an operator console framed by the operator's own conversation
+  sidebar reads as part of their account rather than a view over everyone's.
 - **Auth lives in `apps/api`**, mounted per §6 — the Express app is already the
   place for it, and now there is no competing Next.js route handler.
 - **The signed macOS client ships in the app image for the MVP** (decided

@@ -234,3 +234,93 @@ export const deleteConversation = (id: string) =>
   request<{ ok: true }>(`/api/conversations/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
+
+// ---------- Admin ----------
+// Mirrors `apps/api/src/routes/admin.ts`. Every shape here is activity, never
+// content: no message bodies and no conversation titles cross this boundary.
+
+export type UserRole = 'user' | 'admin';
+
+export interface AdminOverview {
+  totals: {
+    users: number;
+    admins: number;
+    devices: number;
+    devicesOnline: number;
+    devicesRevoked: number;
+    conversations: number;
+    messages: number;
+    activeSessions: number;
+  };
+  lastSevenDays: { users: number; conversations: number; messages: number };
+  daily: { day: string; users: number; conversations: number; messages: number }[];
+}
+
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  createdAt: string;
+  devices: number;
+  devicesOnline: number;
+  conversations: number;
+  messages: number;
+  lastActiveAt: string | null;
+}
+
+export interface AdminDevice {
+  id: string;
+  name: string | null;
+  online: boolean;
+  lastSeenAt: string | null;
+  hardware: { platform: string; chip: string; memoryBytes: number } | null;
+  models: { id: string; name: string }[];
+  revokedAt: string | null;
+  createdAt: string;
+  userId: string;
+  userEmail: string;
+}
+
+export interface AdminActivityRow {
+  id: string;
+  model: string;
+  createdAt: string;
+  updatedAt: string;
+  archived: boolean;
+  userEmail: string;
+  deviceName: string | null;
+  messages: number;
+  errors: number;
+}
+
+/**
+ * Session-gated, not admin-gated: the shell asks this on every load to decide
+ * whether the account sees an Admin entry at all, so a plain user must get a
+ * clean `admin: false` rather than a 403.
+ */
+export const getAdminAccess = () =>
+  request<{ ok: true; admin: boolean; email: string; name: string }>('/api/admin/access');
+
+export const getAdminOverview = () => request<{ ok: true } & AdminOverview>('/api/admin/overview');
+
+export const listAdminUsers = (query = '') =>
+  request<{ ok: true; users: AdminUser[] }>(
+    `/api/admin/users${query.trim() === '' ? '' : `?q=${encodeURIComponent(query.trim())}`}`,
+  );
+
+export const listAdminDevices = () =>
+  request<{ ok: true; devices: AdminDevice[] }>('/api/admin/devices');
+
+export const listAdminActivity = () =>
+  request<{ ok: true; conversations: AdminActivityRow[] }>('/api/admin/activity');
+
+export const setUserRole = (id: string, role: UserRole) =>
+  request<{ ok: true; user: { id: string; email: string; role: UserRole } }>(
+    `/api/admin/users/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ role }),
+    },
+  );

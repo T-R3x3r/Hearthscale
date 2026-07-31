@@ -65,10 +65,31 @@ export const config = {
     googleClientId: (process.env.GOOGLE_CLIENT_ID ?? '').trim(),
     googleClientSecret: (process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
   },
-  /** Both public surfaces may initiate auth and receive its final redirect. */
+  /**
+   * Bootstrap for `/admin`. The `user.role` column is the real source of
+   * truth; this exists because the first admin cannot be granted through the
+   * UI, and hand-editing production Postgres to get one is worse than an env
+   * var. Comma-separated, matched case-insensitively against the account's
+   * email. Anyone listed is an admin whether or not their row says so.
+   */
+  adminEmails: (process.env.ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter((email) => email !== ''),
+
+  /**
+   * Every public surface may initiate auth and receive its final redirect.
+   *
+   * `admin.` is here because the operator console signs in on its own host:
+   * Better Auth validates the browser's Origin and the `callbackURL` against
+   * this list. Google is unaffected — the OAuth redirect URI comes from
+   * `baseURL` (the app host) whichever surface started the flow.
+   */
   trustedOrigins: [
     publicUrl,
-    ...(siteDomain ? [`https://${siteDomain}`, `https://app.${siteDomain}`] : []),
+    ...(siteDomain
+      ? [`https://${siteDomain}`, `https://app.${siteDomain}`, `https://admin.${siteDomain}`]
+      : []),
   ].filter((origin, index, all) => all.indexOf(origin) === index),
 } as const;
 

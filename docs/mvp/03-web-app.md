@@ -218,6 +218,47 @@ answer through the real broker; no WebSocket is mocked. See
   stable `client-v*` private Release asset; a client release does not trigger a
   deploy.
 
+### 4b. Admin console — **built 2026-07-31**
+
+**Its own host**, `admin.hearthscale.com` (Overview · Accounts · Devices ·
+Activity), built from `@hearthscale/ui` and code-split so an ordinary account
+never downloads it. It started as `/admin` inside the app and was moved the
+same day: the app's chrome put a list of the operator's own conversations
+beside a table of other people's accounts, which is the wrong frame for the
+job. `AdminShell` therefore replaces `AppShell` entirely — no sidebar, no
+relay socket, no settings modal.
+
+- **Serving it costs nothing new.** Caddy's `:80` block is a catch-all for
+  everything but `broker.*`, so the third hostname reaches the same app
+  container. The only external step is a Cloudflare Tunnel public hostname.
+- **Auth works because the cookie is apex-scoped.** `SITE_DOMAIN` already
+  scopes the session to `hearthscale.com`, the same mechanism that lets the
+  browser relay authenticate against `broker.`. Signing in _on_ the admin host
+  also works: Better Auth's Google redirect URI comes from `baseURL` (the app
+  host) whichever surface starts the flow, so only `admin.<domain>` in
+  `trustedOrigins` was needed.
+- **Local development keeps a `/admin` path mount**, exactly the way it keeps
+  `/app`, because a stock box resolves neither `app.localhost` nor
+  `admin.localhost`.
+
+- **Access** is `hearthscale.user.role` (`'user' | 'admin'`, DB default
+  `'user'`), re-read from Postgres on every admin request so a promotion or a
+  revocation lands on the next request rather than the next sign-in. The
+  optional `ADMIN_EMAILS` allowlist grants the first administrator without a
+  psql session against production — see
+  [`DEPLOY.md`](../DEPLOY.md#granting-admin-access). Better Auth never writes
+  `role`; the column is outside its declared schema.
+- **The rule that shapes the whole surface: it reports activity, not content.**
+  No route returns a message body, a conversation title or a device token —
+  only counts, timestamps and the account they belong to. The product's claim
+  is that a chat runs on the user's own hardware; an admin panel that rendered
+  other people's chats would quietly retract it. `apps/api/test/admin.test.ts`
+  asserts the absence directly, so relaxing it fails a test rather than
+  slipping through review.
+- Account counts come from correlated subqueries, not joins: three left joins
+  onto one user row multiply each other's cardinality and return wrong numbers
+  without failing.
+
 ### 5. Deploy — **complete**
 
 The app and broker containers both run on the Lightsail service, at

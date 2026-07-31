@@ -13,6 +13,7 @@ export {
   type PersistedFinishReason,
   type PersistedMessageRole,
   type PersistedMessageStatus,
+  type UserRole,
 } from './schema.js';
 export {
   createDatabase,

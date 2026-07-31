@@ -78,6 +78,7 @@ export {
   NewChatIcon,
   ClockIcon,
   SidebarIcon,
+  ShieldIcon,
   MenuIcon,
   CopyIcon,
   RegenerateIcon,

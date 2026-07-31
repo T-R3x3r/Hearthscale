@@ -26,15 +26,28 @@ export const hs = pgSchema('hearthscale');
 // Shape follows Better Auth's expected tables. The broker only ever reads
 // `session`; everything else is the web app's.
 
-export const user = hs.table('user', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  email: text('email').notNull().unique(),
-  emailVerified: boolean('email_verified').notNull().default(false),
-  image: text('image'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export type UserRole = 'user' | 'admin';
+
+export const user = hs.table(
+  'user',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    email: text('email').notNull().unique(),
+    emailVerified: boolean('email_verified').notNull().default(false),
+    image: text('image'),
+    /**
+     * Access to `/admin`. Not a Better Auth field — the adapter only ever
+     * writes the columns above, so the DB default is what a newly signed-up
+     * account gets. Grant with `update hearthscale."user" set role = 'admin'`,
+     * or bootstrap the first one through the API's `ADMIN_EMAILS`.
+     */
+    role: text('role').notNull().default('user').$type<UserRole>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check('user_role_valid', sql`${table.role} in ('user', 'admin')`)],
+);
 
 export const session = hs.table(
   'session',
