@@ -188,6 +188,30 @@ or run the workflow manually and verify:
 The raw `*.cs.amazonlightsail.com` URL remains useful for health debugging, but
 Google OAuth must use the configured `app.hearthscale.com` callback.
 
+### Running the pipeline by hand
+
+A push to `main` runs the suite and, if it passes and the diff can change a
+container image, deploys. Both halves are also runnable on their own — the gate
+is the default path, not the only one, because a pipeline you cannot take apart
+during an incident gets worked around permanently instead.
+
+| I want to…                       | Actions ▸                                             |
+| -------------------------------- | ----------------------------------------------------- |
+| run the suite on any ref         | **CI** ▸ Run workflow                                 |
+| deploy exactly what is on main   | **Deploy (AWS Lightsail)** ▸ Run workflow             |
+| deploy without running the suite | same, with **Deploy without running CI first** ticked |
+
+A manual deploy always ships: `shippable` only consults a diff for `push`
+events, and a dispatch means "deploy now". That is also the way to redeploy
+after editing a workflow file, since `.github/workflows/` cannot change an
+image and so never ships on its own.
+
+**A deploy workflow reporting success does not mean the new image is live.**
+The final step _creates_ the Lightsail deployment and returns; the containers
+roll over afterwards. Poll something only the new build serves — after the
+admin console shipped, `/api/admin/access` kept returning `404` from the old
+image for several minutes after the workflow went green.
+
 ### Granting admin access
 
 `admin.hearthscale.com` is gated on `hearthscale.user.role`, which every

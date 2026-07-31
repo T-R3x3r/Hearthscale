@@ -14,9 +14,17 @@ name: CI
 # `workflow_call` is what closes it: deploy.yml runs this as its first job and
 # only reaches Lightsail on success. The `push` trigger is gone from here
 # precisely so the suite does not run twice on the same commit.
+#
+# Each half stays runnable on its own, on purpose:
+#   - this suite alone, on any ref  → Actions ▸ CI ▸ Run workflow
+#   - a deploy with no suite at all → Actions ▸ Deploy ▸ Run workflow,
+#                                     `skip_checks: true`
+# The gate is the *default* path, not the only one — a pipeline you cannot take
+# apart during an incident gets worked around permanently instead.
 on:
   pull_request:
   workflow_call:
+  workflow_dispatch:
 
 jobs:
   # One workspace: apps/web, apps/api, apps/broker and packages/* install,
