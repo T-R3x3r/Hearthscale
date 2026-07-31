@@ -96,6 +96,7 @@ In Google Cloud Console:
    - `http://localhost:5173`
    - `http://localhost:8080`
    - `https://app.hearthscale.com`
+   - `https://admin.hearthscale.com` _(added 2026-07-31 with the admin console)_
 4. Add authorised redirect URIs:
    - `http://localhost:5173/api/auth/callback/google`
    - `http://localhost:8080/api/auth/callback/google`
@@ -103,9 +104,24 @@ In Google Cloud Console:
 5. Copy the client ID and client secret. They belong only in local `.env` and
    secret stores, never in tracked files.
 
+**There is deliberately no `admin.hearthscale.com` redirect URI, and adding one
+would not help.** Better Auth derives the redirect from `baseURL`, which is
+`PUBLIC_URL` — the app host — no matter which surface began the flow. Signing
+in on the console goes: browser posts to `admin.hearthscale.com/api/auth/…` →
+Google returns to `app.hearthscale.com/api/auth/callback/google` → Better Auth
+sets the apex-scoped cookie and redirects back to the console. What makes the
+first and last hops legal is the API's `trustedOrigins` (`config.ts`, which
+derives `admin.<SITE_DOMAIN>`), not anything in the Google console. If sign-in
+from the console ever breaks with an origin error, that list is where to look.
+
 Testing mode is deliberately the demo setup, not a launch decision. Before a
 public launch, decide the consent-screen publishing and verification work
-(including any required legal URLs) rather than inventing it here.
+(including any required legal URLs) rather than inventing it here. Note that
+Testing mode is currently doing unintended double duty: it limits sign-in to
+explicitly added test users, which is the only thing keeping strangers off the
+sign-in screen at all. Publishing the consent screen removes that, and the
+admin console's own gate becomes the sole barrier — which is what it is
+designed to be, but the change is worth making deliberately.
 
 ### 4. GitHub secrets
 
