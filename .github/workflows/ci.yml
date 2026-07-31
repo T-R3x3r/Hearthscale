@@ -1,15 +1,22 @@
 name: CI
 
-# Pull requests **and** direct pushes to main (revised 2026-07-31). The
-# PR-only rule of 2026-07-29 assumed every change lands through a PR; work now
-# also lands straight on main, and deploy.yml ships whatever is there. Testing
-# only PRs would mean the deployed commit is the one nothing checked. Pushes
-# that arrive by merging a green PR do re-run this suite — the duplicate bill
-# is the price of never deploying an untested commit.
+# Pull requests, and every push to main **through deploy.yml**, which calls
+# this workflow and refuses to ship unless it passes (revised 2026-07-31,
+# second pass).
+#
+# The history is worth keeping, because each step fixed half the problem. The
+# 2026-07-29 rule ran this on PRs only, which left a commit pushed straight to
+# main untested. The first 2026-07-31 pass added a `push` trigger here — so
+# main was tested, but deploy.yml still ran in parallel and shipped whatever
+# was there regardless of the result. Testing a commit while deploying it
+# anyway is not a gate.
+#
+# `workflow_call` is what closes it: deploy.yml runs this as its first job and
+# only reaches Lightsail on success. The `push` trigger is gone from here
+# precisely so the suite does not run twice on the same commit.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 
 jobs:
   # One workspace: apps/web, apps/api, apps/broker and packages/* install,

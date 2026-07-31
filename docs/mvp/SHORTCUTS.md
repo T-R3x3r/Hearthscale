@@ -568,7 +568,7 @@ validation, busy state, and API errors. It calls the existing
 ownership-predicated route; Playwright renames the real seeded device and
 reloads the page to prove the new name is durable.
 
-### 6.14 Every merge to `main` redeploys production — **Medium**
+### 6.14 Every merge to `main` redeploys production — **Resolved 2026-07-31**
 
 `deploy.yml` triggers on any push to `main`, with no path filter. Merging a
 docs-only or client-only change therefore replaces the entire Lightsail service,
@@ -585,10 +585,22 @@ _What breaks:_ nothing today, with one device belonging to us. With real users
 it is an outage per documentation typo, and it discourages exactly the small
 frequent doc commits this repo runs on.
 
-**Fix:** `paths-ignore` on the deploy workflow for `docs/**`, `client/**`,
-`**/*.md` — mirroring `.dockerignore`, which is the honest definition of "cannot
-change the image". Keep `workflow_dispatch` so a deploy can always be forced.
-Worth pairing with a note that the two lists must stay in step.
+**Fixed 2026-07-31, in two passes.** The first added `paths-ignore` to the
+deploy trigger, mirroring `.dockerignore`. That worked, but it made _testing_
+and _shipping_ the same decision — a trigger filter decides whether the
+workflow runs at all, so the deploy could never be made to wait on CI, and for
+a few days `deploy.yml` and `ci.yml` raced each other on every push to `main`:
+the commit was tested and shipped in parallel, and a red suite reached
+production anyway.
+
+The second pass split them. `deploy.yml` now triggers on **every** push to
+`main` and resolves two independent questions as jobs: `ci` (does it pass?) and
+`shippable` (can this diff change an image?). The deploy job needs both. So a
+docs-only push is tested and does not deploy, and a red suite cannot reach
+Lightsail — `workflow_dispatch` with `skip_checks: true` is the only way past,
+which is what a hotfix during a flaky suite uses. The `shippable` list and
+`.dockerignore` must still be kept in step; `.dockerignore` remains the honest
+definition of "cannot change the image".
 
 ### 6.15 The downloadable client advances only on a web deploy — **Low (accepted 2026-07-26)**
 
@@ -1214,7 +1226,7 @@ installer once enabled; no restructuring waits on it.
 
 ### 9.2 The Vulkan backend crashes on the one machine we could test — **Medium**
 
-llama.cpp's Vulkan build (pinned b10107 *and* the newest release) dies with
+llama.cpp's Vulkan build (pinned b10107 _and_ the newest release) dies with
 `0xC00000FD` (stack overflow) during backend init on the dev box — RTX 3080,
 driver 591.86, any model, even `--n-gpu-layers 0` — while `--list-devices`
 works. Upstream driver interaction, not our code.

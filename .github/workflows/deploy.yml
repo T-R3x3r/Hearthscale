@@ -1,37 +1,25 @@
 name: Deploy (AWS Lightsail)
 
+# Every push to main runs the suite; only some of them ship.
+#
+# Those used to be one decision, expressed as a `paths-ignore` on this trigger,
+# and that is exactly what let an untested commit reach Lightsail: a trigger
+# filter decides whether the workflow runs at all, so it could not be combined
+# with a `needs:` on CI. Splitting it in two — `ci` gates, `shippable`
+# decides — means a docs-only push is still tested and simply does not deploy,
+# and a red suite cannot reach the service at all.
 on:
   push:
     branches: [main]
-    # A deployment replaces the ENTIRE Lightsail service, which disconnects
-    # every paired device and kills every in-flight answer (SHORTCUTS.md §2.1).
-    # These paths cannot change either image, so redeploying for them buys an
-    # outage and a byte-identical container.
-    #
-    # This list mirrors `.dockerignore` — that file is the definition of "not in
-    # the build context", and the two must be kept in step. Anything excluded
-    # there and *not* listed here only costs a needless deploy; anything listed
-    # here but shipped in an image would silently fail to deploy, which is the
-    # dangerous direction. `client/` source is safe on both counts: it is a
-    # separate Cargo workspace and is not a pnpm workspace member. The signed
-    # client Release asset is fetched separately below, and publishing it does
-    # not trigger this workflow by design.
-    paths-ignore:
-      - 'docs/**'
-      - 'client/**'
-      - '**/*.md'
-      - 'apps/web/e2e/**'
-      - 'apps/web/playwright.config.ts'
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/client.yml'
-      - '.github/workflows/release.yml'
-  # Always available as an escape hatch — including for a change this filter
-  # skipped that turns out to matter after all.
+  # The escape hatch, now the only ungated path: a hotfix when the suite is
+  # red or flaky, or a change the `shippable` filter skipped that turns out to
+  # matter after all.
   workflow_dispatch:
-
-concurrency:
-  group: deploy-lightsail
-  cancel-in-progress: false
+    inputs:
+      skip_checks:
+        description: 'Deploy without running CI first'
+        type: boolean
+        default: false
 
 # Service, region, and public origins are literals. Credentials and connection
 # strings are GitHub environment secrets (see docs/DEPLOY.md).
@@ -40,9 +28,94 @@ env:
   SERVICE_NAME: hearthscale
 
 jobs:
+  # The gate. Skipped only on an explicit `skip_checks` dispatch, which the
+  # deploy job then has to allow for by name.
+  ci:
+    if: ${{ !inputs.skip_checks }}
+    uses: ./.github/workflows/ci.yml
+
+  # Can this commit change either container image? A deployment replaces the
+  # ENTIRE Lightsail service, disconnecting every paired device and killing
+  # every in-flight answer (SHORTCUTS.md §2.1), so shipping a byte-identical
+  # image costs a real outage for nothing.
+  #
+  # The list mirrors `.dockerignore` — that file is the definition of "not in
+  # the build context", and the two must be kept in step. A path excluded there
+  # and missing here only costs a needless deploy; a path listed here but
+  # shipped in an image would silently fail to deploy, which is the dangerous
+  # direction. `client/` is safe on both counts: separate Cargo workspace, not
+  # a pnpm workspace member. The signed client Release asset is fetched at
+  # deploy time, and publishing it does not trigger this workflow by design.
+  #
+  # `.github/workflows/` includes *this file*: `.dockerignore` excludes the
+  # whole directory, so no workflow can reach an image, and editing the
+  # pipeline should not restart the service. A commit that touches both a
+  # workflow and app code still ships on the app code. To re-run a deployment
+  # after changing this file, dispatch it.
+  shippable:
+    runs-on: ubuntu-latest
+    outputs:
+      ship: ${{ steps.decide.outputs.ship }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: decide
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          # A manual dispatch means "deploy now" — there is no diff to consult.
+          # A first push, a force-push, or a `before` this clone does not
+          # contain leaves the range unknowable; ship rather than silently skip,
+          # because a missed deploy is the failure nobody notices.
+          if [ "${{ github.event_name }}" != 'push' ] \
+            || [ -z "${BEFORE:-}" ] \
+            || [ "$BEFORE" = '0000000000000000000000000000000000000000' ] \
+            || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo 'ship=true' >> "$GITHUB_OUTPUT"
+            echo 'No usable diff range — deploying.'
+            exit 0
+          fi
+
+          changed=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
+          echo "Changed files:"; echo "$changed" | sed 's/^/  /'
+
+          relevant=$(printf '%s\n' "$changed" | grep -Ev \
+            -e '^docs/' \
+            -e '^client/' \
+            -e '\.md$' \
+            -e '^apps/web/e2e/' \
+            -e '^apps/web/playwright\.config\.ts$' \
+            -e '^\.github/workflows/' \
+            || true)
+
+          if [ -z "$relevant" ]; then
+            echo 'ship=false' >> "$GITHUB_OUTPUT"
+            echo 'Nothing here can change an image — tested, not deployed.'
+          else
+            echo 'ship=true' >> "$GITHUB_OUTPUT"
+            echo "Image-affecting changes:"; echo "$relevant" | sed 's/^/  /'
+          fi
+
   deploy:
+    needs: [ci, shippable]
+    # `always()` so a deliberately skipped `ci` job does not skip this too; the
+    # explicit result test is what keeps a *failed* check from shipping.
+    if: >-
+      always() &&
+      needs.shippable.outputs.ship == 'true' &&
+      (needs.ci.result == 'success' || inputs.skip_checks)
     runs-on: ubuntu-latest
     environment: production
+    # Job-scoped, not workflow-scoped: serialising Lightsail deployments is the
+    # point, and holding the test job in the same queue would only slow main
+    # down without protecting anything.
+    concurrency:
+      group: deploy-lightsail
+      cancel-in-progress: false
     permissions:
       # The source repo is private. Each web deploy reads its newest published
       # client-v* Release asset, but a client release never triggers this job.

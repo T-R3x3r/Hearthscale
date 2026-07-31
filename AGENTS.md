@@ -103,11 +103,16 @@ the product code as production-ready. What is left to build, in order, is
   - **Keep the core portable.** A macOS-only dependency belongs under
     `[target.'cfg(target_os = "macos")'.dependencies]`; the Linux CI job exists
     to catch the ones that don't.
-- **CI is two workflows.** `ci.yml` runs the pnpm suites; `client.yml` runs the
-  Rust ones, and only when `client/**` or `packages/protocol/**` changes.
-  `deploy.yml` skips paths that cannot affect a container image — see
-  [`docs/mvp/SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §6.14 before editing either
-  filter.
+- **CI is two workflows, and `deploy.yml` is gated on one of them.** `ci.yml`
+  runs the pnpm suites — on pull requests, and on every push to `main` because
+  `deploy.yml` calls it as its first job. Lightsail is only reached when that
+  job goes green (`workflow_dispatch` with `skip_checks` is the one way past
+  it). `client.yml` runs the Rust suites, only when `client/**` or
+  `packages/protocol/**` changes.
+  **Testing and shipping are separate decisions**: every push to `main` is
+  tested, while `deploy.yml`'s `shippable` job decides whether the diff can
+  change a container image at all. Its list mirrors `.dockerignore` — see
+  [`docs/mvp/SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §6.14 before editing either.
 
 ## Layout
 
