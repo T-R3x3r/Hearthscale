@@ -127,7 +127,8 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
           touchAction: 'none',
         }}
       >
-        {/* The grab region: handle pill + title row. Dragging it down closes. */}
+        {/* The grab region: handle pill + title row. Dragging it down (or
+            tapping the backdrop) is the only way to close — no X here. */}
         <div
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -143,15 +144,6 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
             style={{ borderColor: 'var(--line)' }}
           >
             <p className="m-0 text-[15px] font-semibold">Settings</p>
-            <button
-              type="button"
-              onClick={close}
-              aria-label="Close settings"
-              className="ml-auto grid size-7 cursor-pointer place-items-center rounded-(--r-sm) border-0 bg-transparent hover:bg-(--hover)"
-              style={{ color: 'var(--fg2)' }}
-            >
-              <CloseIcon size={14} />
-            </button>
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">

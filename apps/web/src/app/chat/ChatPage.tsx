@@ -625,9 +625,12 @@ function ModelPicker({
         <ChevronDownIcon size={13} />
       </button>
 
+      {/* On phones the panel is pinned to the viewport, not the trigger: a
+          320px menu anchored to either edge of the trigger runs off-screen,
+          and which edge depends on the title's length. */}
       {open && (
         <div
-          className="absolute top-[calc(100%+8px)] left-0 z-40 w-[320px] max-w-[calc(100vw-24px)] rounded-(--r) border p-2"
+          className="z-40 rounded-(--r) border p-2 max-md:fixed max-md:inset-x-3 max-md:top-[65px] md:absolute md:top-[calc(100%+8px)] md:left-0 md:w-[320px]"
           style={{
             borderColor: 'var(--line)',
             background: 'var(--panel)',
