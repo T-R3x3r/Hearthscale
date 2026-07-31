@@ -41,11 +41,18 @@ name: Client (Rust)
 # filters do not exist in Actions, only workflow-level ones, which is why this
 # is a separate file.
 
-# Pull requests only, like ci.yml (decided 2026-07-29): merges of green PRs
-# were re-running identical suites on the merge commit. Direct pushes to main
-# are consequently untested — land through PRs.
+# Pull requests and direct pushes to main, like ci.yml (revised 2026-07-31):
+# work lands on main without a PR now, and the release workflow builds from
+# whatever is there, so main itself has to be checked. Still path-scoped, so
+# a website-only change costs nothing here.
 on:
   pull_request:
+    paths:
+      - 'client/**'
+      - 'packages/protocol/**'
+      - '.github/workflows/client.yml'
+  push:
+    branches: [main]
     paths:
       - 'client/**'
       - 'packages/protocol/**'

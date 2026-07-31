@@ -43,8 +43,8 @@ function serveDownload(sourcePath: string, downloadName: string): RequestHandler
   };
 }
 
-downloadsRouter.get('/downloads/macos', serveDownload(config.clientDmgPath, 'Hearth.dmg'));
+downloadsRouter.get('/downloads/macos', serveDownload(config.clientDmgPath, 'Hearthscale.dmg'));
 downloadsRouter.get(
   '/downloads/windows',
-  serveDownload(config.clientWindowsExePath, 'Hearth-setup.exe'),
+  serveDownload(config.clientWindowsExePath, 'Hearthscale-setup.exe'),
 );

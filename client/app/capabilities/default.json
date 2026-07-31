@@ -1,7 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The onboarding window: receive daemon events, and hide itself when the user closes it.",
-  "windows": ["onboarding"],
-  "permissions": ["core:default", "core:window:allow-hide"]
+  "description": "The onboarding window and the tray popover: receive daemon events, hide themselves, and (popover only) size and anchor to the tray icon before showing.",
+  "windows": ["onboarding", "tray"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-hide",
+    "core:window:allow-show",
+    "core:window:allow-set-size",
+    "core:window:allow-set-position",
+    "core:window:allow-set-focus"
+  ]
 }

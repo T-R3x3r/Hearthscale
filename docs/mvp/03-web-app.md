@@ -43,10 +43,12 @@ exchange; that was verified by hand against production instead.
   Caddy points both at the same container. _(Was: Next.js App Router.)_
 - **`apps/api`** (Express) owns Better Auth plus device and chat-persistence
   REST endpoints and the authenticated macOS download. _(Was: Next.js API routes.)_
-- Tailwind, **themed to [`BRAND.md`](../BRAND.md)**: Space Grotesk +
-  JetBrains Mono (never Inter/system sans), flat/industrial, square corners,
-  hard 1px hairlines instead of card shadows, and Molten Gold `#ff9d2e` as the
-  sole accent. shadcn/ui is not currently used.
+- Tailwind, themed to the 2026-07 Claude Design study (see
+  [`DESIGN.md`](../DESIGN.md) §7): warm neutrals with a system-preference dark
+  palette, 6–12px radii, native UI font stack + JetBrains Mono, and the Molten
+  Gold gradient as the sole accent. The marketing page keeps the
+  [`BRAND.md`](../BRAND.md) industrial language. shadcn/ui is not currently
+  used.
 - Drizzle + Postgres, with the shared schema and migrations in `packages/db`
   for both API and broker.
 - Better Auth: **Google only** for the MVP, self-hosted (decided 2026-07-25 — email/password is dropped; it needs an email provider for verification and reset, which is scope for no demo benefit)

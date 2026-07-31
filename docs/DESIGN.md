@@ -174,20 +174,20 @@ decided numbers and claims. Personal use is free; Pro and Enterprise are coming
 soon. Do not invent paid prices: the Pro price and Enterprise per-seat rate are
 still open.
 
-## 7. The dashboard exception
+## 7. The product surface
 
-`app.hearthscale.com` (chat + settings) keeps the tokens, type pairing, 0
-radius, hairlines and mono technical layer, and **drops** the marketing
-theatrics: no hatching, no vertical ticker rails, no oversized numerals, no
-decorative circles or clipped triangles.
+`app.hearthscale.com`, the desktop client, and the installers follow their own
+design language, decided in the 2026-07 Claude Design study
+(`Hearthscale App.dc.html`, mirrored on claude.ai/design): soft warm neutrals
+with a matching dark palette (system-preference default), 6–12px radii, one
+soft elevation shadow for menus and modals, the native UI font stack with
+JetBrains Mono for the technical layer, and the Molten Gold gradient as the
+one accent. The authoritative token sets live in `apps/web/src/app/app.css`
+(scoped under `.hs-app`) and `client/app/ui/tokens.css`.
 
-- Chat/content surface: `--paper`, ink text. Sidebar / top chrome: `--ink` with
-  `--on-ink` text and `--line-ink` hairlines.
-- Density up: 12.5–13px body, 36–40px rows, 20–24px padding, 8px control gaps.
-- Ember reserved for: send, live device status, and destructive confirmation.
-- Message stream: no bubbles. Role labels in mono caps rust above each turn,
-  turns separated by hairlines, full measure ≤ 72ch.
-- Empty states: mono caps line + one secondary button. No illustrations.
+This section previously prescribed the marketing language (paper/ink, radius
+0, no bubbles) for the app; the design study supersedes that for the product
+surface. The marketing site keeps everything above unchanged.
 
 ## 8. Accessibility
 

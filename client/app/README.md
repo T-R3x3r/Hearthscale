@@ -30,14 +30,18 @@ hidden. There is currently **no way to replay onboarding without unpairing**
 
 ## Layout
 
-| Path                | What it is                                                         |
-| ------------------- | ------------------------------------------------------------------ |
-| `src/main.rs`       | Tauri wiring: commands, events, tray callbacks, lifecycle          |
-| `src/shell.rs`      | One daemon, started and stopped on request; `DaemonState` → status |
-| `src/tray.rs`       | The menu bar item and its menu                                     |
-| `ui/`               | Four static onboarding screens — no framework, no build step       |
-| `ui/tokens.css`     | Design tokens **vendored** from `apps/web` — see below             |
-| `icons/icon-gs.png` | The menu bar icon; `icon-gs.tga` is its editable source            |
+| Path                   | What it is                                                          |
+| ---------------------- | ------------------------------------------------------------------- |
+| `src/main.rs`          | Tauri wiring: commands, events, tray callbacks, popover, lifecycle  |
+| `src/shell.rs`         | One daemon, started and stopped on request; `DaemonState` → status  |
+| `src/tray.rs`          | The tray icon and its right-click menu                              |
+| `src/promote.rs`       | Windows 11 only: keeps the tray icon out of the overflow            |
+| `ui/`                  | Static pages — no framework, no build step                          |
+| `ui/index.html`        | The onboarding window: four screens, one at a time                  |
+| `ui/popover.{html,js}` | The left-click tray popover: status, served model, actions          |
+| `ui/tokens.css`        | The design-study palette, hand-maintained — see below               |
+| `icons/icon-gs.png`    | The macOS menu bar icon; `icon-gs.tga` is its editable source       |
+| `icons/icon-mac.svg`   | The white macOS tile — `scripts/make-mac-icons.mjs` renders it      |
 
 ## Four things that will bite you
 
@@ -57,11 +61,12 @@ asset is 56% transparent. It is embedded with `include_bytes!`, so **a new icon
 needs a rebuild** to take effect.
 
 **The design tokens are copied, not imported.** `client/` has no JS toolchain,
-so `ui/tokens.css` is a verbatim copy of the `:root` block from
-`apps/web/src/styles/design-system.css`. Re-copy it with
-`./scripts/sync-design-tokens.sh` (or `--check` to fail when stale) after any
-palette or type change. Only tokens are vendored — components are not, so there
-is one place to look when a colour changes. Recorded as `SHORTCUTS.md` §8.20.
+so `ui/tokens.css` restates the palette from the 2026-07 Claude Design study
+(`Hearthscale App.dc.html`) — the same variables the web app's
+`apps/web/src/app/app.css` carries, light and dark. A palette change has to be
+applied in both places by hand. Only tokens are duplicated — components are
+not, so there is one place per surface to look when a colour changes. Recorded
+as `SHORTCUTS.md` §8.20.
 
 **The engine ships as a resource, not a sidecar.** Tauri's `externalBin` copies
 a single binary; `llama-server` needs its 35 dylibs beside it, because it

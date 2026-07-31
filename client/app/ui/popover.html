@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Hearthscale</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <style>
+      /* The 320px tray popover from the design study. */
+      * {
+        box-sizing: border-box;
+      }
+
+      /* The window is an opaque, undecorated rectangle; the page fills it
+       * edge-to-edge as a clean bordered menu in the system palette. No
+       * radius, no shadow — flyout chrome comes from the border alone. */
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--panel);
+        /* The window is sized to the content; a flyout must never scroll,
+         * and a transient mis-measure must not flash a scrollbar. */
+        overflow: hidden;
+      }
+
+      body {
+        font-family: var(--font-app);
+        font-size: 13.5px;
+        line-height: 1.5;
+        color: var(--fg);
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+        cursor: default;
+      }
+
+      .panel {
+        border: 1px solid var(--line2);
+        background: var(--panel);
+      }
+
+      .head {
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .head-row {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+
+      .dot {
+        width: 8px;
+        height: 8px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: var(--fg3);
+      }
+
+      .dot.on {
+        background: var(--grad);
+        box-shadow: 0 0 0 3px rgba(255, 157, 46, 0.18);
+      }
+
+      .head-status {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .head-tag {
+        margin-left: auto;
+        font-family: var(--font-mono);
+        font-size: 10px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--fg3);
+      }
+
+      .head-line {
+        margin: 6px 0 0;
+        font-size: 12.5px;
+        color: var(--fg2);
+      }
+
+      .serving {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .serving[hidden] {
+        display: none;
+      }
+
+      .serving-label {
+        margin: 0 0 8px;
+        font-family: var(--font-mono);
+        font-size: 10px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--fg3);
+      }
+
+      .serving-model {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 500;
+      }
+
+      .serving-meta {
+        margin: 6px 0 0;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--fg3);
+      }
+
+      .attention {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .attention[hidden] {
+        display: none;
+      }
+
+      .attention p {
+        margin: 0 0 10px;
+        font-size: 12.5px;
+        color: var(--fg2);
+      }
+
+      .attention button {
+        width: 100%;
+        padding: 9px 14px;
+        border: 0;
+        border-radius: var(--r-sm);
+        background: var(--grad);
+        color: var(--goldink);
+        font-family: var(--font-app);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .attention button:hover {
+        filter: brightness(1.06);
+      }
+
+      .menu {
+        padding: 6px;
+      }
+
+      .menu button {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 9px 11px;
+        border: 0;
+        background: transparent;
+        border-radius: var(--r-sm);
+        color: var(--fg);
+        font-family: var(--font-app);
+        font-size: 13.5px;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .menu button:hover {
+        background: var(--hover);
+      }
+
+      .menu button svg {
+        display: block;
+        flex-shrink: 0;
+      }
+
+      /* In place per the design, disabled until the surface exists. */
+      .menu button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+
+      .menu button:disabled:hover {
+        background: transparent;
+      }
+
+      .menu button.quiet {
+        color: var(--fg2);
+      }
+
+      .menu .rule {
+        height: 1px;
+        background: var(--line);
+        margin: 5px 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="panel">
+      <div class="head">
+        <div class="head-row">
+          <span class="dot" data-el="dot"></span>
+          <p class="head-status" data-el="status">Starting…</p>
+          <span class="head-tag" data-el="tag" hidden>Relay linked</span>
+        </div>
+        <p class="head-line" data-el="line"></p>
+      </div>
+
+      <div class="serving" data-el="serving" hidden>
+        <p class="serving-label">Serving</p>
+        <p class="serving-model" data-el="model">—</p>
+        <p class="serving-meta" data-el="meta"></p>
+      </div>
+
+      <div class="attention" data-el="attention" hidden>
+        <p data-el="attention-copy"></p>
+        <button type="button" data-action="open-window" data-el="attention-cta">
+          Open Hearthscale…
+        </button>
+      </div>
+
+      <div class="menu">
+        <button type="button" data-action="dashboard">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="var(--fg3)"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M3.5 4.5h13v11h-13zM3.5 8h13M8 15.5V8" />
+          </svg>
+          Open the dashboard
+        </button>
+        <button type="button" data-action="toggle" data-el="toggle">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="var(--fg3)"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M7.5 5v10M12.5 5v10" />
+          </svg>
+          <span data-el="toggle-label">Pause this Mac</span>
+        </button>
+        <button type="button" data-action="settings" disabled title="Settings are coming soon">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="var(--fg3)"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="10" cy="10" r="2.7" />
+            <circle cx="10" cy="10" r="6.2" />
+            <g stroke-width="2.4">
+              <path
+                d="M16.2 10h2.2M13.1 15.37l1.1 1.9M6.9 15.37l-1.1 1.9M3.8 10H1.6M6.9 4.63L5.8 2.73M13.1 4.63l1.1-1.9"
+              />
+            </g>
+          </svg>
+          Settings
+        </button>
+        <div class="rule"></div>
+        <button type="button" data-action="quit" class="quiet">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="var(--fg3)"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M10 3v6M14.5 6a6 6 0 11-9 0" />
+          </svg>
+          Quit Hearthscale
+        </button>
+      </div>
+    </div>
+
+    <script src="popover.js"></script>
+  </body>
+</html>

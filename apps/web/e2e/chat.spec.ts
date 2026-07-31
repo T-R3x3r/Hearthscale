@@ -8,7 +8,7 @@ test('streams a broker response, persists it, and resumes after reload', async (
   await expect(page.getByText('Relay connected')).toBeVisible();
 
   await page.getByLabel('Message your local model').fill(prompt);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
 
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]+$/);
   await expect(
@@ -19,7 +19,7 @@ test('streams a broker response, persists it, and resumes after reload', async (
       .getByRole('article', { name: 'Assistant message' })
       .getByText(E2E_DEVICE_REPLY, { exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeVisible();
   await expect(page.getByText('Streaming', { exact: true })).not.toBeVisible();
 
   const conversationUrl = page.url();
@@ -48,8 +48,8 @@ test('keeps a long conversation inside the transcript viewport', async ({ page }
   expect(initialComposerBox).not.toBeNull();
 
   await composer.fill(prompt);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeVisible();
 
   const conversationId = new URL(page.url()).pathname.split('/').at(-1);
   expect(conversationId).toBeTruthy();
@@ -92,11 +92,11 @@ test('keeps a long conversation inside the transcript viewport', async ({ page }
   await expect(composer).toBeInViewport();
 
   await composer.fill('Continue from this long answer until I stop you.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
   const stopButton = page.getByRole('button', { name: 'Stop generation', exact: true });
   await expect(stopButton).toBeInViewport();
   await stopButton.click({ trial: true });
-  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeVisible();
 });
 
 test('stops one generation and persists the cancelled state', async ({ page }) => {
@@ -105,11 +105,11 @@ test('stops one generation and persists the cancelled state', async ({ page }) =
   await expect(page.getByText('Relay connected')).toBeVisible();
 
   await page.getByLabel('Message your local model').fill(prompt);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
   await page.getByRole('button', { name: 'Stop generation', exact: true }).click();
 
   await expect(page.getByText('Stopped', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeVisible();
 
   await page.reload();
   await expect(
@@ -145,11 +145,11 @@ test('reauthenticates a relay socket after the backing session returns', async (
   await expect(page.getByText('Relay connected')).toBeVisible();
 
   await page.getByLabel('Message your local model').fill('Prove the reconnected socket works.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
   await expect(
     page
       .getByRole('article', { name: 'Assistant message' })
       .getByText(E2E_DEVICE_REPLY, { exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeVisible();
 });

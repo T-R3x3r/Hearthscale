@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { listDevices, type DeviceSummary } from './api.ts';
+import type { DeviceSummary } from './api.ts';
+import { useAppData } from './app-data.tsx';
 import { useAppPath } from './route-paths.tsx';
 
 export type AppLandingDestination = '/pair' | '/devices' | '/chat';
@@ -18,54 +18,36 @@ export function appLandingDestination(devices: DeviceSummary[]): AppLandingDesti
  */
 export function AppLandingPage() {
   const toApp = useAppPath();
-  const [destination, setDestination] = useState<AppLandingDestination | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const { devices, deviceError } = useAppData();
 
-  const retry = useCallback(() => {
-    setDestination(null);
-    setError(null);
-    setAttempt((current) => current + 1);
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void listDevices().then((result) => {
-      if (cancelled) return;
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      setDestination(appLandingDestination(result.data.devices));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [attempt]);
-
-  if (destination) return <Navigate to={toApp(destination)} replace />;
+  if (devices !== null && !deviceError) {
+    return <Navigate to={toApp(appLandingDestination(devices))} replace />;
+  }
 
   return (
-    <section className="mx-auto max-w-md border border-line bg-panel p-6">
-      {error ? (
-        <>
-          <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-gold">
-            Device status unavailable
+    <div className="flex flex-1 items-center justify-center p-10">
+      <div
+        className="w-full max-w-md rounded-(--r-lg) border p-6"
+        style={{ borderColor: 'var(--line)', background: 'var(--panel)' }}
+      >
+        {deviceError ? (
+          <>
+            <p
+              className="m-0 mb-2 font-mono text-[10px] tracking-[0.14em] uppercase"
+              style={{ color: 'var(--fg3)' }}
+            >
+              Device status unavailable
+            </p>
+            <p className="m-0 text-sm" style={{ color: 'var(--fg2)' }}>
+              Hearthscale could not decide where to send you: {deviceError}. Retrying automatically…
+            </p>
+          </>
+        ) : (
+          <p className="m-0 text-sm" style={{ color: 'var(--fg2)' }}>
+            Checking your devices…
           </p>
-          <p className="mb-5 text-sm text-fg-muted">
-            Hearthscale could not decide where to send you: {error}
-          </p>
-          <button
-            type="button"
-            onClick={retry}
-            className="border border-line-strong px-4 py-2 text-sm transition-colors hover:border-fg-muted hover:text-fg"
-          >
-            Try again
-          </button>
-        </>
-      ) : (
-        <p className="text-sm text-fg-muted">Checking your devices…</p>
-      )}
-    </section>
+        )}
+      </div>
+    </div>
   );
 }

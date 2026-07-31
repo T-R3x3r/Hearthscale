@@ -13,6 +13,8 @@
 // menu bar on every launch would be worse than no logs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod promote;
 mod shell;
 mod tray;
 
@@ -22,7 +24,7 @@ use hearth_core::daemon::{DaemonEvent, Outcome};
 use hearth_core::pairing::PairingEvent;
 use tauri::image::Image;
 use tauri::menu::MenuEvent;
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 use tokio::sync::Mutex;
 
@@ -221,6 +223,44 @@ async fn open_dashboard(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// The popover's pause/resume switch — the same behavior as the tray menu's
+/// toggle item, so there is one definition of what pausing means.
+#[tauri::command]
+async fn toggle_serving(app: AppHandle) -> Result<(), String> {
+    toggle_serving_impl(&app).await;
+    Ok(())
+}
+
+/// The popover's route into onboarding (set up / pair again).
+#[tauri::command]
+async fn open_onboarding(app: AppHandle) -> Result<(), String> {
+    tray::show_window(&app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn quit(app: AppHandle) -> Result<(), String> {
+    app.state::<AppState>().shell.stop().await;
+    app.exit(0);
+    Ok(())
+}
+
+async fn toggle_serving_impl(app: &AppHandle) {
+    let shell = app.state::<AppState>().shell.clone();
+    if shell.is_running().await {
+        // Revocation can land while the user is pausing; reporting "paused"
+        // then would hide the fact that they need to sign in again.
+        let status = match shell.stop().await {
+            Some(Outcome::Revoked) => ShellStatus::SignedOut,
+            Some(Outcome::Replaced) => ShellStatus::Replaced,
+            _ => ShellStatus::Paused,
+        };
+        AppState::publish(app, status).await;
+    } else if let Err(error) = start_serving(app.clone()).await {
+        tracing::error!(%error, "could not resume serving");
+    }
+}
+
 /// Open the page where the pairing code is entered.
 ///
 /// The URL comes from config rather than from the window, so the two cannot
@@ -278,7 +318,7 @@ fn main() {
     let shell = match tauri::async_runtime::block_on(Shell::new()) {
         Ok(shell) => Arc::new(shell),
         Err(error) => {
-            eprintln!("Hearth cannot start: {error}");
+            eprintln!("Hearthscale cannot start: {error}");
             std::process::exit(1);
         }
     };
@@ -287,13 +327,24 @@ fn main() {
     let initial = if paired { ShellStatus::Preparing } else { ShellStatus::Unpaired };
 
     tauri::Builder::default()
+        // First, per its docs. Opening the app while it runs means "show me
+        // Hearth", not "run a second daemon": macOS gives that activation
+        // behaviour away, Windows starts a second process that the device
+        // lock would refuse into a do-nothing tray ghost. The new process
+        // exits and this one surfaces the window instead.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tray::show_window(app);
+        }))
         .manage(AppState { shell, status: Mutex::new(initial), model: Mutex::new(None) })
         .invoke_handler(tauri::generate_handler![
             setup,
             pair,
             start,
             open_dashboard,
-            open_pairing_page
+            open_pairing_page,
+            toggle_serving,
+            open_onboarding,
+            quit
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -321,19 +372,39 @@ fn main() {
             #[cfg(not(target_os = "macos"))]
             let tray_icon = Image::from_bytes(include_bytes!("../icons/icon-tray-win.png"))?;
 
+            // The design's tray surface is a popover, not a menu: left click
+            // opens the status panel, right click keeps the native menu as the
+            // reliable fallback on both platforms.
             let builder = TrayIconBuilder::with_id("hearth")
                 .icon(tray_icon)
                 .menu(&tray::build_menu(&handle, initial, None)?)
-                .on_menu_event(on_menu_event);
-            // Template rendering is a macOS concept; left-click-opens-menu is
-            // the Windows tray convention (macOS opens it on either click).
+                .show_menu_on_left_click(false)
+                .on_menu_event(on_menu_event)
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        rect,
+                        ..
+                    } = event
+                    {
+                        open_popover(tray.app_handle(), rect);
+                    }
+                });
+            // Template rendering is a macOS concept.
             #[cfg(target_os = "macos")]
             let builder = builder.icon_as_template(true);
-            #[cfg(windows)]
-            let builder = builder.show_menu_on_left_click(true);
 
             let tray = builder.build(app)?;
             tray::refresh(&handle, &tray, initial, None)?;
+
+            build_popover_window(app)?;
+
+            // Windows parks new tray icons behind the overflow chevron by
+            // default, which makes a freshly launched Hearth invisible.
+            // One-shot, and never overrides a choice the user has made.
+            #[cfg(windows)]
+            promote::spawn();
 
             // Tauri turns the Dock's Quit and a logout into `RunEvent::Exit`,
             // but nothing catches a signal. `pkill`, `killall` and a script
@@ -393,7 +464,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("Hearth failed to start")
+        .expect("Hearthscale failed to start")
         .run(|app, event| match event {
             // Closing the window leaves Hearth running in the menu bar. Quitting
             // on close would silently take the user's device offline.
@@ -404,6 +475,14 @@ fn main() {
             } if label == "onboarding" => {
                 api.prevent_close();
                 if let Some(window) = app.get_webview_window("onboarding") {
+                    let _ = window.hide();
+                }
+            }
+            // A popover that stays when you click elsewhere is a stuck menu.
+            RunEvent::WindowEvent { label, event: tauri::WindowEvent::Focused(false), .. }
+                if label == "tray" =>
+            {
+                if let Some(window) = app.get_webview_window("tray") {
                     let _ = window.hide();
                 }
             }
@@ -420,6 +499,86 @@ fn main() {
         });
 }
 
+/// Create the hidden tray popover window.
+///
+/// Deliberately plain: an opaque, undecorated, shadowless rectangle that the
+/// page fills edge-to-edge as a bordered menu in the system palette. No
+/// transparency anywhere — on Windows a transparent webview composited a
+/// large dark plate behind the panel, which read as a giant drop shadow.
+fn build_popover_window(app: &tauri::App) -> tauri::Result<()> {
+    let window = tauri::WebviewWindowBuilder::new(
+        app,
+        "tray",
+        tauri::WebviewUrl::App("popover.html".into()),
+    )
+    .title("Hearthscale")
+    .inner_size(320.0, 400.0)
+    .resizable(false)
+    .maximizable(false)
+    .minimizable(false)
+    .decorations(false)
+    .skip_taskbar(true)
+    .always_on_top(true)
+    .visible(false)
+    .shadow(false)
+    .build()?;
+
+    // Undecorated windows are square by default on Windows 11; ask DWM for
+    // the same rounded corners every system flyout gets. Best-effort — on
+    // Windows 10 the attribute simply does not exist and the call fails.
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        use windows_sys::Win32::Graphics::Dwm::{
+            DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+        };
+        let preference: i32 = DWMWCP_ROUND;
+        // SAFETY: a live HWND, a valid attribute id, and a correctly sized
+        // value — the documented calling convention for this API.
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd.0 as _,
+                DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                std::ptr::addr_of!(preference).cast(),
+                std::mem::size_of::<i32>() as u32,
+            );
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = &window;
+
+    Ok(())
+}
+
+/// Left tray click: hand the icon's rectangle to the popover, which sizes
+/// itself to its content, anchors to the icon, and shows.
+fn open_popover(app: &AppHandle, rect: tauri::Rect) {
+    let Some(window) = app.get_webview_window("tray") else { return };
+    if window.is_visible().unwrap_or(false) {
+        let _ = window.hide();
+        return;
+    }
+
+    let position = match rect.position {
+        tauri::Position::Physical(p) => (f64::from(p.x), f64::from(p.y)),
+        tauri::Position::Logical(p) => (p.x, p.y),
+    };
+    let size = match rect.size {
+        tauri::Size::Physical(s) => (f64::from(s.width), f64::from(s.height)),
+        tauri::Size::Logical(s) => (s.width, s.height),
+    };
+
+    let _ = window.emit(
+        "popover-open",
+        serde_json::json!({
+            "x": position.0,
+            "y": position.1,
+            "width": size.0,
+            "height": size.1,
+            "below": cfg!(target_os = "macos"),
+        }),
+    );
+}
+
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     let id = event.id().as_ref().to_owned();
     let app = app.clone();
@@ -428,22 +587,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         match id.as_str() {
             tray::ITEM_SETUP => tray::show_window(&app),
             tray::ITEM_DASHBOARD => open_dashboard_url(&app),
-            tray::ITEM_TOGGLE => {
-                let shell = app.state::<AppState>().shell.clone();
-                if shell.is_running().await {
-                    // Revocation can land while the user is pausing; reporting
-                    // "paused" then would hide the fact that they need to sign
-                    // in again.
-                    let status = match shell.stop().await {
-                        Some(Outcome::Revoked) => ShellStatus::SignedOut,
-                        Some(Outcome::Replaced) => ShellStatus::Replaced,
-                        _ => ShellStatus::Paused,
-                    };
-                    AppState::publish(&app, status).await;
-                } else if let Err(error) = start_serving(app.clone()).await {
-                    tracing::error!(%error, "could not resume serving");
-                }
-            }
+            tray::ITEM_TOGGLE => toggle_serving_impl(&app).await,
             tray::ITEM_QUIT => {
                 app.state::<AppState>().shell.stop().await;
                 app.exit(0);

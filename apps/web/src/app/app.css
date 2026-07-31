@@ -1,37 +1,174 @@
 /*
- * Tailwind for the product surface (app.hearthscale.com). The marketing page keeps its
- * hand-written CSS in styles.css — this file does not replace it.
+ * Tailwind + theme for the product surface (app.hearthscale.com), implementing
+ * the 2026-07 Claude Design study (`Hearthscale App.dc.html`). The marketing
+ * page keeps its hand-written CSS in styles.css — this file does not touch it:
+ * the theme variables are scoped under `.hs-app`, and the `hs-`/`chat-`
+ * prefixed helper classes below only resolve inside that scope.
  *
- * The theme below is derived from the SAME brand tokens, so there is one source
- * of truth for colour and type rather than two. Anything here that drifts from
- * docs/BRAND.md is a bug: navy neutrals, Molten Gold as the only accent (solid
- * fills, never gradients or glows), square corners, hard 1px hairlines instead
- * of shadows.
+ * Both palettes live here as custom properties; `data-theme` on the `.hs-app`
+ * root picks the set. The default follows the system preference, and the
+ * settings modal's appearance control can pin light or dark per browser.
  */
 @import 'tailwindcss';
 
 @theme {
-  --color-ink: #050a13;
-  --color-panel: #0c162b;
-  --color-line: #1d2740;
-  --color-line-strong: #2b3852;
-  --color-fg: #eaeff7;
-  --color-fg-muted: #94a1b8;
-  --color-fg-faint: #5e6b83;
-  --color-gold: #ff9d2e;
-  --color-gold-light: #ffd074;
-  --color-gold-ink: #08101f;
-
-  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  /* The design study's stack: native UI font, not the marketing serif/grotesk. */
+  --font-app: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
-
-  /* BRAND.md: square corners. 2px is the ceiling, not a starting point. */
-  --radius-none: 0px;
-  --radius-sm: 2px;
 }
 
-/* Streamed assistant Markdown. react-markdown escapes raw HTML by default; the
- * rules here are presentation only and stay inside the locked product palette. */
+.hs-app {
+  /* surfaces */
+  --bg: #f8f7f4;
+  --side: #f1efea;
+  --panel: #ffffff;
+  --panel2: #f4f2ee;
+  --line: #e4e0d8;
+  --line2: #d2ccc0;
+  --hover: #eae7e0;
+  --bubble: #ecebe5;
+
+  /* text */
+  --fg: #0c162b;
+  --fg2: #5a6579;
+  --fg3: #8b93a3;
+
+  /* Molten Gold — the one accent. Gradient fills use --grad; --goldink is the
+   * text color that sits on it. */
+  --gold: #ff9d2e;
+  --gold2: #ffd074;
+  --goldink: #08101f;
+  --grad: linear-gradient(180deg, var(--gold2), var(--gold));
+  --danger: #d1483a;
+  --danger-soft: rgba(209, 72, 58, 0.09);
+
+  --shadow: 0 8px 30px rgba(12, 22, 43, 0.1);
+  --r: 8px;
+  --r-lg: 12px;
+  --r-sm: 6px;
+
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-app);
+  -webkit-font-smoothing: antialiased;
+}
+
+.hs-app[data-theme='dark'] {
+  --bg: #010409;
+  --side: #000102;
+  --panel: #04080f;
+  --panel2: #070c16;
+  --line: #0d1522;
+  --line2: #18202e;
+  --hover: #080e18;
+  --bubble: #0a111d;
+
+  --fg: #e8edf6;
+  --fg2: #8b9ab4;
+  --fg3: #5c6a83;
+
+  --shadow: 0 10px 34px rgba(0, 0, 0, 0.8);
+}
+
+.hs-app ::placeholder {
+  color: var(--fg3);
+}
+
+.hs-app ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.hs-app ::-webkit-scrollbar-thumb {
+  background: var(--line2);
+  border-radius: 6px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+/* Gradient text — the design's link/accent treatment. */
+.hs-gold-text {
+  background: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hs-gold-text:hover {
+  filter: brightness(1.1);
+}
+
+/* Sidebar collapse: one element animating between 280px and a 58px rail.
+ * Labels ([data-lbl]) fade out rather than unmount so the width transition
+ * has stable content to slide over. */
+.hs-app aside[data-sb] {
+  transition: width 240ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.hs-app aside[data-sb='rail'] {
+  width: 58px !important;
+}
+
+.hs-app aside[data-sb] [data-lbl] {
+  transition: opacity 150ms ease;
+}
+
+.hs-app aside[data-sb='rail'] [data-lbl] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes hs-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes hs-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+/* While streaming, the last paragraph flows inline so the caret can sit at
+ * the end of the text instead of on its own line. Lists/code keep their block
+ * layout — the caret simply wraps below them. */
+/* (The caret span is the container's last child, so the final block is
+ * nth-last-child(2); only a paragraph there goes inline.) */
+.hs-stream-tail > p:nth-last-child(2) {
+  display: inline;
+}
+
+/* The streaming caret: a gold block glued to the end of the flowing text. */
+.hs-caret {
+  display: inline-block;
+  width: 8px;
+  height: 16px;
+  margin-left: 2px;
+  vertical-align: -3px;
+  background: var(--gold);
+  animation: hs-blink 1s step-end infinite;
+}
+
+/* ---------------------------------------------------------------------------
+ * Streamed assistant Markdown. react-markdown escapes raw HTML by default; the
+ * rules here are presentation only and resolve through the theme variables so
+ * one set serves light and dark.
+ * ------------------------------------------------------------------------- */
+
+.chat-markdown {
+  font-size: 14.5px;
+  line-height: 1.75;
+}
+
 .chat-markdown > :first-child {
   margin-top: 0;
 }
@@ -43,10 +180,9 @@
 .chat-markdown p,
 .chat-markdown ul,
 .chat-markdown ol,
-.chat-markdown pre,
 .chat-markdown blockquote,
 .chat-markdown table {
-  margin: 0 0 1rem;
+  margin: 0 0 14px;
 }
 
 .chat-markdown h1,
@@ -75,7 +211,7 @@
 }
 
 .chat-markdown ul {
-  list-style: square;
+  list-style: disc;
 }
 
 .chat-markdown ol {
@@ -83,48 +219,43 @@
 }
 
 .chat-markdown a {
-  color: #ffd074;
+  background: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
   text-decoration: underline;
+  text-decoration-color: var(--gold);
   text-underline-offset: 3px;
 }
 
 .chat-markdown blockquote {
-  border-left: 1px solid #ff9d2e;
+  border-left: 2px solid var(--gold);
   padding-left: 1rem;
-  color: #94a1b8;
+  color: var(--fg2);
 }
 
 .chat-markdown :not(pre) > code {
-  border: 1px solid #2b3852;
-  background: #0c162b;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  border-radius: 4px;
   padding: 0.1rem 0.3rem;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.85em;
-}
-
-.chat-markdown pre {
-  overflow-x: auto;
-  border: 1px solid #1d2740;
-  background: #0c162b;
-  padding: 1rem;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 0.78rem;
-  line-height: 1.6;
 }
 
 .chat-markdown table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
 }
 
 .chat-markdown th,
 .chat-markdown td {
-  border: 1px solid #2b3852;
+  border: 1px solid var(--line);
   padding: 0.45rem 0.6rem;
   text-align: left;
 }
 
 .chat-markdown th {
-  background: #0c162b;
+  background: var(--panel2);
 }

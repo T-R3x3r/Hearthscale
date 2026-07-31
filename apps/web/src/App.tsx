@@ -46,7 +46,7 @@ const STRIP = [
   [
     '№ 02',
     'Encrypted traffic',
-    'TLS protects traffic between your browser, the relay, and the Hearth client.',
+    'TLS protects traffic between your browser, the relay, and the Hearthscale client.',
   ],
   [
     '№ 03',
@@ -65,7 +65,7 @@ const STEPS = [
   {
     n: '02',
     label: 'INSTALL',
-    title: 'Install the Hearth client',
+    title: 'Install the Hearthscale client',
     copy: 'Hearth sets up the inference engine and chooses a model for you. No terminal, Docker, or config files.',
   },
   {
@@ -311,7 +311,7 @@ export function App() {
               <div className="sec-index">§ 03 — THE CONNECTION</div>
               <h2>Your AI runs locally.</h2>
               <p className="privacy-copy">
-                Your browser and Hearth client connect using encrypted transport. Requests pass
+                Your browser and Hearthscale client connect using encrypted transport. Requests pass
                 through the Hearthscale relay to Hearth, where the model actually runs. No router
                 changes or inbound ports are required.
               </p>

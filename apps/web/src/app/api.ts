@@ -42,6 +42,7 @@ export interface ConversationSummary {
   id: string;
   title: string;
   model: string;
+  pinned: boolean;
   createdAt: string;
   updatedAt: string;
   device: {
@@ -81,13 +82,10 @@ export function detectPlatform(): ClientPlatform {
   return 'other';
 }
 
-/** The primary/secondary download pair for this visitor's platform. */
-export function clientDownloads(): {
-  primary: { href: string; label: string };
-  secondary: { href: string; label: string };
-} {
-  const mac = { href: MACOS_CLIENT_DOWNLOAD_URL, label: 'Download Hearth for Mac' };
-  const windows = { href: WINDOWS_CLIENT_DOWNLOAD_URL, label: 'Download Hearth for Windows' };
+/** The primary/secondary installer links for this visitor's platform. */
+export function clientDownloads(): { primary: { href: string }; secondary: { href: string } } {
+  const mac = { href: MACOS_CLIENT_DOWNLOAD_URL };
+  const windows = { href: WINDOWS_CLIENT_DOWNLOAD_URL };
   return detectPlatform() === 'windows'
     ? { primary: windows, secondary: mac }
     : { primary: mac, secondary: windows };
@@ -221,11 +219,15 @@ export const updateAssistantMessage = (
     },
   );
 
-export const renameConversation = (id: string, title: string) =>
+/** Sidebar metadata verbs — rename, pin, archive — share one PATCH. */
+export const updateConversation = (
+  id: string,
+  patch: { title?: string; pinned?: boolean; archived?: boolean },
+) =>
   request<{ ok: true }>(`/api/conversations/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ title }),
+    body: JSON.stringify(patch),
   });
 
 export const deleteConversation = (id: string) =>

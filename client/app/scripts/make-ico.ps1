@@ -1,9 +1,11 @@
-# Build the Windows icon assets from icons/icon-mark.svg — the transparent
-# five-bar mark (decided 2026-07-29: the exe carries the bars alone, no tile).
+# Build the Windows icon assets from the transparent five-bar marks
+# (decided 2026-07-29: the exe carries the bars alone, no tile).
 #
-#   icons/icon.ico          exe/installer icon: 16, 32, 48, 256
-#   icons/icon-tray-win.png notification-area icon: 32, colour (the macOS
-#                           template asset is alpha-only and would vanish)
+#   icons/icon.ico          exe/installer icon: 16, 32, 48, 256 from
+#                           icon-mark.svg (gold gradient)
+#   icons/icon-tray-win.png notification-area icon: 32 from
+#                           icon-mark-mono.svg (mono light bars, the way
+#                           first-party tray icons render on the taskbar)
 #
 # Entries are classic 32-bit DIBs, not embedded PNGs: RC.EXE — which
 # tauri-build runs to compile the Windows resource block — rejects PNG
@@ -19,6 +21,7 @@ Add-Type -AssemblyName System.Drawing
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Icons = Join-Path (Split-Path -Parent $ScriptDir) 'icons'
 $Svg = Join-Path $Icons 'icon-mark.svg'
+$MonoSvg = Join-Path $Icons 'icon-mark-mono.svg'
 $Out = Join-Path $Icons 'icon.ico'
 
 $Inkscape = @(
@@ -41,8 +44,11 @@ try {
     $Renders += @{ Dim = $Dim; Path = $Png }
   }
 
-  # The tray icon is the same 32 px render.
-  Copy-Item $Renders[1].Path (Join-Path $Icons 'icon-tray-win.png') -Force
+  # The tray icon is the mono variant, rendered separately.
+  $TrayPng = Join-Path $Work 'tray-32.png'
+  cmd /c "`"$Inkscape`" --export-type=png --export-filename=`"$TrayPng`" -w 32 -h 32 `"$MonoSvg`" 2>nul"
+  if (-not (Test-Path $TrayPng)) { throw 'Inkscape did not render the mono tray icon' }
+  Copy-Item $TrayPng (Join-Path $Icons 'icon-tray-win.png') -Force
 
   function Get-DibEntry([string]$PngPath) {
     $Bitmap = [System.Drawing.Bitmap]::new($PngPath)

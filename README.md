@@ -121,7 +121,7 @@ The state of the company, at a glance. This is the main thing to keep current.
     - [x] **Bundle the inference engine** — the whole `sidecar-bin/` directory
           ships as a bundle resource ([`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.22)
     - [ ] Launch-at-login and the "keep this Mac available" toggle
-    - [x] **Signed, notarized DMG** — versioned `Hearth-<version>.dmg`, signed
+    - [x] **Signed, notarized DMG** — versioned `Hearthscale-<version>.dmg`, signed
           with a Developer ID, notarized by Apple and stapled, and built by CI
           on a tag or a manual dispatch. Gatekeeper accepts it copied out of
           the image and quarantined, so a stranger's Mac will open it
@@ -173,7 +173,7 @@ packages/
   fake-device/             Device emulator: CLI + integration-test fixture.
 client/                    The desktop client — its own Cargo workspace, not pnpm's.
   core/                    Rust daemon: pairing, hardware, models, inference, broker link.
-  macos/                   Tauri "Hearth" tray app — onboarding + menu bar.
+  app/                     Tauri "Hearthscale" tray app — onboarding + tray, macOS & Windows.
 infra/caddy/               Public router container.
 docs/
   ARCHITECTURE.md          How it's all built + hosted. CANON.

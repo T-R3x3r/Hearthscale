@@ -1,0 +1,2 @@
+ALTER TABLE "hearthscale"."conversation" ADD COLUMN "pinned" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "hearthscale"."conversation" ADD COLUMN "archived_at" timestamp with time zone;

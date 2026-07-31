@@ -1,8 +1,8 @@
 name: Release (desktop clients)
 
 # Builds and publishes BOTH desktop clients from one tag: the signed,
-# notarized Hearth-<version>.dmg and the (for now unsigned)
-# Hearth-<version>-setup.exe. One tag -> one release -> two assets at the same
+# notarized Hearthscale-<version>.dmg and the (for now unsigned)
+# Hearthscale-<version>-setup.exe. One tag -> one release -> two assets at the same
 # version; if either build fails, nothing is published, so the deploy
 # workflow's "exactly one artifact of each kind" invariants always hold.
 #
@@ -257,7 +257,7 @@ jobs:
         run: |
           set -euo pipefail
           dist=client/target/release/dist
-          expected="$dist/Hearth-${VERSION}.dmg"
+          expected="$dist/Hearthscale-${VERSION}.dmg"
           if [ ! -f "$expected" ]; then
             echo "::error::expected $expected, found:"
             ls -1 "$dist"
@@ -276,7 +276,7 @@ jobs:
             exit 1
           fi
 
-          plist="client/target/release/bundle/macos/Hearth.app/Contents/Info.plist"
+          plist="client/target/release/bundle/macos/Hearthscale.app/Contents/Info.plist"
           built=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")
           if [ "$built" != "$VERSION" ]; then
             echo "::error::the app says $built but the tag says $VERSION"
@@ -396,7 +396,7 @@ jobs:
         working-directory: client/app
         run: cargo tauri build --bundles nsis
 
-      # Tauri names it Hearth_<version>_x64-setup.exe; the published name
+      # Tauri names it Hearthscale_<version>_x64-setup.exe; the published name
       # matches the DMG convention and gives deploy.yml a glob that cannot
       # collide with it.
       - name: Stage the installer
@@ -415,7 +415,7 @@ jobs:
             ls -1 "$bundle"
             exit 1
           fi
-          mv "$bundle"/*-setup.exe "$dist/Hearth-${VERSION}-setup.exe"
+          mv "$bundle"/*-setup.exe "$dist/Hearthscale-${VERSION}-setup.exe"
           ls -l "$dist"
 
       # The size floor is the §8.22 lesson in one line: an installer that
@@ -426,7 +426,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          exe="client/target/release/dist/Hearth-${VERSION}-setup.exe"
+          exe="client/target/release/dist/Hearthscale-${VERSION}-setup.exe"
           if [ ! -f "$exe" ]; then
             echo "::error::expected $exe"
             exit 1
@@ -482,5 +482,5 @@ jobs:
             --repo "$REPO" \
             --title "Hearth ${VERSION}" \
             --generate-notes \
-            "dist/Hearth-${VERSION}.dmg" \
-            "dist/Hearth-${VERSION}-setup.exe"
+            "dist/Hearthscale-${VERSION}.dmg" \
+            "dist/Hearthscale-${VERSION}-setup.exe"

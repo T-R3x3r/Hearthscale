@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Hearth</title>
+    <title>Hearthscale</title>
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="app.css" />
   </head>
@@ -11,16 +11,47 @@
       Four screens, one at a time. No framework: this is a setup wizard with
       almost no state, and adding a JS toolchain would make `client/` stop being
       a pure Cargo workspace for the sake of four <section>s.
+
+      Layout per the design study: the lockup pinned top-center, the active
+      screen centered, a footer rail with step dots. The logo/wordmark geometry
+      is exact — do not eyeball-adjust it.
     -->
     <main id="app">
+      <header class="lockup">
+        <span class="lockup-markbox">
+          <svg width="27" height="21" viewBox="9 14 46 36" fill="none" aria-hidden="true">
+            <g stroke="url(#hsg)" stroke-width="6" stroke-linecap="round">
+              <path d="M14 46V31" />
+              <path d="M23 46V24" />
+              <path d="M32 46V19" />
+              <path d="M41 46V24" />
+              <path d="M50 46V31" />
+            </g>
+            <defs>
+              <linearGradient
+                id="hsg"
+                x1="32"
+                y1="19"
+                x2="32"
+                y2="46"
+                gradientUnits="userSpaceOnUse"
+              >
+                <stop stop-color="#ffd074" />
+                <stop offset="1" stop-color="#ff9d2e" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
+        <span class="lockup-word">Hearthscale</span>
+      </header>
+
       <!-- 1. Welcome. The machine-noun copy ships in Mac phrasing and app.js
            respecialises it ("this PC", "system tray") once `setup` reports the
            platform — one strings table, no build step. -->
       <section class="screen" data-screen="welcome">
-        <p class="label">Hearth</p>
         <h1>Bring your local AI online.</h1>
         <p class="copy" data-el="welcome-copy">
-          Hearth turns this Mac into a device on your Hearthscale account. Models run here; you
+          Hearthscale turns this Mac into a device on your Hearthscale account. Models run here; you
           reach them from any browser, including your phone.
         </p>
         <p class="copy quiet" data-el="welcome-quiet">
@@ -33,7 +64,6 @@
 
       <!-- 2. Pairing -->
       <section class="screen" data-screen="pairing" hidden>
-        <p class="label">Step 1 of 3 · Sign in</p>
         <h1>Enter this code</h1>
         <p class="copy">
           Open the link below on any device, sign in, and type the code. This window will move on by
@@ -43,22 +73,23 @@
         <p class="code" data-el="code">·······</p>
 
         <div class="actions">
-          <button class="btn" data-action="open-pairing-url">Open the sign-in page</button>
+          <button class="btn btn-primary" data-action="open-pairing-url">
+            Open the sign-in page
+          </button>
         </div>
         <p class="copy quiet" data-el="pairing-status">Waiting for the code to be entered…</p>
       </section>
 
       <!-- 3. This machine + the model -->
       <section class="screen" data-screen="machine" hidden>
-        <p class="label" data-el="machine-label">Step 2 of 3 · This Mac</p>
         <h1 data-el="chip">—</h1>
         <p class="copy" data-el="memory"></p>
 
         <div class="panel">
-          <p class="label">Recommended model</p>
+          <p class="panel-label">Recommended model</p>
           <p class="model" data-el="model-name">—</p>
-          <p class="copy quiet" data-el="model-size"></p>
-          <p class="copy quiet" data-el="model-note">
+          <p class="model-note quiet" data-el="model-size"></p>
+          <p class="model-note quiet" data-el="model-note">
             Chosen for this Mac's memory. It downloads once and runs entirely here.
           </p>
         </div>
@@ -70,26 +101,33 @@
 
       <!-- 4. Working / running -->
       <section class="screen" data-screen="progress" hidden>
-        <p class="label" data-el="progress-step">Step 3 of 3 · Getting ready</p>
         <h1 data-el="progress-title">Downloading the model</h1>
         <p class="copy" data-el="progress-detail">This happens once.</p>
 
         <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100">
           <div class="meter-fill" data-el="meter"></div>
         </div>
-        <p class="copy quiet" data-el="progress-note"></p>
+        <p class="mono-note" data-el="progress-note"></p>
 
         <div class="actions" data-el="done-actions" hidden>
           <button class="btn btn-primary" data-action="open-dashboard">Open the dashboard</button>
           <button class="btn" data-action="close">Close</button>
         </div>
-        <p class="copy quiet" data-el="tray-hint" hidden>
-          Hearth keeps running in the menu bar. Closing this window does not take your Mac offline.
+        <p class="copy quiet tray-hint" data-el="tray-hint" hidden>
+          Hearthscale keeps running in the menu bar. Closing this window does not take your Mac
+          offline.
         </p>
       </section>
 
       <!-- Errors surface in place rather than as an alert. -->
       <p class="error" data-el="error" hidden></p>
+
+      <footer class="steps">
+        <span class="dot" data-step-dot></span>
+        <span class="dot" data-step-dot></span>
+        <span class="dot" data-step-dot></span>
+        <span class="steps-label" data-el="step-label">Welcome</span>
+      </footer>
     </main>
 
     <script src="app.js"></script>

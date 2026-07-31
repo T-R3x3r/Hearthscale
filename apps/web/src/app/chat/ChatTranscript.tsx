@@ -1,15 +1,26 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { PersistedMessage } from '../api.ts';
+import { CopyIcon, EditIcon, RegenerateIcon } from '../icons.tsx';
+import { GoldActionButton, Notice } from '../Notice.tsx';
+import { CodeBlock } from './CodeBlock.tsx';
 
 interface ChatTranscriptProps {
   messages: PersistedMessage[];
   activeMessageId: string | null;
+  canAct: boolean;
   onReusePrompt: (assistantSequence: number) => void;
+  onRegenerate: (assistantSequence: number) => void;
 }
 
-export function ChatTranscript({ messages, activeMessageId, onReusePrompt }: ChatTranscriptProps) {
+export function ChatTranscript({
+  messages,
+  activeMessageId,
+  canAct,
+  onReusePrompt,
+  onRegenerate,
+}: ChatTranscriptProps) {
   const endRef = useRef<HTMLDivElement>(null);
   const transcriptVersion = messages
     .map(
@@ -21,31 +32,16 @@ export function ChatTranscript({ messages, activeMessageId, onReusePrompt }: Cha
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [transcriptVersion]);
 
-  if (messages.length === 0) {
-    return (
-      <div className="flex min-h-72 flex-1 items-center justify-center px-6 py-16 text-center">
-        <div className="max-w-md">
-          <p className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-gold">
-            Private relay ready
-          </p>
-          <h1 className="mb-3 text-2xl font-semibold">What are you working on?</h1>
-          <p className="text-sm leading-6 text-fg-muted">
-            Messages are relayed to the model running on your selected device. Hearthscale does not
-            run inference in the cloud.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="mx-auto w-full max-w-3xl px-5 py-8">
+    <div className="mx-auto w-full max-w-[760px] px-6 pt-8 pb-2 max-md:px-4 max-md:pt-5">
       {messages.map((message) => (
         <MessageRow
           key={message.id}
           message={message}
           active={message.id === activeMessageId}
+          canAct={canAct}
           onReusePrompt={onReusePrompt}
+          onRegenerate={onRegenerate}
         />
       ))}
       <div ref={endRef} />
@@ -56,61 +52,78 @@ export function ChatTranscript({ messages, activeMessageId, onReusePrompt }: Cha
 function MessageRow({
   message,
   active,
+  canAct,
   onReusePrompt,
+  onRegenerate,
 }: {
   message: PersistedMessage;
   active: boolean;
+  canAct: boolean;
   onReusePrompt: (assistantSequence: number) => void;
+  onRegenerate: (assistantSequence: number) => void;
 }) {
   if (message.role === 'user') {
     return (
-      <article
-        aria-label="User message"
-        className="mb-8 ml-auto max-w-[85%] border border-line-strong bg-panel px-4 py-3 sm:max-w-[75%]"
-      >
-        <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-fg-faint">You</p>
-        <div className="whitespace-pre-wrap text-sm leading-6">{message.content}</div>
-      </article>
+      <div role="article" aria-label="User message" className="mb-7 flex justify-end">
+        <div
+          className="max-w-[78%] px-4 py-3 text-[14.5px] leading-[1.65] whitespace-pre-wrap"
+          style={{ background: 'var(--bubble)', borderRadius: '12px 12px 4px 12px' }}
+        >
+          {message.content}
+        </div>
+      </div>
     );
   }
 
   if (message.role === 'system') {
     return (
-      <article
+      <div
         aria-label="System message"
-        className="mb-8 border-l border-gold px-4 text-sm text-fg-muted"
+        className="mb-7 border-l-2 pl-4 text-[13.5px] whitespace-pre-wrap"
+        style={{ borderColor: 'var(--gold)', color: 'var(--fg2)' }}
       >
-        <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-gold">System</p>
-        <div className="whitespace-pre-wrap leading-6">{message.content}</div>
-      </article>
+        {message.content}
+      </div>
     );
   }
 
-  const waiting = message.status === 'streaming' && message.content === '';
-  const interrupted = message.status === 'streaming' && !active;
+  const streaming = message.status === 'streaming';
+  const waiting = streaming && active && message.content === '';
+  const interrupted = streaming && !active;
 
   return (
-    <article aria-label="Assistant message" className="mb-10">
-      <div className="mb-3 flex items-center gap-2">
-        <span className="size-2 bg-gold" aria-hidden="true" />
-        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-fg-muted">
-          {message.model ?? 'Local model'}
-        </p>
-        {message.status === 'streaming' && active && (
-          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-gold">
-            Streaming
-          </span>
-        )}
-      </div>
+    <div role="article" aria-label="Assistant message" className="mb-[30px]">
+      {streaming && active && (
+        <div
+          className="hs-gold-text mb-2 flex items-center gap-2 font-mono text-[10px] tracking-[0.12em] uppercase"
+          style={{ backgroundImage: 'linear-gradient(90deg, var(--gold2), var(--gold))' }}
+        >
+          <span
+            className="size-1.5 rounded-full"
+            style={{
+              background: 'var(--grad)',
+              animation: 'hs-pulse 1.4s ease-in-out infinite',
+            }}
+          />
+          Streaming
+        </div>
+      )}
 
-      {waiting && !interrupted ? (
+      {waiting ? (
         <div className="flex gap-1 py-2" aria-label="Model is thinking">
-          <span className="size-1.5 animate-pulse bg-gold" />
-          <span className="size-1.5 animate-pulse bg-gold [animation-delay:150ms]" />
-          <span className="size-1.5 animate-pulse bg-gold [animation-delay:300ms]" />
+          {[0, 150, 300].map((delay) => (
+            <span
+              key={delay}
+              className="size-1.5 rounded-full"
+              style={{
+                background: 'var(--grad)',
+                animation: `hs-pulse 1.4s ease-in-out ${delay}ms infinite`,
+              }}
+            />
+          ))}
         </div>
       ) : message.content ? (
-        <div className="chat-markdown text-sm leading-7">
+        <div className={`chat-markdown ${streaming && active ? 'hs-stream-tail' : ''}`}>
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
@@ -119,35 +132,96 @@ function MessageRow({
                   {children}
                 </a>
               ),
+              pre: CodeBlock,
             }}
           >
             {message.content}
           </ReactMarkdown>
+          {streaming && active && <span className="hs-caret" aria-hidden="true" />}
         </div>
       ) : null}
 
+      {!streaming && (
+        <div className="mt-3 -ml-1.5 flex items-center gap-0.5">
+          <ActionButton
+            title="Copy"
+            onClick={() => void navigator.clipboard.writeText(message.content)}
+          >
+            <CopyIcon size={15} />
+          </ActionButton>
+          <ActionButton
+            title="Regenerate"
+            disabled={!canAct}
+            onClick={() => onRegenerate(message.sequence)}
+          >
+            <RegenerateIcon size={15} />
+          </ActionButton>
+          <ActionButton
+            title="Edit prompt"
+            disabled={!canAct}
+            onClick={() => onReusePrompt(message.sequence)}
+          >
+            <EditIcon size={15} />
+          </ActionButton>
+          {message.model && (
+            <span
+              className="ml-2 self-center font-mono text-[10px] tracking-[0.1em] uppercase"
+              style={{ color: 'var(--fg3)' }}
+            >
+              {message.model}
+            </span>
+          )}
+        </div>
+      )}
+
       {message.status === 'cancelled' && (
-        <MessageNotice label="Stopped" detail="Generation was stopped before it finished." />
+        <TranscriptNotice label="Stopped" detail="Generation was stopped before it finished." />
       )}
       {message.status === 'error' && (
-        <MessageNotice
+        <TranscriptNotice
           label={humanErrorCode(message.errorCode)}
           detail={message.errorMessage ?? 'The model could not finish this response.'}
-          action={() => onReusePrompt(message.sequence)}
+          {...(canAct ? { action: () => onReusePrompt(message.sequence) } : {})}
         />
       )}
       {interrupted && (
-        <MessageNotice
+        <TranscriptNotice
           label="Interrupted"
           detail="This stream did not reach a terminal state. It will not be replayed automatically."
-          action={() => onReusePrompt(message.sequence)}
+          {...(canAct ? { action: () => onReusePrompt(message.sequence) } : {})}
         />
       )}
-    </article>
+    </div>
   );
 }
 
-function MessageNotice({
+function ActionButton({
+  title,
+  disabled = false,
+  onClick,
+  children,
+}: {
+  title: string;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      disabled={disabled}
+      onClick={onClick}
+      className="grid size-[30px] cursor-pointer place-items-center rounded-(--r-sm) border-0 bg-transparent hover:bg-(--hover) hover:text-(--fg) disabled:cursor-default disabled:opacity-40"
+      style={{ color: 'var(--fg3)' }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function TranscriptNotice({
   label,
   detail,
   action,
@@ -157,21 +231,17 @@ function MessageNotice({
   action?: () => void;
 }) {
   return (
-    <div className="mt-4 border-l border-line-strong pl-3 text-xs text-fg-muted">
-      <p>
-        <span className="font-mono uppercase tracking-[0.1em] text-gold-light">{label}</span>
-        {' — '}
-        {detail}
-      </p>
-      {action && (
-        <button
-          type="button"
-          onClick={action}
-          className="mt-2 border border-line-strong px-2 py-1 text-fg transition-colors hover:border-gold"
+    <div className="mt-3">
+      <Notice>
+        <span
+          className="font-mono text-[10px] tracking-[0.1em] uppercase"
+          style={{ color: 'var(--fg3)' }}
         >
-          Use prompt again
-        </button>
-      )}
+          {label}
+        </span>
+        {detail}
+        {action && <GoldActionButton onClick={action}>Use prompt again</GoldActionButton>}
+      </Notice>
     </div>
   );
 }

@@ -24,6 +24,15 @@ export default tseslint.config(
     },
   },
   {
+    // Node build scripts inside the Cargo workspace (icon generation).
+    files: ['client/app/scripts/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: { ...globals.node },
+    },
+  },
+  {
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
       ecmaVersion: 2022,
