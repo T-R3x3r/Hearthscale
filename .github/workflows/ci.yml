@@ -1,12 +1,15 @@
 name: CI
 
-# Pull requests only, deliberately (decided 2026-07-29): every change lands
-# through a PR whose checks must be green, so re-running the same suites on
-# the merge commit doubled every CI bill for no information. The tradeoff is
-# explicit — a direct push to main is NOT tested (and deploy.yml will still
-# deploy it), so don't push to main directly.
+# Pull requests **and** direct pushes to main (revised 2026-07-31). The
+# PR-only rule of 2026-07-29 assumed every change lands through a PR; work now
+# also lands straight on main, and deploy.yml ships whatever is there. Testing
+# only PRs would mean the deployed commit is the one nothing checked. Pushes
+# that arrive by merging a green PR do re-run this suite — the duplicate bill
+# is the price of never deploying an untested commit.
 on:
   pull_request:
+  push:
+    branches: [main]
 
 jobs:
   # One workspace: apps/web, apps/api, apps/broker and packages/* install,

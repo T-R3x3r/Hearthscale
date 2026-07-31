@@ -127,7 +127,7 @@ describe('device + pairing routes', () => {
     const response = await get('/api/downloads/macos');
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('content-disposition')).toContain('filename="Hearth.dmg"');
+    expect(response.headers.get('content-disposition')).toContain('filename="Hearthscale.dmg"');
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(await response.text()).toBe('signed-dmg-test-fixture\n');
   });
@@ -143,7 +143,7 @@ describe('device + pairing routes', () => {
     const response = await get('/api/downloads/windows');
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('content-disposition')).toContain('filename="Hearth-setup.exe"');
+    expect(response.headers.get('content-disposition')).toContain('filename="Hearthscale-setup.exe"');
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(await response.text()).toBe('windows-installer-test-fixture\n');
   });
