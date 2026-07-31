@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --import tsx --watch src/server.ts",
+    "dev:session": "node --env-file-if-exists=../../.env scripts/dev-session.mjs",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",

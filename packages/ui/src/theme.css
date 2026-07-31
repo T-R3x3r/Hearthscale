@@ -135,12 +135,21 @@
   display: inline;
 }
 
-/* The streaming caret: a gold block glued to the end of the flowing text. */
+/* The streaming caret: a gold hairline glued to the end of the flowing text,
+ * 1px as `docs/DESIGN.md` §5 specifies.
+ *
+ * The negative right margin cancels the caret's own advance, so it can never be
+ * the thing that triggers a line wrap — it moves only when the *text* wraps, and
+ * lands beside the word that moved rather than alone on an empty row. (As an 8px
+ * block, which is what this was until 2026-07-31, it wrapped by itself
+ * constantly and flashed there as an orange rectangle.) Safe because the caret
+ * is always the last child, so nothing follows it to overlap. */
 .hs-caret {
   display: inline-block;
-  width: 8px;
+  width: 1px;
   height: 16px;
-  margin-left: 2px;
+  margin-left: 3px;
+  margin-right: -4px;
   vertical-align: -3px;
   background: var(--gold);
   animation: hs-blink 1s step-end infinite;

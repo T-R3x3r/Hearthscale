@@ -24,7 +24,7 @@ import {
 } from '@hearthscale/ui';
 import { PageHeader } from '../PageHeader.tsx';
 import { RouteLink } from '../RouteLink.tsx';
-import { ChatTranscript } from './ChatTranscript.tsx';
+import { ChatTranscript, type GenerationRun } from './ChatTranscript.tsx';
 import type { RelayInferenceMessage, RelayStatus } from './useRelay.ts';
 
 const MAX_PROMPT_CHARS = 32_000;
@@ -35,6 +35,9 @@ interface ActiveGeneration {
   messageId: string;
   content: string;
   revision: number;
+  /** Completion tokens seen so far — one per chunk, which is what both the
+   *  engine's SSE stream and `fake-device` emit. */
+  tokens: number;
   phase: 'streaming' | 'stopping' | 'saving';
   terminal: boolean;
   checkpointTimer: ReturnType<typeof setTimeout> | null;
@@ -56,6 +59,9 @@ export function ChatPage() {
   const [pageError, setPageError] = useState<string | null>(null);
   const [persistenceWarning, setPersistenceWarning] = useState<string | null>(null);
   const [activityVersion, setActivityVersion] = useState(0);
+  // The transcript's waiting indicator hangs off this: which reply it belongs
+  // to, when it started, its token tally, and — once it lands — how long it took.
+  const [lastRun, setLastRun] = useState<GenerationRun | null>(null);
   const activeRef = useRef<ActiveGeneration | null>(null);
   const skipConversationLoadRef = useRef<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -66,11 +72,21 @@ export function ChatPage() {
     setGenerationActive(activeRef.current !== null);
   }, [setGenerationActive]);
 
+  /** Update the indicator only while it still belongs to the reply in hand — a
+   *  late frame from a superseded generation must not touch a newer one. */
+  const updateRun = useCallback(
+    (messageId: string, update: (run: GenerationRun) => GenerationRun) => {
+      setLastRun((run) => (run && run.messageId === messageId ? update(run) : run));
+    },
+    [],
+  );
+
   useEffect(() => {
     if (!conversationId) {
       setConversation(null);
       setDetailLoading(false);
       setDetailError(null);
+      setLastRun(null);
       return;
     }
     if (skipConversationLoadRef.current === conversationId) {
@@ -83,6 +99,9 @@ export function ChatPage() {
     setDetailLoading(true);
     setDetailError(null);
     setConversation(null);
+    // Timings are a live-session fact, not persisted state — a reopened
+    // conversation shows no stopwatch against a reply it did not just run.
+    setLastRun(null);
     void getConversation(conversationId).then((result) => {
       if (cancelled) return;
       setDetailLoading(false);
@@ -128,6 +147,12 @@ export function ChatPage() {
       if (activeRef.current !== active || active.terminal) return;
       active.terminal = true;
       active.phase = 'saving';
+      // Stop the clock the moment the stream reaches a terminal state, not when
+      // the save round-trip finishes — the wait the number describes is the
+      // model's, not Postgres'.
+      updateRun(active.messageId, (run) =>
+        run.durationMs === null ? { ...run, durationMs: Date.now() - run.startedAt } : run,
+      );
       if (active.checkpointTimer !== null) {
         clearTimeout(active.checkpointTimer);
         active.checkpointTimer = null;
@@ -154,7 +179,7 @@ export function ChatPage() {
       }
       void refreshConversations();
     },
-    [refreshConversations, syncActivity],
+    [refreshConversations, syncActivity, updateRun],
   );
 
   const checkpointStreaming = useCallback((active: ActiveGeneration) => {
@@ -185,6 +210,8 @@ export function ChatPage() {
       if (message.type === 'inference.chunk') {
         active.content += message.payload.delta;
         active.revision += 1;
+        if (message.payload.delta !== '') active.tokens += 1;
+        const tokens = active.tokens;
         setConversation((current) =>
           patchMessage(current, active.messageId, {
             content: active.content,
@@ -193,12 +220,20 @@ export function ChatPage() {
             updatedAt: new Date().toISOString(),
           }),
         );
+        updateRun(active.messageId, (run) => ({ ...run, tokens }));
         checkpointStreaming(active);
         return;
       }
 
       active.revision += 1;
       if (message.type === 'inference.done') {
+        // The chunk tally has been counting up live; the device's own figure is
+        // authoritative, so let it settle the final number. `usage` is optional
+        // on the wire — without it the live count simply stands.
+        const { usage } = message.payload;
+        if (usage) {
+          updateRun(active.messageId, (run) => ({ ...run, tokens: usage.completionTokens }));
+        }
         if (message.payload.finishReason === 'cancelled') {
           void settleActive(active, {
             content: active.content,
@@ -232,7 +267,7 @@ export function ChatPage() {
         errorMessage: message.payload.message,
       });
     },
-    [checkpointStreaming, settleActive],
+    [checkpointStreaming, settleActive, updateRun],
   );
 
   const onRelayDisconnect = useCallback(() => {
@@ -340,11 +375,13 @@ export function ChatPage() {
         messageId: assistant.id,
         content: assistant.content,
         revision: assistant.revision,
+        tokens: 0,
         phase: 'streaming',
         terminal: false,
         checkpointTimer: null,
       };
       activeRef.current = active;
+      setLastRun({ messageId: assistant.id, startedAt: Date.now(), durationMs: null, tokens: 0 });
       syncActivity();
       setConversation(detail);
       setDraft('');
@@ -531,6 +568,7 @@ export function ChatPage() {
                 messages={conversation?.messages ?? []}
                 activeMessageId={active?.messageId ?? null}
                 canAct={!active && !submitting}
+                lastRun={lastRun}
                 onReusePrompt={reusePrompt}
                 onRegenerate={regenerate}
               />

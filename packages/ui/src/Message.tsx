@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { HearthPulse } from './HearthPulse.js';
 
 /**
  * A person's turn in the transcript: a filled bubble, right-aligned, with the
@@ -35,22 +36,17 @@ export function SystemMessage({ children }: { children: ReactNode }) {
   );
 }
 
-/** Three gold dots — the model has the prompt but no tokens have arrived. @category Chat */
+/**
+ * The waiting state, formerly three gold dots in the transcript.
+ *
+ * @deprecated Replaced by `<HearthPulse>` — the mark itself is the waiting
+ * state now, anchored under the reply it belongs to so it travels with the
+ * text. This alias keeps outside callers building for one minor version; use
+ * `<HearthPulse size={15} state={…} />` directly and delete it.
+ * @category Chat
+ */
 export function TypingDots() {
-  return (
-    <div className="flex gap-1 py-2" aria-label="Model is thinking">
-      {[0, 150, 300].map((delay) => (
-        <span
-          key={delay}
-          className="size-1.5 rounded-full"
-          style={{
-            background: 'var(--grad)',
-            animation: `hs-pulse 1.4s ease-in-out ${delay}ms infinite`,
-          }}
-        />
-      ))}
-    </div>
-  );
+  return <HearthPulse size={15} state="thinking" />;
 }
 
 /** The gold "Streaming" banner shown above a reply that is still arriving. @category Chat */

@@ -1,23 +1,24 @@
-import { TypingDots, ChatBubble, StreamingIndicator } from '@hearthscale/ui';
+import { TypingDots, HearthPulse, MonoLabel } from '@hearthscale/ui';
 
 const thread: React.CSSProperties = { width: '100%', maxWidth: 700 };
+const caption: React.CSSProperties = { marginTop: 10, fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--fg3)', fontFamily: 'var(--font-mono)' };
 
-/** The gap between "sent" and the first token. */
-export function Waiting() {
+/** Deprecated. It now renders `<HearthPulse>` — the gold dots are gone. */
+export function Default() {
   return (
     <div style={thread}>
       <TypingDots />
+      <p style={caption}>Deprecated alias</p>
     </div>
   );
 }
 
-/** In place: the question, the streaming banner, then the dots. */
-export function InThread() {
+/** What to write instead: the pulse under the reply, with its elapsed time. */
+export function UseThisInstead() {
   return (
-    <div style={thread}>
-      <ChatBubble>Explain where this answer is running.</ChatBubble>
-      <StreamingIndicator />
-      <TypingDots />
+    <div style={{ ...thread, display: 'flex', alignItems: 'center', gap: 9 }}>
+      <HearthPulse size={15} state="thinking" />
+      <MonoLabel>4.2s</MonoLabel>
     </div>
   );
 }

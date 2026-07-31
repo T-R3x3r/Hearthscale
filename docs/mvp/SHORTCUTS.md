@@ -383,6 +383,33 @@ client will be.
 
 **Fix:** an optional diagnostic frame, or a debug mode that echoes rejections.
 
+### 4.4 Reasoning tokens are invisible until the answer ends — **Low (web app)**
+
+The transcript's per-reply token count is tallied from the stream — one per
+`inference.chunk`, which is what an OpenAI-compatible engine emits — and then
+replaced by the device's `inference.done.usage.completionTokens`, which is
+authoritative ([`ChatTranscript.tsx`](../../apps/web/src/app/chat/ChatTranscript.tsx)).
+
+That works because today's models emit a chunk per token they produce. A model
+that spends tokens _reasoning_ emits nothing for them: the counter sits still
+while real work happens, then jumps by the whole reasoning budget the instant
+`usage` lands. `inferenceDonePayload.usage`
+([`messages.ts`](../../packages/protocol/src/messages.ts)) has only
+`promptTokens` and `completionTokens`, so the browser cannot tell the two apart
+even after the fact.
+
+A count-up animation over that final jump was built and then **deliberately
+removed on 2026-07-31**: it made the number look like a live measurement the
+wire cannot actually provide. The jump stays honest until the data behind it is.
+
+**Fix:** carry reasoning tokens on the wire — a periodic progress frame (or a
+counter on `inference.chunk`) so they can be shown as they are spent, plus a
+`reasoningTokens` field on `usage` so the total can be broken out. Needs engine
+support in [`client/core`](../../client/core/) as well; `llama.cpp` exposes this
+only for models that emit reasoning content separately. Until then the count is
+labelled `tokens`, not `output tokens`, because after the swap it is whatever
+the engine chose to count.
+
 ---
 
 ## 5. Positioning and privacy

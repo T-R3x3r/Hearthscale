@@ -35,6 +35,15 @@ export default tseslint.config(
     },
   },
   {
+    // Node developer scripts in the pnpm workspace (e.g. `pnpm dev:session`).
+    files: ['apps/*/scripts/**/*.mjs', 'packages/*/scripts/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: { ...globals.node },
+    },
+  },
+  {
     // Node build scripts inside the Cargo workspace (icon generation).
     files: ['client/app/scripts/**/*.mjs'],
     languageOptions: {

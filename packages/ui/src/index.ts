@@ -58,6 +58,7 @@ export { ConversationRow, type ConversationRowProps } from './ConversationRow.js
 export { Composer, type ComposerProps } from './Composer.js';
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';
 export { ChatBubble, SystemMessage, TypingDots, StreamingIndicator } from './Message.js';
+export { HearthPulse, type HearthPulseProps, type PulseVariant } from './HearthPulse.js';
 
 export {
   GearIcon,

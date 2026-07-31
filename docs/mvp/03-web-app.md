@@ -191,6 +191,63 @@ The full browser path runs against `fake-device`, which streams a deterministic
 answer through the real broker; no WebSocket is mocked. See
 [`packages/fake-device/README.md`](../../packages/fake-device/README.md).
 
+**The waiting state is the mark itself (2026-07-31).** The three gold dots are
+gone; `<HearthPulse>` — the five-bar mark, animating — replaced them. At rest it
+is pixel-identical to `<Mark>` and its rAF loop cancels itself, so an idle one
+costs zero frames. `medley` is the shipped default: it drifts randomly between
+five behaviours so a long wait never visibly loops. `TypingDots` stays as a
+deprecated alias for one minor version.
+
+It is **anchored to the bottom of the reply it belongs to**, 16px under the
+text, so it travels down the page as tokens land. It does not sit above the
+composer: a fixed rail there was tried first and reads as a property of the app
+rather than of the answer being written. Beside it runs a **generation timer**
+in whole seconds — `12s`, `4m 18s`; a jittering decimal reads as instrumentation
+rather than as how long the answer took. It freezes when the stream reaches a
+terminal state, not when the save round-trip finishes: the wait it describes is
+the model's, not Postgres'.
+
+Then a live **token count**. `inference.done.usage` only
+arrives at the end, so the count is tallied from the stream instead — one per
+`inference.chunk`, which is exactly what an OpenAI-compatible engine emits and
+what `fake-device` reports as `completionTokens` — and the device's own figure
+replaces it outright when the run finishes. **Completion** tokens, not
+prompt+completion: it is the number that can be known while the answer is still
+being written, and the one the timer beside it makes sense of. Measured against
+`fake-device` at 4 tok/s the live tally matched the device's final figure
+exactly. That final swap is a plain jump on purpose — see
+[`SHORTCUTS.md`](SHORTCUTS.md) §4.4 for why dressing it up was built and then
+removed.
+
+Only the most recent generation carries one; the next run mounts its own further
+down and the previous turn falls back to its action row. Both numbers are
+live-session state, deliberately not persisted, so a reopened conversation shows
+no stopwatch against a reply it did not just run.
+
+The "Streaming" banner now waits for the first token rather than appearing the
+moment a request is sent — waiting and streaming are different facts, and each
+has its own mark. The per-reply action row (copy · regenerate · edit, and the
+model stamp) shrank and became hover-only: it is chrome for one reply, so it
+appears over that reply and nowhere else, held by `opacity` so nothing reflows.
+Keyboard focus and hover-less pointers still get it unconditionally.
+
+**Caret fix, same day.** `.hs-caret` had drifted to an 8px solid block against
+[`DESIGN.md`](../DESIGN.md) §5's "blinking 1px mono caret". At 8px plus its
+margin it could not fit at the end of a full line, so the caret alone wrapped
+and sat as an orange rectangle on an empty row until the next token landed —
+38 frames out of 2075 during one measured stream. It is 1px again, and a
+negative right margin cancels its own advance so it can never be the thing that
+triggers a wrap: 0 frames out of 2102 after the fix.
+
+**Scroll-anchoring fix, same day.** The transcript's auto-scroll ran in a
+`useEffect`, which fires _after_ the browser paints — so every token that wrapped
+the text painted one line too low and snapped up on the next frame. Measured
+while pinned to the bottom: a steady 7px scroll lag with a single frame at 32px,
+one line-height, per wrap. `useLayoutEffect` puts the growth and the scroll
+correction in the same frame. Verified from a `MutationObserver`, which runs
+after React's commit but before paint and is not subject to frame throttling:
+76 of 77 samples read a lag of exactly 0.
+
 ### 4. Persistence & polish — **core persistence complete; final polish pending**
 
 - **Built:** `conversation` and `message` tables plus generated migration.

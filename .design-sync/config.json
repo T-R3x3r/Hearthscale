@@ -33,6 +33,7 @@
     "GearIcon": "src/icons.tsx",
     "GoldActionButton": "src/Notice.tsx",
     "GoldLink": "src/Notice.tsx",
+    "HearthPulse": "src/HearthPulse.tsx",
     "IconButton": "src/Button.tsx",
     "LaptopIcon": "src/icons.tsx",
     "ListRow": "src/Card.tsx",
