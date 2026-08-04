@@ -27,8 +27,8 @@ use crate::hardware::{HardwareError, HardwareProbe};
 use crate::link::{self, LinkConfig, LinkEvent, LinkHandle};
 use crate::pairing::{PairingClient, PairingError, PairingEvent};
 use crate::protocol::{
-    Body, FinishReason, InferenceChunk, InferenceDone, InferenceError, InferenceRequest, Message,
-    WireErrorCode,
+    AgentFolder, Body, ChatAnswer, FinishReason, InferenceChunk, InferenceDone, InferenceError,
+    InferenceRequest, Message, WireErrorCode,
 };
 use crate::singleton::{InstanceLock, LockError};
 use crate::storage::{DeviceCredentials, StorageError, TokenStore};
@@ -330,6 +330,18 @@ impl Daemon {
                 hardware.clone(),
                 vec![model.to_installed(tool_support)],
             );
+            // A display snapshot for the web app's settings list; it goes
+            // stale between connects, and that is fine — the device stays
+            // authoritative.
+            link_config.agent_folders =
+                crate::agent::policy::Policy::load(&self.config.agent_policy_path())
+                    .folders()
+                    .iter()
+                    .map(|folder| AgentFolder {
+                        path: folder.path.display().to_string(),
+                        write: folder.write,
+                    })
+                    .collect();
             link_config.device_name = device_name.clone();
 
             let (link_events_tx, mut link_events_rx) = mpsc::channel(64);
@@ -382,6 +394,7 @@ impl Daemon {
                                     .await;
                             }
                             LinkEvent::Cancel(request_id) => inflight.cancel(request_id),
+                            LinkEvent::Answer(answer) => inflight.answer(answer),
                             LinkEvent::Request(request) => {
                                 self.dispatch(
                                     *request,
@@ -489,7 +502,7 @@ impl Daemon {
             return;
         }
 
-        let cancel_rx = inflight.register(request_id);
+        let (cancel_rx, answers_rx) = inflight.register(request_id);
         handle.set_active_requests(inflight.count());
         emit(events, DaemonEvent::RequestStarted { request_id }).await;
         emit(events, DaemonEvent::State(DaemonState::Online { active: inflight.count() })).await;
@@ -505,7 +518,7 @@ impl Daemon {
         let inflight = inflight.clone();
 
         tokio::spawn(async move {
-            serve(client, request, agent_turn, cancel_rx, &handle, &events).await;
+            serve(client, request, agent_turn, cancel_rx, answers_rx, &handle, &events).await;
             inflight.finish(request_id);
             handle.set_active_requests(inflight.count());
             emit(&events, DaemonEvent::State(DaemonState::Online { active: inflight.count() }))
@@ -529,6 +542,7 @@ async fn serve(
     request: InferenceRequest,
     agent_turn: Option<agent::TurnConfig>,
     mut cancel: oneshot::Receiver<()>,
+    mut answers: mpsc::UnboundedReceiver<ChatAnswer>,
     handle: &LinkHandle,
     events: &mpsc::Sender<DaemonEvent>,
 ) {
@@ -544,6 +558,7 @@ async fn serve(
                         Body::InferenceChunk(InferenceChunk { request_id, delta })
                     }
                     AgentEvent::Part(part) => Body::InferencePart(part),
+                    AgentEvent::Ask(ask) => Body::InferenceAsk(ask),
                 };
                 if !handle.send(Message::new(body)).await {
                     return;
@@ -554,7 +569,7 @@ async fn serve(
 
     let outcome = match agent_turn {
         Some(config) => {
-            agent::run_agent(&client, &request, config, &mut cancel, &mut |event| {
+            agent::run_agent(&client, &request, config, &mut cancel, &mut answers, &mut |event| {
                 let _ = event_tx.send(event);
             })
             .await
@@ -608,37 +623,56 @@ async fn serve(
     }
 }
 
-/// Generations currently running, and the switch that stops each one.
+/// One running generation's handles: the switch that stops it, and the way
+/// the user's ask answers reach it.
+#[derive(Debug)]
+struct Slot {
+    cancel: oneshot::Sender<()>,
+    answers: mpsc::UnboundedSender<ChatAnswer>,
+}
+
+/// Generations currently running.
 #[derive(Debug, Clone, Default)]
 struct Inflight {
-    slots: Arc<Mutex<HashMap<Uuid, oneshot::Sender<()>>>>,
+    slots: Arc<Mutex<HashMap<Uuid, Slot>>>,
 }
 
 impl Inflight {
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, oneshot::Sender<()>>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, Slot>> {
         self.slots.lock().expect("inflight mutex is never held across a panic")
     }
 
-    fn register(&self, request_id: Uuid) -> oneshot::Receiver<()> {
-        let (tx, rx) = oneshot::channel();
-        self.lock().insert(request_id, tx);
-        rx
+    fn register(
+        &self,
+        request_id: Uuid,
+    ) -> (oneshot::Receiver<()>, mpsc::UnboundedReceiver<ChatAnswer>) {
+        let (cancel_tx, cancel_rx) = oneshot::channel();
+        let (answers_tx, answers_rx) = mpsc::unbounded_channel();
+        self.lock().insert(request_id, Slot { cancel: cancel_tx, answers: answers_tx });
+        (cancel_rx, answers_rx)
     }
 
     fn finish(&self, request_id: Uuid) {
         self.lock().remove(&request_id);
     }
 
+    /// An answer for an unknown or finished request is dropped, like a cancel.
+    fn answer(&self, answer: ChatAnswer) {
+        if let Some(slot) = self.lock().get(&answer.request_id) {
+            let _ = slot.answers.send(answer);
+        }
+    }
+
     /// Cancelling an unknown or already-finished request is a no-op, per spec.
     fn cancel(&self, request_id: Uuid) {
-        if let Some(sender) = self.lock().remove(&request_id) {
-            let _ = sender.send(());
+        if let Some(slot) = self.lock().remove(&request_id) {
+            let _ = slot.cancel.send(());
         }
     }
 
     fn cancel_all(&self) {
-        for (_, sender) in self.lock().drain() {
-            let _ = sender.send(());
+        for (_, slot) in self.lock().drain() {
+            let _ = slot.cancel.send(());
         }
     }
 
@@ -748,8 +782,8 @@ mod tests {
         let first = Uuid::new_v4();
         let second = Uuid::new_v4();
 
-        let mut first_rx = inflight.register(first);
-        let mut second_rx = inflight.register(second);
+        let (mut first_rx, _first_answers) = inflight.register(first);
+        let (mut second_rx, _second_answers) = inflight.register(second);
         assert_eq!(inflight.count(), 2);
 
         inflight.cancel(first);
@@ -767,16 +801,43 @@ mod tests {
         inflight.cancel_all();
 
         assert_eq!(inflight.count(), 0);
-        for receiver in &mut receivers {
-            assert!(receiver.try_recv().is_ok(), "every request must be stopped");
+        for (cancel_rx, _answers_rx) in &mut receivers {
+            assert!(cancel_rx.try_recv().is_ok(), "every request must be stopped");
         }
+    }
+
+    #[tokio::test]
+    async fn answers_reach_exactly_the_named_request() {
+        let inflight = Inflight::default();
+        let request_id = Uuid::new_v4();
+        let (_cancel_rx, mut answers_rx) = inflight.register(request_id);
+
+        // An answer for a request that is not in flight is dropped, like a
+        // late cancel — the broker cannot know the turn just ended.
+        inflight.answer(ChatAnswer {
+            request_id: Uuid::new_v4(),
+            ask_id: Uuid::new_v4(),
+            allow: true,
+            text: None,
+            remember: None,
+        });
+        assert!(answers_rx.try_recv().is_err());
+
+        inflight.answer(ChatAnswer {
+            request_id,
+            ask_id: Uuid::new_v4(),
+            allow: true,
+            text: None,
+            remember: None,
+        });
+        assert!(answers_rx.try_recv().is_ok(), "the live request must get its answer");
     }
 
     #[test]
     fn finishing_a_request_frees_its_slot() {
         let inflight = Inflight::default();
         let id = Uuid::new_v4();
-        let _rx = inflight.register(id);
+        let _channels = inflight.register(id);
         inflight.finish(id);
         assert_eq!(inflight.count(), 0);
     }

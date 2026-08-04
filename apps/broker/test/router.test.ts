@@ -207,6 +207,31 @@ describe('InferenceRouter', () => {
     }
   });
 
+  it('relays an ask to the caller and an owned answer back to the device', async () => {
+    const sink = new RecordingSink();
+    const requestId = await dispatch(sink);
+    const askId = crypto.randomUUID();
+
+    relay(
+      createMessage('inference.ask', {
+        requestId,
+        askId,
+        kind: 'permission',
+        title: 'Write groceries.txt',
+      }),
+    );
+    expect(sink.asks).toHaveLength(1);
+
+    const answer = { requestId, askId, allow: true, remember: true };
+    expect(router.answerOwned('user-1', answer)).toBe(true);
+    expect(link.ofType('chat.answer')[0]?.payload).toMatchObject(answer);
+
+    // The security boundary: a stranger's answer to the same ask is a grant
+    // and must be refused, silently.
+    expect(router.answerOwned('user-2', answer)).toBe(false);
+    expect(link.ofType('chat.answer')).toHaveLength(1);
+  });
+
   it('relays parts in order with the chunks around them', async () => {
     const sink = new RecordingSink();
     const requestId = await dispatch(sink);

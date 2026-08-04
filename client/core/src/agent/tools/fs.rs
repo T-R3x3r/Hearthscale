@@ -61,7 +61,7 @@ impl Tool for ReadFile {
         ctx: &'a ToolContext,
         args: &'a Value,
     ) -> BoxFuture<'a, Result<String, String>> {
-        let policy = ctx.policy.clone();
+        let policy = ctx.policy();
         let args = args.clone();
         Box::pin(async move {
             // Extraction can chew on a large PDF for a while; keep the
@@ -198,7 +198,7 @@ impl Tool for ListFiles {
         ctx: &'a ToolContext,
         args: &'a Value,
     ) -> BoxFuture<'a, Result<String, String>> {
-        let policy = ctx.policy.clone();
+        let policy = ctx.policy();
         let args = args.clone();
         Box::pin(async move {
             tokio::task::spawn_blocking(move || list(&policy, &args))
@@ -270,6 +270,168 @@ fn list(policy: &crate::agent::policy::Policy, args: &Value) -> Result<String, S
     Ok(out)
 }
 
+pub struct WriteFile;
+
+impl Tool for WriteFile {
+    fn name(&self) -> &'static str {
+        "write_file"
+    }
+
+    fn description(&self) -> &'static str {
+        "Create or replace a file with the given text, creating parent folders as needed. \
+         Prefer edit_file for changing part of an existing file. Writes to disk."
+    }
+
+    fn parameters(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string", "description": "absolute path of the file to write" },
+                "content": { "type": "string", "description": "the file's entire new text" },
+            },
+            "required": ["path", "content"],
+        })
+    }
+
+    fn tier(&self) -> Option<Tier> {
+        Some(Tier::WriteLocal)
+    }
+
+    fn title(&self, args: &Value) -> String {
+        format!("Writing {}", file_name(args))
+    }
+
+    fn detail(&self, args: &Value) -> Option<String> {
+        args.get("content")
+            .and_then(Value::as_str)
+            .map(|content| super::clamp(content, 1_000, "\n… [preview truncated]"))
+    }
+
+    fn run<'a>(
+        &'a self,
+        ctx: &'a ToolContext,
+        args: &'a Value,
+    ) -> BoxFuture<'a, Result<String, String>> {
+        let policy = ctx.policy();
+        let args = args.clone();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                let path = policy.check_path_writable(str_arg(&args, "path")?)?;
+                refuse_documents(&path)?;
+                let content = args
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .ok_or("the required argument `content` is missing")?;
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|error| format!("{}: {error}", parent.display()))?;
+                }
+                std::fs::write(&path, content)
+                    .map_err(|error| format!("{}: {error}", path.display()))?;
+                Ok(format!("Wrote {} bytes to {}.", content.len(), path.display()))
+            })
+            .await
+            .map_err(|error| format!("write_file crashed: {error}"))?
+        })
+    }
+}
+
+pub struct EditFile;
+
+impl Tool for EditFile {
+    fn name(&self) -> &'static str {
+        "edit_file"
+    }
+
+    fn description(&self) -> &'static str {
+        "Replace one occurrence of `find` with `replace` in a text file. `find` must match \
+         exactly once — include surrounding lines to pin it down. Writes to disk."
+    }
+
+    fn parameters(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string", "description": "absolute path of the file to edit" },
+                "find": { "type": "string", "description": "exact text to replace, matching once" },
+                "replace": { "type": "string", "description": "text to put in its place" },
+            },
+            "required": ["path", "find", "replace"],
+        })
+    }
+
+    fn tier(&self) -> Option<Tier> {
+        Some(Tier::WriteLocal)
+    }
+
+    fn title(&self, args: &Value) -> String {
+        format!("Editing {}", file_name(args))
+    }
+
+    fn detail(&self, args: &Value) -> Option<String> {
+        let find = args.get("find").and_then(Value::as_str)?;
+        let replace = args.get("replace").and_then(Value::as_str).unwrap_or("");
+        Some(super::clamp(
+            &format!("find:\n{find}\n\nreplace:\n{replace}"),
+            1_000,
+            "\n… [preview truncated]",
+        ))
+    }
+
+    fn run<'a>(
+        &'a self,
+        ctx: &'a ToolContext,
+        args: &'a Value,
+    ) -> BoxFuture<'a, Result<String, String>> {
+        let policy = ctx.policy();
+        let args = args.clone();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                let path = policy.check_path_writable(str_arg(&args, "path")?)?;
+                refuse_documents(&path)?;
+                let find = str_arg(&args, "find")?;
+                let replace = args.get("replace").and_then(Value::as_str).unwrap_or_default();
+                let shown = path.display();
+
+                let text =
+                    std::fs::read_to_string(&path).map_err(|error| format!("{shown}: {error}"))?;
+                match text.matches(find).count() {
+                    0 => Err(format!(
+                        "the `find` text was not found in {shown}. Read the file again — it may \
+                         differ from what you expect."
+                    )),
+                    1 => {
+                        std::fs::write(&path, text.replacen(find, replace, 1))
+                            .map_err(|error| format!("{shown}: {error}"))?;
+                        Ok(format!("Replaced one occurrence in {shown}."))
+                    }
+                    n => Err(format!(
+                        "the `find` text matches {n} times in {shown}. Include more surrounding \
+                         context so it matches exactly once."
+                    )),
+                }
+            })
+            .await
+            .map_err(|error| format!("edit_file crashed: {error}"))?
+        })
+    }
+}
+
+/// Word/Excel/PowerPoint/PDF can be read (extracted) but not written — a raw
+/// text write behind a document extension would produce a corrupt file that
+/// opens as garbage, which is worse than refusing.
+fn refuse_documents(path: &Path) -> Result<(), String> {
+    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
+    match ext.as_deref() {
+        Some("docx" | "xlsx" | "pptx" | "doc" | "xls" | "ppt" | "pdf") => Err(format!(
+            "{} is a document, and documents can only be read, not written. Write a plain-text \
+             file instead.",
+            path.display()
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// `notes.md`, or the raw argument when it has no final component.
 fn file_name(args: &Value) -> String {
     let raw = args.get("path").and_then(Value::as_str).unwrap_or("…");
@@ -339,5 +501,59 @@ mod tests {
         assert_eq!(size(512), "512 B");
         assert_eq!(size(4_198), "4.1 KB");
         assert_eq!(age(SystemTime::now() - std::time::Duration::from_secs(7_200)), "2h ago");
+    }
+
+    /// A context whose policy grants `dir` for writing, with the policy file
+    /// safely outside it.
+    fn writable_ctx(dir: &Path) -> (tempfile::TempDir, super::super::ToolContext) {
+        let policy_dir = tempfile::tempdir().unwrap();
+        let policy_path = policy_dir.path().join("policy.json");
+        let mut policy = crate::agent::policy::Policy::default();
+        policy.grant_folder(dir.to_str().unwrap(), true).unwrap();
+        (
+            policy_dir,
+            super::super::ToolContext { policy: std::sync::Mutex::new(policy), policy_path },
+        )
+    }
+
+    #[tokio::test]
+    async fn edit_file_requires_exactly_one_match() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("list.txt");
+        std::fs::write(&file, "milk\neggs\nmilk\n").unwrap();
+        let (_keep, ctx) = writable_ctx(dir.path());
+        let path = file.to_str().unwrap();
+
+        let twice = EditFile
+            .run(&ctx, &json!({"path": path, "find": "milk", "replace": "oat milk"}))
+            .await
+            .unwrap_err();
+        assert!(twice.contains("2 times"), "ambiguity must be counted out loud: {twice}");
+
+        let missing = EditFile
+            .run(&ctx, &json!({"path": path, "find": "bread", "replace": "rye"}))
+            .await
+            .unwrap_err();
+        assert!(missing.contains("not found"), "got: {missing}");
+
+        EditFile
+            .run(&ctx, &json!({"path": path, "find": "eggs", "replace": "six eggs"}))
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "milk\nsix eggs\nmilk\n");
+    }
+
+    #[tokio::test]
+    async fn documents_cannot_be_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_keep, ctx) = writable_ctx(dir.path());
+        let path = dir.path().join("report.docx");
+
+        let error = WriteFile
+            .run(&ctx, &json!({"path": path.to_str().unwrap(), "content": "raw text"}))
+            .await
+            .unwrap_err();
+        assert!(error.contains("only be read"), "got: {error}");
+        assert!(!path.exists());
     }
 }

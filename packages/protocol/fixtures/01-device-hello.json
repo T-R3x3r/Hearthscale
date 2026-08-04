@@ -21,6 +21,12 @@
           "contextLength": 32768,
           "sizeBytes": 5030000000
         }
+      ],
+      "agentFolders": [
+        {
+          "path": "/Users/simon/Documents",
+          "write": true
+        }
       ]
     }
   }

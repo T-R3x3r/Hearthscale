@@ -121,6 +121,16 @@ pub struct Usage {
 
 // ---------- Payloads: device ↔ broker ----------
 
+/// One granted folder, as the device reports it. A mirror for display — the
+/// authoritative list is `agent/policy.json` on the device, and this snapshot
+/// goes stale between connects.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentFolder {
+    pub path: String,
+    pub write: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceHello {
@@ -129,6 +139,7 @@ pub struct DeviceHello {
     pub device_name: Option<String>,
     pub hardware: HardwareInfo,
     pub models: Vec<InstalledModel>,
+    pub agent_folders: Vec<AgentFolder>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,6 +201,47 @@ pub struct InferencePart {
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+}
+
+/// What an ask is for. One round trip serves all three, so "ask" never
+/// becomes a special case inside the loop (`docs/mvp/06-agent-harness.md` §4.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AskKind {
+    Permission,
+    Clarify,
+    Directory,
+}
+
+/// A question the running turn puts to the user: a permission prompt, a
+/// clarify question, or a directory request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InferenceAsk {
+    pub request_id: Uuid,
+    pub ask_id: Uuid,
+    pub kind: AskKind,
+    /// The card's one-line claim, e.g. `Run: git status`.
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// Newline-separated options, `clarify` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub choices: Option<String>,
+}
+
+/// The user's answer. `text` carries a clarify reply; `remember` is only
+/// meaningful with `allow: true`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatAnswer {
+    pub request_id: Uuid,
+    pub ask_id: Uuid,
+    pub allow: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remember: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -259,6 +311,8 @@ pub enum Body {
     InferenceChunk(InferenceChunk),
     #[serde(rename = "inference.part")]
     InferencePart(InferencePart),
+    #[serde(rename = "inference.ask")]
+    InferenceAsk(InferenceAsk),
     #[serde(rename = "inference.done")]
     InferenceDone(InferenceDone),
     #[serde(rename = "inference.error")]
@@ -267,21 +321,25 @@ pub enum Body {
     InferenceCancel(InferenceCancel),
     #[serde(rename = "chat.send")]
     ChatSend(ChatSend),
+    #[serde(rename = "chat.answer")]
+    ChatAnswer(ChatAnswer),
     #[serde(rename = "chat.cancel")]
     ChatCancel(ChatCancel),
 }
 
 /// Every `type` string the protocol defines, in registry order.
-pub const MESSAGE_TYPES: [&str; 10] = [
+pub const MESSAGE_TYPES: [&str; 12] = [
     "device.hello",
     "device.heartbeat",
     "inference.request",
     "inference.chunk",
     "inference.part",
+    "inference.ask",
     "inference.done",
     "inference.error",
     "inference.cancel",
     "chat.send",
+    "chat.answer",
     "chat.cancel",
 ];
 
@@ -293,10 +351,12 @@ impl Body {
             Self::InferenceRequest(_) => "inference.request",
             Self::InferenceChunk(_) => "inference.chunk",
             Self::InferencePart(_) => "inference.part",
+            Self::InferenceAsk(_) => "inference.ask",
             Self::InferenceDone(_) => "inference.done",
             Self::InferenceError(_) => "inference.error",
             Self::InferenceCancel(_) => "inference.cancel",
             Self::ChatSend(_) => "chat.send",
+            Self::ChatAnswer(_) => "chat.answer",
             Self::ChatCancel(_) => "chat.cancel",
         }
     }

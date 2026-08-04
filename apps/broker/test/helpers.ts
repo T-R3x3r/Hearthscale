@@ -81,6 +81,7 @@ export class FakeLink implements DeviceLink {
 export class RecordingSink implements InferenceSink {
   readonly chunks: string[] = [];
   readonly parts: Message<'inference.part'>['payload'][] = [];
+  readonly asks: Message<'inference.ask'>['payload'][] = [];
   done: Message<'inference.done'>['payload'] | null = null;
   error: Message<'inference.error'>['payload'] | null = null;
 
@@ -89,6 +90,9 @@ export class RecordingSink implements InferenceSink {
   }
   onPart(part: Message<'inference.part'>['payload']): void {
     this.parts.push(part);
+  }
+  onAsk(ask: Message<'inference.ask'>['payload']): void {
+    this.asks.push(ask);
   }
   onDone(done: Message<'inference.done'>['payload']): void {
     this.done = done;

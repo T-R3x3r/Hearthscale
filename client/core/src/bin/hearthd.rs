@@ -91,7 +91,12 @@ enum Command {
 #[derive(Subcommand)]
 enum AgentCommand {
     /// Let the agent read files under a folder.
-    Grant { path: String },
+    Grant {
+        path: String,
+        /// Also let it create and change files there.
+        #[arg(long)]
+        write: bool,
+    },
     /// Remove a granted folder.
     Revoke { path: String },
     /// Show the granted folders.
@@ -162,9 +167,12 @@ fn agent_command(config: &Config, command: AgentCommand) {
     let mut policy = Policy::load(&path);
 
     match command {
-        AgentCommand::Grant { path: folder } => match policy.grant_folder(&folder) {
+        AgentCommand::Grant { path: folder, write } => match policy.grant_folder(&folder, write) {
             Ok(()) => match policy.save(&path) {
-                Ok(()) => println!("Granted. The agent can now read files under {folder}."),
+                Ok(()) => println!(
+                    "Granted. The agent can now {} files under {folder}.",
+                    if write { "read and write" } else { "read" }
+                ),
                 Err(error) => eprintln!("could not write {}: {error}", path.display()),
             },
             Err(reason) => eprintln!("not granted: {reason}"),
@@ -182,7 +190,11 @@ fn agent_command(config: &Config, command: AgentCommand) {
                 println!("Grant one with `hearthd agent grant <absolute path>`.");
             } else {
                 for folder in policy.folders() {
-                    println!("{}", folder.display());
+                    println!(
+                        "{} ({})",
+                        folder.path.display(),
+                        if folder.write { "read + write" } else { "read-only" }
+                    );
                 }
             }
         }

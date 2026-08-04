@@ -25,6 +25,9 @@ globset = "0.4.19"
 grep-regex = "0.1.14"
 grep-searcher = "0.1.17"
 hex = "0.4.3"
+# fetch_url reduces pages to readable text — raw markup is worthless to a
+# small model.
+html2text = "0.17.1"
 ignore = "0.4.32"
 # Document extraction, pure Rust: a work agent pointed at a folder of PDFs and
 # Word files must read them, not their bytes.

@@ -88,6 +88,7 @@ export class BrowserPlane {
     const sink: InferenceSink = {
       onChunk: (chunk) => send(createMessage('inference.chunk', chunk)),
       onPart: (part) => send(createMessage('inference.part', part)),
+      onAsk: (ask) => send(createMessage('inference.ask', ask)),
       onDone: (done) => send(createMessage('inference.done', done)),
       onError: (error) => send(createMessage('inference.error', error)),
     };
@@ -108,6 +109,17 @@ export class BrowserPlane {
         // looks like, which is the point.
         const cancelled = this.#router.cancelOwned(requestId, session.userId);
         this.#log.debug({ userId: session.userId, requestId, cancelled }, 'chat.cancel');
+        return;
+      }
+
+      if (message.type === 'chat.answer') {
+        // Same no-op semantics as cancel: a card clicked just as the turn
+        // ended, or a foreign request, both drop silently.
+        const answered = this.#router.answerOwned(session.userId, message.payload);
+        this.#log.debug(
+          { userId: session.userId, requestId: message.payload.requestId, answered },
+          'chat.answer',
+        );
         return;
       }
 

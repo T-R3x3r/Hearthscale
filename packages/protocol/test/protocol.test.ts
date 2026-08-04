@@ -28,6 +28,7 @@ const examplePayloads: { [T in MessageType]: Message<T>['payload'] } = {
         sizeBytes: 5_030_000_000,
       },
     ],
+    agentFolders: [{ path: '/Users/simon/Documents', write: false }],
   },
   'device.heartbeat': { activeRequests: 1, memoryUsedBytes: 9_000_000_000 },
   'inference.request': {
@@ -48,6 +49,19 @@ const examplePayloads: { [T in MessageType]: Message<T>['payload'] } = {
     status: 'running',
     title: 'Reading quarterly.xlsx',
     detail: 'showing lines 1–40',
+  },
+  'inference.ask': {
+    requestId: uuid(),
+    askId: uuid(),
+    kind: 'permission',
+    title: 'Write groceries.txt',
+    detail: 'milk\noat flakes',
+  },
+  'chat.answer': {
+    requestId: uuid(),
+    askId: uuid(),
+    allow: true,
+    remember: true,
   },
   'inference.done': {
     requestId: uuid(),

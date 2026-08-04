@@ -55,7 +55,7 @@ impl Tool for SearchFiles {
         ctx: &'a ToolContext,
         args: &'a Value,
     ) -> BoxFuture<'a, Result<String, String>> {
-        let policy = ctx.policy.clone();
+        let policy = ctx.policy();
         let args = args.clone();
         Box::pin(async move {
             tokio::task::spawn_blocking(move || search(&policy, &args))
@@ -71,7 +71,8 @@ fn search(policy: &Policy, args: &Value) -> Result<String, String> {
     let roots: Vec<PathBuf> = match args.get("path").and_then(Value::as_str) {
         Some(path) => vec![policy.check_path(path)?],
         None => {
-            let folders = policy.folders().to_vec();
+            let folders: Vec<PathBuf> =
+                policy.folders().iter().map(|folder| folder.path.clone()).collect();
             if folders.is_empty() {
                 return Err(format!(
                     "there is nothing to search. Granted folders: {}",
@@ -159,7 +160,7 @@ mod tests {
 
     fn granted(dir: &std::path::Path) -> Policy {
         let mut policy = Policy::default();
-        policy.grant_folder(dir.to_str().unwrap()).unwrap();
+        policy.grant_folder(dir.to_str().unwrap(), false).unwrap();
         policy
     }
 

@@ -5,19 +5,50 @@
 //! over the obvious alternative · a capability tag — and they are the
 //! highest-churn strings in the codebase. Expect to rewrite them while tuning.
 
+mod ask;
+mod fetch;
 mod fs;
 mod search;
+mod shell;
 mod todo;
+
+use std::path::PathBuf;
+use std::sync::Mutex;
 
 use futures_util::future::BoxFuture;
 use serde_json::{json, Value};
 
+use crate::protocol::AskKind;
+
 use super::policy::{Policy, Tier};
 
-/// Everything a tool needs beyond its arguments: the policy snapshot taken at
-/// the start of the turn.
+/// Everything a tool needs beyond its arguments. The policy sits behind a
+/// lock — not for parallelism (tools run one at a time) but because a
+/// `request_directory` grant must be visible to the very next call in the
+/// same turn.
 pub struct ToolContext {
-    pub policy: Policy,
+    pub policy: Mutex<Policy>,
+    /// Where a mid-turn grant or `remember` is persisted.
+    pub policy_path: PathBuf,
+}
+
+impl ToolContext {
+    /// A point-in-time copy for one tool call.
+    pub fn policy(&self) -> Policy {
+        self.policy.lock().expect("policy mutex is never held across a panic").clone()
+    }
+}
+
+/// A question for the user, produced by a tool whose whole execution *is* the
+/// asking (`clarify`, `request_directory`) — the loop performs the round trip
+/// and turns the answer into the tool's result, so there is exactly one ask
+/// implementation.
+pub struct AskSpec {
+    pub kind: AskKind,
+    pub title: String,
+    pub detail: Option<String>,
+    /// Newline-separated options, clarify only.
+    pub choices: Option<String>,
 }
 
 pub trait Tool: Send + Sync {
@@ -33,9 +64,15 @@ pub trait Tool: Send + Sync {
     fn tier(&self) -> Option<Tier>;
     /// One human line for the part stream, e.g. `Reading report.docx`.
     fn title(&self, args: &Value) -> String;
-    /// Longer body for the part, when there is one worth showing — the todo
-    /// tool's whole plan is what the progress view renders from.
+    /// Longer body for the part — the todo plan, a shell command, an edit's
+    /// find/replace. Doubles as the approval card's body, so it must say what
+    /// the user is actually approving.
     fn detail(&self, _args: &Value) -> Option<String> {
+        None
+    }
+    /// `Some` marks a tool whose execution is a question for the user; the
+    /// loop asks and never calls [`run`].
+    fn ask_spec(&self, _args: &Value) -> Option<AskSpec> {
         None
     }
     /// `Ok` is a completed result, `Err` a failure — but both go back to the
@@ -60,6 +97,12 @@ impl Registry {
                 Box::new(fs::ListFiles),
                 Box::new(search::SearchFiles),
                 Box::new(todo::Todo),
+                Box::new(fs::WriteFile),
+                Box::new(fs::EditFile),
+                Box::new(shell::Shell),
+                Box::new(fetch::FetchUrl),
+                Box::new(ask::Clarify),
+                Box::new(ask::RequestDirectory),
             ],
         }
     }

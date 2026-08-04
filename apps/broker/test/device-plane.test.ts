@@ -52,6 +52,7 @@ describe('DevicePlane', () => {
       deviceName: 'Mac mini (living room)',
       hardware: DEFAULT_HARDWARE,
       models: DEFAULT_MODELS,
+      agentFolders: [],
     });
 
   async function connected(): Promise<FakeSocket> {

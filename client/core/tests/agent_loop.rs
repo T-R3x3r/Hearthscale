@@ -11,10 +11,10 @@ use hearth_core::agent::policy::Policy;
 use hearth_core::agent::{run_agent, AgentEvent, TurnConfig};
 use hearth_core::engine::LlamaClient;
 use hearth_core::protocol::{
-    AgentMode, ChatMessage, FinishReason, InferenceRequest, PartStatus, Role,
+    AgentMode, ChatAnswer, ChatMessage, FinishReason, InferenceRequest, PartStatus, Role,
 };
 use support::ScriptedEngine;
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
 fn request() -> InferenceRequest {
@@ -27,16 +27,21 @@ fn request() -> InferenceRequest {
     }
 }
 
-/// A tempdir with one readable file, granted in a policy the turn will load.
+/// A workspace with one readable file, granted read+write in a policy stored
+/// under its own `agent/` directory — the real layout, which matters: the
+/// policy's directory is deny-listed, and a fixture that put `policy.json`
+/// inside the granted root would deny the whole grant.
 fn granted_workspace() -> (tempfile::TempDir, std::path::PathBuf) {
-    let dir = tempfile::tempdir().expect("tempdir");
-    std::fs::write(dir.path().join("notes.md"), "remember the milk\n").unwrap();
+    let root = tempfile::tempdir().expect("tempdir");
+    let workspace = root.path().join("workspace");
+    std::fs::create_dir_all(&workspace).unwrap();
+    std::fs::write(workspace.join("notes.md"), "remember the milk\n").unwrap();
 
-    let policy_path = dir.path().join("policy.json");
+    let policy_path = root.path().join("agent").join("policy.json");
     let mut policy = Policy::default();
-    policy.grant_folder(dir.path().to_str().unwrap()).unwrap();
+    policy.grant_folder(workspace.to_str().unwrap(), true).unwrap();
     policy.save(&policy_path).unwrap();
-    (dir, policy_path)
+    (root, policy_path)
 }
 
 fn text_event(content: &str) -> String {
@@ -67,12 +72,14 @@ async fn drive(
     policy_path: std::path::PathBuf,
 ) -> (hearth_core::engine::Completion, Vec<AgentEvent>) {
     let (_cancel_tx, mut cancel_rx) = oneshot::channel();
+    let (_answers_tx, mut answers_rx) = mpsc::unbounded_channel();
     let mut events = Vec::new();
     let completion = run_agent(
         &LlamaClient::new(engine.base_url()),
         &request(),
         TurnConfig { mode: AgentMode::Auto, policy_path },
         &mut cancel_rx,
+        &mut answers_rx,
         &mut |event| events.push(event),
     )
     .await
@@ -85,7 +92,7 @@ fn part_statuses(events: &[AgentEvent]) -> Vec<PartStatus> {
         .iter()
         .filter_map(|event| match event {
             AgentEvent::Part(part) => Some(part.status),
-            AgentEvent::Delta(_) => None,
+            AgentEvent::Delta(_) | AgentEvent::Ask(_) => None,
         })
         .collect()
 }
@@ -111,7 +118,7 @@ async fn a_plain_answer_needs_exactly_one_model_call() {
 #[tokio::test]
 async fn a_tool_call_is_executed_and_its_result_fed_back() {
     let (dir, policy_path) = granted_workspace();
-    let path = dir.path().join("notes.md");
+    let path = dir.path().join("workspace").join("notes.md");
     let engine = ScriptedEngine::start(vec![
         tool_call_events("call-1", "read_file", &format!("{{\"path\":\"{}\"}}", escape(&path))),
         final_answer("You should remember the milk."),
@@ -171,7 +178,7 @@ async fn an_unknown_tool_fails_the_part_and_tells_the_model_what_exists() {
 #[tokio::test]
 async fn cancelling_mid_tool_ends_the_whole_turn() {
     let (dir, policy_path) = granted_workspace();
-    let path = dir.path().join("notes.md");
+    let path = dir.path().join("workspace").join("notes.md");
     let engine = ScriptedEngine::start(vec![
         tool_call_events("call-1", "read_file", &format!("{{\"path\":\"{}\"}}", escape(&path))),
         // Never legitimately reached; the loop must not ask for it.
@@ -180,6 +187,7 @@ async fn cancelling_mid_tool_ends_the_whole_turn() {
     .await;
 
     let (cancel_tx, mut cancel_rx) = oneshot::channel();
+    let (_answers_tx, mut answers_rx) = mpsc::unbounded_channel();
     let mut cancel_tx = Some(cancel_tx);
     let mut saw_completed = false;
     let completion = run_agent(
@@ -187,6 +195,7 @@ async fn cancelling_mid_tool_ends_the_whole_turn() {
         &request(),
         TurnConfig { mode: AgentMode::Auto, policy_path },
         &mut cancel_rx,
+        &mut answers_rx,
         &mut |event| {
             if let AgentEvent::Part(part) = &event {
                 // Fire the moment the tool is announced. The biased select in
@@ -214,4 +223,196 @@ async fn cancelling_mid_tool_ends_the_whole_turn() {
 /// JSON-safe path text for embedding in scripted arguments.
 fn escape(path: &std::path::Path) -> String {
     path.to_str().unwrap().replace('\\', "\\\\")
+}
+
+/// Drive a turn whose asks are answered by `respond` the moment they arrive.
+async fn drive_with_answers(
+    engine: &ScriptedEngine,
+    policy_path: std::path::PathBuf,
+    respond: impl Fn(&hearth_core::protocol::InferenceAsk) -> ChatAnswer + Send + Sync,
+) -> (hearth_core::engine::Completion, Vec<AgentEvent>) {
+    let (_cancel_tx, mut cancel_rx) = oneshot::channel();
+    let (answers_tx, mut answers_rx) = mpsc::unbounded_channel();
+    let mut events = Vec::new();
+    let completion = run_agent(
+        &LlamaClient::new(engine.base_url()),
+        &request(),
+        TurnConfig { mode: AgentMode::Auto, policy_path },
+        &mut cancel_rx,
+        &mut answers_rx,
+        &mut |event| {
+            if let AgentEvent::Ask(ask) = &event {
+                let _ = answers_tx.send(respond(ask));
+            }
+            events.push(event);
+        },
+    )
+    .await
+    .expect("the loop completes");
+    (completion, events)
+}
+
+#[tokio::test]
+async fn an_approved_write_runs_and_remember_persists_the_grant() {
+    let (dir, policy_path) = granted_workspace();
+    let target = dir.path().join("workspace").join("todo.txt");
+    let engine = ScriptedEngine::start(vec![
+        tool_call_events(
+            "call-1",
+            "write_file",
+            &format!("{{\"path\":\"{}\",\"content\":\"buy milk\"}}", escape(&target)),
+        ),
+        final_answer("Written."),
+    ])
+    .await;
+
+    let (completion, events) = drive_with_answers(&engine, policy_path.clone(), |ask| {
+        assert_eq!(ask.kind, hearth_core::protocol::AskKind::Permission);
+        ChatAnswer {
+            request_id: ask.request_id,
+            ask_id: ask.ask_id,
+            allow: true,
+            text: None,
+            remember: Some(true),
+        }
+    })
+    .await;
+
+    assert_eq!(completion.finish_reason, FinishReason::Stop);
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "buy milk");
+    assert!(part_statuses(&events).contains(&PartStatus::Completed));
+
+    // "Don't ask again" wrote the tier grant: the same write in a fresh turn
+    // decides Allow without asking.
+    let policy = Policy::load(&policy_path);
+    assert_eq!(
+        policy.decide(AgentMode::Auto, hearth_core::agent::policy::Tier::WriteLocal),
+        hearth_core::agent::policy::Decision::Allow,
+    );
+}
+
+#[tokio::test]
+async fn a_denied_write_leaves_the_disk_alone() {
+    let (dir, policy_path) = granted_workspace();
+    let target = dir.path().join("workspace").join("todo.txt");
+    let engine = ScriptedEngine::start(vec![
+        tool_call_events(
+            "call-1",
+            "write_file",
+            &format!("{{\"path\":\"{}\",\"content\":\"buy milk\"}}", escape(&target)),
+        ),
+        final_answer("Understood."),
+    ])
+    .await;
+
+    let (_completion, events) = drive_with_answers(&engine, policy_path, |ask| ChatAnswer {
+        request_id: ask.request_id,
+        ask_id: ask.ask_id,
+        allow: false,
+        text: None,
+        remember: None,
+    })
+    .await;
+
+    assert!(!target.exists(), "a declined write must not touch the disk");
+    assert!(part_statuses(&events).contains(&PartStatus::Failed));
+
+    let second: serde_json::Value = serde_json::from_str(&engine.request_bodies()[1]).unwrap();
+    let content =
+        second["messages"].as_array().unwrap().iter().find(|m| m["role"] == "tool").unwrap()
+            ["content"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+    assert!(content.contains("declined"), "the model must learn why: {content}");
+}
+
+#[tokio::test]
+async fn a_clarify_answer_becomes_the_tool_result() {
+    let (_dir, policy_path) = granted_workspace();
+    let engine = ScriptedEngine::start(vec![
+        tool_call_events(
+            "call-1",
+            "clarify",
+            "{\"question\":\"Which quarter?\",\"choices\":\"Q1\\nQ2\"}",
+        ),
+        final_answer("Q2 it is."),
+    ])
+    .await;
+
+    let (_completion, _events) = drive_with_answers(&engine, policy_path, |ask| {
+        assert_eq!(ask.kind, hearth_core::protocol::AskKind::Clarify);
+        assert_eq!(ask.choices.as_deref(), Some("Q1\nQ2"));
+        ChatAnswer {
+            request_id: ask.request_id,
+            ask_id: ask.ask_id,
+            allow: true,
+            text: Some("Q2".into()),
+            remember: None,
+        }
+    })
+    .await;
+
+    let second: serde_json::Value = serde_json::from_str(&engine.request_bodies()[1]).unwrap();
+    let content =
+        second["messages"].as_array().unwrap().iter().find(|m| m["role"] == "tool").unwrap()
+            ["content"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+    assert!(content.contains("The user answered: Q2"), "got: {content}");
+}
+
+#[tokio::test]
+async fn a_directory_grant_is_usable_by_the_very_next_call() {
+    let (_dir, policy_path) = granted_workspace();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("plan.md"), "the secret plan\n").unwrap();
+    let plan_path = outside.path().join("plan.md");
+
+    let engine = ScriptedEngine::start(vec![
+        tool_call_events(
+            "call-1",
+            "request_directory",
+            &format!(
+                "{{\"reason\":\"the plan lives there\",\"path\":\"{}\"}}",
+                escape(outside.path())
+            ),
+        ),
+        tool_call_events(
+            "call-2",
+            "read_file",
+            &format!("{{\"path\":\"{}\"}}", escape(&plan_path)),
+        ),
+        final_answer("Found the plan."),
+    ])
+    .await;
+
+    let (_completion, _events) =
+        drive_with_answers(&engine, policy_path.clone(), |ask| ChatAnswer {
+            request_id: ask.request_id,
+            ask_id: ask.ask_id,
+            allow: true,
+            text: None,
+            remember: None,
+        })
+        .await;
+
+    // The read in the same turn succeeded through the fresh grant…
+    let third: serde_json::Value = serde_json::from_str(&engine.request_bodies()[2]).unwrap();
+    let contents: Vec<String> = third["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| m["content"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    assert!(
+        contents.iter().any(|content| content.contains("the secret plan")),
+        "the grant must be live mid-turn: {contents:?}"
+    );
+
+    // …and it persisted for the next turn.
+    let reloaded = Policy::load(&policy_path);
+    assert!(reloaded.check_path(plan_path.to_str().unwrap()).is_ok());
 }

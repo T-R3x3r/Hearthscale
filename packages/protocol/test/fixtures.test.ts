@@ -42,6 +42,7 @@ const FIXTURE_DIR = fileURLToPath(new URL('../fixtures', import.meta.url));
 const MSG_ID = '11111111-1111-4111-8111-111111111111';
 const REQUEST_ID = '0f8a1c2d-3e4b-4a5c-9d6e-7f8a9b0c1d2e';
 const DEVICE_ID = '9d2c7b6a-5e4f-4321-8765-fedcba987654';
+const ASK_ID = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d';
 
 type FixtureKind = 'message' | 'pair-init' | 'pair-poll' | 'catalog';
 
@@ -79,16 +80,18 @@ const fixtures: Fixture[] = [
           sizeBytes: 5_030_000_000,
         },
       ],
+      agentFolders: [{ path: '/Users/simon/Documents', write: true }],
     }),
   },
   {
     name: '02-device-hello-minimal',
     kind: 'message',
-    note: 'no deviceName, no per-model contextLength/sizeBytes, empty model list',
+    note: 'no deviceName, no per-model contextLength/sizeBytes, empty model and folder lists',
     value: message('device.hello', {
       deviceToken: 'tok_abc123',
       hardware: { platform: 'macos', chip: 'Apple M1', memoryBytes: 8_589_934_592 },
       models: [],
+      agentFolders: [],
     }),
   },
   {
@@ -167,7 +170,31 @@ const fixtures: Fixture[] = [
     }),
   },
   {
-    name: '11-inference-done',
+    name: '11-inference-ask',
+    kind: 'message',
+    note: 'a clarify ask with every optional field: detail and newline-separated choices',
+    value: message('inference.ask', {
+      requestId: REQUEST_ID,
+      askId: ASK_ID,
+      kind: 'clarify',
+      title: 'Which quarter should the report cover?',
+      detail: 'The folder has reports for Q1 through Q3.',
+      choices: 'Q1\nQ2\nQ3',
+    }),
+  },
+  {
+    name: '12-inference-ask-permission',
+    kind: 'message',
+    note: 'a permission ask, minimal: no detail, no choices',
+    value: message('inference.ask', {
+      requestId: REQUEST_ID,
+      askId: ASK_ID,
+      kind: 'permission',
+      title: 'Write groceries.txt',
+    }),
+  },
+  {
+    name: '13-inference-done',
     kind: 'message',
     note: 'terminal, with usage',
     value: message('inference.done', {
@@ -177,13 +204,13 @@ const fixtures: Fixture[] = [
     }),
   },
   {
-    name: '12-inference-done-cancelled',
+    name: '14-inference-done-cancelled',
     kind: 'message',
     note: 'the answer to inference.cancel; usage omitted',
     value: message('inference.done', { requestId: REQUEST_ID, finishReason: 'cancelled' }),
   },
   {
-    name: '13-inference-error',
+    name: '15-inference-error',
     kind: 'message',
     note: 'wire error code, not a parse-level one',
     value: message('inference.error', {
@@ -193,13 +220,13 @@ const fixtures: Fixture[] = [
     }),
   },
   {
-    name: '14-inference-cancel',
+    name: '16-inference-cancel',
     kind: 'message',
     note: 'broker → device stop signal',
     value: message('inference.cancel', { requestId: REQUEST_ID }),
   },
   {
-    name: '15-chat-send',
+    name: '17-chat-send',
     kind: 'message',
     note: 'browser edge — a device never receives one, but must not mistake it for an unknown type',
     value: message('chat.send', {
@@ -212,13 +239,31 @@ const fixtures: Fixture[] = [
     }),
   },
   {
-    name: '16-chat-cancel',
+    name: '18-chat-answer',
+    kind: 'message',
+    note: 'an allow with text and remember — the clarify/permission answer, fully loaded',
+    value: message('chat.answer', {
+      requestId: REQUEST_ID,
+      askId: ASK_ID,
+      allow: true,
+      text: 'Q3',
+      remember: true,
+    }),
+  },
+  {
+    name: '19-chat-answer-deny',
+    kind: 'message',
+    note: 'a bare deny; text and remember omitted',
+    value: message('chat.answer', { requestId: REQUEST_ID, askId: ASK_ID, allow: false }),
+  },
+  {
+    name: '20-chat-cancel',
     kind: 'message',
     note: 'browser edge, as above',
     value: message('chat.cancel', { requestId: REQUEST_ID }),
   },
   {
-    name: '17-pair-init',
+    name: '21-pair-init',
     kind: 'pair-init',
     note: 'HTTPS pairing step 1 — note expiresAt is an ISO string, not epoch millis',
     value: {
@@ -228,25 +273,25 @@ const fixtures: Fixture[] = [
     },
   },
   {
-    name: '18-pair-poll-pending',
+    name: '22-pair-poll-pending',
     kind: 'pair-poll',
     note: 'keep polling',
     value: { status: 'pending' },
   },
   {
-    name: '19-pair-poll-complete',
+    name: '23-pair-poll-complete',
     kind: 'pair-poll',
     note: 'the only response carrying a device token',
     value: { status: 'complete', deviceId: DEVICE_ID, deviceToken: 'tok_live_abc123' },
   },
   {
-    name: '20-pair-poll-expired',
+    name: '24-pair-poll-expired',
     kind: 'pair-poll',
     note: 'also what an unknown code returns, deliberately',
     value: { status: 'expired' },
   },
   {
-    name: '21-catalog',
+    name: '25-catalog',
     kind: 'catalog',
     note: 'served by GET /api/catalog; the client fetches this instead of shipping one',
     value: {

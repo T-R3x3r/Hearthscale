@@ -43,6 +43,15 @@ pub enum StoredRule {
     Deny,
 }
 
+/// One granted folder. `write` is opt-in: a read grant must not quietly
+/// become a write grant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Folder {
+    pub path: PathBuf,
+    #[serde(default)]
+    pub write: bool,
+}
+
 /// Durable grants plus the folder allowlist. Starts empty on purpose: the
 /// agent can reach nothing until the user grants a folder, so the failure mode
 /// is an agent that says it has no access — never one that quietly reads a
@@ -52,7 +61,13 @@ pub struct Policy {
     #[serde(default)]
     tiers: BTreeMap<Tier, StoredRule>,
     #[serde(default)]
-    folders: Vec<PathBuf>,
+    folders: Vec<Folder>,
+    /// The agent's own directory, refused unconditionally in both directions:
+    /// a grant covering it would let `write_file` edit `policy.json`, and the
+    /// agent granting itself permissions is the exact escalation this file
+    /// exists to prevent. Derived from the load path, never stored.
+    #[serde(skip)]
+    denied_root: Option<PathBuf>,
 }
 
 impl Policy {
@@ -60,13 +75,15 @@ impl Policy {
     /// way rather than repaired — the empty policy is the most restrictive
     /// state, so a parse failure can never widen access.
     pub fn load(path: &Path) -> Self {
-        match std::fs::read_to_string(path) {
+        let mut policy: Self = match std::fs::read_to_string(path) {
             Ok(text) => serde_json::from_str(&text).unwrap_or_else(|error| {
                 tracing::warn!(%error, "policy.json is corrupt; treating it as empty");
                 Self::default()
             }),
             Err(_) => Self::default(),
-        }
+        };
+        policy.denied_root = path.parent().map(Path::to_path_buf);
+        policy
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
@@ -106,27 +123,56 @@ impl Policy {
         base
     }
 
-    /// Resolve a tool-supplied path against the allowlist. `Ok` is the
-    /// normalized path to actually use; `Err` is a refusal written for the
-    /// model, which reads it verbatim — a refusal that explains itself gets a
-    /// sensible retry, one that does not gets the same call again.
+    /// Resolve a tool-supplied path against the allowlist for reading. `Ok`
+    /// is the normalized path to actually use; `Err` is a refusal written for
+    /// the model, which reads it verbatim — a refusal that explains itself
+    /// gets a sensible retry, one that does not gets the same call again.
     pub fn check_path(&self, raw: &str) -> Result<PathBuf, String> {
-        let path = normalize(raw)?;
-        if self.folders.iter().any(|root| contains(root, &path)) {
+        let path = self.admissible(raw)?;
+        if self.folders.iter().any(|folder| contains(&folder.path, &path)) {
             Ok(path)
         } else {
             Err(format!("{raw} is outside the folders you can access. Granted: {}", self.granted()))
         }
     }
 
-    pub fn folders(&self) -> &[PathBuf] {
+    /// As [`check_path`], but the covering grant must be writable.
+    pub fn check_path_writable(&self, raw: &str) -> Result<PathBuf, String> {
+        let path = self.admissible(raw)?;
+        if self.folders.iter().any(|folder| folder.write && contains(&folder.path, &path)) {
+            return Ok(path);
+        }
+        if self.folders.iter().any(|folder| contains(&folder.path, &path)) {
+            return Err(format!(
+                "{raw} is in a read-only folder. Ask the user for write access with \
+                 request_directory before changing anything there."
+            ));
+        }
+        Err(format!("{raw} is outside the folders you can access. Granted: {}", self.granted()))
+    }
+
+    /// Normalized and not inside the agent's own directory — the one place no
+    /// grant can reach.
+    fn admissible(&self, raw: &str) -> Result<PathBuf, String> {
+        let path = normalize(raw)?;
+        if self.denied_root.as_deref().is_some_and(|denied| contains(denied, &path)) {
+            return Err(format!(
+                "{raw} is inside Hearthscale's own configuration, which no grant covers."
+            ));
+        }
+        Ok(path)
+    }
+
+    pub fn folders(&self) -> &[Folder] {
         &self.folders
     }
 
-    pub fn grant_folder(&mut self, raw: &str) -> Result<(), String> {
-        let path = normalize(raw)?;
-        if !self.folders.iter().any(|existing| existing == &path) {
-            self.folders.push(path);
+    pub fn grant_folder(&mut self, raw: &str, write: bool) -> Result<(), String> {
+        let path = self.admissible(raw)?;
+        match self.folders.iter_mut().find(|existing| existing.path == path) {
+            // Widening an existing grant is fine; narrowing is `revoke`'s job.
+            Some(existing) => existing.write |= write,
+            None => self.folders.push(Folder { path, write }),
         }
         Ok(())
     }
@@ -135,16 +181,35 @@ impl Policy {
         // Compare normalized when possible, but fall back to the raw string so
         // an entry that no longer normalizes can still be removed.
         let normalized = normalize(raw).ok();
-        self.folders
-            .retain(|folder| Some(folder) != normalized.as_ref() && folder != Path::new(raw));
+        self.folders.retain(|folder| {
+            Some(&folder.path) != normalized.as_ref() && folder.path != Path::new(raw)
+        });
+    }
+
+    /// Durable "stop asking about this tier" — the `remember` checkbox.
+    /// Allows only: a durable deny from one card would silently disable a
+    /// whole tier everywhere, which is a settings-scale decision.
+    pub fn allow_tier(&mut self, tier: Tier) {
+        // Never overwrite a stored denial — denials beat everything.
+        self.tiers.entry(tier).or_insert(StoredRule::Allow);
     }
 
     /// The granted roots as one line, for prompts and refusals.
     pub fn granted(&self) -> String {
         if self.folders.is_empty() {
-            "none yet — ask the user to grant a folder in Hearthscale's settings".to_owned()
+            "none yet — ask the user to grant a folder with request_directory".to_owned()
         } else {
-            self.folders.iter().map(|f| f.display().to_string()).collect::<Vec<_>>().join(", ")
+            self.folders
+                .iter()
+                .map(|f| {
+                    format!(
+                        "{}{}",
+                        f.path.display(),
+                        if f.write { " (writable)" } else { " (read-only)" }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
         }
     }
 }
@@ -219,7 +284,7 @@ mod tests {
 
     fn granted() -> Policy {
         let mut policy = Policy::default();
-        policy.grant_folder(&abs("Users/simon/Documents")).unwrap();
+        policy.grant_folder(&abs("Users/simon/Documents"), false).unwrap();
         policy
     }
 
@@ -332,13 +397,71 @@ mod tests {
         let path = dir.path().join("agent").join("policy.json");
 
         let mut policy = Policy::default();
-        policy.grant_folder(&abs("Users/simon/Documents")).unwrap();
+        policy.grant_folder(&abs("Users/simon/Documents"), true).unwrap();
         policy.tiers.insert(Tier::External, StoredRule::Deny);
         policy.save(&path).unwrap();
 
         let reloaded = Policy::load(&path);
         assert_eq!(reloaded.folders(), policy.folders());
         assert_eq!(reloaded.decide(AgentMode::Bypass, Tier::External), Decision::Deny);
+    }
+
+    #[test]
+    fn a_read_grant_does_not_admit_writes() {
+        let policy = granted();
+        let target = abs("Users/simon/Documents/notes.md");
+        assert!(policy.check_path(&target).is_ok());
+        let error = policy.check_path_writable(&target).unwrap_err();
+        assert!(error.contains("read-only"), "the refusal must name the cause: {error}");
+        assert!(error.contains("request_directory"), "and the fix: {error}");
+    }
+
+    #[test]
+    fn granting_write_widens_and_revoke_removes() {
+        let mut policy = granted();
+        policy.grant_folder(&abs("Users/simon/Documents"), true).unwrap();
+        assert_eq!(policy.folders().len(), 1, "re-granting must widen, not duplicate");
+        assert!(policy.check_path_writable(&abs("Users/simon/Documents/a.md")).is_ok());
+
+        policy.revoke_folder(&abs("Users/simon/Documents"));
+        assert!(policy.check_path(&abs("Users/simon/Documents/a.md")).is_err());
+    }
+
+    #[test]
+    fn the_agent_directory_is_refused_even_when_granted() {
+        // A grant covering the agent dir would let write_file edit
+        // policy.json — the agent granting itself permissions.
+        let dir = tempfile::tempdir().unwrap();
+        let agent_dir = dir.path().join("agent");
+        std::fs::create_dir_all(&agent_dir).unwrap();
+        let policy_path = agent_dir.join("policy.json");
+
+        let mut policy = Policy::default();
+        policy.grant_folder(dir.path().to_str().unwrap(), true).unwrap();
+        policy.save(&policy_path).unwrap();
+
+        let reloaded = Policy::load(&policy_path);
+        let target = agent_dir.join("policy.json");
+        for result in [
+            reloaded.check_path(target.to_str().unwrap()),
+            reloaded.check_path_writable(target.to_str().unwrap()),
+        ] {
+            let error = result.unwrap_err();
+            assert!(error.contains("configuration"), "got: {error}");
+        }
+        // The rest of the granted folder stays reachable.
+        assert!(reloaded.check_path(dir.path().join("notes.md").to_str().unwrap()).is_ok());
+    }
+
+    #[test]
+    fn remember_never_overwrites_a_denial() {
+        let mut policy = Policy::default();
+        policy.tiers.insert(Tier::Execute, StoredRule::Deny);
+        policy.allow_tier(Tier::Execute);
+        assert_eq!(policy.decide(AgentMode::Bypass, Tier::Execute), Decision::Deny);
+
+        policy.allow_tier(Tier::WriteLocal);
+        assert_eq!(policy.decide(AgentMode::Auto, Tier::WriteLocal), Decision::Allow);
     }
 
     #[test]

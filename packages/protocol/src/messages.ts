@@ -58,11 +58,23 @@ export type InferenceParams = z.infer<typeof inferenceParamsSchema>;
 
 // ---------- Payloads: device ↔ broker ----------
 
+/**
+ * One granted folder, as the device reports it. A mirror for display — the
+ * authoritative list is `agent/policy.json` on the device, and this snapshot
+ * goes stale between connects.
+ */
+export const agentFolderSchema = z.object({
+  path: z.string().min(1),
+  write: z.boolean(),
+});
+export type AgentFolder = z.infer<typeof agentFolderSchema>;
+
 export const deviceHelloPayload = z.object({
   deviceToken: z.string().min(1),
   deviceName: z.string().min(1).optional(),
   hardware: hardwareInfoSchema,
   models: z.array(installedModelSchema),
+  agentFolders: z.array(agentFolderSchema),
 });
 
 export const deviceHeartbeatPayload = z.object({
@@ -101,6 +113,25 @@ export const inferencePartPayload = z.object({
 });
 export type InferencePart = z.infer<typeof inferencePartPayload>;
 
+/**
+ * A question the running turn puts to the user — a permission prompt, a
+ * clarify question, or a directory request. One round trip serves all three,
+ * so "ask" never becomes a special case inside the loop
+ * (`docs/mvp/06-agent-harness.md` §4.1). Never terminal; the turn keeps
+ * running (and keeping the idle deadline alive) while the card waits.
+ */
+export const inferenceAskPayload = z.object({
+  requestId: z.uuid(),
+  askId: z.uuid(),
+  kind: z.enum(['permission', 'clarify', 'directory']),
+  /** The card's one-line claim, e.g. "Run: git status" */
+  title: z.string().min(1),
+  detail: z.string().optional(),
+  /** Newline-separated options, clarify only */
+  choices: z.string().optional(),
+});
+export type InferenceAsk = z.infer<typeof inferenceAskPayload>;
+
 export const inferenceDonePayload = z.object({
   requestId: z.uuid(),
   finishReason: z.enum(['stop', 'length', 'cancelled']),
@@ -134,6 +165,21 @@ export const chatSendPayload = z.object({
 });
 
 /**
+ * The user's answer to an `inference.ask`. `text` carries a clarify reply;
+ * `remember` is only meaningful with `allow: true`. The broker MUST verify
+ * the request belongs to the session's user before forwarding — askIds travel
+ * in payloads and are not secret.
+ */
+export const chatAnswerPayload = z.object({
+  requestId: z.uuid(),
+  askId: z.uuid(),
+  allow: z.boolean(),
+  text: z.string().optional(),
+  remember: z.boolean().optional(),
+});
+export type ChatAnswer = z.infer<typeof chatAnswerPayload>;
+
+/**
  * Stop one generation. Without this the only way a browser can stop is closing
  * its socket, which cancels every other request on it too — so the web app's
  * "stop generating" button needs exactly this message.
@@ -150,10 +196,12 @@ export const payloadSchemas = {
   'inference.request': inferenceRequestPayload,
   'inference.chunk': inferenceChunkPayload,
   'inference.part': inferencePartPayload,
+  'inference.ask': inferenceAskPayload,
   'inference.done': inferenceDonePayload,
   'inference.error': inferenceErrorPayload,
   'inference.cancel': inferenceCancelPayload,
   'chat.send': chatSendPayload,
+  'chat.answer': chatAnswerPayload,
   'chat.cancel': chatCancelPayload,
 } as const;
 

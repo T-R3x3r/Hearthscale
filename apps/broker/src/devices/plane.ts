@@ -121,6 +121,7 @@ export class DevicePlane {
         break;
       case 'inference.chunk':
       case 'inference.part':
+      case 'inference.ask':
       case 'inference.done':
       case 'inference.error':
         this.#router.handleDeviceMessage(deviceId, message);

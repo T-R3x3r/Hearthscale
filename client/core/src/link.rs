@@ -32,8 +32,8 @@ use uuid::Uuid;
 
 use crate::backoff::{Backoff, BackoffConfig};
 use crate::protocol::{
-    parse_message, Body, DeviceHeartbeat, DeviceHello, HardwareInfo, InferenceRequest,
-    InstalledModel, Message,
+    parse_message, AgentFolder, Body, ChatAnswer, DeviceHeartbeat, DeviceHello, HardwareInfo,
+    InferenceRequest, InstalledModel, Message,
 };
 use crate::storage::DeviceCredentials;
 
@@ -63,6 +63,8 @@ pub struct LinkConfig {
     pub device_name: Option<String>,
     pub hardware: HardwareInfo,
     pub models: Vec<InstalledModel>,
+    /// Snapshot of the granted folders, for the web app's display list.
+    pub agent_folders: Vec<AgentFolder>,
     pub heartbeat_interval: Duration,
     pub backoff: BackoffConfig,
 }
@@ -80,6 +82,7 @@ impl LinkConfig {
             device_name: None,
             hardware,
             models,
+            agent_folders: Vec::new(),
             heartbeat_interval: HEARTBEAT_INTERVAL,
             backoff: BackoffConfig::default(),
         }
@@ -96,6 +99,8 @@ pub enum LinkEvent {
     },
     /// Work to do. The daemon answers on the outbound channel.
     Request(Box<InferenceRequest>),
+    /// The user's answer to a running turn's `inference.ask`.
+    Answer(ChatAnswer),
     /// Stop generating. Unknown or already-finished ids are a no-op.
     Cancel(Uuid),
     /// Terminal. The token is dead; the daemon wipes it and parks.
@@ -218,6 +223,7 @@ async fn connect_and_serve(
         device_name: config.device_name.clone(),
         hardware: config.hardware.clone(),
         models: config.models.clone(),
+        agent_folders: config.agent_folders.clone(),
     }));
 
     // First message, immediately. The broker's 10 s deadline starts at the
@@ -338,6 +344,9 @@ async fn dispatch(text: &str, events: &mpsc::Sender<LinkEvent>) {
     match message.body {
         Body::InferenceRequest(request) => {
             let _ = events.send(LinkEvent::Request(Box::new(request))).await;
+        }
+        Body::ChatAnswer(answer) => {
+            let _ = events.send(LinkEvent::Answer(answer)).await;
         }
         Body::InferenceCancel(cancel) => {
             let _ = events.send(LinkEvent::Cancel(cancel.request_id)).await;

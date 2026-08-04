@@ -13,6 +13,8 @@ import type { UserQuota } from './quota.js';
 
 type ChunkPayload = Message<'inference.chunk'>['payload'];
 type PartPayload = Message<'inference.part'>['payload'];
+type AskPayload = Message<'inference.ask'>['payload'];
+type AnswerPayload = Message<'chat.answer'>['payload'];
 type DonePayload = Message<'inference.done'>['payload'];
 type ErrorPayload = Message<'inference.error'>['payload'];
 
@@ -25,6 +27,7 @@ type ErrorPayload = Message<'inference.error'>['payload'];
 export interface InferenceSink {
   onChunk(chunk: ChunkPayload): void;
   onPart(part: PartPayload): void;
+  onAsk(ask: AskPayload): void;
   onDone(done: DonePayload): void;
   onError(error: ErrorPayload): void;
 }
@@ -185,6 +188,7 @@ export class InferenceRouter {
     if (
       message.type !== 'inference.chunk' &&
       message.type !== 'inference.part' &&
+      message.type !== 'inference.ask' &&
       message.type !== 'inference.done' &&
       message.type !== 'inference.error'
     ) {
@@ -208,6 +212,11 @@ export class InferenceRouter {
     if (message.type === 'inference.part') {
       this.#touch(entry);
       entry.sink.onPart(message.payload);
+      return;
+    }
+    if (message.type === 'inference.ask') {
+      this.#touch(entry);
+      entry.sink.onAsk(message.payload);
       return;
     }
 
@@ -261,6 +270,20 @@ export class InferenceRouter {
     if (!entry || entry.userId !== userId) return false;
     this.cancel(requestId, { notifySink: true, reason });
     return true;
+  }
+
+  /**
+   * Forward the user's answer to an ask, on behalf of the account that owns
+   * the request. The same security boundary as {@link cancelOwned}: askIds
+   * and requestIds travel in payloads and are not secret, so without the
+   * ownership check any signed-in browser could answer a stranger's
+   * permission prompt — which is a grant. False for unknown or foreign
+   * requests, including the normal race where the turn just ended.
+   */
+  answerOwned(userId: string, answer: AnswerPayload): boolean {
+    const entry = this.#inFlight.get(answer.requestId);
+    if (!entry || entry.userId !== userId) return false;
+    return this.#registry.send(entry.deviceId, createMessage('chat.answer', answer));
   }
 
   /** Cancel everything opened by one connection — used when it closes. */
