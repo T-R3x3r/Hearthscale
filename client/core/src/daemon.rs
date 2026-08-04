@@ -17,6 +17,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::{interval, MissedTickBehavior};
 use uuid::Uuid;
 
+use crate::agent::{self, AgentEvent};
 use crate::backoff::{Backoff, BackoffConfig};
 use crate::catalog::{Catalog, CatalogError, CatalogLoader, CatalogModel};
 use crate::config::{Config, ConfigError};
@@ -319,11 +320,15 @@ impl Daemon {
             }
             emit(&events, DaemonEvent::EngineStarted { port: engine.port() }).await;
 
+            // Ask the running engine — not the catalog — whether this model
+            // can drive the agent loop; the composer disables the toggle from
+            // this answer.
+            let tool_support = engine.client().tool_support().await;
             let mut link_config = LinkConfig::new(
                 link_url.clone(),
                 credentials.clone(),
                 hardware.clone(),
-                vec![model.to_installed()],
+                vec![model.to_installed(tool_support)],
             );
             link_config.device_name = device_name.clone();
 
@@ -489,12 +494,18 @@ impl Daemon {
         emit(events, DaemonEvent::RequestStarted { request_id }).await;
         emit(events, DaemonEvent::State(DaemonState::Online { active: inflight.count() })).await;
 
+        // The mode travels on the request; the policy lives on this machine.
+        let agent_turn = request.agent.map(|options| agent::TurnConfig {
+            mode: options.mode,
+            policy_path: self.config.agent_policy_path(),
+        });
+
         let handle = handle.clone();
         let events = events.clone();
         let inflight = inflight.clone();
 
         tokio::spawn(async move {
-            serve(client, request, cancel_rx, &handle, &events).await;
+            serve(client, request, agent_turn, cancel_rx, &handle, &events).await;
             inflight.finish(request_id);
             handle.set_active_requests(inflight.count());
             emit(&events, DaemonEvent::State(DaemonState::Online { active: inflight.count() }))
@@ -503,45 +514,62 @@ impl Daemon {
     }
 }
 
-/// Stream one request through the engine and back up the socket.
+/// Stream one request through the engine and back up the socket — plain chat,
+/// or the agent loop when the request carries a mode.
 ///
-/// Deltas travel through an unbounded channel to a forwarder task rather than
-/// being sent inline. Two reasons: the SSE callback is synchronous and cannot
-/// await, and the forwarder guarantees every chunk is on the wire *before* the
-/// terminal message — conformance rule 3 makes anything after `inference.done`
-/// invisible, so an out-of-order chunk is a silently truncated answer.
+/// Deltas and parts travel through an unbounded channel to a forwarder task
+/// rather than being sent inline. Two reasons: the SSE callback is synchronous
+/// and cannot await, and the forwarder guarantees everything is on the wire
+/// *before* the terminal message — conformance rule 3 makes anything after
+/// `inference.done` invisible, so an out-of-order chunk is a silently
+/// truncated answer. Ordering between text and tool parts is this same
+/// guarantee: one channel, sent in arrival order.
 async fn serve(
     client: LlamaClient,
     request: InferenceRequest,
-    cancel: oneshot::Receiver<()>,
+    agent_turn: Option<agent::TurnConfig>,
+    mut cancel: oneshot::Receiver<()>,
     handle: &LinkHandle,
     events: &mpsc::Sender<DaemonEvent>,
 ) {
     let request_id = request.request_id;
-    let (delta_tx, mut delta_rx) = mpsc::unbounded_channel::<String>();
+    let (event_tx, mut event_rx) = mpsc::unbounded_channel::<AgentEvent>();
 
     let forwarder = {
         let handle = handle.clone();
         tokio::spawn(async move {
-            while let Some(delta) = delta_rx.recv().await {
-                if !handle
-                    .send(Message::new(Body::InferenceChunk(InferenceChunk { request_id, delta })))
-                    .await
-                {
+            while let Some(event) = event_rx.recv().await {
+                let body = match event {
+                    AgentEvent::Delta(delta) => {
+                        Body::InferenceChunk(InferenceChunk { request_id, delta })
+                    }
+                    AgentEvent::Part(part) => Body::InferencePart(part),
+                };
+                if !handle.send(Message::new(body)).await {
                     return;
                 }
             }
         })
     };
 
-    let outcome = client
-        .stream_chat(&request, cancel, &mut |delta| {
-            let _ = delta_tx.send(delta);
-        })
-        .await;
+    let outcome = match agent_turn {
+        Some(config) => {
+            agent::run_agent(&client, &request, config, &mut cancel, &mut |event| {
+                let _ = event_tx.send(event);
+            })
+            .await
+        }
+        None => {
+            client
+                .stream_chat(&request, &mut cancel, &mut |delta| {
+                    let _ = event_tx.send(AgentEvent::Delta(delta));
+                })
+                .await
+        }
+    };
 
     // Closes the channel, which ends the forwarder once it has drained.
-    drop(delta_tx);
+    drop(event_tx);
     let _ = forwarder.await;
 
     match outcome {

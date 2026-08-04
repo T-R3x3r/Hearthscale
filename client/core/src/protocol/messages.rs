@@ -35,6 +35,20 @@ pub enum Platform {
     Linux,
 }
 
+/// Whether the loaded model can drive the agent loop, answered by the engine
+/// (`GET /props`), not the catalog — a hand-maintained flag must never make
+/// the composer offer agent mode to a model that cannot support it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ToolSupport {
+    /// The chat template natively formats and parses tool calls.
+    Native,
+    /// Works through the engine's generic handler: more tokens, less reliable.
+    Generic,
+    /// No usable template; agent mode is off for this model.
+    None,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledModel {
@@ -42,6 +56,7 @@ pub struct InstalledModel {
     pub id: String,
     /// Human-readable name shown in the web app's model picker.
     pub name: String,
+    pub tool_support: ToolSupport,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context_length: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -70,6 +85,23 @@ pub struct InferenceParams {
     pub top_p: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_tokens: Option<u32>,
+}
+
+/// Per-conversation permission mode, chosen in the composer
+/// (`docs/mvp/06-agent-harness.md` §1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentMode {
+    Manual,
+    Auto,
+    Trusted,
+    Bypass,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentOptions {
+    pub mode: AgentMode,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,6 +147,8 @@ pub struct InferenceRequest {
     pub messages: Vec<ChatMessage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub params: Option<InferenceParams>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentOptions>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +157,39 @@ pub struct InferenceChunk {
     pub request_id: Uuid,
     /// May be empty; an empty delta is legal and must not be dropped.
     pub delta: String,
+}
+
+/// What a part is, beyond its text. Phase 1 has only tool calls; later phases
+/// add kinds (compaction) rather than messages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PartKind {
+    Tool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PartStatus {
+    Pending,
+    Running,
+    Completed,
+    Failed,
+}
+
+/// One entry in an assistant turn's ordered part list. The same `part_id` is
+/// re-sent as the part changes state; the receiver upserts by id rather than
+/// appending (`docs/mvp/06-agent-harness.md` §1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InferencePart {
+    pub request_id: Uuid,
+    pub part_id: String,
+    pub kind: PartKind,
+    pub status: PartStatus,
+    /// Human line for the transcript, e.g. `read_file quarterly.xlsx`.
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,6 +230,8 @@ pub struct ChatSend {
     pub messages: Vec<ChatMessage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub params: Option<InferenceParams>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentOptions>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -188,6 +257,8 @@ pub enum Body {
     InferenceRequest(InferenceRequest),
     #[serde(rename = "inference.chunk")]
     InferenceChunk(InferenceChunk),
+    #[serde(rename = "inference.part")]
+    InferencePart(InferencePart),
     #[serde(rename = "inference.done")]
     InferenceDone(InferenceDone),
     #[serde(rename = "inference.error")]
@@ -201,11 +272,12 @@ pub enum Body {
 }
 
 /// Every `type` string the protocol defines, in registry order.
-pub const MESSAGE_TYPES: [&str; 9] = [
+pub const MESSAGE_TYPES: [&str; 10] = [
     "device.hello",
     "device.heartbeat",
     "inference.request",
     "inference.chunk",
+    "inference.part",
     "inference.done",
     "inference.error",
     "inference.cancel",
@@ -220,6 +292,7 @@ impl Body {
             Self::DeviceHeartbeat(_) => "device.heartbeat",
             Self::InferenceRequest(_) => "inference.request",
             Self::InferenceChunk(_) => "inference.chunk",
+            Self::InferencePart(_) => "inference.part",
             Self::InferenceDone(_) => "inference.done",
             Self::InferenceError(_) => "inference.error",
             Self::InferenceCancel(_) => "inference.cancel",

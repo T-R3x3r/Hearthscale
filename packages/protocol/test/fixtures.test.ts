@@ -74,6 +74,7 @@ const fixtures: Fixture[] = [
         {
           id: 'qwen3-8b-q4_k_m',
           name: 'Qwen3 8B',
+          toolSupport: 'native',
           contextLength: 32_768,
           sizeBytes: 5_030_000_000,
         },
@@ -105,7 +106,7 @@ const fixtures: Fixture[] = [
   {
     name: '05-inference-request',
     kind: 'message',
-    note: 'full params block and a multi-turn conversation',
+    note: 'full params block, agent mode, and a multi-turn conversation',
     value: message('inference.request', {
       requestId: REQUEST_ID,
       model: 'qwen3-8b-q4_k_m',
@@ -115,12 +116,13 @@ const fixtures: Fixture[] = [
         { role: 'assistant', content: 'Hi there.' },
       ],
       params: { temperature: 0.7, topP: 0.9, maxTokens: 512 },
+      agent: { mode: 'auto' },
     }),
   },
   {
     name: '06-inference-request-minimal',
     kind: 'message',
-    note: 'no params at all — the field is optional, not merely nullable',
+    note: 'no params and no agent — both optional, not merely nullable; absence means plain chat',
     value: message('inference.request', {
       requestId: REQUEST_ID,
       model: 'qwen3-8b-q4_k_m',
@@ -140,7 +142,32 @@ const fixtures: Fixture[] = [
     value: message('inference.chunk', { requestId: REQUEST_ID, delta: '' }),
   },
   {
-    name: '09-inference-done',
+    name: '09-inference-part',
+    kind: 'message',
+    note: 'a tool call mid-run, with detail; the same partId is re-sent per state',
+    value: message('inference.part', {
+      requestId: REQUEST_ID,
+      partId: 'call-1',
+      kind: 'tool',
+      status: 'running',
+      title: 'Reading quarterly.xlsx',
+      detail: '- [x] find the spreadsheet\n- [ ] read it',
+    }),
+  },
+  {
+    name: '10-inference-part-terminal',
+    kind: 'message',
+    note: 'the upsert that closes a part; detail omitted',
+    value: message('inference.part', {
+      requestId: REQUEST_ID,
+      partId: 'call-1',
+      kind: 'tool',
+      status: 'completed',
+      title: 'Reading quarterly.xlsx',
+    }),
+  },
+  {
+    name: '11-inference-done',
     kind: 'message',
     note: 'terminal, with usage',
     value: message('inference.done', {
@@ -150,13 +177,13 @@ const fixtures: Fixture[] = [
     }),
   },
   {
-    name: '10-inference-done-cancelled',
+    name: '12-inference-done-cancelled',
     kind: 'message',
     note: 'the answer to inference.cancel; usage omitted',
     value: message('inference.done', { requestId: REQUEST_ID, finishReason: 'cancelled' }),
   },
   {
-    name: '11-inference-error',
+    name: '13-inference-error',
     kind: 'message',
     note: 'wire error code, not a parse-level one',
     value: message('inference.error', {
@@ -166,13 +193,13 @@ const fixtures: Fixture[] = [
     }),
   },
   {
-    name: '12-inference-cancel',
+    name: '14-inference-cancel',
     kind: 'message',
     note: 'broker → device stop signal',
     value: message('inference.cancel', { requestId: REQUEST_ID }),
   },
   {
-    name: '13-chat-send',
+    name: '15-chat-send',
     kind: 'message',
     note: 'browser edge — a device never receives one, but must not mistake it for an unknown type',
     value: message('chat.send', {
@@ -181,16 +208,17 @@ const fixtures: Fixture[] = [
       model: 'qwen3-8b-q4_k_m',
       messages: [{ role: 'user', content: 'Hi' }],
       params: { temperature: 0.7 },
+      agent: { mode: 'auto' },
     }),
   },
   {
-    name: '14-chat-cancel',
+    name: '16-chat-cancel',
     kind: 'message',
     note: 'browser edge, as above',
     value: message('chat.cancel', { requestId: REQUEST_ID }),
   },
   {
-    name: '15-pair-init',
+    name: '17-pair-init',
     kind: 'pair-init',
     note: 'HTTPS pairing step 1 — note expiresAt is an ISO string, not epoch millis',
     value: {
@@ -200,25 +228,25 @@ const fixtures: Fixture[] = [
     },
   },
   {
-    name: '16-pair-poll-pending',
+    name: '18-pair-poll-pending',
     kind: 'pair-poll',
     note: 'keep polling',
     value: { status: 'pending' },
   },
   {
-    name: '17-pair-poll-complete',
+    name: '19-pair-poll-complete',
     kind: 'pair-poll',
     note: 'the only response carrying a device token',
     value: { status: 'complete', deviceId: DEVICE_ID, deviceToken: 'tok_live_abc123' },
   },
   {
-    name: '18-pair-poll-expired',
+    name: '20-pair-poll-expired',
     kind: 'pair-poll',
     note: 'also what an unknown code returns, deliberately',
     value: { status: 'expired' },
   },
   {
-    name: '19-catalog',
+    name: '21-catalog',
     kind: 'catalog',
     note: 'served by GET /api/catalog; the client fetches this instead of shipping one',
     value: {

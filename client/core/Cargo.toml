@@ -19,7 +19,17 @@ path = "src/bin/hearthd.rs"
 [dependencies]
 clap = { version = "4.6.4", features = ["derive"] }
 futures-util = "0.3.33"
+globset = "0.4.19"
+# Search: ripgrep's own libraries. Gitignore handling, encoding detection and
+# binary skipping are exactly the wheels not to reinvent (06-agent-harness.md).
+grep-regex = "0.1.14"
+grep-searcher = "0.1.17"
 hex = "0.4.3"
+ignore = "0.4.32"
+# Document extraction, pure Rust: a work agent pointed at a folder of PDFs and
+# Word files must read them, not their bytes.
+office_oxide = "0.1.8"
+pdf_oxide = "0.3.77"
 rand = "0.10.2"
 reqwest = { version = "0.13.4", default-features = false, features = ["rustls", "json", "stream", "http2", "charset"] }
 serde = { version = "1.0.229", features = ["derive"] }

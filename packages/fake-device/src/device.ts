@@ -16,7 +16,13 @@ export const DEFAULT_HARDWARE: HardwareInfo = {
 };
 
 export const DEFAULT_MODELS: InstalledModel[] = [
-  { id: 'qwen3-8b-q4_k_m', name: 'Qwen3 8B', contextLength: 32_768, sizeBytes: 5_030_000_000 },
+  {
+    id: 'qwen3-8b-q4_k_m',
+    name: 'Qwen3 8B',
+    toolSupport: 'native',
+    contextLength: 32_768,
+    sizeBytes: 5_030_000_000,
+  },
 ];
 
 export interface FakeDeviceOptions {

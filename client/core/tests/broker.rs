@@ -1,4 +1,4 @@
-//! The real thing: `client/core` against a running broker.
+﻿//! The real thing: `client/core` against a running broker.
 //!
 //! Everything else in this suite proves the client behaves correctly against
 //! something we wrote. This proves it behaves correctly against the broker
@@ -16,7 +16,7 @@
 //! ```
 //!
 //! `HEARTH_TEST_USER_ID` must reference a real row when the broker runs on
-//! Postgres — pairing writes a device owned by that user.
+//! Postgres â€” pairing writes a device owned by that user.
 //!
 //! What is deliberately *not* here: a full inference round trip. Driving one
 //! needs a signed Better Auth session on the browser plane, which is the web
@@ -29,7 +29,7 @@ use std::time::Duration;
 use hearth_core::hardware::{FixedProbe, HardwareProbe};
 use hearth_core::link::{self, LinkEvent};
 use hearth_core::pairing::PairingClient;
-use hearth_core::protocol::InstalledModel;
+use hearth_core::protocol::{InstalledModel, ToolSupport};
 use hearth_core::storage::DeviceCredentials;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
@@ -40,7 +40,7 @@ struct Env {
     user_id: String,
 }
 
-/// `None` means "no broker configured" — the caller prints why and passes.
+/// `None` means "no broker configured" â€” the caller prints why and passes.
 fn env() -> Option<Env> {
     Some(Env {
         broker_url: var("HEARTH_TEST_BROKER_URL")?.trim_end_matches('/').to_owned(),
@@ -109,6 +109,7 @@ fn models() -> Vec<InstalledModel> {
     vec![InstalledModel {
         id: "qwen3-8b-q4_k_m".into(),
         name: "Qwen3 8B".into(),
+        tool_support: ToolSupport::Native,
         context_length: Some(32_768),
         size_bytes: Some(5_027_783_488),
     }]
@@ -204,7 +205,7 @@ async fn revocation_is_terminal() {
 
     // Decision 3, and the whole point of this test: the link must stop. A
     // client that treats 4401 as transient reconnects forever against a token
-    // the broker will never accept — the bug `useRelay` has today.
+    // the broker will never accept â€” the bug `useRelay` has today.
     let retried = wait_for(&mut rx, Duration::from_secs(5), |event| {
         matches!(event, LinkEvent::Retrying { .. } | LinkEvent::Connected)
     })
@@ -212,3 +213,5 @@ async fn revocation_is_terminal() {
     assert!(retried.is_none(), "client kept retrying after revocation: {retried:?}");
     assert!(task.await.is_ok(), "the link task should have returned, not been left running");
 }
+
+

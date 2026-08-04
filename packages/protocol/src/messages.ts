@@ -11,15 +11,35 @@ export const chatMessageSchema = z.object({
 });
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 
+/**
+ * Whether the loaded model can drive the agent loop, answered by the running
+ * engine (`GET /props`), not the catalog. `generic` works through the
+ * engine's fallback handler — more tokens, less reliable — and is reported as
+ * its own state so the composer can say so.
+ */
+export const toolSupportSchema = z.enum(['native', 'generic', 'none']);
+export type ToolSupport = z.infer<typeof toolSupportSchema>;
+
 export const installedModelSchema = z.object({
   /** Catalog identifier, e.g. "qwen3-8b-q4_k_m" */
   id: z.string().min(1),
   /** Human-readable name shown in the model picker */
   name: z.string().min(1),
+  toolSupport: toolSupportSchema,
   contextLength: z.int().positive().optional(),
   sizeBytes: z.int().positive().optional(),
 });
 export type InstalledModel = z.infer<typeof installedModelSchema>;
+
+/**
+ * Per-conversation permission mode, chosen in the composer
+ * (`docs/mvp/06-agent-harness.md` §1). Its presence on a request is what
+ * routes the device into the agent loop.
+ */
+export const agentOptionsSchema = z.object({
+  mode: z.enum(['manual', 'auto', 'trusted', 'bypass']),
+});
+export type AgentOptions = z.infer<typeof agentOptionsSchema>;
 
 export const hardwareInfoSchema = z.object({
   platform: z.enum(['macos', 'windows', 'linux']),
@@ -55,12 +75,31 @@ export const inferenceRequestPayload = z.object({
   model: z.string().min(1),
   messages: z.array(chatMessageSchema).min(1),
   params: inferenceParamsSchema.optional(),
+  agent: agentOptionsSchema.optional(),
 });
 
 export const inferenceChunkPayload = z.object({
   requestId: z.uuid(),
   delta: z.string(),
 });
+
+/**
+ * One entry in an assistant turn's ordered part list. The same `partId` is
+ * re-sent as the part changes state (pending → running → completed | failed);
+ * the receiver upserts by id rather than appending, which is what makes the
+ * transcript reconstructable. Text keeps flowing over `inference.chunk` —
+ * text is a stream, tool calls are records.
+ */
+export const inferencePartPayload = z.object({
+  requestId: z.uuid(),
+  partId: z.string().min(1),
+  kind: z.enum(['tool']),
+  status: z.enum(['pending', 'running', 'completed', 'failed']),
+  /** Human line for the transcript, e.g. "Reading quarterly.xlsx" */
+  title: z.string(),
+  detail: z.string().optional(),
+});
+export type InferencePart = z.infer<typeof inferencePartPayload>;
 
 export const inferenceDonePayload = z.object({
   requestId: z.uuid(),
@@ -91,6 +130,7 @@ export const chatSendPayload = z.object({
   model: z.string().min(1),
   messages: z.array(chatMessageSchema).min(1),
   params: inferenceParamsSchema.optional(),
+  agent: agentOptionsSchema.optional(),
 });
 
 /**
@@ -109,6 +149,7 @@ export const payloadSchemas = {
   'device.heartbeat': deviceHeartbeatPayload,
   'inference.request': inferenceRequestPayload,
   'inference.chunk': inferenceChunkPayload,
+  'inference.part': inferencePartPayload,
   'inference.done': inferenceDonePayload,
   'inference.error': inferenceErrorPayload,
   'inference.cancel': inferenceCancelPayload,

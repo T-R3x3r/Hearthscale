@@ -1,4 +1,4 @@
-//! Engine streaming and cancellation, over a real socket.
+﻿//! Engine streaming and cancellation, over a real socket.
 //!
 //! `llama-server` is not involved: the point is the conversation, and running
 //! these against a 5 GB model would make them slow, non-deterministic and
@@ -20,6 +20,7 @@ fn request() -> InferenceRequest {
         model: "qwen3-8b-q4_k_m".into(),
         messages: vec![ChatMessage { role: Role::User, content: "Hello!".into() }],
         params: None,
+        agent: None,
     }
 }
 
@@ -41,11 +42,11 @@ async fn streams_deltas_in_order_and_reports_usage() {
     )
     .await;
 
-    let (_cancel_tx, cancel_rx) = oneshot::channel();
+    let (_cancel_tx, mut cancel_rx) = oneshot::channel();
     let mut deltas = Vec::new();
 
     let completion = LlamaClient::new(server.base_url())
-        .stream_chat(&request(), cancel_rx, &mut |delta| deltas.push(delta))
+        .stream_chat(&request(), &mut cancel_rx, &mut |delta| deltas.push(delta))
         .await
         .expect("stream completes");
 
@@ -55,7 +56,7 @@ async fn streams_deltas_in_order_and_reports_usage() {
 }
 
 /// TCP does not respect message boundaries. An event split across two writes
-/// — or two events arriving in one — must both work, or tokens are lost at
+/// â€” or two events arriving in one â€” must both work, or tokens are lost at
 /// exactly the throughput real inference produces.
 #[tokio::test]
 async fn reassembles_events_split_across_writes() {
@@ -72,11 +73,11 @@ async fn reassembles_events_split_across_writes() {
     )
     .await;
 
-    let (_cancel_tx, cancel_rx) = oneshot::channel();
+    let (_cancel_tx, mut cancel_rx) = oneshot::channel();
     let mut deltas = Vec::new();
 
     LlamaClient::new(server.base_url())
-        .stream_chat(&request(), cancel_rx, &mut |delta| deltas.push(delta))
+        .stream_chat(&request(), &mut cancel_rx, &mut |delta| deltas.push(delta))
         .await
         .expect("stream completes");
 
@@ -90,7 +91,7 @@ async fn cancelling_stops_generation_and_hangs_up_on_the_engine() {
         (0..50).map(|i| format!("{}\n\n", delta(&format!("tok{i} ")))).collect();
     let server = SseServer::start(pieces, Duration::from_millis(20)).await;
 
-    let (cancel_tx, cancel_rx) = oneshot::channel();
+    let (cancel_tx, mut cancel_rx) = oneshot::channel();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(80)).await;
         let _ = cancel_tx.send(());
@@ -98,7 +99,7 @@ async fn cancelling_stops_generation_and_hangs_up_on_the_engine() {
 
     let mut deltas = Vec::new();
     let completion = LlamaClient::new(server.base_url())
-        .stream_chat(&request(), cancel_rx, &mut |delta| deltas.push(delta))
+        .stream_chat(&request(), &mut cancel_rx, &mut |delta| deltas.push(delta))
         .await
         .expect("a cancel is a normal outcome, not an error");
 
@@ -124,11 +125,11 @@ async fn a_stream_that_ends_without_done_still_returns_what_it_had() {
     )
     .await;
 
-    let (_cancel_tx, cancel_rx) = oneshot::channel();
+    let (_cancel_tx, mut cancel_rx) = oneshot::channel();
     let mut deltas = Vec::new();
 
     let completion = LlamaClient::new(server.base_url())
-        .stream_chat(&request(), cancel_rx, &mut |delta| deltas.push(delta))
+        .stream_chat(&request(), &mut cancel_rx, &mut |delta| deltas.push(delta))
         .await
         .expect("a truncated stream is not an error");
 
@@ -142,9 +143,9 @@ async fn a_stream_that_ends_without_done_still_returns_what_it_had() {
 async fn reports_an_engine_error_status() {
     let addr = start_failing_server("HTTP/1.1 500 Internal Server Error", "out of memory").await;
 
-    let (_cancel_tx, cancel_rx) = oneshot::channel();
+    let (_cancel_tx, mut cancel_rx) = oneshot::channel();
     let error = LlamaClient::new(format!("http://{addr}"))
-        .stream_chat(&request(), cancel_rx, &mut |_| {})
+        .stream_chat(&request(), &mut cancel_rx, &mut |_| {})
         .await
         .expect_err("a 500 must surface");
 
@@ -163,3 +164,4 @@ async fn reports_an_engine_error_status() {
 async fn health_is_false_when_nothing_is_listening() {
     assert!(!LlamaClient::new("http://127.0.0.1:1").is_healthy().await);
 }
+

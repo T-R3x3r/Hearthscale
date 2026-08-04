@@ -117,6 +117,19 @@ impl Config {
         self.data_dir.join("engine.pid")
     }
 
+    /// The agent's files (`docs/mvp/06-agent-harness.md` §2). Files rather
+    /// than database rows: the policy — and later the prompt and memory — are
+    /// the user's, and a machine with no network must still be able to read
+    /// them.
+    pub fn agent_dir(&self) -> PathBuf {
+        self.data_dir.join("agent")
+    }
+
+    /// Durable permission grants and the folder allowlist.
+    pub fn agent_policy_path(&self) -> PathBuf {
+        self.agent_dir().join("policy.json")
+    }
+
     /// Base for the single-instance lock. Deliberately the **default**
     /// application-support directory, not `data_dir`: two daemons pointed at
     /// different `--data-dir`s still share one Keychain token, so keying the
