@@ -72,6 +72,23 @@ enum Command {
     /// Local only — this does not tell the broker anything. Unpair from the
     /// web app to actually revoke the device.
     Unpair,
+    /// Manage what the agent may touch (`agent/policy.json`).
+    ///
+    /// The allowlist starts empty on purpose: until a folder is granted, the
+    /// agent can read nothing. Phase 2's `request_directory` flow will grow it
+    /// from inside a conversation; this is the direct route.
+    #[command(subcommand)]
+    Agent(AgentCommand),
+}
+
+#[derive(Subcommand)]
+enum AgentCommand {
+    /// Let the agent read files under a folder.
+    Grant { path: String },
+    /// Remove a granted folder.
+    Revoke { path: String },
+    /// Show the granted folders.
+    Folders,
 }
 
 #[tokio::main]
@@ -118,6 +135,44 @@ async fn run() -> Result<(), DaemonError> {
         }
         Command::Run => serve(config, store, probe).await,
         Command::Download { model } => download(&config, probe.as_ref(), model.as_deref()).await,
+        Command::Agent(command) => {
+            agent_command(&config, command);
+            Ok(())
+        }
+    }
+}
+
+fn agent_command(config: &Config, command: AgentCommand) {
+    use hearth_core::agent::policy::Policy;
+
+    let path = config.agent_policy_path();
+    let mut policy = Policy::load(&path);
+
+    match command {
+        AgentCommand::Grant { path: folder } => match policy.grant_folder(&folder) {
+            Ok(()) => match policy.save(&path) {
+                Ok(()) => println!("Granted. The agent can now read files under {folder}."),
+                Err(error) => eprintln!("could not write {}: {error}", path.display()),
+            },
+            Err(reason) => eprintln!("not granted: {reason}"),
+        },
+        AgentCommand::Revoke { path: folder } => {
+            policy.revoke_folder(&folder);
+            match policy.save(&path) {
+                Ok(()) => println!("Revoked."),
+                Err(error) => eprintln!("could not write {}: {error}", path.display()),
+            }
+        }
+        AgentCommand::Folders => {
+            if policy.folders().is_empty() {
+                println!("No folders granted. The agent cannot read anything yet.");
+                println!("Grant one with `hearthd agent grant <absolute path>`.");
+            } else {
+                for folder in policy.folders() {
+                    println!("{}", folder.display());
+                }
+            }
+        }
     }
 }
 

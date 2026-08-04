@@ -78,7 +78,7 @@ export default defineConfig({
         INTERNAL_API_SECRET: 'e2e-internal-api-secret',
         BETTER_AUTH_SECRET: E2E_AUTH_SECRET,
         ALLOWED_ORIGINS: E2E_WEB_URL,
-        REQUEST_TIMEOUT_MS: '10000',
+        IDLE_TIMEOUT_MS: '10000',
         SESSION_RECHECK_INTERVAL_MS: '250',
       },
     },

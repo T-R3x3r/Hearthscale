@@ -1,6 +1,17 @@
 import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
-import { AttachIcon, SendIcon, StopIcon } from './icons.js';
+import { AgentIcon, AttachIcon, SendIcon, StopIcon } from './icons.js';
 import { IconButton } from './Button.js';
+
+/**
+ * Agent mode, per conversation and off by default. `disabledReason` set means
+ * the toggle renders but cannot turn on — shown as the tooltip, so "this model
+ * can't use tools" is discoverable where the choice is made.
+ */
+export interface ComposerAgentControl {
+  on: boolean;
+  onToggle: () => void;
+  disabledReason?: string | null;
+}
 
 export interface ComposerProps {
   draft: string;
@@ -13,6 +24,8 @@ export interface ComposerProps {
   disabled?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
+  /** Omit to hide the agent toggle entirely (surfaces without an agent). */
+  agent?: ComposerAgentControl | null;
   /**
    * Reach the textarea from outside — the host uses it to refocus and place
    * the caret when a previous prompt is loaded back into the box.
@@ -39,6 +52,7 @@ export function Composer({
   disabled = false,
   placeholder = 'Message your local model',
   autoFocus,
+  agent = null,
   textareaRef,
 }: ComposerProps) {
   const innerRef = useRef<HTMLTextAreaElement | null>(null);
@@ -81,6 +95,25 @@ export function Composer({
       >
         <AttachIcon size={18} />
       </button>
+      {agent && (
+        <button
+          type="button"
+          onClick={agent.onToggle}
+          disabled={Boolean(agent.disabledReason)}
+          title={agent.disabledReason ?? (agent.on ? 'Agent mode is on' : 'Turn on agent mode')}
+          aria-label="Agent mode"
+          aria-pressed={agent.on}
+          className="flex h-[30px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium disabled:cursor-default disabled:opacity-45"
+          style={
+            agent.on
+              ? { borderColor: 'var(--gold)', background: 'var(--bubble)', color: 'var(--gold)' }
+              : { borderColor: 'var(--line)', background: 'transparent', color: 'var(--fg2)' }
+          }
+        >
+          <AgentIcon size={13} />
+          Agent
+        </button>
+      )}
       <textarea
         ref={ref}
         value={draft}

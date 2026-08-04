@@ -6,7 +6,7 @@ import { MemoryStore } from '../src/store/index.js';
 import { DEFAULT_HARDWARE, MODEL_ID } from './fixtures.js';
 import { FakeLink, RecordingSink, silentLogger, testQuota } from './helpers.js';
 
-const REQUEST_TIMEOUT_MS = 5_000;
+const IDLE_TIMEOUT_MS = 5_000;
 
 describe('InferenceRouter', () => {
   let store: MemoryStore;
@@ -23,7 +23,7 @@ describe('InferenceRouter', () => {
       registry,
       store,
       logger: silentLogger(),
-      requestTimeoutMs: REQUEST_TIMEOUT_MS,
+      idleTimeoutMs: IDLE_TIMEOUT_MS,
       quota: testQuota(),
     });
 
@@ -166,7 +166,7 @@ describe('InferenceRouter', () => {
       const sink = new RecordingSink();
       const requestId = await dispatch(sink);
 
-      vi.advanceTimersByTime(REQUEST_TIMEOUT_MS + 1);
+      vi.advanceTimersByTime(IDLE_TIMEOUT_MS + 1);
 
       expect(sink.error?.code).toBe('TIMEOUT');
       expect(link.ofType('inference.cancel')[0]?.payload.requestId).toBe(requestId);
@@ -174,6 +174,58 @@ describe('InferenceRouter', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('does not time out a request whose device keeps talking', async () => {
+    // The deadline is idle-based: an agent turn spends minutes in tool calls,
+    // and every chunk or part must re-arm the clock rather than count against
+    // an absolute budget.
+    vi.useFakeTimers();
+    try {
+      const sink = new RecordingSink();
+      const requestId = await dispatch(sink);
+
+      for (let i = 0; i < 3; i += 1) {
+        vi.advanceTimersByTime(IDLE_TIMEOUT_MS - 1);
+        relay(
+          createMessage('inference.part', {
+            requestId,
+            partId: 'call-1',
+            kind: 'tool',
+            status: 'running',
+            title: 'Reading notes.md',
+          }),
+        );
+      }
+      // Well past the original absolute deadline by now.
+      relay(createMessage('inference.done', { requestId, finishReason: 'stop' }));
+
+      expect(sink.error).toBeNull();
+      expect(sink.done?.finishReason).toBe('stop');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('relays parts in order with the chunks around them', async () => {
+    const sink = new RecordingSink();
+    const requestId = await dispatch(sink);
+
+    relay(createMessage('inference.chunk', { requestId, delta: 'Let me look. ' }));
+    relay(
+      createMessage('inference.part', {
+        requestId,
+        partId: 'call-1',
+        kind: 'tool',
+        status: 'completed',
+        title: 'Reading notes.md',
+      }),
+    );
+    relay(createMessage('inference.done', { requestId, finishReason: 'stop' }));
+
+    expect(sink.parts).toHaveLength(1);
+    expect(sink.parts[0]).toMatchObject({ partId: 'call-1', status: 'completed' });
+    expect(sink.done?.finishReason).toBe('stop');
   });
 
   it("cancels a caller's requests when it goes away, without notifying it", async () => {
@@ -192,7 +244,7 @@ describe('InferenceRouter', () => {
       registry,
       store,
       logger: silentLogger(),
-      requestTimeoutMs: REQUEST_TIMEOUT_MS,
+      idleTimeoutMs: IDLE_TIMEOUT_MS,
       quota: testQuota({ maxConcurrentRequests: 1 }),
     });
     const send = (sink: RecordingSink) =>
@@ -223,7 +275,7 @@ describe('InferenceRouter', () => {
       registry,
       store,
       logger: silentLogger(),
-      requestTimeoutMs: REQUEST_TIMEOUT_MS,
+      idleTimeoutMs: IDLE_TIMEOUT_MS,
       quota,
     });
     const requestId = crypto.randomUUID();

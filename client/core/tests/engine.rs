@@ -1,4 +1,4 @@
-﻿//! Engine streaming and cancellation, over a real socket.
+//! Engine streaming and cancellation, over a real socket.
 //!
 //! `llama-server` is not involved: the point is the conversation, and running
 //! these against a 5 GB model would make them slow, non-deterministic and
@@ -56,7 +56,7 @@ async fn streams_deltas_in_order_and_reports_usage() {
 }
 
 /// TCP does not respect message boundaries. An event split across two writes
-/// â€” or two events arriving in one â€” must both work, or tokens are lost at
+/// — or two events arriving in one — must both work, or tokens are lost at
 /// exactly the throughput real inference produces.
 #[tokio::test]
 async fn reassembles_events_split_across_writes() {
@@ -164,4 +164,3 @@ async fn reports_an_engine_error_status() {
 async fn health_is_false_when_nothing_is_listening() {
     assert!(!LlamaClient::new("http://127.0.0.1:1").is_healthy().await);
 }
-

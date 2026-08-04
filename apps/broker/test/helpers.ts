@@ -24,7 +24,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     helloTimeoutMs: 5_000,
     pairingCodeTtlMs: 600_000,
     pairingPollIntervalSeconds: 1,
-    requestTimeoutMs: 5_000,
+    idleTimeoutMs: 5_000,
     sessionCookieName: 'better-auth.session_token',
     betterAuthSecret: TEST_AUTH_SECRET,
     internalApiSecret: 'test-internal-secret-0123456789',
@@ -80,11 +80,15 @@ export class FakeLink implements DeviceLink {
 /** An {@link InferenceSink} that records the stream it receives. */
 export class RecordingSink implements InferenceSink {
   readonly chunks: string[] = [];
+  readonly parts: Message<'inference.part'>['payload'][] = [];
   done: Message<'inference.done'>['payload'] | null = null;
   error: Message<'inference.error'>['payload'] | null = null;
 
   onChunk(chunk: Message<'inference.chunk'>['payload']): void {
     this.chunks.push(chunk.delta);
+  }
+  onPart(part: Message<'inference.part'>['payload']): void {
+    this.parts.push(part);
   }
   onDone(done: Message<'inference.done'>['payload']): void {
     this.done = done;

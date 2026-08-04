@@ -20,8 +20,12 @@ const configSchema = z.object({
   pairingCodeTtlMs: z.int().positive(),
   /** Advertised to the client in the `/pair/init` response. */
   pairingPollIntervalSeconds: z.int().positive(),
-  /** An inference request with no terminal message by now fails with TIMEOUT. */
-  requestTimeoutMs: z.int().positive(),
+  /**
+   * A request whose device has been silent this long fails with TIMEOUT. Idle,
+   * not absolute: every chunk and part re-arms it, so a long agent turn
+   * survives while a dead device still fails fast.
+   */
+  idleTimeoutMs: z.int().positive(),
 
   /** Better Auth session cookie the browser presents on the relay socket. */
   sessionCookieName: z.string().min(1),
@@ -96,7 +100,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     helloTimeoutMs: num(env.HELLO_TIMEOUT_MS, 10_000),
     pairingCodeTtlMs: num(env.PAIRING_CODE_TTL_MS, 600_000),
     pairingPollIntervalSeconds: num(env.PAIRING_POLL_INTERVAL_SECONDS, 5),
-    requestTimeoutMs: num(env.REQUEST_TIMEOUT_MS, 120_000),
+    idleTimeoutMs: num(env.IDLE_TIMEOUT_MS, 120_000),
 
     sessionCookieName: env.SESSION_COOKIE_NAME ?? 'better-auth.session_token',
     betterAuthSecret: env.BETTER_AUTH_SECRET ?? '',

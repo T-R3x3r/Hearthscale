@@ -55,7 +55,8 @@ export {
 export { SidebarItem, type SidebarItemProps } from './SidebarItem.js';
 export { ConversationRow, type ConversationRowProps } from './ConversationRow.js';
 
-export { Composer, type ComposerProps } from './Composer.js';
+export { Composer, type ComposerProps, type ComposerAgentControl } from './Composer.js';
+export { AgentParts, type AgentPartView } from './AgentParts.js';
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';
 export { ChatBubble, SystemMessage, TypingDots, StreamingIndicator } from './Message.js';
 export { HearthPulse, type HearthPulseProps, type PulseVariant } from './HearthPulse.js';

@@ -12,7 +12,9 @@ export interface DeviceSummary {
   online: boolean;
   lastSeenAt: string | null;
   hardware: { platform: string; chip: string; memoryBytes: number } | null;
-  models: { id: string; name: string }[];
+  /** `toolSupport` is absent on mirrors written before the field existed;
+   *  treat missing as "can't", never as "probably can". */
+  models: { id: string; name: string; toolSupport?: 'native' | 'generic' | 'none' }[];
   createdAt: string;
 }
 

@@ -96,10 +96,8 @@ fn extract_text(path: &Path) -> Result<String, String> {
         ));
     }
 
-    let extension = path
-        .extension()
-        .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_default();
+    let extension =
+        path.extension().map(|ext| ext.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     match extension.as_str() {
         "docx" | "xlsx" | "pptx" | "doc" | "xls" | "ppt" => office_oxide::Document::open(path)
             .map(|doc| doc.plain_text())
@@ -107,9 +105,8 @@ fn extract_text(path: &Path) -> Result<String, String> {
         "pdf" => {
             let doc = pdf_oxide::PdfDocument::open(path)
                 .map_err(|error| format!("could not read {shown}: {error}"))?;
-            let pages = doc
-                .page_count()
-                .map_err(|error| format!("could not read {shown}: {error}"))?;
+            let pages =
+                doc.page_count().map_err(|error| format!("could not read {shown}: {error}"))?;
             let mut text = String::new();
             for index in 0..pages {
                 if !text.is_empty() {
@@ -143,9 +140,7 @@ fn page(text: &str, start: usize, max_lines: usize) -> Result<String, String> {
         return Ok("(the file is empty)".to_owned());
     }
     if start > total {
-        return Err(format!(
-            "start_line={start} is past the end — the file has {total} lines."
-        ));
+        return Err(format!("start_line={start} is past the end — the file has {total} lines."));
     }
 
     let mut out = String::new();

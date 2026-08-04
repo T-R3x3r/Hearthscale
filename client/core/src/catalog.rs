@@ -375,8 +375,7 @@ mod tests {
 
     #[test]
     fn installed_shape_carries_the_optional_fields() {
-        let model =
-            catalog().require("qwen3-8b-q4_k_m").unwrap().to_installed(ToolSupport::Native);
+        let model = catalog().require("qwen3-8b-q4_k_m").unwrap().to_installed(ToolSupport::Native);
         assert_eq!(model.context_length, Some(32_768));
         assert!(model.size_bytes.is_some());
         assert_eq!(model.tool_support, ToolSupport::Native);

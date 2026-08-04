@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { ChatMessage } from '@hearthscale/protocol';
+import type { ChatMessage, InferencePart } from '@hearthscale/protocol';
 import { useAppPath } from '../route-paths.tsx';
 import {
   appendConversationTurn,
@@ -62,6 +62,15 @@ export function ChatPage() {
   // The transcript's waiting indicator hangs off this: which reply it belongs
   // to, when it started, its token tally, and — once it lands — how long it took.
   const [lastRun, setLastRun] = useState<GenerationRun | null>(null);
+  // Per-conversation, off by default; only offered when the selected model can
+  // actually drive tools.
+  const [agentOn, setAgentOn] = useState(false);
+  // Live-only until Phase 2 persists parts: the newest reply's tool activity,
+  // upserted by partId as the device re-sends each part's state changes.
+  const [lastParts, setLastParts] = useState<{
+    messageId: string;
+    parts: InferencePart[];
+  } | null>(null);
   const activeRef = useRef<ActiveGeneration | null>(null);
   const skipConversationLoadRef = useRef<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -99,9 +108,11 @@ export function ChatPage() {
     setDetailLoading(true);
     setDetailError(null);
     setConversation(null);
-    // Timings are a live-session fact, not persisted state — a reopened
-    // conversation shows no stopwatch against a reply it did not just run.
+    // Timings and tool activity are live-session facts, not persisted state —
+    // a reopened conversation shows neither. Agent mode is per conversation.
     setLastRun(null);
+    setLastParts(null);
+    setAgentOn(false);
     void getConversation(conversationId).then((result) => {
       if (cancelled) return;
       setDetailLoading(false);
@@ -141,6 +152,22 @@ export function ChatPage() {
       setSelectedModel(models[0]?.id ?? '');
     }
   }, [selectedDevice, selectedModel]);
+
+  // 'native' | 'generic' | 'none' from the device's own /props probe; absent on
+  // mirrors written before the field existed. Missing means "can't".
+  const modelToolSupport =
+    selectedDevice?.models.find((model) => model.id === selectedModel)?.toolSupport ?? 'none';
+  const agentDisabledReason = !selectedDevice
+    ? 'Bring a device online to use agent mode'
+    : modelToolSupport === 'none'
+      ? 'This model cannot use tools — agent mode is unavailable'
+      : null;
+
+  // Support can vanish under an on toggle: a device swap, a model swap. Turn
+  // it off rather than sending a mode the device would run without tools.
+  useEffect(() => {
+    if (agentDisabledReason) setAgentOn(false);
+  }, [agentDisabledReason]);
 
   const settleActive = useCallback(
     async (active: ActiveGeneration, update: AssistantMessageUpdate) => {
@@ -206,6 +233,20 @@ export function ChatPage() {
     (message: RelayInferenceMessage) => {
       const active = activeRef.current;
       if (!active || message.payload.requestId !== active.requestId || active.terminal) return;
+
+      if (message.type === 'inference.part') {
+        const part = message.payload;
+        setLastParts((current) => {
+          const parts = current?.messageId === active.messageId ? current.parts : [];
+          const index = parts.findIndex((existing) => existing.partId === part.partId);
+          const next =
+            index === -1
+              ? [...parts, part]
+              : parts.map((existing) => (existing.partId === part.partId ? part : existing));
+          return { messageId: active.messageId, parts: next };
+        });
+        return;
+      }
 
       if (message.type === 'inference.chunk') {
         active.content += message.payload.delta;
@@ -382,6 +423,7 @@ export function ChatPage() {
       };
       activeRef.current = active;
       setLastRun({ messageId: assistant.id, startedAt: Date.now(), durationMs: null, tokens: 0 });
+      setLastParts(null);
       syncActivity();
       setConversation(detail);
       setDraft('');
@@ -396,6 +438,7 @@ export function ChatPage() {
         deviceId: selectedDevice.id,
         model: selectedModel,
         messages: toInferenceHistory(detail.messages),
+        ...(agentOn && !agentDisabledReason ? { agent: { mode: 'auto' as const } } : {}),
       });
       setSubmitting(false);
       void refreshConversations();
@@ -412,6 +455,8 @@ export function ChatPage() {
       }
     },
     [
+      agentDisabledReason,
+      agentOn,
       conversationId,
       data,
       navigate,
@@ -532,6 +577,11 @@ export function ChatPage() {
                   : 'Message your local model'
               }
               autoFocus
+              agent={{
+                on: agentOn,
+                onToggle: () => setAgentOn((on) => !on),
+                disabledReason: agentDisabledReason,
+              }}
               textareaRef={textareaRef}
             />
           </div>
@@ -569,6 +619,7 @@ export function ChatPage() {
                 activeMessageId={active?.messageId ?? null}
                 canAct={!active && !submitting}
                 lastRun={lastRun}
+                lastParts={lastParts}
                 onReusePrompt={reusePrompt}
                 onRegenerate={regenerate}
               />
@@ -597,6 +648,11 @@ export function ChatPage() {
                 stopping={active?.phase === 'stopping'}
                 disabled={false}
                 placeholder="Message your local model"
+                agent={{
+                  on: agentOn,
+                  onToggle: () => setAgentOn((on) => !on),
+                  disabledReason: agentDisabledReason,
+                }}
                 textareaRef={textareaRef}
               />
               <p

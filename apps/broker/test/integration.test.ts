@@ -27,7 +27,7 @@ describe('broker end-to-end', () => {
   const openDevices: FakeDevice[] = [];
 
   beforeEach(async () => {
-    config = testConfig({ requestTimeoutMs: 2_000 });
+    config = testConfig({ idleTimeoutMs: 2_000 });
     sessionCookie = await signedSessionCookie(SESSION_TOKEN);
     store = new MemoryStore();
     store.seedSession(SESSION_TOKEN, {

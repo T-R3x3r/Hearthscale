@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import type { InferencePart } from '@hearthscale/protocol';
 import type { PersistedMessage } from '../api.ts';
 import {
+  AgentParts,
   CopyIcon,
   EditIcon,
   GoldActionButton,
@@ -36,11 +38,18 @@ export interface GenerationRun {
   tokens: number;
 }
 
+/** The newest reply's tool activity — live-only until Phase 2 persists parts. */
+export interface GenerationParts {
+  messageId: string;
+  parts: InferencePart[];
+}
+
 interface ChatTranscriptProps {
   messages: PersistedMessage[];
   activeMessageId: string | null;
   canAct: boolean;
   lastRun: GenerationRun | null;
+  lastParts: GenerationParts | null;
   onReusePrompt: (assistantSequence: number) => void;
   onRegenerate: (assistantSequence: number) => void;
 }
@@ -50,6 +59,7 @@ export function ChatTranscript({
   activeMessageId,
   canAct,
   lastRun,
+  lastParts,
   onReusePrompt,
   onRegenerate,
 }: ChatTranscriptProps) {
@@ -78,6 +88,7 @@ export function ChatTranscript({
           active={message.id === activeMessageId}
           canAct={canAct}
           run={lastRun?.messageId === message.id ? lastRun : null}
+          parts={lastParts?.messageId === message.id ? lastParts.parts : []}
           onReusePrompt={onReusePrompt}
           onRegenerate={onRegenerate}
         />
@@ -92,6 +103,7 @@ function MessageRow({
   active,
   canAct,
   run,
+  parts,
   onReusePrompt,
   onRegenerate,
 }: {
@@ -99,6 +111,7 @@ function MessageRow({
   active: boolean;
   canAct: boolean;
   run: GenerationRun | null;
+  parts: InferencePart[];
   onReusePrompt: (assistantSequence: number) => void;
   onRegenerate: (assistantSequence: number) => void;
 }) {
@@ -150,6 +163,11 @@ function MessageRow({
           Streaming
         </div>
       )}
+
+      {/* Tool activity above the prose: the agent works first, then answers.
+          True interleaving needs parts-as-transcript, which is Phase 2's
+          persistence work. */}
+      <AgentParts parts={parts} />
 
       {message.content ? (
         <div className={`chat-markdown ${streaming && active ? 'hs-stream-tail' : ''}`}>

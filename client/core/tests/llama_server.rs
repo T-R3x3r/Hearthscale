@@ -1,4 +1,4 @@
-﻿//! `LlamaServer` against the real sidecar.
+//! `LlamaServer` against the real sidecar.
 //!
 //! `tests/engine.rs` proves the SSE conversation is handled correctly against a
 //! server we wrote. This proves llama.cpp actually says what we assumed:
@@ -81,7 +81,9 @@ async fn starts_streams_and_stops() {
 
     let completion = server
         .client()
-        .stream_chat(&request("Once upon a time"), &mut cancel_rx, &mut |delta| text.push_str(&delta))
+        .stream_chat(&request("Once upon a time"), &mut cancel_rx, &mut |delta| {
+            text.push_str(&delta)
+        })
         .await
         .expect("the real engine streams");
 
@@ -161,4 +163,3 @@ async fn a_missing_model_fails_fast() {
     // and "will never load" is what a user sees as the app hanging.
     assert!(matches!(error, hearth_core::engine::EngineError::ModelMissing(_)), "got {error:?}");
 }
-

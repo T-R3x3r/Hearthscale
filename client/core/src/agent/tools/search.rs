@@ -83,10 +83,8 @@ fn search(policy: &Policy, args: &Value) -> Result<String, String> {
     };
 
     let matcher = build_matcher(query)?;
-    let mut searcher = SearcherBuilder::new()
-        .binary_detection(BinaryDetection::quit(0))
-        .line_number(true)
-        .build();
+    let mut searcher =
+        SearcherBuilder::new().binary_detection(BinaryDetection::quit(0)).line_number(true).build();
 
     let mut matches: Vec<String> = Vec::new();
     let mut walk = ignore::WalkBuilder::new(&roots[0]);

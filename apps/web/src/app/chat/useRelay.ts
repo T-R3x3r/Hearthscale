@@ -3,6 +3,7 @@ import {
   createMessage,
   parseMessage,
   serializeMessage,
+  type AgentOptions,
   type ChatMessage,
   type Message,
 } from '@hearthscale/protocol';
@@ -17,7 +18,7 @@ export type RelayStatus =
   | 'unauthorized';
 
 export type RelayInferenceMessage = Message<
-  'inference.chunk' | 'inference.done' | 'inference.error'
+  'inference.chunk' | 'inference.part' | 'inference.done' | 'inference.error'
 >;
 
 interface RelayCallbacks {
@@ -31,6 +32,7 @@ interface SendChatInput {
   deviceId: string;
   model: string;
   messages: ChatMessage[];
+  agent?: AgentOptions;
 }
 
 /**
@@ -135,6 +137,7 @@ export function useRelay(
             const message = parsed.message;
             if (
               message.type !== 'inference.chunk' &&
+              message.type !== 'inference.part' &&
               message.type !== 'inference.done' &&
               message.type !== 'inference.error'
             ) {

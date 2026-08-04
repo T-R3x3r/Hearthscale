@@ -99,8 +99,9 @@ pub async fn run_agent(
                 });
             }
 
-            let result = execute(&registry, &ctx, config.mode, &call, request.request_id, cancel, emit)
-                .await;
+            let result =
+                execute(&registry, &ctx, config.mode, &call, request.request_id, cancel, emit)
+                    .await;
             let Some(result) = result else {
                 return Ok(Completion {
                     finish_reason: FinishReason::Cancelled,
