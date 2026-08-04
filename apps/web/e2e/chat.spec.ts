@@ -72,6 +72,19 @@ test('keeps a long conversation inside the transcript viewport', async ({ page }
   ).join('\n\n');
   const pool = createPool({ connectionString: E2E_DATABASE_URL, max: 1 });
   try {
+    // The reply text above renders from live local state before the browser's
+    // final PATCH settles the row. Overwrite only once the persisted status is
+    // terminal, or that late write would clobber the seeded content.
+    await expect
+      .poll(async () => {
+        const result = await pool.query(
+          `select status from hearthscale.message
+           where conversation_id = $1 and role = 'assistant'`,
+          [conversationId],
+        );
+        return (result.rows[0] as { status: string } | undefined)?.status;
+      })
+      .toBe('complete');
     await pool.query(
       `update hearthscale.message
        set content = $1, updated_at = now()

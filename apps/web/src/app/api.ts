@@ -224,15 +224,27 @@ export const updateAssistantMessage = (
   conversationId: string,
   messageId: string,
   update: AssistantMessageUpdate,
-) =>
-  request<{ ok: true; applied: boolean; message: PersistedMessage }>(
+) => {
+  const body = JSON.stringify(update);
+  // A terminal status records an outcome the user already watched happen —
+  // their Stop click, a completion, an error. The page shows it immediately
+  // from local state, so a reload or tab close in that same instant would
+  // silently abort this write and leave the row "streaming" forever.
+  // `keepalive` lets the browser finish the request after the document is
+  // gone. Browsers cap in-flight keepalive bodies at 64 KiB; a longer
+  // transcript falls back to a plain fetch (its content is already saved by
+  // the streaming checkpoints — only the final status would be at risk).
+  const keepalive = update.status !== 'streaming' && new Blob([body]).size < 60_000;
+  return request<{ ok: true; applied: boolean; message: PersistedMessage }>(
     `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
     {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(update),
+      body,
+      keepalive,
     },
   );
+};
 
 /** Sidebar metadata verbs — rename, pin, archive — share one PATCH. */
 export const updateConversation = (
