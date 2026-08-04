@@ -420,14 +420,15 @@ from the row — verified against a reload on real hardware. One deliberate
 remainder: a **pending ask** is not persisted, so a reload mid-ask fails the
 turn honestly rather than resuming a consent dialog whose context is gone.
 
-One adjacent pre-existing defect, diagnosed but not yet fixed
-(2026-08-04): **starting a chat from the empty state sometimes triggers a
-full document navigation** instead of a client-side route change — the
-Playwright trace shows a document `GET /chat/<id>` ~130 ms after
-`createConversation`, which unloads the page mid-turn and leaves the row
-"Interrupted". It is why the "stops one generation" e2e test fails in full
-suite runs while passing in isolation, and it predates the agent work. The
-evidence and suspects are written up in a spawned follow-up task.
+One adjacent pre-existing defect, **fixed 2026-08-04**: a terminal
+complete/cancelled/error PATCH raced the document going away (the trace's
+"mystery navigation" was the test's own `page.reload()`), so a reload right
+after a stream ended could abort the write and leave the row "streaming" —
+rendered as "Interrupted" forever. Terminal updates now ship with `fetch`
+keepalive so the browser finishes them even when the page unloads; bodies
+over the 64 KiB keepalive cap fall back to a plain fetch, risking only the
+final status since content is already checkpointed. This was why the "stops
+one generation" e2e test failed in full-suite runs while passing alone.
 
 Two adjacent honesty notes, verified against real hardware on 2026-08-04:
 
