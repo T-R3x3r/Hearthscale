@@ -608,34 +608,137 @@ sensible value, and no abstractions with a single implementation. The loop is
 
 ## 4. Phase 2 — the rest of the tools, and consent
 
-The tools that can do damage, and the round trip that governs them. Second on
-purpose: destructive tools should not be the first traffic through brand-new
-consent code.
+Status: **planned 2026-08-04 in detail, not started.** The tools that can do
+damage, and the round trip that governs them. Second on purpose: destructive
+tools should not be the first traffic through brand-new consent code.
 
-- **Tools:** `write_file`, `edit_file`, `shell`, `fetch_url`, `clarify`,
-  `request_directory`. The last two both ask the user something mid-run; making
-  them tools is what keeps "ask" out of the loop as a special case — they ride
-  the same `inference.ask` round trip as a permission prompt, with a different
-  card.
-- **Protocol:** `inference.ask` (device → browser,
-  `{requestId, askId, tier, tool, summary}`) and `chat.answer` (browser →
-  device, `{requestId, askId, decision, remember?}`).
-- **`remember` is what makes grants ergonomic.** Approving a command can
-  promote that tier; approving a file read can add its folder to the allowlist.
-  Grants happen inside the approval card, at the moment they make sense, rather
-  than in a settings screen the user has to find first.
-- **Persistence:** parts must survive a reload, so a `packages/db` migration
-  adds a JSON column to the message row, plus API read/write. The largest
-  single item in this phase.
-- **Web:** the approval card, and the full four-way mode selector.
+**Deliverable:** in `auto` mode, ask the agent to fix a typo in a file — an
+approval card appears in the transcript, Allow runs the edit, "don't ask
+again" makes the next write silent. A reload mid-run shows every part that
+already happened. The four-way mode selector is live, and `request_directory`
+grows the allowlist from inside a conversation.
 
-⚠️ **Bypass mode must not be reachable by anything the agent can write to.**
-Read it once at startup, not per call — otherwise anything running inside the
-agent can set it and escalate its own permissions. This is a live
-prompt-injection path, not a hypothetical one.
+### 4.1 The ask round trip
 
-**Verification:** Playwright covering approve, deny, remember, and a run
-exceeding 120 s.
+One mechanism for three needs — permission prompts, `clarify`, and
+`request_directory` — so "ask" never becomes a special case inside the loop.
+
+| Message         | Direction        | Payload                                              |
+| --------------- | ---------------- | ---------------------------------------------------- |
+| `inference.ask` | device → browser | `{requestId, askId, kind, title, detail?, choices?}` |
+| `chat.answer`   | browser → device | `{requestId, askId, allow, text?, remember?}`        |
+
+- `kind` ∈ `permission | clarify | directory`. `title` is the card's one-line
+  claim (`Run: git status`, `Write groceries.txt`, the clarify question);
+  `detail` the body (the shell command in full, `edit_file`'s find/replace,
+  the `request_directory` reason). `choices` is a **newline-separated string**
+  (flat-argument rule) used only by `clarify`.
+- `allow` answers permission and directory asks; `text` answers clarify (a
+  choice or free text); `remember` is only meaningful with `allow: true`.
+- **The broker relays both.** `inference.ask` flows to the browser like a part
+  (and re-arms the idle deadline); `chat.answer` is **ownership-checked like
+  `chat.cancel`** — askIds travel in payloads and are not secret — then
+  forwarded to the device that owns the request.
+- **Device plumbing:** `Inflight` grows a per-request answer channel; `link`
+  routes `chat.answer` into it; the loop awaits the answer in a select with
+  the cancel. While an ask is pending the loop emits the same empty-chunk
+  keepalive the engine uses (§3): a user at lunch must not read as a dead
+  device. An unanswered ask times out after **5 minutes** into a deny whose
+  message says so.
+- **`remember` is what makes grants ergonomic.** On a permission ask it
+  stores `allow` for that **tier**; on a directory ask it is implicit (a
+  granted folder is always durable). Remember never stores a denial — a
+  durable deny from one card would silently disable a whole tier everywhere,
+  which is a settings-scale decision, not a card-scale one.
+- The pending ask renders as its own card in the transcript (in `packages/ui`),
+  with Allow / Deny, the checkbox where `kind` allows it, and buttons for
+  `clarify` choices.
+
+### 4.2 Policy: writable grants, and the file that must not be writable
+
+- `policy.json` folder entries become `{path, write}` (`write` defaults
+  false). Read tools accept any grant; `write_file`/`edit_file` require
+  `write: true`, and the refusal names the read-only grant it hit. No
+  migration for the old string-array shape — a failed parse is already the
+  empty policy, and only developers have one.
+- ⚠️ **The agent directory is deny-listed unconditionally.** A user who
+  grants a folder containing `<data_dir>/agent` would otherwise let
+  `write_file` edit `policy.json` — the agent granting itself permissions is
+  the exact escalation the policy exists to prevent. `check_path` refuses
+  anything under `agent_dir()` regardless of grants, in both read and write
+  directions (memory and skills land there in Phase 4).
+- **Mode stays wire-only.** The mode arrives on each request from the
+  composer and is never read from disk, so nothing the agent writes can
+  change it — this is how the frozen-bypass warning is satisfied structurally
+  rather than by discipline.
+- `request_directory` approval updates **both** `policy.json` and the running
+  turn's snapshot (the policy moves behind a lock in `ToolContext`), so the
+  grant is usable by the very next tool call — the flow it exists for.
+
+### 4.3 The five new tools
+
+| Tool         | Signature             | Tier        | The decisions that matter                                                                                                                                              |
+| ------------ | --------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `write_file` | `path, content`       | write local | Creates parent directories inside the grant; whole-file replace, no append mode                                                                                        |
+| `edit_file`  | `path, find, replace` | write local | `find` must match **exactly once**: zero → "not found", several → "matches N times, add surrounding context". Text files only; documents stay read-only until §8       |
+| `shell`      | `command, cwd?`       | execute     | `cmd /C` / `sh -c`; `cwd` must be inside a grant, defaulting to the first writable one; 120 s timeout; output bounded like every result; the child is killed on cancel |
+| `fetch_url`  | `url`                 | external    | GET only, 1 MB cap, http(s) only; HTML is reduced to text (`html2text` crate) because raw markup is worthless to a small model                                         |
+| `clarify`    | `question, choices?`  | —           | Rides the ask round trip. The description carries its leverage: for decisions that are genuinely the user's, guessing is worse, and stalling is worse still            |
+
+`request_directory(reason, path, writable?)` completes the ten-tool set; its
+tier stays `—` because the user's answer _is_ the grant. The base prompt gains
+rule 5 (never inline a multi-line script in a shell command — write it with
+`write_file`, then run the file).
+
+### 4.4 Parts persistence — the largest single item
+
+- `packages/db`: the message row gains `parts jsonb not null default '[]'` —
+  the ordered part list, stored as `{partId, kind, status, title, detail?}`
+  (the wire shape minus `requestId`, which the row already implies).
+- The API's assistant-message update accepts and returns `parts`, validated
+  against the protocol schema; the browser includes the current list in the
+  existing 250 ms streaming checkpoints and the settle write, so a crash
+  loses at most a checkpoint's worth.
+- On load, the transcript renders persisted parts for every assistant
+  message; the live list overlays only the reply that is currently running.
+  Parts still render as a block above the prose — true text/part interleaving
+  needs the message body itself to become a part list, which is not worth it
+  before something reads messages back at that granularity.
+- This closes agent mode's share of `SHORTCUTS.md` §4.5 and §1.5's reload
+  gap; asks are deliberately **not** persisted — a reload mid-ask fails the
+  turn honestly rather than resuming a consent dialog whose context is gone.
+
+### 4.5 Web
+
+- The approval/clarify card and the mode control live in `packages/ui`. The
+  composer's Agent button becomes a small menu: **off · manual · auto ·
+  trusted · bypass**, defaulting to off→auto on toggle, with one warning line
+  under `bypass` (it answers every ask, including `execute`).
+- `useRelay` passes `inference.ask` through and sends `chat.answer`.
+- Settings gains the granted-folders list (path, read/write badge, revoke) —
+  read through a `device.hello` mirror of the grant list added to the hello
+  payload, revoked through... **nothing new**: revocation stays on the device
+  (`hearthd agent revoke`, and the tray app later) until a real need for a
+  browser-side revoke message shows up. The list is display-only in the web
+  settings this phase; the card-first grant flow is the product surface.
+
+### 4.6 Verification — narrow, like Phase 1
+
+- **Policy:** writable-flag enforcement, the agent-dir denylist (read and
+  write), and grant-updates-the-running-turn.
+- **Tools:** `edit_file`'s exactly-once rule (0, 1, N matches); `shell`
+  timeout and cancel-kills-the-child; `fetch_url`'s size cap. Happy paths of
+  `write_file` ride along.
+- **Loop vs stub engine:** ask → allow runs the tool; ask → deny feeds the
+  refusal back; ask timeout denies; `remember` writes the tier grant.
+- **Playwright:** approve, deny, remember-then-silent-second-write, a run
+  past 120 s of asks, and reload-mid-run showing persisted parts.
+- Then the real-hardware pass, exactly like Phase 1's: a real model editing a
+  real file behind a real approval card.
+
+**Estimated size:** ~1,900 lines across the same surfaces (Rust ~900, web/TS
+~600, tests ~400), plus the db migration. The expensive part is again not the
+code but the card/prompt wording and the ask-flow edge cases.
 
 ---
 
