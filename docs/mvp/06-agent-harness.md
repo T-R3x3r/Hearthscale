@@ -5,7 +5,8 @@ Status: **Phases 1 and 2 built and verified on real hardware 2026-08-04**
 edit, blocked on a real approval card, wrote the file on Allow; the remember
 checkbox made the next write silent via a durable tier grant in
 `policy.json`; and a reload rendered every turn's parts from Postgres.
-Phases 3–5 are planned, not started. This is the working plan for turning the
+**Phase 3 is planned in detail (2026-08-04) but not started**; Phases 4–5
+remain sketches. This is the working plan for turning the
 device from a streaming inference relay into an agent — approved before any
 code, and the standalone reference to build from. The engineering principles
 in [`AGENTS.md`](../../AGENTS.md) bind this plan; where earlier drafts
@@ -75,7 +76,7 @@ that makes all of it viable on consumer hardware.
 | Agent mode          | Composer toggle, **off by default**, per-conversation                       |
 | Permission model    | Four **risk tiers**, not per-tool prompts (§1)                              |
 | Turn representation | An ordered list of **parts**, upserted by id (§1)                           |
-| MCP                 | `rmcp` — the official Rust SDK, Apache-2.0                                  |
+| MCP                 | `rmcp` 3.1, client features only; every MCP tool is `external` (§5.3)       |
 | Memory              | A markdown file loaded into the system prompt + a write tool. No embeddings |
 | Tool-call syntax    | OpenAI format on the wire; `llama-server` adapts per model (§3)             |
 | Model gating        | Detected from the running engine, with a catalog flag as a hint (§3)        |
@@ -748,28 +749,351 @@ code but the card/prompt wording and the ask-flow edge cases.
 
 ## 5. Phase 3 — MCP client, which is also web search
 
-`rmcp` in `client/core`, reading `agent/mcp.json`. MCP tools register into the
-same registry as native ones and inherit the `external` tier, so an unknown
-server's tools are governed without anyone writing a policy entry for them.
+Status: **planned in detail 2026-08-04, not started.**
 
-**Web search is then a config entry, not a feature.** Exa runs a public MCP
-endpoint at `https://mcp.exa.ai/mcp` that works with **no API key** — the free
-tier is rate-limited _per IP_, roughly 7 requests per IP per day. Because the
-loop runs on the device, that quota is spent against the user's own IP rather
-than a Hearthscale account: free at any user count, and no query is ever
-visible to us.
+**Deliverable:** ask something your own files cannot answer — "what changed in
+the EU AI Act last month?" — and watch the agent search the web, read the
+promising result with the tools it already has, and answer. The search runs
+from the user's machine and the user's IP. `hearthd agent mcp` lists the
+configured servers with their status; the settings page mirrors it.
 
-The ladder when that cap bites: `fetch_url` (free, unlimited) → keyless Exa →
-an API key, either ours on Pro or a user-supplied one. Not a Phase 3 decision.
+Third on purpose. MCP is what makes the tool set open-ended, and the two things
+that keep an open-ended tool set honest both exist now: a tier system that
+governs a tool nobody has ever seen (§1), and a consent round trip that shows
+the user what it is about to do (§4.1).
 
-**Toolsets land here.** Named groups of tools, with only the relevant group
-sent to the model. A model with an 8K window that receives sixty tool
-definitions has lost a large share of its context before the conversation
-starts, and every one of those tokens is re-prefilled on every turn of the
-loop. Not worth building before MCP makes the tool count real.
+### 5.0 Measured before planning, not assumed
 
-Gmail, Slack, Calendar and GitHub all become available here for free if ever
-wanted, without a line of connector code.
+Every number and API shape below was checked on 2026-08-04 rather than
+remembered. Recorded because two of them changed the design:
+
+- **`rmcp` 3.1.0**, published 2026-07-31; MSRV 1.88, edition 2024. Three major
+  versions inside a year, and 3.1.0 landed four days after 3.0.0 with eight
+  categories of breaking change.
+- **The dependency is cheap:** adding it with client-only features resolves to
+  **8 new crates**, onto the `reqwest` 0.13.4 + rustls, `tokio` and `serde`
+  already in `client/core`. `cargo tree -d` reports **no duplicate** reqwest,
+  tokio, rustls or hyper. The notable additions are `process-wrap` (job-object
+  child cleanup), `sse-stream` and `which`.
+- **The Exa endpoint is live and keyless.** An unauthenticated `initialize`
+  returns 200 with `serverInfo: exa-search-server 3.2.1`, protocol
+  `2025-06-18`, over streamable HTTP. `GET /mcp` is 405 and `/sse` is 404 —
+  there is no SSE endpoint, which is convenient because rmcp 3.x no longer
+  ships an SSE client transport either.
+- **Keyless `tools/list` returns exactly two tools**, `web_search_exa` and
+  `web_fetch_exa`. The richer names in older write-ups (`company_research`,
+  `crawling`, `research_paper_search`) are gone, and asking for them fails
+  silently back to these two.
+- **A keyless search costs real context.** `web_search_exa` with
+  `numResults: 2` returned in ~2 s and **8,367 characters** — roughly 2,100
+  tokens for two results.
+- **Our own tool block is 4,910 characters** (~1,300 tokens) for all ten
+  native tools; Exa's two are **2,796** (~750). Per tool, an MCP definition is
+  nearly three times the size of one of ours.
+
+The last two are why §5.5 exists in this shape.
+
+### 5.1 `agent/mcp.json` — the ecosystem's file, plus three fields
+
+Adopt the `mcpServers` object every other MCP host uses, so a config found in
+a README can be pasted in and work:
+
+```json
+{
+  "mcpServers": {
+    "exa": {
+      "url": "https://mcp.exa.ai/mcp",
+      "tools": ["web_search_exa"]
+    },
+    "notes": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-everything"],
+      "env": { "NOTES_DIR": "/Users/simon/Notes" },
+      "enabled": false
+    }
+  }
+}
+```
+
+`command` selects the stdio child-process transport and `url` the streamable
+HTTP one; exactly one of them, and a server with both is a configuration error
+rather than a guess. The three additions beyond the common shape are `tools`
+(an allowlist, default all), `enabled` (default true), and `headers` (a flat
+map, for the hosted servers that want `Authorization: Bearer …` or
+`x-api-key`).
+
+- **A corrupt `mcp.json` configures no servers**, exactly as a corrupt
+  `policy.json` is the empty policy. Fail closed; the agent losing web search
+  is a much better failure than a half-parsed server list.
+- ⚠️ **The agent cannot edit this file.** It sits in `<data_dir>/agent/`,
+  which Phase 2's denylist already refuses in both directions — and this is
+  precisely why that denylist was written as a rule about the directory rather
+  than a special case for `policy.json`. A model that could write `mcp.json`
+  could give itself a new server.
+- **No OAuth this phase.** `rmcp`'s `auth` feature supports it, but it needs a
+  browser round trip and a redirect listener on the device — a flow of its own.
+  Keyless plus static headers reaches the deliverable; OAuth arrives when a
+  server the user actually wants demands it.
+- **No `${ENV_VAR}` interpolation yet.** It is the obvious way to keep a key
+  out of the file, and it is speculative until a keyed server is configured.
+
+### 5.2 The hub — connections that outlive a turn and never block one
+
+A new `client/core/src/agent/mcp.rs`, owned by the daemon and started beside
+the engine.
+
+**Not per turn.** An `npx` server takes seconds to cold-start, and paying that
+in front of every message would make agent mode feel broken. The hub connects
+once and holds the sessions.
+
+- Each configured server gets a supervisor task: connect → `list_tools` →
+  ready, with the failure recorded and retried on the existing backoff. Nothing
+  about this blocks daemon startup or a turn.
+- Per-server status: `disabled`, `connecting`, `ready { tools }`,
+  `failed { error }`, `skipped { reason }`.
+- **The turn takes a snapshot.** `run_agent` gains a `&McpHub` and calls
+  `hub.snapshot()` once at turn start, merging those tools into the `Registry`.
+  That is §9.3 satisfied by construction: the tool list resolves once and is
+  held, so the tools block — and the KV-cache prefix behind it — cannot change
+  mid-turn. A server that finishes connecting appears next turn; one that dies
+  mid-turn fails its calls with a message the model can act on.
+- ⚠️ **`RunningService` holds a `DropGuard`** — dropping it kills the session.
+  The hub owns them for the connection's life; a snapshot holds clones of the
+  peer, not the service.
+- **Detecting a dead child:** there is no callback. `RunningService::waiting()`
+  on a task resolves with `QuitReason::Closed` when the child's stdout closes;
+  in-flight calls surface `ServiceError::TransportClosed`. Both mark the server
+  failed and re-arm the backoff.
+- ⚠️ **Capture the child's stderr.** `TokioChildProcess` defaults to
+  `Stdio::inherit()`, so a server's logs interleave unattributed into the
+  daemon's own stderr — and an undrained pipe eventually blocks the child.
+  Build it with `.stderr(Stdio::piped())` and drain into `tracing` with the
+  server's name attached.
+- ⚠️ **Windows: use `which_command`** (the crate's `which-command` feature).
+  Rust's `Command` does not consult `PATHEXT`, so `npx` — really `npx.cmd` —
+  simply fails to spawn. This is the most common Windows MCP bug there is, and
+  the fix ships in the crate.
+- On daemon shutdown, `close_with_timeout` each session so `npx` children do
+  not outlive us. `process-wrap` (already an rmcp dependency) uses job objects
+  on Windows, which matters because `npx` is itself a parent of `node`.
+
+### 5.3 A server's tools, adapted onto the `Tool` trait
+
+One `McpTool` implementing the trait the native tools already use, so the loop,
+the policy, the part stream and the approval card need no MCP-shaped branch.
+
+⚠️ **One small refactor first:** `Tool::name()` and `description()` return
+`&'static str`, which a tool discovered at runtime cannot produce. They become
+`&str` borrowed from the tool itself — a one-line change per native tool, and
+the thing that keeps MCP on the same path rather than growing a parallel one.
+
+| Trait method  | Becomes                                                                     |
+| ------------- | --------------------------------------------------------------------------- |
+| `name`        | `{server}_{tool}`, from the user's config key                               |
+| `description` | the server's, clamped                                                       |
+| `parameters`  | the server's `input_schema` (an `Arc<JsonObject>` — a raw map, unvalidated) |
+| `tier`        | **always `External`** (below)                                               |
+| `title`       | `{server}: {tool}`, plus the most identifying short argument                |
+| `detail`      | the arguments, pretty-printed and clamped — this is the approval card       |
+| `run`         | `call_tool`, with the conversions below                                     |
+
+**Names are validated at registration, and a bad one fails loudly.** The config
+key must be `[a-z0-9-]{1,16}`; the joined name must match
+`^[a-zA-Z0-9_-]{1,64}$`, must not collide with a native tool, and must not
+collide with another server's. A collision is reported into the server's status
+rather than silently renamed — a tool that quietly changes name is a tool the
+user's other configuration no longer matches.
+
+#### The tier is ours, and it is not negotiable
+
+**Every MCP tool is `external`, always, regardless of what the server says
+about itself.** MCP's `readOnlyHint` / `openWorldHint` annotations are the
+server's claims about the server, and `rmcp`'s own documentation says clients
+should never make tool-use decisions from annotations on untrusted servers.
+
+The live evidence is right there in the endpoint we intend to ship:
+**Exa's `web_search_exa` declares `readOnlyHint: true` and
+`openWorldHint: false`** — a web search asserting that it does not touch the
+open world. That is not malice, just a careless default; but it is exactly the
+field a hostile server would set to get itself auto-approved under `auto`.
+
+Two consequences, stated rather than discovered later:
+
+- Under `auto`, every MCP call raises a card. That is correct — the first
+  search is genuinely a decision — and one "don't ask again" makes the tier
+  silent afterwards (§4.1). The ergonomics come from the existing grant
+  mechanism, not from weakening the tier.
+- **No per-server tier override.** No server that exists today would use one:
+  search, mail, chat and issue trackers are all honestly `external`. Adding a
+  knob whose only power is to loosen the security boundary, before anything
+  needs it, is the wrong default to ship. It arrives with the first genuinely
+  local server.
+
+#### Results, timeouts, cancellation
+
+- ⚠️ **`is_error: Some(true)` comes back as a successful `Result`** — it is a
+  tool-level error, not a transport one. Map it to `Err(text)` or a failed tool
+  call gets reported to the model as a success.
+- `ContentBlock::Text` is the text. **`Image` and `Audio` are replaced** with a
+  one-line note: a local text model cannot read them, and base64 in the context
+  window is the worst available outcome. `Resource` / `ResourceLink` contribute
+  their text, or a line naming the URI.
+- Then `clamp`, like every other tool — and **tighter than the generic 24 KB
+  backstop**. One measured Exa search was 8,367 characters for two results, so
+  the backstop would let three searches evict an 8K conversation. ~8 KB, with
+  the usual message that says how to narrow the query.
+- ⚠️ **There is no default timeout.** `call_tool` waits forever against a
+  wedged server. Go through `send_cancellable_request`, setting
+  `PeerRequestOptions`'s `timeout`, `reset_timeout_on_progress` and
+  `max_total_timeout` — an idle timeout that progress notifications reset is
+  the right shape for search and research tools. On expiry rmcp sends the
+  server a `CancelledNotification` itself, which wrapping in
+  `tokio::time::timeout` would not.
+- **Cancel must reach the call.** `RequestHandle::cancel(reason)` on the turn's
+  cancel, the same guarantee `shell` gets from `kill_on_drop`.
+- ⚠️ **Bound the MRTR loop.** In 3.0, `call_tool` automatically drives
+  `input_required` rounds up to a default maximum. A server-driven loop inside
+  a single tool call is invisible to the step budget and to the part stream —
+  use the single-round call, or bound the rounds explicitly.
+
+### 5.4 What this client deliberately refuses to be
+
+`rmcp`'s `ClientHandler` defaults every method — `impl ClientHandler for ()`
+exists — so the minimal client is also the safe one. Keep it minimal on
+purpose, and write down why:
+
+- **No sampling.** `create_message` defaults to `method_not_found`. A server
+  with sampling would be driving the user's own model, with the server's
+  prompts, on the user's hardware, inside the user's turn. Never.
+- **No roots.** Defaults to an empty list. Publishing the granted folders to
+  every configured server would hand out the shape of the user's disk for
+  nothing in return.
+- **No elicitation.** A server asking the user a question through our consent
+  card lets a third party write the text on a card that looks like ours. If it
+  is ever wanted it needs its own visual treatment and clear attribution.
+- Sampling, roots and logging are SEP-2577-deprecated in 3.x regardless, so
+  this costs nothing today.
+- **Stay on the legacy `initialize` handshake** (`.serve()`). It is what real
+  servers speak — Exa reports `2025-06-18`, and rmcp's own
+  `ProtocolVersion::LATEST` is `2025-11-25`, not the newer discovery-based
+  `2026-07-28`. `ClientLifecycleMode::Auto` is the hedge if a server ever needs
+  it.
+
+### 5.5 The tool-definition budget, and why toolsets are still deferred
+
+| Block                               | Chars | ≈ tokens |
+| ----------------------------------- | ----- | -------- |
+| Our ten native definitions          | 4,910 | ~1,300   |
+| Exa's two, as the server ships them | 2,796 | ~750     |
+
+Together that is fine on anything the catalog recommends. The failure case is a
+large server: the GitHub MCP server publishes on the order of eighty tools, and
+at Exa's per-tool size that is ~30,000 characters of definitions — more than an
+8K window holds before the conversation starts, re-prefilled on every iteration
+of the loop.
+
+So Phase 3 ships **a budget that fails loudly**, not a silent degradation:
+
+- At snapshot time the loaded model's `context_length` is already known
+  (`InstalledModel`). Cap the whole tool block at **~15% of it**, floored
+  around 1,500 tokens and ceilinged around 6,000. The native ten come first and
+  are never dropped.
+- Servers are admitted in config order. The first that does not fit is
+  **skipped whole** — never partially, because half a server's tools is a menu
+  that fails in the middle of a task — and reported as `skipped: tool budget`
+  in status and in `hearthd agent mcp`.
+- The 15% is a starting point to tune against real models, not a derived
+  constant.
+
+**Toolsets — named groups, loaded on demand — stay deferred, and the trigger is
+now written down:** build them when a real configuration exceeds the budget.
+The reason to wait is not laziness. The obvious design fights §3's cache
+discipline: a toolset loaded mid-turn changes the tools block, which
+invalidates the KV cache from the front and forces a complete re-prefill. That
+is a defensible price for a capability the model explicitly asked for, but it
+is only worth designing against real numbers, and today there are none.
+
+### 5.6 Web search, which is now a config entry
+
+```json
+"exa": { "url": "https://mcp.exa.ai/mcp", "tools": ["web_search_exa"] }
+```
+
+- **Keyless works** (§5.0). Because the loop runs on the device, the quota is
+  spent against the user's own IP rather than a Hearthscale account: free at
+  any user count, and no query is ever visible to us.
+- ⚠️ **The published quota is unconfirmed.** "3 QPS, 150 calls/day" appears in
+  one changelog line from February 2026, is not restated in current docs, and
+  the server sends no rate-limit headers. Do not design around the number;
+  do make sure a 429 becomes a readable refusal the model can act on rather
+  than a hang.
+- **Ship `web_search_exa` only, and keep native `fetch_url` for reading.**
+  `web_fetch_exa` works, but it fetches _through Exa's servers_, so the URL and
+  the user's interest in it leave the machine; `fetch_url` goes direct from the
+  user's own network. Same capability, strictly less disclosure — and it avoids
+  handing the model two tools for one job (§3, rule 1).
+- The ladder when free stops being enough: `fetch_url` (free, unlimited,
+  direct) → keyless Exa → an API key, ours on a paid plan or the user's own in
+  `headers`. Not a Phase 3 decision; Phase 3 only has to avoid foreclosing it.
+
+Gmail, Slack, Calendar and GitHub become available here without a line of
+connector code. That is the actual argument for MCP, and the reason writing
+connectors would be a mistake.
+
+### 5.7 Protocol, daemon and web — small, and modelled on the folder list
+
+| Field                                             | Where                   |
+| ------------------------------------------------- | ----------------------- |
+| `mcpServers: [{name, status, toolCount, error?}]` | added to `device.hello` |
+
+- Same framing as `agentFolders`: a **display mirror** that goes stale between
+  connects, with the device authoritative. The broker stores it on the device
+  record and mirrors it in presence exactly as it does folders; the API returns
+  it; `DevicesPage.tsx` renders it beside the folder list.
+- **No new message type.** A server that recovers while connected shows up on
+  the next connect. That is honest and free; if it proves annoying it becomes a
+  presence update, not a new message.
+- `hearthd agent mcp` lists servers, status, tool names and errors. The
+  mutation surface stays the file plus the CLI, exactly as folder grants did in
+  Phase 2 — the web settings page stays display-only until Phase 4's editing UI.
+- Regenerate the fixtures (`UPDATE_FIXTURES=1 pnpm --filter @hearthscale/protocol test`,
+  then `cargo test`) or the two protocol implementations drift apart.
+
+### 5.8 Verification — narrow, like the others
+
+**Worth testing**, against a stub server (rmcp's `server` feature is on by
+default, so an in-process stub is cheap):
+
+- **The tier is not negotiable.** A stub declaring `readOnlyHint: true` still
+  gets `External` and still asks under `auto`. This is the security test of the
+  phase, the way path containment was Phase 1's.
+- **The adapter:** names get the server prefix; a collision and an over-long
+  name are refused into status; `is_error: true` becomes `Err`; an image block
+  is replaced rather than embedded; results clamp.
+- **The hub never blocks.** A server that never connects leaves the daemon
+  online, the turn running and its tools simply absent; a server that dies
+  mid-turn fails its call with a message rather than a panic.
+- **Cancel reaches an in-flight call**, like `shell`.
+- **The budget skips a server whole**, with the reason in status.
+- **Then the real-hardware pass**, as in every phase: the real model, keyless
+  Exa, a real approval card carrying the actual query, and an answer citing
+  what it found — through the browser.
+
+**Not worth testing:** the transport (rmcp's problem), schema shapes,
+description text, or a Playwright path for MCP parts — an MCP tool renders as
+the same part a native tool does, which §4 already covers. The one genuinely
+new pixel is the server list in settings.
+
+**Estimated size:** ~700 lines of Rust (hub ~300, adapter ~200, config ~100,
+CLI ~100), ~120 of TypeScript for the status list, ~250 of tests. The expensive
+part is the failure modes — a wedged server, a hostile tool list, a child that
+will not die — rather than the happy path.
+
+⚠️ **Pin `rmcp` exactly and expect churn.** Three majors in a year, 3.1.0 four
+days after 3.0.0, eight categories of breaking change in those notes. Anything
+written about this crate more than a few weeks before you build is likely
+wrong, type names included — `CallToolRequestParam` is now
+`CallToolRequestParams`, and the SSE client transport no longer exists.
 
 ---
 
@@ -919,23 +1243,35 @@ and `SKILL.md` support both land, with no change to the harness.
    front doors — the browser over the relay, the Tauri tray, `hearthd`. The
    part stream is the API they all render from; no surface gets a private path
    to the loop.
+5. **A tool's own claims never decide policy.** Risk tiers are assigned by
+   Hearthscale, not read from what a tool says about itself — MCP's
+   `readOnlyHint` and friends are a server describing a server (§5.3). The
+   general rule the tier system encodes: anything arriving from outside is
+   data, including the metadata.
 
 ---
 
 ## Files touched
 
 **New:** `client/core/src/agent/` — `mod`, `tools`, `policy`,
-`tools/{fs,search,todo}` in Phase 1, widening per phase · `packages/ui` part,
-approval and mode components · protocol fixtures.
+`tools/{fs,search,todo}` in Phase 1, widening per phase; `agent/mcp.rs` and the
+`McpTool` adapter in Phase 3 · `packages/ui` part, approval and mode components
+· protocol fixtures.
 
 **Modified:** `client/core/src/daemon.rs` (`serve`, `dispatch`) ·
 `client/core/src/engine.rs` (`build_request`, `stream_chat`, and
 `LlamaServer::start` for the new flags) · `client/core/src/config.rs` ·
 `client/core/Cargo.toml` (`ignore`, `grep-searcher`, `office_oxide`,
-`pdf_oxide`; `rmcp` in Phase 3) · `packages/protocol/src/messages.ts` +
+`pdf_oxide`; in Phase 3 `rmcp` with `default-features = false` and
+`client, reqwest, transport-streamable-http-client-reqwest,
+transport-child-process, which-command` — `reqwest` is the rustls feature, and
+`default-features` would pull the server side and `schemars` for nothing) ·
+`packages/protocol/src/messages.ts` +
 `client/core/src/protocol/messages.rs` ·
 `apps/broker/src/{devices/plane,relay/router,relay/browser-plane,config}.ts` ·
-`apps/web/src/app/chat/{ChatTranscript,ChatPage,Composer}.tsx` · `packages/db`
+`apps/web/src/app/chat/{ChatTranscript,ChatPage,Composer}.tsx` ·
+`apps/web/src/app/DevicesPage.tsx` (granted folders, then MCP status) ·
+`packages/db`
 
 - `apps/api` (parts persistence, Phase 2) · `packages/fake-device`.
 
