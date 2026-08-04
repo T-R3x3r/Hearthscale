@@ -279,9 +279,39 @@ function RunIndicator({ run }: { run: GenerationRun }) {
         ) : (
           formatElapsed(durationMs)
         )}
-        {run.tokens > 0 && ` · ${formatTokens(run.tokens)} tokens`}
+        {run.tokens > 0 ? (
+          ` · ${formatTokens(run.tokens)} tokens`
+        ) : durationMs === null ? (
+          <ThinkingDots />
+        ) : null}
       </span>
     </div>
+  );
+}
+
+/**
+ * Shown where the token count will be, while there is nothing to count: the
+ * model is prefilling or reasoning, and a reasoning model can do that for
+ * minutes with no visible output at all. The timer alone reads as a hang;
+ * "thinking…" with loading dots reads as work.
+ */
+function ThinkingDots() {
+  return (
+    <span aria-label="thinking">
+      {' · thinking'}
+      {[0, 1, 2].map((index) => (
+        <span
+          key={index}
+          aria-hidden="true"
+          style={{
+            opacity: 0,
+            animation: `hs-think-dot 1.2s ease-in-out ${index * 0.15}s infinite`,
+          }}
+        >
+          .
+        </span>
+      ))}
+    </span>
   );
 }
 
