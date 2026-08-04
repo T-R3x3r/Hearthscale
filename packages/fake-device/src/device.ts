@@ -153,7 +153,7 @@ export class FakeDevice {
   }
 
   async #respond(request: Message<'inference.request'>): Promise<void> {
-    const { requestId, model, messages } = request.payload;
+    const { requestId, model, messages, agent } = request.payload;
 
     // A real device answers this way too, and the web app needs the path
     // exercised — it's the most likely error a user actually hits.
@@ -173,22 +173,27 @@ export class FakeDevice {
     this.#log('request', { requestId, model });
 
     try {
-      const tokens = await this.#options.responder({
+      const items = await this.#options.responder({
         model,
         messages,
         installedModels: this.#options.models,
+        agent,
       });
       const delayMs = this.#options.tokensPerSecond > 0 ? 1000 / this.#options.tokensPerSecond : 0;
 
       let emitted = 0;
-      for (const token of tokens) {
+      for (const item of items) {
         if (state.cancelled) break;
         if (delayMs > 0) await sleep(delayMs);
         // The cancel may have landed while we slept.
         if (state.cancelled) break;
         if (this.#socket?.readyState !== WebSocket.OPEN) return;
-        this.#send(createMessage('inference.chunk', { requestId, delta: token }));
-        emitted += 1;
+        if (typeof item === 'string') {
+          this.#send(createMessage('inference.chunk', { requestId, delta: item }));
+          emitted += 1;
+        } else {
+          this.#send(createMessage('inference.part', { requestId, ...item.part }));
+        }
       }
 
       this.#send(

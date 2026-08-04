@@ -115,6 +115,34 @@ test('keeps a long conversation inside the transcript viewport', async ({ page }
   await expect(sendButton).toBeVisible();
 });
 
+test('an agent turn renders live tool parts in the transcript', async ({ page }) => {
+  await page.goto('/chat');
+  await expect(page.getByText('Relay connected')).toBeVisible();
+
+  // Off by default; the scripted device reports native tool support, so the
+  // toggle must be clickable.
+  const toggle = page.getByRole('button', { name: 'Agent mode' });
+  await expect(toggle).toBeEnabled();
+  await toggle.click();
+
+  await page.getByLabel('Message your local model').fill('What is in my notes?');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+
+  // The scripted turn: a completed todo part, one tool call upserted through
+  // its states, then the reply. The final upsert must leave one row per part,
+  // not one row per state change.
+  const activity = page.getByRole('log', { name: 'Agent activity' });
+  await expect(activity.getByText('Updating the plan', { exact: true })).toBeVisible();
+  await expect(activity.getByText('Reading notes.md', { exact: true })).toBeVisible();
+  await expect(activity.getByText('read the notes', { exact: false })).toBeVisible();
+  await expect(
+    page
+      .getByRole('article', { name: 'Assistant message' })
+      .getByText(E2E_DEVICE_REPLY, { exact: true }),
+  ).toBeVisible();
+  await expect(activity.getByText('Reading notes.md', { exact: true })).toHaveCount(1);
+});
+
 test('stops one generation and persists the cancelled state', async ({ page }) => {
   const prompt = 'Start a response that I will stop.';
   await page.goto('/chat');
