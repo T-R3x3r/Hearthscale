@@ -151,10 +151,16 @@ The state of the company, at a glance. This is the main thing to keep current.
         risk-tier permission policy with a folder allowlist, live tool parts
         in the transcript, a composer toggle gated on the engine's own
         tool-support answer, and an idle-based broker deadline. Verified
-        end-to-end on real hardware (Qwen3 14B on CUDA) on 2026-08-04.
-        **Live-only tool history — not shippable before Phase 2 persistence**
-        ([`docs/mvp/06-agent-harness.md`](docs/mvp/06-agent-harness.md) ·
-        [`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §4.5)
+        end-to-end on real hardware (Qwen3 14B on CUDA) on 2026-08-04
+        ([`docs/mvp/06-agent-harness.md`](docs/mvp/06-agent-harness.md))
+  - [x] **Agent harness, Phase 2** — consent and the doing tools: one ask
+        round trip serves permission cards, clarify questions and directory
+        requests; write_file/edit_file/shell/fetch_url behind writable
+        folder grants (the agent's own config dir deny-listed); "don't ask
+        again" as a durable loosen-only grant; the full mode menu; and tool
+        parts persisted to Postgres so transcripts survive reloads. Verified
+        on real hardware 2026-08-04: a real approval card gated a real file
+        edit, and the remembered grant made the second write silent
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
 - [ ] **Decide paid rates** — the Pro price and Enterprise per-seat rate remain

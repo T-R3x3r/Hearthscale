@@ -1,13 +1,16 @@
 # Plan: Agent Harness (`client/core/src/agent`)
 
-Status: **Phase 1 built and verified on real hardware 2026-08-04** (Qwen3 14B
-on CUDA: three-tool loop, docx extraction, live parts in the transcript —
-`SHORTCUTS.md` §4.5 records what must land before it ships). Phases 2–5 are
-planned, not started. This is the working plan for turning the device from a
-streaming inference relay into an agent — approved before any code, and the
-standalone reference to build from. The engineering principles in
-[`AGENTS.md`](../../AGENTS.md) bind this plan; where earlier drafts conflicted
-with them (speculative traits, horizontal phase slicing), the plan changed.
+Status: **Phases 1 and 2 built and verified on real hardware 2026-08-04**
+(Qwen3 14B on CUDA). Phase 2's proof: the model read a real file, composed an
+edit, blocked on a real approval card, wrote the file on Allow; the remember
+checkbox made the next write silent via a durable tier grant in
+`policy.json`; and a reload rendered every turn's parts from Postgres.
+Phases 3–5 are planned, not started. This is the working plan for turning the
+device from a streaming inference relay into an agent — approved before any
+code, and the standalone reference to build from. The engineering principles
+in [`AGENTS.md`](../../AGENTS.md) bind this plan; where earlier drafts
+conflicted with them (speculative traits, horizontal phase slicing), the plan
+changed.
 
 Two Phase 1 notes discovered in the building, for Phase 2's benefit:
 
@@ -608,9 +611,10 @@ sensible value, and no abstractions with a single implementation. The loop is
 
 ## 4. Phase 2 — the rest of the tools, and consent
 
-Status: **planned 2026-08-04 in detail, not started.** The tools that can do
-damage, and the round trip that governs them. Second on purpose: destructive
-tools should not be the first traffic through brand-new consent code.
+Status: **built and verified on real hardware 2026-08-04.** The tools that
+can do damage, and the round trip that governs them. Second on purpose:
+destructive tools should not be the first traffic through brand-new consent
+code.
 
 **Deliverable:** in `auto` mode, ask the agent to fix a typo in a file — an
 approval card appears in the transcript, Allow runs the edit, "don't ask

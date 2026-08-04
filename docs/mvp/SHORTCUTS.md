@@ -410,17 +410,24 @@ only for models that emit reasoning content separately. Until then the count is
 labelled `tokens`, not `output tokens`, because after the swap it is whatever
 the engine chose to count.
 
-### 4.5 Agent parts are live-only until Phase 2 — **High (do not ship)**
+### 4.5 Agent parts are live-only until Phase 2 — ~~**High (do not ship)**~~ **fixed 2026-08-04**
 
-Phase 1 of the agent harness ([`06-agent-harness.md`](06-agent-harness.md))
-streams tool activity as `inference.part` and renders it in the transcript,
-but nothing persists it: a reload mid-run — or the next run in the same
-conversation — loses the tool history
-([`ChatPage.tsx`](../../apps/web/src/app/chat/ChatPage.tsx) keeps only the
-newest reply's parts). Known and planned: Phase 2 adds a `packages/db` JSON
-column and API read/write. §1.5's mid-run-reload gap applies doubly here.
-**Phase 1 is a milestone, not a release** — do not ship agent mode to users
-before parts persist.
+Phase 1 streamed tool activity as `inference.part` but nothing persisted it,
+so a reload lost the tool history. **Fixed by Phase 2**: the message row
+carries a `parts` jsonb column, the part list rides the browser's
+checkpointed and terminal saves, and finished replies render their activity
+from the row — verified against a reload on real hardware. One deliberate
+remainder: a **pending ask** is not persisted, so a reload mid-ask fails the
+turn honestly rather than resuming a consent dialog whose context is gone.
+
+One adjacent pre-existing defect, diagnosed but not yet fixed
+(2026-08-04): **starting a chat from the empty state sometimes triggers a
+full document navigation** instead of a client-side route change — the
+Playwright trace shows a document `GET /chat/<id>` ~130 ms after
+`createConversation`, which unloads the page mid-turn and leaves the row
+"Interrupted". It is why the "stops one generation" e2e test fails in full
+suite runs while passing in isolation, and it predates the agent work. The
+evidence and suspects are written up in a spawned follow-up task.
 
 Two adjacent honesty notes, verified against real hardware on 2026-08-04:
 

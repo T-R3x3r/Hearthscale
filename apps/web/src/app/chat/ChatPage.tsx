@@ -105,11 +105,15 @@ export function ChatPage() {
       setLastRun(null);
       return;
     }
+    // Left armed rather than cleared on consume: StrictMode replays effects,
+    // and the replay's fetch — status still "streaming" in the database —
+    // could land after a stop settled and overwrite "cancelled". Cleared only
+    // when the user actually navigates to a different conversation.
     if (skipConversationLoadRef.current === conversationId) {
-      skipConversationLoadRef.current = null;
       setDetailLoading(false);
       return;
     }
+    skipConversationLoadRef.current = null;
 
     let cancelled = false;
     setDetailLoading(true);
@@ -269,6 +273,10 @@ export function ChatPage() {
           index === -1
             ? [...active.parts, part]
             : active.parts.map((existing) => (existing.partId === part.partId ? part : existing));
+        // Parts are revisioned state like content: without the bump, a part
+        // that lands before the first token checkpoints at revision 0, which
+        // the API refuses.
+        active.revision += 1;
         setLastParts({ messageId: active.messageId, parts: active.parts });
         checkpointStreaming(active);
         return;
