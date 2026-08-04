@@ -182,6 +182,7 @@ export class DevicePlane {
       name: payload.deviceName ?? device.name,
       hardware: payload.hardware,
       models: payload.models,
+      agentFolders: payload.agentFolders,
     });
 
     this.#log.info(

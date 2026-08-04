@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, gt } from 'drizzle-orm';
 import { device, pairingCode, session, type Database } from '@hearthscale/db';
-import type { HardwareInfo, InstalledModel } from '@hearthscale/protocol';
+import type { AgentFolder, HardwareInfo, InstalledModel } from '@hearthscale/protocol';
 import type {
   DevicePresenceUpdate,
   DeviceRecord,
@@ -79,6 +79,7 @@ export class DrizzleStore implements Store {
         // them, hence the conditional spreads rather than unconditional writes.
         ...(presence.hardware !== undefined ? { hardware: presence.hardware } : {}),
         ...(presence.models !== undefined ? { models: presence.models } : {}),
+        ...(presence.agentFolders !== undefined ? { agentFolders: presence.agentFolders } : {}),
         ...(presence.name !== undefined ? { name: presence.name } : {}),
       })
       .where(eq(device.id, deviceId));
@@ -165,6 +166,7 @@ function toDeviceRecord(row: DeviceRow): DeviceRecord {
     // narrowing our own data rather than trusting a third party.
     hardware: (row.hardware as HardwareInfo | null) ?? null,
     models: (row.models as InstalledModel[] | null) ?? [],
+    agentFolders: (row.agentFolders as AgentFolder[] | null) ?? [],
     online: row.online,
     lastSeenAt: row.lastSeenAt,
     createdAt: row.createdAt,

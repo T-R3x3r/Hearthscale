@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { createPool } from '../../../packages/db/src/index.ts';
 import { test, expect } from './support/authenticated-test.ts';
 import { E2E_DATABASE_URL, E2E_DEVICE_REPLY, E2E_SESSION, E2E_USER } from './support/constants.ts';
@@ -115,32 +116,66 @@ test('keeps a long conversation inside the transcript viewport', async ({ page }
   await expect(sendButton).toBeVisible();
 });
 
-test('an agent turn renders live tool parts in the transcript', async ({ page }) => {
-  await page.goto('/chat');
-  await expect(page.getByText('Relay connected')).toBeVisible();
-
-  // Off by default; the scripted device reports native tool support, so the
-  // toggle must be clickable.
+/** Turn agent mode on through the composer's mode menu. */
+async function enableAgentMode(page: Page): Promise<void> {
   const toggle = page.getByRole('button', { name: 'Agent mode' });
   await expect(toggle).toBeEnabled();
   await toggle.click();
+  await page.getByRole('button', { name: 'Auto' }).click();
+}
+
+test('an approved agent turn runs its tools, answers, and survives a reload', async ({ page }) => {
+  await page.goto('/chat');
+  await expect(page.getByText('Relay connected')).toBeVisible();
+  await enableAgentMode(page);
 
   await page.getByLabel('Message your local model').fill('What is in my notes?');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
 
-  // The scripted turn: a completed todo part, one tool call upserted through
-  // its states, then the reply. The final upsert must leave one row per part,
-  // not one row per state change.
+  // The scripted turn: parts stream, then a permission card blocks on us.
   const activity = page.getByRole('log', { name: 'Agent activity' });
   await expect(activity.getByText('Updating the plan', { exact: true })).toBeVisible();
   await expect(activity.getByText('Reading notes.md', { exact: true })).toBeVisible();
-  await expect(activity.getByText('read the notes', { exact: false })).toBeVisible();
+
+  const card = page.getByRole('group', { name: 'The agent is asking' });
+  await expect(card.getByText('Write groceries.txt', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Allow', exact: true }).click();
+
+  await expect(card).not.toBeVisible();
+  await expect(activity.getByText('Writing groceries.txt', { exact: true })).toBeVisible();
   await expect(
     page
       .getByRole('article', { name: 'Assistant message' })
       .getByText(E2E_DEVICE_REPLY, { exact: true }),
   ).toBeVisible();
+  // Upserts leave one row per part, not one per state change.
   await expect(activity.getByText('Reading notes.md', { exact: true })).toHaveCount(1);
+
+  // The parts persisted with the row: a reload shows the same activity.
+  await page.reload();
+  await expect(
+    page
+      .getByRole('article', { name: 'Assistant message' })
+      .getByText(E2E_DEVICE_REPLY, { exact: true }),
+  ).toBeVisible();
+  await expect(activity.getByText('Reading notes.md', { exact: true })).toBeVisible();
+  await expect(activity.getByText('Writing groceries.txt', { exact: true })).toBeVisible();
+});
+
+test('a denied ask fails the tool and the agent says so', async ({ page }) => {
+  await page.goto('/chat');
+  await expect(page.getByText('Relay connected')).toBeVisible();
+  await enableAgentMode(page);
+
+  await page.getByLabel('Message your local model').fill('Try to write something.');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+
+  const card = page.getByRole('group', { name: 'The agent is asking' });
+  await card.getByRole('button', { name: 'Deny', exact: true }).click();
+
+  await expect(
+    page.getByText('The write was declined, so nothing was changed.', { exact: false }),
+  ).toBeVisible();
 });
 
 test('stops one generation and persists the cancelled state', async ({ page }) => {

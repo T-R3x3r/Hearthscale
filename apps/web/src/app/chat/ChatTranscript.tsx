@@ -1,16 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { InferencePart } from '@hearthscale/protocol';
-import type { PersistedMessage } from '../api.ts';
+import type { InferenceAsk } from '@hearthscale/protocol';
+import type { PersistedMessage, StoredPart } from '../api.ts';
 import {
   AgentParts,
+  AskCard,
   CopyIcon,
   EditIcon,
   GoldActionButton,
   HearthPulse,
   Notice,
   RegenerateIcon,
+  type AskAnswer,
 } from '@hearthscale/ui';
 import { CodeBlock } from './CodeBlock.tsx';
 
@@ -38,10 +40,10 @@ export interface GenerationRun {
   tokens: number;
 }
 
-/** The newest reply's tool activity — live-only until Phase 2 persists parts. */
+/** The running reply's live tool activity; finished replies render from rows. */
 export interface GenerationParts {
   messageId: string;
-  parts: InferencePart[];
+  parts: StoredPart[];
 }
 
 interface ChatTranscriptProps {
@@ -50,6 +52,8 @@ interface ChatTranscriptProps {
   canAct: boolean;
   lastRun: GenerationRun | null;
   lastParts: GenerationParts | null;
+  pendingAsk: InferenceAsk | null;
+  onAnswerAsk: (answer: AskAnswer) => void;
   onReusePrompt: (assistantSequence: number) => void;
   onRegenerate: (assistantSequence: number) => void;
 }
@@ -60,6 +64,8 @@ export function ChatTranscript({
   canAct,
   lastRun,
   lastParts,
+  pendingAsk,
+  onAnswerAsk,
   onReusePrompt,
   onRegenerate,
 }: ChatTranscriptProps) {
@@ -88,7 +94,11 @@ export function ChatTranscript({
           active={message.id === activeMessageId}
           canAct={canAct}
           run={lastRun?.messageId === message.id ? lastRun : null}
-          parts={lastParts?.messageId === message.id ? lastParts.parts : []}
+          // The live list overlays only the running reply; everything else
+          // renders the parts its row was saved with.
+          parts={lastParts?.messageId === message.id ? lastParts.parts : (message.parts ?? [])}
+          ask={message.id === activeMessageId ? pendingAsk : null}
+          onAnswerAsk={onAnswerAsk}
           onReusePrompt={onReusePrompt}
           onRegenerate={onRegenerate}
         />
@@ -104,6 +114,8 @@ function MessageRow({
   canAct,
   run,
   parts,
+  ask,
+  onAnswerAsk,
   onReusePrompt,
   onRegenerate,
 }: {
@@ -111,7 +123,9 @@ function MessageRow({
   active: boolean;
   canAct: boolean;
   run: GenerationRun | null;
-  parts: InferencePart[];
+  parts: StoredPart[];
+  ask: InferenceAsk | null;
+  onAnswerAsk: (answer: AskAnswer) => void;
   onReusePrompt: (assistantSequence: number) => void;
   onRegenerate: (assistantSequence: number) => void;
 }) {
@@ -165,9 +179,11 @@ function MessageRow({
       )}
 
       {/* Tool activity above the prose: the agent works first, then answers.
-          True interleaving needs parts-as-transcript, which is Phase 2's
-          persistence work. */}
+          True interleaving needs the message body itself to become a part
+          list, which nothing reads at that granularity yet. */}
       <AgentParts parts={parts} />
+
+      {ask && <AskCard ask={ask} onAnswer={onAnswerAsk} />}
 
       {message.content ? (
         <div className={`chat-markdown ${streaming && active ? 'hs-stream-tail' : ''}`}>

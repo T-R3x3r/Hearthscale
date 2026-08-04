@@ -15,6 +15,8 @@ export interface DeviceSummary {
   /** `toolSupport` is absent on mirrors written before the field existed;
    *  treat missing as "can't", never as "probably can". */
   models: { id: string; name: string; toolSupport?: 'native' | 'generic' | 'none' }[];
+  /** Display snapshot of the device's granted folders; stale between connects. */
+  agentFolders?: { path: string; write: boolean }[];
   createdAt: string;
 }
 
@@ -22,6 +24,15 @@ export type PersistedMessageStatus = 'streaming' | 'complete' | 'cancelled' | 'e
 export type PersistedFinishReason = 'stop' | 'length' | 'cancelled';
 export type PersistedErrorCode =
   'DEVICE_OFFLINE' | 'MODEL_NOT_LOADED' | 'TIMEOUT' | 'CANCELLED' | 'UNAUTHORIZED' | 'INTERNAL';
+
+/** One stored tool part: the wire shape minus the requestId the row implies. */
+export interface StoredPart {
+  partId: string;
+  kind: 'tool';
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  title: string;
+  detail?: string | undefined;
+}
 
 export interface PersistedMessage {
   id: string;
@@ -36,6 +47,7 @@ export interface PersistedMessage {
   errorMessage: string | null;
   sequence: number;
   revision: number;
+  parts: StoredPart[];
   createdAt: string;
   updatedAt: string;
 }
@@ -190,7 +202,7 @@ export const appendConversationTurn = (
     },
   );
 
-export type AssistantMessageUpdate =
+export type AssistantMessageUpdate = { parts?: StoredPart[] } & (
   | { content: string; revision: number; status: 'streaming' }
   | {
       content: string;
@@ -205,7 +217,8 @@ export type AssistantMessageUpdate =
       status: 'error';
       errorCode: PersistedErrorCode;
       errorMessage: string;
-    };
+    }
+);
 
 export const updateAssistantMessage = (
   conversationId: string,

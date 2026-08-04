@@ -4,6 +4,7 @@ import {
   parseMessage,
   serializeMessage,
   type AgentOptions,
+  type ChatAnswer,
   type ChatMessage,
   type Message,
 } from '@hearthscale/protocol';
@@ -18,7 +19,7 @@ export type RelayStatus =
   | 'unauthorized';
 
 export type RelayInferenceMessage = Message<
-  'inference.chunk' | 'inference.part' | 'inference.done' | 'inference.error'
+  'inference.chunk' | 'inference.part' | 'inference.ask' | 'inference.done' | 'inference.error'
 >;
 
 interface RelayCallbacks {
@@ -49,6 +50,7 @@ export function useRelay(
 ): {
   status: RelayStatus;
   sendChat: (input: SendChatInput) => boolean;
+  sendAnswer: (answer: ChatAnswer) => boolean;
   cancel: (requestId: string) => boolean;
   reconnect: () => void;
 } {
@@ -138,6 +140,7 @@ export function useRelay(
             if (
               message.type !== 'inference.chunk' &&
               message.type !== 'inference.part' &&
+              message.type !== 'inference.ask' &&
               message.type !== 'inference.done' &&
               message.type !== 'inference.error'
             ) {
@@ -216,6 +219,17 @@ export function useRelay(
     }
   }, []);
 
+  const sendAnswer = useCallback((answer: ChatAnswer): boolean => {
+    const socket = socketRef.current;
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    try {
+      socket.send(serializeMessage(createMessage('chat.answer', answer)));
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
   const cancel = useCallback((requestId: string): boolean => {
     const socket = socketRef.current;
     if (socket?.readyState !== WebSocket.OPEN) return false;
@@ -229,7 +243,7 @@ export function useRelay(
 
   const reconnect = useCallback(() => retryRef.current(), []);
 
-  return { status, sendChat, cancel, reconnect };
+  return { status, sendChat, sendAnswer, cancel, reconnect };
 }
 
 async function readSocketData(data: unknown): Promise<string> {

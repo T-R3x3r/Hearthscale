@@ -28,6 +28,7 @@ function connect(registry: DeviceRegistry, deviceId: string, userId = 'user-1') 
     name: 'Fake Mac',
     hardware: DEFAULT_HARDWARE,
     models: [],
+    agentFolders: [],
   });
   return link;
 }

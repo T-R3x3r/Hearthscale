@@ -31,6 +31,7 @@ export class MemoryStore implements Store {
       tokenHash: device.tokenHash,
       hardware: null,
       models: [],
+      agentFolders: [],
       online: false,
       lastSeenAt: null,
       createdAt: new Date(),
@@ -66,6 +67,7 @@ export class MemoryStore implements Store {
     device.lastSeenAt = presence.lastSeenAt;
     if (presence.hardware !== undefined) device.hardware = presence.hardware;
     if (presence.models !== undefined) device.models = presence.models;
+    if (presence.agentFolders !== undefined) device.agentFolders = presence.agentFolders;
     if (presence.name !== undefined) device.name = presence.name;
   }
 
