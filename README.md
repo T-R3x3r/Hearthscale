@@ -170,6 +170,7 @@ packages/
   protocol/                The wire protocol — Zod schemas + TS types.
     fixtures/              Canonical messages both implementations are held to.
   db/                      Shared Drizzle schema, migrations, pool factory.
+  ui/                      @hearthscale/ui — the product design system: theme + components.
   fake-device/             Device emulator: CLI + integration-test fixture.
 client/                    The desktop client — its own Cargo workspace, not pnpm's.
   core/                    Rust daemon: pairing, hardware, models, inference, broker link.
@@ -180,6 +181,7 @@ docs/
   DEPLOY.md                How it ships — Lightsail + Cloudflare tunnel.
   PRODUCT.md               Product scope + MVP architecture. CANON.
   BRAND.md                 Design guidelines — mark, colour, type. CANON.
+  DESIGN.md                The surface layer: marketing system + product system. CANON.
   NAMING.md                Why "Hearthscale", domain evidence, alternates.
   mvp/                     Product plans, the protocol spec, and SHORTCUTS.md.
 web/                       Brand assets + the original marketing mockup (BRAND.md source).
