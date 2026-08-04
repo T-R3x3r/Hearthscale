@@ -43,6 +43,10 @@ pub enum EngineError {
     Malformed(String),
 }
 
+/// How long the engine may produce only invisible output (reasoning, tool-call
+/// arguments) before an empty keepalive chunk goes up the wire.
+const KEEPALIVE_AFTER: Duration = Duration::from_secs(10);
+
 /// How a generation ended, in the terms the wire protocol uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Completion {
@@ -143,6 +147,7 @@ impl LlamaClient {
         let mut finish_reason = FinishReason::Stop;
         let mut usage = None;
         let mut calls = ToolCallAccumulator::default();
+        let mut last_visible = Instant::now();
 
         loop {
             tokio::select! {
@@ -178,9 +183,25 @@ impl LlamaClient {
                                 });
                             }
                             Event::Delta { content, reason, usage: reported, tool_calls } => {
-                                if let Some(content) = content {
-                                    if !content.is_empty() {
+                                match content {
+                                    Some(content) if !content.is_empty() => {
                                         on_delta(content);
+                                        last_visible = Instant::now();
+                                    }
+                                    // A reasoning model can generate for
+                                    // minutes with no visible content — its
+                                    // thinking streams as reasoning_content,
+                                    // and long tool-call arguments are just as
+                                    // silent. The broker's idle deadline reads
+                                    // silence as a dead device, so pass a
+                                    // heartbeat of visible nothing: an empty
+                                    // delta is legal on the wire and invisible
+                                    // in the transcript.
+                                    _ => {
+                                        if last_visible.elapsed() >= KEEPALIVE_AFTER {
+                                            on_delta(String::new());
+                                            last_visible = Instant::now();
+                                        }
                                     }
                                 }
                                 for fragment in tool_calls {

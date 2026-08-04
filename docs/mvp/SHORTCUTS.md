@@ -410,6 +410,33 @@ only for models that emit reasoning content separately. Until then the count is
 labelled `tokens`, not `output tokens`, because after the swap it is whatever
 the engine chose to count.
 
+### 4.5 Agent parts are live-only until Phase 2 — **High (do not ship)**
+
+Phase 1 of the agent harness ([`06-agent-harness.md`](06-agent-harness.md))
+streams tool activity as `inference.part` and renders it in the transcript,
+but nothing persists it: a reload mid-run — or the next run in the same
+conversation — loses the tool history
+([`ChatPage.tsx`](../../apps/web/src/app/chat/ChatPage.tsx) keeps only the
+newest reply's parts). Known and planned: Phase 2 adds a `packages/db` JSON
+column and API read/write. §1.5's mid-run-reload gap applies doubly here.
+**Phase 1 is a milestone, not a release** — do not ship agent mode to users
+before parts persist.
+
+Two adjacent honesty notes, verified against real hardware on 2026-08-04:
+
+- **A thinking model looks idle for minutes.** Qwen3's reasoning streams as
+  `reasoning_content`, which the device ignores (§4.4), so an agent turn can
+  produce no visible output for over two minutes before its first tool call.
+  The device sends an empty `inference.chunk` keepalive every ~10 s of
+  invisible output so the broker's idle deadline does not kill the turn
+  ([`engine.rs`](../../client/core/src/engine.rs)) — but the _user_ still
+  watches a bare timer. Showing reasoning progress is §4.4's fix.
+- **The generic tool handler is unmeasured.** `toolSupport: "generic"` models
+  work through the engine's fallback formatter, which is known to be less
+  reliable than a native template. Nothing measures how much less; the
+  composer offers the toggle either way and only the plan's open-risk section
+  records the caveat.
+
 ---
 
 ## 5. Positioning and privacy

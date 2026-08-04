@@ -16,8 +16,9 @@ use hearth_core::daemon::{Daemon, DaemonError, DaemonEvent, Outcome};
 use hearth_core::download::Downloader;
 use hearth_core::hardware::HardwareProbe;
 use hearth_core::pairing::PairingEvent;
-use hearth_core::storage::{MemoryStore, TokenStore};
+use hearth_core::storage::{DeviceCredentials, MemoryStore, TokenStore};
 use tokio::sync::{mpsc, oneshot};
+use uuid::Uuid;
 
 #[derive(Parser)]
 #[command(name = "hearthd", about = "Hearth device daemon", version)]
@@ -42,6 +43,12 @@ struct Cli {
     /// a local broker without disturbing a real pairing.
     #[arg(long, global = true)]
     ephemeral: bool,
+
+    /// Run with this device token instead of the stored credentials — for a
+    /// local broker whose device row was seeded directly. Implies --ephemeral,
+    /// so the real pairing is never touched.
+    #[arg(long, global = true)]
+    token: Option<String>,
 
     #[command(subcommand)]
     command: Command,
@@ -113,8 +120,14 @@ async fn run() -> Result<(), DaemonError> {
     let cli = Cli::parse();
     let config = build_config(&cli)?;
 
-    let store: Arc<dyn TokenStore> =
-        if cli.ephemeral { Arc::new(MemoryStore::new()) } else { hearth_core::system_store() };
+    let store: Arc<dyn TokenStore> = match &cli.token {
+        Some(token) => Arc::new(MemoryStore::seeded(DeviceCredentials {
+            device_id: Uuid::new_v4(),
+            device_token: token.clone(),
+        })),
+        None if cli.ephemeral => Arc::new(MemoryStore::new()),
+        None => hearth_core::system_store(),
+    };
     let probe: Arc<dyn HardwareProbe> = hearth_core::system_probe();
 
     match cli.command {

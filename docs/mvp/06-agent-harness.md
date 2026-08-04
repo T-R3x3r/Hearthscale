@@ -1,11 +1,26 @@
 # Plan: Agent Harness (`client/core/src/agent`)
 
-Status: **planned 2026-08-04, not yet started**. This is the working plan for
-turning the device from a streaming inference relay into an agent — approved
-before any code, and the standalone reference to build from. The engineering
-principles in [`AGENTS.md`](../../AGENTS.md) bind this plan; where earlier
-drafts conflicted with them (speculative traits, horizontal phase slicing),
-the plan changed.
+Status: **Phase 1 built and verified on real hardware 2026-08-04** (Qwen3 14B
+on CUDA: three-tool loop, docx extraction, live parts in the transcript —
+`SHORTCUTS.md` §4.5 records what must land before it ships). Phases 2–5 are
+planned, not started. This is the working plan for turning the device from a
+streaming inference relay into an agent — approved before any code, and the
+standalone reference to build from. The engineering principles in
+[`AGENTS.md`](../../AGENTS.md) bind this plan; where earlier drafts conflicted
+with them (speculative traits, horizontal phase slicing), the plan changed.
+
+Two Phase 1 notes discovered in the building, for Phase 2's benefit:
+
+- **Folder grants ride `hearthd agent grant|revoke|folders` for now.** The plan
+  put a grant list in web settings, but no wire message existed for it, and
+  Phase 2's `request_directory` + `remember` round trip is the mechanism the
+  plan itself prefers. The settings list should land with that round trip
+  rather than grow a parallel one-off message now.
+- **A thinking model is silent on the wire.** Reasoning streams as
+  `reasoning_content`, which the device ignores — so the engine layer sends an
+  empty-delta keepalive after ~10 s of invisible output, or the broker's idle
+  deadline kills the turn mid-thought. Real-hardware find; see §4.5 in
+  `SHORTCUTS.md`.
 
 ## Why
 

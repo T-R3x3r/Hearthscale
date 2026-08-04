@@ -232,7 +232,12 @@ operationally complete.
   and download, `llama-server` supervision, broker link) plus `hearthd`, a
   headless CLI over it. It is a **separate Cargo workspace**: `pnpm` never
   builds or tests it, and its only tie to the TypeScript side is the fixture
-  corpus in `packages/protocol/fixtures/` that both suites read.
+  corpus in `packages/protocol/fixtures/` that both suites read. Since
+  2026-08-04 it also carries the **agent layer** (`client/core/src/agent`):
+  the tool-calling loop, the tool registry, and the risk-tier policy — the
+  loop runs on the device, never in the broker or browser, and the wire only
+  carries the user-visible stream plus `inference.part` records
+  ([`docs/mvp/06-agent-harness.md`](mvp/06-agent-harness.md)).
 - **`client/app`** — the planned Tauri "Hearth" tray app; does not exist yet.
 
 ### Hosting the MVP here — decided 2026-07-25

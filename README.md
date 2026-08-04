@@ -146,6 +146,15 @@ The state of the company, at a glance. This is the main thing to keep current.
     - [ ] First dual-platform `client-v*` release published and a web deploy
           serving the authenticated Windows download in production
     - [ ] Windows code signing (hook is wired; needs a certificate decision)
+  - [x] **Agent harness, Phase 1** — the device runs a tool-calling loop:
+        read-only file tools (with Word/Excel/PowerPoint/PDF extraction), a
+        risk-tier permission policy with a folder allowlist, live tool parts
+        in the transcript, a composer toggle gated on the engine's own
+        tool-support answer, and an idle-based broker deadline. Verified
+        end-to-end on real hardware (Qwen3 14B on CUDA) on 2026-08-04.
+        **Live-only tool history — not shippable before Phase 2 persistence**
+        ([`docs/mvp/06-agent-harness.md`](docs/mvp/06-agent-harness.md) ·
+        [`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §4.5)
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
 - [ ] **Decide paid rates** — the Pro price and Enterprise per-seat rate remain
