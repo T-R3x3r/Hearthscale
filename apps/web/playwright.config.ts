@@ -84,7 +84,10 @@ export default defineConfig({
     },
     {
       command: 'pnpm --filter @hearthscale/web exec vite --host 127.0.0.1',
-      url: E2E_WEB_URL,
+      // Readiness is probed from Node, whose resolver — unlike the browser's —
+      // does not treat `*.localhost` as loopback on Windows. The tests still
+      // browse via E2E_WEB_URL; only this health check dials the IP.
+      url: 'http://127.0.0.1:5173',
       timeout: 60_000,
       reuseExistingServer: false,
     },
