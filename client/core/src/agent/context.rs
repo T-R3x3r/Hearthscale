@@ -20,10 +20,23 @@ const BYTES_PER_TOKEN: usize = 4;
 /// starting point to tune against real runs, not a derived truth.
 const SUMMARY_RESERVE_TOKENS: u32 = 4_096;
 
-/// How much of the recent exchange survives verbatim. Budgeted in tokens
-/// rather than messages: one `read_file` result and twenty short turns are
-/// both "the last few messages" and only one of them fits.
+/// How much of the recent exchange survives verbatim when compaction fires on
+/// its own. Budgeted in tokens rather than messages: one `read_file` result
+/// and twenty short turns are both "the last few messages" and only one of
+/// them fits.
 const KEEP_TAIL_TOKENS: u32 = 8_000;
+
+/// The tail kept when compaction was **asked for** — `/compact`, or a recovery
+/// after the engine rejected the prompt.
+///
+/// Far smaller, because both cases mean something the automatic path does not.
+/// A user typing `/compact` is saying the recent exchange is the least
+/// valuable thing they have: they are changing topic and want the window back.
+/// A recovery is undoing a prompt that already did not fit. Reusing the
+/// generous automatic tail here made `/compact` answer "there is not enough
+/// here to compact" on a 13,000-token conversation — technically true of the
+/// budget, useless as a reply to someone who just asked for space.
+const ASKED_KEEP_TAIL_TOKENS: u32 = 1_500;
 
 /// What one tool result is cut to when pruning. Enough to keep the shape of a
 /// result the model has already read, far less than the original.
@@ -189,15 +202,17 @@ pub fn select(messages: &[Value], keep_tail_tokens: u32) -> Option<Selection> {
     (to > from + 1).then_some(Selection { from, to })
 }
 
-/// How much of the tail to keep verbatim, for this window.
+/// How much of the tail to keep verbatim, for this window. `asked` marks a
+/// compaction the user or the engine demanded rather than one the loop chose.
 ///
 /// ⚠️ **It has to scale with the window, not be a constant.** A fixed 8,000
 /// tokens is larger than the whole usable space on a small-context model, so
 /// compaction would fold the middle, still not fit, and compact again on the
 /// next iteration — burning an inference each time and never converging. Half
 /// the available space guarantees the folded prompt has somewhere to land.
-pub fn keep_tail_tokens(window: &Window) -> u32 {
-    KEEP_TAIL_TOKENS.min(window.available() / 2)
+pub fn keep_tail_tokens(window: &Window, asked: bool) -> u32 {
+    let ceiling = if asked { ASKED_KEEP_TAIL_TOKENS } else { KEEP_TAIL_TOKENS };
+    ceiling.min(window.available() / 2)
 }
 
 /// Render the messages being folded as a transcript for the summariser.
@@ -419,9 +434,29 @@ mod tests {
     }
 
     #[test]
+    fn asking_for_compaction_keeps_a_much_smaller_tail() {
+        // Found on real hardware: with the automatic tail, `/compact` on a
+        // 13,000-token conversation folded nothing and answered "there is not
+        // enough here to compact" — true of the budget, useless as a reply to
+        // someone who just asked for their window back.
+        let window = Window::new(32_768, 1_024);
+        assert!(keep_tail_tokens(&window, true) < keep_tail_tokens(&window, false));
+
+        let messages = conversation(6, &"word ".repeat(300));
+        assert!(
+            select(&messages, keep_tail_tokens(&window, false)).is_none(),
+            "the automatic tail swallows a conversation this size"
+        );
+        assert!(
+            select(&messages, keep_tail_tokens(&window, true)).is_some(),
+            "and asking for it must still free space"
+        );
+    }
+
+    #[test]
     fn a_short_conversation_is_not_worth_folding() {
-        assert!(select(&conversation(1, ""), KEEP_TAIL_TOKENS).is_none());
-        assert!(select(&conversation(3, ""), KEEP_TAIL_TOKENS).is_none());
+        assert!(select(&conversation(1, ""), ASKED_KEEP_TAIL_TOKENS).is_none());
+        assert!(select(&conversation(3, ""), ASKED_KEEP_TAIL_TOKENS).is_none());
     }
 
     #[test]

@@ -308,7 +308,8 @@ async fn compact(
         return Ok(None);
     }
 
-    let Some(selection) = context::select(messages, context::keep_tail_tokens(window)) else {
+    let Some(selection) = context::select(messages, context::keep_tail_tokens(window, force))
+    else {
         return Ok(None);
     };
 
