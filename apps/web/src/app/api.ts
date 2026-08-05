@@ -76,8 +76,8 @@ export interface ConversationSummary {
    * are still rendered — compaction changes what the model reads, not what
    * the user can read back.
    */
-  compactedThroughSequence: number | null;
-  compactionSummary: string | null;
+  compactedThroughSequence?: number | null;
+  compactionSummary?: string | null;
   createdAt: string;
   updatedAt: string;
   device: {

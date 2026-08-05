@@ -146,6 +146,7 @@ export function useRelay(
               message.type !== 'inference.chunk' &&
               message.type !== 'inference.part' &&
               message.type !== 'inference.ask' &&
+              message.type !== 'inference.compacted' &&
               message.type !== 'inference.done' &&
               message.type !== 'inference.error'
             ) {
@@ -219,7 +220,14 @@ export function useRelay(
     try {
       socket.send(serializeMessage(createMessage('chat.send', input)));
       return true;
-    } catch {
+    } catch (error) {
+      // `createMessage` validates before sending, so a malformed payload lands
+      // here rather than on the wire. Say so: swallowing it silently reports a
+      // *connection* failure for what is actually a bug in the caller, which
+      // is a long way to look for a short problem.
+      callbacksRef.current.onProtocolError(
+        `The prompt could not be sent — it did not match the wire format: ${String(error)}`,
+      );
       return false;
     }
   }, []);

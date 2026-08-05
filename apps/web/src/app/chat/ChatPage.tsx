@@ -990,8 +990,8 @@ function lastSeenShort(device: DeviceSummary): string {
  * construction: both walk the same filters.
  */
 function sentSequences(conversation: ConversationDetail): (number | null)[] {
-  const watermark = conversation.compactedThroughSequence;
-  const compacted = watermark !== null && conversation.compactionSummary !== null;
+  const { watermark, summary } = compactionOf(conversation);
+  const compacted = summary !== null;
 
   const rows = conversation.messages
     .filter((message) => !compacted || message.sequence > watermark)
@@ -1043,9 +1043,8 @@ async function persistCompaction(
  * difference exists.
  */
 function toInferenceHistory(conversation: ConversationDetail): ChatMessage[] {
-  const watermark = conversation.compactedThroughSequence;
-  const summary = conversation.compactionSummary;
-  const compacted = watermark !== null && summary !== null;
+  const { watermark, summary } = compactionOf(conversation);
+  const compacted = summary !== null;
 
   const history = conversation.messages
     .filter((message) => !compacted || message.sequence > watermark)
@@ -1059,7 +1058,31 @@ function toInferenceHistory(conversation: ConversationDetail): ChatMessage[] {
   // The summary leads, so the device finds it where it expects the earlier
   // one — which is what makes the next compaction an update rather than a
   // summary of summaries.
-  return compacted ? [{ role: 'system', content: summary }, ...history] : history;
+  return summary !== null ? [{ role: 'system', content: summary }, ...history] : history;
+}
+
+/**
+ * The compaction state, normalised.
+ *
+ * ⚠️ **Both fields must be checked for `undefined`, not just `null`.** An API
+ * response predating these columns — or any response whose selection omits
+ * them — delivers `undefined`, and `undefined !== null` is true. Reading that
+ * as "this conversation is compacted" produced a history of one system message
+ * with `content: undefined`, which failed wire validation on every send and
+ * surfaced as "the relay connection closed", a connection error for what was
+ * never a connection problem. Both fields must be present together: a
+ * watermark without a summary would silently drop messages.
+ */
+function compactionOf(conversation: ConversationDetail): {
+  watermark: number;
+  summary: string | null;
+} {
+  const watermark = conversation.compactedThroughSequence;
+  const summary = conversation.compactionSummary;
+  if (typeof watermark !== 'number' || typeof summary !== 'string' || summary === '') {
+    return { watermark: -1, summary: null };
+  }
+  return { watermark, summary };
 }
 
 function patchMessage(
