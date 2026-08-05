@@ -156,7 +156,7 @@ async fn run() -> Result<(), DaemonError> {
         Command::Run => serve(config, store, probe).await,
         Command::Download { model } => download(&config, probe.as_ref(), model.as_deref()).await,
         Command::Agent(AgentCommand::Mcp) => {
-            mcp_status(&config).await;
+            mcp_status(&config, probe.as_ref()).await;
             Ok(())
         }
         Command::Agent(command) => {
@@ -167,10 +167,11 @@ async fn run() -> Result<(), DaemonError> {
 }
 
 /// Connect like the daemon would, wait for every server to settle (or 15 s),
-/// and print what a turn would see. No engine is running here, so the budget
-/// check uses the conservative floor — a server skipped in this listing may
-/// still fit a large model's window.
-async fn mcp_status(config: &Config) {
+/// and print what a turn would see. The tool budget depends on the loaded
+/// model's window, so this asks the catalog which model this machine runs —
+/// the same answer the daemon uses — and falls back to the conservative
+/// floor when neither catalog nor cache is reachable.
+async fn mcp_status(config: &Config, probe: &dyn HardwareProbe) {
     use hearth_core::agent::mcp::{McpConfig, McpHub, ServerState};
 
     let mcp_path = config.agent_mcp_path();
@@ -180,6 +181,16 @@ async fn mcp_status(config: &Config) {
         println!("Add servers to {}", mcp_path.display());
         return;
     }
+
+    let context_length = match (load_catalog(config).await, probe.probe()) {
+        (Ok(catalog), Ok(hardware)) => {
+            catalog.recommend(hardware.memory_bytes).ok().map(|model| model.context_length)
+        }
+        _ => {
+            println!("(catalog unreachable — budget shown for the smallest window)\n");
+            None
+        }
+    };
 
     let natives: Vec<String> = hearth_core::agent::tools::Registry::new()
         .names()
@@ -191,7 +202,7 @@ async fn mcp_status(config: &Config) {
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(15);
     loop {
         let settled = hub
-            .statuses(None)
+            .statuses(context_length)
             .iter()
             .all(|status| !matches!(status.state, ServerState::Connecting));
         if settled || tokio::time::Instant::now() >= deadline {
@@ -200,7 +211,7 @@ async fn mcp_status(config: &Config) {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
 
-    for status in hub.statuses(None) {
+    for status in hub.statuses(context_length) {
         let line = match &status.state {
             ServerState::Disabled => "disabled".to_owned(),
             ServerState::Connecting => "still connecting (15 s) — is the server reachable?".to_owned(),

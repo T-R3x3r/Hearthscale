@@ -147,7 +147,7 @@ impl LlamaClient {
         let mut finish_reason = FinishReason::Stop;
         let mut usage = None;
         let mut calls = ToolCallAccumulator::default();
-        let mut last_visible = Instant::now();
+        let mut last_visible = tokio::time::Instant::now();
 
         loop {
             tokio::select! {
@@ -162,6 +162,20 @@ impl LlamaClient {
                         usage,
                         tool_calls: Vec::new(),
                     });
+                }
+
+                // The engine can be silent for minutes with the request very
+                // much alive: prefilling a long prompt sends no events at
+                // all, and a reasoning model's thinking streams invisibly as
+                // reasoning_content. The broker's idle deadline reads either
+                // silence as a dead device, so pass a heartbeat of visible
+                // nothing — an empty delta is legal on the wire and invisible
+                // in the transcript. A timer branch rather than a check on
+                // arriving events, because the prefill case delivers no
+                // events to check on.
+                _ = tokio::time::sleep_until(last_visible + KEEPALIVE_AFTER) => {
+                    on_delta(String::new());
+                    last_visible = tokio::time::Instant::now();
                 }
 
                 chunk = stream.next() => {
@@ -183,26 +197,12 @@ impl LlamaClient {
                                 });
                             }
                             Event::Delta { content, reason, usage: reported, tool_calls } => {
-                                match content {
-                                    Some(content) if !content.is_empty() => {
-                                        on_delta(content);
-                                        last_visible = Instant::now();
-                                    }
-                                    // A reasoning model can generate for
-                                    // minutes with no visible content — its
-                                    // thinking streams as reasoning_content,
-                                    // and long tool-call arguments are just as
-                                    // silent. The broker's idle deadline reads
-                                    // silence as a dead device, so pass a
-                                    // heartbeat of visible nothing: an empty
-                                    // delta is legal on the wire and invisible
-                                    // in the transcript.
-                                    _ => {
-                                        if last_visible.elapsed() >= KEEPALIVE_AFTER {
-                                            on_delta(String::new());
-                                            last_visible = Instant::now();
-                                        }
-                                    }
+                                // Only visible content re-arms the keepalive
+                                // timer above; invisible deltas (reasoning,
+                                // tool-call arguments) leave it running.
+                                if let Some(content) = content.filter(|c| !c.is_empty()) {
+                                    on_delta(content);
+                                    last_visible = tokio::time::Instant::now();
                                 }
                                 for fragment in tool_calls {
                                     calls.push(fragment);

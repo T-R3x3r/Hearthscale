@@ -38,6 +38,11 @@ pub struct Config {
     /// `win-cpu/`). `None` means single-build: always on macOS, and on
     /// Windows when nothing multi-backend is installed.
     pub engine_root: Option<PathBuf>,
+    /// Catalog id to run instead of the memory-based recommendation
+    /// (`HEARTH_MODEL`). The stopgap until a real model picker exists: the
+    /// recommendation optimises for the largest model that fits, and the
+    /// machine's owner may prefer a faster one.
+    pub model_override: Option<String>,
 }
 
 impl Config {
@@ -65,6 +70,7 @@ impl Config {
             engine_binary,
             engine_binary_explicit,
             engine_root,
+            model_override: env("HEARTH_MODEL"),
         })
     }
 
@@ -229,6 +235,7 @@ mod tests {
             engine_binary: PathBuf::from("/tmp/llama-server"),
             engine_binary_explicit: false,
             engine_root: None,
+            model_override: None,
         }
     }
 

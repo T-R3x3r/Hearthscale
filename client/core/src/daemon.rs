@@ -238,7 +238,12 @@ impl Daemon {
             crate::agent::tools::Registry::new().names().iter().map(|s| s.to_string()).collect(),
         );
 
-        let model = self.catalog.recommend(hardware.memory_bytes)?.clone();
+        // `HEARTH_MODEL` pins a specific catalog entry; otherwise the largest
+        // model that fits. The stopgap until a real model picker exists.
+        let model = match &self.config.model_override {
+            Some(id) => self.catalog.require(id)?.clone(),
+            None => self.catalog.recommend(hardware.memory_bytes)?.clone(),
+        };
         let weights = {
             let events = events.clone();
             let id = model.id.clone();
@@ -727,6 +732,7 @@ mod tests {
                 engine_binary: std::path::PathBuf::from("/tmp/llama-server"),
                 engine_binary_explicit: false,
                 engine_root: None,
+                model_override: None,
             },
             store,
             Arc::new(FixedProbe::with_memory(32 * 1024 * 1024 * 1024)),

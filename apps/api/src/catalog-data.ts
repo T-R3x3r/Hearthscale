@@ -31,6 +31,22 @@ const catalog = {
       minMemoryBytes: 8589934592,
     },
     {
+      // The agent-mode workhorse: Qwen 2.5 is on llama-server's *native*
+      // tool-calling list (06-agent-harness.md §3) and answers instead of
+      // thinking, so tool turns run in seconds where Qwen3 spends minutes in
+      // reasoning. From bartowski's repo because the official GGUF is split
+      // into two files, which the downloader does not speak; oid and size
+      // read from the HF tree API on 2026-08-05.
+      id: 'qwen2.5-7b-instruct-q4_k_m',
+      name: 'Qwen2.5 7B Instruct',
+      quant: 'Q4_K_M',
+      contextLength: 32768,
+      sizeBytes: 4683074240,
+      sha256: '65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423',
+      url: 'https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf',
+      minMemoryBytes: 12884901888,
+    },
+    {
       id: 'qwen3-8b-q4_k_m',
       name: 'Qwen3 8B',
       quant: 'Q4_K_M',
