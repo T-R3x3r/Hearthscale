@@ -1425,7 +1425,19 @@ cache properties, not the file handling.
 
 ## 7. Phase 5 — compaction
 
-Status: **planned in detail, not started.**
+Status: **built; the narrow suite passes, the end-to-end browser pass is
+outstanding.** Four loop tests drive `/compact`, the proactive path and a
+failed summary through a scripted engine, and the unit tests cover
+measurement, pruning, selection and the summary prompt. The browser pass is
+blocked on a local relay fault unrelated to this work: the web app's socket to
+the broker is not open when it tries to send, so every prompt fails with "the
+relay connection closed before it was sent" — a plain message in a brand-new
+conversation fails identically, while a hand-opened WebSocket to the same URL
+from the same page connects and stays open.
+
+Two findings from the building, recorded in place below: the tail budget has
+to scale with the window rather than being a constant (§7.4), and the summary
+must be emitted, not merely returned (§7.6).
 
 **In this phase: compaction only.** Programmatic tool calling was the other
 half of the original sketch; it is deferred to §8.2, where the reasoning for
@@ -1639,6 +1651,15 @@ a user who wants it knows they want it.
 **Not worth testing:** the summary's wording, or the exact token estimate —
 both are tuned against real runs, and a test asserting either would only lock
 in today's guess.
+
+⚠️ **Two things the tests caught, worth keeping when this is revisited.** The
+tail budget cannot be a constant: 8,000 tokens exceeds the whole usable window
+on a small-context model, so compaction folds the middle, still does not fit,
+and compacts again next iteration — burning an inference each time without
+converging. It scales to half the available space. And the summary has to be
+**emitted**, not just returned to the caller: computed-and-dropped looks
+identical from inside the loop, and would have meant nothing was ever
+persisted and every turn re-compacted from scratch.
 
 **Estimated size:** ~320 lines of Rust (measurement and thresholds ~60,
 pruning ~60, selection and the summary call ~120, wire and loop integration
