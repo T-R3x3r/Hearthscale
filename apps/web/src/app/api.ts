@@ -24,6 +24,12 @@ export interface DeviceSummary {
     toolCount: number;
     error?: string;
   }[];
+  /** Display snapshot of the device's installed skills; same staleness. A
+   *  skill that failed to load appears with `loaded: false` and the reason. */
+  agentSkills?: { name: string; description: string; loaded: boolean; error?: string }[];
+  /** How many notes the agent has recorded on the device. A count only — the
+   *  notes themselves never leave the machine. */
+  agentMemoryNotes?: number;
   createdAt: string;
 }
 
@@ -64,6 +70,14 @@ export interface ConversationSummary {
   title: string;
   model: string;
   pinned: boolean;
+  /**
+   * Compaction watermark (§7.6): messages at or below this sequence are
+   * covered by `compactionSummary` and are no longer sent to the model. They
+   * are still rendered — compaction changes what the model reads, not what
+   * the user can read back.
+   */
+  compactedThroughSequence?: number | null;
+  compactionSummary?: string | null;
   createdAt: string;
   updatedAt: string;
   device: {
@@ -256,7 +270,13 @@ export const updateAssistantMessage = (
 /** Sidebar metadata verbs — rename, pin, archive — share one PATCH. */
 export const updateConversation = (
   id: string,
-  patch: { title?: string; pinned?: boolean; archived?: boolean },
+  patch: {
+    title?: string;
+    pinned?: boolean;
+    archived?: boolean;
+    compactedThroughSequence?: number;
+    compactionSummary?: string;
+  },
 ) =>
   request<{ ok: true }>(`/api/conversations/${encodeURIComponent(id)}`, {
     method: 'PATCH',

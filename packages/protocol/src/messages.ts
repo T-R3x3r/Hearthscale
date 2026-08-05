@@ -38,6 +38,13 @@ export type InstalledModel = z.infer<typeof installedModelSchema>;
  */
 export const agentOptionsSchema = z.object({
   mode: z.enum(['manual', 'auto', 'trusted', 'bypass']),
+  /**
+   * Compact the conversation instead of answering it (`/compact`, §7.6).
+   * Rides `chat.send` rather than earning a message type of its own: a
+   * separate one would need its own in-flight registration, cancellation,
+   * idle-timeout and error paths, none of which differ here.
+   */
+  compact: z.boolean().optional(),
 });
 export type AgentOptions = z.infer<typeof agentOptionsSchema>;
 
@@ -84,6 +91,22 @@ export const mcpServerStatusSchema = z.object({
 });
 export type McpServerStatus = z.infer<typeof mcpServerStatusSchema>;
 
+/**
+ * One installed skill, as the device reports it. Same display-mirror framing
+ * again: `agent/skills/` on the device is authoritative. A skill that failed
+ * to load is reported too, with `error` saying why — the settings row exists
+ * mainly to answer "I dropped a folder in, why is nothing happening?", and a
+ * skill that silently does not load is indistinguishable from one the model
+ * chose not to use.
+ */
+export const agentSkillSchema = z.object({
+  name: z.string().min(1),
+  description: z.string(),
+  loaded: z.boolean(),
+  error: z.string().optional(),
+});
+export type AgentSkill = z.infer<typeof agentSkillSchema>;
+
 export const deviceHelloPayload = z.object({
   deviceToken: z.string().min(1),
   deviceName: z.string().min(1).optional(),
@@ -91,6 +114,14 @@ export const deviceHelloPayload = z.object({
   models: z.array(installedModelSchema),
   agentFolders: z.array(agentFolderSchema),
   mcpServers: z.array(mcpServerStatusSchema),
+  agentSkills: z.array(agentSkillSchema),
+  /**
+   * How many notes the agent has recorded. A count, never the notes: they are
+   * the most personal thing the device holds, the settings row only needs to
+   * say that memory exists and where to look, and `hearthd agent memory` shows
+   * the text on the machine that owns it.
+   */
+  agentMemoryNotes: z.int().nonnegative(),
 });
 
 export const deviceHeartbeatPayload = z.object({
@@ -147,6 +178,23 @@ export const inferenceAskPayload = z.object({
   choices: z.string().optional(),
 });
 export type InferenceAsk = z.infer<typeof inferenceAskPayload>;
+
+/**
+ * A summary that replaces part of the conversation, so the browser can persist
+ * it and stop sending the messages it covers (§7.6).
+ *
+ * The indices address `messages` **as the device received it**: the summary
+ * stands in for `messages[fromIndex..throughIndex]`. The device cannot write
+ * to Postgres — the conversation routes authenticate with the browser's
+ * session cookie — so this travels up and the browser persists it.
+ */
+export const inferenceCompactedPayload = z.object({
+  requestId: z.uuid(),
+  summary: z.string().min(1),
+  fromIndex: z.int().nonnegative(),
+  throughIndex: z.int().nonnegative(),
+});
+export type InferenceCompacted = z.infer<typeof inferenceCompactedPayload>;
 
 export const inferenceDonePayload = z.object({
   requestId: z.uuid(),
@@ -213,6 +261,7 @@ export const payloadSchemas = {
   'inference.chunk': inferenceChunkPayload,
   'inference.part': inferencePartPayload,
   'inference.ask': inferenceAskPayload,
+  'inference.compacted': inferenceCompactedPayload,
   'inference.done': inferenceDonePayload,
   'inference.error': inferenceErrorPayload,
   'inference.cancel': inferenceCancelPayload,

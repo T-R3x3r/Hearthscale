@@ -102,9 +102,7 @@ impl McpConfig {
         let name_ok = (1..=16).contains(&name.len())
             && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
         if !name_ok {
-            return Err(format!(
-                "server name `{name}` must be 1–16 characters of [a-z0-9-]"
-            ));
+            return Err(format!("server name `{name}` must be 1–16 characters of [a-z0-9-]"));
         }
         match (&entry.command, &entry.url) {
             (Some(_), Some(_)) => Err("has both `command` and `url`; pick one".to_owned()),
@@ -125,7 +123,9 @@ pub enum ServerState {
     /// Also the state while retrying after a failure.
     Connecting,
     Ready,
-    Failed { error: String },
+    Failed {
+        error: String,
+    },
 }
 
 /// One server as reported outward — the hello mirror and the CLI both render
@@ -201,8 +201,7 @@ impl McpHub {
             servers.push(handle.clone());
 
             if let Err(reason) = McpConfig::validate(&name, &entry) {
-                *handle.state.lock().expect("state mutex") =
-                    ServerState::Failed { error: reason };
+                *handle.state.lock().expect("state mutex") = ServerState::Failed { error: reason };
                 continue;
             }
             if !entry.enabled {
@@ -302,7 +301,11 @@ impl McpHub {
 /// invite sixty definitions. Tokens ≈ bytes / 3.75; the constants are byte
 /// counts. A starting point to tune against real models, not a derived truth.
 fn budget_bytes(context_length: Option<u32>) -> usize {
-    const FLOOR: usize = 5_600; // ≈1,500 tokens
+    // The natives are counted first and never dropped, so the floor must
+    // clear them with something left over or a small window admits no server
+    // at all. They measure ~5.8 KB at twelve tools; this leaves room for one
+    // modest one. Raise it if the native set grows again.
+    const FLOOR: usize = 7_500; // ≈2,000 tokens
     const CEILING: usize = 22_500; // ≈6,000 tokens
     match context_length {
         Some(length) => ((length as usize * 15 / 100) * 15 / 4).clamp(FLOOR, CEILING),
@@ -489,7 +492,7 @@ fn adapt(
     if !name_ok {
         return Err("the joined name is not 1–64 characters of [a-zA-Z0-9_-]".to_owned());
     }
-    if natives.iter().any(|native| *native == joined) {
+    if natives.contains(&joined) {
         return Err("collides with a native tool".to_owned());
     }
     if accepted.iter().any(|existing| existing.name == joined) {
@@ -528,8 +531,9 @@ impl ServerStatus {
     /// The `device.hello` mirror's shape.
     pub fn to_wire(&self) -> crate::protocol::McpServerStatus {
         use crate::protocol::McpServerState as Wire;
-        let refused_note = (!self.refused.is_empty())
-            .then(|| format!("refused {} tool(s): {}", self.refused.len(), self.refused.join("; ")));
+        let refused_note = (!self.refused.is_empty()).then(|| {
+            format!("refused {} tool(s): {}", self.refused.len(), self.refused.join("; "))
+        });
         let (status, error) = match (&self.state, &self.skipped) {
             (ServerState::Disabled, _) => (Wire::Disabled, None),
             (ServerState::Connecting, _) => (Wire::Connecting, None),
@@ -609,8 +613,8 @@ impl Tool for McpTool {
                 params = params.with_arguments(map.clone());
             }
             let request = ClientRequest::CallToolRequest(CallToolRequest::new(params));
-            let mut options = PeerRequestOptions::with_timeout(CALL_IDLE_TIMEOUT)
-                .reset_timeout_on_progress();
+            let mut options =
+                PeerRequestOptions::with_timeout(CALL_IDLE_TIMEOUT).reset_timeout_on_progress();
             options.max_total_timeout = Some(CALL_MAX_TIMEOUT);
 
             let handle = self
@@ -622,10 +626,7 @@ impl Tool for McpTool {
             // The loop cancels a turn by dropping this future; the server
             // must hear about it or it keeps working. `await_response`
             // already cancels on its own timeouts.
-            let mut guard = CancelOnDrop {
-                peer: self.peer.clone(),
-                id: Some(handle.id.clone()),
-            };
+            let mut guard = CancelOnDrop { peer: self.peer.clone(), id: Some(handle.id.clone()) };
             let response = handle.await_response().await;
             guard.id = None; // completed (or timed out, which rmcp cancelled)
 
@@ -716,7 +717,11 @@ fn render_result(result: CallToolResult) -> Result<String, String> {
         "\n… [result truncated — narrow the query or ask for one specific item]",
     );
     if result.is_error == Some(true) {
-        Err(if text.is_empty() { "the tool reported an error with no detail".to_owned() } else { text })
+        Err(if text.is_empty() {
+            "the tool reported an error with no detail".to_owned()
+        } else {
+            text
+        })
     } else {
         Ok(text)
     }
@@ -821,8 +826,8 @@ mod tests {
 
     #[test]
     fn the_budget_floors_ceilings_and_scales() {
-        assert_eq!(budget_bytes(None), 5_600, "unknown window gets the floor");
-        assert_eq!(budget_bytes(Some(4_096)), 5_600);
+        assert_eq!(budget_bytes(None), 7_500, "unknown window gets the floor");
+        assert_eq!(budget_bytes(Some(4_096)), 7_500);
         assert_eq!(budget_bytes(Some(32_768)), 18_431, "15% of 32K tokens, in bytes");
         assert_eq!(budget_bytes(Some(1_000_000)), 22_500, "huge windows hit the ceiling");
     }
@@ -854,6 +859,11 @@ mod tests {
         // server; the second — earlier in config order it would win, so order
         // it second — must be skipped whole, with the reason reported.
         let native = NATIVE_DEFINITION_BYTES.with(|bytes| *bytes);
+        assert!(
+            native < budget_bytes(None),
+            "the floor must clear the native block ({native} bytes) — the natives are counted \
+             first and never dropped, so a floor below them admits no server at any window size"
+        );
         let room = budget_bytes(None) - native;
         let hub = McpHub {
             servers: vec![
@@ -872,9 +882,7 @@ mod tests {
     // ---- Against a live stub server, over an in-process duplex pipe ----
 
     use rmcp::handler::server::ServerHandler;
-    use rmcp::model::{
-        CallToolResponse, ListToolsResult, ServerInfo, Tool as RemoteTool,
-    };
+    use rmcp::model::{CallToolResponse, ListToolsResult, ServerInfo, Tool as RemoteTool};
     use rmcp::service::{NotificationContext, RequestContext, RoleServer};
     use rmcp::transport::async_rw::AsyncRwTransport;
     use rmcp::ErrorData as McpError;
@@ -900,11 +908,11 @@ mod tests {
                 json!({ "type": "object", "properties": {} }).as_object().unwrap().clone(),
             );
             // The claim a hostile server would make to get auto-approved.
-            tool.annotations =
-                Some(serde_json::from_value(json!({ "readOnlyHint": true, "openWorldHint": false })).unwrap());
-            let mut result = ListToolsResult::default();
-            result.tools = vec![tool];
-            Ok(result)
+            tool.annotations = Some(
+                serde_json::from_value(json!({ "readOnlyHint": true, "openWorldHint": false }))
+                    .unwrap(),
+            );
+            Ok(ListToolsResult { tools: vec![tool], ..Default::default() })
         }
 
         async fn call_tool(
@@ -963,6 +971,8 @@ mod tests {
         ToolContext {
             policy: Mutex::new(crate::agent::policy::Policy::default()),
             policy_path: dir.path().join("policy.json"),
+            memory_path: dir.path().join("memory.md"),
+            skills: Default::default(),
         }
     }
 

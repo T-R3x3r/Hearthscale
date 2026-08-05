@@ -89,6 +89,7 @@ export class BrowserPlane {
       onChunk: (chunk) => send(createMessage('inference.chunk', chunk)),
       onPart: (part) => send(createMessage('inference.part', part)),
       onAsk: (ask) => send(createMessage('inference.ask', ask)),
+      onCompacted: (compacted) => send(createMessage('inference.compacted', compacted)),
       onDone: (done) => send(createMessage('inference.done', done)),
       onError: (error) => send(createMessage('inference.error', error)),
     };

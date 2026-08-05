@@ -185,10 +185,10 @@ impl Daemon {
         &self.catalog
     }
 
-    /// Which model this Mac should run.
+    /// Which model this machine should run — sized by inference memory
+    /// (dedicated VRAM on a Windows GPU box), not sticker RAM.
     pub fn recommended_model(&self) -> Result<&CatalogModel, DaemonError> {
-        let hardware = self.probe.probe()?;
-        Ok(self.catalog.recommend(hardware.memory_bytes)?)
+        Ok(self.catalog.recommend(self.probe.inference_memory_bytes()?)?)
     }
 
     /// Run the device-code exchange and store what comes back.
@@ -239,10 +239,12 @@ impl Daemon {
         );
 
         // `HEARTH_MODEL` pins a specific catalog entry; otherwise the largest
-        // model that fits. The stopgap until a real model picker exists.
+        // model that fits the machine's *inference* memory — dedicated VRAM
+        // on a Windows GPU box, a share of unified memory on a Mac. The
+        // stopgap until a real model picker exists.
         let model = match &self.config.model_override {
             Some(id) => self.catalog.require(id)?.clone(),
-            None => self.catalog.recommend(hardware.memory_bytes)?.clone(),
+            None => self.catalog.recommend(self.probe.inference_memory_bytes()?)?.clone(),
         };
         let weights = {
             let events = events.clone();
@@ -360,6 +362,29 @@ impl Daemon {
                 .iter()
                 .map(|status| status.to_wire())
                 .collect();
+            let skills = crate::agent::skills::SkillSet::discover(&self.config.agent_skills_dir());
+            link_config.agent_skills = skills
+                .skills()
+                .iter()
+                .map(|skill| crate::protocol::AgentSkill {
+                    name: skill.name.clone(),
+                    description: skill.description.clone(),
+                    loaded: true,
+                    error: None,
+                })
+                // A directory that failed to load is reported too: the row
+                // exists mainly to explain a skill that is not working.
+                .chain(skills.skipped().iter().map(|skipped| crate::protocol::AgentSkill {
+                    name: skipped.dir.clone(),
+                    description: String::new(),
+                    loaded: false,
+                    error: Some(skipped.reason.clone()),
+                }))
+                .collect();
+            // The count, never the notes — those stay on the machine that
+            // owns them, where `hearthd agent memory` shows them.
+            link_config.agent_memory_notes =
+                crate::agent::memory::Memory::load(&self.config.agent_memory_path()).note_count();
 
             let (link_events_tx, mut link_events_rx) = mpsc::channel(64);
             let (handle, link_task) = link::spawn(link_config, link_events_tx);
@@ -537,7 +562,11 @@ impl Daemon {
         let agent_turn = request.agent.map(|options| agent::TurnConfig {
             mode: options.mode,
             policy_path: self.config.agent_policy_path(),
+            memory_path: self.config.agent_memory_path(),
+            skills_dir: self.config.agent_skills_dir(),
+            context_length: Some(model.context_length),
             mcp_tools: mcp.snapshot(Some(model.context_length)),
+            compact: options.compact,
         });
 
         let handle = handle.clone();
@@ -585,6 +614,7 @@ async fn serve(
                         Body::InferenceChunk(InferenceChunk { request_id, delta })
                     }
                     AgentEvent::Part(part) => Body::InferencePart(part),
+                    AgentEvent::Compacted(compacted) => Body::InferenceCompacted(compacted),
                     AgentEvent::Ask(ask) => Body::InferenceAsk(ask),
                 };
                 if !handle.send(Message::new(body)).await {
@@ -751,7 +781,9 @@ mod tests {
                 size_bytes: 9_001_752_960,
                 sha256: "a".repeat(64),
                 url: "https://example.invalid/qwen3-14b.gguf".to_owned(),
-                min_memory_bytes: 32 * 1024 * 1024 * 1024,
+                // Inference memory, like the real catalog: the 32 GiB test
+                // machine probes as 24 GiB usable, which meets this floor.
+                min_memory_bytes: 24 * 1024 * 1024 * 1024,
             }],
         }
     }

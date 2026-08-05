@@ -54,6 +54,8 @@ describe('DevicePlane', () => {
       models: DEFAULT_MODELS,
       agentFolders: [],
       mcpServers: [],
+      agentSkills: [],
+      agentMemoryNotes: 0,
     });
 
   async function connected(): Promise<FakeSocket> {
@@ -181,6 +183,42 @@ describe('DevicePlane', () => {
 
     expect(sink.text).toBe('Hey');
     expect(sink.done?.finishReason).toBe('stop');
+  });
+
+  it('relays a compaction summary rather than rejecting its direction', async () => {
+    // Every device-to-browser message has to be listed in two places: this
+    // plane's direction switch and the router's own allowlist. Adding one
+    // without the other drops the message silently — the device compacts, the
+    // browser never hears, and nothing is persisted. Tests that call
+    // `router.handleDeviceMessage` directly cannot catch it, because they skip
+    // this switch entirely.
+    const socket = await connected();
+    const sink = new RecordingSink();
+    const requestId = crypto.randomUUID();
+
+    await router.dispatch(
+      {
+        requestId,
+        userId: 'user-1',
+        deviceId,
+        model: DEFAULT_MODELS[0]!.id,
+        messages: [{ role: 'user', content: 'Hi' }],
+      },
+      sink,
+    );
+    socket.receive(
+      createMessage('inference.compacted', {
+        requestId,
+        summary: 'Objective: file the claim',
+        fromIndex: 1,
+        throughIndex: 9,
+      }),
+    );
+    socket.receive(createMessage('inference.done', { requestId, finishReason: 'stop' }));
+    await flush();
+
+    expect(sink.compactions).toHaveLength(1);
+    expect(sink.compactions[0]?.throughIndex).toBe(9);
   });
 
   it('marks the device offline and fails its work when the socket closes', async () => {

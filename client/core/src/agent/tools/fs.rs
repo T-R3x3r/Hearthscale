@@ -259,7 +259,7 @@ fn list(policy: &crate::agent::policy::Policy, args: &Value) -> Result<String, S
         });
     }
 
-    rows.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+    rows.sort_by_key(|row| row.0.to_lowercase());
     let mut out: String =
         rows.iter().map(|(name, describe)| format!("{name} — {describe}\n")).collect();
     if total > MAX_LIST_ENTRIES {
@@ -510,9 +510,15 @@ mod tests {
         let policy_path = policy_dir.path().join("policy.json");
         let mut policy = crate::agent::policy::Policy::default();
         policy.grant_folder(dir.to_str().unwrap(), true).unwrap();
+        let memory_path = policy_dir.path().join("memory.md");
         (
             policy_dir,
-            super::super::ToolContext { policy: std::sync::Mutex::new(policy), policy_path },
+            super::super::ToolContext {
+                policy: std::sync::Mutex::new(policy),
+                policy_path,
+                memory_path,
+                skills: Default::default(),
+            },
         )
     }
 

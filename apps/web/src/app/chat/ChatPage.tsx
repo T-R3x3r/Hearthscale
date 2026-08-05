@@ -7,6 +7,7 @@ import {
   createConversation,
   getConversation,
   updateAssistantMessage,
+  updateConversation,
   type AssistantMessageUpdate,
   type ConversationDetail,
   type DeviceSummary,
@@ -29,6 +30,8 @@ import { ChatTranscript, type GenerationRun } from './ChatTranscript.tsx';
 import type { RelayInferenceMessage, RelayStatus } from './useRelay.ts';
 
 const MAX_PROMPT_CHARS = 32_000;
+/** Reclaim the context window deliberately (`docs/mvp/06-agent-harness.md` §7.6). */
+const COMPACT_COMMAND = '/compact';
 
 interface ActiveGeneration {
   requestId: string;
@@ -44,6 +47,12 @@ interface ActiveGeneration {
   phase: 'streaming' | 'stopping' | 'saving';
   terminal: boolean;
   checkpointTimer: ReturnType<typeof setTimeout> | null;
+  /**
+   * The sequence behind each message we sent, `null` for a synthetic entry
+   * like a compaction summary. `inference.compacted` addresses the array it
+   * was given, and only this records what those indices meant (§7.6).
+   */
+  sentSequences: (number | null)[];
 }
 
 export function ChatPage() {
@@ -287,6 +296,11 @@ export function ChatPage() {
         return;
       }
 
+      if (message.type === 'inference.compacted') {
+        void persistCompaction(active, message.payload);
+        return;
+      }
+
       if (message.type === 'inference.chunk') {
         active.content += message.payload.delta;
         active.revision += 1;
@@ -416,6 +430,12 @@ export function ChatPage() {
         return;
       }
 
+      // A command rather than a button: compaction is rare, and a user who
+      // wants it knows they want it. It rides the ordinary turn — the command
+      // is the user message, the device's confirmation the assistant one — so
+      // it inherits cancellation, timeouts and persistence unchanged.
+      const compactRequested = content.trim() === COMPACT_COMMAND;
+
       setSubmitting(true);
       setPageError(null);
       setPersistenceWarning(null);
@@ -464,6 +484,7 @@ export function ChatPage() {
         phase: 'streaming',
         terminal: false,
         checkpointTimer: null,
+        sentSequences: sentSequences(detail),
       };
       activeRef.current = active;
       setLastRun({ messageId: assistant.id, startedAt: Date.now(), durationMs: null, tokens: 0 });
@@ -482,8 +503,15 @@ export function ChatPage() {
         requestId,
         deviceId: selectedDevice.id,
         model: selectedModel,
-        messages: toInferenceHistory(detail.messages),
-        ...(agentMode !== 'off' && !agentDisabledReason ? { agent: { mode: agentMode } } : {}),
+        messages: toInferenceHistory(detail),
+        // `/compact` works whatever the composer toggle says: no tool ever
+        // runs, so the mode it carries is immaterial — refusing it because
+        // the toggle is off would be a rule with no reason behind it.
+        ...(compactRequested
+          ? { agent: { mode: agentMode === 'off' ? ('auto' as const) : agentMode, compact: true } }
+          : agentMode !== 'off' && !agentDisabledReason
+            ? { agent: { mode: agentMode } }
+            : {}),
       });
       setSubmitting(false);
       void refreshConversations();
@@ -955,14 +983,106 @@ function lastSeenShort(device: DeviceSummary): string {
   return `Offline · ${timeAgo(device.lastSeenAt)}`;
 }
 
-function toInferenceHistory(messages: PersistedMessage[]): ChatMessage[] {
-  return messages
+/**
+ * The sequence behind each entry of {@link toInferenceHistory}, in the same
+ * order. `null` marks a synthetic entry — today only a compaction summary,
+ * which no row produced. Kept in lockstep with `toInferenceHistory` by
+ * construction: both walk the same filters.
+ */
+function sentSequences(conversation: ConversationDetail): (number | null)[] {
+  const { watermark, summary } = compactionOf(conversation);
+  const compacted = summary !== null;
+
+  const rows = conversation.messages
+    .filter((message) => !compacted || message.sequence > watermark)
     .filter(
       (message) =>
         message.role !== 'assistant' ||
         (message.status === 'complete' && message.content.trim() !== ''),
     )
-    .map(({ role, content }) => ({ role, content }));
+    .map((message): number | null => message.sequence);
+
+  return compacted ? [null, ...rows] : rows;
+}
+
+/**
+ * Record a summary the device produced, so the messages it covers stop being
+ * sent. The device cannot write this itself — the conversation routes take the
+ * browser's session cookie, and a device holds a device token (§7.1).
+ */
+async function persistCompaction(
+  active: ActiveGeneration,
+  payload: { summary: string; fromIndex: number; throughIndex: number },
+): Promise<void> {
+  // `throughIndex` is exclusive, so the last folded entry is the one before
+  // it. A synthetic entry carries no sequence; walk back to the last real one.
+  let watermark: number | null = null;
+  for (
+    let index = Math.min(payload.throughIndex, active.sentSequences.length) - 1;
+    index >= 0;
+    index--
+  ) {
+    const sequence = active.sentSequences[index];
+    if (sequence !== null && sequence !== undefined) {
+      watermark = sequence;
+      break;
+    }
+  }
+  if (watermark === null) return;
+
+  await updateConversation(active.conversationId, {
+    compactedThroughSequence: watermark,
+    compactionSummary: payload.summary,
+  });
+}
+
+/**
+ * What the model is asked to read, which is not the same as what the user
+ * sees (§7.6). Messages a compaction already folded are replaced by its
+ * summary; they stay in the transcript, and this is the only place the
+ * difference exists.
+ */
+function toInferenceHistory(conversation: ConversationDetail): ChatMessage[] {
+  const { watermark, summary } = compactionOf(conversation);
+  const compacted = summary !== null;
+
+  const history = conversation.messages
+    .filter((message) => !compacted || message.sequence > watermark)
+    .filter(
+      (message) =>
+        message.role !== 'assistant' ||
+        (message.status === 'complete' && message.content.trim() !== ''),
+    )
+    .map(({ role, content }): ChatMessage => ({ role, content }));
+
+  // The summary leads, so the device finds it where it expects the earlier
+  // one — which is what makes the next compaction an update rather than a
+  // summary of summaries.
+  return summary !== null ? [{ role: 'system', content: summary }, ...history] : history;
+}
+
+/**
+ * The compaction state, normalised.
+ *
+ * ⚠️ **Both fields must be checked for `undefined`, not just `null`.** An API
+ * response predating these columns — or any response whose selection omits
+ * them — delivers `undefined`, and `undefined !== null` is true. Reading that
+ * as "this conversation is compacted" produced a history of one system message
+ * with `content: undefined`, which failed wire validation on every send and
+ * surfaced as "the relay connection closed", a connection error for what was
+ * never a connection problem. Both fields must be present together: a
+ * watermark without a summary would silently drop messages.
+ */
+function compactionOf(conversation: ConversationDetail): {
+  watermark: number;
+  summary: string | null;
+} {
+  const watermark = conversation.compactedThroughSequence;
+  const summary = conversation.compactionSummary;
+  if (typeof watermark !== 'number' || typeof summary !== 'string' || summary === '') {
+    return { watermark: -1, summary: null };
+  }
+  return { watermark, summary };
 }
 
 function patchMessage(

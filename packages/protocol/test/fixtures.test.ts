@@ -85,18 +85,34 @@ const fixtures: Fixture[] = [
         { name: 'exa', status: 'ready', toolCount: 1 },
         { name: 'notes', status: 'failed', toolCount: 0, error: 'cannot find `npx` on PATH' },
       ],
+      agentSkills: [
+        {
+          name: 'filing-expenses',
+          description: 'Files an expense claim. Use when the user mentions expenses.',
+          loaded: true,
+        },
+        {
+          name: 'broken-skill',
+          description: '',
+          loaded: false,
+          error: '`name` (other) does not match the directory (broken-skill)',
+        },
+      ],
+      agentMemoryNotes: 3,
     }),
   },
   {
     name: '02-device-hello-minimal',
     kind: 'message',
-    note: 'no deviceName, no per-model contextLength/sizeBytes, empty model, folder and MCP lists',
+    note: 'no deviceName, no per-model contextLength/sizeBytes, empty model, folder, MCP and skill lists',
     value: message('device.hello', {
       deviceToken: 'tok_abc123',
       hardware: { platform: 'macos', chip: 'Apple M1', memoryBytes: 8_589_934_592 },
       models: [],
       agentFolders: [],
       mcpServers: [],
+      agentSkills: [],
+      agentMemoryNotes: 0,
     }),
   },
   {
@@ -196,6 +212,20 @@ const fixtures: Fixture[] = [
       askId: ASK_ID,
       kind: 'permission',
       title: 'Write groceries.txt',
+    }),
+  },
+  {
+    // Appended rather than slotted in beside the other inference messages:
+    // the numbers are filenames, and renumbering churns every fixture on disk.
+    name: '26-inference-compacted',
+    kind: 'message',
+    note: 'a summary replacing messages[1..9] of the request as sent',
+    value: message('inference.compacted', {
+      requestId: REQUEST_ID,
+      summary:
+        '## Objective\n- file an expense claim\n## Completed\n- read the mileage rate (0.62)',
+      fromIndex: 1,
+      throughIndex: 9,
     }),
   },
   {

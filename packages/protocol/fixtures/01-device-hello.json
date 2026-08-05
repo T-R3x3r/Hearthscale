@@ -40,7 +40,21 @@
           "toolCount": 0,
           "error": "cannot find `npx` on PATH"
         }
-      ]
+      ],
+      "agentSkills": [
+        {
+          "name": "filing-expenses",
+          "description": "Files an expense claim. Use when the user mentions expenses.",
+          "loaded": true
+        },
+        {
+          "name": "broken-skill",
+          "description": "",
+          "loaded": false,
+          "error": "`name` (other) does not match the directory (broken-skill)"
+        }
+      ],
+      "agentMemoryNotes": 3
     }
   }
 }

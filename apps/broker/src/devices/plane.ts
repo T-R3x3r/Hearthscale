@@ -122,6 +122,7 @@ export class DevicePlane {
       case 'inference.chunk':
       case 'inference.part':
       case 'inference.ask':
+      case 'inference.compacted':
       case 'inference.done':
       case 'inference.error':
         this.#router.handleDeviceMessage(deviceId, message);
@@ -184,6 +185,8 @@ export class DevicePlane {
       models: payload.models,
       agentFolders: payload.agentFolders,
       mcpServers: payload.mcpServers,
+      agentSkills: payload.agentSkills,
+      agentMemoryNotes: payload.agentMemoryNotes,
     });
 
     this.#log.info(

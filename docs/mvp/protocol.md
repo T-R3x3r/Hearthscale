@@ -35,14 +35,22 @@ The device opens an **outbound** WSS connection to the broker and MUST send `dev
     }
   ],
   "agentFolders": [{ "path": "/Users/simon/Documents", "write": true }],
-  "mcpServers": [{ "name": "exa", "status": "ready", "toolCount": 1 }]
+  "mcpServers": [{ "name": "exa", "status": "ready", "toolCount": 1 }],
+  "agentSkills": [
+    { "name": "filing-expenses", "description": "Files an expense claim.", "loaded": true }
+  ],
+  "agentMemoryNotes": 3
 }
 ```
 
 `deviceName` is optional. `platform` ∈ `macos | windows | linux`.
-`agentFolders` and `mcpServers` are display mirrors — the device's
-`agent/policy.json` and `agent/mcp.json` stay authoritative, and both
-snapshots go stale between connects. `status` ∈
+`agentFolders`, `mcpServers` and `agentSkills` are display mirrors — the
+device's `agent/policy.json`, `agent/mcp.json` and `agent/skills/` stay
+authoritative, and every snapshot goes stale between connects. A skill that
+failed to load is reported with `loaded: false` and an `error` saying why;
+that row is most of the reason the mirror exists. `agentMemoryNotes` is a
+**count only** — the notes themselves never leave the device, and are read
+there with `hearthd agent memory`. `status` ∈
 `disabled | connecting | ready | failed | skipped`; `skipped` means the
 server is connected but over the loaded model's tool-definition budget, and
 the optional `error` string carries the failure or skip reason.

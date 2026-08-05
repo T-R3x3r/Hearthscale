@@ -469,6 +469,8 @@ const conversationSelection = {
   // points at another account, no device metadata or identifier can leak.
   deviceId: device.id,
   pinned: conversation.pinned,
+  compactedThroughSequence: conversation.compactedThroughSequence,
+  compactionSummary: conversation.compactionSummary,
   createdAt: conversation.createdAt,
   updatedAt: conversation.updatedAt,
   deviceName: device.name,
@@ -800,6 +802,8 @@ function parseConversationPatch(
   const title = valueFromObject(input, 'title');
   const pinned = valueFromObject(input, 'pinned');
   const archived = valueFromObject(input, 'archived');
+  const compactedThrough = valueFromObject(input, 'compactedThroughSequence');
+  const compactionSummary = valueFromObject(input, 'compactionSummary');
 
   const patch: Partial<typeof conversation.$inferInsert> = {};
   if (title !== undefined) {
@@ -822,8 +826,35 @@ function parseConversationPatch(
     patch.archivedAt = archived ? new Date() : null;
   }
 
+  if (compactedThrough !== undefined) {
+    if (
+      typeof compactedThrough !== 'number' ||
+      !Number.isInteger(compactedThrough) ||
+      compactedThrough < 0
+    ) {
+      return { ok: false, error: 'compactedThroughSequence must be a non-negative integer' };
+    }
+    // A watermark: `greatest` in SQL rather than a plain assignment, so a
+    // late-arriving write from an earlier compaction cannot uncover messages
+    // a later one already folded.
+    patch.compactedThroughSequence = sql`greatest(
+      coalesce(${conversation.compactedThroughSequence}, -1),
+      ${compactedThrough}
+    )` as unknown as number;
+  }
+  if (compactionSummary !== undefined) {
+    if (typeof compactionSummary !== 'string' || compactionSummary.trim() === '') {
+      return { ok: false, error: 'compactionSummary must be a non-empty string' };
+    }
+    patch.compactionSummary = compactionSummary;
+  }
+
   if (Object.keys(patch).length === 0) {
-    return { ok: false, error: 'Provide at least one of title, pinned, archived' };
+    return {
+      ok: false,
+      error:
+        'Provide at least one of title, pinned, archived, compactedThroughSequence, compactionSummary',
+    };
   }
   return { ok: true, value: patch };
 }

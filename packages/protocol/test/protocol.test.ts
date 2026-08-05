@@ -30,6 +30,10 @@ const examplePayloads: { [T in MessageType]: Message<T>['payload'] } = {
     ],
     agentFolders: [{ path: '/Users/simon/Documents', write: false }],
     mcpServers: [{ name: 'exa', status: 'ready', toolCount: 2 }],
+    agentSkills: [
+      { name: 'filing-expenses', description: 'Files an expense claim.', loaded: true },
+    ],
+    agentMemoryNotes: 2,
   },
   'device.heartbeat': { activeRequests: 1, memoryUsedBytes: 9_000_000_000 },
   'inference.request': {
@@ -63,6 +67,12 @@ const examplePayloads: { [T in MessageType]: Message<T>['payload'] } = {
     askId: uuid(),
     allow: true,
     remember: true,
+  },
+  'inference.compacted': {
+    requestId: uuid(),
+    summary: '## Objective\n- file the expense claim',
+    fromIndex: 1,
+    throughIndex: 9,
   },
   'inference.done': {
     requestId: uuid(),

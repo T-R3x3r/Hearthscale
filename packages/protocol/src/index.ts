@@ -26,6 +26,7 @@ export {
   type ToolSupport,
   type AgentOptions,
   type AgentFolder,
+  type AgentSkill,
   type McpServerStatus,
   type InferencePart,
   type InferenceAsk,

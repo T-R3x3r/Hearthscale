@@ -5,6 +5,7 @@ import {
   parseMessage,
   serializeMessage,
   type AgentFolder,
+  type AgentSkill,
   type McpServerStatus,
   type ChatAnswer,
   type HardwareInfo,
@@ -38,6 +39,8 @@ export interface FakeDeviceOptions {
   models?: InstalledModel[];
   agentFolders?: AgentFolder[];
   mcpServers?: McpServerStatus[];
+  agentSkills?: AgentSkill[];
+  agentMemoryNotes?: number;
   /** Emission rate; 0 streams every token immediately (tests). */
   tokensPerSecond?: number;
   heartbeatIntervalMs?: number;
@@ -72,6 +75,8 @@ export class FakeDevice {
       models: options.models ?? DEFAULT_MODELS,
       agentFolders: options.agentFolders ?? [],
       mcpServers: options.mcpServers ?? [],
+      agentSkills: options.agentSkills ?? [],
+      agentMemoryNotes: options.agentMemoryNotes ?? 0,
       tokensPerSecond: options.tokensPerSecond ?? 25,
       heartbeatIntervalMs: options.heartbeatIntervalMs ?? 10_000,
       responder: options.responder ?? loremResponder(),
@@ -110,6 +115,8 @@ export class FakeDevice {
         models: this.#options.models,
         agentFolders: this.#options.agentFolders,
         mcpServers: this.#options.mcpServers,
+        agentSkills: this.#options.agentSkills,
+        agentMemoryNotes: this.#options.agentMemoryNotes,
       }),
     );
 

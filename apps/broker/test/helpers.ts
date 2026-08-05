@@ -82,6 +82,7 @@ export class RecordingSink implements InferenceSink {
   readonly chunks: string[] = [];
   readonly parts: Message<'inference.part'>['payload'][] = [];
   readonly asks: Message<'inference.ask'>['payload'][] = [];
+  readonly compactions: Message<'inference.compacted'>['payload'][] = [];
   done: Message<'inference.done'>['payload'] | null = null;
   error: Message<'inference.error'>['payload'] | null = null;
 
@@ -93,6 +94,9 @@ export class RecordingSink implements InferenceSink {
   }
   onAsk(ask: Message<'inference.ask'>['payload']): void {
     this.asks.push(ask);
+  }
+  onCompacted(compacted: Message<'inference.compacted'>['payload']): void {
+    this.compactions.push(compacted);
   }
   onDone(done: Message<'inference.done'>['payload']): void {
     this.done = done;

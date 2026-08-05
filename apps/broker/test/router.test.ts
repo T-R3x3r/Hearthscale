@@ -39,6 +39,8 @@ describe('InferenceRouter', () => {
       models: [],
       agentFolders: [],
       mcpServers: [],
+      agentSkills: [],
+      agentMemoryNotes: 0,
     });
   });
 
@@ -392,6 +394,8 @@ describe('InferenceRouter', () => {
       models: [],
       agentFolders: [],
       mcpServers: [],
+      agentSkills: [],
+      agentMemoryNotes: 0,
     });
 
     relay(createMessage('inference.chunk', { requestId, delta: 'injected' }), attacker.id);
