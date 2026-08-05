@@ -118,6 +118,17 @@ export const device = hs.table(
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
     hardware: jsonb('hardware'),
     models: jsonb('models').notNull().default([]),
+    /**
+     * Mirror of the device's granted agent folders, for the settings display
+     * list. The device's `agent/policy.json` stays authoritative; this
+     * snapshot refreshes on each `device.hello` and goes stale between
+     * connects.
+     */
+    agentFolders: jsonb('agent_folders').notNull().default([]),
+    /** Mirror of the device's MCP server statuses — same framing as
+     *  `agentFolders`: display only, refreshed per hello, stale between
+     *  connects. */
+    mcpServers: jsonb('mcp_servers').notNull().default([]),
     /** Set when the device is unpaired; a revoked token is refused at hello. */
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -211,6 +222,12 @@ export const message = hs.table(
      * streamed answer backwards.
      */
     revision: integer('revision').notNull().default(0),
+    /**
+     * An agent turn's ordered tool activity: the wire's part list minus the
+     * requestId this row already implies. Rides the same revision-guarded
+     * writes as `content`.
+     */
+    parts: jsonb('parts').notNull().default([]),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

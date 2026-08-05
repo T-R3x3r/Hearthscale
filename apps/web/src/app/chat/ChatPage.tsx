@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { ChatMessage } from '@hearthscale/protocol';
+import type { ChatMessage, InferenceAsk } from '@hearthscale/protocol';
 import { useAppPath } from '../route-paths.tsx';
 import {
   appendConversationTurn,
@@ -11,6 +11,7 @@ import {
   type ConversationDetail,
   type DeviceSummary,
   type PersistedMessage,
+  type StoredPart,
 } from '../api.ts';
 import { useAppData } from '../app-data.tsx';
 import { formatMemory, timeAgo } from '../format.ts';
@@ -38,6 +39,8 @@ interface ActiveGeneration {
   /** Completion tokens seen so far — one per chunk, which is what both the
    *  engine's SSE stream and `fake-device` emit. */
   tokens: number;
+  /** The turn's tool activity, upserted by partId; rides every save. */
+  parts: StoredPart[];
   phase: 'streaming' | 'stopping' | 'saving';
   terminal: boolean;
   checkpointTimer: ReturnType<typeof setTimeout> | null;
@@ -62,6 +65,19 @@ export function ChatPage() {
   // The transcript's waiting indicator hangs off this: which reply it belongs
   // to, when it started, its token tally, and — once it lands — how long it took.
   const [lastRun, setLastRun] = useState<GenerationRun | null>(null);
+  // Per-conversation, off by default; only offered when the selected model can
+  // actually drive tools.
+  const [agentMode, setAgentMode] = useState<'off' | 'manual' | 'auto' | 'trusted' | 'bypass'>(
+    'off',
+  );
+  // Render mirror of the running turn's parts (the source of truth lives on
+  // the active ref so saves carry it); finished turns render from the row.
+  const [lastParts, setLastParts] = useState<{
+    messageId: string;
+    parts: StoredPart[];
+  } | null>(null);
+  // The card currently waiting for the user, if any.
+  const [pendingAsk, setPendingAsk] = useState<InferenceAsk | null>(null);
   const activeRef = useRef<ActiveGeneration | null>(null);
   const skipConversationLoadRef = useRef<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -89,19 +105,26 @@ export function ChatPage() {
       setLastRun(null);
       return;
     }
+    // Left armed rather than cleared on consume: StrictMode replays effects,
+    // and the replay's fetch — status still "streaming" in the database —
+    // could land after a stop settled and overwrite "cancelled". Cleared only
+    // when the user actually navigates to a different conversation.
     if (skipConversationLoadRef.current === conversationId) {
-      skipConversationLoadRef.current = null;
       setDetailLoading(false);
       return;
     }
+    skipConversationLoadRef.current = null;
 
     let cancelled = false;
     setDetailLoading(true);
     setDetailError(null);
     setConversation(null);
-    // Timings are a live-session fact, not persisted state — a reopened
-    // conversation shows no stopwatch against a reply it did not just run.
+    // Timings are a live-session fact; parts reload from the rows. Agent mode
+    // is per conversation.
     setLastRun(null);
+    setLastParts(null);
+    setPendingAsk(null);
+    setAgentMode('off');
     void getConversation(conversationId).then((result) => {
       if (cancelled) return;
       setDetailLoading(false);
@@ -142,11 +165,46 @@ export function ChatPage() {
     }
   }, [selectedDevice, selectedModel]);
 
+  // 'native' | 'generic' | 'none' from the device's own /props probe; absent on
+  // mirrors written before the field existed. Missing means "can't".
+  const modelToolSupport =
+    selectedDevice?.models.find((model) => model.id === selectedModel)?.toolSupport ?? 'none';
+  const agentDisabledReason = !selectedDevice
+    ? 'Bring a device online to use agent mode'
+    : modelToolSupport === 'none'
+      ? 'This model cannot use tools — agent mode is unavailable'
+      : null;
+
+  // Support can vanish under an on toggle: a device swap, a model swap. Turn
+  // it off rather than sending a mode the device would run without tools.
+  useEffect(() => {
+    if (agentDisabledReason) setAgentMode('off');
+  }, [agentDisabledReason]);
+
+  // The user's click on an ask card. The card disappears immediately — the
+  // device owns what happens next, and its parts/answer tell the story.
+  const answerAsk = useCallback(
+    (answer: { allow: boolean; text?: string; remember?: boolean }) => {
+      const ask = pendingAsk;
+      if (!ask) return;
+      setPendingAsk(null);
+      data.relaySendAnswer({
+        requestId: ask.requestId,
+        askId: ask.askId,
+        allow: answer.allow,
+        ...(answer.text !== undefined ? { text: answer.text } : {}),
+        ...(answer.remember !== undefined ? { remember: answer.remember } : {}),
+      });
+    },
+    [data, pendingAsk],
+  );
+
   const settleActive = useCallback(
     async (active: ActiveGeneration, update: AssistantMessageUpdate) => {
       if (activeRef.current !== active || active.terminal) return;
       active.terminal = true;
       active.phase = 'saving';
+      setPendingAsk(null);
       // Stop the clock the moment the stream reaches a terminal state, not when
       // the save round-trip finishes — the wait the number describes is the
       // model's, not Postgres'.
@@ -191,6 +249,7 @@ export function ChatPage() {
         content: active.content,
         revision: active.revision,
         status: 'streaming' as const,
+        parts: active.parts,
       };
       void updateAssistantMessage(active.conversationId, active.messageId, snapshot).then(
         (result) => {
@@ -206,6 +265,27 @@ export function ChatPage() {
     (message: RelayInferenceMessage) => {
       const active = activeRef.current;
       if (!active || message.payload.requestId !== active.requestId || active.terminal) return;
+
+      if (message.type === 'inference.part') {
+        const { requestId: _requestId, ...part } = message.payload;
+        const index = active.parts.findIndex((existing) => existing.partId === part.partId);
+        active.parts =
+          index === -1
+            ? [...active.parts, part]
+            : active.parts.map((existing) => (existing.partId === part.partId ? part : existing));
+        // Parts are revisioned state like content: without the bump, a part
+        // that lands before the first token checkpoints at revision 0, which
+        // the API refuses.
+        active.revision += 1;
+        setLastParts({ messageId: active.messageId, parts: active.parts });
+        checkpointStreaming(active);
+        return;
+      }
+
+      if (message.type === 'inference.ask') {
+        setPendingAsk(message.payload);
+        return;
+      }
 
       if (message.type === 'inference.chunk') {
         active.content += message.payload.delta;
@@ -239,6 +319,7 @@ export function ChatPage() {
             content: active.content,
             revision: active.revision,
             status: 'cancelled',
+            parts: active.parts,
           });
         } else {
           void settleActive(active, {
@@ -246,6 +327,7 @@ export function ChatPage() {
             revision: active.revision,
             status: 'complete',
             finishReason: message.payload.finishReason,
+            parts: active.parts,
           });
         }
         return;
@@ -256,6 +338,7 @@ export function ChatPage() {
           content: active.content,
           revision: active.revision,
           status: 'cancelled',
+          parts: active.parts,
         });
         return;
       }
@@ -265,6 +348,7 @@ export function ChatPage() {
         status: 'error',
         errorCode: message.payload.code,
         errorMessage: message.payload.message,
+        parts: active.parts,
       });
     },
     [checkpointStreaming, settleActive, updateRun],
@@ -376,12 +460,15 @@ export function ChatPage() {
         content: assistant.content,
         revision: assistant.revision,
         tokens: 0,
+        parts: [],
         phase: 'streaming',
         terminal: false,
         checkpointTimer: null,
       };
       activeRef.current = active;
       setLastRun({ messageId: assistant.id, startedAt: Date.now(), durationMs: null, tokens: 0 });
+      setLastParts(null);
+      setPendingAsk(null);
       syncActivity();
       setConversation(detail);
       setDraft('');
@@ -396,6 +483,7 @@ export function ChatPage() {
         deviceId: selectedDevice.id,
         model: selectedModel,
         messages: toInferenceHistory(detail.messages),
+        ...(agentMode !== 'off' && !agentDisabledReason ? { agent: { mode: agentMode } } : {}),
       });
       setSubmitting(false);
       void refreshConversations();
@@ -412,6 +500,8 @@ export function ChatPage() {
       }
     },
     [
+      agentDisabledReason,
+      agentMode,
       conversationId,
       data,
       navigate,
@@ -532,6 +622,11 @@ export function ChatPage() {
                   : 'Message your local model'
               }
               autoFocus
+              agent={{
+                mode: agentMode,
+                onModeChange: setAgentMode,
+                disabledReason: agentDisabledReason,
+              }}
               textareaRef={textareaRef}
             />
           </div>
@@ -569,6 +664,9 @@ export function ChatPage() {
                 activeMessageId={active?.messageId ?? null}
                 canAct={!active && !submitting}
                 lastRun={lastRun}
+                lastParts={lastParts}
+                pendingAsk={pendingAsk}
+                onAnswerAsk={answerAsk}
                 onReusePrompt={reusePrompt}
                 onRegenerate={regenerate}
               />
@@ -597,6 +695,11 @@ export function ChatPage() {
                 stopping={active?.phase === 'stopping'}
                 disabled={false}
                 placeholder="Message your local model"
+                agent={{
+                  mode: agentMode,
+                  onModeChange: setAgentMode,
+                  disabledReason: agentDisabledReason,
+                }}
                 textareaRef={textareaRef}
               />
               <p
@@ -881,6 +984,7 @@ function localPatchFromUpdate(update: AssistantMessageUpdate): Partial<Persisted
     content: update.content,
     revision: update.revision,
     status: update.status,
+    ...(update.parts !== undefined ? { parts: update.parts } : {}),
     updatedAt: new Date().toISOString(),
     finishReason: null,
     errorCode: null,

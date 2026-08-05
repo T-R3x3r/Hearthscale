@@ -18,6 +18,7 @@
 //! real implementations, in one place, for every binary that embeds this
 //! crate.
 
+pub mod agent;
 pub mod backoff;
 pub mod catalog;
 pub mod config;

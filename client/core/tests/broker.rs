@@ -29,7 +29,7 @@ use std::time::Duration;
 use hearth_core::hardware::{FixedProbe, HardwareProbe};
 use hearth_core::link::{self, LinkEvent};
 use hearth_core::pairing::PairingClient;
-use hearth_core::protocol::InstalledModel;
+use hearth_core::protocol::{InstalledModel, ToolSupport};
 use hearth_core::storage::DeviceCredentials;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
@@ -109,6 +109,7 @@ fn models() -> Vec<InstalledModel> {
     vec![InstalledModel {
         id: "qwen3-8b-q4_k_m".into(),
         name: "Qwen3 8B".into(),
+        tool_support: ToolSupport::Native,
         context_length: Some(32_768),
         size_bytes: Some(5_027_783_488),
     }]

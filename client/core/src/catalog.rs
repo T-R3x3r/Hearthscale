@@ -25,7 +25,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::fs;
 
-use crate::protocol::InstalledModel;
+use crate::protocol::{InstalledModel, ToolSupport};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CatalogError {
@@ -67,10 +67,13 @@ pub struct CatalogModel {
 
 impl CatalogModel {
     /// The subset of a catalog entry that goes over the wire in `device.hello`.
-    pub fn to_installed(&self) -> InstalledModel {
+    /// `tool_support` comes from the running engine, not the catalog — the
+    /// caller has probed the model actually in memory.
+    pub fn to_installed(&self, tool_support: ToolSupport) -> InstalledModel {
         InstalledModel {
             id: self.id.clone(),
             name: self.name.clone(),
+            tool_support,
             context_length: Some(self.context_length),
             size_bytes: Some(self.size_bytes),
         }
@@ -372,9 +375,10 @@ mod tests {
 
     #[test]
     fn installed_shape_carries_the_optional_fields() {
-        let model = catalog().require("qwen3-8b-q4_k_m").unwrap().to_installed();
+        let model = catalog().require("qwen3-8b-q4_k_m").unwrap().to_installed(ToolSupport::Native);
         assert_eq!(model.context_length, Some(32_768));
         assert!(model.size_bytes.is_some());
+        assert_eq!(model.tool_support, ToolSupport::Native);
     }
 
     #[test]

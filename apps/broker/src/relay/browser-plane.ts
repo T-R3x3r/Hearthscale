@@ -87,6 +87,8 @@ export class BrowserPlane {
     // re-wraps the device's own payloads rather than rebuilding them.
     const sink: InferenceSink = {
       onChunk: (chunk) => send(createMessage('inference.chunk', chunk)),
+      onPart: (part) => send(createMessage('inference.part', part)),
+      onAsk: (ask) => send(createMessage('inference.ask', ask)),
       onDone: (done) => send(createMessage('inference.done', done)),
       onError: (error) => send(createMessage('inference.error', error)),
     };
@@ -110,6 +112,17 @@ export class BrowserPlane {
         return;
       }
 
+      if (message.type === 'chat.answer') {
+        // Same no-op semantics as cancel: a card clicked just as the turn
+        // ended, or a foreign request, both drop silently.
+        const answered = this.#router.answerOwned(session.userId, message.payload);
+        this.#log.debug(
+          { userId: session.userId, requestId: message.payload.requestId, answered },
+          'chat.answer',
+        );
+        return;
+      }
+
       if (message.type !== 'chat.send') {
         this.#log.warn(
           { userId: session.userId, type: message.type },
@@ -118,7 +131,7 @@ export class BrowserPlane {
         return;
       }
 
-      const { requestId, deviceId, model, messages, params } = message.payload;
+      const { requestId, deviceId, model, messages, params, agent } = message.payload;
       void this.#router
         .dispatch(
           {
@@ -128,6 +141,7 @@ export class BrowserPlane {
             model,
             messages,
             ...(params ? { params } : {}),
+            ...(agent ? { agent } : {}),
           },
           sink,
           // Keyed on the socket so closing the tab cancels exactly this

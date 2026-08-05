@@ -47,6 +47,14 @@ function icon(children: ReactNode, defaults?: Partial<IconProps>) {
   };
 }
 
+/** Agent mode — a four-point spark. @category Icons */
+export const AgentIcon = icon(
+  <>
+    <path d="M10 2.6v3.2M10 14.2v3.2M2.6 10h3.2M14.2 10h3.2" />
+    <path d="M10 6.9 12.4 10 10 13.1 7.6 10Z" />
+  </>,
+);
+
 /** Settings. @category Icons */
 export const GearIcon = icon(
   <>

@@ -26,7 +26,7 @@ describe('DevicePlane', () => {
       registry,
       store,
       logger: silentLogger(),
-      requestTimeoutMs: 5_000,
+      idleTimeoutMs: 5_000,
       quota: testQuota(),
     });
     registry.setListeners(createPresenceMirror({ store, router, logger: silentLogger() }));
@@ -52,6 +52,8 @@ describe('DevicePlane', () => {
       deviceName: 'Mac mini (living room)',
       hardware: DEFAULT_HARDWARE,
       models: DEFAULT_MODELS,
+      agentFolders: [],
+      mcpServers: [],
     });
 
   async function connected(): Promise<FakeSocket> {

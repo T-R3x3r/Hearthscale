@@ -47,7 +47,7 @@ immediately.
 | `HELLO_TIMEOUT_MS`                 | `10000`                     | how long an anonymous device socket may stay silent     |
 | `PAIRING_CODE_TTL_MS`              | `600000`                    | protocol-mandated 10 minutes                            |
 | `PAIRING_POLL_INTERVAL_SECONDS`    | `5`                         | advertised to the client                                |
-| `REQUEST_TIMEOUT_MS`               | `120000`                    | no terminal message by now → `TIMEOUT`                  |
+| `IDLE_TIMEOUT_MS`                  | `120000`                    | device silent this long → `TIMEOUT`; chunks/parts re-arm |
 | `SESSION_COOKIE_NAME`              | `better-auth.session_token` |                                                         |
 | `BETTER_AUTH_SECRET`               | —                           | **required**, ≥ 32 chars; verifies the session HMAC     |
 | `TRUST_PROXY`                      | on in production            | `true`/`false`, or a CIDR list to pin the hop           |

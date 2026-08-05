@@ -1,6 +1,28 @@
-import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
-import { AttachIcon, SendIcon, StopIcon } from './icons.js';
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { AgentIcon, AttachIcon, SendIcon, StopIcon } from './icons.js';
 import { IconButton } from './Button.js';
+
+export type AgentModeChoice = 'off' | 'manual' | 'auto' | 'trusted' | 'bypass';
+
+/** What each mode means, said where the choice is made. */
+const AGENT_MODES: { mode: AgentModeChoice; label: string; hint: string }[] = [
+  { mode: 'off', label: 'Off', hint: 'Plain chat — no tools' },
+  { mode: 'manual', label: 'Manual', hint: 'Ask before every tool' },
+  { mode: 'auto', label: 'Auto', hint: 'Read freely; ask before changing anything' },
+  { mode: 'trusted', label: 'Trusted', hint: 'Only commands still ask' },
+  { mode: 'bypass', label: 'Bypass', hint: 'Never asks — including running commands' },
+];
+
+/**
+ * Agent mode, per conversation and off by default. `disabledReason` set means
+ * the control renders but cannot leave "off" — shown as the tooltip, so "this
+ * model can't use tools" is discoverable where the choice is made.
+ */
+export interface ComposerAgentControl {
+  mode: AgentModeChoice;
+  onModeChange: (mode: AgentModeChoice) => void;
+  disabledReason?: string | null;
+}
 
 export interface ComposerProps {
   draft: string;
@@ -13,6 +35,8 @@ export interface ComposerProps {
   disabled?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
+  /** Omit to hide the agent toggle entirely (surfaces without an agent). */
+  agent?: ComposerAgentControl | null;
   /**
    * Reach the textarea from outside — the host uses it to refocus and place
    * the caret when a previous prompt is loaded back into the box.
@@ -39,6 +63,7 @@ export function Composer({
   disabled = false,
   placeholder = 'Message your local model',
   autoFocus,
+  agent = null,
   textareaRef,
 }: ComposerProps) {
   const innerRef = useRef<HTMLTextAreaElement | null>(null);
@@ -81,6 +106,7 @@ export function Composer({
       >
         <AttachIcon size={18} />
       </button>
+      {agent && <AgentModeMenu control={agent} />}
       <textarea
         ref={ref}
         value={draft}
@@ -115,6 +141,79 @@ export function Composer({
         >
           <SendIcon size={17} />
         </IconButton>
+      )}
+    </div>
+  );
+}
+
+function AgentModeMenu({ control }: { control: ComposerAgentControl }) {
+  const [open, setOpen] = useState(false);
+  const on = control.mode !== 'off';
+  const label = on
+    ? `Agent · ${AGENT_MODES.find((entry) => entry.mode === control.mode)?.label ?? control.mode}`
+    : 'Agent';
+
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = () => setOpen(false);
+    document.addEventListener('mousedown', dismiss);
+    return () => document.removeEventListener('mousedown', dismiss);
+  }, [open]);
+
+  return (
+    <div className="relative shrink-0" onMouseDown={(event) => event.stopPropagation()}>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        disabled={Boolean(control.disabledReason)}
+        title={control.disabledReason ?? 'Agent mode'}
+        aria-label="Agent mode"
+        aria-pressed={on}
+        className="flex h-[30px] cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium whitespace-nowrap disabled:cursor-default disabled:opacity-45"
+        style={
+          on
+            ? { borderColor: 'var(--gold)', background: 'var(--bubble)', color: 'var(--gold)' }
+            : { borderColor: 'var(--line)', background: 'transparent', color: 'var(--fg2)' }
+        }
+      >
+        <AgentIcon size={13} />
+        {label}
+      </button>
+
+      {open && (
+        <div
+          className="absolute bottom-[calc(100%+8px)] left-0 z-40 w-[280px] rounded-(--r) border p-1.5"
+          style={{
+            borderColor: 'var(--line)',
+            background: 'var(--panel)',
+            boxShadow: 'var(--shadow)',
+          }}
+        >
+          {AGENT_MODES.map((entry) => (
+            <button
+              key={entry.mode}
+              type="button"
+              onClick={() => {
+                control.onModeChange(entry.mode);
+                setOpen(false);
+              }}
+              className="flex w-full cursor-pointer flex-col gap-0.5 rounded-(--r-sm) border-0 bg-transparent px-2.5 py-2 text-left hover:bg-(--hover)"
+            >
+              <span
+                className="text-[13px] font-medium"
+                style={{ color: entry.mode === control.mode ? 'var(--gold)' : 'var(--fg)' }}
+              >
+                {entry.label}
+              </span>
+              <span
+                className="text-[11.5px]"
+                style={{ color: entry.mode === 'bypass' ? 'var(--fg2)' : 'var(--fg3)' }}
+              >
+                {entry.hint}
+              </span>
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

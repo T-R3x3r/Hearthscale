@@ -410,6 +410,46 @@ only for models that emit reasoning content separately. Until then the count is
 labelled `tokens`, not `output tokens`, because after the swap it is whatever
 the engine chose to count.
 
+### 4.5 Agent parts are live-only until Phase 2 — ~~**High (do not ship)**~~ **fixed 2026-08-04**
+
+Phase 1 streamed tool activity as `inference.part` but nothing persisted it,
+so a reload lost the tool history. **Fixed by Phase 2**: the message row
+carries a `parts` jsonb column, the part list rides the browser's
+checkpointed and terminal saves, and finished replies render their activity
+from the row — verified against a reload on real hardware. One deliberate
+remainder: a **pending ask** is not persisted, so a reload mid-ask fails the
+turn honestly rather than resuming a consent dialog whose context is gone.
+
+One adjacent pre-existing defect, **fixed 2026-08-04**: a terminal
+complete/cancelled/error PATCH raced the document going away (the trace's
+"mystery navigation" was the test's own `page.reload()`), so a reload right
+after a stream ended could abort the write and leave the row "streaming" —
+rendered as "Interrupted" forever. Terminal updates now ship with `fetch`
+keepalive so the browser finishes them even when the page unloads; bodies
+over the 64 KiB keepalive cap fall back to a plain fetch, risking only the
+final status since content is already checkpointed. This was why the "stops
+one generation" e2e test failed in full-suite runs while passing alone.
+
+Two adjacent honesty notes, verified against real hardware on 2026-08-04:
+
+- **A thinking model looks idle for minutes.** Qwen3's reasoning streams as
+  `reasoning_content`, which the device ignores (§4.4), so an agent turn can
+  produce no visible output for over two minutes before its first tool call.
+  The device sends an empty `inference.chunk` keepalive after every ~10 s of
+  silence ([`engine.rs`](../../client/core/src/engine.rs)) — but the _user_
+  still watches a bare timer. Showing reasoning progress is §4.4's fix.
+  Refined 2026-08-05, from a real Phase 3 turn: the original keepalive was
+  written into the delta handler, so it only fired when _invisible events
+  arrived_ — a cold engine prefilling a long prompt sends **no events at
+  all**, and a >120 s prefill was killed by the broker's idle deadline as
+  "no activity". It is now a timer branch in the stream select, covering
+  silence of every kind.
+- **The generic tool handler is unmeasured.** `toolSupport: "generic"` models
+  work through the engine's fallback formatter, which is known to be less
+  reliable than a native template. Nothing measures how much less; the
+  composer offers the toggle either way and only the plan's open-risk section
+  records the caveat.
+
 ---
 
 ## 5. Positioning and privacy

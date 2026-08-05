@@ -17,6 +17,9 @@
       ],
       "params": {
         "temperature": 0.7
+      },
+      "agent": {
+        "mode": "auto"
       }
     }
   }

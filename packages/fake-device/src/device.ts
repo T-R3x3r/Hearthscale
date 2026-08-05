@@ -1,13 +1,17 @@
+import { randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
 import {
   createMessage,
   parseMessage,
   serializeMessage,
+  type AgentFolder,
+  type McpServerStatus,
+  type ChatAnswer,
   type HardwareInfo,
   type InstalledModel,
   type Message,
 } from '@hearthscale/protocol';
-import { loremResponder, type Responder } from './responder.js';
+import { loremResponder, type Responder, type RespondItem } from './responder.js';
 
 export const DEFAULT_HARDWARE: HardwareInfo = {
   platform: 'macos',
@@ -16,7 +20,13 @@ export const DEFAULT_HARDWARE: HardwareInfo = {
 };
 
 export const DEFAULT_MODELS: InstalledModel[] = [
-  { id: 'qwen3-8b-q4_k_m', name: 'Qwen3 8B', contextLength: 32_768, sizeBytes: 5_030_000_000 },
+  {
+    id: 'qwen3-8b-q4_k_m',
+    name: 'Qwen3 8B',
+    toolSupport: 'native',
+    contextLength: 32_768,
+    sizeBytes: 5_030_000_000,
+  },
 ];
 
 export interface FakeDeviceOptions {
@@ -26,6 +36,8 @@ export interface FakeDeviceOptions {
   deviceName?: string;
   hardware?: HardwareInfo;
   models?: InstalledModel[];
+  agentFolders?: AgentFolder[];
+  mcpServers?: McpServerStatus[];
   /** Emission rate; 0 streams every token immediately (tests). */
   tokensPerSecond?: number;
   heartbeatIntervalMs?: number;
@@ -49,6 +61,8 @@ export class FakeDevice {
   #heartbeat: ReturnType<typeof setInterval> | null = null;
   /** requestId → cancellation flag for streams currently being emitted. */
   readonly #active = new Map<string, { cancelled: boolean }>();
+  /** askId → resolver waiting for the user's chat.answer. */
+  readonly #pendingAsks = new Map<string, (answer: ChatAnswer) => void>();
 
   constructor(options: FakeDeviceOptions) {
     this.#options = {
@@ -56,6 +70,8 @@ export class FakeDevice {
       deviceToken: options.deviceToken,
       hardware: options.hardware ?? DEFAULT_HARDWARE,
       models: options.models ?? DEFAULT_MODELS,
+      agentFolders: options.agentFolders ?? [],
+      mcpServers: options.mcpServers ?? [],
       tokensPerSecond: options.tokensPerSecond ?? 25,
       heartbeatIntervalMs: options.heartbeatIntervalMs ?? 10_000,
       responder: options.responder ?? loremResponder(),
@@ -92,6 +108,8 @@ export class FakeDevice {
         ...(this.#options.deviceName !== undefined ? { deviceName: this.#options.deviceName } : {}),
         hardware: this.#options.hardware,
         models: this.#options.models,
+        agentFolders: this.#options.agentFolders,
+        mcpServers: this.#options.mcpServers,
       }),
     );
 
@@ -143,11 +161,20 @@ export class FakeDevice {
       this.#log('cancel', { requestId: message.payload.requestId });
       return;
     }
+    if (message.type === 'chat.answer') {
+      const resolve = this.#pendingAsks.get(message.payload.askId);
+      if (resolve) {
+        this.#pendingAsks.delete(message.payload.askId);
+        resolve(message.payload);
+      }
+      this.#log('answer', { askId: message.payload.askId, allow: message.payload.allow });
+      return;
+    }
     this.#log('ignored-message', { type: message.type });
   }
 
   async #respond(request: Message<'inference.request'>): Promise<void> {
-    const { requestId, model, messages } = request.payload;
+    const { requestId, model, messages, agent } = request.payload;
 
     // A real device answers this way too, and the web app needs the path
     // exercised — it's the most likely error a user actually hits.
@@ -167,23 +194,41 @@ export class FakeDevice {
     this.#log('request', { requestId, model });
 
     try {
-      const tokens = await this.#options.responder({
+      const items = await this.#options.responder({
         model,
         messages,
         installedModels: this.#options.models,
+        agent,
       });
       const delayMs = this.#options.tokensPerSecond > 0 ? 1000 / this.#options.tokensPerSecond : 0;
 
+      // Recursive because an ask's answer picks a branch of further items;
+      // one level in practice, but the shape allows nesting.
       let emitted = 0;
-      for (const token of tokens) {
-        if (state.cancelled) break;
-        if (delayMs > 0) await sleep(delayMs);
-        // The cancel may have landed while we slept.
-        if (state.cancelled) break;
-        if (this.#socket?.readyState !== WebSocket.OPEN) return;
-        this.#send(createMessage('inference.chunk', { requestId, delta: token }));
-        emitted += 1;
-      }
+      const emitItems = async (list: RespondItem[]): Promise<void> => {
+        for (const item of list) {
+          if (state.cancelled) return;
+          if (delayMs > 0) await sleep(delayMs);
+          // The cancel may have landed while we slept.
+          if (state.cancelled) return;
+          if (this.#socket?.readyState !== WebSocket.OPEN) return;
+          if (typeof item === 'string') {
+            this.#send(createMessage('inference.chunk', { requestId, delta: item }));
+            emitted += 1;
+          } else if ('part' in item) {
+            this.#send(createMessage('inference.part', { requestId, ...item.part }));
+          } else {
+            const askId = randomUUID();
+            const answer = new Promise<ChatAnswer>((resolve) => {
+              this.#pendingAsks.set(askId, resolve);
+            });
+            this.#send(createMessage('inference.ask', { requestId, askId, ...item.ask }));
+            const received = await answer;
+            await emitItems(received.allow ? item.onAllow : item.onDeny);
+          }
+        }
+      };
+      await emitItems(items);
 
       this.#send(
         createMessage('inference.done', {

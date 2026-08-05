@@ -8,9 +8,15 @@ purpose.
 Hearthscale — "one click to bring your local AI online." The repo holds a
 **locked brand identity**, a **live marketing site**, and the **MVP
 implementation**: the wire protocol ([`packages/protocol`](packages/protocol/)),
-the broker ([`apps/broker`](apps/broker/)), a device emulator
+the shared Postgres schema ([`packages/db`](packages/db/)), the product design
+system ([`packages/ui`](packages/ui/)), the broker
+([`apps/broker`](apps/broker/)), a device emulator
 ([`packages/fake-device`](packages/fake-device/)), and the desktop client's
 daemon ([`client/core`](client/core/)).
+
+`apps/web` serves three surfaces from one SPA: the marketing site, the product
+app at `app.hearthscale.com`, and an operator console at
+`admin.hearthscale.com` (decided 2026-07-31).
 
 **Two workspaces.** pnpm covers `apps/` and `packages/` (the former nested `mvp/`
 workspace was merged in on 2026-07-25). `client/` is a **separate Cargo
@@ -21,28 +27,42 @@ As of 2026-07-26 the whole demo loop works against production. A real Mac runnin
 `client/core` pairs with `broker.hearthscale.com`, appears online in the web app,
 and answers chats from a phone on cellular. The Tauri shell
 ([`client/app`](client/app/)) onboards and sits in the menu bar over the same
-daemon. **What is missing is the packaging**: a built app ships with no inference
-engine, and nothing is signed
+daemon.
+
+**Packaging is done too.** The signed, notarized, stapled macOS DMG and the
+Windows installer both ship from one `client-v*` tag, with the bundled engine
+included; the client was signed off for MVP distribution on 2026-07-26 and
+Windows followed on 2026-07-29
 ([`docs/mvp/04-macos-client.md`](docs/mvp/04-macos-client.md),
-[`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §8.22).
+[`docs/mvp/05-windows-client.md`](docs/mvp/05-windows-client.md)). What is left
+to build is [`REMAINING.md`](docs/mvp/REMAINING.md); what was compromised to get
+here is [`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md).
 
 ## The one rule that matters
 
 **These are decided. Respect them; don't invent the rest.**
 
-1. **Name** — Hearthscale (short form "Hearth"). Don't rename anything.
-2. **Design & brand** — two files, both canon:
+1. **Name** — **Hearthscale**, everywhere a user can see it. There is **no short
+   form**; "Hearth" was dropped. Internal identifiers keep the `hearth` stem and
+   are not user-facing (`hearth-core`, `hearthd`, `HEARTH_*` env vars) — leave
+   them alone. See [`docs/NAMING.md`](docs/NAMING.md).
+2. **Design & brand** — two files, both canon, and **two design systems**:
    - [`docs/BRAND.md`](docs/BRAND.md) — the mark, the Molten Gold palette
      (`#ffd074` → `#ff9d2e`), Space Grotesk + JetBrains Mono, and the
      flat/industrial art direction (no gradient backgrounds, no glows, hard
      hairlines, square corners, gold only as solid fills).
-   - [`docs/DESIGN.md`](docs/DESIGN.md) — the **surface** layer: the
-     paper/industrial direction the site and app actually render in (cream
-     paper, navy ink, one ember accent), plus tokens, components and the
-     responsive rules. It is shipped code, not just a spec — the system lives
-     in `apps/web/src/styles/design-system.css` and `apps/web/src/components/`.
-     **Build new pages out of it** (`docs/DESIGN.md` §9); don't re-pick colours,
-     type or spacing per page.
+   - [`docs/DESIGN.md`](docs/DESIGN.md) — the **surface** layer, and it covers
+     two distinct systems. Picking the wrong one is the easy mistake:
+     - **Marketing** (`hearthscale.com`) — paper/ink, radius 0, §1–§6. Lives in
+       `apps/web/src/styles/design-system.css` + `apps/web/src/components/`.
+       Build new pages out of it (§9).
+     - **Product** (`app.` and `admin.hearthscale.com`) — warm neutrals with a
+       dark palette, 6–12px radii, §7. Lives in
+       [`packages/ui`](packages/ui/src), which is **authoritative for both the
+       theme and the components**; `apps/web/src/app/app.css` imports it rather
+       than restating it. Add reusable product UI to that package, not to
+       `apps/web` — the same components serve the app, the admin console and
+       eventually the desktop shell.
 3. **Naming rationale** — [`docs/NAMING.md`](docs/NAMING.md).
 4. **Product scope & MVP architecture** — [`docs/PRODUCT.md`](docs/PRODUCT.md):
    one-click zero-knowledge, own bundled engine, web-UI-only chat for the MVP,
@@ -82,6 +102,36 @@ Known compromises in the MVP are catalogued with severity in
 [`docs/mvp/SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) — read it before treating any of
 the product code as production-ready. What is left to build, in order, is
 [`docs/mvp/REMAINING.md`](docs/mvp/REMAINING.md).
+
+## Engineering principles
+
+How to build here. These bind design choices, not just style — when a plan
+conflicts with one of them, change the plan.
+
+- Do not preserve backward compatibility. Remove obsolete paths instead of
+  adding compatibility layers, fallbacks, or migrations.
+- Choose the simplest implementation that fully meets the current requirements.
+  Avoid speculative abstractions, configuration, and indirection.
+- Grow the system in layers. Start from the smallest version that works end to
+  end, and add each new capability on top of a product that already works. Never
+  trade a working product for unfinished complexity.
+- Keep components modular and concerns clearly separated.
+- Prefer established, well-maintained libraries when they reduce overall
+  complexity or improve reliability. Do not reimplement common functionality
+  without a clear reason.
+- Lean on the dependencies already in the project before writing your own
+  implementation or adding packages. Do not assume a library lacks a capability
+  without checking its documentation and types.
+- Make architectural decisions for the long term. Do not accept a stopgap that
+  only works for now and is meant to be replaced later.
+
+The first rule applies to the **wire protocol too, for now**. There are no
+external users — only developers, who can rebuild — so a distributed client
+running an older protocol is not a constraint: change the schema, regenerate
+the fixtures, rebuild the client. Do not add capability negotiation, optional
+fields or version gates to accommodate a client nobody is running. This
+changes at launch; until then, breaking it is free and compatibility shims are
+the more expensive mistake.
 
 ## Conventions
 
