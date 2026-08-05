@@ -1554,8 +1554,7 @@ Two mechanisms, in cost order. The first often makes the second unnecessary.
    tail for them made `/compact` answer "there is not enough here to compact" on
    a 13,000-token conversation — true of the budget, useless as a reply.
 
-2. **Only then summarise.** Protect the head — our generated system message
-   (§6.1) and the first user turn, which carries the task — and a
+2. **Only then summarise.** Protect our generated system message (§6.1) and a
    **token-budgeted tail** rather than a fixed message count, so the recent
    exchange survives intact. ~8,000 tokens of tail is the published default and
    the starting point.
@@ -1563,6 +1562,29 @@ Two mechanisms, in cost order. The first often makes the second unnecessary.
 The middle becomes one summary message. **Update that summary iteratively** on
 each later compaction rather than summarising summaries, which loses detail
 geometrically.
+
+⚠️ **The fold has to be a prefix — everything from the system message to the
+tail.** An earlier version also protected the first user turn, reasoning that
+its exact wording is what the task depends on. That was wrong in two ways that
+no unit test could see, because both live at the seam between the device and
+the browser:
+
+- **Persistence cannot express a range.** A compaction is recorded as one
+  watermark (§7.6), which can only mean "everything up to here". A fold that
+  began after the first user turn was still persisted as a prefix, so the
+  protected message was dropped from the next turn anyway — present in the
+  prompt that wrote the summary, absent from every prompt after it, and absent
+  from the summary too, since the summariser never saw it either.
+- **It hid the previous summary.** A stored summary comes back as a system
+  message at the head, _before_ the first user turn. Protecting that head
+  excluded the summary from the fold, so every later compaction summarised the
+  middle afresh instead of updating what came before — silently losing the
+  earliest context, which is usually the objective.
+
+The objective is carried instead by the summary's own `## Objective` section
+and by the update instruction that preserves still-true detail, which is what
+the prior art relies on. Assert the prefix property directly: it is the
+contract between `select` and what the browser can store.
 
 ### 7.5 The summary itself
 

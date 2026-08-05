@@ -703,6 +703,34 @@ describe('conversation persistence routes', () => {
     ).toBe(400);
   });
 
+  it('returns a stored compaction so the browser can stop resending what it covers', async () => {
+    // The write path stored both fields and the read path dropped them, so
+    // every reload looked uncompacted: the browser resent the whole history
+    // and the device paid for the same summary again, forever. Persisting is
+    // only half a feature — assert the round trip.
+    const { conversationId } = await createChat();
+    const summary = '## Objective\n- file the claim';
+
+    expect(
+      (
+        await patch(`/api/conversations/${conversationId}`, {
+          compactedThroughSequence: 4,
+          compactionSummary: summary,
+        })
+      ).status,
+    ).toBe(200);
+
+    const response = await fetch(`${baseUrl}/api/conversations/${conversationId}`, {
+      headers: { cookie: COOKIE_1 },
+    });
+    expect(response.status).toBe(200);
+    const { conversation: detail } = (await response.json()) as {
+      conversation: { compactedThroughSequence: number | null; compactionSummary: string | null };
+    };
+    expect(detail.compactedThroughSequence).toBe(4);
+    expect(detail.compactionSummary).toBe(summary);
+  });
+
   it('keeps history but marks its device unavailable after revocation', async () => {
     const deviceId = await addDevice(db, 'user-1');
     const created = (await (

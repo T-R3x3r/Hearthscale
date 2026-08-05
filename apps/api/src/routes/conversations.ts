@@ -39,6 +39,8 @@ interface JoinedConversation {
   deviceName: string | null;
   deviceOnline: boolean | null;
   deviceRevokedAt: Date | null;
+  compactedThroughSequence: number | null;
+  compactionSummary: string | null;
 }
 
 interface TurnInput {
@@ -517,6 +519,11 @@ function serializeConversation(row: JoinedConversation) {
     pinned: row.pinned,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    // Both, always: the browser needs the summary *and* the watermark to know
+    // what it may stop sending, and a watermark without its summary would drop
+    // messages with nothing standing in for them.
+    compactedThroughSequence: row.compactedThroughSequence,
+    compactionSummary: row.compactionSummary,
     device:
       row.deviceId === null
         ? null

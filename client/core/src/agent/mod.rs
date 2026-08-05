@@ -326,8 +326,10 @@ async fn compact(
     // which is exactly what looks like a hang.
     emit(AgentEvent::Part(part(PartStatus::Running, None)));
 
-    // An earlier summary arrives as a system message inside the folded range;
-    // handing it back makes this an update rather than a summary of summaries.
+    // An earlier summary arrives from the browser as a system message at the
+    // head of the conversation, so the fold starting at index 1 (§7.4) is what
+    // puts it in range here. Handing it back makes this an update rather than
+    // a summary of a summary.
     let previous = messages[selection.from..selection.to]
         .iter()
         .find(|message| message.get("role").and_then(Value::as_str) == Some("system"))

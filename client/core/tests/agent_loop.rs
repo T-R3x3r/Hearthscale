@@ -718,7 +718,8 @@ async fn compact_summarises_and_reports_what_the_browser_must_persist() {
 
     let compacted = compaction(&events).expect("a summary the browser must persist");
     assert!(compacted.summary.contains("Objective"));
-    assert!(compacted.from_index >= 1, "the first user turn is protected: {compacted:?}");
+    // A prefix, so the browser's single watermark describes it exactly.
+    assert_eq!(compacted.from_index, 0, "the fold must be a prefix: {compacted:?}");
     assert!(
         compacted.through_index <= request.messages.len() as u32,
         "indices address the request as sent: {compacted:?}",
@@ -789,10 +790,13 @@ async fn a_full_window_compacts_before_the_turn_and_keeps_going() {
     );
     assert!(compaction(&events).is_some(), "and the browser is told, so it stops resending");
 
-    // The user's opening message survives verbatim — it is the task.
+    // The opening message is folded like everything else before the tail; the
+    // summary's Objective section is what carries it forward. Protecting it
+    // here would have been undone by persistence anyway, which records a
+    // compaction as a prefix (§7.4).
     assert!(
-        messages.iter().any(|m| m["content"] == "Start the task."),
-        "the first user turn is protected"
+        !messages.iter().any(|m| m["content"] == "Start the task."),
+        "the fold is a prefix, so the opening message goes into the summary"
     );
 }
 
@@ -816,4 +820,38 @@ async fn a_failed_summary_leaves_the_turn_running() {
         part_statuses(&events).contains(&PartStatus::Failed),
         "and the failure is visible rather than silent"
     );
+}
+
+#[tokio::test]
+async fn a_second_compaction_updates_the_first_summary() {
+    // The property three separate pieces have to agree on, and which no unit
+    // test could see: the browser sends a stored summary back as a leading
+    // system message, and the next compaction must fold it in and *update* it
+    // rather than summarising the middle afresh. Protecting the head broke
+    // this silently — the summariser simply never received the older summary.
+    let (_dir, policy_path) = granted_workspace();
+    let mut request = long_request(30);
+    request.messages.insert(
+        0,
+        ChatMessage { role: Role::System, content: "## Objective\n- the earlier summary".into() },
+    );
+
+    let engine = ScriptedEngine::start(vec![final_answer("Objective: the merged summary")]).await;
+    let mut config = turn(&policy_path);
+    config.compact = true;
+    let events = drive_request(&engine, &policy_path, &request, config).await;
+
+    let body: serde_json::Value = serde_json::from_str(&engine.request_bodies()[0]).unwrap();
+    let prompt = body["messages"][0]["content"].as_str().unwrap();
+    assert!(
+        prompt.contains("the earlier summary"),
+        "the summariser must be handed the previous summary: {}",
+        &prompt[..300.min(prompt.len())]
+    );
+    assert!(prompt.contains("<previous-summary>"), "and be told to merge rather than start again");
+
+    // The fold is a prefix, so the browser's single watermark describes it
+    // exactly — nothing before `from_index` is left dangling.
+    let compacted = compaction(&events).expect("a summary to persist");
+    assert_eq!(compacted.from_index, 0, "got: {compacted:?}");
 }

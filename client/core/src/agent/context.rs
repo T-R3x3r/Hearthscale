@@ -168,24 +168,41 @@ pub struct Selection {
     pub to: usize,
 }
 
-/// Choose what to fold: protect the generated system prompt and the first user
-/// turn at the head, keep a token-budgeted tail, and fold what is between.
+/// Choose what to fold: keep the generated system prompt and a token-budgeted
+/// tail, and fold everything between them.
 ///
-/// The first user turn is protected deliberately, where the prior art folds it
-/// and relies on the summary's objective section to carry it. It is usually
-/// short, it is the one message whose exact wording the whole task depends on,
-/// and protecting it stops the objective drifting through repeated summaries.
+/// ⚠️ **The fold must start at index 1, not after the first user turn.** An
+/// earlier version protected the first user turn, on the reasoning that its
+/// exact wording is what the task depends on. That was wrong twice over, and
+/// both faults were invisible from inside this function:
+///
+/// - the browser records a compaction as a single watermark, which can only
+///   express a prefix. A fold starting later still persisted as "everything up
+///   to `to`", so the protected message was dropped from the next turn anyway —
+///   protected in the prompt that wrote the summary, and gone from every prompt
+///   afterwards;
+/// - a previous summary arrives from the browser as a system message at index
+///   1, *before* the first user turn, so protecting that head also excluded the
+///   summary from the fold. The next compaction never saw it, and every round
+///   summarised the middle afresh instead of updating what came before.
+///
+/// The objective is carried by the summary's own `## Objective` section and by
+/// the update instruction that preserves still-true detail, which is what the
+/// prior art relies on too.
 ///
 /// `None` when there is nothing worth folding.
 pub fn select(messages: &[Value], keep_tail_tokens: u32) -> Option<Selection> {
-    // 0 is the generated system message. A summary from an earlier compaction
-    // arrives as a system message from the browser and is *not* protected: it
-    // is folded back in, which is what makes the update iterative rather than
-    // a summary of summaries.
-    let first_user = messages
-        .iter()
-        .position(|message| message.get("role").and_then(Value::as_str) == Some("user"))?;
-    let from = first_user + 1;
+    // Everything after the generated system message is foldable, so the fold
+    // is always a **prefix** of the conversation. That is the whole reason the
+    // browser can record it as one watermark (§7.6): a fold that started later
+    // would need a range to describe, and a watermark would silently swallow
+    // the messages before it.
+    //
+    // It also puts a previous compaction's summary — which arrives from the
+    // browser as a system message at index 1 — inside the folded range, which
+    // is what makes the next compaction an *update* of it rather than a
+    // summary of a summary.
+    let from = 1;
 
     let mut total = 0;
     let mut to = messages.len();
@@ -423,8 +440,9 @@ mod tests {
         let messages = conversation(40, &"word ".repeat(50));
         let selected = select(&messages, 2_000).expect("a long conversation is foldable");
 
-        // The system message and the first user turn survive.
-        assert_eq!(selected.from, 2, "fold begins after the first user message");
+        // Only the generated system message is kept at the head, so the fold
+        // is a prefix — which is the shape the browser can persist (§7.6).
+        assert_eq!(selected.from, 1, "the fold must start right after the system prompt");
         assert!(selected.to < messages.len(), "a tail is kept");
 
         // The tail is budgeted by tokens, not by message count.
@@ -461,21 +479,36 @@ mod tests {
 
     #[test]
     fn an_earlier_summary_is_folded_back_in_rather_than_protected() {
-        // This is what makes repeated compaction an update rather than a
-        // summary of summaries.
+        // What makes repeated compaction an update rather than a summary of a
+        // summary. The earlier version of this test sliced `messages[1..to]`
+        // by hand rather than the range `select` returns, so it passed while
+        // the caller — which uses `selection.from..selection.to` — never saw
+        // the summary at all. Assert on the real range.
         let mut messages = vec![message("system", "prompt"), message("system", "earlier summary")];
         messages.extend(conversation(30, &"word ".repeat(40)).into_iter().skip(1));
 
         let selected = select(&messages, 1_000).expect("foldable");
-        assert!(selected.from > 2, "the fold starts after the first user turn");
+        let folded = transcript(&messages[selected.from..selected.to]);
         assert!(
-            messages[..selected.from].iter().any(|m| m["content"] == "earlier summary"),
-            "sanity: the earlier summary sits in the head region"
+            folded.contains("earlier summary"),
+            "the summariser must receive the previous summary: {}",
+            &folded[..200.min(folded.len())]
         );
-        // It is inside neither the protected system message nor the tail, so
-        // the transcript handed to the summariser contains it.
-        let folded = transcript(&messages[1..selected.to]);
-        assert!(folded.contains("earlier summary"), "got: {}", &folded[..200.min(folded.len())]);
+    }
+
+    #[test]
+    fn the_fold_is_always_a_prefix_the_browser_can_persist() {
+        // The browser stores one watermark, which can only mean "everything up
+        // to here". A fold that began later would be persisted as a prefix
+        // anyway, silently dropping the messages it claimed to protect.
+        for messages in [conversation(30, &"word ".repeat(40)), {
+            let mut with_summary = vec![message("system", "p"), message("system", "earlier")];
+            with_summary.extend(conversation(30, &"word ".repeat(40)).into_iter().skip(1));
+            with_summary
+        }] {
+            let selected = select(&messages, 1_000).expect("foldable");
+            assert_eq!(selected.from, 1, "nothing between the system prompt and the fold");
+        }
     }
 
     #[test]
