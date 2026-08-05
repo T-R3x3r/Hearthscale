@@ -143,6 +143,22 @@ impl Config {
         self.agent_dir().join("mcp.json")
     }
 
+    /// Notes the agent recorded with `remember`, loaded as the last segment of
+    /// every system prompt. The one file the denylist has an exception for,
+    /// and the exception is exactly this wide: `remember` writes here without
+    /// consulting the allowlist, and nothing else can reach it.
+    pub fn agent_memory_path(&self) -> PathBuf {
+        self.agent_dir().join("memory.md")
+    }
+
+    /// Installed skills, one directory each. Readable by the agent —
+    /// dereferencing a skill's own files is the point of skills — while writes
+    /// under the agent directory stay refused, so the model cannot author
+    /// itself a new capability.
+    pub fn agent_skills_dir(&self) -> PathBuf {
+        self.agent_dir().join(crate::agent::policy::SKILLS_DIR)
+    }
+
     /// Base for the single-instance lock. Deliberately the **default**
     /// application-support directory, not `data_dir`: two daemons pointed at
     /// different `--data-dir`s still share one Keychain token, so keying the

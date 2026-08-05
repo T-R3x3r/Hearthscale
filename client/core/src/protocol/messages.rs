@@ -156,6 +156,21 @@ pub struct McpServerStatus {
     pub error: Option<String>,
 }
 
+/// One installed skill, as the device reports it. The same display-mirror
+/// framing again — `agent/skills/` on the device is authoritative. A skill
+/// that failed to load is reported too, with `error` saying why: the settings
+/// row exists mainly to answer "I dropped a folder in, why is nothing
+/// happening?".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSkill {
+    pub name: String,
+    pub description: String,
+    pub loaded: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceHello {
@@ -166,6 +181,11 @@ pub struct DeviceHello {
     pub models: Vec<InstalledModel>,
     pub agent_folders: Vec<AgentFolder>,
     pub mcp_servers: Vec<McpServerStatus>,
+    pub agent_skills: Vec<AgentSkill>,
+    /// How many notes the agent has recorded. A count, never the notes: they
+    /// are the most personal thing the device holds, and the settings row only
+    /// needs to say memory exists and where to look.
+    pub agent_memory_notes: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

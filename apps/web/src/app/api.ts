@@ -24,6 +24,12 @@ export interface DeviceSummary {
     toolCount: number;
     error?: string;
   }[];
+  /** Display snapshot of the device's installed skills; same staleness. A
+   *  skill that failed to load appears with `loaded: false` and the reason. */
+  agentSkills?: { name: string; description: string; loaded: boolean; error?: string }[];
+  /** How many notes the agent has recorded on the device. A count only — the
+   *  notes themselves never leave the machine. */
+  agentMemoryNotes?: number;
   createdAt: string;
 }
 

@@ -6,8 +6,8 @@ edit, blocked on a real approval card, wrote the file on Allow; the remember
 checkbox made the next write silent via a durable tier grant in
 `policy.json`; and a reload rendered every turn's parts from Postgres.
 **Phase 3 (MCP + web search) is built and verified on real hardware
-2026-08-05**; **Phase 4 (memory and skills) is planned in detail but not
-started**, and Phase 5 remains a sketch. This is the working plan for turning
+2026-08-05**; **Phase 4 (memory and skills) is built, with its end-to-end
+browser pass still outstanding** (§6); Phase 5 remains a sketch. This is the working plan for turning
 the device from a streaming inference relay into an agent, and the standalone
 reference to build from. The engineering principles in
 [`AGENTS.md`](../../AGENTS.md) bind it: no speculative abstraction, the
@@ -1118,7 +1118,18 @@ wrong, type names included — `CallToolRequestParam` is now
 
 ## 6. Phase 4 — memory and skills
 
-Status: **planned in detail, not started.**
+Status: **built; the narrow suite passes and the device half is confirmed on
+real hardware 2026-08-05** — a real `hearthd` with Qwen2.5 7B on CUDA
+discovered a real skill and mirrored it through the broker into Postgres, and
+`hearthd agent skills|memory` behave against the real data directory. The
+end-to-end browser pass in §6.6 — the model choosing `skill` for a matching
+task, and a fact recalled in a later conversation — is **not yet done**.
+
+Two findings from the building, both recorded in place below: the native tool
+block outgrew the MCP budget floor when it went from ten definitions to twelve
+(§6.4), and a `SKILL.md` saved by a Windows editor carries a UTF-8 BOM, which
+made a file that visibly starts with `---` report as having no frontmatter
+(§6.3).
 
 **Deliverable:** tell the agent once that you go by Simon and prefer metric,
 and it still knows in tomorrow's conversation. Drop a folder containing a
@@ -1217,6 +1228,15 @@ context sizes they may never do.
 user action, consistent with folders and MCP servers being managed on the
 device (§6.5).
 
+⚠️ **The wire mirror carries a count, not the notes.** `agentMemoryNotes` is
+an integer on `device.hello`, so settings can say memory exists and how much
+of it there is. The notes themselves stay on the machine. The reason is that
+the display mirror is _stored_ — a device row in Postgres — so mirroring the
+text would put a durable server-side copy of the user's most personal
+recorded facts there to render one line. Skills mirror in full, because a
+skill is a file the user installed and the row's whole purpose is explaining
+one that failed to load.
+
 ### 6.3 Skills — `agent/skills/<name>/SKILL.md`
 
 A skill is a folder of instructions the model loads when a task matches it.
@@ -1237,6 +1257,15 @@ other harnesses work here unchanged.
 ⚠️ **There is no top-level `version` field** in the specification, though
 skills in the wild sometimes carry one. **Accept and ignore unknown keys**
 rather than rejecting the skill.
+
+⚠️ **Strip a leading UTF-8 BOM before looking for the `---`.** Notepad and
+PowerShell both write one, so a hand-authored `SKILL.md` on Windows is
+routinely `\u{feff}---\n…`. Without this the skill is reported as having no
+frontmatter — a baffling message about a file that visibly starts with `---`,
+and one a user has no way to act on. Two scalar fields do not justify a YAML
+dependency, so the block is hand-parsed: `key: value`, quoted values, and `|`
+/ `>` block scalars folded to one line; indented lines under an unknown key
+are skipped rather than parsed.
 
 #### The index goes in the prompt; the body does not
 
@@ -1299,6 +1328,14 @@ against the set rather than appended to it.
   prefix on every request; a small model handles `skill("processing-invoices")`
   far more reliably than a path; and the tool is the natural place to strip
   frontmatter, enforce the size cap and append the sibling-file listing.
+
+⚠️ **Twelve definitions serialize to ~5.8 KB, which overran the MCP budget's
+5,600-byte floor** (§5.5). The natives are counted first and never dropped, so
+a floor below them admits no MCP server at all on a small window — silently,
+because nothing in the budget arithmetic is wrong. The floor moved to 7,500
+bytes, and a test now asserts the floor clears the native block rather than
+hard-coding either number. **Any future native tool must re-check this**: the
+failure is invisible from the tool side.
 
 ### 6.5 Deliberately not in this phase
 
@@ -1498,8 +1535,9 @@ and `SKILL.md` support both land, with no change to the harness.
 
 **New:** `client/core/src/agent/` — `mod`, `tools`, `policy`,
 `tools/{fs,search,todo}` in Phase 1, widening per phase; `agent/mcp.rs` and the
-`McpTool` adapter in Phase 3 · `packages/ui` part, approval and mode components
-· protocol fixtures.
+`McpTool` adapter in Phase 3 · `agent/memory.rs`, `agent/skills.rs` and
+`tools/{memory,skill}.rs` in Phase 4 · `packages/ui` part, approval and mode
+components · protocol fixtures.
 
 **Modified:** `client/core/src/daemon.rs` (`serve`, `dispatch`) ·
 `client/core/src/engine.rs` (`build_request`, `stream_chat`, and
@@ -1513,8 +1551,8 @@ transport-child-process, which-command` — `reqwest` is the rustls feature, and
 `client/core/src/protocol/messages.rs` ·
 `apps/broker/src/{devices/plane,relay/router,relay/browser-plane,config}.ts` ·
 `apps/web/src/app/chat/{ChatTranscript,ChatPage,Composer}.tsx` ·
-`apps/web/src/app/DevicesPage.tsx` (granted folders, then MCP status) ·
-`packages/db`
+`apps/web/src/app/DevicesPage.tsx` (granted folders, then MCP status, then
+skills and the memory count) · `packages/db`
 
 - `apps/api` (parts persistence, Phase 2) · `packages/fake-device`.
 

@@ -43,6 +43,8 @@ devicesRouter.get('/devices', async (req, res) => {
         models: row.models,
         agentFolders: row.agentFolders,
         mcpServers: row.mcpServers,
+        agentSkills: row.agentSkills,
+        agentMemoryNotes: row.agentMemoryNotes,
         createdAt: row.createdAt,
       })),
   });

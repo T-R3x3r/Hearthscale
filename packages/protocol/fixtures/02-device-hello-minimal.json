@@ -1,6 +1,6 @@
 {
   "kind": "message",
-  "note": "no deviceName, no per-model contextLength/sizeBytes, empty model, folder and MCP lists",
+  "note": "no deviceName, no per-model contextLength/sizeBytes, empty model, folder, MCP and skill lists",
   "value": {
     "v": 1,
     "type": "device.hello",
@@ -14,7 +14,9 @@
       },
       "models": [],
       "agentFolders": [],
-      "mcpServers": []
+      "mcpServers": [],
+      "agentSkills": [],
+      "agentMemoryNotes": 0
     }
   }
 }

@@ -29,7 +29,9 @@ function connect(registry: DeviceRegistry, deviceId: string, userId = 'user-1') 
     hardware: DEFAULT_HARDWARE,
     models: [],
     agentFolders: [],
-      mcpServers: [],
+    mcpServers: [],
+    agentSkills: [],
+    agentMemoryNotes: 0,
   });
   return link;
 }

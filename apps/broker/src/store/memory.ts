@@ -33,6 +33,8 @@ export class MemoryStore implements Store {
       models: [],
       agentFolders: [],
       mcpServers: [],
+      agentSkills: [],
+      agentMemoryNotes: 0,
       online: false,
       lastSeenAt: null,
       createdAt: new Date(),
@@ -70,6 +72,9 @@ export class MemoryStore implements Store {
     if (presence.models !== undefined) device.models = presence.models;
     if (presence.agentFolders !== undefined) device.agentFolders = presence.agentFolders;
     if (presence.mcpServers !== undefined) device.mcpServers = presence.mcpServers;
+    if (presence.agentSkills !== undefined) device.agentSkills = presence.agentSkills;
+    if (presence.agentMemoryNotes !== undefined)
+      device.agentMemoryNotes = presence.agentMemoryNotes;
     if (presence.name !== undefined) device.name = presence.name;
   }
 

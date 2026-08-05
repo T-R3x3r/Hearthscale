@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, gt } from 'drizzle-orm';
 import { device, pairingCode, session, type Database } from '@hearthscale/db';
-import type { AgentFolder, HardwareInfo, InstalledModel, McpServerStatus } from '@hearthscale/protocol';
+import type {
+  AgentFolder,
+  AgentSkill,
+  HardwareInfo,
+  InstalledModel,
+  McpServerStatus,
+} from '@hearthscale/protocol';
 import type {
   DevicePresenceUpdate,
   DeviceRecord,
@@ -81,6 +87,10 @@ export class DrizzleStore implements Store {
         ...(presence.models !== undefined ? { models: presence.models } : {}),
         ...(presence.agentFolders !== undefined ? { agentFolders: presence.agentFolders } : {}),
         ...(presence.mcpServers !== undefined ? { mcpServers: presence.mcpServers } : {}),
+        ...(presence.agentSkills !== undefined ? { agentSkills: presence.agentSkills } : {}),
+        ...(presence.agentMemoryNotes !== undefined
+          ? { agentMemoryNotes: presence.agentMemoryNotes }
+          : {}),
         ...(presence.name !== undefined ? { name: presence.name } : {}),
       })
       .where(eq(device.id, deviceId));
@@ -169,6 +179,8 @@ function toDeviceRecord(row: DeviceRow): DeviceRecord {
     models: (row.models as InstalledModel[] | null) ?? [],
     agentFolders: (row.agentFolders as AgentFolder[] | null) ?? [],
     mcpServers: (row.mcpServers as McpServerStatus[] | null) ?? [],
+    agentSkills: (row.agentSkills as AgentSkill[] | null) ?? [],
+    agentMemoryNotes: row.agentMemoryNotes ?? 0,
     online: row.online,
     lastSeenAt: row.lastSeenAt,
     createdAt: row.createdAt,

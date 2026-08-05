@@ -14,6 +14,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::protocol::AgentMode;
 
+/// Installed skills, relative to the agent directory. Named here rather than
+/// only in `Config` because the read carve-out below and the path the daemon
+/// hands the loop must be the same directory — two spellings of it is one
+/// spelling too many.
+pub const SKILLS_DIR: &str = "skills";
+
 /// What a tool can do to the machine, declared by the tool itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Tier {
@@ -128,12 +134,28 @@ impl Policy {
     /// the model, which reads it verbatim — a refusal that explains itself
     /// gets a sensible retry, one that does not gets the same call again.
     pub fn check_path(&self, raw: &str) -> Result<PathBuf, String> {
+        // The one carve-out in the denylist: an installed skill's own files.
+        // A skill that cannot reference the scripts and templates beside it is
+        // not a working skill, and no grant would ever cover this directory
+        // because no user thinks to grant it. Reads only — `check_path_writable`
+        // never consults this, so a skill still cannot rewrite itself.
+        if let Some(path) = self.skills_read(raw) {
+            return Ok(path);
+        }
         let path = self.admissible(raw)?;
         if self.folders.iter().any(|folder| contains(&folder.path, &path)) {
             Ok(path)
         } else {
             Err(format!("{raw} is outside the folders you can access. Granted: {}", self.granted()))
         }
+    }
+
+    /// `Some` when `raw` names something inside `agent/skills/`, which is
+    /// readable without a grant.
+    fn skills_read(&self, raw: &str) -> Option<PathBuf> {
+        let root = self.denied_root.as_deref()?.join(SKILLS_DIR);
+        let path = normalize(raw).ok()?;
+        contains(&root, &path).then_some(path)
     }
 
     /// As [`check_path`], but the covering grant must be writable.
@@ -451,6 +473,43 @@ mod tests {
         }
         // The rest of the granted folder stays reachable.
         assert!(reloaded.check_path(dir.path().join("notes.md").to_str().unwrap()).is_ok());
+    }
+
+    #[test]
+    fn skills_are_readable_without_a_grant_and_writable_by_nobody() {
+        // The one carve-out. A skill's bundled files must be readable — no
+        // user would ever think to grant that directory — while every write
+        // under the agent directory, `skills/` included, stays refused.
+        let dir = tempfile::tempdir().unwrap();
+        let agent_dir = dir.path().join("agent");
+        std::fs::create_dir_all(&agent_dir).unwrap();
+        let policy = Policy::load(&agent_dir.join("policy.json"));
+
+        let reference = agent_dir.join(SKILLS_DIR).join("filing/references/rates.csv");
+        let reference = reference.to_str().unwrap();
+        assert!(policy.check_path(reference).is_ok(), "with no grant at all, and no folders");
+        assert!(policy.check_path_writable(reference).is_err());
+
+        // The carve-out is exactly one directory wide: its parent is not in it.
+        let sibling = agent_dir.join("policy.json");
+        assert!(policy.check_path(sibling.to_str().unwrap()).is_err());
+        let memory = agent_dir.join("memory.md");
+        assert!(
+            policy.check_path(memory.to_str().unwrap()).is_err(),
+            "memory is reachable only through remember, which takes no path"
+        );
+    }
+
+    #[test]
+    fn the_skills_carve_out_cannot_be_escaped_with_dot_dot() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent_dir = dir.path().join("agent");
+        std::fs::create_dir_all(&agent_dir).unwrap();
+        let policy = Policy::load(&agent_dir.join("policy.json"));
+
+        let escape = agent_dir.join(SKILLS_DIR).join("../policy.json");
+        let error = policy.check_path(escape.to_str().unwrap()).unwrap_err();
+        assert!(error.contains("configuration"), "lexical resolution comes first: {error}");
     }
 
     #[test]

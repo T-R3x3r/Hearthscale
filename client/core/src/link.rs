@@ -32,9 +32,8 @@ use uuid::Uuid;
 
 use crate::backoff::{Backoff, BackoffConfig};
 use crate::protocol::{
-    parse_message, AgentFolder, Body, ChatAnswer, DeviceHeartbeat, DeviceHello, HardwareInfo,
-    McpServerStatus,
-    InferenceRequest, InstalledModel, Message,
+    parse_message, AgentFolder, AgentSkill, Body, ChatAnswer, DeviceHeartbeat, DeviceHello,
+    HardwareInfo, InferenceRequest, InstalledModel, McpServerStatus, Message,
 };
 use crate::storage::DeviceCredentials;
 
@@ -68,6 +67,12 @@ pub struct LinkConfig {
     pub agent_folders: Vec<AgentFolder>,
     /// Snapshot of the MCP servers, same display-mirror framing.
     pub mcp_servers: Vec<McpServerStatus>,
+    /// Snapshot of the installed skills, including the ones that failed to
+    /// load — the settings row is mostly there to explain a skill that isn't
+    /// working.
+    pub agent_skills: Vec<AgentSkill>,
+    /// How many notes the agent has recorded. A count, never the notes.
+    pub agent_memory_notes: u32,
     pub heartbeat_interval: Duration,
     pub backoff: BackoffConfig,
 }
@@ -87,6 +92,8 @@ impl LinkConfig {
             models,
             agent_folders: Vec::new(),
             mcp_servers: Vec::new(),
+            agent_skills: Vec::new(),
+            agent_memory_notes: 0,
             heartbeat_interval: HEARTBEAT_INTERVAL,
             backoff: BackoffConfig::default(),
         }
@@ -229,6 +236,8 @@ async fn connect_and_serve(
         models: config.models.clone(),
         agent_folders: config.agent_folders.clone(),
         mcp_servers: config.mcp_servers.clone(),
+        agent_skills: config.agent_skills.clone(),
+        agent_memory_notes: config.agent_memory_notes,
     }));
 
     // First message, immediately. The broker's 10 s deadline starts at the

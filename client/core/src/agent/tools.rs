@@ -8,8 +8,10 @@
 mod ask;
 mod fetch;
 mod fs;
+mod memory;
 mod search;
 mod shell;
+mod skill;
 mod todo;
 
 use std::path::PathBuf;
@@ -21,6 +23,7 @@ use serde_json::{json, Value};
 use crate::protocol::AskKind;
 
 use super::policy::{Policy, Tier};
+use super::skills::SkillSet;
 
 /// Everything a tool needs beyond its arguments. The policy sits behind a
 /// lock — not for parallelism (tools run one at a time) but because a
@@ -28,8 +31,13 @@ use super::policy::{Policy, Tier};
 /// same turn.
 pub struct ToolContext {
     pub policy: Mutex<Policy>,
-    /// Where a mid-turn grant or `remember` is persisted.
+    /// Where a mid-turn grant is persisted.
     pub policy_path: PathBuf,
+    /// The file `remember` appends to. A path rather than an argument to the
+    /// tool: that is what makes the denylist exception one file wide.
+    pub memory_path: PathBuf,
+    /// The turn's skills, scanned once at turn start like the tool list.
+    pub skills: SkillSet,
 }
 
 impl ToolContext {
@@ -105,6 +113,8 @@ impl Registry {
                 Box::new(fetch::FetchUrl),
                 Box::new(ask::Clarify),
                 Box::new(ask::RequestDirectory),
+                Box::new(skill::LoadSkill),
+                Box::new(memory::Remember),
             ],
         }
     }

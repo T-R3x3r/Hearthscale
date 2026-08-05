@@ -170,9 +170,7 @@ export function DevicesPage() {
                       >
                         Agent:{' '}
                         {device.agentFolders
-                          ?.map(
-                            (folder) => `${folder.path}${folder.write ? ' (writable)' : ''}`,
-                          )
+                          ?.map((folder) => `${folder.path}${folder.write ? ' (writable)' : ''}`)
                           .join(', ')}
                       </p>
                     )}
@@ -194,6 +192,39 @@ export function DevicesPage() {
                               : `${server.name} (${server.status})`,
                           )
                           .join(', ')}
+                      </p>
+                    )}
+                    {(device.agentSkills?.length ?? 0) > 0 && (
+                      <p
+                        className="mt-1 mb-0 font-mono text-[11px]"
+                        style={{ color: 'var(--fg3)' }}
+                        aria-label="Agent skills"
+                        // The reason a skill did not load is the whole point
+                        // of showing the ones that failed.
+                        title={device.agentSkills
+                          ?.filter((skill) => skill.error)
+                          .map((skill) => `${skill.name}: ${skill.error}`)
+                          .join('\n')}
+                      >
+                        Skills:{' '}
+                        {device.agentSkills
+                          ?.map((skill) =>
+                            skill.loaded ? skill.name : `${skill.name} (not loaded)`,
+                          )
+                          .join(', ')}
+                      </p>
+                    )}
+                    {(device.agentMemoryNotes ?? 0) > 0 && (
+                      <p
+                        className="mt-1 mb-0 font-mono text-[11px]"
+                        style={{ color: 'var(--fg3)' }}
+                        aria-label="Agent memory"
+                      >
+                        {/* A count, never the notes: they stay on the device,
+                            where `hearthd agent memory` shows and clears
+                            them. */}
+                        Memory: {device.agentMemoryNotes} note
+                        {device.agentMemoryNotes === 1 ? '' : 's'} on the device
                       </p>
                     )}
                   </div>

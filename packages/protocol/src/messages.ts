@@ -84,6 +84,22 @@ export const mcpServerStatusSchema = z.object({
 });
 export type McpServerStatus = z.infer<typeof mcpServerStatusSchema>;
 
+/**
+ * One installed skill, as the device reports it. Same display-mirror framing
+ * again: `agent/skills/` on the device is authoritative. A skill that failed
+ * to load is reported too, with `error` saying why — the settings row exists
+ * mainly to answer "I dropped a folder in, why is nothing happening?", and a
+ * skill that silently does not load is indistinguishable from one the model
+ * chose not to use.
+ */
+export const agentSkillSchema = z.object({
+  name: z.string().min(1),
+  description: z.string(),
+  loaded: z.boolean(),
+  error: z.string().optional(),
+});
+export type AgentSkill = z.infer<typeof agentSkillSchema>;
+
 export const deviceHelloPayload = z.object({
   deviceToken: z.string().min(1),
   deviceName: z.string().min(1).optional(),
@@ -91,6 +107,14 @@ export const deviceHelloPayload = z.object({
   models: z.array(installedModelSchema),
   agentFolders: z.array(agentFolderSchema),
   mcpServers: z.array(mcpServerStatusSchema),
+  agentSkills: z.array(agentSkillSchema),
+  /**
+   * How many notes the agent has recorded. A count, never the notes: they are
+   * the most personal thing the device holds, the settings row only needs to
+   * say that memory exists and where to look, and `hearthd agent memory` shows
+   * the text on the machine that owns it.
+   */
+  agentMemoryNotes: z.int().nonnegative(),
 });
 
 export const deviceHeartbeatPayload = z.object({

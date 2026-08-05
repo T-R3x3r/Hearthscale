@@ -1,4 +1,10 @@
-import type { AgentFolder, HardwareInfo, InstalledModel, McpServerStatus } from '@hearthscale/protocol';
+import type {
+  AgentFolder,
+  AgentSkill,
+  HardwareInfo,
+  InstalledModel,
+  McpServerStatus,
+} from '@hearthscale/protocol';
 
 /**
  * The broker's persistence port.
@@ -62,6 +68,8 @@ export interface DeviceRecord {
   models: InstalledModel[];
   agentFolders: AgentFolder[];
   mcpServers: McpServerStatus[];
+  agentSkills: AgentSkill[];
+  agentMemoryNotes: number;
   online: boolean;
   lastSeenAt: Date | null;
   createdAt: Date;
@@ -77,6 +85,8 @@ export interface DevicePresenceUpdate {
   models?: InstalledModel[];
   agentFolders?: AgentFolder[];
   mcpServers?: McpServerStatus[];
+  agentSkills?: AgentSkill[];
+  agentMemoryNotes?: number;
   name?: string | null;
 }
 

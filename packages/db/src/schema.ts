@@ -129,6 +129,13 @@ export const device = hs.table(
      *  `agentFolders`: display only, refreshed per hello, stale between
      *  connects. */
     mcpServers: jsonb('mcp_servers').notNull().default([]),
+    /** Mirror of the device's installed skills, including any that failed to
+     *  load — display only, same framing again. */
+    agentSkills: jsonb('agent_skills').notNull().default([]),
+    /** How many notes the agent has recorded on the device. A count, never the
+     *  notes: those are the most personal thing the device holds and never
+     *  leave it. */
+    agentMemoryNotes: integer('agent_memory_notes').notNull().default(0),
     /** Set when the device is unpaired; a revoked token is refused at hello. */
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

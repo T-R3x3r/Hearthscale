@@ -362,6 +362,30 @@ impl Daemon {
                 .iter()
                 .map(|status| status.to_wire())
                 .collect();
+            let skills = crate::agent::skills::SkillSet::discover(&self.config.agent_skills_dir());
+            link_config.agent_skills = skills
+                .skills()
+                .iter()
+                .map(|skill| crate::protocol::AgentSkill {
+                    name: skill.name.clone(),
+                    description: skill.description.clone(),
+                    loaded: true,
+                    error: None,
+                })
+                // A directory that failed to load is reported too: the row
+                // exists mainly to explain a skill that is not working.
+                .chain(skills.skipped().iter().map(|skipped| crate::protocol::AgentSkill {
+                    name: skipped.dir.clone(),
+                    description: String::new(),
+                    loaded: false,
+                    error: Some(skipped.reason.clone()),
+                }))
+                .collect();
+            // The count, never the notes — those stay on the machine that
+            // owns them, where `hearthd agent memory` shows them.
+            link_config.agent_memory_notes =
+                crate::agent::memory::Memory::load(&self.config.agent_memory_path())
+                    .note_count();
 
             let (link_events_tx, mut link_events_rx) = mpsc::channel(64);
             let (handle, link_task) = link::spawn(link_config, link_events_tx);
@@ -539,6 +563,9 @@ impl Daemon {
         let agent_turn = request.agent.map(|options| agent::TurnConfig {
             mode: options.mode,
             policy_path: self.config.agent_policy_path(),
+            memory_path: self.config.agent_memory_path(),
+            skills_dir: self.config.agent_skills_dir(),
+            context_length: Some(model.context_length),
             mcp_tools: mcp.snapshot(Some(model.context_length)),
         });
 

@@ -184,6 +184,8 @@ export class DevicePlane {
       models: payload.models,
       agentFolders: payload.agentFolders,
       mcpServers: payload.mcpServers,
+      agentSkills: payload.agentSkills,
+      agentMemoryNotes: payload.agentMemoryNotes,
     });
 
     this.#log.info(

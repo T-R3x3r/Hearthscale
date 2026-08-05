@@ -54,6 +54,8 @@ describe('DevicePlane', () => {
       models: DEFAULT_MODELS,
       agentFolders: [],
       mcpServers: [],
+      agentSkills: [],
+      agentMemoryNotes: 0,
     });
 
   async function connected(): Promise<FakeSocket> {
