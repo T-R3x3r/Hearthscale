@@ -26,12 +26,39 @@ The device opens an **outbound** WSS connection to the broker and MUST send `dev
   "deviceName": "Mac mini (living room)",
   "hardware": { "platform": "macos", "chip": "Apple M4", "memoryBytes": 34359738368 },
   "models": [
-    { "id": "qwen3-8b-q4_k_m", "name": "Qwen3 8B", "contextLength": 32768, "sizeBytes": 5030000000 }
-  ]
+    {
+      "id": "qwen3-8b-q4_k_m",
+      "name": "Qwen3 8B",
+      "toolSupport": "native",
+      "contextLength": 32768,
+      "sizeBytes": 5030000000
+    }
+  ],
+  "agentFolders": [{ "path": "/Users/simon/Documents", "write": true }],
+  "mcpServers": [{ "name": "exa", "status": "ready", "toolCount": 1 }],
+  "agentSkills": [
+    { "name": "filing-expenses", "description": "Files an expense claim.", "loaded": true }
+  ],
+  "agentMemoryNotes": 3
 }
 ```
 
 `deviceName` is optional. `platform` ∈ `macos | windows | linux`.
+`agentFolders`, `mcpServers` and `agentSkills` are display mirrors — the
+device's `agent/policy.json`, `agent/mcp.json` and `agent/skills/` stay
+authoritative, and every snapshot goes stale between connects. A skill that
+failed to load is reported with `loaded: false` and an `error` saying why;
+that row is most of the reason the mirror exists. `agentMemoryNotes` is a
+**count only** — the notes themselves never leave the device, and are read
+there with `hearthd agent memory`. `status` ∈
+`disabled | connecting | ready | failed | skipped`; `skipped` means the
+server is connected but over the loaded model's tool-definition budget, and
+the optional `error` string carries the failure or skip reason.
+`toolSupport` ∈ `native | generic | none` and is **required**: whether the
+loaded model can drive the agent loop, answered by the running engine's
+`GET /props` (never the catalog). `generic` works through the engine's
+fallback handler — more tokens, less reliable — and is reported as its own
+state so the composer can say so.
 
 ### `device.heartbeat` (device → broker)
 
@@ -57,13 +84,40 @@ Sent every 10 s. The broker marks a device offline after 30 s without a heartbea
 
 `messages` is the full conversation (device is stateless). `role` ∈ `system | user | assistant`. `params` and each of its fields are optional.
 
+`agent` is optional; its presence routes the device into the agent loop
+(`docs/mvp/06-agent-harness.md`): `{ "agent": { "mode": "auto" } }`, with
+`mode` ∈ `manual | auto | trusted | bypass`. Absence means plain chat.
+
 ### `inference.chunk` (device → broker)
 
 ```json
 { "requestId": "0f8a…", "delta": "Hel" }
 ```
 
-One per token batch, in order. `delta` may be empty.
+One per token batch, in order. `delta` may be empty — and an agent turn uses
+an empty delta as a deliberate keepalive while the model produces only
+invisible output (reasoning, tool-call arguments), so the broker's idle
+deadline reads the device as alive.
+
+### `inference.part` (device → broker)
+
+```json
+{
+  "requestId": "0f8a…",
+  "partId": "call-1",
+  "kind": "tool",
+  "status": "running",
+  "title": "Reading quarterly.xlsx",
+  "detail": "- [x] find the spreadsheet\n- [ ] read it"
+}
+```
+
+One entry in an agent turn's ordered part list. The same `partId` is re-sent
+as the part changes state (`pending → running → completed | failed`); the
+receiver **upserts by id** rather than appending. `kind` ∈ `tool` (later
+phases add kinds, not messages). `detail` is optional. Text keeps flowing
+over `inference.chunk` — text is a stream, tool calls are records. Only sent
+during agent turns; never terminal.
 
 ### `inference.done` (device → broker)
 
@@ -109,7 +163,9 @@ The browser opens a WSS connection authenticated by the Better Auth session cook
 }
 ```
 
-The `requestId` is minted by the browser and reused verbatim in the relayed stream. The broker MUST verify the device belongs to the session's user, then forwards as `inference.request` and relays `inference.chunk` / `inference.done` / `inference.error` back unchanged. If the device is offline, the broker itself answers with `inference.error` (`DEVICE_OFFLINE`).
+The `requestId` is minted by the browser and reused verbatim in the relayed stream. The broker MUST verify the device belongs to the session's user, then forwards as `inference.request` and relays `inference.chunk` / `inference.part` / `inference.done` / `inference.error` back unchanged. If the device is offline, the broker itself answers with `inference.error` (`DEVICE_OFFLINE`). The optional `agent` object travels through unchanged (see `inference.request`).
+
+The broker's per-request deadline is **idle-based**: it re-arms on every chunk and part, so an agent turn that spends minutes in tool calls survives while a silent device still fails with `TIMEOUT`.
 
 Chat persistence is the web app's job, not the broker's.
 

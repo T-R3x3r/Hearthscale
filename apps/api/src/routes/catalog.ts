@@ -8,8 +8,8 @@ export const catalogRouter: Router = Router();
  * The model catalog the desktop client fetches at startup.
  *
  * **Deliberately unauthenticated.** The client needs this before it has a
- * device token: onboarding shows "we recommend Qwen3 14B for this Mac" on the
- * hardware screen, which runs before pairing completes. Requiring auth would
+ * device token: onboarding shows the recommended model on the hardware
+ * screen, which runs before pairing completes. Requiring auth would
  * mean either shipping a second bootstrap credential or reordering onboarding
  * so the user picks a model after pairing — neither worth it for a list of
  * public Hugging Face URLs that leaks nothing about any account.

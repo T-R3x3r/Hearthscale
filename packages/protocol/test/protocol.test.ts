@@ -20,8 +20,20 @@ const examplePayloads: { [T in MessageType]: Message<T>['payload'] } = {
     deviceName: 'Mac mini (living room)',
     hardware: { platform: 'macos', chip: 'Apple M4', memoryBytes: 34_359_738_368 },
     models: [
-      { id: 'qwen3-8b-q4_k_m', name: 'Qwen3 8B', contextLength: 32768, sizeBytes: 5_030_000_000 },
+      {
+        id: 'qwen3-8b-q4_k_m',
+        name: 'Qwen3 8B',
+        toolSupport: 'native',
+        contextLength: 32768,
+        sizeBytes: 5_030_000_000,
+      },
     ],
+    agentFolders: [{ path: '/Users/simon/Documents', write: false }],
+    mcpServers: [{ name: 'exa', status: 'ready', toolCount: 2 }],
+    agentSkills: [
+      { name: 'filing-expenses', description: 'Files an expense claim.', loaded: true },
+    ],
+    agentMemoryNotes: 2,
   },
   'device.heartbeat': { activeRequests: 1, memoryUsedBytes: 9_000_000_000 },
   'inference.request': {
@@ -32,8 +44,36 @@ const examplePayloads: { [T in MessageType]: Message<T>['payload'] } = {
       { role: 'user', content: 'Hello!' },
     ],
     params: { temperature: 0.7, maxTokens: 512 },
+    agent: { mode: 'auto' },
   },
   'inference.chunk': { requestId: uuid(), delta: 'Hel' },
+  'inference.part': {
+    requestId: uuid(),
+    partId: 'call-1',
+    kind: 'tool',
+    status: 'running',
+    title: 'Reading quarterly.xlsx',
+    detail: 'showing lines 1–40',
+  },
+  'inference.ask': {
+    requestId: uuid(),
+    askId: uuid(),
+    kind: 'permission',
+    title: 'Write groceries.txt',
+    detail: 'milk\noat flakes',
+  },
+  'chat.answer': {
+    requestId: uuid(),
+    askId: uuid(),
+    allow: true,
+    remember: true,
+  },
+  'inference.compacted': {
+    requestId: uuid(),
+    summary: '## Objective\n- file the expense claim',
+    fromIndex: 1,
+    throughIndex: 9,
+  },
   'inference.done': {
     requestId: uuid(),
     finishReason: 'stop',

@@ -231,12 +231,27 @@ fn ordered_without_force(
 
 /// The one COM touchpoint in the crate: DXGI adapter enumeration. Everything
 /// else stays on flat Win32 through `windows-sys`.
+/// The largest dedicated VRAM among hardware adapters, if any. Lives here
+/// because this file is the crate's one COM touchpoint; the hardware probe
+/// reads it to size the model recommendation — on a discrete-GPU Windows
+/// machine, what fits is decided by VRAM, not system RAM.
+#[cfg(windows)]
+pub fn max_dedicated_vram_bytes() -> Option<u64> {
+    gpu::adapters()
+        .iter()
+        .filter(|adapter| !adapter.is_software)
+        .map(|adapter| adapter.dedicated_video_memory)
+        .max()
+        .filter(|&bytes| bytes > 0)
+}
+
 #[cfg(windows)]
 mod gpu {
     #[derive(Debug, Clone, Copy)]
     pub struct AdapterInfo {
         pub vendor_id: u32,
         pub is_software: bool,
+        pub dedicated_video_memory: u64,
     }
 
     pub fn adapters() -> Vec<AdapterInfo> {
@@ -257,6 +272,7 @@ mod gpu {
                     out.push(AdapterInfo {
                         vendor_id: desc.VendorId,
                         is_software: desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0,
+                        dedicated_video_memory: desc.DedicatedVideoMemory as u64,
                     });
                 }
                 index += 1;

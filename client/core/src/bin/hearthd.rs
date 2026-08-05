@@ -16,8 +16,9 @@ use hearth_core::daemon::{Daemon, DaemonError, DaemonEvent, Outcome};
 use hearth_core::download::Downloader;
 use hearth_core::hardware::HardwareProbe;
 use hearth_core::pairing::PairingEvent;
-use hearth_core::storage::{MemoryStore, TokenStore};
+use hearth_core::storage::{DeviceCredentials, MemoryStore, TokenStore};
 use tokio::sync::{mpsc, oneshot};
+use uuid::Uuid;
 
 #[derive(Parser)]
 #[command(name = "hearthd", about = "Hearth device daemon", version)]
@@ -42,6 +43,12 @@ struct Cli {
     /// a local broker without disturbing a real pairing.
     #[arg(long, global = true)]
     ephemeral: bool,
+
+    /// Run with this device token instead of the stored credentials — for a
+    /// local broker whose device row was seeded directly. Implies --ephemeral,
+    /// so the real pairing is never touched.
+    #[arg(long, global = true)]
+    token: Option<String>,
 
     #[command(subcommand)]
     command: Command,
@@ -72,6 +79,42 @@ enum Command {
     /// Local only — this does not tell the broker anything. Unpair from the
     /// web app to actually revoke the device.
     Unpair,
+    /// Manage what the agent may touch (`agent/policy.json`).
+    ///
+    /// The allowlist starts empty on purpose: until a folder is granted, the
+    /// agent can read nothing. Phase 2's `request_directory` flow will grow it
+    /// from inside a conversation; this is the direct route.
+    #[command(subcommand)]
+    Agent(AgentCommand),
+}
+
+#[derive(Subcommand)]
+enum AgentCommand {
+    /// Let the agent read files under a folder.
+    Grant {
+        path: String,
+        /// Also let it create and change files there.
+        #[arg(long)]
+        write: bool,
+    },
+    /// Remove a granted folder.
+    Revoke { path: String },
+    /// Show the granted folders.
+    Folders,
+    /// Connect to the configured MCP servers and show their status and tools.
+    Mcp,
+    /// Show what the agent has been told to remember.
+    ///
+    /// Pruning is a user action, like granting a folder: the agent can add a
+    /// note through a consent card, and only a human at the machine can
+    /// remove one.
+    Memory {
+        /// Clear every recorded note.
+        #[arg(long)]
+        forget: bool,
+    },
+    /// Show the installed skills, and any that could not be loaded.
+    Skills,
 }
 
 #[tokio::main]
@@ -96,8 +139,14 @@ async fn run() -> Result<(), DaemonError> {
     let cli = Cli::parse();
     let config = build_config(&cli)?;
 
-    let store: Arc<dyn TokenStore> =
-        if cli.ephemeral { Arc::new(MemoryStore::new()) } else { hearth_core::system_store() };
+    let store: Arc<dyn TokenStore> = match &cli.token {
+        Some(token) => Arc::new(MemoryStore::seeded(DeviceCredentials {
+            device_id: Uuid::new_v4(),
+            device_token: token.clone(),
+        })),
+        None if cli.ephemeral => Arc::new(MemoryStore::new()),
+        None => hearth_core::system_store(),
+    };
     let probe: Arc<dyn HardwareProbe> = hearth_core::system_probe();
 
     match cli.command {
@@ -118,6 +167,189 @@ async fn run() -> Result<(), DaemonError> {
         }
         Command::Run => serve(config, store, probe).await,
         Command::Download { model } => download(&config, probe.as_ref(), model.as_deref()).await,
+        Command::Agent(AgentCommand::Mcp) => {
+            mcp_status(&config, probe.as_ref()).await;
+            Ok(())
+        }
+        Command::Agent(AgentCommand::Skills) => {
+            skills_status(&config, probe.as_ref()).await;
+            Ok(())
+        }
+        Command::Agent(command) => {
+            agent_command(&config, command);
+            Ok(())
+        }
+    }
+}
+
+/// Connect like the daemon would, wait for every server to settle (or 15 s),
+/// and print what a turn would see. The tool budget depends on the loaded
+/// model's window, so this asks the catalog which model this machine runs —
+/// the same answer the daemon uses — and falls back to the conservative
+/// floor when neither catalog nor cache is reachable.
+async fn mcp_status(config: &Config, probe: &dyn HardwareProbe) {
+    use hearth_core::agent::mcp::{McpConfig, McpHub, ServerState};
+
+    let mcp_path = config.agent_mcp_path();
+    let parsed = McpConfig::load(&mcp_path);
+    if parsed.servers.is_empty() {
+        println!("No MCP servers configured (or the file is invalid).");
+        println!("Add servers to {}", mcp_path.display());
+        return;
+    }
+
+    let context_length = model_context_length(config, probe).await;
+
+    let natives: Vec<String> = hearth_core::agent::tools::Registry::new()
+        .names()
+        .iter()
+        .map(|name| name.to_string())
+        .collect();
+    let hub = McpHub::start(parsed, natives);
+
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        let settled = hub
+            .statuses(context_length)
+            .iter()
+            .all(|status| !matches!(status.state, ServerState::Connecting));
+        if settled || tokio::time::Instant::now() >= deadline {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+
+    for status in hub.statuses(context_length) {
+        let line = match &status.state {
+            ServerState::Disabled => "disabled".to_owned(),
+            ServerState::Connecting => {
+                "still connecting (15 s) — is the server reachable?".to_owned()
+            }
+            ServerState::Failed { error } => format!("failed: {error}"),
+            ServerState::Ready => match &status.skipped {
+                Some(reason) => format!("ready, but skipped — {reason}"),
+                None => format!("ready — {} tool(s)", status.tools.len()),
+            },
+        };
+        println!("{}: {line}", status.name);
+        for tool in &status.tools {
+            println!("    {tool}");
+        }
+        for refusal in &status.refused {
+            println!("    refused {refusal}");
+        }
+    }
+    hub.shutdown();
+}
+
+/// What the daemon would load on this machine, and how wide its window is.
+/// Both the tool budget and the skills index budget are shares of it, so a
+/// status command that guessed would report a trim the daemon never makes.
+async fn model_context_length(config: &Config, probe: &dyn HardwareProbe) -> Option<u32> {
+    match (load_catalog(config).await, probe.inference_memory_bytes()) {
+        (Ok(catalog), Ok(budget)) => {
+            catalog.recommend(budget).ok().map(|model| model.context_length)
+        }
+        _ => {
+            println!("(catalog unreachable — budget shown for the smallest window)\n");
+            None
+        }
+    }
+}
+
+/// What a turn would see in the prompt: every skill that loaded, every
+/// directory that did not, and whether the index fits.
+async fn skills_status(config: &Config, probe: &dyn HardwareProbe) {
+    use hearth_core::agent::skills::SkillSet;
+
+    let dir = config.agent_skills_dir();
+    let set = SkillSet::discover(&dir);
+    if set.skills().is_empty() && set.skipped().is_empty() {
+        println!("No skills installed.");
+        println!("Add one as {}{}<name>{}SKILL.md", dir.display(), SEP, SEP);
+        return;
+    }
+
+    for skill in set.skills() {
+        println!("{}", skill.name);
+        println!("    {}", skill.description);
+    }
+    // A skill that silently fails to load is indistinguishable from one the
+    // model chose not to use, so every skip prints its reason.
+    for skipped in set.skipped() {
+        println!("{} — skipped: {}", skipped.dir, skipped.reason);
+    }
+
+    if let Some(note) = set.index(model_context_length(config, probe).await).note {
+        println!("\n{note}");
+    }
+}
+
+/// The platform's path separator, for the one place a path is composed in
+/// prose rather than by `Path::join`.
+const SEP: char = std::path::MAIN_SEPARATOR;
+
+fn agent_command(config: &Config, command: AgentCommand) {
+    use hearth_core::agent::policy::Policy;
+
+    let path = config.agent_policy_path();
+    let mut policy = Policy::load(&path);
+
+    match command {
+        AgentCommand::Grant { path: folder, write } => match policy.grant_folder(&folder, write) {
+            Ok(()) => match policy.save(&path) {
+                Ok(()) => println!(
+                    "Granted. The agent can now {} files under {folder}.",
+                    if write { "read and write" } else { "read" }
+                ),
+                Err(error) => eprintln!("could not write {}: {error}", path.display()),
+            },
+            Err(reason) => eprintln!("not granted: {reason}"),
+        },
+        AgentCommand::Revoke { path: folder } => {
+            policy.revoke_folder(&folder);
+            match policy.save(&path) {
+                Ok(()) => println!("Revoked."),
+                Err(error) => eprintln!("could not write {}: {error}", path.display()),
+            }
+        }
+        // Async, so intercepted in `run()` before this sync helper.
+        AgentCommand::Mcp => unreachable!("mcp is handled in run()"),
+        AgentCommand::Memory { forget } => {
+            let memory_path = config.agent_memory_path();
+            if forget {
+                match hearth_core::agent::memory::forget(&memory_path) {
+                    Ok(()) => println!("Forgotten. The agent starts the next conversation blank."),
+                    Err(error) => eprintln!("could not clear {}: {error}", memory_path.display()),
+                }
+                return;
+            }
+            let memory = hearth_core::agent::memory::Memory::load(&memory_path);
+            if memory.is_empty() {
+                println!("Nothing remembered yet.");
+                println!("The agent records notes with your approval, as you work.");
+            } else {
+                println!("{}", memory.text());
+                println!("\n{}", memory_path.display());
+                println!("Clear it with `hearthd agent memory --forget`.");
+            }
+        }
+        // Async, so intercepted in `run()` before this sync helper.
+        AgentCommand::Skills => unreachable!("skills is handled in run()"),
+        AgentCommand::Folders => {
+            if policy.folders().is_empty() {
+                println!("No folders granted. The agent cannot read anything yet.");
+                println!("Grant one with `hearthd agent grant <absolute path>`.");
+            } else {
+                for folder in policy.folders() {
+                    println!(
+                        "{} ({})",
+                        folder.path.display(),
+                        if folder.write { "read + write" } else { "read-only" }
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -129,7 +361,7 @@ async fn download(
     let catalog = load_catalog(config).await?;
     let model = match model_id {
         Some(id) => catalog.require(id)?,
-        None => catalog.recommend(probe.probe()?.memory_bytes)?,
+        None => catalog.recommend(probe.inference_memory_bytes()?)?,
     };
 
     let target = Downloader::destination(&config.models_dir(), model);
@@ -323,7 +555,7 @@ async fn print_status(
 
     let catalog = load_catalog(config).await?;
     println!("\nModel");
-    match catalog.recommend(hardware.memory_bytes) {
+    match catalog.recommend(probe.inference_memory_bytes()?) {
         Ok(model) => {
             let weights = Downloader::destination(&config.models_dir(), model);
             println!("  Recommended: {} ({})", model.name, model.id);

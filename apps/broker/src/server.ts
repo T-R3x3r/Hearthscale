@@ -69,7 +69,7 @@ export function createBroker(options: BrokerOptions): Broker {
     store,
     logger,
     quota,
-    requestTimeoutMs: config.requestTimeoutMs,
+    idleTimeoutMs: config.idleTimeoutMs,
   });
 
   // Registry events drive the Postgres mirror *and* fail in-flight requests,

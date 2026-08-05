@@ -38,6 +38,11 @@ pub struct Config {
     /// `win-cpu/`). `None` means single-build: always on macOS, and on
     /// Windows when nothing multi-backend is installed.
     pub engine_root: Option<PathBuf>,
+    /// Catalog id to run instead of the memory-based recommendation
+    /// (`HEARTH_MODEL`). The stopgap until a real model picker exists: the
+    /// recommendation optimises for the largest model that fits, and the
+    /// machine's owner may prefer a faster one.
+    pub model_override: Option<String>,
 }
 
 impl Config {
@@ -65,6 +70,7 @@ impl Config {
             engine_binary,
             engine_binary_explicit,
             engine_root,
+            model_override: env("HEARTH_MODEL"),
         })
     }
 
@@ -115,6 +121,42 @@ impl Config {
     /// one left behind by a `SIGKILL` (`SHORTCUTS.md` §8.19).
     pub fn sidecar_record_path(&self) -> PathBuf {
         self.data_dir.join("engine.pid")
+    }
+
+    /// The agent's files (`docs/mvp/06-agent-harness.md` §2). Files rather
+    /// than database rows: the policy — and later the prompt and memory — are
+    /// the user's, and a machine with no network must still be able to read
+    /// them.
+    pub fn agent_dir(&self) -> PathBuf {
+        self.data_dir.join("agent")
+    }
+
+    /// Durable permission grants and the folder allowlist.
+    pub fn agent_policy_path(&self) -> PathBuf {
+        self.agent_dir().join("policy.json")
+    }
+
+    /// MCP server configuration. Lives in the agent directory deliberately:
+    /// the Phase 2 denylist refuses that directory in both directions, so a
+    /// model that can write files still cannot give itself a new server.
+    pub fn agent_mcp_path(&self) -> PathBuf {
+        self.agent_dir().join("mcp.json")
+    }
+
+    /// Notes the agent recorded with `remember`, loaded as the last segment of
+    /// every system prompt. The one file the denylist has an exception for,
+    /// and the exception is exactly this wide: `remember` writes here without
+    /// consulting the allowlist, and nothing else can reach it.
+    pub fn agent_memory_path(&self) -> PathBuf {
+        self.agent_dir().join("memory.md")
+    }
+
+    /// Installed skills, one directory each. Readable by the agent —
+    /// dereferencing a skill's own files is the point of skills — while writes
+    /// under the agent directory stay refused, so the model cannot author
+    /// itself a new capability.
+    pub fn agent_skills_dir(&self) -> PathBuf {
+        self.agent_dir().join(crate::agent::policy::SKILLS_DIR)
     }
 
     /// Base for the single-instance lock. Deliberately the **default**
@@ -209,6 +251,7 @@ mod tests {
             engine_binary: PathBuf::from("/tmp/llama-server"),
             engine_binary_explicit: false,
             engine_root: None,
+            model_override: None,
         }
     }
 

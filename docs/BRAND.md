@@ -141,8 +141,10 @@ mark: **Bone `#eaeff7` on dark, Navy `#0c162b` on light.** Tile version:
 
 ### Wordmark
 
-- **"Hearthscale"** — one word, capital H. Short form **"Hearth"** in running text
-  is fine; the company/product name is always "Hearthscale".
+- **"Hearthscale"** — one word, capital H, everywhere a reader can see it.
+  **No short form**: "Hearth" was dropped, including in running text. Internal
+  identifiers keep the `hearth` stem but never surface
+  ([`NAMING.md`](NAMING.md)).
 - Stacked / caps treatment (hero, app splash, social avatar): all-caps
   **HEARTHSCALE**, weight 600, letter-spacing **0.34em**.
 

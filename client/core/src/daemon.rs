@@ -17,6 +17,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::{interval, MissedTickBehavior};
 use uuid::Uuid;
 
+use crate::agent::{self, AgentEvent};
 use crate::backoff::{Backoff, BackoffConfig};
 use crate::catalog::{Catalog, CatalogError, CatalogLoader, CatalogModel};
 use crate::config::{Config, ConfigError};
@@ -26,8 +27,8 @@ use crate::hardware::{HardwareError, HardwareProbe};
 use crate::link::{self, LinkConfig, LinkEvent, LinkHandle};
 use crate::pairing::{PairingClient, PairingError, PairingEvent};
 use crate::protocol::{
-    Body, FinishReason, InferenceChunk, InferenceDone, InferenceError, InferenceRequest, Message,
-    WireErrorCode,
+    AgentFolder, Body, ChatAnswer, FinishReason, InferenceChunk, InferenceDone, InferenceError,
+    InferenceRequest, Message, WireErrorCode,
 };
 use crate::singleton::{InstanceLock, LockError};
 use crate::storage::{DeviceCredentials, StorageError, TokenStore};
@@ -184,10 +185,10 @@ impl Daemon {
         &self.catalog
     }
 
-    /// Which model this Mac should run.
+    /// Which model this machine should run — sized by inference memory
+    /// (dedicated VRAM on a Windows GPU box), not sticker RAM.
     pub fn recommended_model(&self) -> Result<&CatalogModel, DaemonError> {
-        let hardware = self.probe.probe()?;
-        Ok(self.catalog.recommend(hardware.memory_bytes)?)
+        Ok(self.catalog.recommend(self.probe.inference_memory_bytes()?)?)
     }
 
     /// Run the device-code exchange and store what comes back.
@@ -230,7 +231,21 @@ impl Daemon {
 
         emit(&events, DaemonEvent::State(DaemonState::Preparing)).await;
 
-        let model = self.catalog.recommend(hardware.memory_bytes)?.clone();
+        // MCP sessions outlive engine restarts: an `npx` server takes seconds
+        // to cold-start, which must not be paid per engine lifetime.
+        let mcp = crate::agent::mcp::McpHub::start(
+            crate::agent::mcp::McpConfig::load(&self.config.agent_mcp_path()),
+            crate::agent::tools::Registry::new().names().iter().map(|s| s.to_string()).collect(),
+        );
+
+        // `HEARTH_MODEL` pins a specific catalog entry; otherwise the largest
+        // model that fits the machine's *inference* memory — dedicated VRAM
+        // on a Windows GPU box, a share of unified memory on a Mac. The
+        // stopgap until a real model picker exists.
+        let model = match &self.config.model_override {
+            Some(id) => self.catalog.require(id)?.clone(),
+            None => self.catalog.recommend(self.probe.inference_memory_bytes()?)?.clone(),
+        };
         let weights = {
             let events = events.clone();
             let id = model.id.clone();
@@ -319,13 +334,57 @@ impl Daemon {
             }
             emit(&events, DaemonEvent::EngineStarted { port: engine.port() }).await;
 
+            // Ask the running engine — not the catalog — whether this model
+            // can drive the agent loop; the composer disables the toggle from
+            // this answer.
+            let tool_support = engine.client().tool_support().await;
             let mut link_config = LinkConfig::new(
                 link_url.clone(),
                 credentials.clone(),
                 hardware.clone(),
-                vec![model.to_installed()],
+                vec![model.to_installed(tool_support)],
             );
+            // A display snapshot for the web app's settings list; it goes
+            // stale between connects, and that is fine — the device stays
+            // authoritative.
+            link_config.agent_folders =
+                crate::agent::policy::Policy::load(&self.config.agent_policy_path())
+                    .folders()
+                    .iter()
+                    .map(|folder| AgentFolder {
+                        path: folder.path.display().to_string(),
+                        write: folder.write,
+                    })
+                    .collect();
             link_config.device_name = device_name.clone();
+            link_config.mcp_servers = mcp
+                .statuses(Some(model.context_length))
+                .iter()
+                .map(|status| status.to_wire())
+                .collect();
+            let skills = crate::agent::skills::SkillSet::discover(&self.config.agent_skills_dir());
+            link_config.agent_skills = skills
+                .skills()
+                .iter()
+                .map(|skill| crate::protocol::AgentSkill {
+                    name: skill.name.clone(),
+                    description: skill.description.clone(),
+                    loaded: true,
+                    error: None,
+                })
+                // A directory that failed to load is reported too: the row
+                // exists mainly to explain a skill that is not working.
+                .chain(skills.skipped().iter().map(|skipped| crate::protocol::AgentSkill {
+                    name: skipped.dir.clone(),
+                    description: String::new(),
+                    loaded: false,
+                    error: Some(skipped.reason.clone()),
+                }))
+                .collect();
+            // The count, never the notes — those stay on the machine that
+            // owns them, where `hearthd agent memory` shows them.
+            link_config.agent_memory_notes =
+                crate::agent::memory::Memory::load(&self.config.agent_memory_path()).note_count();
 
             let (link_events_tx, mut link_events_rx) = mpsc::channel(64);
             let (handle, link_task) = link::spawn(link_config, link_events_tx);
@@ -377,11 +436,13 @@ impl Daemon {
                                     .await;
                             }
                             LinkEvent::Cancel(request_id) => inflight.cancel(request_id),
+                            LinkEvent::Answer(answer) => inflight.answer(answer),
                             LinkEvent::Request(request) => {
                                 self.dispatch(
                                     *request,
                                     engine.client().clone(),
                                     &model,
+                                    &mcp,
                                     &handle,
                                     &inflight,
                                     &events,
@@ -429,6 +490,10 @@ impl Daemon {
             emit(&events, DaemonEvent::State(DaemonState::Replaced)).await;
         }
 
+        // Dropping the sessions cancels them; `npx` children must not
+        // outlive us.
+        mcp.shutdown();
+
         Ok(outcome)
     }
 
@@ -448,11 +513,13 @@ impl Daemon {
     }
 
     /// Start one generation, or refuse it.
+    #[allow(clippy::too_many_arguments)] // one call site; the engine pass's whole state flows through
     async fn dispatch(
         &self,
         request: InferenceRequest,
         client: LlamaClient,
         model: &CatalogModel,
+        mcp: &std::sync::Arc<crate::agent::mcp::McpHub>,
         handle: &LinkHandle,
         inflight: &Inflight,
         events: &mpsc::Sender<DaemonEvent>,
@@ -484,17 +551,30 @@ impl Daemon {
             return;
         }
 
-        let cancel_rx = inflight.register(request_id);
+        let (cancel_rx, answers_rx) = inflight.register(request_id);
         handle.set_active_requests(inflight.count());
         emit(events, DaemonEvent::RequestStarted { request_id }).await;
         emit(events, DaemonEvent::State(DaemonState::Online { active: inflight.count() })).await;
+
+        // The mode travels on the request; the policy lives on this machine.
+        // The MCP snapshot is taken here, while the loaded model's window is
+        // known — the turn holds it, satisfying §9.3 by construction.
+        let agent_turn = request.agent.map(|options| agent::TurnConfig {
+            mode: options.mode,
+            policy_path: self.config.agent_policy_path(),
+            memory_path: self.config.agent_memory_path(),
+            skills_dir: self.config.agent_skills_dir(),
+            context_length: Some(model.context_length),
+            mcp_tools: mcp.snapshot(Some(model.context_length)),
+            compact: options.compact,
+        });
 
         let handle = handle.clone();
         let events = events.clone();
         let inflight = inflight.clone();
 
         tokio::spawn(async move {
-            serve(client, request, cancel_rx, &handle, &events).await;
+            serve(client, request, agent_turn, cancel_rx, answers_rx, &handle, &events).await;
             inflight.finish(request_id);
             handle.set_active_requests(inflight.count());
             emit(&events, DaemonEvent::State(DaemonState::Online { active: inflight.count() }))
@@ -503,45 +583,65 @@ impl Daemon {
     }
 }
 
-/// Stream one request through the engine and back up the socket.
+/// Stream one request through the engine and back up the socket — plain chat,
+/// or the agent loop when the request carries a mode.
 ///
-/// Deltas travel through an unbounded channel to a forwarder task rather than
-/// being sent inline. Two reasons: the SSE callback is synchronous and cannot
-/// await, and the forwarder guarantees every chunk is on the wire *before* the
-/// terminal message — conformance rule 3 makes anything after `inference.done`
-/// invisible, so an out-of-order chunk is a silently truncated answer.
+/// Deltas and parts travel through an unbounded channel to a forwarder task
+/// rather than being sent inline. Two reasons: the SSE callback is synchronous
+/// and cannot await, and the forwarder guarantees everything is on the wire
+/// *before* the terminal message — conformance rule 3 makes anything after
+/// `inference.done` invisible, so an out-of-order chunk is a silently
+/// truncated answer. Ordering between text and tool parts is this same
+/// guarantee: one channel, sent in arrival order.
 async fn serve(
     client: LlamaClient,
     request: InferenceRequest,
-    cancel: oneshot::Receiver<()>,
+    agent_turn: Option<agent::TurnConfig>,
+    mut cancel: oneshot::Receiver<()>,
+    mut answers: mpsc::UnboundedReceiver<ChatAnswer>,
     handle: &LinkHandle,
     events: &mpsc::Sender<DaemonEvent>,
 ) {
     let request_id = request.request_id;
-    let (delta_tx, mut delta_rx) = mpsc::unbounded_channel::<String>();
+    let (event_tx, mut event_rx) = mpsc::unbounded_channel::<AgentEvent>();
 
     let forwarder = {
         let handle = handle.clone();
         tokio::spawn(async move {
-            while let Some(delta) = delta_rx.recv().await {
-                if !handle
-                    .send(Message::new(Body::InferenceChunk(InferenceChunk { request_id, delta })))
-                    .await
-                {
+            while let Some(event) = event_rx.recv().await {
+                let body = match event {
+                    AgentEvent::Delta(delta) => {
+                        Body::InferenceChunk(InferenceChunk { request_id, delta })
+                    }
+                    AgentEvent::Part(part) => Body::InferencePart(part),
+                    AgentEvent::Compacted(compacted) => Body::InferenceCompacted(compacted),
+                    AgentEvent::Ask(ask) => Body::InferenceAsk(ask),
+                };
+                if !handle.send(Message::new(body)).await {
                     return;
                 }
             }
         })
     };
 
-    let outcome = client
-        .stream_chat(&request, cancel, &mut |delta| {
-            let _ = delta_tx.send(delta);
-        })
-        .await;
+    let outcome = match agent_turn {
+        Some(config) => {
+            agent::run_agent(&client, &request, config, &mut cancel, &mut answers, &mut |event| {
+                let _ = event_tx.send(event);
+            })
+            .await
+        }
+        None => {
+            client
+                .stream_chat(&request, &mut cancel, &mut |delta| {
+                    let _ = event_tx.send(AgentEvent::Delta(delta));
+                })
+                .await
+        }
+    };
 
     // Closes the channel, which ends the forwarder once it has drained.
-    drop(delta_tx);
+    drop(event_tx);
     let _ = forwarder.await;
 
     match outcome {
@@ -580,37 +680,56 @@ async fn serve(
     }
 }
 
-/// Generations currently running, and the switch that stops each one.
+/// One running generation's handles: the switch that stops it, and the way
+/// the user's ask answers reach it.
+#[derive(Debug)]
+struct Slot {
+    cancel: oneshot::Sender<()>,
+    answers: mpsc::UnboundedSender<ChatAnswer>,
+}
+
+/// Generations currently running.
 #[derive(Debug, Clone, Default)]
 struct Inflight {
-    slots: Arc<Mutex<HashMap<Uuid, oneshot::Sender<()>>>>,
+    slots: Arc<Mutex<HashMap<Uuid, Slot>>>,
 }
 
 impl Inflight {
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, oneshot::Sender<()>>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, Slot>> {
         self.slots.lock().expect("inflight mutex is never held across a panic")
     }
 
-    fn register(&self, request_id: Uuid) -> oneshot::Receiver<()> {
-        let (tx, rx) = oneshot::channel();
-        self.lock().insert(request_id, tx);
-        rx
+    fn register(
+        &self,
+        request_id: Uuid,
+    ) -> (oneshot::Receiver<()>, mpsc::UnboundedReceiver<ChatAnswer>) {
+        let (cancel_tx, cancel_rx) = oneshot::channel();
+        let (answers_tx, answers_rx) = mpsc::unbounded_channel();
+        self.lock().insert(request_id, Slot { cancel: cancel_tx, answers: answers_tx });
+        (cancel_rx, answers_rx)
     }
 
     fn finish(&self, request_id: Uuid) {
         self.lock().remove(&request_id);
     }
 
+    /// An answer for an unknown or finished request is dropped, like a cancel.
+    fn answer(&self, answer: ChatAnswer) {
+        if let Some(slot) = self.lock().get(&answer.request_id) {
+            let _ = slot.answers.send(answer);
+        }
+    }
+
     /// Cancelling an unknown or already-finished request is a no-op, per spec.
     fn cancel(&self, request_id: Uuid) {
-        if let Some(sender) = self.lock().remove(&request_id) {
-            let _ = sender.send(());
+        if let Some(slot) = self.lock().remove(&request_id) {
+            let _ = slot.cancel.send(());
         }
     }
 
     fn cancel_all(&self) {
-        for (_, sender) in self.lock().drain() {
-            let _ = sender.send(());
+        for (_, slot) in self.lock().drain() {
+            let _ = slot.cancel.send(());
         }
     }
 
@@ -643,6 +762,7 @@ mod tests {
                 engine_binary: std::path::PathBuf::from("/tmp/llama-server"),
                 engine_binary_explicit: false,
                 engine_root: None,
+                model_override: None,
             },
             store,
             Arc::new(FixedProbe::with_memory(32 * 1024 * 1024 * 1024)),
@@ -661,7 +781,9 @@ mod tests {
                 size_bytes: 9_001_752_960,
                 sha256: "a".repeat(64),
                 url: "https://example.invalid/qwen3-14b.gguf".to_owned(),
-                min_memory_bytes: 32 * 1024 * 1024 * 1024,
+                // Inference memory, like the real catalog: the 32 GiB test
+                // machine probes as 24 GiB usable, which meets this floor.
+                min_memory_bytes: 24 * 1024 * 1024 * 1024,
             }],
         }
     }
@@ -720,8 +842,8 @@ mod tests {
         let first = Uuid::new_v4();
         let second = Uuid::new_v4();
 
-        let mut first_rx = inflight.register(first);
-        let mut second_rx = inflight.register(second);
+        let (mut first_rx, _first_answers) = inflight.register(first);
+        let (mut second_rx, _second_answers) = inflight.register(second);
         assert_eq!(inflight.count(), 2);
 
         inflight.cancel(first);
@@ -739,16 +861,43 @@ mod tests {
         inflight.cancel_all();
 
         assert_eq!(inflight.count(), 0);
-        for receiver in &mut receivers {
-            assert!(receiver.try_recv().is_ok(), "every request must be stopped");
+        for (cancel_rx, _answers_rx) in &mut receivers {
+            assert!(cancel_rx.try_recv().is_ok(), "every request must be stopped");
         }
+    }
+
+    #[tokio::test]
+    async fn answers_reach_exactly_the_named_request() {
+        let inflight = Inflight::default();
+        let request_id = Uuid::new_v4();
+        let (_cancel_rx, mut answers_rx) = inflight.register(request_id);
+
+        // An answer for a request that is not in flight is dropped, like a
+        // late cancel — the broker cannot know the turn just ended.
+        inflight.answer(ChatAnswer {
+            request_id: Uuid::new_v4(),
+            ask_id: Uuid::new_v4(),
+            allow: true,
+            text: None,
+            remember: None,
+        });
+        assert!(answers_rx.try_recv().is_err());
+
+        inflight.answer(ChatAnswer {
+            request_id,
+            ask_id: Uuid::new_v4(),
+            allow: true,
+            text: None,
+            remember: None,
+        });
+        assert!(answers_rx.try_recv().is_ok(), "the live request must get its answer");
     }
 
     #[test]
     fn finishing_a_request_frees_its_slot() {
         let inflight = Inflight::default();
         let id = Uuid::new_v4();
-        let _rx = inflight.register(id);
+        let _channels = inflight.register(id);
         inflight.finish(id);
         assert_eq!(inflight.count(), 0);
     }

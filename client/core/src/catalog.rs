@@ -25,7 +25,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::fs;
 
-use crate::protocol::InstalledModel;
+use crate::protocol::{InstalledModel, ToolSupport};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CatalogError {
@@ -67,10 +67,13 @@ pub struct CatalogModel {
 
 impl CatalogModel {
     /// The subset of a catalog entry that goes over the wire in `device.hello`.
-    pub fn to_installed(&self) -> InstalledModel {
+    /// `tool_support` comes from the running engine, not the catalog — the
+    /// caller has probed the model actually in memory.
+    pub fn to_installed(&self, tool_support: ToolSupport) -> InstalledModel {
         InstalledModel {
             id: self.id.clone(),
             name: self.name.clone(),
+            tool_support,
             context_length: Some(self.context_length),
             size_bytes: Some(self.size_bytes),
         }
@@ -321,14 +324,15 @@ mod tests {
 
     /// The same three tiers the API serves, built here so the suite stays
     /// hermetic — nothing should reach the network to find out which model a
-    /// 32 GB Mac is offered.
+    /// 10 GB GPU is offered. Floors are *inference memory* (VRAM, or a share
+    /// of unified memory), matching `catalog-data.ts`.
     fn catalog() -> Catalog {
         Catalog {
             version: 1,
             models: vec![
-                model("qwen3-4b-q4_k_m", 8 * GIB, 2_497_280_256),
-                model("qwen3-8b-q4_k_m", 16 * GIB, 5_027_783_488),
-                model("qwen3-14b-q4_k_m", 32 * GIB, 9_001_752_960),
+                model("qwen3-4b-q4_k_m", 6 * GIB, 2_497_280_256),
+                model("qwen2.5-7b-instruct-q4_k_m", 8 * GIB, 4_683_074_240),
+                model("qwen2.5-14b-instruct-q4_k_m", 24 * GIB, 8_988_110_976),
             ],
         }
     }
@@ -340,14 +344,14 @@ mod tests {
         let catalog = catalog();
 
         let cases: [(u64, &str); 8] = [
-            (8 * GIB, "qwen3-4b-q4_k_m"),
-            (16 * GIB - 1, "qwen3-4b-q4_k_m"),
-            (16 * GIB, "qwen3-8b-q4_k_m"),
-            (24 * GIB, "qwen3-8b-q4_k_m"),
-            (32 * GIB - 1, "qwen3-8b-q4_k_m"),
-            (32 * GIB, "qwen3-14b-q4_k_m"),
-            (64 * GIB, "qwen3-14b-q4_k_m"),
-            (128 * GIB, "qwen3-14b-q4_k_m"),
+            (6 * GIB, "qwen3-4b-q4_k_m"),
+            (8 * GIB - 1, "qwen3-4b-q4_k_m"),
+            (8 * GIB, "qwen2.5-7b-instruct-q4_k_m"),
+            (10 * GIB, "qwen2.5-7b-instruct-q4_k_m"), // an RTX 3080
+            (24 * GIB - 1, "qwen2.5-7b-instruct-q4_k_m"),
+            (24 * GIB, "qwen2.5-14b-instruct-q4_k_m"),
+            (64 * GIB, "qwen2.5-14b-instruct-q4_k_m"),
+            (128 * GIB, "qwen2.5-14b-instruct-q4_k_m"),
         ];
 
         for (memory, expected) in cases {
@@ -367,14 +371,18 @@ mod tests {
     #[test]
     fn recommendation_ignores_catalog_order() {
         let reversed = Catalog { version: 1, models: catalog().models.into_iter().rev().collect() };
-        assert_eq!(reversed.recommend(16 * GIB).unwrap().id, "qwen3-8b-q4_k_m");
+        assert_eq!(reversed.recommend(16 * GIB).unwrap().id, "qwen2.5-7b-instruct-q4_k_m");
     }
 
     #[test]
     fn installed_shape_carries_the_optional_fields() {
-        let model = catalog().require("qwen3-8b-q4_k_m").unwrap().to_installed();
+        let model = catalog()
+            .require("qwen2.5-7b-instruct-q4_k_m")
+            .unwrap()
+            .to_installed(ToolSupport::Native);
         assert_eq!(model.context_length, Some(32_768));
         assert!(model.size_bytes.is_some());
+        assert_eq!(model.tool_support, ToolSupport::Native);
     }
 
     #[test]

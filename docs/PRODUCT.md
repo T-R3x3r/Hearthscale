@@ -34,7 +34,12 @@ internal, not messaging:
 ## Surfaces
 
 - **Chat is web-UI-only for the MVP** — a ChatGPT-style app at
-  **`app.hearthscale.com`**. No public API surface at launch.
+  **`app.hearthscale.com`**. No public API surface at launch. Since 2026-08-04
+  the same chat surface carries **agent mode**: a per-conversation toggle that
+  has the device run a tool-calling loop over the user's own files, governed
+  by a folder allowlist and risk-tier permissions on the device
+  ([`docs/mvp/06-agent-harness.md`](mvp/06-agent-harness.md)). Off by default,
+  and only offered when the loaded model can actually drive tools.
 - **OpenAI-compatible endpoint is committed post-MVP**: a single host,
   **`api.hearthscale.com/v1`**, with per-device API keys that route through the
   existing broker/relay to the right device. It is part of the coming Pro plan

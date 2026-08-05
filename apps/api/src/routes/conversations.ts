@@ -8,7 +8,7 @@ import {
   type Database,
   type PersistedErrorCode,
 } from '@hearthscale/db';
-import { wireErrorCodeSchema } from '@hearthscale/protocol';
+import { inferencePartPayload, wireErrorCodeSchema } from '@hearthscale/protocol';
 import { resolveUserId } from '../auth/session.js';
 import { getDb } from '../db/client.js';
 
@@ -18,6 +18,13 @@ const MAX_TITLE_CHARS = 120;
 const MAX_MODEL_CHARS = 200;
 const MAX_USER_MESSAGE_CHARS = 32_000;
 const MAX_ASSISTANT_MESSAGE_CHARS = 200_000;
+
+/**
+ * The stored part list: the wire shape minus the requestId the row already
+ * implies. Bounded — a runaway turn must not grow a row without limit.
+ */
+const storedPartsSchema = inferencePartPayload.omit({ requestId: true }).array().max(200);
+type StoredParts = ReturnType<typeof storedPartsSchema.parse>;
 const MAX_ERROR_MESSAGE_CHARS = 1_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -32,6 +39,8 @@ interface JoinedConversation {
   deviceName: string | null;
   deviceOnline: boolean | null;
   deviceRevokedAt: Date | null;
+  compactedThroughSequence: number | null;
+  compactionSummary: string | null;
 }
 
 interface TurnInput {
@@ -351,6 +360,12 @@ conversationsRouter.patch(
     const parsed = parseAssistantUpdate(req.body);
     if (!parsed.ok) return res.status(400).json({ ok: false, error: parsed.error });
 
+    // Orthogonal to the status union: any update may carry the turn's part
+    // list. Omitted means "unchanged" — a plain-chat save must not blank an
+    // agent turn's history.
+    const parts = storedPartsSchema.optional().safeParse((req.body as { parts?: unknown })?.parts);
+    if (!parts.success) return res.status(400).json({ ok: false, error: 'Invalid parts' });
+
     const ownedConversationIds = db
       .select({ id: conversation.id })
       .from(conversation)
@@ -365,6 +380,7 @@ conversationsRouter.patch(
         finishReason: parsed.value.finishReason,
         errorCode: parsed.value.errorCode,
         errorMessage: parsed.value.errorMessage,
+        ...(parts.data !== undefined ? { parts: parts.data } : {}),
         updatedAt: new Date(),
       })
       .where(
@@ -455,6 +471,8 @@ const conversationSelection = {
   // points at another account, no device metadata or identifier can leak.
   deviceId: device.id,
   pinned: conversation.pinned,
+  compactedThroughSequence: conversation.compactedThroughSequence,
+  compactionSummary: conversation.compactionSummary,
   createdAt: conversation.createdAt,
   updatedAt: conversation.updatedAt,
   deviceName: device.name,
@@ -501,6 +519,11 @@ function serializeConversation(row: JoinedConversation) {
     pinned: row.pinned,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    // Both, always: the browser needs the summary *and* the watermark to know
+    // what it may stop sending, and a watermark without its summary would drop
+    // messages with nothing standing in for them.
+    compactedThroughSequence: row.compactedThroughSequence,
+    compactionSummary: row.compactionSummary,
     device:
       row.deviceId === null
         ? null
@@ -527,6 +550,9 @@ function serializeMessage(row: typeof message.$inferSelect) {
     errorMessage: row.errorMessage,
     sequence: row.sequence,
     revision: row.revision,
+    // Written only by this route from schema-validated input; the assertion
+    // narrows our own data.
+    parts: (row.parts as StoredParts | null) ?? [],
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -783,6 +809,8 @@ function parseConversationPatch(
   const title = valueFromObject(input, 'title');
   const pinned = valueFromObject(input, 'pinned');
   const archived = valueFromObject(input, 'archived');
+  const compactedThrough = valueFromObject(input, 'compactedThroughSequence');
+  const compactionSummary = valueFromObject(input, 'compactionSummary');
 
   const patch: Partial<typeof conversation.$inferInsert> = {};
   if (title !== undefined) {
@@ -805,8 +833,35 @@ function parseConversationPatch(
     patch.archivedAt = archived ? new Date() : null;
   }
 
+  if (compactedThrough !== undefined) {
+    if (
+      typeof compactedThrough !== 'number' ||
+      !Number.isInteger(compactedThrough) ||
+      compactedThrough < 0
+    ) {
+      return { ok: false, error: 'compactedThroughSequence must be a non-negative integer' };
+    }
+    // A watermark: `greatest` in SQL rather than a plain assignment, so a
+    // late-arriving write from an earlier compaction cannot uncover messages
+    // a later one already folded.
+    patch.compactedThroughSequence = sql`greatest(
+      coalesce(${conversation.compactedThroughSequence}, -1),
+      ${compactedThrough}
+    )` as unknown as number;
+  }
+  if (compactionSummary !== undefined) {
+    if (typeof compactionSummary !== 'string' || compactionSummary.trim() === '') {
+      return { ok: false, error: 'compactionSummary must be a non-empty string' };
+    }
+    patch.compactionSummary = compactionSummary;
+  }
+
   if (Object.keys(patch).length === 0) {
-    return { ok: false, error: 'Provide at least one of title, pinned, archived' };
+    return {
+      ok: false,
+      error:
+        'Provide at least one of title, pinned, archived, compactedThroughSequence, compactionSummary',
+    };
   }
   return { ok: true, value: patch };
 }

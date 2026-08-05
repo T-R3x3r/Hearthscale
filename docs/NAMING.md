@@ -3,8 +3,18 @@
 **Chosen: Hearthscale** — `hearthscale.com`, available at standard registry
 pricing (~$11/yr) as of 2026-07-23.
 
-Short form **Hearth**. CLI binary `hearth`. Endpoints read
-`https://simon-desktop.hearthscale.com/v1`.
+**Hearthscale everywhere a user can see it** — the site, the web app, the
+desktop app (`tauri.conf.json` ships `productName: "Hearthscale"`), and every
+document. There is no short form: "Hearth" was the original one and was dropped,
+because two names for one product is two things to explain.
+
+**Internal identifiers keep the `hearth` stem** and are not user-facing: the
+`hearth-core` crate, the `hearthd` daemon binary, the roadmap `hearth` CLI, and
+the `HEARTH_*` environment variables. Renaming those buys nothing and would
+churn CI, the launch config and the integration tests. Rust doc comments inside
+`client/app` still say "Hearth" in the same internal sense.
+
+Endpoints read `https://simon-desktop.hearthscale.com/v1`.
 
 ## Why
 

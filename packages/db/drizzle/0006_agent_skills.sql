@@ -1,0 +1,2 @@
+ALTER TABLE "hearthscale"."device" ADD COLUMN "agent_skills" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "hearthscale"."device" ADD COLUMN "agent_memory_notes" integer DEFAULT 0 NOT NULL;

@@ -116,6 +116,21 @@
   }
 }
 
+/* The dots of "thinking…" arrive one, two, three, then start over. Each dot
+ * runs this cycle offset by a stagger, so they light in order and clear in
+ * order with a short all-dark beat between rounds. */
+@keyframes hs-think-dot {
+  0%,
+  90%,
+  100% {
+    opacity: 0;
+  }
+  30%,
+  80% {
+    opacity: 1;
+  }
+}
+
 @keyframes hs-blink {
   0%,
   100% {

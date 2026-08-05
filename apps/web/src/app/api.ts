@@ -12,7 +12,24 @@ export interface DeviceSummary {
   online: boolean;
   lastSeenAt: string | null;
   hardware: { platform: string; chip: string; memoryBytes: number } | null;
-  models: { id: string; name: string }[];
+  /** `toolSupport` is absent on mirrors written before the field existed;
+   *  treat missing as "can't", never as "probably can". */
+  models: { id: string; name: string; toolSupport?: 'native' | 'generic' | 'none' }[];
+  /** Display snapshot of the device's granted folders; stale between connects. */
+  agentFolders?: { path: string; write: boolean }[];
+  /** Display snapshot of the device's MCP servers; same staleness. */
+  mcpServers?: {
+    name: string;
+    status: 'disabled' | 'connecting' | 'ready' | 'failed' | 'skipped';
+    toolCount: number;
+    error?: string;
+  }[];
+  /** Display snapshot of the device's installed skills; same staleness. A
+   *  skill that failed to load appears with `loaded: false` and the reason. */
+  agentSkills?: { name: string; description: string; loaded: boolean; error?: string }[];
+  /** How many notes the agent has recorded on the device. A count only — the
+   *  notes themselves never leave the machine. */
+  agentMemoryNotes?: number;
   createdAt: string;
 }
 
@@ -20,6 +37,15 @@ export type PersistedMessageStatus = 'streaming' | 'complete' | 'cancelled' | 'e
 export type PersistedFinishReason = 'stop' | 'length' | 'cancelled';
 export type PersistedErrorCode =
   'DEVICE_OFFLINE' | 'MODEL_NOT_LOADED' | 'TIMEOUT' | 'CANCELLED' | 'UNAUTHORIZED' | 'INTERNAL';
+
+/** One stored tool part: the wire shape minus the requestId the row implies. */
+export interface StoredPart {
+  partId: string;
+  kind: 'tool';
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  title: string;
+  detail?: string | undefined;
+}
 
 export interface PersistedMessage {
   id: string;
@@ -34,6 +60,7 @@ export interface PersistedMessage {
   errorMessage: string | null;
   sequence: number;
   revision: number;
+  parts: StoredPart[];
   createdAt: string;
   updatedAt: string;
 }
@@ -43,6 +70,14 @@ export interface ConversationSummary {
   title: string;
   model: string;
   pinned: boolean;
+  /**
+   * Compaction watermark (§7.6): messages at or below this sequence are
+   * covered by `compactionSummary` and are no longer sent to the model. They
+   * are still rendered — compaction changes what the model reads, not what
+   * the user can read back.
+   */
+  compactedThroughSequence?: number | null;
+  compactionSummary?: string | null;
   createdAt: string;
   updatedAt: string;
   device: {
@@ -188,7 +223,7 @@ export const appendConversationTurn = (
     },
   );
 
-export type AssistantMessageUpdate =
+export type AssistantMessageUpdate = { parts?: StoredPart[] } & (
   | { content: string; revision: number; status: 'streaming' }
   | {
       content: string;
@@ -203,26 +238,45 @@ export type AssistantMessageUpdate =
       status: 'error';
       errorCode: PersistedErrorCode;
       errorMessage: string;
-    };
+    }
+);
 
 export const updateAssistantMessage = (
   conversationId: string,
   messageId: string,
   update: AssistantMessageUpdate,
-) =>
-  request<{ ok: true; applied: boolean; message: PersistedMessage }>(
+) => {
+  const body = JSON.stringify(update);
+  // A terminal status records an outcome the user already watched happen —
+  // their Stop click, a completion, an error. The page shows it immediately
+  // from local state, so a reload or tab close in that same instant would
+  // silently abort this write and leave the row "streaming" forever.
+  // `keepalive` lets the browser finish the request after the document is
+  // gone. Browsers cap in-flight keepalive bodies at 64 KiB; a longer
+  // transcript falls back to a plain fetch (its content is already saved by
+  // the streaming checkpoints — only the final status would be at risk).
+  const keepalive = update.status !== 'streaming' && new Blob([body]).size < 60_000;
+  return request<{ ok: true; applied: boolean; message: PersistedMessage }>(
     `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
     {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(update),
+      body,
+      keepalive,
     },
   );
+};
 
 /** Sidebar metadata verbs — rename, pin, archive — share one PATCH. */
 export const updateConversation = (
   id: string,
-  patch: { title?: string; pinned?: boolean; archived?: boolean },
+  patch: {
+    title?: string;
+    pinned?: boolean;
+    archived?: boolean;
+    compactedThroughSequence?: number;
+    compactionSummary?: string;
+  },
 ) =>
   request<{ ok: true }>(`/api/conversations/${encodeURIComponent(id)}`, {
     method: 'PATCH',

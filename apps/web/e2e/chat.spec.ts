@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { createPool } from '../../../packages/db/src/index.ts';
 import { test, expect } from './support/authenticated-test.ts';
 import { E2E_DATABASE_URL, E2E_DEVICE_REPLY, E2E_SESSION, E2E_USER } from './support/constants.ts';
@@ -71,6 +72,19 @@ test('keeps a long conversation inside the transcript viewport', async ({ page }
   ).join('\n\n');
   const pool = createPool({ connectionString: E2E_DATABASE_URL, max: 1 });
   try {
+    // The reply text above renders from live local state before the browser's
+    // final PATCH settles the row. Overwrite only once the persisted status is
+    // terminal, or that late write would clobber the seeded content.
+    await expect
+      .poll(async () => {
+        const result = await pool.query(
+          `select status from hearthscale.message
+           where conversation_id = $1 and role = 'assistant'`,
+          [conversationId],
+        );
+        return (result.rows[0] as { status: string } | undefined)?.status;
+      })
+      .toBe('complete');
     await pool.query(
       `update hearthscale.message
        set content = $1, updated_at = now()
@@ -113,6 +127,68 @@ test('keeps a long conversation inside the transcript viewport', async ({ page }
   const sendButton = page.getByRole('button', { name: 'Send message', exact: true });
   await expect(stopButton.or(sendButton)).toBeInViewport();
   await expect(sendButton).toBeVisible();
+});
+
+/** Turn agent mode on through the composer's mode menu. */
+async function enableAgentMode(page: Page): Promise<void> {
+  const toggle = page.getByRole('button', { name: 'Agent mode' });
+  await expect(toggle).toBeEnabled();
+  await toggle.click();
+  await page.getByRole('button', { name: 'Auto' }).click();
+}
+
+test('an approved agent turn runs its tools, answers, and survives a reload', async ({ page }) => {
+  await page.goto('/chat');
+  await expect(page.getByText('Relay connected')).toBeVisible();
+  await enableAgentMode(page);
+
+  await page.getByLabel('Message your local model').fill('What is in my notes?');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+
+  // The scripted turn: parts stream, then a permission card blocks on us.
+  const activity = page.getByRole('log', { name: 'Agent activity' });
+  await expect(activity.getByText('Updating the plan', { exact: true })).toBeVisible();
+  await expect(activity.getByText('Reading notes.md', { exact: true })).toBeVisible();
+
+  const card = page.getByRole('group', { name: 'The agent is asking' });
+  await expect(card.getByText('Write groceries.txt', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Allow', exact: true }).click();
+
+  await expect(card).not.toBeVisible();
+  await expect(activity.getByText('Writing groceries.txt', { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole('article', { name: 'Assistant message' })
+      .getByText(E2E_DEVICE_REPLY, { exact: true }),
+  ).toBeVisible();
+  // Upserts leave one row per part, not one per state change.
+  await expect(activity.getByText('Reading notes.md', { exact: true })).toHaveCount(1);
+
+  // The parts persisted with the row: a reload shows the same activity.
+  await page.reload();
+  await expect(
+    page
+      .getByRole('article', { name: 'Assistant message' })
+      .getByText(E2E_DEVICE_REPLY, { exact: true }),
+  ).toBeVisible();
+  await expect(activity.getByText('Reading notes.md', { exact: true })).toBeVisible();
+  await expect(activity.getByText('Writing groceries.txt', { exact: true })).toBeVisible();
+});
+
+test('a denied ask fails the tool and the agent says so', async ({ page }) => {
+  await page.goto('/chat');
+  await expect(page.getByText('Relay connected')).toBeVisible();
+  await enableAgentMode(page);
+
+  await page.getByLabel('Message your local model').fill('Try to write something.');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+
+  const card = page.getByRole('group', { name: 'The agent is asking' });
+  await card.getByRole('button', { name: 'Deny', exact: true }).click();
+
+  await expect(
+    page.getByText('The write was declined, so nothing was changed.', { exact: false }),
+  ).toBeVisible();
 });
 
 test('stops one generation and persists the cancelled state', async ({ page }) => {
