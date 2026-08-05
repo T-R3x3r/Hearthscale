@@ -384,8 +384,7 @@ impl Daemon {
             // The count, never the notes — those stay on the machine that
             // owns them, where `hearthd agent memory` shows them.
             link_config.agent_memory_notes =
-                crate::agent::memory::Memory::load(&self.config.agent_memory_path())
-                    .note_count();
+                crate::agent::memory::Memory::load(&self.config.agent_memory_path()).note_count();
 
             let (link_events_tx, mut link_events_rx) = mpsc::channel(64);
             let (handle, link_task) = link::spawn(link_config, link_events_tx);

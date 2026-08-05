@@ -99,6 +99,17 @@ pub fn append(path: &Path, note: &str) -> Result<(), String> {
     }
 
     let existing = Memory::load(path);
+    // A model that records the same fact in two conversations phrases it
+    // identically often enough to matter, and every copy is prompt prefix
+    // forever. Skipping an exact repeat is not a deletion — nothing already
+    // recorded is lost — so append-only still holds.
+    if existing.notes.lines().any(|line| line.trim_start_matches("- ") == note) {
+        return Err(
+            "you have already recorded that, word for word. It is in place from the user's next \
+             message onward."
+                .to_owned(),
+        );
+    }
     if existing.notes.len() + note.len() + 3 > MAX_MEMORY_BYTES {
         return Err(
             "your memory file is full. Tell the user it needs pruning — they can clear it with \
@@ -166,6 +177,20 @@ mod tests {
         // Order is the record: later notes supersede earlier ones, and the
         // prompt fence says so, so nothing needs deleting to change a fact.
         assert!(text.find("Simon").unwrap() < text.find("quarterly").unwrap());
+    }
+
+    #[test]
+    fn recording_the_same_note_twice_does_not_duplicate_it() {
+        // Seen on real hardware: asked in two consecutive turns, a 7B model
+        // phrased the same preference identically both times. Every copy is
+        // prompt prefix on every request from then on.
+        let dir = tempfile::tempdir().unwrap();
+        let path = memory_path(&dir);
+
+        append(&path, "Simon prefers metric units").unwrap();
+        let error = append(&path, "Simon prefers metric units").unwrap_err();
+        assert!(error.contains("already recorded"), "got: {error}");
+        assert_eq!(Memory::load(&path).note_count(), 1);
     }
 
     #[test]

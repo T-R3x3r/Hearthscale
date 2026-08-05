@@ -5,9 +5,8 @@ Status: **Phases 1 and 2 built and verified on real hardware 2026-08-04**
 edit, blocked on a real approval card, wrote the file on Allow; the remember
 checkbox made the next write silent via a durable tier grant in
 `policy.json`; and a reload rendered every turn's parts from Postgres.
-**Phase 3 (MCP + web search) is built and verified on real hardware
-2026-08-05**; **Phase 4 (memory and skills) is built, with its end-to-end
-browser pass still outstanding** (§6); Phase 5 remains a sketch. This is the working plan for turning
+**Phases 3 (MCP + web search) and 4 (memory and skills) are built and verified
+on real hardware 2026-08-05**; Phase 5 remains a sketch. This is the working plan for turning
 the device from a streaming inference relay into an agent, and the standalone
 reference to build from. The engineering principles in
 [`AGENTS.md`](../../AGENTS.md) bind it: no speculative abstraction, the
@@ -1118,18 +1117,27 @@ wrong, type names included — `CallToolRequestParam` is now
 
 ## 6. Phase 4 — memory and skills
 
-Status: **built; the narrow suite passes and the device half is confirmed on
-real hardware 2026-08-05** — a real `hearthd` with Qwen2.5 7B on CUDA
-discovered a real skill and mirrored it through the broker into Postgres, and
-`hearthd agent skills|memory` behave against the real data directory. The
-end-to-end browser pass in §6.6 — the model choosing `skill` for a matching
-task, and a fact recalled in a later conversation — is **not yet done**.
+Status: **built and verified on real hardware 2026-08-05** (Qwen2.5 7B on
+CUDA, through the browser). Both halves of the deliverable, with the same
+question asked in plain chat first as the control:
 
-Two findings from the building, both recorded in place below: the native tool
+- **Skills.** _"I drove 140 miles for work. File the expense claim."_ In plain
+  chat the model improvised a structure and **invented** a 58¢/mile rate. In
+  agent mode it called `skill("filing-expenses")`, then `read_file` on the
+  skill's own `references/rates.csv` through the §6.3 carve-out, and answered
+  in the skill's dictated format with the real rate: `CLAIM: 140 miles at 0.62
+= 86.80`.
+- **Memory.** Asked to remember a preference, it called `remember`; the note
+  landed in `agent/memory.md`, and a **new conversation** — no shared history —
+  answered "you prefer distances in kilometres", where the identical question
+  in plain chat had listed generic units.
+
+Three findings from the building, recorded in place below: the native tool
 block outgrew the MCP budget floor when it went from ten definitions to twelve
-(§6.4), and a `SKILL.md` saved by a Windows editor carries a UTF-8 BOM, which
-made a file that visibly starts with `---` report as having no frontmatter
-(§6.3).
+(§6.4); a `SKILL.md` saved by a Windows editor carries a UTF-8 BOM, which made
+a file that visibly starts with `---` report as having no frontmatter (§6.3);
+and a small model asked twice records the same fact in the same words, so
+`remember` now refuses an exact repeat (§6.2).
 
 **Deliverable:** tell the agent once that you go by Simon and prefer metric,
 and it still knows in tomorrow's conversation. Drop a folder containing a
@@ -1215,10 +1223,27 @@ an accident:
   recorded preferences. Listed last because prompt-level fencing is the
   weakest of these and must never be mistaken for the protection.
 
+- **An exact repeat is refused.** Asked twice across two turns, a 7B model
+  worded the same preference identically both times, and every copy is prompt
+  prefix forever. Skipping a verbatim duplicate deletes nothing already
+  recorded, so append-only still holds.
+
 **Reload discipline:** memory is read at turn start, so a note recorded during
 a turn takes effect on the **next** one. The tool result must say so
 explicitly, or the model will call `remember` again when it cannot see its own
 write.
+
+⚠️ **Memory only reaches the model in agent mode.** Plain chat sends no system
+message at all, so the same question that a fresh agent turn answers from
+memory gets a generic answer in plain chat. That is consistent — plain chat is
+the model and nothing else — but it means "it forgot" is a mode question
+before it is a memory question. If memory should ever apply to plain chat,
+that is a deliberate change to what plain chat _is_, not a bug fix.
+
+⚠️ **The model chooses what to record, and small models under-record.** Asked
+to remember a name _and_ a unit preference, Qwen2.5 7B recorded only the unit
+preference. Nothing in the harness can fix this; it is worth knowing before
+reading a thin `memory.md` as a storage failure.
 
 **No embeddings, no retrieval, no vector store.** A capped markdown file in the
 prompt is the whole design; revisit only if files stop scaling, which at local
