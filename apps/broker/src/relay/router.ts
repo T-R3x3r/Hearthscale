@@ -1,4 +1,10 @@
-import type { ChatMessage, InferenceParams, Message, WireErrorCode } from '@hearthscale/protocol';
+import type {
+  AgentOptions,
+  ChatMessage,
+  InferenceParams,
+  Message,
+  WireErrorCode,
+} from '@hearthscale/protocol';
 import { createMessage } from '@hearthscale/protocol';
 import type { Logger } from '../logger.js';
 import type { DeviceRegistry } from '../devices/registry.js';
@@ -6,6 +12,10 @@ import type { Store } from '../store/index.js';
 import type { UserQuota } from './quota.js';
 
 type ChunkPayload = Message<'inference.chunk'>['payload'];
+type PartPayload = Message<'inference.part'>['payload'];
+type AskPayload = Message<'inference.ask'>['payload'];
+type CompactedPayload = Message<'inference.compacted'>['payload'];
+type AnswerPayload = Message<'chat.answer'>['payload'];
 type DonePayload = Message<'inference.done'>['payload'];
 type ErrorPayload = Message<'inference.error'>['payload'];
 
@@ -17,6 +27,10 @@ type ErrorPayload = Message<'inference.error'>['payload'];
  */
 export interface InferenceSink {
   onChunk(chunk: ChunkPayload): void;
+  onPart(part: PartPayload): void;
+  onAsk(ask: AskPayload): void;
+  /** A summary the browser must persist so it stops sending what it covers. */
+  onCompacted(compacted: CompactedPayload): void;
   onDone(done: DonePayload): void;
   onError(error: ErrorPayload): void;
 }
@@ -30,13 +44,19 @@ export interface InferenceRequestInput {
   model: string;
   messages: ChatMessage[];
   params?: InferenceParams;
+  agent?: AgentOptions;
 }
 
 export interface RouterOptions {
   registry: DeviceRegistry;
   store: Store;
   logger: Logger;
-  requestTimeoutMs: number;
+  /**
+   * Idle deadline, not an absolute one: it re-arms on every chunk and part,
+   * so an agent turn spending minutes in tool calls survives as long as the
+   * device keeps talking — while a device that goes silent still fails fast.
+   */
+  idleTimeoutMs: number;
   quota: UserQuota;
 }
 
@@ -60,7 +80,7 @@ export class InferenceRouter {
   readonly #registry: DeviceRegistry;
   readonly #store: Store;
   readonly #log: Logger;
-  readonly #requestTimeoutMs: number;
+  readonly #idleTimeoutMs: number;
   readonly #quota: UserQuota;
   readonly #inFlight = new Map<string, InFlight>();
 
@@ -68,7 +88,7 @@ export class InferenceRouter {
     this.#registry = options.registry;
     this.#store = options.store;
     this.#log = options.logger.child({ component: 'relay' });
-    this.#requestTimeoutMs = options.requestTimeoutMs;
+    this.#idleTimeoutMs = options.idleTimeoutMs;
     this.#quota = options.quota;
   }
 
@@ -134,7 +154,7 @@ export class InferenceRouter {
       sink,
       origin,
       startedAt: Date.now(),
-      timer: setTimeout(() => this.#onTimeout(input.requestId), this.#requestTimeoutMs),
+      timer: setTimeout(() => this.#onTimeout(input.requestId), this.#idleTimeoutMs),
     };
     entry.timer.unref?.();
     // Registered before the send so a device that answers synchronously (the
@@ -146,6 +166,7 @@ export class InferenceRouter {
       model: input.model,
       messages: input.messages,
       ...(input.params ? { params: input.params } : {}),
+      ...(input.agent ? { agent: input.agent } : {}),
     });
 
     if (!this.#registry.send(input.deviceId, request)) {
@@ -169,6 +190,9 @@ export class InferenceRouter {
   handleDeviceMessage(deviceId: string, message: Message): void {
     if (
       message.type !== 'inference.chunk' &&
+      message.type !== 'inference.part' &&
+      message.type !== 'inference.ask' &&
+      message.type !== 'inference.compacted' &&
       message.type !== 'inference.done' &&
       message.type !== 'inference.error'
     ) {
@@ -185,7 +209,23 @@ export class InferenceRouter {
     }
 
     if (message.type === 'inference.chunk') {
+      this.#touch(entry);
       entry.sink.onChunk(message.payload);
+      return;
+    }
+    if (message.type === 'inference.part') {
+      this.#touch(entry);
+      entry.sink.onPart(message.payload);
+      return;
+    }
+    if (message.type === 'inference.ask') {
+      this.#touch(entry);
+      entry.sink.onAsk(message.payload);
+      return;
+    }
+    if (message.type === 'inference.compacted') {
+      this.#touch(entry);
+      entry.sink.onCompacted(message.payload);
       return;
     }
 
@@ -241,6 +281,20 @@ export class InferenceRouter {
     return true;
   }
 
+  /**
+   * Forward the user's answer to an ask, on behalf of the account that owns
+   * the request. The same security boundary as {@link cancelOwned}: askIds
+   * and requestIds travel in payloads and are not secret, so without the
+   * ownership check any signed-in browser could answer a stranger's
+   * permission prompt — which is a grant. False for unknown or foreign
+   * requests, including the normal race where the turn just ended.
+   */
+  answerOwned(userId: string, answer: AnswerPayload): boolean {
+    const entry = this.#inFlight.get(answer.requestId);
+    if (!entry || entry.userId !== userId) return false;
+    return this.#registry.send(entry.deviceId, createMessage('chat.answer', answer));
+  }
+
   /** Cancel everything opened by one connection — used when it closes. */
   cancelAllFrom(origin: object): void {
     for (const entry of [...this.#inFlight.values()]) {
@@ -272,6 +326,13 @@ export class InferenceRouter {
     }
   }
 
+  /** Every sign of life from the device re-arms the deadline. */
+  #touch(entry: InFlight): void {
+    clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => this.#onTimeout(entry.requestId), this.#idleTimeoutMs);
+    entry.timer.unref?.();
+  }
+
   #onTimeout(requestId: string): void {
     const entry = this.#inFlight.get(requestId);
     if (!entry) return;
@@ -279,7 +340,7 @@ export class InferenceRouter {
     this.#log.warn({ requestId, deviceId: entry.deviceId }, 'inference request timed out');
     this.#registry.send(entry.deviceId, createMessage('inference.cancel', { requestId }));
     entry.sink.onError(
-      errorPayload(requestId, 'TIMEOUT', `no response within ${this.#requestTimeoutMs}ms`),
+      errorPayload(requestId, 'TIMEOUT', `no activity within ${this.#idleTimeoutMs}ms`),
     );
   }
 

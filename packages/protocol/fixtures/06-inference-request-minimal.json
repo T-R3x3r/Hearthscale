@@ -1,6 +1,6 @@
 {
   "kind": "message",
-  "note": "no params at all — the field is optional, not merely nullable",
+  "note": "no params and no agent — both optional, not merely nullable; absence means plain chat",
   "value": {
     "v": 1,
     "type": "inference.request",

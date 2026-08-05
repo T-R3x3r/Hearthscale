@@ -1,0 +1,2 @@
+ALTER TABLE "hearthscale"."device" ADD COLUMN "agent_folders" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "hearthscale"."message" ADD COLUMN "parts" jsonb DEFAULT '[]'::jsonb NOT NULL;

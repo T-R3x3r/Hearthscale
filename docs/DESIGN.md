@@ -4,17 +4,19 @@ Implementation guide for the marketing site, auth, onboarding and the web app.
 Visual reference: the "Hearthscale Landing" and "Hearthscale Style Guide"
 compositions in the Claude Design project, implemented 1:1 in `apps/web`.
 Brand/mark rules live in [`BRAND.md`](BRAND.md) — this file is the **surface**
-layer: the paper/industrial direction chosen 2026-07-25 for `hearthscale.com`
-and `app.hearthscale.com`.
+layer, and it covers **two systems**:
 
-Direction in one line: **a printed spec sheet — cream paper, navy ink, one hot
-orange, hard hairlines, zero radius, mono for anything technical.**
-
-**This is not just a spec — it is shipped code.** The tokens, components and
-chrome below exist in
-[`design-system.css`](../apps/web/src/styles/design-system.css) and
-[`components/`](../apps/web/src/components). New pages inherit all of it; see
-§9 before building one.
+- **§1–§6 and §9: the marketing site** (`hearthscale.com`), the paper/industrial
+  direction chosen 2026-07-25. In one line: _a printed spec sheet — cream paper,
+  navy ink, one hot orange, hard hairlines, zero radius, mono for anything
+  technical._ It is shipped code, in
+  [`design-system.css`](../apps/web/src/styles/design-system.css) and
+  [`components/`](../apps/web/src/components); new pages inherit all of it, see
+  §9 before building one.
+- **§7: the product** (`app.` and `admin.hearthscale.com`, and the desktop
+  client) — warm neutrals with a matching dark palette, 6–12px radii, shipped
+  from [`packages/ui`](../packages/ui/src). The 2026-07 design study superseded
+  the marketing language here; **do not apply §1–§6 to the app.**
 
 ---
 
@@ -182,12 +184,52 @@ design language, decided in the 2026-07 Claude Design study
 with a matching dark palette (system-preference default), 6–12px radii, one
 soft elevation shadow for menus and modals, the native UI font stack with
 JetBrains Mono for the technical layer, and the Molten Gold gradient as the
-one accent. The authoritative token sets live in `apps/web/src/app/app.css`
-(scoped under `.hs-app`) and `client/app/ui/tokens.css`.
+one accent.
 
 This section previously prescribed the marketing language (paper/ink, radius
 0, no bubbles) for the app; the design study supersedes that for the product
 surface. The marketing site keeps everything above unchanged.
+
+### 7.1 `@hearthscale/ui` is the product design system
+
+**The theme and the components both live in
+[`packages/ui`](../packages/ui/src), and that package is authoritative.**
+`apps/web/src/app/app.css` `@import`s
+[`theme.css`](../packages/ui/src/theme.css) rather than restating it, and holds
+only app-only presentation (the collapsing sidebar rail). A colour defined in
+two places is a colour that eventually disagrees with itself.
+
+So there are **two design systems in this repo, deliberately**, and picking the
+wrong one is the easy mistake:
+
+| Surface                                        | System                             | Where                                   |
+| ---------------------------------------------- | ---------------------------------- | --------------------------------------- |
+| `hearthscale.com` — marketing                  | paper/ink, radius 0 (§1–§6)        | `apps/web/src/styles/design-system.css` |
+| `app.hearthscale.com`, `admin.hearthscale.com` | warm neutrals + dark, 6–12px radii | `packages/ui/src/theme.css`             |
+
+Everything the product renders is scoped under `.hs-app`, which
+`<ThemeRoot>` provides; `data-theme` on that root selects the palette. Nothing
+leaks into a page that does not opt in, which is why the marketing site is
+unaffected by any of it.
+
+The package ships the components as well as the tokens — `Button`, `Card`,
+`Composer`, `Menu`, `Message`, `Modal`, `Sheet`, `TextField`, `Toggle`,
+`Typography`, `HearthPulse` and the rest (see
+[`index.ts`](../packages/ui/src/index.ts)). **Build product UI out of these, and
+add to the package rather than to `apps/web`** when something new is reusable:
+the same components serve the app, the admin console, and — when an offline
+shell arrives — the desktop client.
+
+Two consequences worth knowing before editing it:
+
+- `theme.css` carries `@source './**/*.tsx'`, which is load-bearing for
+  _consumers_ as well as the package: apps that `@import` the file inherit the
+  Tailwind scan, and that is what pulls the library components' utility classes
+  into their build. Remove it and every consumer renders half-styled with no
+  error anywhere.
+- `client/app/ui/tokens.css` is a **vendored copy** for the desktop onboarding
+  screens, which have no JS toolchain. It tracks this package by hand; when the
+  palette moves, move it too.
 
 ## 8. Accessibility
 

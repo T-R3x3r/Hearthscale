@@ -17,10 +17,44 @@
         {
           "id": "qwen3-8b-q4_k_m",
           "name": "Qwen3 8B",
+          "toolSupport": "native",
           "contextLength": 32768,
           "sizeBytes": 5030000000
         }
-      ]
+      ],
+      "agentFolders": [
+        {
+          "path": "/Users/simon/Documents",
+          "write": true
+        }
+      ],
+      "mcpServers": [
+        {
+          "name": "exa",
+          "status": "ready",
+          "toolCount": 1
+        },
+        {
+          "name": "notes",
+          "status": "failed",
+          "toolCount": 0,
+          "error": "cannot find `npx` on PATH"
+        }
+      ],
+      "agentSkills": [
+        {
+          "name": "filing-expenses",
+          "description": "Files an expense claim. Use when the user mentions expenses.",
+          "loaded": true
+        },
+        {
+          "name": "broken-skill",
+          "description": "",
+          "loaded": false,
+          "error": "`name` (other) does not match the directory (broken-skill)"
+        }
+      ],
+      "agentMemoryNotes": 3
     }
   }
 }

@@ -61,6 +61,7 @@ interface AppData {
 
   relayStatus: RelayStatus;
   relaySendChat: ReturnType<typeof useRelay>['sendChat'];
+  relaySendAnswer: ReturnType<typeof useRelay>['sendAnswer'];
   relayCancel: ReturnType<typeof useRelay>['cancel'];
   relayReconnect: () => void;
   registerRelayHandlers: (handlers: RelayHandlers) => () => void;
@@ -263,6 +264,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       isAdmin,
       relayStatus: relay.status,
       relaySendChat: relay.sendChat,
+      relaySendAnswer: relay.sendAnswer,
       relayCancel: relay.cancel,
       relayReconnect: relay.reconnect,
       registerRelayHandlers,
@@ -291,6 +293,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       isAdmin,
       relay.status,
       relay.sendChat,
+      relay.sendAnswer,
       relay.cancel,
       relay.reconnect,
       registerRelayHandlers,

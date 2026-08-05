@@ -16,8 +16,11 @@ mod pairing;
 pub use envelope::{parse_message, Message};
 pub use errors::{ParseError, ParseErrorCode, WireErrorCode};
 pub use messages::{
-    Body, ChatCancel, ChatMessage, ChatSend, DeviceHeartbeat, DeviceHello, FinishReason,
-    HardwareInfo, InferenceCancel, InferenceChunk, InferenceDone, InferenceError, InferenceParams,
-    InferenceRequest, InstalledModel, Platform, Role, Usage, MESSAGE_TYPES, PROTOCOL_VERSION,
+    AgentFolder, AgentMode, AgentOptions, AgentSkill, AskKind, Body, ChatAnswer, ChatCancel,
+    ChatMessage, ChatSend, DeviceHeartbeat, DeviceHello, FinishReason, HardwareInfo, InferenceAsk,
+    InferenceCancel, InferenceChunk, InferenceCompacted, InferenceDone, InferenceError,
+    InferenceParams, InferencePart, InferenceRequest, InstalledModel, McpServerState,
+    McpServerStatus, PartKind, PartStatus, Platform, Role, ToolSupport, Usage, MESSAGE_TYPES,
+    PROTOCOL_VERSION,
 };
 pub use pairing::{PairInitResponse, PairPollResponse};

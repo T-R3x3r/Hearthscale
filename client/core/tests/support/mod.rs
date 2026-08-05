@@ -215,6 +215,95 @@ impl SseServer {
     }
 }
 
+/// An engine whose answers are scripted per request, for the agent-loop
+/// tests: response N is served to the Nth `POST /v1/chat/completions`, and
+/// every request body is recorded so a test can assert what the loop actually
+/// sent back — the tool result, the accumulated history, the tools array.
+pub struct ScriptedEngine {
+    pub addr: SocketAddr,
+    bodies: Arc<Mutex<Vec<String>>>,
+}
+
+impl ScriptedEngine {
+    pub async fn start(responses: Vec<Vec<String>>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("can bind a loopback port");
+        let addr = listener.local_addr().expect("bound socket has an address");
+        let bodies = Arc::new(Mutex::new(Vec::new()));
+
+        let log = Arc::clone(&bodies);
+        tokio::spawn(async move {
+            let mut served = 0usize;
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else { return };
+                let Some(pieces) = responses.get(served).cloned() else { return };
+                served += 1;
+                let log = Arc::clone(&log);
+
+                // Sequential on purpose: the loop makes one request at a time,
+                // and serving in accept order is what maps response N to
+                // request N.
+                let mut request = Vec::new();
+                let mut buffer = [0u8; 4096];
+                let body_start = loop {
+                    match socket.read(&mut buffer).await {
+                        Ok(0) | Err(_) => break None,
+                        Ok(n) => request.extend_from_slice(&buffer[..n]),
+                    }
+                    if let Some(split) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break Some(split + 4);
+                    }
+                };
+                let Some(body_start) = body_start else { continue };
+
+                let header_text = String::from_utf8_lossy(&request[..body_start]).into_owned();
+                let content_length: usize = header_text
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .and_then(|v| v.trim().parse().ok())
+                    })
+                    .unwrap_or(0);
+                while request.len() < body_start + content_length {
+                    match socket.read(&mut buffer).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => request.extend_from_slice(&buffer[..n]),
+                    }
+                }
+                log.lock()
+                    .expect("test log mutex")
+                    .push(String::from_utf8_lossy(&request[body_start..]).into_owned());
+
+                let headers = "HTTP/1.1 200 OK\r\n\
+                               Content-Type: text/event-stream\r\n\
+                               Transfer-Encoding: chunked\r\n\
+                               Connection: close\r\n\r\n";
+                if socket.write_all(headers.as_bytes()).await.is_err() {
+                    continue;
+                }
+                for piece in pieces {
+                    let chunk = format!("{:x}\r\n{piece}\r\n", piece.len());
+                    if socket.write_all(chunk.as_bytes()).await.is_err() {
+                        break;
+                    }
+                }
+                let _ = socket.write_all(b"0\r\n\r\n").await;
+                let _ = socket.flush().await;
+            }
+        });
+
+        Self { addr, bodies }
+    }
+
+    pub fn base_url(&self) -> String {
+        format!("http://{}", self.addr)
+    }
+
+    pub fn request_bodies(&self) -> Vec<String> {
+        self.bodies.lock().expect("test log mutex").clone()
+    }
+}
+
 /// A server that answers everything with one status and body.
 pub async fn start_failing_server(status_line: &'static str, body: &'static str) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("can bind a loopback port");

@@ -64,6 +64,7 @@ fn request(prompt: &str) -> InferenceRequest {
         model: "stories15m".into(),
         messages: vec![ChatMessage { role: Role::User, content: prompt.into() }],
         params: Some(InferenceParams { temperature: Some(0.7), top_p: None, max_tokens: Some(24) }),
+        agent: None,
     }
 }
 
@@ -75,12 +76,14 @@ async fn starts_streams_and_stops() {
     assert!(server.is_running());
     assert!(server.client().is_healthy().await, "/health must be ready once start() returns");
 
-    let (_cancel_tx, cancel_rx) = oneshot::channel();
+    let (_cancel_tx, mut cancel_rx) = oneshot::channel();
     let mut text = String::new();
 
     let completion = server
         .client()
-        .stream_chat(&request("Once upon a time"), cancel_rx, &mut |delta| text.push_str(&delta))
+        .stream_chat(&request("Once upon a time"), &mut cancel_rx, &mut |delta| {
+            text.push_str(&delta)
+        })
         .await
         .expect("the real engine streams");
 
@@ -114,13 +117,13 @@ async fn cancelling_a_real_generation_frees_the_engine() {
     // on Apple Silicon finishes 400 tokens in well under a hundred
     // milliseconds, so any wall-clock delay races the generation and the test
     // flakes on a fast machine. This lands mid-stream by construction.
-    let (cancel_tx, cancel_rx) = oneshot::channel();
+    let (cancel_tx, mut cancel_rx) = oneshot::channel();
     let mut cancel_tx = Some(cancel_tx);
     let mut tokens = 0usize;
 
     let completion = server
         .client()
-        .stream_chat(&long, cancel_rx, &mut |_| {
+        .stream_chat(&long, &mut cancel_rx, &mut |_| {
             tokens += 1;
             if let Some(tx) = cancel_tx.take() {
                 let _ = tx.send(());
@@ -137,11 +140,11 @@ async fn cancelling_a_real_generation_frees_the_engine() {
     // is not supposed to cost the user their device until it restarts.
     assert!(server.client().is_healthy().await, "engine unusable after a cancel");
 
-    let (_cancel_tx, cancel_rx) = oneshot::channel();
+    let (_cancel_tx, mut cancel_rx) = oneshot::channel();
     let mut text = String::new();
     server
         .client()
-        .stream_chat(&request("Hello"), cancel_rx, &mut |delta| text.push_str(&delta))
+        .stream_chat(&request("Hello"), &mut cancel_rx, &mut |delta| text.push_str(&delta))
         .await
         .expect("a second request works after a cancel");
     assert!(!text.is_empty());

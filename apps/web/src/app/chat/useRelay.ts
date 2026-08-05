@@ -3,6 +3,8 @@ import {
   createMessage,
   parseMessage,
   serializeMessage,
+  type AgentOptions,
+  type ChatAnswer,
   type ChatMessage,
   type Message,
 } from '@hearthscale/protocol';
@@ -17,7 +19,12 @@ export type RelayStatus =
   | 'unauthorized';
 
 export type RelayInferenceMessage = Message<
-  'inference.chunk' | 'inference.done' | 'inference.error'
+  | 'inference.chunk'
+  | 'inference.part'
+  | 'inference.ask'
+  | 'inference.compacted'
+  | 'inference.done'
+  | 'inference.error'
 >;
 
 interface RelayCallbacks {
@@ -31,6 +38,7 @@ interface SendChatInput {
   deviceId: string;
   model: string;
   messages: ChatMessage[];
+  agent?: AgentOptions;
 }
 
 /**
@@ -47,6 +55,7 @@ export function useRelay(
 ): {
   status: RelayStatus;
   sendChat: (input: SendChatInput) => boolean;
+  sendAnswer: (answer: ChatAnswer) => boolean;
   cancel: (requestId: string) => boolean;
   reconnect: () => void;
 } {
@@ -135,6 +144,9 @@ export function useRelay(
             const message = parsed.message;
             if (
               message.type !== 'inference.chunk' &&
+              message.type !== 'inference.part' &&
+              message.type !== 'inference.ask' &&
+              message.type !== 'inference.compacted' &&
               message.type !== 'inference.done' &&
               message.type !== 'inference.error'
             ) {
@@ -208,6 +220,24 @@ export function useRelay(
     try {
       socket.send(serializeMessage(createMessage('chat.send', input)));
       return true;
+    } catch (error) {
+      // `createMessage` validates before sending, so a malformed payload lands
+      // here rather than on the wire. Say so: swallowing it silently reports a
+      // *connection* failure for what is actually a bug in the caller, which
+      // is a long way to look for a short problem.
+      callbacksRef.current.onProtocolError(
+        `The prompt could not be sent — it did not match the wire format: ${String(error)}`,
+      );
+      return false;
+    }
+  }, []);
+
+  const sendAnswer = useCallback((answer: ChatAnswer): boolean => {
+    const socket = socketRef.current;
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    try {
+      socket.send(serializeMessage(createMessage('chat.answer', answer)));
+      return true;
     } catch {
       return false;
     }
@@ -226,7 +256,7 @@ export function useRelay(
 
   const reconnect = useCallback(() => retryRef.current(), []);
 
-  return { status, sendChat, cancel, reconnect };
+  return { status, sendChat, sendAnswer, cancel, reconnect };
 }
 
 async function readSocketData(data: unknown): Promise<string> {

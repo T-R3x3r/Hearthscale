@@ -118,6 +118,24 @@ export const device = hs.table(
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
     hardware: jsonb('hardware'),
     models: jsonb('models').notNull().default([]),
+    /**
+     * Mirror of the device's granted agent folders, for the settings display
+     * list. The device's `agent/policy.json` stays authoritative; this
+     * snapshot refreshes on each `device.hello` and goes stale between
+     * connects.
+     */
+    agentFolders: jsonb('agent_folders').notNull().default([]),
+    /** Mirror of the device's MCP server statuses — same framing as
+     *  `agentFolders`: display only, refreshed per hello, stale between
+     *  connects. */
+    mcpServers: jsonb('mcp_servers').notNull().default([]),
+    /** Mirror of the device's installed skills, including any that failed to
+     *  load — display only, same framing again. */
+    agentSkills: jsonb('agent_skills').notNull().default([]),
+    /** How many notes the agent has recorded on the device. A count, never the
+     *  notes: those are the most personal thing the device holds and never
+     *  leave it. */
+    agentMemoryNotes: integer('agent_memory_notes').notNull().default(0),
     /** Set when the device is unpaired; a revoked token is refused at hello. */
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -165,6 +183,21 @@ export const conversation = hs.table(
      * timestamp (not a bool) records when, and doubles as the flag.
      */
     archivedAt: timestamp('archived_at', { withTimezone: true }),
+    /**
+     * Compaction watermark (`docs/mvp/06-agent-harness.md` §7.6): messages at
+     * or below this sequence are covered by a summary and are no longer sent
+     * to the model. They are **not deleted** — the transcript still renders
+     * every one of them. Compaction changes what the model is asked to read,
+     * never what the user can read back.
+     */
+    compactedThroughSequence: integer('compacted_through_sequence'),
+    /**
+     * The summary standing in for those messages. Conversation metadata rather
+     * than a message row: it is not a turn anyone took, it must not appear in
+     * the transcript as one, and keeping it here means compaction needs no
+     * message-creation route of its own.
+     */
+    compactionSummary: text('compaction_summary'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -211,6 +244,12 @@ export const message = hs.table(
      * streamed answer backwards.
      */
     revision: integer('revision').notNull().default(0),
+    /**
+     * An agent turn's ordered tool activity: the wire's part list minus the
+     * requestId this row already implies. Rides the same revision-guarded
+     * writes as `content`.
+     */
+    parts: jsonb('parts').notNull().default([]),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

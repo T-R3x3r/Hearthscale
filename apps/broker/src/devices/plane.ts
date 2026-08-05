@@ -120,6 +120,9 @@ export class DevicePlane {
           .catch((err: unknown) => this.#log.error({ err, deviceId }, 'presence mirror failed'));
         break;
       case 'inference.chunk':
+      case 'inference.part':
+      case 'inference.ask':
+      case 'inference.compacted':
       case 'inference.done':
       case 'inference.error':
         this.#router.handleDeviceMessage(deviceId, message);
@@ -180,6 +183,10 @@ export class DevicePlane {
       name: payload.deviceName ?? device.name,
       hardware: payload.hardware,
       models: payload.models,
+      agentFolders: payload.agentFolders,
+      mcpServers: payload.mcpServers,
+      agentSkills: payload.agentSkills,
+      agentMemoryNotes: payload.agentMemoryNotes,
     });
 
     this.#log.info(

@@ -153,14 +153,81 @@ export function DevicesPage() {
                       {presenceLine(device)}
                     </p>
                   </div>
-                  <p
-                    className="m-0 flex-1 font-mono text-[11.5px] max-md:w-full max-md:flex-none max-md:pl-6"
-                    style={{ color: 'var(--fg2)' }}
-                  >
-                    {device.models.length > 0
-                      ? device.models.map((model) => model.id).join(', ')
-                      : 'No models yet'}
-                  </p>
+                  <div className="min-w-0 flex-1 max-md:w-full max-md:flex-none max-md:pl-6">
+                    <p className="m-0 font-mono text-[11.5px]" style={{ color: 'var(--fg2)' }}>
+                      {device.models.length > 0
+                        ? device.models.map((model) => model.id).join(', ')
+                        : 'No models yet'}
+                    </p>
+                    {/* What the agent may touch. A display snapshot from the
+                        device's last hello; the device stays authoritative,
+                        and grants happen from inside a conversation. */}
+                    {(device.agentFolders?.length ?? 0) > 0 && (
+                      <p
+                        className="mt-1 mb-0 font-mono text-[11px]"
+                        style={{ color: 'var(--fg3)' }}
+                        aria-label="Agent folders"
+                      >
+                        Agent:{' '}
+                        {device.agentFolders
+                          ?.map((folder) => `${folder.path}${folder.write ? ' (writable)' : ''}`)
+                          .join(', ')}
+                      </p>
+                    )}
+                    {(device.mcpServers?.length ?? 0) > 0 && (
+                      <p
+                        className="mt-1 mb-0 font-mono text-[11px]"
+                        style={{ color: 'var(--fg3)' }}
+                        aria-label="MCP servers"
+                        title={device.mcpServers
+                          ?.filter((server) => server.error)
+                          .map((server) => `${server.name}: ${server.error}`)
+                          .join('\n')}
+                      >
+                        MCP:{' '}
+                        {device.mcpServers
+                          ?.map((server) =>
+                            server.status === 'ready'
+                              ? `${server.name} (${server.toolCount} tool${server.toolCount === 1 ? '' : 's'})`
+                              : `${server.name} (${server.status})`,
+                          )
+                          .join(', ')}
+                      </p>
+                    )}
+                    {(device.agentSkills?.length ?? 0) > 0 && (
+                      <p
+                        className="mt-1 mb-0 font-mono text-[11px]"
+                        style={{ color: 'var(--fg3)' }}
+                        aria-label="Agent skills"
+                        // The reason a skill did not load is the whole point
+                        // of showing the ones that failed.
+                        title={device.agentSkills
+                          ?.filter((skill) => skill.error)
+                          .map((skill) => `${skill.name}: ${skill.error}`)
+                          .join('\n')}
+                      >
+                        Skills:{' '}
+                        {device.agentSkills
+                          ?.map((skill) =>
+                            skill.loaded ? skill.name : `${skill.name} (not loaded)`,
+                          )
+                          .join(', ')}
+                      </p>
+                    )}
+                    {(device.agentMemoryNotes ?? 0) > 0 && (
+                      <p
+                        className="mt-1 mb-0 font-mono text-[11px]"
+                        style={{ color: 'var(--fg3)' }}
+                        aria-label="Agent memory"
+                      >
+                        {/* A count, never the notes: they stay on the device,
+                            where `hearthd agent memory` shows and clears
+                            them. */}
+                        Memory: {device.agentMemoryNotes} note
+                        {device.agentMemoryNotes === 1 ? '' : 's'} on the device
+                      </p>
+                    )}
+                  </div>
                   <div className="flex gap-2 max-md:pl-6">
                     <DeviceButton
                       icon={<RenameIcon />}

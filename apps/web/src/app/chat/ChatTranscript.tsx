@@ -1,14 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { PersistedMessage } from '../api.ts';
+import type { InferenceAsk } from '@hearthscale/protocol';
+import type { PersistedMessage, StoredPart } from '../api.ts';
 import {
+  AgentParts,
+  AskCard,
   CopyIcon,
   EditIcon,
   GoldActionButton,
   HearthPulse,
   Notice,
   RegenerateIcon,
+  type AskAnswer,
 } from '@hearthscale/ui';
 import { CodeBlock } from './CodeBlock.tsx';
 
@@ -36,11 +40,20 @@ export interface GenerationRun {
   tokens: number;
 }
 
+/** The running reply's live tool activity; finished replies render from rows. */
+export interface GenerationParts {
+  messageId: string;
+  parts: StoredPart[];
+}
+
 interface ChatTranscriptProps {
   messages: PersistedMessage[];
   activeMessageId: string | null;
   canAct: boolean;
   lastRun: GenerationRun | null;
+  lastParts: GenerationParts | null;
+  pendingAsk: InferenceAsk | null;
+  onAnswerAsk: (answer: AskAnswer) => void;
   onReusePrompt: (assistantSequence: number) => void;
   onRegenerate: (assistantSequence: number) => void;
 }
@@ -50,6 +63,9 @@ export function ChatTranscript({
   activeMessageId,
   canAct,
   lastRun,
+  lastParts,
+  pendingAsk,
+  onAnswerAsk,
   onReusePrompt,
   onRegenerate,
 }: ChatTranscriptProps) {
@@ -78,6 +94,11 @@ export function ChatTranscript({
           active={message.id === activeMessageId}
           canAct={canAct}
           run={lastRun?.messageId === message.id ? lastRun : null}
+          // The live list overlays only the running reply; everything else
+          // renders the parts its row was saved with.
+          parts={lastParts?.messageId === message.id ? lastParts.parts : (message.parts ?? [])}
+          ask={message.id === activeMessageId ? pendingAsk : null}
+          onAnswerAsk={onAnswerAsk}
           onReusePrompt={onReusePrompt}
           onRegenerate={onRegenerate}
         />
@@ -92,6 +113,9 @@ function MessageRow({
   active,
   canAct,
   run,
+  parts,
+  ask,
+  onAnswerAsk,
   onReusePrompt,
   onRegenerate,
 }: {
@@ -99,6 +123,9 @@ function MessageRow({
   active: boolean;
   canAct: boolean;
   run: GenerationRun | null;
+  parts: StoredPart[];
+  ask: InferenceAsk | null;
+  onAnswerAsk: (answer: AskAnswer) => void;
   onReusePrompt: (assistantSequence: number) => void;
   onRegenerate: (assistantSequence: number) => void;
 }) {
@@ -150,6 +177,13 @@ function MessageRow({
           Streaming
         </div>
       )}
+
+      {/* Tool activity above the prose: the agent works first, then answers.
+          True interleaving needs the message body itself to become a part
+          list, which nothing reads at that granularity yet. */}
+      <AgentParts parts={parts} />
+
+      {ask && <AskCard ask={ask} onAnswer={onAnswerAsk} />}
 
       {message.content ? (
         <div className={`chat-markdown ${streaming && active ? 'hs-stream-tail' : ''}`}>
@@ -261,9 +295,39 @@ function RunIndicator({ run }: { run: GenerationRun }) {
         ) : (
           formatElapsed(durationMs)
         )}
-        {run.tokens > 0 && ` · ${formatTokens(run.tokens)} tokens`}
+        {run.tokens > 0 ? (
+          ` · ${formatTokens(run.tokens)} tokens`
+        ) : durationMs === null ? (
+          <ThinkingDots />
+        ) : null}
       </span>
     </div>
+  );
+}
+
+/**
+ * Shown where the token count will be, while there is nothing to count: the
+ * model is prefilling or reasoning, and a reasoning model can do that for
+ * minutes with no visible output at all. The timer alone reads as a hang;
+ * "thinking…" with loading dots reads as work.
+ */
+function ThinkingDots() {
+  return (
+    <span aria-label="thinking">
+      {' · thinking'}
+      {[0, 1, 2].map((index) => (
+        <span
+          key={index}
+          aria-hidden="true"
+          style={{
+            opacity: 0,
+            animation: `hs-think-dot 1.2s ease-in-out ${index * 0.15}s infinite`,
+          }}
+        >
+          .
+        </span>
+      ))}
+    </span>
   );
 }
 

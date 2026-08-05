@@ -21,7 +21,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::oneshot;
 use tokio::time::{sleep, timeout, Instant};
 
-use crate::protocol::{ChatMessage, FinishReason, InferenceRequest, Usage};
+use crate::protocol::{ChatMessage, FinishReason, InferenceRequest, ToolSupport, Usage};
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -43,11 +43,34 @@ pub enum EngineError {
     Malformed(String),
 }
 
+/// How long the engine may produce only invisible output (reasoning, tool-call
+/// arguments) before an empty keepalive chunk goes up the wire.
+const KEEPALIVE_AFTER: Duration = Duration::from_secs(10);
+
 /// How a generation ended, in the terms the wire protocol uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Completion {
     pub finish_reason: FinishReason,
     pub usage: Option<Usage>,
+}
+
+/// One tool invocation the model asked for, reassembled from the stream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    /// Raw JSON text, exactly as the model wrote it — parsing (and refusing
+    /// to parse) is the agent loop's job, so a malformed call can be answered
+    /// with a message instead of an error.
+    pub arguments: String,
+}
+
+/// What one streamed completion produced beyond its text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StreamOutcome {
+    pub finish_reason: FinishReason,
+    pub usage: Option<Usage>,
+    pub tool_calls: Vec<ToolCall>,
 }
 
 /// The OpenAI-compatible half of `llama-server`.
@@ -81,21 +104,35 @@ impl LlamaClient {
         }
     }
 
-    /// Stream one completion, forwarding each delta as it arrives.
-    ///
-    /// `cancel` firing drops the HTTP response, which closes the connection;
-    /// `llama-server` stops generating when its client goes away, so this
-    /// actually frees the GPU rather than just abandoning the output.
+    /// Stream one plain chat completion, forwarding each delta as it arrives.
     pub async fn stream_chat(
         &self,
         request: &InferenceRequest,
-        mut cancel: oneshot::Receiver<()>,
+        cancel: &mut oneshot::Receiver<()>,
         on_delta: &mut (dyn FnMut(String) + Send),
     ) -> Result<Completion, EngineError> {
+        let outcome = self.stream_completion(&build_request(request), cancel, on_delta).await?;
+        Ok(Completion { finish_reason: outcome.finish_reason, usage: outcome.usage })
+    }
+
+    /// Stream one completion from an already-built request body, reassembling
+    /// any tool calls the model streams. The agent loop builds its own bodies
+    /// — its transcript carries tool messages that never cross the wire.
+    ///
+    /// `cancel` firing drops the HTTP response, which closes the connection;
+    /// `llama-server` stops generating when its client goes away, so this
+    /// actually frees the GPU rather than just abandoning the output. Taken
+    /// by `&mut` so the loop can reuse one receiver across iterations.
+    pub async fn stream_completion(
+        &self,
+        body: &serde_json::Value,
+        cancel: &mut oneshot::Receiver<()>,
+        on_delta: &mut (dyn FnMut(String) + Send),
+    ) -> Result<StreamOutcome, EngineError> {
         let response = self
             .http
             .post(format!("{}/v1/chat/completions", self.base_url))
-            .json(&build_request(request))
+            .json(body)
             .send()
             .await?;
 
@@ -109,6 +146,8 @@ impl LlamaClient {
         let mut pending = Vec::new();
         let mut finish_reason = FinishReason::Stop;
         let mut usage = None;
+        let mut calls = ToolCallAccumulator::default();
+        let mut last_visible = tokio::time::Instant::now();
 
         loop {
             tokio::select! {
@@ -117,8 +156,26 @@ impl LlamaClient {
                 // token after that is exactly what they asked not to happen.
                 biased;
 
-                _ = &mut cancel => {
-                    return Ok(Completion { finish_reason: FinishReason::Cancelled, usage });
+                _ = &mut *cancel => {
+                    return Ok(StreamOutcome {
+                        finish_reason: FinishReason::Cancelled,
+                        usage,
+                        tool_calls: Vec::new(),
+                    });
+                }
+
+                // The engine can be silent for minutes with the request very
+                // much alive: prefilling a long prompt sends no events at
+                // all, and a reasoning model's thinking streams invisibly as
+                // reasoning_content. The broker's idle deadline reads either
+                // silence as a dead device, so pass a heartbeat of visible
+                // nothing — an empty delta is legal on the wire and invisible
+                // in the transcript. A timer branch rather than a check on
+                // arriving events, because the prefill case delivers no
+                // events to check on.
+                _ = tokio::time::sleep_until(last_visible + KEEPALIVE_AFTER) => {
+                    on_delta(String::new());
+                    last_visible = tokio::time::Instant::now();
                 }
 
                 chunk = stream.next() => {
@@ -133,13 +190,22 @@ impl LlamaClient {
 
                         match parse_event(&event)? {
                             Event::Done => {
-                                return Ok(Completion { finish_reason, usage });
+                                return Ok(StreamOutcome {
+                                    finish_reason,
+                                    usage,
+                                    tool_calls: calls.finish(),
+                                });
                             }
-                            Event::Delta { content, reason, usage: reported } => {
-                                if let Some(content) = content {
-                                    if !content.is_empty() {
-                                        on_delta(content);
-                                    }
+                            Event::Delta { content, reason, usage: reported, tool_calls } => {
+                                // Only visible content re-arms the keepalive
+                                // timer above; invisible deltas (reasoning,
+                                // tool-call arguments) leave it running.
+                                if let Some(content) = content.filter(|c| !c.is_empty()) {
+                                    on_delta(content);
+                                    last_visible = tokio::time::Instant::now();
+                                }
+                                for fragment in tool_calls {
+                                    calls.push(fragment);
                                 }
                                 if let Some(reason) = reason {
                                     finish_reason = reason;
@@ -158,7 +224,81 @@ impl LlamaClient {
         // The stream ended without `[DONE]` — llama-server was killed or the
         // connection dropped. Whatever was emitted is still valid output, so
         // report it as finished rather than discarding a whole answer.
-        Ok(Completion { finish_reason, usage })
+        Ok(StreamOutcome { finish_reason, usage, tool_calls: calls.finish() })
+    }
+
+    /// Whether the loaded model can drive the agent loop — asked of the
+    /// engine, not guessed from the catalog. `/props` reports the chat
+    /// template actually in memory; a template that formats tool calls is
+    /// ground truth that the model was trained to make them.
+    pub async fn tool_support(&self) -> ToolSupport {
+        let props = match self.http.get(format!("{}/props", self.base_url)).send().await {
+            Ok(response) => response.json::<EngineProps>().await.unwrap_or_default(),
+            Err(_) => return ToolSupport::None,
+        };
+        detect_tool_support(&props)
+    }
+}
+
+/// The subset of `GET /props` this crate reads.
+#[derive(Debug, Default, Deserialize)]
+pub struct EngineProps {
+    #[serde(default)]
+    chat_template: Option<String>,
+    /// Present only when the model ships a separate tool-use template.
+    #[serde(default)]
+    chat_template_tool_use: Option<String>,
+}
+
+/// Native means the template itself speaks tool calls; generic means the
+/// engine's fallback handler will inject and parse them — it works, but costs
+/// more tokens and is less reliable, and the composer reports it as its own
+/// state rather than folding it into a boolean.
+fn detect_tool_support(props: &EngineProps) -> ToolSupport {
+    if props.chat_template_tool_use.is_some() {
+        return ToolSupport::Native;
+    }
+    match props.chat_template.as_deref() {
+        Some(template) if template.contains("tool_call") || template.contains("tools") => {
+            ToolSupport::Native
+        }
+        Some(_) => ToolSupport::Generic,
+        None => ToolSupport::None,
+    }
+}
+
+/// Reassembles streamed tool-call fragments, which arrive as deltas keyed by
+/// index: the first fragment carries the id and name, later ones append to
+/// the arguments text.
+#[derive(Default)]
+struct ToolCallAccumulator {
+    calls: Vec<ToolCall>,
+}
+
+impl ToolCallAccumulator {
+    fn push(&mut self, fragment: ToolCallDelta) {
+        let index = fragment.index.unwrap_or(self.calls.len().saturating_sub(1));
+        while self.calls.len() <= index {
+            self.calls.push(ToolCall {
+                id: String::new(),
+                name: String::new(),
+                arguments: String::new(),
+            });
+        }
+        let call = &mut self.calls[index];
+        if let Some(id) = fragment.id {
+            call.id = id;
+        }
+        if let Some(name) = fragment.function.name {
+            call.name = name;
+        }
+        if let Some(arguments) = fragment.function.arguments {
+            call.arguments.push_str(&arguments);
+        }
+    }
+
+    fn finish(self) -> Vec<ToolCall> {
+        self.calls.into_iter().filter(|call| !call.name.is_empty()).collect()
     }
 }
 
@@ -223,6 +363,7 @@ enum Event {
         content: Option<String>,
         reason: Option<FinishReason>,
         usage: Option<Usage>,
+        tool_calls: Vec<ToolCallDelta>,
     },
     Done,
     /// Comments (`: ping`) and anything without a `data:` line.
@@ -249,6 +390,26 @@ struct ChunkChoice {
 struct ChunkDelta {
     #[serde(default)]
     content: Option<String>,
+    #[serde(default)]
+    tool_calls: Vec<ToolCallDelta>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ToolCallDelta {
+    #[serde(default)]
+    index: Option<usize>,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    function: ToolCallFunctionDelta,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ToolCallFunctionDelta {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    arguments: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -277,16 +438,22 @@ fn parse_event(event: &str) -> Result<Event, EngineError> {
     let reason = choice.as_ref().and_then(|c| c.finish_reason.as_deref()).map(|reason| {
         match reason {
             "length" => FinishReason::Length,
-            // llama-server says "stop" for a normal end; anything else it
-            // invents is closer to "stop" than to an error, and the protocol
-            // has no other non-cancelled option.
+            // llama-server says "stop" for a normal end and "tool_calls" when
+            // the model asked for tools — the calls themselves signal that;
+            // anything else it invents is closer to "stop" than to an error,
+            // and the protocol has no other non-cancelled option.
             _ => FinishReason::Stop,
         }
     });
 
+    let (content, tool_calls) = match choice {
+        Some(c) => (c.delta.content, c.delta.tool_calls),
+        None => (None, Vec::new()),
+    };
     Ok(Event::Delta {
-        content: choice.and_then(|c| c.delta.content),
+        content,
         reason,
+        tool_calls,
         usage: body.usage.map(|u| Usage {
             prompt_tokens: u.prompt_tokens,
             completion_tokens: u.completion_tokens,
@@ -381,6 +548,17 @@ impl LlamaServer {
                 Some(layers) => layers.to_string(),
                 None => "auto".to_owned(),
             })
+            // Templating from the model's own GGUF, which is what tool-call
+            // conversion rides on. Default-on in current builds; pinned so an
+            // engine swap cannot silently turn tool calls into plain text —
+            // a failure indistinguishable from "the model is too weak"
+            // (docs/mvp/06-agent-harness.md §3).
+            .arg("--jinja")
+            // KV-cache reuse past an exact prefix match. Each agent iteration
+            // appends to the last one's prompt, so this is what makes a loop
+            // cost roughly linear prefill instead of quadratic.
+            .arg("--cache-reuse")
+            .arg("256")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -577,6 +755,7 @@ mod tests {
                 top_p: Some(0.9),
                 max_tokens: Some(64),
             }),
+            agent: None,
         }
     }
 

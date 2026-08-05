@@ -71,7 +71,7 @@ if (!deviceToken) {
 }
 
 const models = values.model
-  ? [{ id: values.model, name: values.model, contextLength: 32_768 }]
+  ? [{ id: values.model, name: values.model, toolSupport: 'native' as const, contextLength: 32_768 }]
   : DEFAULT_MODELS;
 
 const device = new FakeDevice({
