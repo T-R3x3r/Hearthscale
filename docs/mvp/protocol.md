@@ -33,11 +33,19 @@ The device opens an **outbound** WSS connection to the broker and MUST send `dev
       "contextLength": 32768,
       "sizeBytes": 5030000000
     }
-  ]
+  ],
+  "agentFolders": [{ "path": "/Users/simon/Documents", "write": true }],
+  "mcpServers": [{ "name": "exa", "status": "ready", "toolCount": 1 }]
 }
 ```
 
 `deviceName` is optional. `platform` ∈ `macos | windows | linux`.
+`agentFolders` and `mcpServers` are display mirrors — the device's
+`agent/policy.json` and `agent/mcp.json` stay authoritative, and both
+snapshots go stale between connects. `status` ∈
+`disabled | connecting | ready | failed | skipped`; `skipped` means the
+server is connected but over the loaded model's tool-definition budget, and
+the optional `error` string carries the failure or skip reason.
 `toolSupport` ∈ `native | generic | none` and is **required**: whether the
 loaded model can drive the agent loop, answered by the running engine's
 `GET /props` (never the catalog). `generic` works through the engine's

@@ -5,8 +5,9 @@ Status: **Phases 1 and 2 built and verified on real hardware 2026-08-04**
 edit, blocked on a real approval card, wrote the file on Allow; the remember
 checkbox made the next write silent via a durable tier grant in
 `policy.json`; and a reload rendered every turn's parts from Postgres.
-**Phase 3 is planned in detail (2026-08-04) but not started**; Phases 4–5
-remain sketches. This is the working plan for turning the
+**Phase 3 (MCP + web search) is built and verified on real hardware
+2026-08-05**; Phases 4–5 remain sketches. This is the working plan for
+turning the
 device from a streaming inference relay into an agent — approved before any
 code, and the standalone reference to build from. The engineering principles
 in [`AGENTS.md`](../../AGENTS.md) bind this plan; where earlier drafts
@@ -749,7 +750,20 @@ code but the card/prompt wording and the ask-flow edge cases.
 
 ## 5. Phase 3 — MCP client, which is also web search
 
-Status: **planned in detail 2026-08-04, not started.**
+Status: **built and verified on real hardware 2026-08-05.** Qwen2.5 7B
+Instruct — added to the catalog for exactly this, `toolSupport: native` from
+the real `/props` probe — called keyless Exa behind a real approval card
+carrying the actual query, and answered from what it found, 13 s to the tool
+call and ~30 s end to end. Two finds worth recording:
+
+- The first real turn died to the broker's idle deadline because the Phase 1
+  keepalive lived in the delta handler — a cold engine prefilling a long
+  prompt sends **no events at all**, so nothing fired. It is now a timer
+  branch in the stream select (`SHORTCUTS.md` §4.5's adjacent notes).
+- Qwen3 14B is the wrong agent model for mid-range hardware: it thinks for
+  minutes before every tool call even with `/no_think`. `HEARTH_MODEL` now
+  pins a catalog entry past the memory-based recommendation — the stopgap
+  until a real model picker exists.
 
 **Deliverable:** ask something your own files cannot answer — "what changed in
 the EU AI Act last month?" — and watch the agent search the web, read the

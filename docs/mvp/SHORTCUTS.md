@@ -435,10 +435,15 @@ Two adjacent honesty notes, verified against real hardware on 2026-08-04:
 - **A thinking model looks idle for minutes.** Qwen3's reasoning streams as
   `reasoning_content`, which the device ignores (§4.4), so an agent turn can
   produce no visible output for over two minutes before its first tool call.
-  The device sends an empty `inference.chunk` keepalive every ~10 s of
-  invisible output so the broker's idle deadline does not kill the turn
-  ([`engine.rs`](../../client/core/src/engine.rs)) — but the _user_ still
-  watches a bare timer. Showing reasoning progress is §4.4's fix.
+  The device sends an empty `inference.chunk` keepalive after every ~10 s of
+  silence ([`engine.rs`](../../client/core/src/engine.rs)) — but the _user_
+  still watches a bare timer. Showing reasoning progress is §4.4's fix.
+  Refined 2026-08-05, from a real Phase 3 turn: the original keepalive was
+  written into the delta handler, so it only fired when _invisible events
+  arrived_ — a cold engine prefilling a long prompt sends **no events at
+  all**, and a >120 s prefill was killed by the broker's idle deadline as
+  "no activity". It is now a timer branch in the stream select, covering
+  silence of every kind.
 - **The generic tool handler is unmeasured.** `toolSupport: "generic"` models
   work through the engine's fallback formatter, which is known to be less
   reliable than a native template. Nothing measures how much less; the

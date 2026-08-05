@@ -161,6 +161,15 @@ The state of the company, at a glance. This is the main thing to keep current.
         parts persisted to Postgres so transcripts survive reloads. Verified
         on real hardware 2026-08-04: a real approval card gated a real file
         edit, and the remembered grant made the second write silent
+  - [x] **Agent harness, Phase 3** — MCP client, which is also web search:
+        `agent/mcp.json` (the ecosystem's `mcpServers` shape) feeds a hub
+        that holds sessions across turns; server tools ride the same `Tool`
+        trait, always in the `external` tier regardless of what a server
+        claims about itself; a tool-definition budget skips whole servers
+        that would not fit the model's window; keyless Exa search ships as
+        config, not code. Verified on real hardware 2026-08-05: the real
+        model searched the live web behind a real approval card and answered
+        from what it found
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
 - [ ] **Decide paid rates** — the Pro price and Enterprise per-seat rate remain
