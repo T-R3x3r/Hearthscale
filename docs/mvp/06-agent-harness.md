@@ -1632,6 +1632,17 @@ Background, and the sources several decisions above were checked against.
   table, so an unannotated tool silently classifies as `read` — which is how
   its `remember` ends up ungated, and writable even in its otherwise read-only
   modes. §1 makes every tool state its tier for this reason.
+
+  Its prompt layout is worth stating precisely, because it is **not** the same
+  as ours. `agent.py` concatenates persona prompt, narration guidance,
+  environment, `AGENTS.md` and the recorded memories into one instruction
+  string built per agent — memory in the system prompt, as here. But the
+  skills catalog is deliberately kept out of it: `engine.py` appends it to the
+  **last user message** inside `<system-context>` tags, rebuilt every turn, so
+  a skill installed mid-session is usable without a new one. Ours puts the
+  index in the system prompt instead, which is the cheaper read but costs a
+  re-prefill on the turn after a skill is installed.
+
 - **OpenCode** (`sst/opencode`, at `4a57013`) — a coding harness exposed as a
   server with an HTTP + SSE API. Source of the part-based turn model, the
   `remember` flag on approvals, and the "every surface is a client of one
@@ -1642,6 +1653,17 @@ Background, and the sources several decisions above were checked against.
   no memory mechanism at all; third-party plugins fill that gap, and they
   converge on injecting memory at session start, frozen for the session, which
   is what §6.1 does.
+
+  ⚠️ **Its answer to a changing context is better than ours, and cheap.** The
+  system array is `[agent prompt, baseline]`, where the baseline is a registry
+  of keyed sources rendered **once at session start** and persisted in a
+  `SessionContextEpoch` row. Each source declares two renderings —
+  `baseline: "Today's date: X"` and `update: "Today's date is now: X"` — and a
+  source that changes mid-session emits a `ContextUpdated` event carrying a
+  **messageID**, so the delta lands in the conversation and the system message
+  is never rewritten. That is precisely the cost §6.1 accepts and does not
+  avoid. If memory ever becomes chatty, this is the design to copy.
+
 - **Agent Skills specification** (`agentskills.io/specification`, plus
   Anthropic's platform documentation) — the `SKILL.md` contract §6.3 conforms
   to, and the published token model for progressive disclosure: metadata
