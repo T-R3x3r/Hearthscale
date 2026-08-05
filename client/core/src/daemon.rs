@@ -238,10 +238,13 @@ impl Daemon {
             crate::agent::tools::Registry::new().names().iter().map(|s| s.to_string()).collect(),
         );
 
-        // `HEARTH_MODEL` pins a specific catalog entry; otherwise the largest
-        // model that fits the machine's *inference* memory — dedicated VRAM
-        // on a Windows GPU box, a share of unified memory on a Mac. The
-        // stopgap until a real model picker exists.
+        // The largest model that fits the machine's *inference* memory —
+        // dedicated VRAM on a Windows GPU box, a share of unified memory on a
+        // Mac. This is the product, not a placeholder: there is deliberately
+        // no model picker and there will not be one, because choosing a
+        // quantization is not a decision a user can make well. Tuning happens
+        // in the catalog the API serves, which reaches every device without a
+        // client release. `HEARTH_MODEL` pins an entry for development.
         let model = match &self.config.model_override {
             Some(id) => self.catalog.require(id)?.clone(),
             None => self.catalog.recommend(self.probe.inference_memory_bytes()?)?.clone(),
