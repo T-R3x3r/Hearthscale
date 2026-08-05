@@ -234,7 +234,7 @@ impl Daemon {
         // MCP sessions outlive engine restarts: an `npx` server takes seconds
         // to cold-start, which must not be paid per engine lifetime.
         let mcp = crate::agent::mcp::McpHub::start(
-            crate::agent::mcp::McpConfig::load(&self.config.agent_mcp_path()),
+            crate::agent::mcp::McpConfig::load_or_seed(&self.config.agent_mcp_path()),
             crate::agent::tools::Registry::new().names().iter().map(|s| s.to_string()).collect(),
         );
 

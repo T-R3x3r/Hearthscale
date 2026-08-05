@@ -77,7 +77,54 @@ fn default_true() -> bool {
     true
 }
 
+/// The `mcp.json` a machine that has never had one is given.
+///
+/// ⚠️ **Without this a fresh install cannot search the web at all**, and web
+/// search is the first thing anyone asks an assistant for. The harness has no
+/// native search tool on purpose (§5.6) — search is a config entry — but the
+/// config was only ever written by hand, so every real install shipped with an
+/// empty one. Asked "who won?", the agent reached for `fetch_url`, guessed a
+/// URL from the shape of the question, and answered from training data.
+///
+/// Keyless is what makes a default possible (§5.0): the loop runs on the
+/// device, so the free quota is spent against the user's own IP rather than a
+/// Hearthscale account — free at any number of users, and no query is ever
+/// visible to us.
+///
+/// `web_search_exa` only. `web_fetch_exa` works, but it fetches *through*
+/// Exa's servers, while the native `fetch_url` goes direct from the user's own
+/// network: same capability, strictly less disclosure, and one tool per job.
+const DEFAULT_MCP_JSON: &str = r#"{
+  "mcpServers": {
+    "exa": {
+      "url": "https://mcp.exa.ai/mcp",
+      "tools": ["web_search_exa"]
+    }
+  }
+}
+"#;
+
 impl McpConfig {
+    /// [`load`], seeding [`DEFAULT_MCP_JSON`] the first time.
+    ///
+    /// Written to disk rather than defaulted in memory, because the point is
+    /// that it is an ordinary file the user can read, edit, point at a
+    /// different server, or switch off with `"enabled": false` — a default
+    /// that existed only in the binary would be a setting with nowhere to
+    /// change it.
+    ///
+    /// Seeded exactly once: a file that exists is the user's, an empty one
+    /// included. A default that grew back after being emptied would be a
+    /// setting that refuses to stay set.
+    pub fn load_or_seed(path: &Path) -> Self {
+        if !path.exists() {
+            if let Err(error) = seed(path) {
+                tracing::warn!(%error, "could not write the default mcp.json; no MCP servers");
+            }
+        }
+        Self::load(path)
+    }
+
     /// Missing file → no servers; corrupt file → no servers, loudly. The
     /// agent losing web search is a much better failure than a half-parsed
     /// server list.
@@ -110,6 +157,13 @@ impl McpConfig {
             _ => Ok(()),
         }
     }
+}
+
+fn seed(path: &Path) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, DEFAULT_MCP_JSON)
 }
 
 // ---------- Status ----------
@@ -733,6 +787,38 @@ mod tests {
 
     fn entry(json: Value) -> ServerEntry {
         serde_json::from_value(json).unwrap()
+    }
+
+    #[test]
+    fn a_machine_with_no_mcp_json_is_given_web_search() {
+        // Every shipped install had an empty agent directory, so "google it"
+        // had no tool to reach for and the model answered from training data.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("agent").join("mcp.json");
+
+        let seeded = McpConfig::load_or_seed(&path);
+        assert!(path.exists(), "the default must land on disk, where a user can edit it");
+        let exa = seeded.servers.get("exa").expect("web search is configured");
+        assert_eq!(exa.url.as_deref(), Some("https://mcp.exa.ai/mcp"));
+        assert!(exa.headers.is_empty(), "keyless — the quota is the user's own IP");
+        assert_eq!(
+            exa.tools.as_deref(),
+            Some(["web_search_exa".to_owned()].as_slice()),
+            "search only: web_fetch_exa would route the user's reading through Exa"
+        );
+        assert!(McpConfig::validate("exa", exa).is_ok(), "and the default must be a valid entry");
+    }
+
+    #[test]
+    fn a_user_who_empties_mcp_json_keeps_it_empty() {
+        // A default that grew back after being deleted is a setting that
+        // refuses to stay set.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mcp.json");
+        std::fs::write(&path, "{}").unwrap();
+
+        assert!(McpConfig::load_or_seed(&path).servers.is_empty());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}", "the file is the user's");
     }
 
     #[test]

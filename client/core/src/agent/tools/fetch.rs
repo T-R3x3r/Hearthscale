@@ -23,8 +23,9 @@ impl Tool for FetchUrl {
     }
 
     fn description(&self) -> &str {
-        "Fetch a web page or file over http(s) and return its text; HTML is reduced to readable \
-         text. Use it for content the local files cannot answer. Reaches the network."
+        "Fetch one http(s) address and return its text; HTML is reduced to readable text. This \
+         is not a search engine — the address must be one you were given or read, never one you \
+         guessed at from the shape of the question. Reaches the network."
     }
 
     fn parameters(&self) -> Value {

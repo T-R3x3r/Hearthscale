@@ -132,6 +132,39 @@ async fn a_plain_answer_needs_exactly_one_model_call() {
 }
 
 #[tokio::test]
+async fn the_prompt_says_which_machine_this_is() {
+    // Found in production: asked what was in "my downloads folder" on Windows,
+    // the model called list_files with `/Users/yourusername/Downloads` — a
+    // macOS-shaped path with a placeholder where the user's name goes — and
+    // then asked the user to supply the real one. The prompt named the granted
+    // folders and nothing else, so the platform and the home directory were
+    // genuinely things it had never been told.
+    let (_dir, policy_path) = granted_workspace();
+    let engine = ScriptedEngine::start(vec![final_answer("Nothing to do.")]).await;
+    drive(&engine, policy_path).await;
+
+    let prompt = system_message(&engine, 0);
+    let home = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap();
+    assert!(prompt.contains(&home), "the home folder must be in the prompt: {prompt}");
+    assert!(
+        prompt.contains(if cfg!(windows) {
+            "Windows"
+        } else if cfg!(target_os = "macos") {
+            "macOS"
+        } else {
+            "Linux"
+        }),
+        "the platform must be in the prompt: {prompt}"
+    );
+    // A date, so a model with a stale knowledge cutoff can tell that it is
+    // stale rather than answering "who won" from training data.
+    assert!(prompt.contains("Today's date: 20"), "the date must be in the prompt: {prompt}");
+    // And the two rules the same incident produced.
+    assert!(prompt.contains("request_directory"), "how to reach an ungranted folder");
+    assert!(prompt.contains("not a search engine"), "and that fetch_url is not one");
+}
+
+#[tokio::test]
 async fn a_tool_call_is_executed_and_its_result_fed_back() {
     let (dir, policy_path) = granted_workspace();
     let path = dir.path().join("workspace").join("notes.md");
