@@ -1425,19 +1425,22 @@ cache properties, not the file handling.
 
 ## 7. Phase 5 — compaction
 
-Status: **built; the narrow suite passes, the end-to-end browser pass is
-outstanding.** Four loop tests drive `/compact`, the proactive path and a
-failed summary through a scripted engine, and the unit tests cover
-measurement, pruning, selection and the summary prompt. The browser pass is
-blocked on a local relay fault unrelated to this work: the web app's socket to
-the broker is not open when it tries to send, so every prompt fails with "the
-relay connection closed before it was sent" — a plain message in a brand-new
-conversation fails identically, while a hand-opened WebSocket to the same URL
-from the same page connects and stays open.
+Status: **built and verified on real hardware 2026-08-05** (Qwen2.5 7B on
+CUDA, through the browser). `/compact` on a ~13,000-token conversation folded
+two messages into a templated summary, persisted it with a watermark, left
+every transcript row intact, and the next turn answered from the summary
+rather than from the folded originals.
 
-Two findings from the building, recorded in place below: the tail budget has
-to scale with the window rather than being a constant (§7.4), and the summary
-must be emitted, not merely returned (§7.6).
+Four findings from the building, recorded in place below. Two were in the
+compaction code: the tail budget has to scale with the window rather than
+being a constant (§7.4), and the summary must be **emitted**, not merely
+returned to the caller (§7.6). One was a product judgement the hardware pass
+forced: a compaction that was _asked for_ must keep a much smaller tail than
+one the loop chose, or `/compact` answers "there is not enough here to
+compact" to a user who just asked for their window back (§7.4). And one was
+in the broker: a device-to-browser message must be listed in **two**
+allowlists, and the tests that exercise the router bypass the one that was
+missing (§7.6).
 
 **In this phase: compaction only.** Programmatic tool calling was the other
 half of the original sketch; it is deferred to §8.2, where the reasoning for
@@ -1544,6 +1547,13 @@ Two mechanisms, in cost order. The first often makes the second unnecessary.
    re-summarisation, and tool output is where the window actually goes: a
    `search_files` result is bulky and almost entirely spent once the model has
    read it. Try this first, re-measure, and stop if it is enough.
+   ⚠️ **A compaction that was asked for keeps a much smaller tail than one the
+   loop chose.** `/compact` and a recovery after an overflow rejection both mean
+   something the automatic path does not: the user is changing topic and wants
+   the window back, or the prompt already did not fit. Reusing the automatic
+   tail for them made `/compact` answer "there is not enough here to compact" on
+   a 13,000-token conversation — true of the budget, useless as a reply.
+
 2. **Only then summarise.** Protect the head — our generated system message
    (§6.1) and the first user turn, which carries the task — and a
    **token-budgeted tail** rather than a fixed message count, so the recent
@@ -1584,6 +1594,12 @@ for `chat.send` and none of which is interestingly different here. So:
 
 - **Up:** a normal `chat.send` whose `agent` options carry `compact: true`.
   The device runs compaction instead of a turn.
+- ⚠️ **A device-to-browser message must be added to _two_ broker allowlists**
+  — the device plane's direction switch and the relay router's. Adding it to
+  one drops it silently: the device compacts, the browser never hears, nothing
+  persists. The router's own tests cannot catch this, because they call
+  `handleDeviceMessage` directly and skip the plane; only a test driving a
+  real device socket covers both.
 - **Down:** a new `inference.compacted { requestId, summary, throughSequence }`
   followed by the usual `inference.done`. The broker relays it like any other
   body; the same forwarder ordering guarantee applies (conformance rule 3 —
