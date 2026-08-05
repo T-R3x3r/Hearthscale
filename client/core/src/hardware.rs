@@ -17,15 +17,20 @@ pub enum HardwareError {
     UnsupportedPlatform,
 }
 
-/// On unified-memory machines the OS, apps and KV cache share the pool with
-/// the weights; recommending against the full sticker number over-promises by
-/// exactly the OS's share. Three quarters tracks Metal's practical wired
-/// limit closely enough for tier boundaries.
-const UNIFIED_MEMORY_SHARE: u64 = 3;
-const UNIFIED_MEMORY_SHARE_OF: u64 = 4;
+/// How much of a shared memory pool a model may plan on. The OS, apps and KV
+/// cache live there too, so recommending against the full sticker number
+/// over-promises by exactly the OS's share; three quarters tracks Metal's
+/// practical wired limit closely enough for tier boundaries.
+///
+/// The answer for every machine without a dedicated card — a Mac's unified
+/// memory, or a Windows box running on the CPU.
+fn shared_pool_share(memory_bytes: u64) -> u64 {
+    memory_bytes / 4 * 3
+}
 
 /// A dedicated adapter smaller than this is an iGPU carve-out, not a card —
-/// inference there runs from system memory, so the RAM path answers.
+/// inference there runs from system memory, so the shared-pool path answers.
+#[cfg(windows)]
 const MIN_CREDIBLE_VRAM: u64 = 4 * 1024 * 1024 * 1024;
 
 /// Detecting the host. A trait so the daemon's tests can describe a machine
@@ -91,7 +96,7 @@ impl HardwareProbe for SysctlProbe {
 
     fn inference_memory_bytes(&self) -> Result<u64, HardwareError> {
         // Unified memory: the GPU sees all of it, but so does everything else.
-        Ok(self.probe()?.memory_bytes / UNIFIED_MEMORY_SHARE_OF * UNIFIED_MEMORY_SHARE)
+        Ok(shared_pool_share(self.probe()?.memory_bytes))
     }
 }
 
@@ -133,7 +138,7 @@ impl HardwareProbe for WindowsProbe {
                 return Ok(vram);
             }
         }
-        Ok(self.probe()?.memory_bytes / UNIFIED_MEMORY_SHARE_OF * UNIFIED_MEMORY_SHARE)
+        Ok(shared_pool_share(self.probe()?.memory_bytes))
     }
 }
 
@@ -199,9 +204,7 @@ impl HardwareProbe for FixedProbe {
     }
 
     fn inference_memory_bytes(&self) -> Result<u64, HardwareError> {
-        Ok(self.inference_memory_bytes.unwrap_or_else(|| {
-            self.info.memory_bytes / UNIFIED_MEMORY_SHARE_OF * UNIFIED_MEMORY_SHARE
-        }))
+        Ok(self.inference_memory_bytes.unwrap_or_else(|| shared_pool_share(self.info.memory_bytes)))
     }
 }
 
@@ -401,6 +404,31 @@ mod windows_probe {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const GIB: u64 = 1024 * 1024 * 1024;
+
+    /// The share is a product decision with teeth: it decides which catalog
+    /// tier a machine lands in, so the arithmetic is pinned rather than left
+    /// to drift. A 16 GB Mac plans on 12 GB, which clears the 7B floor but
+    /// not the 14B's.
+    #[test]
+    fn a_shared_pool_only_promises_three_quarters() {
+        assert_eq!(shared_pool_share(16 * GIB), 12 * GIB);
+        assert_eq!(shared_pool_share(8 * GIB), 6 * GIB);
+        assert_eq!(shared_pool_share(0), 0);
+    }
+
+    /// The real machine this was written for: a 34 GB box whose 10 GB card is
+    /// the number that matters. `FixedProbe` stands in for the DXGI read,
+    /// which needs hardware.
+    #[test]
+    fn a_dedicated_card_overrides_a_much_larger_system_pool() {
+        let mut probe = FixedProbe::with_memory(34 * GIB);
+        probe.inference_memory_bytes = Some(10 * GIB);
+
+        assert_eq!(probe.probe().unwrap().memory_bytes, 34 * GIB, "the card is still shown");
+        assert_eq!(probe.inference_memory_bytes().unwrap(), 10 * GIB, "but sizing uses the card");
+    }
 
     #[cfg(target_os = "macos")]
     #[test]
