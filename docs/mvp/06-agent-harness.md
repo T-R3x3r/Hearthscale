@@ -6,7 +6,8 @@ edit, blocked on a real approval card, wrote the file on Allow; the remember
 checkbox made the next write silent via a durable tier grant in
 `policy.json`; and a reload rendered every turn's parts from Postgres.
 **Phases 3 (MCP + web search) and 4 (memory and skills) are built and verified
-on real hardware 2026-08-05**; Phase 5 remains a sketch. This is the working plan for turning
+on real hardware 2026-08-05**; **Phase 5 (compaction) is planned in detail
+but not started**. This is the working plan for turning
 the device from a streaming inference relay into an agent, and the standalone
 reference to build from. The engineering principles in
 [`AGENTS.md`](../../AGENTS.md) bind it: no speculative abstraction, the
@@ -60,8 +61,9 @@ that makes all of it viable on consumer hardware.
   (§9).
 - **Service integrations.** No Gmail/Slack/Calendar/GitHub connectors are
   written; they arrive over MCP in Phase 3 if wanted.
-- **A bundled script runtime.** See §8 — deliberately deferred, with the
-  reasoning recorded so it is not silently re-litigated.
+- **A bundled script runtime, and programmatic tool calling.** See §8 — both
+  deliberately deferred, with the reasoning recorded so neither is silently
+  re-litigated.
 - **A coding agent.** This is a tool set for general computer work: files,
   search, shell, todo, clarify.
 
@@ -81,7 +83,7 @@ that makes all of it viable on consumer hardware.
 | Tool-call syntax    | OpenAI format on the wire; `llama-server` adapts per model (§3)             |
 | Model gating        | Detected from the running engine, with a catalog flag as a hint (§3)        |
 | Script runtime      | Deferred (§8)                                                               |
-| Context limits      | A pluggable `ContextEngine` with real compaction, not a step budget (§7)    |
+| Context limits      | Real compaction — prune, then summarise — not a step budget (§7)            |
 
 ---
 
@@ -1421,89 +1423,234 @@ cache properties, not the file handling.
 
 ---
 
-## 7. Phase 5 — surviving the context window
+## 7. Phase 5 — compaction
 
-The two optimisations that decide whether this is usable on a laptop. Both
-matter far more here than for a cloud agent: a local model re-prefills the
-whole conversation on **every turn of the loop**, so context growth compounds
-in a way an API bill does not.
+Status: **planned in detail, not started.**
 
-### Context compaction (`ContextEngine`)
+**In this phase: compaction only.** Programmatic tool calling was the other
+half of the original sketch; it is deferred to §8.2, where the reasoning for
+separating them is recorded.
 
-A trait — `should_compress()` / `compress()`, plus a hook recording token usage
-from each response — with one built-in implementation that:
+**Deliverable:** a long agent conversation stops dying at the context window.
+When the window is nearly full the device summarises what came before and
+carries on; and a user who knows they are changing topic can reclaim the
+window deliberately with `/compact`.
 
-- protects the head (base prompt, `system.md`, memory, first user turn) and a
-  **token-budgeted** tail, rather than a fixed message count;
-- **prunes tool output before summarising**, a cheap pre-pass that often frees
-  enough on its own;
-- summarises the middle into a single message;
-- updates that summary iteratively across repeated compactions rather than
-  summarising summaries.
+Compaction is **expensive twice over** — it costs a full inference to write
+the summary (one model is loaded, so there is no cheap auxiliary to delegate
+to) _and_ it rewrites the middle of the prompt, forcing a complete re-prefill
+on the next turn. Compacting eagerly to "stay tidy" is therefore strictly
+worse than not compacting: it trades a cache hit for two expensive operations.
+Everything below follows from that.
 
-⚠️ **Phrase summary headings as historical.** A section called "Next Steps"
-inside a summary reads to the model as a live instruction, and it will start
-re-executing finished work.
+### 7.1 The device is stateless between turns
 
-#### When it fires
+This is the constraint the whole design has to fit, and it is easy to miss
+because nothing else in the harness depends on it.
 
-**Late and rarely, plus a manual escape hatch.** Compaction is expensive twice
-over: it costs a full inference to write the summary (we have one model loaded,
-so there is no cheap auxiliary to delegate to), _and_ it rewrites the middle of
-the prompt, which invalidates the KV cache from the head onward and forces a
-complete re-prefill on the next turn. Compacting eagerly to "stay tidy" is
-therefore strictly worse than not compacting — it trades a cache hit for two
-expensive operations.
+**The browser sends the entire conversation on every turn.** `chat.send`
+carries a full `messages` array, rebuilt from Postgres by
+`toInferenceHistory` in `ChatPage.tsx`, and `run_agent` builds its local
+`Vec<Value>` from it. The device keeps nothing between turns.
 
-So:
+So there are two different overflow problems wearing the same name:
 
-- **Automatic only when the window is genuinely nearly full.** Not on a turn
-  count, not on a fixed message count.
-- **Manual `/compact` at any time**, so a user who knows they are changing
-  topic can reclaim the window deliberately — the one case where compacting
-  early is _right_, because the discarded context was about to become
-  irrelevant anyway.
+| Problem                            | Grows within        | Fixed by                        | Survives the turn?            |
+| ---------------------------------- | ------------------- | ------------------------------- | ----------------------------- |
+| Tool results piling up in one turn | one `run_agent` run | pruning the local message vec   | no — the vec is dropped       |
+| The conversation itself            | across turns        | a summary that reaches Postgres | only if it travels off-device |
 
-Two details the "wait until the limit" rule needs to be safe:
+The first is device-local, needs no wire message and no schema change, and is
+where a single `read_file` on a large log kills a turn today. The second is
+what a user means by "compact this conversation".
 
-- **Reserve headroom.** Firing at 100% leaves no room to run the summarisation
-  (which needs the conversation in context) or to generate the reply
-  afterwards. Fire when remaining space drops below
-  `max_response_tokens + summary_overhead`, so there is always room to recover.
-- **Check after every tool result, not once per turn.** A single `read_file`
-  can consume a large share of the window in one step. A per-turn check would
-  sail past the reserve and hit the wall mid-loop.
+⚠️ **The device cannot write the summary to Postgres itself.** The API's
+conversation routes authenticate with the browser's signed session cookie, and
+a device holds a device token — the same boundary §6.5 names for
+`session_search`, and the reason `PATCH /conversations/:id/messages/:messageId`
+is called by the browser rather than the daemon. The summary must therefore
+travel **device → broker → browser → API**, exactly as streamed content
+already does. That is the phase's one piece of real plumbing.
 
-Surface it: emit a part when compaction runs, so the pause is explained rather
-than looking like a hang. `/compact` needs a wire message of its own
-(`chat.compact`) — the device owns the conversation state during a turn, so
-the browser cannot do this locally — plus a composer command to send it.
+### 7.2 Measuring the window
 
-### Programmatic tool calling (PTC)
+A local harness has something a cloud one does not: **`usage.prompt_tokens` on
+every response is the loaded engine's own count of the prompt just sent** —
+exact, free, and produced by the same tokenizer that will serve the next call.
+The loop already collects it (`add_usage`); it is currently only summed for
+reporting.
 
-The model writes a **script that calls the tools**; the daemon runs it and only
-the script's stdout returns to the model. Intermediate results never enter the
-context window.
+So measure by anchor-plus-delta rather than by estimating everything:
 
-Reading four spreadsheets to find an outlier is five turns and ~16K tokens of
-CSV the normal way; two turns and one printed line this way. Where prefill is
-the slow part, that is frequently the difference between a task completing and
-one running out of window half way.
+```
+used = last_response.prompt_tokens + estimate(everything appended since)
+```
 
-Mechanism: generate a stub module of RPC functions, spawn the script, and
-dispatch its tool calls back over a local socket — Unix domain sockets on
-macOS, **loopback TCP on Windows**, where `AF_UNIX` is unreliable.
+with `estimate` as bytes ÷ 4, the same crude ratio OpenCode's `Token.estimate`
+uses. The estimate only ever covers the messages appended since the last
+response — one assistant turn and its tool results — so its error stays small
+and bounded, where estimating a whole conversation compounds.
 
-**Introduce an `Environment` trait here**, with its second implementation
-rather than ahead of it. PTC needs to spawn a process _and_ hold an RPC socket
-open, which is a genuinely different execution shape from `shell`; a sandboxed
-backend (Windows job objects — already a dependency for supervising
-`llama-server` — or macOS `sandbox-exec`) is the third. Until then, `shell`
-calls `std::process::Command` directly.
+The first call of a turn has no anchor and must estimate the lot. That is the
+one place the number can be badly wrong, which is why §7.3 keeps a reactive
+path as well as a proactive one.
+
+### 7.3 When it fires
+
+**Automatic, only when the window is genuinely nearly full**, plus a manual
+escape hatch. Not on a turn count, not on a message count.
+
+**Reserve headroom.** Firing at 100% leaves no room to run the summarisation —
+which needs the conversation in context — or to generate the reply afterwards.
+Fire when:
+
+```
+used > context_length - (max_tokens + SUMMARY_RESERVE)
+```
+
+`SUMMARY_RESERVE` covers the summary's own output; ~4,000 tokens is the
+published default elsewhere and the right starting point to tune against real
+runs, not a derived truth.
+
+**Check after every tool result, not once per turn.** A single `read_file` can
+consume a large share of the window in one step, and a per-turn check sails
+past the reserve and hits the wall mid-loop.
+
+⚠️ **Keep a reactive path too.** The proactive check is an estimate, and the
+first call of a turn estimates everything (§7.2). If the engine rejects a
+request for context overflow anyway, compact and retry **once** — then fail
+honestly if it still does not fit. OpenCode carries both entry points
+(`compactIfNeeded` and `compactAfterOverflow`) for this reason, and a harness
+with only the proactive one fails in exactly the case the estimate was wrong.
+
+### 7.4 What it keeps, cheapest first
+
+Two mechanisms, in cost order. The first often makes the second unnecessary.
+
+1. **Prune tool results, oldest first**, to a small cap (~2 KB each) with a
+   marker saying they were trimmed. This costs **no inference at all** and no
+   re-summarisation, and tool output is where the window actually goes: a
+   `search_files` result is bulky and almost entirely spent once the model has
+   read it. Try this first, re-measure, and stop if it is enough.
+2. **Only then summarise.** Protect the head — our generated system message
+   (§6.1) and the first user turn, which carries the task — and a
+   **token-budgeted tail** rather than a fixed message count, so the recent
+   exchange survives intact. ~8,000 tokens of tail is the published default and
+   the starting point.
+
+The middle becomes one summary message. **Update that summary iteratively** on
+each later compaction rather than summarising summaries, which loses detail
+geometrically.
+
+### 7.5 The summary itself
+
+A fixed Markdown template, so the output is predictable enough to update
+in place: objective · important details · work state (completed / active /
+blocked) · next move · relevant files. Instruct it to preserve exact paths,
+symbols, commands and error strings verbatim — those are what the model cannot
+reconstruct and what it will need.
+
+On a later compaction, hand the previous summary back with an instruction to
+merge: preserve what is still true, drop what is stale, add what is new.
+
+⚠️ **A "next move" section is a real tension, and worth deciding deliberately
+rather than inheriting.** A heading like that reads to the model as a live
+instruction, and the failure it produces is the model re-executing finished
+work. OpenCode ships one anyway, paired with a "completed" section, and for a
+task the user wants continued that is the right trade: the alternative is a
+model that loses the thread at exactly the moment it just lost its context.
+Keep it, keep "completed" beside it, and label the whole block as a record of
+what happened rather than as instructions — the same fencing memory gets in
+§6.2, and no stronger.
+
+### 7.6 `/compact` — the round trip
+
+**Ride the existing request lifecycle rather than inventing a second one.** A
+new `chat.compact` message type would need its own in-flight registration,
+cancellation, idle-timeout and error paths — every one of which already exists
+for `chat.send` and none of which is interestingly different here. So:
+
+- **Up:** a normal `chat.send` whose `agent` options carry `compact: true`.
+  The device runs compaction instead of a turn.
+- **Down:** a new `inference.compacted { requestId, summary, throughSequence }`
+  followed by the usual `inference.done`. The broker relays it like any other
+  body; the same forwarder ordering guarantee applies (conformance rule 3 —
+  anything after `inference.done` is invisible).
+
+**Persistence, browser-side:** the summary is written as a `message` row with
+`role: 'system'`. That role is already legal in the table's check constraint
+and otherwise unused, so no migration is needed for it. One column is:
+`conversation.compacted_through_sequence`, nullable.
+
+`toInferenceHistory` then drops rows at or below that sequence and keeps the
+system row, so:
+
+- the device sees the summary as the leading message of `request.messages`,
+  landing directly after its own generated system message — which is also
+  **how the next compaction finds the previous summary to update**, with no
+  extra field and no device-side state;
+- ⚠️ **the transcript still renders everything.** Compaction changes what is
+  _sent to the model_, never what the user can read back. Deleting the
+  superseded rows would be simpler and is wrong: the conversation is the
+  product's record, and a summary is lossy by construction.
+
+### 7.7 Surfacing it
+
+Emit a part when compaction runs — `Compacting the conversation` — so a pause
+of tens of seconds is explained rather than looking like a hang. This is the
+same reason every tool emits `running` (§3), and it matters more here: the
+model is silent for the whole summarisation, which is precisely the invisible
+generation the keepalive exists for.
+
+`/compact` in the composer, as a command rather than a button: it is rare, and
+a user who wants it knows they want it.
+
+### 7.8 Deliberately not in this phase
+
+- **Programmatic tool calling** — §8.2.
+- **Summarising with a smaller model.** One model is loaded at a time, and
+  loading a second to save the window would cost more memory than it reclaims
+  on the machines this exists for.
+- **Compaction in plain chat.** Plain chat has no loop and no tool results, and
+  the browser already controls what it sends. Compaction belongs to the agent
+  turn, where the growth is.
+- **Compacting on the broker or in the API.** They would need to know the
+  model's tokenizer and window, which only the device has.
+
+### 7.9 Verification
+
+**Worth testing:**
+
+- **The threshold reserves room**: with a window of N and a reply budget of M,
+  compaction fires while there is still room to write the summary and answer.
+- **Pruning alone recovers when it can**, with no inference — the cheap path
+  is the one that runs on the common case, and a test that asserts a summary
+  was written every time would hide it.
+- **The protected head and tail survive**: the system message and first user
+  turn are intact, and the tail is budgeted by tokens rather than count.
+- **An iterative update** given a previous summary merges rather than nests.
+- **The reactive path**: an overflow rejection compacts and retries exactly
+  once, then fails with a message that says what happened.
+- **The transcript is not edited**: after `/compact`, every original message is
+  still readable; only `toInferenceHistory` gets shorter.
+- **Then real hardware**: an agent conversation driven past the window that
+  keeps working, and a `/compact` a user can see the effect of.
+
+**Not worth testing:** the summary's wording, or the exact token estimate —
+both are tuned against real runs, and a test asserting either would only lock
+in today's guess.
+
+**Estimated size:** ~320 lines of Rust (measurement and thresholds ~60,
+pruning ~60, selection and the summary call ~120, wire and loop integration
+~80), ~150 of tests, ~120 of TypeScript (protocol schema, the history filter,
+the composer command, one migration). The expensive part is §7.1's round trip,
+not the summarising.
 
 ---
 
-## 8. Deferred — the script runtime
+## 8. Deferred
+
+### 8.1 The script runtime
 
 **Reading documents is solved natively in Phase 1** (§3) — `office_oxide` and
 `pdf_oxide` are pure Rust. This section is only about **writing** them.
@@ -1525,6 +1672,34 @@ Ollama, we cannot assume they have Python.
 `shell` is the extension point — whatever the user already has works
 immediately, and the published document skills start working the day a runtime
 and `SKILL.md` support both land, with no change to the harness.
+
+### 8.2 Programmatic tool calling (PTC)
+
+**Cut from Phase 5 deliberately, not forgotten.** It shares a heading with
+compaction — both are about surviving the window — but nothing else: no code,
+no wire message, no schema. Compaction is a summariser plus a round trip; PTC
+is a second execution model with a process, a socket and a sandboxing story.
+Shipping them together would have meant neither could be verified on its own.
+
+The model writes a **script that calls the tools**; the daemon runs it and only
+the script's stdout returns to the model. Intermediate results never enter the
+context window.
+
+Reading four spreadsheets to find an outlier is five turns and ~16K tokens of
+CSV the normal way; two turns and one printed line this way. Where prefill is
+the slow part, that is frequently the difference between a task completing and
+one running out of window half way.
+
+Mechanism: generate a stub module of RPC functions, spawn the script, and
+dispatch its tool calls back over a local socket — Unix domain sockets on
+macOS, **loopback TCP on Windows**, where `AF_UNIX` is unreliable.
+
+**Introduce an `Environment` trait here**, with its second implementation
+rather than ahead of it. PTC needs to spawn a process _and_ hold an RPC socket
+open, which is a genuinely different execution shape from `shell`; a sandboxed
+backend (Windows job objects — already a dependency for supervising
+`llama-server` — or macOS `sandbox-exec`) is the third. Until then, `shell`
+calls `std::process::Command` directly.
 
 ---
 
