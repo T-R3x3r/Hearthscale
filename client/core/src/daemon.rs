@@ -185,10 +185,10 @@ impl Daemon {
         &self.catalog
     }
 
-    /// Which model this Mac should run.
+    /// Which model this machine should run — sized by inference memory
+    /// (dedicated VRAM on a Windows GPU box), not sticker RAM.
     pub fn recommended_model(&self) -> Result<&CatalogModel, DaemonError> {
-        let hardware = self.probe.probe()?;
-        Ok(self.catalog.recommend(hardware.memory_bytes)?)
+        Ok(self.catalog.recommend(self.probe.inference_memory_bytes()?)?)
     }
 
     /// Run the device-code exchange and store what comes back.
@@ -239,10 +239,12 @@ impl Daemon {
         );
 
         // `HEARTH_MODEL` pins a specific catalog entry; otherwise the largest
-        // model that fits. The stopgap until a real model picker exists.
+        // model that fits the machine's *inference* memory — dedicated VRAM
+        // on a Windows GPU box, a share of unified memory on a Mac. The
+        // stopgap until a real model picker exists.
         let model = match &self.config.model_override {
             Some(id) => self.catalog.require(id)?.clone(),
-            None => self.catalog.recommend(hardware.memory_bytes)?.clone(),
+            None => self.catalog.recommend(self.probe.inference_memory_bytes()?)?.clone(),
         };
         let weights = {
             let events = events.clone();
@@ -751,7 +753,9 @@ mod tests {
                 size_bytes: 9_001_752_960,
                 sha256: "a".repeat(64),
                 url: "https://example.invalid/qwen3-14b.gguf".to_owned(),
-                min_memory_bytes: 32 * 1024 * 1024 * 1024,
+                // Inference memory, like the real catalog: the 32 GiB test
+                // machine probes as 24 GiB usable, which meets this floor.
+                min_memory_bytes: 24 * 1024 * 1024 * 1024,
             }],
         }
     }

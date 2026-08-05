@@ -17,6 +17,17 @@ pub enum HardwareError {
     UnsupportedPlatform,
 }
 
+/// On unified-memory machines the OS, apps and KV cache share the pool with
+/// the weights; recommending against the full sticker number over-promises by
+/// exactly the OS's share. Three quarters tracks Metal's practical wired
+/// limit closely enough for tier boundaries.
+const UNIFIED_MEMORY_SHARE: u64 = 3;
+const UNIFIED_MEMORY_SHARE_OF: u64 = 4;
+
+/// A dedicated adapter smaller than this is an iGPU carve-out, not a card —
+/// inference there runs from system memory, so the RAM path answers.
+const MIN_CREDIBLE_VRAM: u64 = 4 * 1024 * 1024 * 1024;
+
 /// Detecting the host. A trait so the daemon's tests can describe a machine
 /// rather than run on one.
 pub trait HardwareProbe: Send + Sync {
@@ -24,6 +35,12 @@ pub trait HardwareProbe: Send + Sync {
     /// Default `deviceName` for pairing — the user can rename it in the web
     /// app afterwards, which is why a rough answer is fine here.
     fn suggested_device_name(&self) -> Option<String>;
+    /// Memory actually available to hold a model — what the catalog's
+    /// `minMemoryBytes` tiers are written against. Dedicated VRAM on a
+    /// Windows machine with a real GPU (the weights must fit the card, and
+    /// system RAM says nothing about that); a conservative share of
+    /// unified/system memory everywhere else.
+    fn inference_memory_bytes(&self) -> Result<u64, HardwareError>;
 }
 
 /// The real one: Apple's `sysctl` interface.
@@ -71,6 +88,11 @@ impl HardwareProbe for SysctlProbe {
             None
         }
     }
+
+    fn inference_memory_bytes(&self) -> Result<u64, HardwareError> {
+        // Unified memory: the GPU sees all of it, but so does everything else.
+        Ok(self.probe()?.memory_bytes / UNIFIED_MEMORY_SHARE_OF * UNIFIED_MEMORY_SHARE)
+    }
 }
 
 /// The real one on Windows: the registry for the CPU name, kernel32 for the
@@ -100,6 +122,19 @@ impl HardwareProbe for WindowsProbe {
     fn suggested_device_name(&self) -> Option<String> {
         windows_probe::computer_name()
     }
+
+    /// VRAM first: on a discrete-GPU box the weights load into the card, and
+    /// a 10 GB RTX 3080 in a 34 GB machine is a 10 GB machine for this
+    /// purpose. No credible card → CPU (or shared-memory iGPU) inference from
+    /// system RAM, with the same conservative share as unified memory.
+    fn inference_memory_bytes(&self) -> Result<u64, HardwareError> {
+        if let Some(vram) = crate::engine::backend::max_dedicated_vram_bytes() {
+            if vram >= MIN_CREDIBLE_VRAM {
+                return Ok(vram);
+            }
+        }
+        Ok(self.probe()?.memory_bytes / UNIFIED_MEMORY_SHARE_OF * UNIFIED_MEMORY_SHARE)
+    }
 }
 
 #[cfg(not(windows))]
@@ -110,6 +145,10 @@ impl HardwareProbe for WindowsProbe {
 
     fn suggested_device_name(&self) -> Option<String> {
         None
+    }
+
+    fn inference_memory_bytes(&self) -> Result<u64, HardwareError> {
+        Err(HardwareError::UnsupportedPlatform)
     }
 }
 
@@ -132,6 +171,8 @@ pub fn system_probe() -> std::sync::Arc<dyn HardwareProbe> {
 pub struct FixedProbe {
     pub info: HardwareInfo,
     pub name: Option<String>,
+    /// `None` derives the unified-memory share, like the real Mac probe.
+    pub inference_memory_bytes: Option<u64>,
 }
 
 impl FixedProbe {
@@ -143,6 +184,7 @@ impl FixedProbe {
                 memory_bytes,
             },
             name: Some("Test Mac".into()),
+            inference_memory_bytes: None,
         }
     }
 }
@@ -154,6 +196,12 @@ impl HardwareProbe for FixedProbe {
 
     fn suggested_device_name(&self) -> Option<String> {
         self.name.clone()
+    }
+
+    fn inference_memory_bytes(&self) -> Result<u64, HardwareError> {
+        Ok(self.inference_memory_bytes.unwrap_or_else(|| {
+            self.info.memory_bytes / UNIFIED_MEMORY_SHARE_OF * UNIFIED_MEMORY_SHARE
+        }))
     }
 }
 

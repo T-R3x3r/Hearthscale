@@ -182,9 +182,9 @@ async fn mcp_status(config: &Config, probe: &dyn HardwareProbe) {
         return;
     }
 
-    let context_length = match (load_catalog(config).await, probe.probe()) {
-        (Ok(catalog), Ok(hardware)) => {
-            catalog.recommend(hardware.memory_bytes).ok().map(|model| model.context_length)
+    let context_length = match (load_catalog(config).await, probe.inference_memory_bytes()) {
+        (Ok(catalog), Ok(budget)) => {
+            catalog.recommend(budget).ok().map(|model| model.context_length)
         }
         _ => {
             println!("(catalog unreachable — budget shown for the smallest window)\n");
@@ -283,7 +283,7 @@ async fn download(
     let catalog = load_catalog(config).await?;
     let model = match model_id {
         Some(id) => catalog.require(id)?,
-        None => catalog.recommend(probe.probe()?.memory_bytes)?,
+        None => catalog.recommend(probe.inference_memory_bytes()?)?,
     };
 
     let target = Downloader::destination(&config.models_dir(), model);
@@ -477,7 +477,7 @@ async fn print_status(
 
     let catalog = load_catalog(config).await?;
     println!("\nModel");
-    match catalog.recommend(hardware.memory_bytes) {
+    match catalog.recommend(probe.inference_memory_bytes()?) {
         Ok(model) => {
             let weights = Downloader::destination(&config.models_dir(), model);
             println!("  Recommended: {} ({})", model.name, model.id);
