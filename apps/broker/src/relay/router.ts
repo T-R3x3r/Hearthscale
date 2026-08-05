@@ -14,6 +14,7 @@ import type { UserQuota } from './quota.js';
 type ChunkPayload = Message<'inference.chunk'>['payload'];
 type PartPayload = Message<'inference.part'>['payload'];
 type AskPayload = Message<'inference.ask'>['payload'];
+type CompactedPayload = Message<'inference.compacted'>['payload'];
 type AnswerPayload = Message<'chat.answer'>['payload'];
 type DonePayload = Message<'inference.done'>['payload'];
 type ErrorPayload = Message<'inference.error'>['payload'];
@@ -28,6 +29,8 @@ export interface InferenceSink {
   onChunk(chunk: ChunkPayload): void;
   onPart(part: PartPayload): void;
   onAsk(ask: AskPayload): void;
+  /** A summary the browser must persist so it stops sending what it covers. */
+  onCompacted(compacted: CompactedPayload): void;
   onDone(done: DonePayload): void;
   onError(error: ErrorPayload): void;
 }
@@ -189,6 +192,7 @@ export class InferenceRouter {
       message.type !== 'inference.chunk' &&
       message.type !== 'inference.part' &&
       message.type !== 'inference.ask' &&
+      message.type !== 'inference.compacted' &&
       message.type !== 'inference.done' &&
       message.type !== 'inference.error'
     ) {
@@ -217,6 +221,11 @@ export class InferenceRouter {
     if (message.type === 'inference.ask') {
       this.#touch(entry);
       entry.sink.onAsk(message.payload);
+      return;
+    }
+    if (message.type === 'inference.compacted') {
+      this.#touch(entry);
+      entry.sink.onCompacted(message.payload);
       return;
     }
 

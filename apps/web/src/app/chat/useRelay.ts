@@ -19,7 +19,12 @@ export type RelayStatus =
   | 'unauthorized';
 
 export type RelayInferenceMessage = Message<
-  'inference.chunk' | 'inference.part' | 'inference.ask' | 'inference.done' | 'inference.error'
+  | 'inference.chunk'
+  | 'inference.part'
+  | 'inference.ask'
+  | 'inference.compacted'
+  | 'inference.done'
+  | 'inference.error'
 >;
 
 interface RelayCallbacks {

@@ -68,6 +68,12 @@ const examplePayloads: { [T in MessageType]: Message<T>['payload'] } = {
     allow: true,
     remember: true,
   },
+  'inference.compacted': {
+    requestId: uuid(),
+    summary: '## Objective\n- file the expense claim',
+    fromIndex: 1,
+    throughIndex: 9,
+  },
   'inference.done': {
     requestId: uuid(),
     finishReason: 'stop',

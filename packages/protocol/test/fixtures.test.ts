@@ -215,6 +215,20 @@ const fixtures: Fixture[] = [
     }),
   },
   {
+    // Appended rather than slotted in beside the other inference messages:
+    // the numbers are filenames, and renumbering churns every fixture on disk.
+    name: '26-inference-compacted',
+    kind: 'message',
+    note: 'a summary replacing messages[1..9] of the request as sent',
+    value: message('inference.compacted', {
+      requestId: REQUEST_ID,
+      summary:
+        '## Objective\n- file an expense claim\n## Completed\n- read the mileage rate (0.62)',
+      fromIndex: 1,
+      throughIndex: 9,
+    }),
+  },
+  {
     name: '13-inference-done',
     kind: 'message',
     note: 'terminal, with usage',

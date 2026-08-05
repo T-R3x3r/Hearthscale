@@ -183,6 +183,21 @@ export const conversation = hs.table(
      * timestamp (not a bool) records when, and doubles as the flag.
      */
     archivedAt: timestamp('archived_at', { withTimezone: true }),
+    /**
+     * Compaction watermark (`docs/mvp/06-agent-harness.md` §7.6): messages at
+     * or below this sequence are covered by a summary and are no longer sent
+     * to the model. They are **not deleted** — the transcript still renders
+     * every one of them. Compaction changes what the model is asked to read,
+     * never what the user can read back.
+     */
+    compactedThroughSequence: integer('compacted_through_sequence'),
+    /**
+     * The summary standing in for those messages. Conversation metadata rather
+     * than a message row: it is not a turn anyone took, it must not appear in
+     * the transcript as one, and keeping it here means compaction needs no
+     * message-creation route of its own.
+     */
+    compactionSummary: text('compaction_summary'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

@@ -18,8 +18,9 @@ pub use errors::{ParseError, ParseErrorCode, WireErrorCode};
 pub use messages::{
     AgentFolder, AgentMode, AgentOptions, AgentSkill, AskKind, Body, ChatAnswer, ChatCancel,
     ChatMessage, ChatSend, DeviceHeartbeat, DeviceHello, FinishReason, HardwareInfo, InferenceAsk,
-    InferenceCancel, InferenceChunk, InferenceDone, InferenceError, InferenceParams, InferencePart,
-    InferenceRequest, InstalledModel, McpServerState, McpServerStatus, PartKind, PartStatus,
-    Platform, Role, ToolSupport, Usage, MESSAGE_TYPES, PROTOCOL_VERSION,
+    InferenceCancel, InferenceChunk, InferenceCompacted, InferenceDone, InferenceError,
+    InferenceParams, InferencePart, InferenceRequest, InstalledModel, McpServerState,
+    McpServerStatus, PartKind, PartStatus, Platform, Role, ToolSupport, Usage, MESSAGE_TYPES,
+    PROTOCOL_VERSION,
 };
 pub use pairing::{PairInitResponse, PairPollResponse};

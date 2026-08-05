@@ -56,6 +56,7 @@ fn turn(policy_path: &std::path::Path) -> TurnConfig {
         skills_dir: agent_dir.join("skills"),
         context_length: Some(32_768),
         mcp_tools: Vec::new(),
+        compact: false,
     }
 }
 
@@ -107,7 +108,7 @@ fn part_statuses(events: &[AgentEvent]) -> Vec<PartStatus> {
         .iter()
         .filter_map(|event| match event {
             AgentEvent::Part(part) => Some(part.status),
-            AgentEvent::Delta(_) | AgentEvent::Ask(_) => None,
+            AgentEvent::Delta(_) | AgentEvent::Ask(_) | AgentEvent::Compacted(_) => None,
         })
         .collect()
 }
@@ -641,4 +642,178 @@ async fn a_directory_grant_is_usable_by_the_very_next_call() {
     // …and it persisted for the next turn.
     let reloaded = Policy::load(&policy_path);
     assert!(reloaded.check_path(plan_path.to_str().unwrap()).is_ok());
+}
+
+// ---- Compaction (§7) ----
+
+/// A conversation long enough that the loop's first measurement already
+/// exceeds a small window.
+fn long_request(pairs: usize) -> InferenceRequest {
+    let filler = "word ".repeat(400);
+    let mut messages = vec![ChatMessage { role: Role::User, content: "Start the task.".into() }];
+    for index in 0..pairs {
+        messages.push(ChatMessage {
+            role: Role::Assistant,
+            content: format!("step {index}: {filler}"),
+        });
+        messages.push(ChatMessage { role: Role::User, content: format!("go on {index}") });
+    }
+    InferenceRequest {
+        request_id: Uuid::new_v4(),
+        model: "qwen3-8b-q4_k_m".into(),
+        messages,
+        params: None,
+        agent: None,
+    }
+}
+
+async fn drive_request(
+    engine: &ScriptedEngine,
+    policy_path: &std::path::Path,
+    request: &InferenceRequest,
+    mut config: TurnConfig,
+) -> Vec<AgentEvent> {
+    config.policy_path = policy_path.to_path_buf();
+    let (_cancel_tx, mut cancel_rx) = oneshot::channel();
+    let (_answers_tx, mut answers_rx) = mpsc::unbounded_channel();
+    let mut events = Vec::new();
+    run_agent(
+        &LlamaClient::new(engine.base_url()),
+        request,
+        config,
+        &mut cancel_rx,
+        &mut answers_rx,
+        &mut |event| events.push(event),
+    )
+    .await
+    .expect("the loop completes");
+    events
+}
+
+fn compaction(events: &[AgentEvent]) -> Option<&hearth_core::protocol::InferenceCompacted> {
+    events.iter().find_map(|event| match event {
+        AgentEvent::Compacted(compacted) => Some(compacted),
+        _ => None,
+    })
+}
+
+#[tokio::test]
+async fn compact_summarises_and_reports_what_the_browser_must_persist() {
+    // `/compact` is not a turn: one inference that writes a summary, and a
+    // report the browser can act on. The device cannot persist this itself.
+    let (_dir, policy_path) = granted_workspace();
+    let request = long_request(30);
+    let engine = ScriptedEngine::start(vec![final_answer("Objective: finish the task")]).await;
+
+    let mut config = turn(&policy_path);
+    config.compact = true;
+    let events = drive_request(&engine, &policy_path, &request, config).await;
+
+    assert_eq!(engine.request_bodies().len(), 1, "compaction is one inference, not a turn");
+    let body: serde_json::Value = serde_json::from_str(&engine.request_bodies()[0]).unwrap();
+    assert!(
+        body.get("tools").is_none(),
+        "the summariser gets no tools, or it starts working instead of summarising"
+    );
+
+    let compacted = compaction(&events).expect("a summary the browser must persist");
+    assert!(compacted.summary.contains("Objective"));
+    assert!(compacted.from_index >= 1, "the first user turn is protected: {compacted:?}");
+    assert!(
+        compacted.through_index <= request.messages.len() as u32,
+        "indices address the request as sent: {compacted:?}",
+    );
+    assert!(compacted.from_index < compacted.through_index);
+}
+
+#[tokio::test]
+async fn a_short_conversation_reports_that_there_is_nothing_to_compact() {
+    // Rather than writing a summary of two messages, or silently doing
+    // nothing, which reads as a broken command.
+    let (_dir, policy_path) = granted_workspace();
+    let engine = ScriptedEngine::start(vec![]).await;
+
+    let mut config = turn(&policy_path);
+    config.compact = true;
+    let events = drive_request(&engine, &policy_path, &request(), config).await;
+
+    assert!(engine.request_bodies().is_empty(), "nothing to fold means no inference at all");
+    assert!(compaction(&events).is_none());
+    let said: String = events
+        .iter()
+        .filter_map(|event| match event {
+            AgentEvent::Delta(delta) => Some(delta.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(said.contains("not enough"), "got: {said}");
+}
+
+#[tokio::test]
+async fn a_full_window_compacts_before_the_turn_and_keeps_going() {
+    // The proactive path. The prompt is already over the threshold on the
+    // first call, so the loop summarises and then answers — one extra
+    // inference, and a turn that completes instead of failing.
+    let (_dir, policy_path) = granted_workspace();
+    let request = long_request(30);
+    let engine = ScriptedEngine::start(vec![
+        final_answer("Objective: the summary"),
+        final_answer("Carrying on."),
+    ])
+    .await;
+
+    let mut config = turn(&policy_path);
+    config.context_length = Some(4_096);
+    let events = drive_request(&engine, &policy_path, &request, config).await;
+
+    let bodies = engine.request_bodies();
+    assert_eq!(bodies.len(), 2, "one summary, then the answer");
+
+    // The answering call carries the summary in place of the folded middle.
+    let answering: serde_json::Value = serde_json::from_str(&bodies[1]).unwrap();
+    let messages = answering["messages"].as_array().unwrap();
+    assert!(
+        messages.len() < request.messages.len(),
+        "the prompt must actually be shorter: {} vs {}",
+        messages.len(),
+        request.messages.len()
+    );
+    let summaries: Vec<&str> = messages
+        .iter()
+        .filter(|m| m["role"] == "system")
+        .filter_map(|m| m["content"].as_str())
+        .collect();
+    assert!(
+        summaries.iter().any(|content| content.contains("not a new instruction")),
+        "the summary must be fenced as a record: {summaries:?}"
+    );
+    assert!(compaction(&events).is_some(), "and the browser is told, so it stops resending");
+
+    // The user's opening message survives verbatim — it is the task.
+    assert!(
+        messages.iter().any(|m| m["content"] == "Start the task."),
+        "the first user turn is protected"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_summary_leaves_the_turn_running() {
+    // Compaction is best-effort: if the summariser fails, the prompt is
+    // unchanged and the caller is no worse off than before it tried.
+    let (_dir, policy_path) = granted_workspace();
+    let request = long_request(30);
+    // An empty summary — the model produced nothing usable.
+    let engine =
+        ScriptedEngine::start(vec![final_answer(""), final_answer("Answered anyway.")]).await;
+
+    let mut config = turn(&policy_path);
+    config.context_length = Some(4_096);
+    let events = drive_request(&engine, &policy_path, &request, config).await;
+
+    assert_eq!(engine.request_bodies().len(), 2, "the turn still ran");
+    assert!(compaction(&events).is_none(), "nothing to persist from a failed summary");
+    assert!(
+        part_statuses(&events).contains(&PartStatus::Failed),
+        "and the failure is visible rather than silent"
+    );
 }

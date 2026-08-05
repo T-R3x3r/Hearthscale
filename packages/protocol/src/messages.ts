@@ -38,6 +38,13 @@ export type InstalledModel = z.infer<typeof installedModelSchema>;
  */
 export const agentOptionsSchema = z.object({
   mode: z.enum(['manual', 'auto', 'trusted', 'bypass']),
+  /**
+   * Compact the conversation instead of answering it (`/compact`, §7.6).
+   * Rides `chat.send` rather than earning a message type of its own: a
+   * separate one would need its own in-flight registration, cancellation,
+   * idle-timeout and error paths, none of which differ here.
+   */
+  compact: z.boolean().optional(),
 });
 export type AgentOptions = z.infer<typeof agentOptionsSchema>;
 
@@ -172,6 +179,23 @@ export const inferenceAskPayload = z.object({
 });
 export type InferenceAsk = z.infer<typeof inferenceAskPayload>;
 
+/**
+ * A summary that replaces part of the conversation, so the browser can persist
+ * it and stop sending the messages it covers (§7.6).
+ *
+ * The indices address `messages` **as the device received it**: the summary
+ * stands in for `messages[fromIndex..throughIndex]`. The device cannot write
+ * to Postgres — the conversation routes authenticate with the browser's
+ * session cookie — so this travels up and the browser persists it.
+ */
+export const inferenceCompactedPayload = z.object({
+  requestId: z.uuid(),
+  summary: z.string().min(1),
+  fromIndex: z.int().nonnegative(),
+  throughIndex: z.int().nonnegative(),
+});
+export type InferenceCompacted = z.infer<typeof inferenceCompactedPayload>;
+
 export const inferenceDonePayload = z.object({
   requestId: z.uuid(),
   finishReason: z.enum(['stop', 'length', 'cancelled']),
@@ -237,6 +261,7 @@ export const payloadSchemas = {
   'inference.chunk': inferenceChunkPayload,
   'inference.part': inferencePartPayload,
   'inference.ask': inferenceAskPayload,
+  'inference.compacted': inferenceCompactedPayload,
   'inference.done': inferenceDonePayload,
   'inference.error': inferenceErrorPayload,
   'inference.cancel': inferenceCancelPayload,

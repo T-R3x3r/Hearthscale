@@ -102,6 +102,12 @@ pub enum AgentMode {
 #[serde(rename_all = "camelCase")]
 pub struct AgentOptions {
     pub mode: AgentMode,
+    /// Compact the conversation instead of answering it (`/compact`, §7.6).
+    /// Rides `chat.send` rather than earning a message type of its own: a
+    /// separate one would need its own in-flight registration, cancellation,
+    /// idle-timeout and error paths, none of which differ here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub compact: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -249,6 +255,23 @@ pub struct InferencePart {
     pub detail: Option<String>,
 }
 
+/// A summary that replaces part of the conversation, so the browser can
+/// persist it and stop sending the messages it covers
+/// (`docs/mvp/06-agent-harness.md` §7.6).
+///
+/// The indices address `messages` **as the device received it**: the summary
+/// stands in for `messages[from_index..through_index]`. The device cannot
+/// write to Postgres — the conversation routes authenticate with the browser's
+/// session cookie — so this travels up and the browser persists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InferenceCompacted {
+    pub request_id: Uuid,
+    pub summary: String,
+    pub from_index: u32,
+    pub through_index: u32,
+}
+
 /// What an ask is for. One round trip serves all three, so "ask" never
 /// becomes a special case inside the loop (`docs/mvp/06-agent-harness.md` §4.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -359,6 +382,8 @@ pub enum Body {
     InferencePart(InferencePart),
     #[serde(rename = "inference.ask")]
     InferenceAsk(InferenceAsk),
+    #[serde(rename = "inference.compacted")]
+    InferenceCompacted(InferenceCompacted),
     #[serde(rename = "inference.done")]
     InferenceDone(InferenceDone),
     #[serde(rename = "inference.error")]
@@ -374,13 +399,14 @@ pub enum Body {
 }
 
 /// Every `type` string the protocol defines, in registry order.
-pub const MESSAGE_TYPES: [&str; 12] = [
+pub const MESSAGE_TYPES: [&str; 13] = [
     "device.hello",
     "device.heartbeat",
     "inference.request",
     "inference.chunk",
     "inference.part",
     "inference.ask",
+    "inference.compacted",
     "inference.done",
     "inference.error",
     "inference.cancel",
@@ -397,6 +423,7 @@ impl Body {
             Self::InferenceRequest(_) => "inference.request",
             Self::InferenceChunk(_) => "inference.chunk",
             Self::InferencePart(_) => "inference.part",
+            Self::InferenceCompacted(_) => "inference.compacted",
             Self::InferenceAsk(_) => "inference.ask",
             Self::InferenceDone(_) => "inference.done",
             Self::InferenceError(_) => "inference.error",

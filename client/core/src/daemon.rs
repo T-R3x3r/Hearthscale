@@ -566,6 +566,7 @@ impl Daemon {
             skills_dir: self.config.agent_skills_dir(),
             context_length: Some(model.context_length),
             mcp_tools: mcp.snapshot(Some(model.context_length)),
+            compact: options.compact,
         });
 
         let handle = handle.clone();
@@ -613,6 +614,7 @@ async fn serve(
                         Body::InferenceChunk(InferenceChunk { request_id, delta })
                     }
                     AgentEvent::Part(part) => Body::InferencePart(part),
+                    AgentEvent::Compacted(compacted) => Body::InferenceCompacted(compacted),
                     AgentEvent::Ask(ask) => Body::InferenceAsk(ask),
                 };
                 if !handle.send(Message::new(body)).await {
