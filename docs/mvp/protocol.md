@@ -119,6 +119,46 @@ phases add kinds, not messages). `detail` is optional. Text keeps flowing
 over `inference.chunk` — text is a stream, tool calls are records. Only sent
 during agent turns; never terminal.
 
+### `inference.ask` (device → broker)
+
+```json
+{
+  "requestId": "0f8a…",
+  "askId": "3b71…",
+  "kind": "permission",
+  "title": "Write groceries.txt",
+  "detail": "buy milk",
+  "choices": "Q1
+Q2"
+}
+```
+
+A question the turn is blocked on: a permission card, a clarification, or a
+directory request. `kind` ∈ `permission | clarify | directory`; `detail` and
+`choices` are optional, and `choices` (newline-separated) is `clarify` only.
+Never terminal — the turn stays open, and the device keeps the idle deadline
+alive with empty `inference.chunk` deltas while the card waits. The answer
+comes back as `chat.answer`, matched by `askId`.
+
+### `inference.compacted` (device → broker)
+
+```json
+{
+  "requestId": "0f8a…",
+  "summary": "## Objective
+- file the expense claim",
+  "fromIndex": 0,
+  "throughIndex": 9
+}
+```
+
+A summary standing in for `messages[fromIndex..throughIndex]` **of the request
+as the device received it**. The device cannot persist this itself — the
+conversation routes authenticate with the browser's session cookie, and a
+device holds a device token — so the browser stores it and stops sending what
+it covers. `fromIndex` is always 0: the fold is a prefix, which is what lets
+the browser record it as a single watermark. Never terminal.
+
 ### `inference.done` (device → broker)
 
 ```json
@@ -168,6 +208,18 @@ The `requestId` is minted by the browser and reused verbatim in the relayed stre
 The broker's per-request deadline is **idle-based**: it re-arms on every chunk and part, so an agent turn that spends minutes in tool calls survives while a silent device still fails with `TIMEOUT`.
 
 Chat persistence is the web app's job, not the broker's.
+
+### `chat.answer` (browser → broker)
+
+```json
+{ "requestId": "0f8a…", "askId": "3b71…", "allow": true, "text": "Q2", "remember": true }
+```
+
+The reply to an `inference.ask`, relayed to the device unchanged. `allow` is
+the decision; `text` carries a `clarify` reply; `remember` asks the device to
+store the grant durably. The broker MUST check the request belongs to the
+session's user. An answer for an unknown or finished `askId` is a no-op — a
+card clicked after its turn ended must not affect a later one.
 
 ### `chat.cancel` (browser → broker)
 

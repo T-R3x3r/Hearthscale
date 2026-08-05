@@ -1431,6 +1431,15 @@ two messages into a templated summary, persisted it with a watermark, left
 every transcript row intact, and the next turn answered from the summary
 rather than from the folded originals.
 
+⚠️ **A later review changed the fold, and that change has not been through a
+hardware pass.** The prefix fix (§7.4) and the API read path (§7.6) landed
+after the run above. Both are covered by the scripted-engine and API suites,
+including the case they broke — a stored summary handed back for an iterative
+update — but the property they change only shows across _two_ compactions and
+a reload, which is exactly what a browser pass exercises and a scripted one
+approximates. Re-run it before trusting compaction on a long-lived
+conversation.
+
 Four findings from the building, recorded in place below. Two were in the
 compaction code: the tail budget has to scale with the window rather than
 being a constant (§7.4), and the summary must be **emitted**, not merely
