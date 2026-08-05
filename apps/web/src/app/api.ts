@@ -17,6 +17,13 @@ export interface DeviceSummary {
   models: { id: string; name: string; toolSupport?: 'native' | 'generic' | 'none' }[];
   /** Display snapshot of the device's granted folders; stale between connects. */
   agentFolders?: { path: string; write: boolean }[];
+  /** Display snapshot of the device's MCP servers; same staleness. */
+  mcpServers?: {
+    name: string;
+    status: 'disabled' | 'connecting' | 'ready' | 'failed' | 'skipped';
+    toolCount: number;
+    error?: string;
+  }[];
   createdAt: string;
 }
 

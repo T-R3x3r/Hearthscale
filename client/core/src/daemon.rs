@@ -231,6 +231,13 @@ impl Daemon {
 
         emit(&events, DaemonEvent::State(DaemonState::Preparing)).await;
 
+        // MCP sessions outlive engine restarts: an `npx` server takes seconds
+        // to cold-start, which must not be paid per engine lifetime.
+        let mcp = crate::agent::mcp::McpHub::start(
+            crate::agent::mcp::McpConfig::load(&self.config.agent_mcp_path()),
+            crate::agent::tools::Registry::new().names().iter().map(|s| s.to_string()).collect(),
+        );
+
         let model = self.catalog.recommend(hardware.memory_bytes)?.clone();
         let weights = {
             let events = events.clone();
@@ -343,6 +350,11 @@ impl Daemon {
                     })
                     .collect();
             link_config.device_name = device_name.clone();
+            link_config.mcp_servers = mcp
+                .statuses(Some(model.context_length))
+                .iter()
+                .map(|status| status.to_wire())
+                .collect();
 
             let (link_events_tx, mut link_events_rx) = mpsc::channel(64);
             let (handle, link_task) = link::spawn(link_config, link_events_tx);
@@ -400,6 +412,7 @@ impl Daemon {
                                     *request,
                                     engine.client().clone(),
                                     &model,
+                                    &mcp,
                                     &handle,
                                     &inflight,
                                     &events,
@@ -447,6 +460,10 @@ impl Daemon {
             emit(&events, DaemonEvent::State(DaemonState::Replaced)).await;
         }
 
+        // Dropping the sessions cancels them; `npx` children must not
+        // outlive us.
+        mcp.shutdown();
+
         Ok(outcome)
     }
 
@@ -466,11 +483,13 @@ impl Daemon {
     }
 
     /// Start one generation, or refuse it.
+    #[allow(clippy::too_many_arguments)] // one call site; the engine pass's whole state flows through
     async fn dispatch(
         &self,
         request: InferenceRequest,
         client: LlamaClient,
         model: &CatalogModel,
+        mcp: &std::sync::Arc<crate::agent::mcp::McpHub>,
         handle: &LinkHandle,
         inflight: &Inflight,
         events: &mpsc::Sender<DaemonEvent>,
@@ -508,9 +527,12 @@ impl Daemon {
         emit(events, DaemonEvent::State(DaemonState::Online { active: inflight.count() })).await;
 
         // The mode travels on the request; the policy lives on this machine.
+        // The MCP snapshot is taken here, while the loaded model's window is
+        // known — the turn holds it, satisfying §9.3 by construction.
         let agent_turn = request.agent.map(|options| agent::TurnConfig {
             mode: options.mode,
             policy_path: self.config.agent_policy_path(),
+            mcp_tools: mcp.snapshot(Some(model.context_length)),
         });
 
         let handle = handle.clone();

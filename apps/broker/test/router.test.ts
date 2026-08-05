@@ -38,6 +38,7 @@ describe('InferenceRouter', () => {
       hardware: DEFAULT_HARDWARE,
       models: [],
       agentFolders: [],
+      mcpServers: [],
     });
   });
 
@@ -390,6 +391,7 @@ describe('InferenceRouter', () => {
       hardware: DEFAULT_HARDWARE,
       models: [],
       agentFolders: [],
+      mcpServers: [],
     });
 
     relay(createMessage('inference.chunk', { requestId, delta: 'injected' }), attacker.id);

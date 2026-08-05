@@ -130,6 +130,13 @@ impl Config {
         self.agent_dir().join("policy.json")
     }
 
+    /// MCP server configuration. Lives in the agent directory deliberately:
+    /// the Phase 2 denylist refuses that directory in both directions, so a
+    /// model that can write files still cannot give itself a new server.
+    pub fn agent_mcp_path(&self) -> PathBuf {
+        self.agent_dir().join("mcp.json")
+    }
+
     /// Base for the single-instance lock. Deliberately the **default**
     /// application-support directory, not `data_dir`: two daemons pointed at
     /// different `--data-dir`s still share one Keychain token, so keying the

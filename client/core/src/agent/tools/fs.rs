@@ -27,11 +27,11 @@ const MAX_LIST_ENTRIES: usize = 200;
 pub struct ReadFile;
 
 impl Tool for ReadFile {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "read_file"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "Read a file and return its text as numbered lines. Understands Word, Excel, PowerPoint \
          and PDF documents as well as plain text. Read-only."
     }
@@ -165,11 +165,11 @@ fn page(text: &str, start: usize, max_lines: usize) -> Result<String, String> {
 pub struct ListFiles;
 
 impl Tool for ListFiles {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "list_files"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "List a folder's entries with each file's size and how recently it changed. Prefer \
          search_files when you are looking for content rather than names. Read-only."
     }
@@ -273,11 +273,11 @@ fn list(policy: &crate::agent::policy::Policy, args: &Value) -> Result<String, S
 pub struct WriteFile;
 
 impl Tool for WriteFile {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "write_file"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "Create or replace a file with the given text, creating parent folders as needed. \
          Prefer edit_file for changing part of an existing file. Writes to disk."
     }
@@ -339,11 +339,11 @@ impl Tool for WriteFile {
 pub struct EditFile;
 
 impl Tool for EditFile {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "edit_file"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "Replace one occurrence of `find` with `replace` in a text file. `find` must match \
          exactly once — include surrounding lines to pin it down. Writes to disk."
     }

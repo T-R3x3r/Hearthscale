@@ -33,6 +33,7 @@ use uuid::Uuid;
 use crate::backoff::{Backoff, BackoffConfig};
 use crate::protocol::{
     parse_message, AgentFolder, Body, ChatAnswer, DeviceHeartbeat, DeviceHello, HardwareInfo,
+    McpServerStatus,
     InferenceRequest, InstalledModel, Message,
 };
 use crate::storage::DeviceCredentials;
@@ -65,6 +66,8 @@ pub struct LinkConfig {
     pub models: Vec<InstalledModel>,
     /// Snapshot of the granted folders, for the web app's display list.
     pub agent_folders: Vec<AgentFolder>,
+    /// Snapshot of the MCP servers, same display-mirror framing.
+    pub mcp_servers: Vec<McpServerStatus>,
     pub heartbeat_interval: Duration,
     pub backoff: BackoffConfig,
 }
@@ -83,6 +86,7 @@ impl LinkConfig {
             hardware,
             models,
             agent_folders: Vec::new(),
+            mcp_servers: Vec::new(),
             heartbeat_interval: HEARTBEAT_INTERVAL,
             backoff: BackoffConfig::default(),
         }
@@ -224,6 +228,7 @@ async fn connect_and_serve(
         hardware: config.hardware.clone(),
         models: config.models.clone(),
         agent_folders: config.agent_folders.clone(),
+        mcp_servers: config.mcp_servers.clone(),
     }));
 
     // First message, immediately. The broker's 10 s deadline starts at the

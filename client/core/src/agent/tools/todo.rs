@@ -12,11 +12,11 @@ use super::{str_arg, Tool, ToolContext};
 pub struct Todo;
 
 impl Tool for Todo {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "todo"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "Replace your working plan with a new markdown checklist; the user watches progress \
          through it. Call it at the start of any multi-step task and again whenever an item's \
          state changes, rewriting the whole list each time with exactly one item in progress."

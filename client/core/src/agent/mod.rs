@@ -8,6 +8,7 @@
 //! and the prompt discipline (assembled most-stable-first, tool list resolved
 //! once per turn) that keeps the engine's prompt cache warm across iterations.
 
+pub mod mcp;
 pub mod policy;
 pub mod tools;
 
@@ -54,6 +55,10 @@ pub enum AgentEvent {
 pub struct TurnConfig {
     pub mode: AgentMode,
     pub policy_path: PathBuf,
+    /// MCP tools admitted for this turn — the hub's snapshot, taken by the
+    /// daemon while it still knows the loaded model's window (§5.5). Empty is
+    /// the everyday case: no `mcp.json`, or nothing connected yet.
+    pub mcp_tools: Vec<Box<dyn Tool>>,
 }
 
 /// Drive one agent turn to completion. Mirrors `stream_chat`'s contract:
@@ -73,7 +78,7 @@ pub async fn run_agent(
     // loaded once but lives behind a lock: a mid-turn directory grant must be
     // visible to the very next call.
     let policy = Policy::load(&config.policy_path);
-    let registry = Registry::new();
+    let registry = Registry::with_extra(config.mcp_tools);
     let definitions = registry.definitions();
     let prompt = base_prompt(&policy);
     let ctx = ToolContext { policy: Mutex::new(policy), policy_path: config.policy_path.clone() };

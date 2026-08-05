@@ -18,11 +18,11 @@ const MAX_RESULT_BYTES: usize = 16 * 1024;
 pub struct FetchUrl;
 
 impl Tool for FetchUrl {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "fetch_url"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "Fetch a web page or file over http(s) and return its text; HTML is reduced to readable \
          text. Use it for content the local files cannot answer. Reaches the network."
     }

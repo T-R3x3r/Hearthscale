@@ -125,6 +125,10 @@ export const device = hs.table(
      * connects.
      */
     agentFolders: jsonb('agent_folders').notNull().default([]),
+    /** Mirror of the device's MCP server statuses — same framing as
+     *  `agentFolders`: display only, refreshed per hello, stale between
+     *  connects. */
+    mcpServers: jsonb('mcp_servers').notNull().default([]),
     /** Set when the device is unpaired; a revoked token is refused at hello. */
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

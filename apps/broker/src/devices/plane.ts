@@ -183,6 +183,7 @@ export class DevicePlane {
       hardware: payload.hardware,
       models: payload.models,
       agentFolders: payload.agentFolders,
+      mcpServers: payload.mcpServers,
     });
 
     this.#log.info(

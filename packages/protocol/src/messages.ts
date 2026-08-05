@@ -69,12 +69,28 @@ export const agentFolderSchema = z.object({
 });
 export type AgentFolder = z.infer<typeof agentFolderSchema>;
 
+/**
+ * One configured MCP server, as the device reports it. The same display-mirror
+ * framing as `agentFolders`: `agent/mcp.json` on the device is authoritative,
+ * and this snapshot goes stale between connects. `skipped` means ready but
+ * over the loaded model's tool budget; `error` carries the failure or the
+ * skip reason.
+ */
+export const mcpServerStatusSchema = z.object({
+  name: z.string().min(1),
+  status: z.enum(['disabled', 'connecting', 'ready', 'failed', 'skipped']),
+  toolCount: z.int().nonnegative(),
+  error: z.string().optional(),
+});
+export type McpServerStatus = z.infer<typeof mcpServerStatusSchema>;
+
 export const deviceHelloPayload = z.object({
   deviceToken: z.string().min(1),
   deviceName: z.string().min(1).optional(),
   hardware: hardwareInfoSchema,
   models: z.array(installedModelSchema),
   agentFolders: z.array(agentFolderSchema),
+  mcpServers: z.array(mcpServerStatusSchema),
 });
 
 export const deviceHeartbeatPayload = z.object({

@@ -32,6 +32,7 @@ export function createPresenceMirror(deps: {
           hardware: device.hardware,
           models: device.models,
           agentFolders: device.agentFolders,
+          mcpServers: device.mcpServers,
           name: device.name,
         })
         .catch((err: unknown) =>

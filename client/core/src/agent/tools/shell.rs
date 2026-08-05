@@ -17,11 +17,11 @@ const MAX_OUTPUT_BYTES: usize = 16 * 1024;
 pub struct Shell;
 
 impl Tool for Shell {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "shell"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "Run one shell command and return its output. Use it for things no other tool covers; \
          never inline a multi-line script — write it with write_file and run the file. Executes \
          a program."

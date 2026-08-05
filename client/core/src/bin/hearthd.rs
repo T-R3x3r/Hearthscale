@@ -101,6 +101,8 @@ enum AgentCommand {
     Revoke { path: String },
     /// Show the granted folders.
     Folders,
+    /// Connect to the configured MCP servers and show their status and tools.
+    Mcp,
 }
 
 #[tokio::main]
@@ -153,11 +155,70 @@ async fn run() -> Result<(), DaemonError> {
         }
         Command::Run => serve(config, store, probe).await,
         Command::Download { model } => download(&config, probe.as_ref(), model.as_deref()).await,
+        Command::Agent(AgentCommand::Mcp) => {
+            mcp_status(&config).await;
+            Ok(())
+        }
         Command::Agent(command) => {
             agent_command(&config, command);
             Ok(())
         }
     }
+}
+
+/// Connect like the daemon would, wait for every server to settle (or 15 s),
+/// and print what a turn would see. No engine is running here, so the budget
+/// check uses the conservative floor — a server skipped in this listing may
+/// still fit a large model's window.
+async fn mcp_status(config: &Config) {
+    use hearth_core::agent::mcp::{McpConfig, McpHub, ServerState};
+
+    let mcp_path = config.agent_mcp_path();
+    let parsed = McpConfig::load(&mcp_path);
+    if parsed.servers.is_empty() {
+        println!("No MCP servers configured (or the file is invalid).");
+        println!("Add servers to {}", mcp_path.display());
+        return;
+    }
+
+    let natives: Vec<String> = hearth_core::agent::tools::Registry::new()
+        .names()
+        .iter()
+        .map(|name| name.to_string())
+        .collect();
+    let hub = McpHub::start(parsed, natives);
+
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        let settled = hub
+            .statuses(None)
+            .iter()
+            .all(|status| !matches!(status.state, ServerState::Connecting));
+        if settled || tokio::time::Instant::now() >= deadline {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+
+    for status in hub.statuses(None) {
+        let line = match &status.state {
+            ServerState::Disabled => "disabled".to_owned(),
+            ServerState::Connecting => "still connecting (15 s) — is the server reachable?".to_owned(),
+            ServerState::Failed { error } => format!("failed: {error}"),
+            ServerState::Ready => match &status.skipped {
+                Some(reason) => format!("ready, but skipped — {reason}"),
+                None => format!("ready — {} tool(s)", status.tools.len()),
+            },
+        };
+        println!("{}: {line}", status.name);
+        for tool in &status.tools {
+            println!("    {tool}");
+        }
+        for refusal in &status.refused {
+            println!("    refused {refusal}");
+        }
+    }
+    hub.shutdown();
 }
 
 fn agent_command(config: &Config, command: AgentCommand) {
@@ -184,6 +245,8 @@ fn agent_command(config: &Config, command: AgentCommand) {
                 Err(error) => eprintln!("could not write {}: {error}", path.display()),
             }
         }
+        // Async, so intercepted in `run()` before this sync helper.
+        AgentCommand::Mcp => unreachable!("mcp is handled in run()"),
         AgentCommand::Folders => {
             if policy.folders().is_empty() {
                 println!("No folders granted. The agent cannot read anything yet.");

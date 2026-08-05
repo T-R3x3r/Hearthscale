@@ -131,6 +131,31 @@ pub struct AgentFolder {
     pub write: bool,
 }
 
+/// One configured MCP server, as the device reports it. The same
+/// display-mirror framing as [`AgentFolder`]: `agent/mcp.json` on the device
+/// is authoritative, and this snapshot goes stale between connects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum McpServerState {
+    Disabled,
+    Connecting,
+    Ready,
+    Failed,
+    /// Ready, but over the loaded model's tool budget (§5.5).
+    Skipped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpServerStatus {
+    pub name: String,
+    pub status: McpServerState,
+    pub tool_count: u32,
+    /// The failure, the skip reason, or a note about refused tools.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceHello {
@@ -140,6 +165,7 @@ pub struct DeviceHello {
     pub hardware: HardwareInfo,
     pub models: Vec<InstalledModel>,
     pub agent_folders: Vec<AgentFolder>,
+    pub mcp_servers: Vec<McpServerStatus>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

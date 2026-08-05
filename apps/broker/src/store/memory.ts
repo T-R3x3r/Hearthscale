@@ -32,6 +32,7 @@ export class MemoryStore implements Store {
       hardware: null,
       models: [],
       agentFolders: [],
+      mcpServers: [],
       online: false,
       lastSeenAt: null,
       createdAt: new Date(),
@@ -68,6 +69,7 @@ export class MemoryStore implements Store {
     if (presence.hardware !== undefined) device.hardware = presence.hardware;
     if (presence.models !== undefined) device.models = presence.models;
     if (presence.agentFolders !== undefined) device.agentFolders = presence.agentFolders;
+    if (presence.mcpServers !== undefined) device.mcpServers = presence.mcpServers;
     if (presence.name !== undefined) device.name = presence.name;
   }
 

@@ -81,17 +81,22 @@ const fixtures: Fixture[] = [
         },
       ],
       agentFolders: [{ path: '/Users/simon/Documents', write: true }],
+      mcpServers: [
+        { name: 'exa', status: 'ready', toolCount: 1 },
+        { name: 'notes', status: 'failed', toolCount: 0, error: 'cannot find `npx` on PATH' },
+      ],
     }),
   },
   {
     name: '02-device-hello-minimal',
     kind: 'message',
-    note: 'no deviceName, no per-model contextLength/sizeBytes, empty model and folder lists',
+    note: 'no deviceName, no per-model contextLength/sizeBytes, empty model, folder and MCP lists',
     value: message('device.hello', {
       deviceToken: 'tok_abc123',
       hardware: { platform: 'macos', chip: 'Apple M1', memoryBytes: 8_589_934_592 },
       models: [],
       agentFolders: [],
+      mcpServers: [],
     }),
   },
   {

@@ -19,7 +19,7 @@ pub use messages::{
     AgentFolder, AgentMode, AgentOptions, AskKind, Body, ChatAnswer, ChatCancel, ChatMessage,
     ChatSend, DeviceHeartbeat, DeviceHello, FinishReason, HardwareInfo, InferenceAsk,
     InferenceCancel, InferenceChunk, InferenceDone, InferenceError, InferenceParams, InferencePart,
-    InferenceRequest, InstalledModel, PartKind, PartStatus, Platform, Role, ToolSupport, Usage,
-    MESSAGE_TYPES, PROTOCOL_VERSION,
+    InferenceRequest, InstalledModel, McpServerState, McpServerStatus, PartKind, PartStatus,
+    Platform, Role, ToolSupport, Usage, MESSAGE_TYPES, PROTOCOL_VERSION,
 };
 pub use pairing::{PairInitResponse, PairPollResponse};

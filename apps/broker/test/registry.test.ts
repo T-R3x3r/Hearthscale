@@ -29,6 +29,7 @@ function connect(registry: DeviceRegistry, deviceId: string, userId = 'user-1') 
     hardware: DEFAULT_HARDWARE,
     models: [],
     agentFolders: [],
+      mcpServers: [],
   });
   return link;
 }

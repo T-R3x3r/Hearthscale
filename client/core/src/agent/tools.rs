@@ -52,8 +52,10 @@ pub struct AskSpec {
 }
 
 pub trait Tool: Send + Sync {
-    fn name(&self) -> &'static str;
-    fn description(&self) -> &'static str;
+    // `&str` rather than `&'static str` so a tool discovered at runtime — an
+    // MCP server's — can borrow its name from itself and still fit the trait.
+    fn name(&self) -> &str;
+    fn description(&self) -> &str;
     /// JSON Schema for the arguments object. Flat string/integer parameters
     /// only — small models are unreliable at nested JSON. Never name an
     /// argument `items`, `keys`, `values` or `get`: chat templates are
@@ -107,11 +109,19 @@ impl Registry {
         }
     }
 
+    /// The natives plus a turn's admitted MCP tools, natives first — their
+    /// definitions lead the prompt's tool block and are never dropped.
+    pub fn with_extra(extra: Vec<Box<dyn Tool>>) -> Self {
+        let mut registry = Self::new();
+        registry.tools.extend(extra);
+        registry
+    }
+
     pub fn find(&self, name: &str) -> Option<&dyn Tool> {
         self.tools.iter().find(|tool| tool.name() == name).map(Box::as_ref)
     }
 
-    pub fn names(&self) -> Vec<&'static str> {
+    pub fn names(&self) -> Vec<&str> {
         self.tools.iter().map(|tool| tool.name()).collect()
     }
 

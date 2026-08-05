@@ -19,11 +19,11 @@ const MAX_MATCH_LINE_CHARS: usize = 240;
 pub struct SearchFiles;
 
 impl Tool for SearchFiles {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "search_files"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "Search inside files under the granted folders and return matches as file:line:text. \
          Prefer this over reading files one by one when you are locating something. Read-only."
     }

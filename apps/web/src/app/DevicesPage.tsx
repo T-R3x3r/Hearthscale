@@ -176,6 +176,26 @@ export function DevicesPage() {
                           .join(', ')}
                       </p>
                     )}
+                    {(device.mcpServers?.length ?? 0) > 0 && (
+                      <p
+                        className="mt-1 mb-0 font-mono text-[11px]"
+                        style={{ color: 'var(--fg3)' }}
+                        aria-label="MCP servers"
+                        title={device.mcpServers
+                          ?.filter((server) => server.error)
+                          .map((server) => `${server.name}: ${server.error}`)
+                          .join('\n')}
+                      >
+                        MCP:{' '}
+                        {device.mcpServers
+                          ?.map((server) =>
+                            server.status === 'ready'
+                              ? `${server.name} (${server.toolCount} tool${server.toolCount === 1 ? '' : 's'})`
+                              : `${server.name} (${server.status})`,
+                          )
+                          .join(', ')}
+                      </p>
+                    )}
                   </div>
                   <div className="flex gap-2 max-md:pl-6">
                     <DeviceButton

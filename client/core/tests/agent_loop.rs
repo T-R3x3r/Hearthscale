@@ -77,7 +77,7 @@ async fn drive(
     let completion = run_agent(
         &LlamaClient::new(engine.base_url()),
         &request(),
-        TurnConfig { mode: AgentMode::Auto, policy_path },
+        TurnConfig { mode: AgentMode::Auto, policy_path, mcp_tools: Vec::new() },
         &mut cancel_rx,
         &mut answers_rx,
         &mut |event| events.push(event),
@@ -193,7 +193,7 @@ async fn cancelling_mid_tool_ends_the_whole_turn() {
     let completion = run_agent(
         &LlamaClient::new(engine.base_url()),
         &request(),
-        TurnConfig { mode: AgentMode::Auto, policy_path },
+        TurnConfig { mode: AgentMode::Auto, policy_path, mcp_tools: Vec::new() },
         &mut cancel_rx,
         &mut answers_rx,
         &mut |event| {
@@ -237,7 +237,7 @@ async fn drive_with_answers(
     let completion = run_agent(
         &LlamaClient::new(engine.base_url()),
         &request(),
-        TurnConfig { mode: AgentMode::Auto, policy_path },
+        TurnConfig { mode: AgentMode::Auto, policy_path, mcp_tools: Vec::new() },
         &mut cancel_rx,
         &mut answers_rx,
         &mut |event| {

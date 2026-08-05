@@ -14,11 +14,11 @@ use super::{clamp_line, AskSpec, Tool, ToolContext};
 pub struct Clarify;
 
 impl Tool for Clarify {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "clarify"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "Ask the user one question and wait for their answer. Only for decisions that are \
          genuinely theirs to make — guessing is worse, and stalling instead of asking is worse \
          still. Do not use it for anything you can find out with the other tools."
@@ -67,11 +67,11 @@ impl Tool for Clarify {
 pub struct RequestDirectory;
 
 impl Tool for RequestDirectory {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "request_directory"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "Ask the user to grant access to a folder, with a reason they will read. Use it the \
          moment a task needs files outside the granted folders instead of giving up. The user's \
          answer is the grant."

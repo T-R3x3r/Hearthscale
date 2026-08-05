@@ -1,4 +1,4 @@
-import type { AgentFolder, HardwareInfo, InstalledModel, Message } from '@hearthscale/protocol';
+import type { AgentFolder, HardwareInfo, InstalledModel, McpServerStatus, Message } from '@hearthscale/protocol';
 import { serializeMessage } from '@hearthscale/protocol';
 
 /**
@@ -20,6 +20,7 @@ export interface ConnectedDevice {
   hardware: HardwareInfo;
   models: InstalledModel[];
   agentFolders: AgentFolder[];
+  mcpServers: McpServerStatus[];
   connectedAt: Date;
   lastHeartbeatAt: Date;
   activeRequests: number;

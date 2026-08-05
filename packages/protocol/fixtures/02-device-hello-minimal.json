@@ -1,6 +1,6 @@
 {
   "kind": "message",
-  "note": "no deviceName, no per-model contextLength/sizeBytes, empty model and folder lists",
+  "note": "no deviceName, no per-model contextLength/sizeBytes, empty model, folder and MCP lists",
   "value": {
     "v": 1,
     "type": "device.hello",
@@ -13,7 +13,8 @@
         "memoryBytes": 8589934592
       },
       "models": [],
-      "agentFolders": []
+      "agentFolders": [],
+      "mcpServers": []
     }
   }
 }

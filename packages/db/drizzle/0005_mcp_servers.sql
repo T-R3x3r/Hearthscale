@@ -1,0 +1,1 @@
+ALTER TABLE "hearthscale"."device" ADD COLUMN "mcp_servers" jsonb DEFAULT '[]'::jsonb NOT NULL;

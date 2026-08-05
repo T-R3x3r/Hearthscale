@@ -29,6 +29,7 @@ const examplePayloads: { [T in MessageType]: Message<T>['payload'] } = {
       },
     ],
     agentFolders: [{ path: '/Users/simon/Documents', write: false }],
+    mcpServers: [{ name: 'exa', status: 'ready', toolCount: 2 }],
   },
   'device.heartbeat': { activeRequests: 1, memoryUsedBytes: 9_000_000_000 },
   'inference.request': {
