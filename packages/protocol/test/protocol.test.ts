@@ -142,6 +142,42 @@ describe('malformed input', () => {
   });
 });
 
+describe('backward compatibility', () => {
+  /**
+   * The hello a 0.3.0 client sends — before the agent harness existed, so
+   * without any of the four agent fields. It has to keep working: the broker
+   * deploys in one step and devices upgrade one at a time, so a hello the
+   * fleet is still sending cannot become invalid. Shipping this as required
+   * once already took every 0.3.0 device offline at the handshake.
+   */
+  it('accepts a pre-agent device.hello and fills the agent fields in', () => {
+    const result = parseMessage(
+      JSON.stringify({
+        v: PROTOCOL_VERSION,
+        type: 'device.hello',
+        id: uuid(),
+        payload: {
+          deviceToken: 'tok_abc123',
+          deviceName: 'Old PC',
+          hardware: { platform: 'windows', chip: 'RTX 3080', memoryBytes: 34_359_738_368 },
+          models: [{ id: 'qwen2.5-7b-instruct-q4_k_m', name: 'Qwen2.5 7B', toolSupport: 'native' }],
+        },
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // Defaulted rather than absent, so no consumer downstream needs a null
+    // check to describe a device that predates the harness.
+    expect(result.message.payload).toMatchObject({
+      agentFolders: [],
+      mcpServers: [],
+      agentSkills: [],
+      agentMemoryNotes: 0,
+    });
+  });
+});
+
 describe('version and type handling', () => {
   it('rejects unknown protocol versions without crashing', () => {
     const message = createMessage('inference.cancel', { requestId: uuid() });

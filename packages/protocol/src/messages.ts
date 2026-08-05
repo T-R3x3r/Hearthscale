@@ -107,21 +107,46 @@ export const agentSkillSchema = z.object({
 });
 export type AgentSkill = z.infer<typeof agentSkillSchema>;
 
+/**
+ * The four agent fields are **defaulted, not required**, and that is a
+ * compatibility guarantee rather than a convenience.
+ *
+ * A device that has not been upgraded yet still has to be able to say hello.
+ * The broker deploys in one step and the fleet upgrades one machine at a
+ * time, so the schema must accept the hello an older client already sends —
+ * otherwise shipping the broker revokes every device that has not updated,
+ * with no path back except a manual reinstall. That happened once, on
+ * 2026-08-05, between 0.3.0 and 0.4.0: these fields landed required, and
+ * every 0.3.0 device failed validation at the handshake and reported itself
+ * as never connected.
+ *
+ * `PROTOCOL_VERSION` does not protect against this. It catches an envelope
+ * from a different protocol era; it says nothing about a field added to a
+ * payload inside the same version. Adding a **message type** is additive —
+ * an old client simply never sees it. Adding a **required field to an
+ * existing message** is not, and the distinction is invisible unless it is
+ * written down.
+ *
+ * Defaults rather than `.optional()` so every consumer downstream still gets
+ * a plain array or number and no call site grows a null check: an old
+ * client's device is one that reports no folders, no servers, no skills and
+ * no notes, which is exactly true of it.
+ */
 export const deviceHelloPayload = z.object({
   deviceToken: z.string().min(1),
   deviceName: z.string().min(1).optional(),
   hardware: hardwareInfoSchema,
   models: z.array(installedModelSchema),
-  agentFolders: z.array(agentFolderSchema),
-  mcpServers: z.array(mcpServerStatusSchema),
-  agentSkills: z.array(agentSkillSchema),
+  agentFolders: z.array(agentFolderSchema).default([]),
+  mcpServers: z.array(mcpServerStatusSchema).default([]),
+  agentSkills: z.array(agentSkillSchema).default([]),
   /**
    * How many notes the agent has recorded. A count, never the notes: they are
    * the most personal thing the device holds, the settings row only needs to
    * say that memory exists and where to look, and `hearthd agent memory` shows
    * the text on the machine that owns it.
    */
-  agentMemoryNotes: z.int().nonnegative(),
+  agentMemoryNotes: z.int().nonnegative().default(0),
 });
 
 export const deviceHeartbeatPayload = z.object({
