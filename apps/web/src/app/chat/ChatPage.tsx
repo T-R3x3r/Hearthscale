@@ -24,6 +24,7 @@ import {
   type StoredPart,
 } from '../api.ts';
 import { useAppData } from '../app-data.tsx';
+import { useIsDesktop } from '../media.ts';
 import { formatMemory, timeAgo } from '../format.ts';
 import {
   type AgentPermissionMode,
@@ -44,6 +45,7 @@ import {
   PlugIcon,
   QuestionCard,
   SearchIcon,
+  Sheet,
   StatusDot,
   ToolsIcon,
 } from '@hearthscale/ui';
@@ -99,6 +101,7 @@ export function ChatPage() {
   const navigate = useNavigate();
   const toApp = useAppPath();
   const data = useAppData();
+  const isDesktop = useIsDesktop();
   const [conversation, setConversation] = useState<ConversationDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -725,7 +728,12 @@ export function ChatPage() {
     : (lastAssistant?.parts ?? []);
   // Web search is a built-in with its own card, not agent work: a turn that
   // only searched leaves the panel shut, exactly as a plain chat does.
-  const panelOpen = panelPreference ?? panelParts.some((part) => !isWebSearchPart(part));
+  //
+  // Auto-opening is a desktop-only courtesy. Narrower than `lg` the panel is a
+  // sheet over the conversation, and one that appeared because the agent
+  // touched a file would cover the very thing the user is reading.
+  const panelWork = panelParts.some((part) => !isWebSearchPart(part));
+  const panelOpen = panelPreference ?? (isDesktop && panelWork);
   const toolCount = toolRowsOf(selectedDevice).length;
 
   const permission = {
@@ -764,7 +772,6 @@ export function ChatPage() {
               aria-label={panelOpen ? 'Hide the task panel' : 'Show the task panel'}
               title={panelOpen ? 'Hide the task panel' : 'Show the task panel'}
               onClick={() => setPanelPreference(!panelOpen)}
-              className="max-lg:hidden"
               style={panelOpen ? { color: 'var(--fg)' } : undefined}
             >
               <PanelRightIcon size={18} />
@@ -921,12 +928,28 @@ export function ChatPage() {
             </div>
           </div>
 
-          {panelOpen && (
-            <TaskPanel
-              plan={planOf(panelParts, active !== null)}
-              results={resultsOf(panelParts)}
-              device={selectedDevice}
-            />
+          {panelOpen && isDesktop && (
+            <aside
+              aria-label="Task panel"
+              className="w-[336px] flex-none overflow-y-auto border-l"
+              style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}
+            >
+              <TaskPanel
+                plan={planOf(panelParts, active !== null)}
+                results={resultsOf(panelParts)}
+                device={selectedDevice}
+              />
+            </aside>
+          )}
+
+          {panelOpen && !isDesktop && (
+            <Sheet title="Task panel" onClose={() => setPanelPreference(false)}>
+              <TaskPanel
+                plan={planOf(panelParts, active !== null)}
+                results={resultsOf(panelParts)}
+                device={selectedDevice}
+              />
+            </Sheet>
           )}
         </div>
       )}

@@ -38,23 +38,20 @@ export interface TaskPanelProps {
 }
 
 /**
- * The right-hand task panel: what the agent plans to do, what it has produced,
+ * The task panel's contents: what the agent plans to do, what it has produced,
  * and what it can reach.
  *
- * Below `lg` it is not rendered at all. The design is desktop-only and the
- * transcript is what matters on a narrow screen; a 336px panel there would
- * take more width than the conversation it annotates.
+ * Only the contents. Wide enough and the caller docks this beside the
+ * transcript; narrower and it puts it in a `Sheet` — the house rule is desktop
+ * dialog, phone sheet, and a component that assumed one of the two could not
+ * be the other.
  */
 export function TaskPanel({ plan, results, device }: TaskPanelProps) {
   const tools = toolRowsOf(device);
   const done = plan.filter((step) => step.state === 'done').length;
 
   return (
-    <aside
-      aria-label="Task panel"
-      className="w-[336px] flex-none overflow-y-auto border-l px-4 pt-4 pb-6 max-lg:hidden"
-      style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}
-    >
+    <div className="px-4 pt-4 pb-6">
       <Section title="Progress" count={plan.length > 0 ? `${done} of ${plan.length}` : '—'} first>
         {plan.length === 0 ? (
           <Empty>
@@ -137,7 +134,7 @@ export function TaskPanel({ plan, results, device }: TaskPanelProps) {
           </>
         )}
       </Section>
-    </aside>
+    </div>
   );
 }
 

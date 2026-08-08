@@ -512,10 +512,6 @@ be the model's word for it, which is the thing being doubted. A plan showing
   to the device and no row records what was asked, so the block vanishes on
   reload. Persisting it means a schema change for something that matters most
   while the turn is running.
-- **The task panel is desktop-only.** Below `lg` it is not rendered at all. The
-  design's own answer is a `Sheet` on narrow screens (`Sheet` exists); it is
-  not built, because a 336px panel beside a phone-width transcript is worse
-  than none.
 - **Web search is a built-in over an MCP transport.** `api.exa.ai` answers 402
   without a key, so the keyless free tier exists only on `mcp.exa.ai/mcp`. The
   product presents search as built-in — its own name, its own card, absent from

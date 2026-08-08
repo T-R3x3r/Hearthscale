@@ -22,3 +22,11 @@ export const MOBILE_QUERY = '(max-width: 767px)';
 export function useIsMobile(): boolean {
   return useMediaQuery(MOBILE_QUERY);
 }
+
+/** Wide enough to dock a 336px panel beside a readable transcript. Matches
+ *  Tailwind's `lg`; narrower than this the chat's task panel is a sheet. */
+export const DESKTOP_QUERY = '(min-width: 1024px)';
+
+export function useIsDesktop(): boolean {
+  return useMediaQuery(DESKTOP_QUERY);
+}
