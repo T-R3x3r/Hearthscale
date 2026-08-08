@@ -146,30 +146,17 @@ The state of the company, at a glance. This is the main thing to keep current.
     - [ ] First dual-platform `client-v*` release published and a web deploy
           serving the authenticated Windows download in production
     - [ ] Windows code signing (hook is wired; needs a certificate decision)
-  - [x] **Agent harness, Phase 1** — the device runs a tool-calling loop:
-        read-only file tools (with Word/Excel/PowerPoint/PDF extraction), a
-        risk-tier permission policy with a folder allowlist, live tool parts
-        in the transcript, a composer toggle gated on the engine's own
-        tool-support answer, and an idle-based broker deadline. Verified
-        end-to-end on real hardware (Qwen3 14B on CUDA) on 2026-08-04
-        ([`docs/mvp/06-agent-harness.md`](docs/mvp/06-agent-harness.md))
-  - [x] **Agent harness, Phase 2** — consent and the doing tools: one ask
-        round trip serves permission cards, clarify questions and directory
-        requests; write_file/edit_file/shell/fetch_url behind writable
-        folder grants (the agent's own config dir deny-listed); "don't ask
-        again" as a durable loosen-only grant; the full mode menu; and tool
-        parts persisted to Postgres so transcripts survive reloads. Verified
-        on real hardware 2026-08-04: a real approval card gated a real file
-        edit, and the remembered grant made the second write silent
-  - [x] **Agent harness, Phase 3** — MCP client, which is also web search:
-        `agent/mcp.json` (the ecosystem's `mcpServers` shape) feeds a hub
-        that holds sessions across turns; server tools ride the same `Tool`
-        trait, always in the `external` tier regardless of what a server
-        claims about itself; a tool-definition budget skips whole servers
-        that would not fit the model's window; keyless Exa search ships as
-        config, not code. Verified on real hardware 2026-08-05: the real
-        model searched the live web behind a real approval card and answered
-        from what it found
+  - [x] **Experimental agent harness** — file tools, consent, shell, MCP,
+        memory, skills and compaction were built and hardware-tested on the
+        remotely reachable compute device. This is retained as implementation
+        evidence, **not** the shipping architecture
+        ([`docs/mvp/06-agent-harness.md`](docs/mvp/06-agent-harness.md)).
+  - [ ] **Rework remote compute vs. local agency** — the web app becomes
+        inference-only; the installed local desktop app owns tools, permissions,
+        MCP credentials and execution, and can choose local or paired remote
+        inference. Remote control is a future, explicitly activated per-session
+        capability, not an agent mode
+        ([`docs/mvp/07-local-agent-rework.md`](docs/mvp/07-local-agent-rework.md)).
 - [ ] **Polish the website** — real marketing copy (the mockup text is placeholder),
       self-hosted fonts, and the `www` redirect
 - [ ] **Decide paid rates** — the Pro price and Enterprise per-seat rate remain

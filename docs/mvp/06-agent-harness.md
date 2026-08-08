@@ -1,5 +1,12 @@
 # Plan: Agent Harness (`client/core/src/agent`)
 
+> **Superseded 2026-08-08.** This plan put the agent loop and computer tools on
+> the remotely reachable compute device. The decided architecture now separates
+> remote inference from local action; see
+> [`07-local-agent-rework.md`](07-local-agent-rework.md). Keep this document as
+> the implementation record and source of potentially reusable work, but do not
+> extend its web-agent, permission or execution-location design.
+
 Status: **Phases 1 and 2 built and verified on real hardware 2026-08-04**
 (Qwen3 14B on CUDA). Phase 2's proof: the model read a real file, composed an
 edit, blocked on a real approval card, wrote the file on Allow; the remember

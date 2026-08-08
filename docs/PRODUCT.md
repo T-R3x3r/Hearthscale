@@ -34,12 +34,17 @@ internal, not messaging:
 ## Surfaces
 
 - **Chat is web-UI-only for the MVP** — a ChatGPT-style app at
-  **`app.hearthscale.com`**. No public API surface at launch. Since 2026-08-04
-  the same chat surface carries **agent mode**: a per-conversation toggle that
-  has the device run a tool-calling loop over the user's own files, governed
-  by a folder allowlist and risk-tier permissions on the device
-  ([`docs/mvp/06-agent-harness.md`](mvp/06-agent-harness.md)). Off by default,
-  and only offered when the loaded model can actually drive tools.
+  **`app.hearthscale.com`**. No public API surface at launch. The web surface is
+  **remote inference only**: it may chat with a paired model and may gain web
+  search, voice and image-generation capabilities, but it cannot read, change
+  or execute anything on the computer providing the model.
+- **Agent capabilities belong in the installed local desktop app** on the
+  computer where actions happen. That app may use a model on the same computer
+  or a stronger model on a paired Hearthscale device; files, tools, permissions,
+  MCP credentials and execution stay on the acting computer. Remote control of
+  a compute device is deferred and, if built, requires a separate session
+  explicitly activated on that device
+  ([`docs/mvp/07-local-agent-rework.md`](mvp/07-local-agent-rework.md)).
 - **OpenAI-compatible endpoint is committed post-MVP**: a single host,
   **`api.hearthscale.com/v1`**, with per-device API keys that route through the
   existing broker/relay to the right device. It is part of the coming Pro plan
@@ -52,9 +57,13 @@ internal, not messaging:
 
 ## Client
 
-- **GUI tray app, named "Hearth"** (Tauri 2 + Rust, llama.cpp `llama-server`
-  sidecar). Wizard onboarding for the zero-knowledge audience.
-- **macOS first.** Windows, Linux, Docker/headless are roadmap.
+- **GUI tray app, named "Hearthscale"** (`client/app` + Rust
+  `client/core`, llama.cpp `llama-server` sidecar). Wizard onboarding for the
+  zero-knowledge audience; the local agent interface grows here rather than in
+  the remote web app. Electron is allowed for that interface, but Electron
+  versus extending the existing Tauri shell is still open.
+- **macOS and Windows ship from the same client.** Linux and Docker/headless are
+  roadmap.
 - The **`hearth` CLI** from `NAMING.md` is roadmap (it serves the dev/server
   story, not the MVP audience).
 
@@ -85,4 +94,7 @@ mockups are placeholders, not product decisions.
 ## Still open
 
 Pro pricing and the Enterprise per-seat rate, trademark check
-(Hearthstone/Blizzard, see `NAMING.md`), hosting/infra vendor choices, legal.
+(Hearthstone/Blizzard, see `NAMING.md`), hosting/infra vendor choices, legal,
+the local agent shell implementation (Electron versus Tauri), the web-search
+provider/privacy model, and the detailed design of any future remote-control
+session.

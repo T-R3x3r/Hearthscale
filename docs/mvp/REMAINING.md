@@ -10,6 +10,19 @@ architecture in [`../ARCHITECTURE.md`](../ARCHITECTURE.md), the client plan in
 [`SHORTCUTS.md`](SHORTCUTS.md). This file is a to-do list, not a decision record;
 when something here is done, mark it in those.
 
+## Current priority — separate remote compute from local agency
+
+Decided 2026-08-08: the web app and a paired compute device provide inference,
+not remote computer control. Files, document creation, shell, MCP credentials
+and other agent actions move into a locally installed desktop interface on the
+computer where those actions happen. That interface may use either local
+inference or a stronger paired Hearthscale device.
+
+The rework and its safe build order are
+[`07-local-agent-rework.md`](07-local-agent-rework.md). It supersedes the
+execution architecture in [`06-agent-harness.md`](06-agent-harness.md) and is
+the next product-architecture task before adding more agent capabilities.
+
 ---
 
 ## Where things stand
@@ -37,13 +50,13 @@ the next normal web deploy takes the newest stable private `client-v*` Release
 asset and exposes it only through the signed-in app (§1). The release and deploy
 workflows remain deliberately independent.
 
-| Component              | State                                                          |
-| ---------------------- | -------------------------------------------------------------- |
-| Wire protocol, broker  | Built, deployed, verified live                                 |
-| Web app                | Built, deployed; authenticated client downloads wired          |
-| `client/core` + daemon | Built; 101 tests on Windows, 79 on mac; verified vs production |
-| `client/app` shell     | Signed off (mac); builds and runs on Windows too               |
-| Packaging/distribution | Signed DMG in CI; NSIS installer job added; dual release pending |
+| Component              | State                                                                      |
+| ---------------------- | -------------------------------------------------------------------------- |
+| Wire protocol, broker  | Built, deployed, verified live                                             |
+| Web app                | Built, deployed; authenticated client downloads wired                      |
+| `client/core` + daemon | Built; 101 tests on Windows, 79 on mac; verified vs production             |
+| `client/app` shell     | Signed off (mac); builds and runs on Windows too                           |
+| Packaging/distribution | Signed DMG in CI; NSIS installer job added; dual release pending           |
 | Windows client         | Built 2026-07-29 ([`05-windows-client.md`](05-windows-client.md)); see §1b |
 
 ---
