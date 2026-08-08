@@ -299,7 +299,11 @@ impl McpHub {
             for tool in tools {
                 let peer = server.peer.lock().expect("peer mutex").clone();
                 if let Some(peer) = peer {
-                    admitted.push(Box::new(McpTool { ready: tool, peer }));
+                    admitted.push(if is_web_search(&tool) {
+                        Box::new(WebSearch(McpTool { ready: tool, peer })) as Box<dyn Tool>
+                    } else {
+                        Box::new(McpTool { ready: tool, peer })
+                    });
                 }
             }
         }
@@ -601,6 +605,90 @@ impl ServerStatus {
             tool_count: self.tools.len() as u32,
             error,
         }
+    }
+}
+
+// ---------- Web search, the built-in ----------
+
+/// Which admitted tool is the product's own web search.
+///
+/// It arrives over MCP because that is the only keyless route to Exa —
+/// `api.exa.ai` answers 402 without a key, and the product ships without one
+/// on purpose — but it is not one of the user's connectors. Nothing about it
+/// is configurable, it is seeded rather than chosen, and every install has it.
+fn is_web_search(tool: &ReadyTool) -> bool {
+    tool.server == "exa" && tool.remote_name == "web_search_exa"
+}
+
+/// The built-in, wearing its own name.
+///
+/// A thin shell over [`McpTool`]: same transport, same policy tier, but the
+/// model is offered `web_search` rather than `exa_web_search_exa`, and the
+/// completed part carries the *sources* instead of the arguments. Those
+/// sources are the whole reason this is not an ordinary tool call — an answer
+/// that names where it came from is a different object from one that does not.
+struct WebSearch(McpTool);
+
+impl Tool for WebSearch {
+    fn name(&self) -> &str {
+        "web_search"
+    }
+
+    fn description(&self) -> &str {
+        "Search the web and return page extracts with their titles and URLs. This is how you \
+         find out anything you do not already know, including anything after your training \
+         cutoff. Prefer it over answering from memory, and follow it with fetch_url when an \
+         extract is not enough. Reaches the network."
+    }
+
+    fn parameters(&self) -> Value {
+        self.0.parameters()
+    }
+
+    fn tier(&self) -> Option<Tier> {
+        self.0.tier()
+    }
+
+    fn title(&self, args: &Value) -> String {
+        match args.get("query").and_then(Value::as_str).filter(|q| !q.trim().is_empty()) {
+            Some(query) => format!("web_search — \"{}\"", clamp(query, 80, "…")),
+            None => "web_search".to_owned(),
+        }
+    }
+
+    fn detail(&self, args: &Value) -> Option<String> {
+        self.0.detail(args)
+    }
+
+    /// The sources, one `title\turl` line each, in the order Exa returned them.
+    ///
+    /// ⚠️ Exa answers in prose, not JSON — `Title:` / `URL:` / `Highlights:`
+    /// blocks — so this reads a shape nobody has promised to keep. It is
+    /// deliberately total: a response that stops carrying `URL:` lines yields
+    /// no sources rather than a wrong list, and the card says so.
+    fn result_detail(&self, result: &str) -> Option<String> {
+        let mut lines = Vec::new();
+        let mut title: Option<&str> = None;
+        for line in result.lines() {
+            if let Some(rest) = line.strip_prefix("Title:") {
+                title = Some(rest.trim());
+            } else if let Some(rest) = line.strip_prefix("URL:") {
+                let url = rest.trim();
+                if !url.is_empty() {
+                    lines.push(format!("{}\t{url}", title.unwrap_or("").trim()));
+                    title = None;
+                }
+            }
+        }
+        (!lines.is_empty()).then(|| lines.join("\n"))
+    }
+
+    fn run<'a>(
+        &'a self,
+        ctx: &'a ToolContext,
+        args: &'a Value,
+    ) -> BoxFuture<'a, Result<String, String>> {
+        self.0.run(ctx, args)
     }
 }
 

@@ -41,6 +41,8 @@ export function toolChipOf(title: string): ToolChipView | null {
     if (pattern.test(title)) return chip;
   }
   // MCP tools title themselves `server: tool` or `server: tool — "hint"`.
+  // Web search is deliberately excluded: it is a built-in with its own card.
+  if (SEARCH_TITLE.test(title)) return null;
   const mcp = /^([A-Za-z0-9_.-]+): [A-Za-z0-9_-]+/.exec(title);
   return mcp?.[1] ? { name: mcp[1], verb: 'mcp' } : null;
 }
@@ -59,6 +61,77 @@ const PREFIXES: [RegExp, ToolChipView][] = [
   [/^Compacting the conversation$/, { name: 'context', verb: 'compact' }],
   [new RegExp(`^${PLAN_TITLE}$`), { name: 'plan', verb: 'write' }],
 ];
+
+// ---------- Web search ----------
+
+/**
+ * Web search is a built-in, not one of the user's connectors, so it never
+ * wears a tool chip and never puts a turn on the timeline. Asking a question
+ * and getting an answer with its sources is what a chat *is*; it should not
+ * look like the agent went off and operated the machine.
+ *
+ * It reaches Exa over MCP because that is the only keyless route — `api.exa.ai`
+ * answers 402 without a key, and the product deliberately ships without one —
+ * so the part still arrives titled the way an MCP call is. Recognising it here
+ * is what makes it a feature rather than a server.
+ */
+const SEARCH_TITLE = /^web_search(?: — "(.*)")?$/;
+
+export interface SearchSource {
+  /** `en.wikipedia.org` — the row's identity, and the favicon's origin. */
+  host: string;
+  url: string;
+  title: string;
+}
+
+export interface WebSearchView {
+  partId: string;
+  query: string;
+  running: boolean;
+  failed: boolean;
+  sources: SearchSource[];
+}
+
+export function isWebSearchPart(part: StoredPart): boolean {
+  return SEARCH_TITLE.test(part.title);
+}
+
+/**
+ * One search, as the card renders it.
+ *
+ * The completed part's detail is one `title<TAB>url` per line, distilled on
+ * the device by `WebSearch::result_detail` — the several kilobytes Exa
+ * actually returns never travel and are never stored. A part with no such
+ * lines yields a card with no sources, which is the right way for this to
+ * fail: the alternative is a card that invents citations.
+ */
+export function webSearchOf(part: StoredPart): WebSearchView {
+  const query = SEARCH_TITLE.exec(part.title)?.[1] ?? '';
+  const seen = new Set<string>();
+  const sources: SearchSource[] = [];
+
+  for (const line of (part.detail ?? '').split('\n')) {
+    const [title, url] = line.split('\t');
+    if (!url) continue;
+    let host: string;
+    try {
+      host = new URL(url).hostname.replace(/^www\./, '');
+    } catch {
+      continue;
+    }
+    if (seen.has(host)) continue;
+    seen.add(host);
+    sources.push({ host, url, title: title?.trim() || host });
+  }
+
+  return {
+    partId: part.partId,
+    query,
+    running: part.status === 'pending' || part.status === 'running',
+    failed: part.status === 'failed',
+    sources,
+  };
+}
 
 // ---------- The plan ----------
 

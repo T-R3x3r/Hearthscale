@@ -189,6 +189,16 @@ function Empty({ children }: { children: ReactNode }) {
 }
 
 /**
+ * Web search ships with the product and reaches Exa over MCP only because that
+ * is the sole keyless route — `api.exa.ai` answers 402 without a key. It is a
+ * built-in either way, so it is not listed among the user's own connectors,
+ * here or in the count beside them. Everything else the device reports is.
+ */
+export function isUserServer(server: { name: string }): boolean {
+  return server.name !== 'exa';
+}
+
+/**
  * What the selected device says it can reach. These are display mirrors taken
  * at the device's last connect and can be stale — the device's own
  * `policy.json` and `mcp.json` are authoritative — so nothing here is phrased
@@ -214,7 +224,7 @@ export function toolRowsOf(device: DeviceSummary | null): ToolRow[] {
     });
   }
 
-  for (const server of device.mcpServers ?? []) {
+  for (const server of (device.mcpServers ?? []).filter(isUserServer)) {
     rows.push({
       key: `mcp:${server.name}`,
       icon: <PlugIcon size={20} />,

@@ -80,6 +80,18 @@ pub trait Tool: Send + Sync {
     fn detail(&self, _args: &Value) -> Option<String> {
         None
     }
+
+    /// What the *completed* part should carry, given the result. `None` keeps
+    /// the arguments there, which is right for almost everything: a tool's
+    /// output belongs to the model, not the transcript, and copying it into a
+    /// part would persist every byte the tool returned.
+    ///
+    /// Web search is the exception, because its sources are the part of the
+    /// answer a reader most wants — so it distils them here rather than
+    /// shipping the whole response.
+    fn result_detail(&self, _result: &str) -> Option<String> {
+        None
+    }
     /// `Some` marks a tool whose execution is a question for the user; the
     /// loop asks and never calls [`run`].
     fn ask_spec(&self, _args: &Value) -> Option<AskSpec> {

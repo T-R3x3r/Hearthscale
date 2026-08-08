@@ -22,10 +22,18 @@ import {
   TimelineEntry,
   TimelineStub,
   ToolChip,
+  WebSearchCard,
   WorkingStatus,
 } from '@hearthscale/ui';
 import { CodeBlock } from './CodeBlock.tsx';
-import { formatElapsed, isPlanPart, planOf, toolChipOf } from './agent-view.ts';
+import {
+  formatElapsed,
+  isPlanPart,
+  isWebSearchPart,
+  planOf,
+  toolChipOf,
+  webSearchOf,
+} from './agent-view.ts';
 
 /**
  * The most recent generation. `durationMs` is null while it is still running;
@@ -150,15 +158,19 @@ function MessageTurn({
   const streaming = message.status === 'streaming';
   const interrupted = streaming && !active;
   const working = streaming && active;
+  // Web search is a built-in and is not agent work: a turn that only searched
+  // stays a plain chat, with its sources above the answer and no rail at all.
+  const searches = parts.filter(isWebSearchPart);
+  const toolParts = parts.filter((part) => !isWebSearchPart(part));
   // A turn that reached for nothing has no rail, and its answer is indented by
   // nothing either — that is what makes a plain chat look exactly as it did.
-  const onRail = timelineEntries(parts).length > 0 || gate !== null || decisions.length > 0;
+  const onRail = timelineEntries(toolParts).length > 0 || gate !== null || decisions.length > 0;
 
   return (
     <div role="article" aria-label="Assistant message" className="group mb-[30px]">
       {onRail && (
         <AgentTimeline
-          parts={parts}
+          parts={toolParts}
           live={working}
           gate={gate}
           decisions={decisions}
@@ -166,6 +178,25 @@ function MessageTurn({
           collapsible={!working}
           continues={message.content !== ''}
         />
+      )}
+
+      {/* Sources sit above the answer they informed, at the answer's own
+          indent, so the reading order is: what I looked at, then what I said. */}
+      {searches.length > 0 && (
+        <div className={onRail ? 'pl-[34px]' : ''}>
+          {searches.map((part) => {
+            const search = webSearchOf(part);
+            return (
+              <WebSearchCard
+                key={search.partId}
+                query={search.query}
+                sources={search.sources}
+                running={search.running}
+                failed={search.failed}
+              />
+            );
+          })}
+        </div>
       )}
 
       {message.content !== '' && (
@@ -249,7 +280,7 @@ function MessageTurn({
           under its answer: the mark, how long it took, how many tokens. That
           readout is the whole indicator for a plain chat, which is what a
           plain chat has always looked like. */}
-      {working && onRail && <WorkingIndicator parts={parts} gate={gate} run={run} />}
+      {working && onRail && <WorkingIndicator parts={toolParts} gate={gate} run={run} />}
       {run && (!onRail || !working) && (
         <div className={onRail ? 'pl-[34px]' : ''}>
           <RunIndicator run={run} />

@@ -120,6 +120,9 @@ pub async fn run_agent(
     }
 
     let mut usage_total: Option<Usage> = None;
+    // Whether this turn has a plan yet. Gates the reminder that rides tool
+    // results — before the first `todo` call there is nothing to keep current.
+    let mut planned = false;
     // Everything from the request occupies `messages[1..=request_len]`; past
     // that is this turn's own work, which the browser has never seen.
     let request_len = request.messages.len();
@@ -233,14 +236,27 @@ pub async fn run_agent(
                     usage: usage_total,
                 });
             };
+            if call.name == "todo" {
+                planned = true;
+            }
+            let mut content = tools::clamp(
+                &result.unwrap_or_else(|refusal| refusal),
+                MAX_TOOL_RESULT_BYTES,
+                "\n… [result truncated at the tool boundary]",
+            );
+            // Ride every result once a plan exists. The instruction is in the
+            // system prompt too, but the prompt is read once at the top of a
+            // long turn and a tool result is read *now* — and the failure this
+            // fixes is precisely a model that has forgotten a rule it read
+            // twenty messages ago. Silent before the first `todo` call, so a
+            // one-step task is never nagged about a plan it does not need.
+            if planned && call.name != "todo" {
+                content.push_str(PLAN_REMINDER);
+            }
             messages.push(json!({
                 "role": "tool",
                 "tool_call_id": call.id,
-                "content": tools::clamp(
-                    &result.unwrap_or_else(|refusal| refusal),
-                    MAX_TOOL_RESULT_BYTES,
-                    "\n… [result truncated at the tool boundary]",
-                ),
+                "content": content,
             }));
 
             // After every result, not once per turn: one `read_file` can take
@@ -553,8 +569,12 @@ async fn execute(
     };
 
     match &result {
-        Ok(_) => {
-            emit(AgentEvent::Part(part(PartStatus::Completed, title, tool.detail(&args))));
+        Ok(text) => {
+            emit(AgentEvent::Part(part(
+                PartStatus::Completed,
+                title,
+                tool.result_detail(text).or_else(|| tool.detail(&args)),
+            )));
         }
         Err(refusal) => {
             emit(AgentEvent::Part(part(PartStatus::Failed, title, Some(refusal.clone()))));
@@ -684,6 +704,13 @@ fn system_prompt(policy: &Policy, skills_index: Option<&str>, memory: &Memory) -
 ///
 /// Short on purpose: it is prefix tokens on every request of every iteration,
 /// and the goal is behaviour, not coverage.
+/// Appended to every tool result once the turn has a plan (§5). Phrased as a
+/// standing condition rather than an order, so a model that has just called
+/// `todo` does not read it as a demand to call it again immediately.
+const PLAN_REMINDER: &str = "\n\n[plan] Before your next step, call todo with the whole \
+     checklist: this step [x], the next one [~]. If that was the last step, mark it [x] and \
+     then answer.";
+
 fn base_prompt() -> String {
     String::from(
         "You are Hearthscale's assistant, running entirely on the user's own computer. Nothing \
@@ -713,7 +740,8 @@ fn base_prompt() -> String {
          7. Never inline a multi-line script in a shell command. Write it to a file with \
          write_file, then run that file.\n\
          8. Finish with the result itself, not a description of it: state what you found or \
-         produced, and where.",
+         produced, and where. Never put the checklist in your answer — the plan lives in todo, \
+         where the user is already watching it, and repeating it as prose says nothing new.",
     )
 }
 

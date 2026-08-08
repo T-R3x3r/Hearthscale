@@ -89,6 +89,7 @@ export {
 } from './QuestionCard.js';
 export { PlanRow, type PlanRowProps, type PlanStepState } from './PlanRow.js';
 export { WorkingStatus, type WorkingStatusProps } from './WorkingStatus.js';
+export { WebSearchCard, type WebSearchCardProps, type WebSearchSource } from './WebSearchCard.js';
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';
 export { ChatBubble, SystemMessage, TypingDots, StreamingIndicator } from './Message.js';
 export { HearthPulse, type HearthPulseProps, type PulseVariant } from './HearthPulse.js';

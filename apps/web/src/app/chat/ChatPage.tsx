@@ -50,8 +50,8 @@ import {
 import { PageHeader } from '../PageHeader.tsx';
 import { RouteLink } from '../RouteLink.tsx';
 import { ChatTranscript, type GenerationRun } from './ChatTranscript.tsx';
-import { TaskPanel, toolRowsOf } from './TaskPanel.tsx';
-import { planOf, resultsOf } from './agent-view.ts';
+import { TaskPanel, isUserServer, toolRowsOf } from './TaskPanel.tsx';
+import { isWebSearchPart, planOf, resultsOf } from './agent-view.ts';
 import type { RelayInferenceMessage, RelayStatus } from './useRelay.ts';
 
 /**
@@ -705,7 +705,9 @@ export function ChatPage() {
       ? lastParts.parts
       : []
     : (lastAssistant?.parts ?? []);
-  const panelOpen = panelPreference ?? panelParts.length > 0;
+  // Web search is a built-in with its own card, not agent work: a turn that
+  // only searched leaves the panel shut, exactly as a plain chat does.
+  const panelOpen = panelPreference ?? panelParts.some((part) => !isWebSearchPart(part));
   const toolCount = toolRowsOf(selectedDevice).length;
 
   const permission = {
@@ -930,7 +932,9 @@ function AddContextMenu({
   onOpenDevices: () => void;
 }) {
   const folders = device?.agentFolders?.length ?? 0;
-  const servers = device?.mcpServers?.filter((server) => server.status === 'ready').length ?? 0;
+  const servers =
+    device?.mcpServers?.filter((server) => server.status === 'ready' && isUserServer(server))
+      .length ?? 0;
   const skills = device?.agentSkills?.filter((skill) => skill.loaded).length ?? 0;
 
   return (
