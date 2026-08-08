@@ -690,19 +690,19 @@ export function ChatPage() {
     .filter(Boolean)
     .map((label) => ({ label }));
 
-  // The panel annotates the turn in hand: the live parts while one runs, the
-  // last reply's saved parts otherwise.
+  // The panel annotates the turn in hand and no other. The moment a new one
+  // starts it goes empty and fills as that turn works — carrying the previous
+  // turn's plan and results across the gap would show a finished task's
+  // progress as if it were this one's.
   const lastAssistant = [...(conversation?.messages ?? [])]
     .reverse()
     .find((message) => message.role === 'assistant');
-  const panelParts =
-    active && lastParts?.messageId === active.messageId
+  const panelParts = active
+    ? lastParts?.messageId === active.messageId
       ? lastParts.parts
-      : (lastAssistant?.parts ?? []);
+      : []
+    : (lastAssistant?.parts ?? []);
   const toolCount = toolRowsOf(selectedDevice).length;
-  const runtimeLabel = selectedDevice
-    ? `${selectedDevice.name ?? 'Unnamed device'} · ${selectedModel || 'no model'}`
-    : 'No device online';
 
   const permission = {
     mode: permissionMode,
@@ -812,6 +812,9 @@ export function ChatPage() {
               onScroll={onTranscriptScroll}
               role="log"
               aria-label="Conversation transcript"
+              // A stable gutter, so the column does not jump sideways the
+              // first time an answer grows past the fold.
+              style={{ scrollbarGutter: 'stable' }}
               className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
             >
               {detailLoading ? (
@@ -873,24 +876,21 @@ export function ChatPage() {
                   joined={question !== null}
                   textareaRef={textareaRef}
                 />
-                <div className="mt-2 flex items-center gap-3 px-1 whitespace-nowrap max-md:hidden">
-                  <MonoLabel>
-                    {gate
-                      ? 'Enter to allow · Esc to decline'
-                      : question
-                        ? 'Enter sends your own answer instead'
-                        : active
-                          ? 'It keeps working while you type'
-                          : 'Enter to send · Shift+Enter for a new line'}
-                  </MonoLabel>
-                  <span className="flex-1" />
+                {/* One quiet line, and it is the disclaimer rather than a
+                    keyboard hint: the gate already prints `Esc` and `Enter` on
+                    its own buttons, and a question numbers its options, so
+                    every shortcut is legible where it is used. */}
+                <p
+                  className="mt-2 mb-0 text-center text-[11px] leading-[1.5]"
+                  style={{ color: 'var(--fg3)' }}
+                >
+                  Hearthscale can make mistakes. Check important work and info.
                   {draft.length > MAX_PROMPT_CHARS - 1000 && (
-                    <MonoLabel>
+                    <span className="ml-2 font-mono">
                       {draft.length.toLocaleString()}/{MAX_PROMPT_CHARS.toLocaleString()}
-                    </MonoLabel>
+                    </span>
                   )}
-                  <MonoLabel>{runtimeLabel}</MonoLabel>
-                </div>
+                </p>
               </div>
             </div>
           </div>

@@ -5,7 +5,6 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   EditIcon,
-  LaptopIcon,
   ListRow,
   MonoLabel,
   PlanRow,
@@ -13,7 +12,6 @@ import {
   StatusDot,
 } from '@hearthscale/ui';
 import type { DeviceSummary } from '../api.ts';
-import { formatMemory } from '../format.ts';
 import type { PlanStep, ResultRow } from './agent-view.ts';
 
 /**
@@ -99,7 +97,10 @@ export function TaskPanel({ plan, results, device }: TaskPanelProps) {
         )}
       </Section>
 
-      <Section title="Tools in this task" count={String(tools.length)}>
+      {/* Collapsed by default: it is reference, not progress. What the agent
+          can reach changes between sessions, not within one, so it is worth
+          being able to check and not worth taking the height by default. */}
+      <Section title="Tools in this task" count={String(tools.length)} defaultOpen={false}>
         {tools.length === 0 ? (
           <Empty>
             Bring a device online to see what the agent can reach. Nothing is reachable until it is
@@ -146,18 +147,22 @@ function Section({
   title,
   count,
   first = false,
+  defaultOpen = true,
   children,
 }: {
   title: string;
   count: string;
   first?: boolean;
+  defaultOpen?: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(defaultOpen);
 
   return (
     <>
-      {!first && <div className="mx-1 mb-1 h-px" style={{ background: 'var(--line)' }} />}
+      {/* Full-bleed past the panel's own padding, so the rule reads as a
+          division of the panel rather than of the section's text. */}
+      {!first && <div className="-mx-4 mb-1 h-px" style={{ background: 'var(--line)' }} />}
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -188,22 +193,15 @@ function Empty({ children }: { children: ReactNode }) {
  * at the device's last connect and can be stale — the device's own
  * `policy.json` and `mcp.json` are authoritative — so nothing here is phrased
  * as a live guarantee.
+ *
+ * The machine itself is deliberately not a row. It is where the work happens,
+ * not something the work reaches for, and it is already named in the header
+ * beside the model — listing it here only pads the count.
  */
 export function toolRowsOf(device: DeviceSummary | null): ToolRow[] {
   if (!device) return [];
 
-  const rows: ToolRow[] = [
-    {
-      key: 'device',
-      icon: <LaptopIcon size={20} />,
-      title: device.name ?? 'Unnamed device',
-      sub: device.hardware
-        ? `${device.hardware.chip} · ${formatMemory(device.hardware.memoryBytes)}`
-        : 'Device tools',
-      dot: true,
-      on: device.online,
-    },
-  ];
+  const rows: ToolRow[] = [];
 
   for (const folder of device.agentFolders ?? []) {
     rows.push({

@@ -20,8 +20,9 @@ impl Tool for Todo {
         "Replace your working plan with a new markdown checklist; the user watches progress \
          through it. Write each item as `- [ ]` not started, `- [~]` in progress, or `- [x]` \
          done. Call this at the start of any multi-step task, and again the moment an item \
-         changes state — the whole list every time, with at most one `- [~]`. A plan written \
-         once and never updated tells the user nothing about where the work has got to."
+         changes state, the final one included — the whole list every time, with at most \
+         one `- [~]`. Finishing the work without a last call that marks everything `- [x]` \
+         leaves the user looking at a plan that says the job is unfinished."
     }
 
     fn parameters(&self) -> Value {

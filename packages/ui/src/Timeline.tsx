@@ -23,8 +23,13 @@ export interface TimelineEntryProps {
  * The rail is drawn per entry rather than once behind the list, because the
  * list is not a list — entries are cards of different heights that mount and
  * unmount as a turn runs, and a single background rail would have to be
- * measured. Overlapping each entry's rail into the next (`bottom: -26px`,
- * against a 24px margin) is what makes the seam invisible.
+ * measured.
+ *
+ * Its ends are exact, not approximate: it starts at the bottom edge of its own
+ * node (13 + 9) and stops at the top edge of the next one, which is 24px of
+ * margin plus that node's own 13px offset below this entry's box. Anything
+ * shorter leaves a gap above every dot; anything longer runs through the dot
+ * and out the other side, which is what a `-26px` overhang did.
  * @category Chat
  */
 export function TimelineEntry({ children, tone = 'neutral', last = false }: TimelineEntryProps) {
@@ -34,7 +39,7 @@ export function TimelineEntry({ children, tone = 'neutral', last = false }: Time
       {!last && (
         <span
           aria-hidden="true"
-          className="absolute top-[18px] bottom-[-26px] left-3 w-px"
+          className="absolute top-[22px] bottom-[-37px] left-3 w-px"
           style={{ background: 'var(--line)' }}
         />
       )}
@@ -62,9 +67,12 @@ export function TimelineStub({ onClick }: { onClick: () => void }) {
       aria-label="Show the work"
       className="relative block h-[26px] w-full cursor-pointer border-0 bg-transparent p-0 pl-[34px]"
     >
+      {/* Same rule as an entry's rail: node bottom (4 + 9) to the next node's
+          top, which is 13px below this 26px stub — the answer follows it with
+          no margin in between. */}
       <span
         aria-hidden="true"
-        className="absolute top-[11px] bottom-[-24px] left-3 w-px"
+        className="absolute top-[13px] bottom-[-13px] left-3 w-px"
         style={{ background: 'var(--line)' }}
       />
       <span
