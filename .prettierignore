@@ -9,3 +9,7 @@ packages/db/drizzle/meta/
 .ds-sync/
 .design-sync/
 ds-bundle/
+
+# Design handoffs: prototypes authored in HTML, kept as the reference an
+# implementation was read from. Not source, and not ours to format.
+*design_handoff_*/

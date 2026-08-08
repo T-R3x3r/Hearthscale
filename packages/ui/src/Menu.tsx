@@ -36,6 +36,10 @@ export interface MenuItemProps {
   children: string;
   /** A 14px icon from this library, tinted `var(--fg3)`. */
   icon?: ReactNode;
+  /** Right-aligned readout — a count, a shortcut. Never a second action. */
+  trailing?: ReactNode;
+  /** Present but unavailable, with `title` saying why. */
+  disabled?: boolean;
   onClick?: () => void;
   /** Destructive: red text and a red-tinted hover. One per menu, at the end. */
   danger?: boolean;
@@ -53,29 +57,59 @@ const ITEM_CLASS =
 export function MenuItem({
   children,
   icon,
+  trailing,
+  disabled = false,
   onClick,
   danger = false,
   muted = false,
   href,
   download = false,
-}: MenuItemProps) {
-  const className = `${ITEM_CLASS} ${danger ? 'hover:bg-(--danger-soft)' : 'hover:bg-(--hover)'}`;
+  ...rest
+}: MenuItemProps & { title?: string }) {
+  const className = `${ITEM_CLASS} ${
+    danger ? 'hover:bg-(--danger-soft)' : 'hover:bg-(--hover)'
+  } disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent`;
   const style = {
     color: danger ? 'var(--danger)' : muted ? 'var(--fg2)' : 'var(--fg)',
   };
+  const body = (
+    <>
+      {icon}
+      {children}
+      {trailing !== undefined && (
+        <>
+          <span className="flex-1" />
+          {trailing}
+        </>
+      )}
+    </>
+  );
 
   if (href !== undefined) {
     return (
-      <a role="menuitem" href={href} download={download} className={className} style={style}>
-        {icon}
-        {children}
+      <a
+        {...rest}
+        role="menuitem"
+        href={href}
+        download={download}
+        className={className}
+        style={style}
+      >
+        {body}
       </a>
     );
   }
   return (
-    <button role="menuitem" type="button" onClick={onClick} className={className} style={style}>
-      {icon}
-      {children}
+    <button
+      {...rest}
+      role="menuitem"
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={className}
+      style={style}
+    >
+      {body}
     </button>
   );
 }

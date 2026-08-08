@@ -58,11 +58,39 @@ export { ConversationRow, type ConversationRowProps } from './ConversationRow.js
 export {
   Composer,
   type ComposerProps,
-  type ComposerAgentControl,
-  type AgentModeChoice,
+  type ComposerPermissionControl,
+  type ComposerToolsControl,
+  type AgentPermissionMode,
 } from './Composer.js';
-export { AgentParts, type AgentPartView } from './AgentParts.js';
-export { AskCard, type AskCardView, type AskAnswer } from './AskCard.js';
+
+/* The agent surface: the timeline of what the agent did, the cards it puts in
+   the user's way, and the task panel's rows. See `docs/mvp/06-agent-harness.md`
+   and the Cowork design handoff. */
+export {
+  TimelineEntry,
+  TimelineStub,
+  TimelineCollapse,
+  TimelineCollapseStrip,
+  type TimelineEntryProps,
+  type TimelineTone,
+} from './Timeline.js';
+export { ToolChip, type ToolChipProps } from './ToolChip.js';
+export { PermissionCard, type PermissionCardProps } from './PermissionCard.js';
+export { DecisionsCard, type Decision } from './DecisionsCard.js';
+export {
+  AgentErrorCard,
+  type AgentErrorCardProps,
+  type AgentErrorAction,
+} from './AgentErrorCard.js';
+export {
+  QuestionCard,
+  OptionNumber,
+  type QuestionCardProps,
+  type QuestionOption,
+  type QuestionPager,
+} from './QuestionCard.js';
+export { PlanRow, type PlanRowProps, type PlanStepState } from './PlanRow.js';
+export { WorkingStatus, type WorkingStatusProps } from './WorkingStatus.js';
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';
 export { ChatBubble, SystemMessage, TypingDots, StreamingIndicator } from './Message.js';
 export { HearthPulse, type HearthPulseProps, type PulseVariant } from './HearthPulse.js';
@@ -94,6 +122,8 @@ export {
   AttachIcon,
   SendIcon,
   CheckIcon,
+  PlusIcon,
+  GuardIcon,
   StopIcon,
   OverflowIcon,
   StatusDot,

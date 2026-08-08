@@ -47,14 +47,6 @@ function icon(children: ReactNode, defaults?: Partial<IconProps>) {
   };
 }
 
-/** Agent mode — a four-point spark. @category Icons */
-export const AgentIcon = icon(
-  <>
-    <path d="M10 2.6v3.2M10 14.2v3.2M2.6 10h3.2M14.2 10h3.2" />
-    <path d="M10 6.9 12.4 10 10 13.1 7.6 10Z" />
-  </>,
-);
-
 /** Settings. @category Icons */
 export const GearIcon = icon(
   <>
@@ -205,6 +197,24 @@ export const EditIcon = icon(<path d="M4 16h4l8-8-4-4-8 8z" />);
 /** @category Icons */
 export const AttachIcon = icon(
   <path d="M12.8 7.2 8.2 11.8a2 2 0 1 0 2.8 2.8l4.6-4.6a3.6 3.6 0 0 0-5.1-5.1L5.6 9.8a5.2 5.2 0 0 0 7.4 7.4l1.1-1.1" />,
+);
+
+/** The composer's add-context control. Paths verbatim from the Cowork
+ *  handoff, which draws it heavier than the house default. @category Icons */
+export const PlusIcon = icon(<path d="M10 4.5v11M4.5 10h11" />, { strokeWidth: 1.6 });
+
+/**
+ * The permission-mode glyph: a hand held up, palm out. Paths verbatim from the
+ * Cowork handoff — it is the one place the product needs "guard", and no
+ * existing house glyph says it. @category Icons
+ */
+export const GuardIcon = icon(
+  <>
+    <path d="M7.1 9.4V5.2a1.05 1.05 0 0 1 2.1 0v3.6" />
+    <path d="M9.2 8.9V4.3a1.05 1.05 0 0 1 2.1 0v4.5" />
+    <path d="M11.3 9.1V5.6a1.05 1.05 0 0 1 2.1 0v5.1" />
+    <path d="M7.1 9.4V7.9a1.05 1.05 0 0 0-2.1 0v3.6c0 2.7 1.9 5 4.6 5h1.2c2.4 0 4.6-1.6 4.6-4.4" />
+  </>,
 );
 
 /** @category Icons */

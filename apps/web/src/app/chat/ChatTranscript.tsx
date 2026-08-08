@@ -1,20 +1,29 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { InferenceAsk } from '@hearthscale/protocol';
 import type { PersistedMessage, StoredPart } from '../api.ts';
 import {
-  AgentParts,
-  AskCard,
+  AgentErrorCard,
+  ArchiveIcon,
+  ChatBubble,
   CopyIcon,
+  type Decision,
+  DecisionsCard,
   EditIcon,
-  GoldActionButton,
-  HearthPulse,
-  Notice,
+  IconButton,
+  MonoLabel,
+  PermissionCard,
   RegenerateIcon,
-  type AskAnswer,
+  TimelineCollapse,
+  TimelineCollapseStrip,
+  TimelineEntry,
+  TimelineStub,
+  ToolChip,
+  WorkingStatus,
 } from '@hearthscale/ui';
 import { CodeBlock } from './CodeBlock.tsx';
+import { formatElapsed, isPlanPart, planOf, toolChipOf } from './agent-view.ts';
 
 /**
  * The most recent generation. `durationMs` is null while it is still running;
@@ -24,14 +33,6 @@ import { CodeBlock } from './CodeBlock.tsx';
  * `tokens` counts completion tokens and rises live — one per streamed chunk,
  * which is exactly what an OpenAI-compatible engine emits — then the device's
  * own `inference.done.usage.completionTokens` replaces it outright at the end.
- * Output tokens rather than prompt+completion on purpose: it is the number that
- * can be known while the answer is still being written, and the one the timer
- * beside it makes sense of.
- *
- * The final swap is a plain jump, deliberately. A model that spends tokens
- * reasoning emits no chunk for them, so they land all at once when `usage`
- * arrives — dressing that up as a count-up would imply a live measurement the
- * wire cannot give. See `docs/mvp/SHORTCUTS.md` §4.4.
  */
 export interface GenerationRun {
   messageId: string;
@@ -52,43 +53,40 @@ interface ChatTranscriptProps {
   canAct: boolean;
   lastRun: GenerationRun | null;
   lastParts: GenerationParts | null;
-  pendingAsk: InferenceAsk | null;
-  onAnswerAsk: (answer: AskAnswer) => void;
+  /** Permission and directory gates only — a clarify docks onto the composer. */
+  pendingGate: InferenceAsk | null;
+  /** Answers given during this session, in the order they were given. */
+  decisions: Decision[];
+  onAnswerGate: (allow: boolean) => void;
   onReusePrompt: (assistantSequence: number) => void;
   onRegenerate: (assistantSequence: number) => void;
 }
 
+/**
+ * The transcript: the user's turn as a bubble, and the agent's as a vertical
+ * timeline of everything it did to answer — every tool call, every gate,
+ * every decision on record — with the answer itself at the end of the rail.
+ *
+ * The timeline is the whole argument of the design: never a spinner without a
+ * subject, never an action without a visible grant, never a silent failure.
+ * A turn that used no tools has no timeline and looks exactly as it always did.
+ */
 export function ChatTranscript({
   messages,
   activeMessageId,
   canAct,
   lastRun,
   lastParts,
-  pendingAsk,
-  onAnswerAsk,
+  pendingGate,
+  decisions,
+  onAnswerGate,
   onReusePrompt,
   onRegenerate,
 }: ChatTranscriptProps) {
-  const endRef = useRef<HTMLDivElement>(null);
-  const transcriptVersion = messages
-    .map(
-      (message) => `${message.id}:${message.revision}:${message.content.length}:${message.status}`,
-    )
-    .join('|');
-
-  // Layout, not passive: `useEffect` fires *after* the browser paints, so every
-  // token that wrapped the text to a new line painted one line too low and then
-  // snapped up on the following frame — measurably one frame per wrap while
-  // pinned to the bottom. Running before paint makes the growth and the scroll
-  // correction land in the same frame.
-  useLayoutEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' });
-  }, [transcriptVersion]);
-
   return (
-    <div className="mx-auto w-full max-w-[760px] px-6 pt-8 pb-2 max-md:px-4 max-md:pt-5">
+    <div className="mx-auto w-full max-w-[720px] px-6 pt-[34px] pb-2 max-md:px-4 max-md:pt-5">
       {messages.map((message) => (
-        <MessageRow
+        <MessageTurn
           key={message.id}
           message={message}
           active={message.id === activeMessageId}
@@ -97,25 +95,26 @@ export function ChatTranscript({
           // The live list overlays only the running reply; everything else
           // renders the parts its row was saved with.
           parts={lastParts?.messageId === message.id ? lastParts.parts : (message.parts ?? [])}
-          ask={message.id === activeMessageId ? pendingAsk : null}
-          onAnswerAsk={onAnswerAsk}
+          gate={message.id === activeMessageId ? pendingGate : null}
+          decisions={message.id === activeMessageId ? decisions : []}
+          onAnswerGate={onAnswerGate}
           onReusePrompt={onReusePrompt}
           onRegenerate={onRegenerate}
         />
       ))}
-      <div ref={endRef} />
     </div>
   );
 }
 
-function MessageRow({
+function MessageTurn({
   message,
   active,
   canAct,
   run,
   parts,
-  ask,
-  onAnswerAsk,
+  gate,
+  decisions,
+  onAnswerGate,
   onReusePrompt,
   onRegenerate,
 }: {
@@ -124,22 +123,14 @@ function MessageRow({
   canAct: boolean;
   run: GenerationRun | null;
   parts: StoredPart[];
-  ask: InferenceAsk | null;
-  onAnswerAsk: (answer: AskAnswer) => void;
+  gate: InferenceAsk | null;
+  decisions: Decision[];
+  onAnswerGate: (allow: boolean) => void;
   onReusePrompt: (assistantSequence: number) => void;
   onRegenerate: (assistantSequence: number) => void;
 }) {
   if (message.role === 'user') {
-    return (
-      <div role="article" aria-label="User message" className="mb-7 flex justify-end">
-        <div
-          className="max-w-[78%] px-4 py-3 text-[14.5px] leading-[1.65] whitespace-pre-wrap"
-          style={{ background: 'var(--bubble)', borderRadius: '12px 12px 4px 12px' }}
-        >
-          {message.content}
-        </div>
-      </div>
-    );
+    return <ChatBubble>{message.content}</ChatBubble>;
   }
 
   if (message.role === 'system') {
@@ -156,184 +147,335 @@ function MessageRow({
 
   const streaming = message.status === 'streaming';
   const interrupted = streaming && !active;
+  const working = streaming && active;
 
   return (
     <div role="article" aria-label="Assistant message" className="group mb-[30px]">
-      {/* "Streaming" is a claim about tokens arriving, so it waits for the
-          first one. The gap before that belongs to the RunIndicator below —
-          waiting and streaming are different facts and get different marks. */}
-      {streaming && active && message.content !== '' && (
-        <div
-          className="hs-gold-text mb-2 flex items-center gap-2 font-mono text-[10px] tracking-[0.12em] uppercase"
-          style={{ backgroundImage: 'linear-gradient(90deg, var(--gold2), var(--gold))' }}
-        >
+      <AgentTimeline
+        parts={parts}
+        live={working}
+        gate={gate}
+        decisions={decisions}
+        onAnswerGate={onAnswerGate}
+        collapsible={!working && !interrupted}
+      />
+
+      {message.content !== '' && (
+        <div className="relative mb-6 pl-[34px]">
           <span
-            className="size-1.5 rounded-full"
-            style={{
-              background: 'var(--grad)',
-              animation: 'hs-pulse 1.4s ease-in-out infinite',
-            }}
+            aria-hidden="true"
+            className="absolute top-[13px] left-[8.5px] size-[9px] rounded-full"
+            style={{ background: 'var(--gold)' }}
           />
-          Streaming
-        </div>
-      )}
-
-      {/* Tool activity above the prose: the agent works first, then answers.
-          True interleaving needs the message body itself to become a part
-          list, which nothing reads at that granularity yet. */}
-      <AgentParts parts={parts} />
-
-      {ask && <AskCard ask={ask} onAnswer={onAnswerAsk} />}
-
-      {message.content ? (
-        <div className={`chat-markdown ${streaming && active ? 'hs-stream-tail' : ''}`}>
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            components={{
-              a: ({ children, ...props }) => (
-                <a {...props} target="_blank" rel="noreferrer">
-                  {children}
-                </a>
-              ),
-              pre: CodeBlock,
-            }}
-          >
-            {message.content}
-          </ReactMarkdown>
-          {streaming && active && <span className="hs-caret" aria-hidden="true" />}
-        </div>
-      ) : null}
-
-      {run && <RunIndicator run={run} />}
-
-      {/* Chrome, not content: it stays out of the way until the pointer is over
-          the reply it acts on. `opacity` rather than mounting, so the row keeps
-          its space and nothing reflows on hover. Focus-within keeps it reachable
-          by keyboard, and a pointer that cannot hover at all gets it always. */}
-      {!streaming && (
-        <div className="mt-1.5 -ml-1 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-          <ActionButton
-            title="Copy"
-            onClick={() => void navigator.clipboard.writeText(message.content)}
-          >
-            <CopyIcon size={12} />
-          </ActionButton>
-          <ActionButton
-            title="Regenerate"
-            disabled={!canAct}
-            onClick={() => onRegenerate(message.sequence)}
-          >
-            <RegenerateIcon size={12} />
-          </ActionButton>
-          <ActionButton
-            title="Edit prompt"
-            disabled={!canAct}
-            onClick={() => onReusePrompt(message.sequence)}
-          >
-            <EditIcon size={12} />
-          </ActionButton>
-          {message.model && (
-            <span
-              className="ml-1.5 self-center font-mono text-[8.5px] tracking-[0.1em] uppercase"
-              style={{ color: 'var(--fg3)' }}
+          <div className={`chat-markdown ${working ? 'hs-stream-tail' : ''}`}>
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              components={{
+                a: ({ children, ...props }) => (
+                  <a {...props} target="_blank" rel="noreferrer">
+                    {children}
+                  </a>
+                ),
+                pre: CodeBlock,
+              }}
             >
-              {message.model}
-            </span>
+              {message.content}
+            </ReactMarkdown>
+            {working && <span className="hs-caret" aria-hidden="true" />}
+          </div>
+
+          {/* Chrome, not content: it stays out of the way until the pointer is
+              over the reply it acts on. `opacity` rather than mounting, so the
+              row keeps its space and nothing reflows on hover. */}
+          {!streaming && (
+            <div className="mt-3 -ml-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+              <IconButton
+                size="sm"
+                aria-label="Copy reply"
+                title="Copy"
+                onClick={() => void navigator.clipboard.writeText(message.content)}
+              >
+                <CopyIcon size={16} />
+              </IconButton>
+              <IconButton
+                size="sm"
+                aria-label="Run again"
+                title="Run again"
+                disabled={!canAct}
+                onClick={() => onRegenerate(message.sequence)}
+              >
+                <RegenerateIcon size={16} />
+              </IconButton>
+              <IconButton
+                size="sm"
+                aria-label="Edit the prompt"
+                title="Edit the prompt"
+                disabled={!canAct}
+                onClick={() => onReusePrompt(message.sequence)}
+              >
+                <EditIcon size={16} />
+              </IconButton>
+              {message.model && (
+                <span
+                  className="ml-1.5 self-center font-mono text-[8.5px] tracking-[0.1em] uppercase"
+                  style={{ color: 'var(--fg3)' }}
+                >
+                  {message.model}
+                </span>
+              )}
+            </div>
           )}
         </div>
       )}
 
+      {working && <WorkingIndicator parts={parts} gate={gate} run={run} />}
+
       {message.status === 'cancelled' && (
-        <TranscriptNotice label="Stopped" detail="Generation was stopped before it finished." />
+        <TurnFailure
+          label="Stopped"
+          detail={null}
+          remedy={canAct ? () => onReusePrompt(message.sequence) : null}
+        >
+          Generation was stopped before it finished. Whatever the agent had already done stands —
+          nothing was rolled back.
+        </TurnFailure>
       )}
       {message.status === 'error' && (
-        <TranscriptNotice
+        <TurnFailure
           label={humanErrorCode(message.errorCode)}
-          detail={message.errorMessage ?? 'The model could not finish this response.'}
-          {...(canAct ? { action: () => onReusePrompt(message.sequence) } : {})}
-        />
+          detail={message.errorMessage}
+          remedy={canAct ? () => onReusePrompt(message.sequence) : null}
+        >
+          The turn stopped here. Anything the agent had already done on your device stands; nothing
+          after this point ran.
+        </TurnFailure>
       )}
       {interrupted && (
-        <TranscriptNotice
+        <TurnFailure
           label="Interrupted"
-          detail="This stream did not reach a terminal state. It will not be replayed automatically."
-          {...(canAct ? { action: () => onReusePrompt(message.sequence) } : {})}
-        />
+          detail={null}
+          remedy={canAct ? () => onReusePrompt(message.sequence) : null}
+        >
+          This stream never reached a terminal state. It is not replayed automatically, so nothing
+          runs twice.
+        </TurnFailure>
       )}
     </div>
   );
 }
 
+// ---------- The timeline ----------
+
 /**
- * The mark, thinking, and how long this answer took — anchored to the bottom of
- * the reply it belongs to, so it travels down the page as tokens land instead
- * of sitting still above the composer.
- *
- * It stays on the last generation after it finishes, holding the final time,
- * and only that one: the next run mounts a new indicator further down and this
- * one unmounts with its message's turn.
+ * Everything the agent did, on the rail. Collapses to a 26px stub once the
+ * turn is finished — the work is the evidence, and evidence is worth keeping,
+ * but it should not stand between the reader and the answer once there is one.
  */
-function RunIndicator({ run }: { run: GenerationRun }) {
-  const { durationMs } = run;
+function AgentTimeline({
+  parts,
+  live,
+  gate,
+  decisions,
+  onAnswerGate,
+  collapsible,
+}: {
+  parts: StoredPart[];
+  live: boolean;
+  gate: InferenceAsk | null;
+  decisions: Decision[];
+  onAnswerGate: (allow: boolean) => void;
+  collapsible: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const entries = timelineEntries(parts);
+  const hasContent = entries.length > 0 || gate !== null || decisions.length > 0;
+  if (!hasContent) return null;
+
+  const expanded = !collapsible || open;
 
   return (
-    // `items-baseline` puts the text's baseline on the mark's floor — the bars
-    // sit on the bottom edge of their own box, so the two line up exactly.
-    // The 16px gap is deliberate: tighter and this reads as a footnote to the
-    // last line rather than as the state of the whole reply.
-    <div role="status" className="mt-4 flex items-baseline gap-[9px]">
-      <HearthPulse size={15} state={durationMs === null ? 'thinking' : 'idle'} />
-      {/* Lowercase, unlike <MonoLabel>: this is a measurement, not a caption.
-          Nudged up off the baseline — the mark's round caps overshoot its box
-          slightly, so a true baseline match sits visually low. */}
-      <span
-        className="relative top-[-1.5px] font-mono text-[10.5px] tracking-[0.04em]"
-        style={{ color: 'var(--fg3)' }}
-      >
-        {durationMs === null ? (
-          <LiveElapsed startedAt={run.startedAt} />
-        ) : (
-          formatElapsed(durationMs)
-        )}
-        {run.tokens > 0 ? (
-          ` · ${formatTokens(run.tokens)} tokens`
-        ) : durationMs === null ? (
-          <ThinkingDots />
-        ) : null}
-      </span>
+    <>
+      {!expanded && <TimelineStub onClick={() => setOpen(true)} />}
+      <TimelineCollapse open={expanded}>
+        <div>
+          <div className="relative">
+            {collapsible && expanded && <TimelineCollapseStrip onClick={() => setOpen(false)} />}
+
+            {entries.map((entry, index) => {
+              const last =
+                index === entries.length - 1 && gate === null && decisions.length === 0 && !live;
+              if (entry.kind === 'plan') {
+                return (
+                  <TimelineEntry key={entry.key} last={last}>
+                    <Say title="Wrote a plan" meta={`${entry.steps} steps`} chip={null} />
+                  </TimelineEntry>
+                );
+              }
+              const failed = entry.part.status === 'failed';
+              return (
+                <TimelineEntry
+                  key={entry.key}
+                  tone={failed ? 'danger' : entry.part.status === 'running' ? 'active' : 'neutral'}
+                  last={last}
+                >
+                  <Say
+                    title={entry.part.title}
+                    meta={STATUS_META[entry.part.status]}
+                    chip={toolChipOf(entry.part.title)}
+                    {...(failed && entry.part.detail ? { failure: entry.part.detail } : {})}
+                  />
+                </TimelineEntry>
+              );
+            })}
+
+            {decisions.length > 0 && (
+              <TimelineEntry last={gate === null && !live}>
+                <DecisionsCard decisions={decisions} />
+              </TimelineEntry>
+            )}
+
+            {gate && (
+              <TimelineEntry tone="active" last={!live}>
+                <PermissionCard
+                  icon={<ArchiveIcon size={20} />}
+                  label={
+                    gate.kind === 'directory' ? 'Permission · folder access' : 'Permission · action'
+                  }
+                  detail={gate.detail}
+                  acceptLabel={gate.kind === 'directory' ? 'Add folder' : 'Allow'}
+                  declineLabel="Not now"
+                  onAccept={() => onAnswerGate(true)}
+                  onDecline={() => onAnswerGate(false)}
+                >
+                  {gate.title}
+                </PermissionCard>
+              </TimelineEntry>
+            )}
+          </div>
+        </div>
+      </TimelineCollapse>
+    </>
+  );
+}
+
+type TimelineItem =
+  { kind: 'part'; key: string; part: StoredPart } | { kind: 'plan'; key: string; steps: number };
+
+/**
+ * The parts, with every `todo` call folded into the single entry the design
+ * asks for. The model rewrites the whole plan each time it changes a step, so
+ * a call per step would fill the rail with "Updating the plan" and nothing
+ * else — the plan's actual content lives in the task panel.
+ */
+function timelineEntries(parts: StoredPart[]): TimelineItem[] {
+  const steps = planOf(parts, false).length;
+  const items: TimelineItem[] = [];
+  let planPlaced = false;
+
+  for (const part of parts) {
+    if (isPlanPart(part)) {
+      if (!planPlaced && steps > 0) {
+        planPlaced = true;
+        items.push({ kind: 'plan', key: part.partId, steps });
+      }
+      continue;
+    }
+    items.push({ kind: 'part', key: part.partId, part });
+  }
+  return items;
+}
+
+const STATUS_META: Record<StoredPart['status'], string> = {
+  pending: 'Queued',
+  running: 'Running',
+  completed: 'Done',
+  failed: 'Failed',
+};
+
+/** Plain agent narration: one line of what it did, and the receipt under it. */
+function Say({
+  title,
+  meta,
+  chip,
+  failure,
+}: {
+  title: string;
+  meta: string;
+  chip: { name: string; verb: string } | null;
+  failure?: string;
+}) {
+  return (
+    <div>
+      <p className="m-0 text-[15.5px] leading-[1.55]">{title}</p>
+      {failure && (
+        <pre
+          className="mt-2 mb-0 max-h-40 overflow-y-auto font-mono text-[13px] leading-[1.5] whitespace-pre-wrap"
+          style={{ color: 'var(--fg2)' }}
+        >
+          {failure}
+        </pre>
+      )}
+      <div className="mt-[7px] flex flex-wrap items-center gap-2">
+        <MonoLabel>{meta}</MonoLabel>
+        {chip && <ToolChip name={chip.name} verb={chip.verb} />}
+      </div>
     </div>
   );
 }
 
+// ---------- The working indicator ----------
+
 /**
- * Shown where the token count will be, while there is nothing to count: the
- * model is prefilling or reasoning, and a reasoning model can do that for
- * minutes with no visible output at all. The timer alone reads as a hang;
- * "thinking…" with loading dots reads as work.
+ * What is happening, with a subject. The label names the thing being done —
+ * the running tool, the answer being written, the question being waited on —
+ * because "Thinking" tells a user nothing they could act on.
  */
-function ThinkingDots() {
+function WorkingIndicator({
+  parts,
+  gate,
+  run,
+}: {
+  parts: StoredPart[];
+  gate: InferenceAsk | null;
+  run: GenerationRun | null;
+}) {
+  const running = [...parts].reverse().find((part) => part.status === 'running');
+  const plan = planOf(parts, true);
+  const stepIndex = plan.findIndex((step) => step.state === 'running');
+
+  const label = gate
+    ? 'Waiting on your approval'
+    : (running?.title ?? (parts.length > 0 ? 'Writing the answer' : 'Reading your message'));
+
+  const phase = gate
+    ? 'Blocked · needs one approval'
+    : plan.length > 0 && stepIndex >= 0
+      ? `Step ${stepIndex + 1} of ${plan.length}`
+      : 'Working';
+
   return (
-    <span aria-label="thinking">
-      {' · thinking'}
-      {[0, 1, 2].map((index) => (
-        <span
-          key={index}
-          aria-hidden="true"
-          style={{
-            opacity: 0,
-            animation: `hs-think-dot 1.2s ease-in-out ${index * 0.15}s infinite`,
-          }}
-        >
-          .
-        </span>
-      ))}
-    </span>
+    <WorkingStatus
+      label={label}
+      meta={
+        <>
+          {phase}
+          {run && (
+            <>
+              {' · '}
+              <Elapsed startedAt={run.startedAt} />
+            </>
+          )}
+          {run && run.tokens > 0 && ` · ${run.tokens.toLocaleString()} tokens`}
+        </>
+      }
+      thinking={gate === null}
+    />
   );
 }
 
 /** Ticks while a generation runs. Isolated so the tick re-renders this label
  *  alone and never the transcript around it. */
-function LiveElapsed({ startedAt }: { startedAt: number }) {
+function Elapsed({ startedAt }: { startedAt: number }) {
   const [elapsed, setElapsed] = useState(() => Date.now() - startedAt);
 
   useEffect(() => {
@@ -344,76 +486,28 @@ function LiveElapsed({ startedAt }: { startedAt: number }) {
   return <>{formatElapsed(elapsed)}</>;
 }
 
-/** Whole seconds, never finer — a jittering decimal reads as instrumentation
- *  rather than as how long the answer took. */
-function formatElapsed(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1000));
-  const minutes = Math.floor(total / 60);
-  return minutes > 0 ? `${minutes}m ${total % 60}s` : `${total}s`;
-}
+// ---------- Failures ----------
 
-/**
- * `847` · `1K` · `1.3K` · `12.4K` · `100K` · `1M` · `1.3M`.
- *
- * One decimal until the unit reaches three digits, then whole steps — so the
- * last digit is always worth reading. Both thresholds are set on the *rounded*
- * value rather than the raw one: 99,950 reads `100K`, not `99.9K`, and the jump
- * to `M` happens where `K` would otherwise round to `1000K`.
- */
-function formatTokens(tokens: number): string {
-  if (tokens < 1000) return String(tokens);
-  const [divisor, unit] = tokens < 999_500 ? [1000, 'K'] : [1_000_000, 'M'];
-  const value = tokens / divisor;
-  return `${value >= 99.95 ? Math.round(value) : Math.round(value * 10) / 10}${unit}`;
-}
-
-function ActionButton({
-  title,
-  disabled = false,
-  onClick,
+function TurnFailure({
+  label,
+  detail,
+  remedy,
   children,
 }: {
-  title: string;
-  disabled?: boolean;
-  onClick: () => void;
+  label: string;
+  detail: string | null;
+  remedy: (() => void) | null;
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      title={title}
-      aria-label={title}
-      disabled={disabled}
-      onClick={onClick}
-      className="grid size-[22px] cursor-pointer place-items-center rounded-(--r-sm) border-0 bg-transparent hover:bg-(--hover) hover:text-(--fg) disabled:cursor-default disabled:opacity-40"
-      style={{ color: 'var(--fg3)' }}
-    >
-      {children}
-    </button>
-  );
-}
-
-function TranscriptNotice({
-  label,
-  detail,
-  action,
-}: {
-  label: string;
-  detail: string;
-  action?: () => void;
-}) {
-  return (
-    <div className="mt-3">
-      <Notice>
-        <span
-          className="font-mono text-[10px] tracking-[0.1em] uppercase"
-          style={{ color: 'var(--fg3)' }}
-        >
-          {label}
-        </span>
-        {detail}
-        {action && <GoldActionButton onClick={action}>Use prompt again</GoldActionButton>}
-      </Notice>
+    <div className="pl-[34px]">
+      <AgentErrorCard
+        label={label}
+        {...(detail ? { detail } : {})}
+        {...(remedy ? { remedy: { label: 'Use the prompt again', onClick: remedy } } : {})}
+      >
+        {children}
+      </AgentErrorCard>
     </div>
   );
 }

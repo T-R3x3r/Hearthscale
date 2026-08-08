@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { ChatMessage, InferenceAsk } from '@hearthscale/protocol';
 import { useAppPath } from '../route-paths.tsx';
@@ -17,16 +26,32 @@ import {
 import { useAppData } from '../app-data.tsx';
 import { formatMemory, timeAgo } from '../format.ts';
 import {
+  type AgentPermissionMode,
+  ArchiveIcon,
+  AttachIcon,
   CheckIcon,
   ChevronDownIcon,
+  ClockIcon,
   Composer,
+  type Decision,
+  EditIcon,
   GoldActionButton,
+  Mark,
+  MenuItem,
+  MenuSeparator,
+  MonoLabel,
   Notice,
+  PairIcon,
+  QuestionCard,
+  SearchIcon,
   StatusDot,
 } from '@hearthscale/ui';
 import { PageHeader } from '../PageHeader.tsx';
 import { RouteLink } from '../RouteLink.tsx';
+import { authClient } from '../auth-client.ts';
 import { ChatTranscript, type GenerationRun } from './ChatTranscript.tsx';
+import { TaskPanel, toolRowsOf } from './TaskPanel.tsx';
+import { planOf, resultsOf } from './agent-view.ts';
 import type { RelayInferenceMessage, RelayStatus } from './useRelay.ts';
 
 const MAX_PROMPT_CHARS = 32_000;
@@ -74,11 +99,18 @@ export function ChatPage() {
   // The transcript's waiting indicator hangs off this: which reply it belongs
   // to, when it started, its token tally, and — once it lands — how long it took.
   const [lastRun, setLastRun] = useState<GenerationRun | null>(null);
-  // Per-conversation, off by default; only offered when the selected model can
-  // actually drive tools.
-  const [agentMode, setAgentMode] = useState<'off' | 'manual' | 'auto' | 'trusted' | 'bypass'>(
-    'off',
-  );
+  // How far the agent may go before it asks, per conversation. There is no
+  // "off": the harness is how the product answers now, and `auto` — read
+  // freely, ask before changing anything — is the mode that is safe to hand
+  // someone who has not read a settings page.
+  const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>('auto');
+  // The right-hand task panel. Open by default: the plan and the reachable
+  // tool list are the two things the design exists to keep visible.
+  const [panelOpen, setPanelOpen] = useState(true);
+  // Answers given this session, surfaced back as "Decisions on record". They
+  // are not persisted — the wire carries the answer to the device, and no row
+  // records what was asked (`docs/mvp/06-agent-harness.md` §4.1).
+  const [decisions, setDecisions] = useState<Decision[]>([]);
   // Render mirror of the running turn's parts (the source of truth lives on
   // the active ref so saves carry it); finished turns render from the row.
   const [lastParts, setLastParts] = useState<{
@@ -90,6 +122,9 @@ export function ChatPage() {
   const activeRef = useRef<ActiveGeneration | null>(null);
   const skipConversationLoadRef = useRef<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  /** Set once the user scrolls away from the bottom; clears when they return. */
+  const heldRef = useRef(false);
 
   const { setGenerationActive, refreshConversations } = data;
   const syncActivity = useCallback(() => {
@@ -133,7 +168,8 @@ export function ChatPage() {
     setLastRun(null);
     setLastParts(null);
     setPendingAsk(null);
-    setAgentMode('off');
+    setDecisions([]);
+    setPermissionMode('auto');
     void getConversation(conversationId).then((result) => {
       if (cancelled) return;
       setDetailLoading(false);
@@ -178,17 +214,14 @@ export function ChatPage() {
   // mirrors written before the field existed. Missing means "can't".
   const modelToolSupport =
     selectedDevice?.models.find((model) => model.id === selectedModel)?.toolSupport ?? 'none';
+  // A model that cannot call tools is not a mode the user chose — it is a fact
+  // about the model. The control says so and locks, and the request goes
+  // without an `agent` block, which is a plain chat and looks identical.
   const agentDisabledReason = !selectedDevice
-    ? 'Bring a device online to use agent mode'
+    ? 'Bring a device online first'
     : modelToolSupport === 'none'
-      ? 'This model cannot use tools — agent mode is unavailable'
+      ? 'This model cannot call tools, so it answers from the conversation alone'
       : null;
-
-  // Support can vanish under an on toggle: a device swap, a model swap. Turn
-  // it off rather than sending a mode the device would run without tools.
-  useEffect(() => {
-    if (agentDisabledReason) setAgentMode('off');
-  }, [agentDisabledReason]);
 
   // The user's click on an ask card. The card disappears immediately — the
   // device owns what happens next, and its parts/answer tell the story.
@@ -197,6 +230,12 @@ export function ChatPage() {
       const ask = pendingAsk;
       if (!ask) return;
       setPendingAsk(null);
+      if (ask.kind === 'clarify') {
+        setDecisions((current) => [
+          ...current,
+          { question: ask.title, answer: answer.text ?? 'Left to the agent' },
+        ]);
+      }
       data.relaySendAnswer({
         requestId: ask.requestId,
         askId: ask.askId,
@@ -490,6 +529,7 @@ export function ChatPage() {
       setLastRun({ messageId: assistant.id, startedAt: Date.now(), durationMs: null, tokens: 0 });
       setLastParts(null);
       setPendingAsk(null);
+      setDecisions([]);
       syncActivity();
       setConversation(detail);
       setDraft('');
@@ -504,14 +544,13 @@ export function ChatPage() {
         deviceId: selectedDevice.id,
         model: selectedModel,
         messages: toInferenceHistory(detail),
-        // `/compact` works whatever the composer toggle says: no tool ever
-        // runs, so the mode it carries is immaterial — refusing it because
-        // the toggle is off would be a rule with no reason behind it.
-        ...(compactRequested
-          ? { agent: { mode: agentMode === 'off' ? ('auto' as const) : agentMode, compact: true } }
-          : agentMode !== 'off' && !agentDisabledReason
-            ? { agent: { mode: agentMode } }
-            : {}),
+        // The agent block is what routes the device into the harness, and it
+        // now rides every request the model can act on. It is omitted in
+        // exactly one case — a model that cannot call tools — because sending
+        // a mode to a model with no tools claims a capability it lacks.
+        ...(agentDisabledReason && !compactRequested
+          ? {}
+          : { agent: { mode: permissionMode, ...(compactRequested ? { compact: true } : {}) } }),
       });
       setSubmitting(false);
       void refreshConversations();
@@ -529,7 +568,7 @@ export function ChatPage() {
     },
     [
       agentDisabledReason,
-      agentMode,
+      permissionMode,
       conversationId,
       data,
       navigate,
@@ -585,6 +624,32 @@ export function ChatPage() {
 
   const active = activeRef.current;
   void activityVersion; // State is the render trigger; the source of truth stays in the ref.
+
+  const { data: session } = authClient.useSession();
+  const firstName = session?.user.name?.trim().split(/\s+/)[0];
+  const greeting = firstName ? `Welcome back, ${firstName}` : 'Welcome back';
+
+  /**
+   * Stick to the bottom, unless the user has left it. `scrollTop` in a layout
+   * effect rather than `scrollIntoView`: the transcript grows a line at a time
+   * while tokens land, and `scrollIntoView` runs its own scroll on an element
+   * that is still moving — which is a fight the page loses visibly. Reading
+   * `held` from a ref rather than state keeps a scroll gesture from
+   * re-rendering the transcript it is scrolling.
+   */
+  const transcriptVersion = (conversation?.messages ?? [])
+    .map((message) => `${message.id}:${message.revision}:${message.content.length}`)
+    .join('|');
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (el && !heldRef.current) el.scrollTop = el.scrollHeight;
+  }, [transcriptVersion, pendingAsk]);
+
+  const onTranscriptScroll = () => {
+    const el = scrollRef.current;
+    if (el) heldRef.current = el.scrollHeight - el.clientHeight - el.scrollTop > 40;
+  };
+
   const title =
     (conversationId
       ? (data.conversations?.find((item) => item.id === conversationId)?.title ??
@@ -599,6 +664,51 @@ export function ChatPage() {
     !submitting &&
     !active;
   const emptyState = !conversationId && (conversation?.messages.length ?? 0) === 0;
+
+  // A clarify question docks onto the composer; a permission or directory ask
+  // is a gate on the timeline. One wire message, two places, because one is a
+  // decision the user makes and the other is a grant they give.
+  const question = pendingAsk?.kind === 'clarify' ? pendingAsk : null;
+  const gate = pendingAsk && pendingAsk.kind !== 'clarify' ? pendingAsk : null;
+  const questionOptions = (question?.choices ?? '')
+    .split('\n')
+    .map((choice) => choice.trim())
+    .filter(Boolean)
+    .map((label) => ({ label }));
+
+  // The panel annotates the turn in hand: the live parts while one runs, the
+  // last reply's saved parts otherwise.
+  const lastAssistant = [...(conversation?.messages ?? [])]
+    .reverse()
+    .find((message) => message.role === 'assistant');
+  const panelParts =
+    active && lastParts?.messageId === active.messageId
+      ? lastParts.parts
+      : (lastAssistant?.parts ?? []);
+  const toolCount = toolRowsOf(selectedDevice).length;
+  const runtimeLabel = selectedDevice
+    ? `${selectedDevice.name ?? 'Unnamed device'} · ${selectedModel || 'no model'}`
+    : 'No device online';
+
+  const permission = {
+    mode: permissionMode,
+    onModeChange: setPermissionMode,
+    disabledReason: agentDisabledReason,
+  };
+  const addMenu = <AddContextMenu device={selectedDevice} onOpenSettings={data.openSettings} />;
+  const notices = (
+    <Notices
+      relayStatus={data.relayStatus}
+      runtimeError={data.runtimeError}
+      deviceError={data.deviceError}
+      pageError={pageError}
+      persistenceWarning={persistenceWarning}
+      hasDevices={(devices?.length ?? 0) > 0}
+      hasOnlineDevices={onlineDevices.length > 0}
+      onReconnect={data.relayReconnect}
+      onDismissError={() => setPageError(null)}
+    />
+  );
 
   return (
     <>
@@ -620,132 +730,270 @@ export function ChatPage() {
       </PageHeader>
 
       {emptyState ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6 max-md:p-4">
-          <h1 className="m-0 mb-[22px] text-center text-[28px] font-semibold tracking-[-0.02em]">
-            What are you working on?
-          </h1>
-          <div className="w-full max-w-[720px]">
-            <Notices
-              relayStatus={data.relayStatus}
-              runtimeError={data.runtimeError}
-              deviceError={data.deviceError}
-              pageError={pageError}
-              persistenceWarning={persistenceWarning}
-              hasDevices={(devices?.length ?? 0) > 0}
-              hasOnlineDevices={onlineDevices.length > 0}
-              onReconnect={data.relayReconnect}
-              onDismissError={() => setPageError(null)}
-            />
+        /* The composer sits just above optical centre — a 1 : 1.6 split, so
+           the ideas below it have somewhere to be without the box drifting up
+           the screen on a tall display. */
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-1.5 pb-4 max-md:px-4">
+          <div className="flex-[1_1_0]" />
+          <div className="mx-auto w-full max-w-[720px]">
+            <div className="flex items-center justify-center gap-3.5 pb-[30px]">
+              {/* The handoff's `size` is mark height; the 27×21 aspect is fixed
+                  brand geometry, so the width follows rather than being chosen. */}
+              <Mark height={30} width={39} />
+              <h1 className="m-0 text-[34px] font-medium tracking-[-0.01em]">{greeting}</h1>
+            </div>
+            {notices}
             <Composer
               draft={draft}
               onDraftChange={setDraft}
               onSend={() => void send(draft.trim())}
               onStop={null}
               canSend={canSend}
-              stopping={false}
-              disabled={false}
               placeholder={
                 onlineDevices.length === 0
-                  ? 'Bring a paired device online to start chatting'
-                  : 'Message your local model'
+                  ? 'Bring a paired device online to start'
+                  : 'Ask for any kind of work'
               }
               autoFocus
-              agent={{
-                mode: agentMode,
-                onModeChange: setAgentMode,
-                disabledReason: agentDisabledReason,
-              }}
+              permission={permission}
+              tools={{ count: toolCount, onClick: () => setPanelOpen(true) }}
+              addMenu={addMenu}
+              footer={
+                <>
+                  <MonoLabel>{runtimeLabel}</MonoLabel>
+                  <span className="flex-1" />
+                  <MonoLabel>Runs on your device · no cloud relay</MonoLabel>
+                </>
+              }
               textareaRef={textareaRef}
             />
+            <IdeaList
+              onPick={(prompt) => {
+                setDraft(prompt);
+                textareaRef.current?.focus();
+              }}
+            />
           </div>
+          <div className="flex-[1.6_1_0]" />
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div
-            role="log"
-            aria-label="Conversation transcript"
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-          >
-            {detailLoading ? (
-              <p className="px-6 py-10 text-sm" style={{ color: 'var(--fg2)' }}>
-                Loading conversation…
-              </p>
-            ) : detailError ? (
-              <div className="mx-auto max-w-lg px-6 py-16 text-center">
-                <p className="mb-4 text-sm" style={{ color: 'var(--fg2)' }}>
-                  {detailError}
+        <div className="flex min-h-0 flex-1">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div
+              ref={scrollRef}
+              onScroll={onTranscriptScroll}
+              role="log"
+              aria-label="Conversation transcript"
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            >
+              {detailLoading ? (
+                <p className="px-6 py-10 text-sm" style={{ color: 'var(--fg2)' }}>
+                  Loading conversation…
                 </p>
-                <Link
-                  to={toApp('/chat')}
-                  className="inline-block rounded-(--r-sm) px-4 py-2 text-sm font-semibold no-underline"
-                  style={{
-                    background: 'var(--grad)',
-                    color: 'var(--goldink)',
-                  }}
-                >
-                  Start a new chat
-                </Link>
-              </div>
-            ) : (
-              <ChatTranscript
-                messages={conversation?.messages ?? []}
-                activeMessageId={active?.messageId ?? null}
-                canAct={!active && !submitting}
-                lastRun={lastRun}
-                lastParts={lastParts}
-                pendingAsk={pendingAsk}
-                onAnswerAsk={answerAsk}
-                onReusePrompt={reusePrompt}
-                onRegenerate={regenerate}
-              />
-            )}
-          </div>
+              ) : detailError ? (
+                <div className="mx-auto max-w-lg px-6 py-16 text-center">
+                  <p className="mb-4 text-sm" style={{ color: 'var(--fg2)' }}>
+                    {detailError}
+                  </p>
+                  <Link
+                    to={toApp('/chat')}
+                    className="inline-block rounded-(--r-sm) px-4 py-2 text-sm font-semibold no-underline"
+                    style={{ background: 'var(--grad)', color: 'var(--goldink)' }}
+                  >
+                    Start a new chat
+                  </Link>
+                </div>
+              ) : (
+                <ChatTranscript
+                  messages={conversation?.messages ?? []}
+                  activeMessageId={active?.messageId ?? null}
+                  canAct={!active && !submitting}
+                  lastRun={lastRun}
+                  lastParts={lastParts}
+                  pendingGate={gate}
+                  decisions={decisions}
+                  onAnswerGate={(allow) => answerAsk({ allow })}
+                  onReusePrompt={reusePrompt}
+                  onRegenerate={regenerate}
+                />
+              )}
+            </div>
 
-          <div className="shrink-0 px-6 pt-1 pb-5 max-md:px-3 max-md:pb-3">
-            <div className="mx-auto max-w-[760px]">
-              <Notices
-                relayStatus={data.relayStatus}
-                runtimeError={data.runtimeError}
-                deviceError={data.deviceError}
-                pageError={pageError}
-                persistenceWarning={persistenceWarning}
-                hasDevices={(devices?.length ?? 0) > 0}
-                hasOnlineDevices={onlineDevices.length > 0}
-                onReconnect={data.relayReconnect}
-                onDismissError={() => setPageError(null)}
-              />
-              <Composer
-                draft={draft}
-                onDraftChange={setDraft}
-                onSend={() => void send(draft.trim())}
-                onStop={active && active.phase !== 'saving' ? stopGeneration : null}
-                canSend={canSend}
-                stopping={active?.phase === 'stopping'}
-                disabled={false}
-                placeholder="Message your local model"
-                agent={{
-                  mode: agentMode,
-                  onModeChange: setAgentMode,
-                  disabledReason: agentDisabledReason,
-                }}
-                textareaRef={textareaRef}
-              />
-              <p
-                className="mt-[9px] mb-0 text-center text-[11.5px] max-md:hidden"
-                style={{ color: 'var(--fg3)' }}
-              >
-                Enter to send · Shift+Enter for a new line · runs on your hardware
-                {draft.length > MAX_PROMPT_CHARS - 1000 && (
-                  <span className="ml-2 font-mono">
-                    {draft.length.toLocaleString()}/{MAX_PROMPT_CHARS.toLocaleString()}
-                  </span>
+            <div className="shrink-0 px-6 pt-1.5 pb-4 max-md:px-3 max-md:pb-3">
+              <div className="mx-auto max-w-[720px]">
+                {notices}
+                {question && (
+                  <QuestionCard
+                    question={question.title}
+                    options={questionOptions}
+                    onPick={(label) => answerAsk({ allow: true, text: label })}
+                    onSkip={() => answerAsk({ allow: false })}
+                  />
                 )}
-              </p>
+                <Composer
+                  draft={draft}
+                  onDraftChange={setDraft}
+                  onSend={() => void send(draft.trim())}
+                  onStop={active && active.phase !== 'saving' ? stopGeneration : null}
+                  canSend={canSend}
+                  stopping={active?.phase === 'stopping'}
+                  placeholder={question ? 'Type your own answer' : 'Message your local model'}
+                  permission={permission}
+                  tools={{ count: toolCount, onClick: () => setPanelOpen(!panelOpen) }}
+                  addMenu={addMenu}
+                  optionNumber={question ? String(questionOptions.length + 1) : null}
+                  joined={question !== null}
+                  textareaRef={textareaRef}
+                />
+                <div className="mt-2 flex items-center gap-3 px-1 whitespace-nowrap max-md:hidden">
+                  <MonoLabel>
+                    {gate
+                      ? 'Enter to allow · Esc to decline'
+                      : question
+                        ? 'Enter sends your own answer instead'
+                        : active
+                          ? 'It keeps working while you type'
+                          : 'Enter to send · Shift+Enter for a new line'}
+                  </MonoLabel>
+                  <span className="flex-1" />
+                  {draft.length > MAX_PROMPT_CHARS - 1000 && (
+                    <MonoLabel>
+                      {draft.length.toLocaleString()}/{MAX_PROMPT_CHARS.toLocaleString()}
+                    </MonoLabel>
+                  )}
+                  <MonoLabel>{runtimeLabel}</MonoLabel>
+                </div>
+              </div>
             </div>
           </div>
+
+          {panelOpen && (
+            <TaskPanel
+              plan={planOf(panelParts, active !== null)}
+              results={resultsOf(panelParts)}
+              device={selectedDevice}
+            />
+          )}
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * The `+` menu. Everything here is device state, so every row is a way to
+ * *look at* what the agent can reach rather than a way to grant it: folder
+ * access is granted on the device, by answering a `request_directory` gate in
+ * the conversation itself.
+ */
+function AddContextMenu({
+  device,
+  onOpenSettings,
+}: {
+  device: DeviceSummary | null;
+  onOpenSettings: () => void;
+}) {
+  const folders = device?.agentFolders?.length ?? 0;
+  const servers = device?.mcpServers?.filter((server) => server.status === 'ready').length ?? 0;
+  const skills = device?.agentSkills?.filter((skill) => skill.loaded).length ?? 0;
+
+  return (
+    <>
+      <MenuItem
+        icon={<AttachIcon size={20} />}
+        disabled
+        title="Attachments are not implemented yet"
+      >
+        Add files or photos
+      </MenuItem>
+      <MenuItem
+        icon={<ArchiveIcon size={20} />}
+        trailing={<MonoLabel>{folders}</MonoLabel>}
+        onClick={onOpenSettings}
+      >
+        Folder access
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem
+        icon={<EditIcon size={20} />}
+        trailing={<MonoLabel>{skills}</MonoLabel>}
+        onClick={onOpenSettings}
+      >
+        Skills
+      </MenuItem>
+      <MenuItem
+        icon={<PairIcon size={20} />}
+        trailing={<MonoLabel>{servers}</MonoLabel>}
+        onClick={onOpenSettings}
+      >
+        MCP servers
+      </MenuItem>
+    </>
+  );
+}
+
+/**
+ * Openers for the empty screen. Deliberately phrased as the kind of work the
+ * harness can actually take on — files, search, the web, a document — rather
+ * than as feature names. Clicking one fills the draft; it never sends.
+ */
+const IDEAS: { label: string; prompt: string; tools: string; icon: ReactNode }[] = [
+  {
+    label: 'Sort out my Downloads folder',
+    prompt: 'Have a look at my Downloads folder and sort it out. Do not delete anything.',
+    tools: 'files · read + write',
+    icon: <ArchiveIcon size={18} />,
+  },
+  {
+    label: 'Find every mention of something in a folder',
+    prompt: 'Search a folder on this machine for every mention of ',
+    tools: 'files · search',
+    icon: <SearchIcon size={18} />,
+  },
+  {
+    label: 'Look something up and summarise it',
+    prompt: 'Search the web for ',
+    tools: 'web · search',
+    icon: <PairIcon size={18} />,
+  },
+  {
+    label: 'Read a document and pull out what matters',
+    prompt: 'Read this document and pull out the points that matter: ',
+    tools: 'files · read',
+    icon: <ClockIcon size={18} />,
+  },
+];
+
+function IdeaList({ onPick }: { onPick: (prompt: string) => void }) {
+  return (
+    <div className="px-1 pt-[34px]">
+      <MonoLabel>Ideas for you</MonoLabel>
+      <div className="mt-3 flex flex-col gap-0.5">
+        {IDEAS.map((idea) => (
+          <button
+            key={idea.label}
+            type="button"
+            onClick={() => onPick(idea.prompt)}
+            className="flex cursor-pointer items-center gap-3.5 rounded-(--r) border-0 bg-transparent px-2.5 py-[11px] text-left hover:bg-(--hover)"
+          >
+            <span
+              className="grid size-8 flex-none place-items-center rounded-(--r-sm) border"
+              style={{
+                borderColor: 'var(--line)',
+                background: 'var(--panel)',
+                color: 'var(--fg2)',
+              }}
+            >
+              {idea.icon}
+            </span>
+            <span className="flex-1 text-[14.5px] font-semibold">{idea.label}</span>
+            <span className="font-mono text-[10.5px]" style={{ color: 'var(--fg3)' }}>
+              {idea.tools}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

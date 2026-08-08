@@ -75,7 +75,7 @@ that makes all of it viable on consumer hardware.
 | ------------------- | --------------------------------------------------------------------------- |
 | Where the loop runs | `client/core`, replacing the body of `serve()`                              |
 | Language            | Rust, in the existing Cargo workspace                                       |
-| Agent mode          | Composer toggle, **off by default**, per-conversation                       |
+| Agent mode          | ~~Composer toggle, off by default~~ — superseded, see below                 |
 | Permission model    | Four **risk tiers**, not per-tool prompts (§1)                              |
 | Turn representation | An ordered list of **parts**, upserted by id (§1)                           |
 | MCP                 | `rmcp` 3.1, client features only; every MCP tool is `external` (§5.3)       |
@@ -84,6 +84,27 @@ that makes all of it viable on consumer hardware.
 | Model gating        | Detected from the running engine, with a catalog flag as a hint (§3)        |
 | Script runtime      | Deferred (§8)                                                               |
 | Context limits      | Real compaction — prune, then summarise — not a step budget (§7)            |
+
+### Amendment, 2026-08-08 — the harness is the product, not a mode
+
+The toggle is gone. Every request the model can act on now carries an `agent`
+block, `auto` by default, and the composer chooses only **how far it may go
+before it asks** — `manual · auto · trusted · bypass`. There is one exception,
+and it is a fact about the model rather than a setting: a model whose `/props`
+probe reports no tool support gets no `agent` block, because sending a mode to
+a model with no tools claims a capability it does not have.
+
+The surface changed with it, to the Cowork design handoff: the agent's turn is
+a **timeline** of what it did, gates are cards on that timeline, clarify
+questions dock onto the composer, and a right-hand **task panel** carries the
+plan (parsed from the `todo` tool's checklist), the files the turn produced,
+and what the device can reach. A turn that calls no tools has no timeline and
+looks exactly as plain chat always did.
+
+What this leaves stale below: the "off by default" mitigation under **Open
+risk**, the composer-toggle line in §2's Web checklist, and §4.5's
+"off · manual · auto · trusted · bypass" menu. The plan's reasoning still
+holds; only the default and the chrome moved.
 
 ---
 
@@ -1845,10 +1866,12 @@ skills and the memory count) · `packages/db`
 ## Open risk
 
 Whether a local model can hold a multi-step tool loop is an empirical question
-this plan does not answer. The mitigations are built in: agent mode is **off by
-default**, tool support is **detected from the running engine** rather than
-assumed, and the step budget is configurable — so a model that cannot cope
-degrades into a disabled toggle rather than a bad experience.
+this plan does not answer. The mitigations are built in: ~~agent mode is off by
+default~~ (see the 2026-08-08 amendment — the remaining mitigation is that the
+default mode is `auto`, which asks before anything is changed), tool support is
+**detected from the running engine** rather than assumed, and the step budget
+is configurable — so a model that cannot cope answers as plain chat rather than
+failing in a loop.
 
 Making Phase 1 a vertical slice is the other mitigation: the answer arrives in
 the browser, on real hardware, before anything else is built on top of it.

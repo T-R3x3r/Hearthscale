@@ -18,6 +18,9 @@ export default tseslint.config(
       '.ds-sync/**',
       '.design-sync/**',
       'ds-bundle/**',
+      // Design handoffs: prototypes authored in HTML, kept as the reference the
+      // implementation was read from. Not source, and not ours to lint.
+      '**/design_handoff_*/**',
     ],
   },
   js.configs.recommended,
