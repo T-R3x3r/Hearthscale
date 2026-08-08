@@ -94,7 +94,9 @@ and it is a fact about the model rather than a setting: a model whose `/props`
 probe reports no tool support gets no `agent` block, because sending a mode to
 a model with no tools claims a capability it does not have.
 
-The surface changed with it, to the Cowork design handoff: the agent's turn is
+The surface changed with it, to the agent-surface design handoff (the handoff
+calls the mode "Cowork"; the product does not — it is just Hearthscale, and
+this is now how it answers): the agent's turn is
 a **timeline** of what it did, gates are cards on that timeline, clarify
 questions dock onto the composer, and a right-hand **task panel** carries the
 plan (parsed from the `todo` tool's checklist), the files the turn produced,

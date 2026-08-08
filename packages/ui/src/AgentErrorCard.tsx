@@ -14,28 +14,20 @@ export interface AgentErrorCardProps {
   children: ReactNode;
   /** The machine's own words, verbatim. Shown in mono so it reads as evidence. */
   detail?: string | undefined;
-  /** The one gold way forward. */
+  /** The one gold way forward. Omitted when there is genuinely nothing to do. */
   remedy?: AgentErrorAction | undefined;
-  /** A second, quieter route — usually "carry on without it". */
-  alternative?: AgentErrorAction | undefined;
 }
 
 /**
  * A failure the user has to decide about, stated in full: what broke, the raw
- * error underneath it, and at most two ways forward.
+ * error underneath it, and the one way forward.
  *
  * The raw line is not decoration. A failure paraphrased into prose is a
  * failure the user cannot search for, and the prose above it is what says
  * which parts of the task survived.
  * @category Chat
  */
-export function AgentErrorCard({
-  label,
-  children,
-  detail,
-  remedy,
-  alternative,
-}: AgentErrorCardProps) {
+export function AgentErrorCard({ label, children, detail, remedy }: AgentErrorCardProps) {
   return (
     <div
       role="group"
@@ -60,22 +52,15 @@ export function AgentErrorCard({
           {detail}
         </pre>
       )}
-      {(remedy || alternative) && (
+      {remedy && (
         <div
           className="mt-[15px] flex items-center gap-2 border-t pt-[13px]"
           style={{ borderColor: 'var(--line)' }}
         >
           <div className="flex-1" />
-          {alternative && (
-            <Button variant="ghost" size="sm" onClick={alternative.onClick}>
-              {alternative.label}
-            </Button>
-          )}
-          {remedy && (
-            <Button variant="gold" size="sm" onClick={remedy.onClick}>
-              {remedy.label}
-            </Button>
-          )}
+          <Button variant="gold" size="sm" onClick={remedy.onClick}>
+            {remedy.label}
+          </Button>
         </div>
       )}
     </div>

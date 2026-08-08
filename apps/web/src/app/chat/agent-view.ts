@@ -1,5 +1,5 @@
 /**
- * Turning what the wire actually carries into what the Cowork design shows.
+ * Turning what the wire actually carries into what the agent-surface design shows.
  *
  * The device sends an ordered list of `inference.part` records — `{partId,
  * status, title, detail}` — and nothing else about the tool behind them. The

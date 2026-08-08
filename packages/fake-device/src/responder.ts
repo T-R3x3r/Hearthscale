@@ -62,8 +62,11 @@ export function loremResponder(): Responder {
 /**
  * Always reply with the same text — the fixture most tests want. An agent
  * request additionally walks one scripted tool call through its states and
- * puts one permission ask to the user, so the browser's part rendering and
- * approval card can both be exercised without a real model.
+ * puts **both** kinds of question to the user — a `clarify` with suggested
+ * answers and a `permission` gate — so every card the browser can render is
+ * reachable without a real model. The two are deliberately different shapes:
+ * they dock in different places, and a fixture that only covers one leaves the
+ * other unexercised.
  */
 export function scriptedResponder(reply: string): Responder {
   return ({ agent }) => {
@@ -89,6 +92,17 @@ export function scriptedResponder(reply: string): Responder {
       call('pending'),
       call('running'),
       call('completed'),
+      {
+        ask: {
+          kind: 'clarify',
+          title: 'How should the list be ordered?',
+          choices: 'By aisle\nBy how often you buy it\nKeep the order in the notes',
+        },
+        // A clarify is answered, not granted: both branches carry on, and the
+        // browser's answer text is what would differ in a real turn.
+        onAllow: [],
+        onDeny: [],
+      },
       {
         ask: {
           kind: 'permission',

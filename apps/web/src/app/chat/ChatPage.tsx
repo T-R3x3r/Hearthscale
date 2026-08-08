@@ -28,17 +28,13 @@ import { formatMemory, timeAgo } from '../format.ts';
 import {
   type AgentPermissionMode,
   ArchiveIcon,
-  AttachIcon,
   CheckIcon,
   ChevronDownIcon,
-  ClockIcon,
   Composer,
   type Decision,
   EditIcon,
   GoldActionButton,
   Mark,
-  MenuItem,
-  MenuSeparator,
   MonoLabel,
   Notice,
   PairIcon,
@@ -695,7 +691,6 @@ export function ChatPage() {
     onModeChange: setPermissionMode,
     disabledReason: agentDisabledReason,
   };
-  const addMenu = <AddContextMenu device={selectedDevice} onOpenSettings={data.openSettings} />;
   const notices = (
     <Notices
       relayStatus={data.relayStatus}
@@ -757,7 +752,6 @@ export function ChatPage() {
               autoFocus
               permission={permission}
               tools={{ count: toolCount, onClick: () => setPanelOpen(true) }}
-              addMenu={addMenu}
               footer={
                 <>
                   <MonoLabel>{runtimeLabel}</MonoLabel>
@@ -840,7 +834,6 @@ export function ChatPage() {
                   placeholder={question ? 'Type your own answer' : 'Message your local model'}
                   permission={permission}
                   tools={{ count: toolCount, onClick: () => setPanelOpen(!panelOpen) }}
-                  addMenu={addMenu}
                   optionNumber={question ? String(questionOptions.length + 1) : null}
                   joined={question !== null}
                   textareaRef={textareaRef}
@@ -881,58 +874,6 @@ export function ChatPage() {
 }
 
 /**
- * The `+` menu. Everything here is device state, so every row is a way to
- * *look at* what the agent can reach rather than a way to grant it: folder
- * access is granted on the device, by answering a `request_directory` gate in
- * the conversation itself.
- */
-function AddContextMenu({
-  device,
-  onOpenSettings,
-}: {
-  device: DeviceSummary | null;
-  onOpenSettings: () => void;
-}) {
-  const folders = device?.agentFolders?.length ?? 0;
-  const servers = device?.mcpServers?.filter((server) => server.status === 'ready').length ?? 0;
-  const skills = device?.agentSkills?.filter((skill) => skill.loaded).length ?? 0;
-
-  return (
-    <>
-      <MenuItem
-        icon={<AttachIcon size={20} />}
-        disabled
-        title="Attachments are not implemented yet"
-      >
-        Add files or photos
-      </MenuItem>
-      <MenuItem
-        icon={<ArchiveIcon size={20} />}
-        trailing={<MonoLabel>{folders}</MonoLabel>}
-        onClick={onOpenSettings}
-      >
-        Folder access
-      </MenuItem>
-      <MenuSeparator />
-      <MenuItem
-        icon={<EditIcon size={20} />}
-        trailing={<MonoLabel>{skills}</MonoLabel>}
-        onClick={onOpenSettings}
-      >
-        Skills
-      </MenuItem>
-      <MenuItem
-        icon={<PairIcon size={20} />}
-        trailing={<MonoLabel>{servers}</MonoLabel>}
-        onClick={onOpenSettings}
-      >
-        MCP servers
-      </MenuItem>
-    </>
-  );
-}
-
-/**
  * Openers for the empty screen. Deliberately phrased as the kind of work the
  * harness can actually take on — files, search, the web, a document — rather
  * than as feature names. Clicking one fills the draft; it never sends.
@@ -960,7 +901,7 @@ const IDEAS: { label: string; prompt: string; tools: string; icon: ReactNode }[]
     label: 'Read a document and pull out what matters',
     prompt: 'Read this document and pull out the points that matter: ',
     tools: 'files · read',
-    icon: <ClockIcon size={18} />,
+    icon: <EditIcon size={18} />,
   },
 ];
 

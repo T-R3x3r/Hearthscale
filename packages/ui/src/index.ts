@@ -65,7 +65,7 @@ export {
 
 /* The agent surface: the timeline of what the agent did, the cards it puts in
    the user's way, and the task panel's rows. See `docs/mvp/06-agent-harness.md`
-   and the Cowork design handoff. */
+   and the agent-surface design handoff. */
 export {
   TimelineEntry,
   TimelineStub,
@@ -87,7 +87,6 @@ export {
   OptionNumber,
   type QuestionCardProps,
   type QuestionOption,
-  type QuestionPager,
 } from './QuestionCard.js';
 export { PlanRow, type PlanRowProps, type PlanStepState } from './PlanRow.js';
 export { WorkingStatus, type WorkingStatusProps } from './WorkingStatus.js';
@@ -122,7 +121,6 @@ export {
   AttachIcon,
   SendIcon,
   CheckIcon,
-  PlusIcon,
   GuardIcon,
   StopIcon,
   OverflowIcon,

@@ -11,6 +11,7 @@ import {
   type Decision,
   DecisionsCard,
   EditIcon,
+  GuardIcon,
   IconButton,
   MonoLabel,
   PermissionCard,
@@ -337,7 +338,9 @@ function AgentTimeline({
             {gate && (
               <TimelineEntry tone="active" last={!live}>
                 <PermissionCard
-                  icon={<ArchiveIcon size={20} />}
+                  icon={
+                    gate.kind === 'directory' ? <ArchiveIcon size={20} /> : <GuardIcon size={20} />
+                  }
                   label={
                     gate.kind === 'directory' ? 'Permission · folder access' : 'Permission · action'
                   }

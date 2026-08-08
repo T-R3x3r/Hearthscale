@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
-import { Button, IconButton } from './Button.js';
-import { ChevronDownIcon, ChevronUpIcon } from './icons.js';
+import { Button } from './Button.js';
 import { MonoLabel } from './Typography.js';
 
 export interface QuestionOption {
@@ -9,24 +8,14 @@ export interface QuestionOption {
   note?: string | undefined;
 }
 
-export interface QuestionPager {
-  index: number;
-  total: number;
-  onPrev: () => void;
-  onNext: () => void;
-}
-
 export interface QuestionCardProps {
   question: string;
+  /** May be empty — a `clarify` call need not suggest answers. */
   options: QuestionOption[];
-  /** The option the user already chose, if they are looking back at it. */
-  selected?: string | null;
   onPick: (label: string) => void;
   /** Hand the decision back to the agent. Omit to remove the control. */
   onSkip?: (() => void) | undefined;
   skipLabel?: string;
-  /** Only rendered when there is more than one question in flight. */
-  pager?: QuestionPager | undefined;
 }
 
 /**
@@ -43,11 +32,9 @@ export interface QuestionCardProps {
 export function QuestionCard({
   question,
   options,
-  selected = null,
   onPick,
   onSkip,
   skipLabel = 'Skip · decide for me',
-  pager,
 }: QuestionCardProps) {
   // 1..9 pick an option. Bound on `window` and guarded on the target, so the
   // shortcut works while the composer holds focus but never eats a digit the
@@ -85,33 +72,6 @@ export function QuestionCard({
             {skipLabel}
           </Button>
         )}
-        {pager && pager.total > 1 && (
-          <>
-            <span className="font-mono text-[10.5px]" style={{ color: 'var(--fg3)' }}>
-              {pager.index + 1} of {pager.total}
-            </span>
-            <IconButton
-              size="sm"
-              aria-label="Previous question"
-              onClick={pager.onPrev}
-              disabled={pager.index === 0}
-            >
-              <span className="flex -rotate-90">
-                <ChevronUpIcon size={16} />
-              </span>
-            </IconButton>
-            <IconButton
-              size="sm"
-              aria-label="Next question"
-              onClick={pager.onNext}
-              disabled={pager.index >= pager.total - 1}
-            >
-              <span className="flex -rotate-90">
-                <ChevronDownIcon size={16} />
-              </span>
-            </IconButton>
-          </>
-        )}
       </div>
 
       <p className="mt-0 mb-0 px-4 pt-3.5 pb-1 text-[15px] font-semibold">{question}</p>
@@ -123,10 +83,7 @@ export function QuestionCard({
               key={option.label}
               type="button"
               onClick={() => onPick(option.label)}
-              className="flex w-full cursor-pointer items-center gap-3 rounded-(--r) border-0 p-2.5 text-left hover:bg-(--hover)"
-              style={{
-                background: selected === option.label ? 'var(--hover)' : 'transparent',
-              }}
+              className="flex w-full cursor-pointer items-center gap-3 rounded-(--r) border-0 bg-transparent p-2.5 text-left hover:bg-(--hover)"
             >
               <OptionNumber>{String(index + 1)}</OptionNumber>
               <span className="flex-1 text-[14px]">{option.label}</span>

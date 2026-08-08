@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { ChevronDownIcon, CheckIcon, GuardIcon, PairIcon, PlusIcon, SendIcon } from './icons.js';
+import { ChevronDownIcon, CheckIcon, GuardIcon, PairIcon, SendIcon } from './icons.js';
 import { Menu } from './Menu.js';
 import { MonoLabel } from './Typography.js';
 import { OptionNumber } from './QuestionCard.js';
@@ -53,8 +53,6 @@ export interface ComposerProps {
   permission?: ComposerPermissionControl | null;
   /** The reachable-tool readout; clicking it opens the task panel. */
   tools?: ComposerToolsControl | null;
-  /** `MenuItem`s for the `+` menu. Omit to hide the control entirely. */
-  addMenu?: ReactNode;
   /** The bar under the composer on the empty screen — tools, mode, provenance. */
   footer?: ReactNode;
   /** The next option's number, when a `QuestionCard` is docked above. */
@@ -70,8 +68,8 @@ export interface ComposerProps {
 
 /**
  * The message box, and the one control surface for how the agent behaves:
- * two rows inside a single 18px panel — the draft above, and below it the `+`
- * menu, the reachable-tool count, the permission mode and send.
+ * two rows inside a single 18px panel — the draft above, and below it the
+ * reachable-tool count, the permission mode and send.
  *
  * It is the only place in the product that carries a shadow at rest, and it
  * gives that shadow up when a `QuestionCard` docks onto it: two stacked
@@ -91,7 +89,6 @@ export function Composer({
   autoFocus,
   permission = null,
   tools = null,
-  addMenu,
   footer,
   optionNumber = null,
   joined = false,
@@ -99,7 +96,7 @@ export function Composer({
 }: ComposerProps) {
   const innerRef = useRef<HTMLTextAreaElement | null>(null);
   const ref = textareaRef ?? innerRef;
-  const [menu, setMenu] = useState<'add' | 'permission' | null>(null);
+  const [permissionMenu, setPermissionMenu] = useState(false);
 
   // Overflow stays hidden until the cap is actually hit: the measured
   // scrollHeight rounds down from a fractional line-height, and that sub-pixel
@@ -114,11 +111,11 @@ export function Composer({
   }, [draft, ref]);
 
   useEffect(() => {
-    if (menu === null) return;
-    const dismiss = () => setMenu(null);
+    if (!permissionMenu) return;
+    const dismiss = () => setPermissionMenu(false);
     document.addEventListener('mousedown', dismiss);
     return () => document.removeEventListener('mousedown', dismiss);
-  }, [menu]);
+  }, [permissionMenu]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -131,14 +128,8 @@ export function Composer({
 
   return (
     <div className="relative" onMouseDown={(event) => event.stopPropagation()}>
-      {menu === 'add' && (
-        <FloatingMenu left={10} width={252}>
-          {addMenu}
-        </FloatingMenu>
-      )}
-
-      {menu === 'permission' && permission && (
-        <FloatingMenu left={56} width={288}>
+      {permissionMenu && permission && (
+        <FloatingMenu left={10} width={288}>
           <div className="px-2.5 pt-1.5 pb-2">
             <MonoLabel>Agent permissions</MonoLabel>
           </div>
@@ -148,7 +139,7 @@ export function Composer({
               type="button"
               onClick={() => {
                 permission.onModeChange(entry.mode);
-                setMenu(null);
+                setPermissionMenu(false);
               }}
               className="flex w-full cursor-pointer items-start gap-2.5 rounded-(--r-sm) border-0 bg-transparent px-2.5 py-2 text-left hover:bg-(--hover)"
             >
@@ -206,16 +197,6 @@ export function Composer({
         </div>
 
         <div className="flex items-center gap-1.5 px-2.5 pt-1 pb-2.5">
-          {addMenu && (
-            <ControlButton
-              title="Add context"
-              square
-              onClick={() => setMenu(menu === 'add' ? null : 'add')}
-            >
-              <PlusIcon size={20} />
-            </ControlButton>
-          )}
-
           {tools && (
             <ControlButton title="Tools in this task" onClick={tools.onClick}>
               <PairIcon size={20} />
@@ -228,7 +209,7 @@ export function Composer({
               title={permission.disabledReason ?? 'Agent permissions'}
               disabled={Boolean(permission.disabledReason)}
               strong
-              onClick={() => setMenu(menu === 'permission' ? null : 'permission')}
+              onClick={() => setPermissionMenu(!permissionMenu)}
             >
               <GuardIcon size={20} />
               <span className="text-[13.5px] font-semibold">{modeLabel}</span>
@@ -313,14 +294,12 @@ function ControlButton({
   children,
   onClick,
   disabled = false,
-  square = false,
   strong = false,
 }: {
   title: string;
   children: ReactNode;
   onClick: () => void;
   disabled?: boolean;
-  square?: boolean;
   strong?: boolean;
 }) {
   return (
@@ -331,8 +310,7 @@ function ControlButton({
       disabled={disabled}
       onClick={onClick}
       className={[
-        'flex h-8 cursor-pointer items-center gap-[7px] rounded-(--r) border-0 bg-transparent',
-        square ? 'w-8 justify-center' : 'px-[9px]',
+        'flex h-8 cursor-pointer items-center gap-[7px] rounded-(--r) border-0 bg-transparent px-[9px]',
         'hover:bg-(--hover) hover:text-(--fg)',
         'disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent',
       ].join(' ')}

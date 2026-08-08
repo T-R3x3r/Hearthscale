@@ -1,9 +1,10 @@
 /**
- * Which verbs are worth a reader's attention. Anything that changes the world
- * — or keeps watching it — takes gold; reads and computations stay quiet, so
- * a glance down a transcript finds the writes.
+ * Which verbs are worth a reader's attention. Anything that changes the
+ * machine takes gold; reads and lookups stay quiet, so a glance down a
+ * transcript finds the writes. Keep this to verbs `toolChipOf` can actually
+ * produce — a verb listed here that nothing emits is a rule nobody can see.
  */
-const LOUD = new Set(['write', 'edit', 'run', 'send', 'watch']);
+const LOUD = new Set(['write', 'edit', 'run']);
 
 export interface ToolChipProps {
   /** The tool or server, e.g. `files`, `shell`, `exa`. */

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { HearthPulse, type PulseVariant } from './HearthPulse.js';
+import { HearthPulse } from './HearthPulse.js';
 import { MonoLabel } from './Typography.js';
 
 export interface WorkingStatusProps {
@@ -14,22 +14,16 @@ export interface WorkingStatusProps {
   meta: ReactNode;
   /** False while the agent is blocked on the user — the mark should rest. */
   thinking?: boolean;
-  variant?: PulseVariant;
 }
 
 /**
  * The mark, working, beside a two-line account of what it is working on.
  * @category Chat
  */
-export function WorkingStatus({
-  label,
-  meta,
-  thinking = true,
-  variant = 'medley',
-}: WorkingStatusProps) {
+export function WorkingStatus({ label, meta, thinking = true }: WorkingStatusProps) {
   return (
     <div role="status" className="-ml-1.5 flex items-center gap-3.5 pt-0.5 pb-2.5">
-      <HearthPulse size={44} state={thinking ? 'thinking' : 'idle'} variant={variant} />
+      <HearthPulse size={44} state={thinking ? 'thinking' : 'idle'} variant="medley" />
       {/* The pulse's box is taller than its bars, which sit on its floor; the
           nudge puts the text against the bars rather than the empty air. */}
       <div className="mt-4">

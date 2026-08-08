@@ -199,14 +199,10 @@ export const AttachIcon = icon(
   <path d="M12.8 7.2 8.2 11.8a2 2 0 1 0 2.8 2.8l4.6-4.6a3.6 3.6 0 0 0-5.1-5.1L5.6 9.8a5.2 5.2 0 0 0 7.4 7.4l1.1-1.1" />,
 );
 
-/** The composer's add-context control. Paths verbatim from the Cowork
- *  handoff, which draws it heavier than the house default. @category Icons */
-export const PlusIcon = icon(<path d="M10 4.5v11M4.5 10h11" />, { strokeWidth: 1.6 });
-
 /**
  * The permission-mode glyph: a hand held up, palm out. Paths verbatim from the
- * Cowork handoff — it is the one place the product needs "guard", and no
- * existing house glyph says it. @category Icons
+ * agent-surface design handoff — it is the one place the product needs
+ * "guard", and no existing house glyph says it. @category Icons
  */
 export const GuardIcon = icon(
   <>
