@@ -40,10 +40,10 @@ import {
   MenuSeparator,
   MonoLabel,
   Notice,
+  PanelRightIcon,
   PlugIcon,
   QuestionCard,
   SearchIcon,
-  SidebarIcon,
   StatusDot,
   ToolsIcon,
 } from '@hearthscale/ui';
@@ -767,7 +767,7 @@ export function ChatPage() {
               className="max-lg:hidden"
               style={panelOpen ? { color: 'var(--fg)' } : undefined}
             >
-              <SidebarIcon size={18} />
+              <PanelRightIcon size={18} />
             </IconButton>
           )
         }

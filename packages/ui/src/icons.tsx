@@ -156,11 +156,26 @@ export const ClockIcon = icon(
   { strokeWidth: 1.6 },
 );
 
-/** Panel with a rail — the collapse/expand sidebar control. @category Icons */
+/** Panel with a rail down its **left** edge — the conversation sidebar's
+ *  collapse control. @category Icons */
 export const SidebarIcon = icon(
   <>
     <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
     <path d="M8 3.5v13" />
+  </>,
+);
+
+/**
+ * The same panel mirrored, rail down its **right** edge — the task panel's
+ * collapse control. A separate glyph rather than `SidebarIcon` under a CSS
+ * flip: which side the rail sits on is the entire meaning of this icon, and an
+ * icon that means the opposite of what it draws is worse than no icon.
+ * @category Icons
+ */
+export const PanelRightIcon = icon(
+  <>
+    <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
+    <path d="M12 3.5v13" />
   </>,
 );
 

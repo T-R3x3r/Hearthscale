@@ -108,6 +108,7 @@ export {
   NewChatIcon,
   ClockIcon,
   SidebarIcon,
+  PanelRightIcon,
   ShieldIcon,
   MenuIcon,
   CopyIcon,
