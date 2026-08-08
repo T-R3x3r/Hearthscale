@@ -230,6 +230,12 @@ function MessageTurn({
             {working && <span className="hs-caret" aria-hidden="true" />}
           </div>
 
+          {/* Directly under the prose, above the row of buttons — the readout
+              belongs to the answer, and the buttons are chrome that acts on it.
+              Below them it reads as a footer to the whole turn and floats too
+              far from the text it measures. */}
+          {run && (!onRail || !working) && <RunIndicator run={run} />}
+
           {/* Chrome, not content: it stays out of the way until the pointer is
               over the reply it acts on. `opacity` rather than mounting, so the
               row keeps its space and nothing reflows on hover. */}
@@ -274,18 +280,18 @@ function MessageTurn({
         </div>
       )}
 
-      {/* Two indicators, and never both at once. A turn that reached for
-          tools gets the working status while it works — a subject, a phase and
-          a clock. Every turn, tool-using or not, then gets the small readout
+      {/* Two indicators, and never both at once. A turn that reached for tools
+          gets the working status while it works — a subject, a phase and a
+          clock. Every turn, tool-using or not, then gets the small readout
           under its answer: the mark, how long it took, how many tokens. That
-          readout is the whole indicator for a plain chat, which is what a
-          plain chat has always looked like. */}
+          readout is the whole indicator for a plain chat, which is what a plain
+          chat has always looked like.
+
+          It lives inside the answer, above the buttons; this is only the case
+          where there is no answer yet — a plain chat still waiting on its first
+          token, which is exactly when a reader most wants to see a clock. */}
       {working && onRail && <WorkingIndicator parts={toolParts} gate={gate} run={run} />}
-      {run && (!onRail || !working) && (
-        <div className={onRail ? 'pl-[34px]' : ''}>
-          <RunIndicator run={run} />
-        </div>
-      )}
+      {run && message.content === '' && !onRail && <RunIndicator run={run} />}
 
       {message.status === 'cancelled' && (
         <TurnFailure
