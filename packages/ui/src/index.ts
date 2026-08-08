@@ -81,12 +81,7 @@ export {
   type AgentErrorCardProps,
   type AgentErrorAction,
 } from './AgentErrorCard.js';
-export {
-  QuestionCard,
-  OptionNumber,
-  type QuestionCardProps,
-  type QuestionOption,
-} from './QuestionCard.js';
+export { QuestionCard, OptionNumber, type QuestionCardProps } from './QuestionCard.js';
 export { PlanRow, type PlanRowProps, type PlanStepState } from './PlanRow.js';
 export { WorkingStatus, type WorkingStatusProps } from './WorkingStatus.js';
 export { WebSearchCard, type WebSearchCardProps, type WebSearchSource } from './WebSearchCard.js';

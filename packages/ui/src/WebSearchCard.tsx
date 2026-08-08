@@ -14,9 +14,10 @@ export interface WebSearchCardProps {
   /** The search is still out. Sources arrive with the result, so it shows none. */
   running?: boolean;
   failed?: boolean;
-  /** Beyond this, the rest collapse into a `+N`. Six fits the column. */
-  max?: number;
 }
+
+/** Beyond this the rest collapse into a `+N`. Six is what the column fits. */
+const MAX_SHOWN = 6;
 
 /**
  * A web search, and what it read.
@@ -36,9 +37,8 @@ export function WebSearchCard({
   sources,
   running = false,
   failed = false,
-  max = 6,
 }: WebSearchCardProps) {
-  const shown = sources.slice(0, max);
+  const shown = sources.slice(0, MAX_SHOWN);
   const rest = sources.length - shown.length;
 
   return (
@@ -75,7 +75,7 @@ export function WebSearchCard({
               className="ml-1.5 font-mono text-[10.5px]"
               style={{ color: 'var(--fg3)' }}
               title={sources
-                .slice(max)
+                .slice(MAX_SHOWN)
                 .map((source) => source.host)
                 .join('\n')}
             >
@@ -96,9 +96,9 @@ export function WebSearchCard({
  * read, which is exactly the disclosure this product exists to avoid. The
  * user's browser asks the site it is already reading about, and nobody else.
  *
- * The monogram sits underneath rather than replacing the image on error, so a
- * site with no `favicon.ico` degrades to a lettered disc with no flash of a
- * broken image.
+ * A site with no reachable `favicon.ico` falls back to a lettered disc, which
+ * is why the border and fill are on the link rather than the image: the mark
+ * looks the same either way.
  */
 function Favicon({ source }: { source: WebSearchSource }) {
   const [broken, setBroken] = useState(false);

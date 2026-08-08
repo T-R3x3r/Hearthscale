@@ -450,6 +450,85 @@ Two adjacent honesty notes, verified against real hardware on 2026-08-04:
   composer offers the toggle either way and only the plan's open-risk section
   records the caveat.
 
+### 4.6 The agent surface derives what the wire does not carry — **Medium**
+
+Added 2026-08-08 with the agent surface, and the honest bill for it.
+
+`inference.part` carries `{partId, status, title, detail}` and nothing else.
+`partId` is the model's own tool-call id, so **the part does not say which tool
+produced it**. The surface needs that in three places, and each one is derived
+rather than transmitted:
+
+- **The tool chip** is read back from the title's leading verb, against a table
+  in [`agent-view.ts`](../../apps/web/src/app/chat/agent-view.ts) that is
+  coupled to `Tool::title` in `client/core/src/agent/tools/`. Reword a title on
+  the device and its chip silently disappears in the browser. It fails to _no
+  chip_ rather than a wrong one, and nothing else depends on it.
+- **The plan** is the `todo` tool's markdown checklist, parsed out of a part's
+  `detail`. Real, but only as current as the model's last `todo` call — see
+  below.
+- **A search's sources** are `title\turl` lines the device distils in
+  `WebSearch::result_detail`, out of a **prose** response Exa has not promised
+  to keep stable (`Title:` / `URL:` / `Highlights:` blocks). It fails to no
+  sources rather than invented ones.
+
+The fix for the first is a `tool` field on `inference.part` — additive, but a
+protocol change plus a client release, so it waits for the next one that has to
+ship anyway.
+
+### 4.7 The plan is only as honest as the model — **Medium**
+
+The task panel's Progress section renders the model's own `todo` checklist, so
+it is exactly as accurate as the model's discipline in rewriting it. That
+turned out to be the hardest thing in this whole surface to get right, and it
+took four passes to reach something that works on a 7B:
+
+1. Rule 5 asked for "exactly one item in progress" while the tool documented
+   only `[ ]` and `[x]` — a state the model was ordered to hold and had no
+   syntax for. `[~]` is now documented in both.
+2. A plan written once and never touched showed `0 of 4` on a finished job. The
+   rule and the tool description now ask for the whole list back the moment a
+   step changes state.
+3. The prompt is read once at the top of a long turn, so the reminder now rides
+   **every tool result** once the turn has a plan (silent before the first
+   `todo` call, so a one-step task is never nagged).
+4. The last item was still never ticked, because after the final step the last
+   thing the model reads is `todo`'s own result — which the reminder skips —
+   and the remaining step is usually "tell the user", whose execution _is_
+   writing the answer. `todo` now reads the plan it was handed and answers
+   accordingly: one item left gets told to come back and tick it, a finished
+   plan gets released to answer.
+
+Verified end to end on Qwen2.5 7B: `4 of 4`, five `todo` calls, and no
+checklist in the prose. **This is prompt engineering, not a guarantee.** A
+different model will fail differently, and the UI deliberately does not paper
+over it — nothing infers that a step is done, because the only evidence would
+be the model's word for it, which is the thing being doubted. A plan showing
+`3 of 4` on a finished turn is the panel being truthful.
+
+### 4.8 The agent surface's smaller compromises — **Low**
+
+- **Decisions on record are session-only.** The wire carries a `clarify` answer
+  to the device and no row records what was asked, so the block vanishes on
+  reload. Persisting it means a schema change for something that matters most
+  while the turn is running.
+- **The task panel is desktop-only.** Below `lg` it is not rendered at all. The
+  design's own answer is a `Sheet` on narrow screens (`Sheet` exists); it is
+  not built, because a 336px panel beside a phone-width transcript is worse
+  than none.
+- **Web search is a built-in over an MCP transport.** `api.exa.ai` answers 402
+  without a key, so the keyless free tier exists only on `mcp.exa.ai/mcp`. The
+  product presents search as built-in — its own name, its own card, absent from
+  the connector list — while the hub still connects it like a server, and
+  `agent/mcp.json` still seeds it. Making that structurally true means starting
+  the connection unconditionally and migrating the seeded entry out of every
+  0.4.1 install.
+- **Favicons are fetched from each source's own origin.** Not from a favicon
+  service, which would be told every site the user's agent read. It is still
+  the first thing in this product that makes the _browser_ talk to a third
+  party as a result of agent work, and a site with no reachable icon falls back
+  to a lettered disc.
+
 ---
 
 ## 5. Positioning and privacy

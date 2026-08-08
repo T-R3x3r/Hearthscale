@@ -682,8 +682,7 @@ export function ChatPage() {
   const questionOptions = (question?.choices ?? '')
     .split('\n')
     .map((choice) => choice.trim())
-    .filter(Boolean)
-    .map((label) => ({ label }));
+    .filter(Boolean);
 
   /**
    * A draft is sendable in two different situations, and the second is easy to

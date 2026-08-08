@@ -3,11 +3,12 @@
  *
  * The device sends an ordered list of `inference.part` records — `{partId,
  * status, title, detail}` — and nothing else about the tool behind them. The
- * design asks for three things that list does not literally contain: a plan, a
- * list of results, and a tool chip per step. All three are derived here, in
- * one place, so the transcript and the task panel can never disagree about
- * them.
+ * design asks for four things that list does not literally contain: a plan, a
+ * list of results, a tool chip per step, and a search's sources. All of them
+ * are derived here, in one place, so the transcript and the task panel can
+ * never disagree about them.
  */
+import type { PlanStepState, WebSearchSource } from '@hearthscale/ui';
 import type { StoredPart } from '../api.ts';
 
 /** The `todo` tool's part title — the plan arrives as this part's `detail`. */
@@ -77,19 +78,12 @@ const PREFIXES: [RegExp, ToolChipView][] = [
  */
 const SEARCH_TITLE = /^web_search(?: — "(.*)")?$/;
 
-export interface SearchSource {
-  /** `en.wikipedia.org` — the row's identity, and the favicon's origin. */
-  host: string;
-  url: string;
-  title: string;
-}
-
 export interface WebSearchView {
   partId: string;
   query: string;
   running: boolean;
   failed: boolean;
-  sources: SearchSource[];
+  sources: WebSearchSource[];
 }
 
 export function isWebSearchPart(part: StoredPart): boolean {
@@ -108,7 +102,7 @@ export function isWebSearchPart(part: StoredPart): boolean {
 export function webSearchOf(part: StoredPart): WebSearchView {
   const query = SEARCH_TITLE.exec(part.title)?.[1] ?? '';
   const seen = new Set<string>();
-  const sources: SearchSource[] = [];
+  const sources: WebSearchSource[] = [];
 
   for (const line of (part.detail ?? '').split('\n')) {
     const [title, url] = line.split('\t');
@@ -135,8 +129,6 @@ export function webSearchOf(part: StoredPart): WebSearchView {
 
 // ---------- The plan ----------
 
-export type PlanStepState = 'done' | 'running' | 'pending';
-
 export interface PlanStep {
   label: string;
   state: PlanStepState;
@@ -154,7 +146,7 @@ export interface PlanStep {
  * on, which is true by construction — the whole list is rewritten every time
  * an item changes state.
  */
-export function parsePlan(markdown: string, live: boolean): PlanStep[] {
+function parsePlan(markdown: string, live: boolean): PlanStep[] {
   const steps: PlanStep[] = [];
   for (const line of markdown.split('\n')) {
     const match = /^\s*[-*]\s*\[(.)\]\s*(.+?)\s*$/.exec(line);

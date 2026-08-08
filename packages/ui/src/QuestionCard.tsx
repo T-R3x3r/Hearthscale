@@ -2,16 +2,11 @@ import { useEffect } from 'react';
 import { Button } from './Button.js';
 import { MonoLabel } from './Typography.js';
 
-export interface QuestionOption {
-  label: string;
-  /** A few words on the trade-off, right-aligned. */
-  note?: string | undefined;
-}
-
 export interface QuestionCardProps {
   question: string;
-  /** May be empty — a `clarify` call need not suggest answers. */
-  options: QuestionOption[];
+  /** The suggested answers, in order. May be empty — a `clarify` call need not
+   *  offer any, and the composer is the answer either way. */
+  options: string[];
   onPick: (label: string) => void;
   /** Hand the decision back to the agent. Omit to remove the control. */
   onSkip?: (() => void) | undefined;
@@ -46,9 +41,9 @@ export function QuestionCard({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       const index = Number(event.key) - 1;
       const option = Number.isInteger(index) ? options[index] : undefined;
-      if (!option) return;
+      if (option === undefined) return;
       event.preventDefault();
-      onPick(option.label);
+      onPick(option);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -80,18 +75,13 @@ export function QuestionCard({
         <div className="px-2 pt-2 pb-2.5">
           {options.map((option, index) => (
             <button
-              key={option.label}
+              key={option}
               type="button"
-              onClick={() => onPick(option.label)}
+              onClick={() => onPick(option)}
               className="flex w-full cursor-pointer items-center gap-3 rounded-(--r) border-0 bg-transparent p-2.5 text-left hover:bg-(--hover)"
             >
               <OptionNumber>{String(index + 1)}</OptionNumber>
-              <span className="flex-1 text-[14px]">{option.label}</span>
-              {option.note && (
-                <span className="text-[12.5px]" style={{ color: 'var(--fg3)' }}>
-                  {option.note}
-                </span>
-              )}
+              <span className="flex-1 text-[14px]">{option}</span>
             </button>
           ))}
         </div>

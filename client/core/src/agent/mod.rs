@@ -748,8 +748,9 @@ fn base_prompt() -> String {
          7. Never inline a multi-line script in a shell command. Write it to a file with \
          write_file, then run that file.\n\
          8. Finish with the result itself, not a description of it: state what you found or \
-         produced, and where. Never put the checklist in your answer — the plan lives in todo, \
-         where the user is already watching it, and repeating it as prose says nothing new.",
+         produced, and where. Never write the checklist into your answer. Ticking an item in \
+         prose ticks nothing: the user watches the plan you sent to todo, and only a todo \
+         call changes it. If a step still needs marking done, call todo — then answer.",
     )
 }
 

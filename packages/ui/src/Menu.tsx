@@ -38,8 +38,6 @@ export interface MenuItemProps {
   icon?: ReactNode;
   /** Right-aligned readout — a count, a shortcut. Never a second action. */
   trailing?: ReactNode;
-  /** Present but unavailable, with `title` saying why. */
-  disabled?: boolean;
   onClick?: () => void;
   /** Destructive: red text and a red-tinted hover. One per menu, at the end. */
   danger?: boolean;
@@ -58,7 +56,6 @@ export function MenuItem({
   children,
   icon,
   trailing,
-  disabled = false,
   onClick,
   danger = false,
   muted = false,
@@ -66,9 +63,7 @@ export function MenuItem({
   download = false,
   ...rest
 }: MenuItemProps & { title?: string }) {
-  const className = `${ITEM_CLASS} ${
-    danger ? 'hover:bg-(--danger-soft)' : 'hover:bg-(--hover)'
-  } disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent`;
+  const className = `${ITEM_CLASS} ${danger ? 'hover:bg-(--danger-soft)' : 'hover:bg-(--hover)'}`;
   const style = {
     color: danger ? 'var(--danger)' : muted ? 'var(--fg2)' : 'var(--fg)',
   };
@@ -104,7 +99,6 @@ export function MenuItem({
       {...rest}
       role="menuitem"
       type="button"
-      disabled={disabled}
       onClick={onClick}
       className={className}
       style={style}
