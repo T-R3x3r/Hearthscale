@@ -60,8 +60,23 @@ export function loremResponder(): Responder {
 }
 
 /**
- * Always reply with the same text — the fixture most tests want. An agent
- * request additionally walks one scripted tool call through its states and
+ * Prompts containing this get the scripted tool sequence; everything else gets
+ * the plain reply.
+ *
+ * ⚠️ **`agent` on the request is no longer a signal.** It used to be: agent
+ * mode was a toggle, so its presence meant "this test wants tools". The
+ * product now sends it on every request, which made every plain-chat fixture
+ * suddenly block on an approval card. A real model decides whether to reach
+ * for a tool by reading the prompt, and so does this.
+ *
+ * Kept in step with `E2E_TOOL_PROMPT` in the web e2e constants by hand — the
+ * fixture cannot import from the suite that drives it.
+ */
+export const TOOL_PROMPT = 'use your tools';
+
+/**
+ * Always reply with the same text — the fixture most tests want. A prompt that
+ * asks for tools additionally walks one scripted call through its states and
  * puts **both** kinds of question to the user — a `clarify` with suggested
  * answers and a `permission` gate — so every card the browser can render is
  * reachable without a real model. The two are deliberately different shapes:
@@ -69,9 +84,14 @@ export function loremResponder(): Responder {
  * other unexercised.
  */
 export function scriptedResponder(reply: string): Responder {
-  return ({ agent }) => {
+  return ({ agent, messages }) => {
     const tokens = tokenize(reply);
-    if (!agent) return tokens;
+    const asked = [...messages]
+      .reverse()
+      .find((message) => message.role === 'user')
+      ?.content.toLowerCase()
+      .includes(TOOL_PROMPT);
+    if (!agent || !asked) return tokens;
 
     const call = (status: InferencePart['status']): RespondItem => ({
       part: { partId: 'fake-call-1', kind: 'tool', status, title: 'Reading notes.md' },

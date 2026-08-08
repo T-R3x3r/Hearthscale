@@ -95,11 +95,19 @@ unauthenticatedTest(
   },
 );
 
+/**
+ * The empty screen greets without a name — the product never asks for one — and
+ * picks from a short list per mount, so the assertion is the set rather than
+ * one string. Kept in step with `GREETINGS` in `ChatPage.tsx` by hand.
+ */
+const GREETING =
+  /Welcome back|Ready when you are|What are we working on\?|Where should we start\?|Good to see you/;
+
 test('routes a signed-in account with an online model to chat', async ({ page }) => {
   await page.goto('/');
 
   await expect(page).toHaveURL(/\/chat$/);
-  await expect(page.getByRole('heading', { name: 'What are you working on?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: GREETING })).toBeVisible();
   await expect(page.getByText('Relay connected')).toBeVisible();
 });
 
@@ -117,7 +125,7 @@ test('accepts a seeded, correctly signed Better Auth session', async ({ page }) 
 test('renders the chat shell with the live device and model selected', async ({ page }) => {
   await page.goto('/chat');
 
-  await expect(page.getByRole('heading', { name: 'What are you working on?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: GREETING })).toBeVisible();
   await expect(page.getByText('Relay connected')).toBeVisible();
   // The device·model picker's label carries the resolved selection.
   await expect(page.getByRole('button', { name: 'Choose device and model' })).toContainText(

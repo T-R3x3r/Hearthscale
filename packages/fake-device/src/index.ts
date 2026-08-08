@@ -3,6 +3,7 @@ export {
   loremResponder,
   scriptedResponder,
   tokenize,
+  TOOL_PROMPT,
   type Responder,
   type RespondContext,
 } from './responder.js';

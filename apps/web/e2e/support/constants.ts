@@ -67,6 +67,13 @@ export const E2E_DEVICE = {
   modelName: 'Qwen3 8B',
 } as const;
 
+/**
+ * Included in a prompt to make `fake-device` run its scripted tool sequence.
+ * Must match `TOOL_PROMPT` in `packages/fake-device/src/responder.ts`; the
+ * fixture cannot import from the suite that drives it.
+ */
+export const E2E_TOOL_PROMPT = 'use your tools';
+
 export const E2E_DEVICE_REPLY =
   'This answer streamed from the fake device through the real Hearthscale broker and into the browser.';
 export const E2E_RENAMED_DEVICE_NAME = 'Renamed Playwright Mac mini';

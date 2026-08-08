@@ -1,7 +1,13 @@
 import type { Page } from '@playwright/test';
 import { createPool } from '../../../packages/db/src/index.ts';
 import { test, expect } from './support/authenticated-test.ts';
-import { E2E_DATABASE_URL, E2E_DEVICE_REPLY, E2E_SESSION, E2E_USER } from './support/constants.ts';
+import {
+  E2E_DATABASE_URL,
+  E2E_DEVICE_REPLY,
+  E2E_SESSION,
+  E2E_TOOL_PROMPT,
+  E2E_USER,
+} from './support/constants.ts';
 
 test('streams a broker response, persists it, and resumes after reload', async ({ page }) => {
   const prompt = 'Explain where this answer is running.';
@@ -129,62 +135,84 @@ test('keeps a long conversation inside the transcript viewport', async ({ page }
   await expect(sendButton).toBeVisible();
 });
 
-/** Turn agent mode on through the composer's mode menu. */
-async function enableAgentMode(page: Page): Promise<void> {
-  const toggle = page.getByRole('button', { name: 'Agent mode' });
-  await expect(toggle).toBeEnabled();
-  await toggle.click();
-  await page.getByRole('button', { name: 'Auto' }).click();
+/**
+ * There is no agent toggle any more — the harness rides every request — so what
+ * decides whether the fixture reaches for tools is the prompt, exactly as it
+ * would with a real model.
+ */
+async function askWithTools(page: Page, prompt: string): Promise<void> {
+  await page.getByLabel('Message your local model').fill(`${prompt} ${E2E_TOOL_PROMPT}`);
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+}
+
+/** The agent's turn: every tool call it made, on the rail. */
+function timeline(page: Page) {
+  return page.getByRole('article', { name: 'Assistant message' });
 }
 
 test('an approved agent turn runs its tools, answers, and survives a reload', async ({ page }) => {
   await page.goto('/chat');
   await expect(page.getByText('Relay connected')).toBeVisible();
-  await enableAgentMode(page);
+  await askWithTools(page, 'What is in my notes?');
 
-  await page.getByLabel('Message your local model').fill('What is in my notes?');
+  // Tool calls land on the timeline; the todo call folds into one entry.
+  await expect(timeline(page).getByText('Wrote a plan', { exact: true })).toBeVisible();
+  await expect(timeline(page).getByText('Reading notes.md', { exact: true })).toBeVisible();
+
+  // A clarify docks onto the composer, and the composer offers option n+1.
+  const question = page.getByRole('group', { name: 'The agent needs a decision' });
+  await expect(question.getByText('How should the list be ordered?')).toBeVisible();
+  await question.getByRole('button', { name: 'By aisle', exact: true }).click();
+  await expect(question).not.toBeVisible();
+
+  // A permission gate is a card on the rail, with its own keys on its buttons.
+  const gate = page.getByRole('group', { name: 'Permission needed' });
+  await expect(gate.getByText('Write groceries.txt', { exact: true })).toBeVisible();
+  await gate.getByRole('button', { name: /^Allow/ }).click();
+
+  await expect(gate).not.toBeVisible();
+  await expect(timeline(page).getByText('Writing groceries.txt', { exact: true })).toBeVisible();
+  await expect(timeline(page).getByText(E2E_DEVICE_REPLY, { exact: true })).toBeVisible();
+  // Upserts leave one entry per part, not one per state change.
+  await expect(timeline(page).getByText('Reading notes.md', { exact: true })).toHaveCount(1);
+
+  // The parts persisted with the row. A finished turn folds its work away, so
+  // the stub has to be opened before any of it is on screen again.
+  await page.reload();
+  await expect(timeline(page).getByText(E2E_DEVICE_REPLY, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Show the work' }).click();
+  await expect(timeline(page).getByText('Reading notes.md', { exact: true })).toBeVisible();
+  await expect(timeline(page).getByText('Writing groceries.txt', { exact: true })).toBeVisible();
+});
+
+test('a typed answer reaches the device even while the turn is running', async ({ page }) => {
+  await page.goto('/chat');
+  await expect(page.getByText('Relay connected')).toBeVisible();
+  await askWithTools(page, 'What is in my notes?');
+
+  const question = page.getByRole('group', { name: 'The agent needs a decision' });
+  await expect(question).toBeVisible();
+
+  // The turn is mid-flight, which used to disable the composer outright.
+  const composer = page.getByLabel('Message your local model');
+  await expect(composer).toHaveAttribute('placeholder', 'Type your own answer');
+  await composer.fill('by whatever order you like');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
 
-  // The scripted turn: parts stream, then a permission card blocks on us.
-  const activity = page.getByRole('log', { name: 'Agent activity' });
-  await expect(activity.getByText('Updating the plan', { exact: true })).toBeVisible();
-  await expect(activity.getByText('Reading notes.md', { exact: true })).toBeVisible();
-
-  const card = page.getByRole('group', { name: 'The agent is asking' });
-  await expect(card.getByText('Write groceries.txt', { exact: true })).toBeVisible();
-  await card.getByRole('button', { name: 'Allow', exact: true }).click();
-
-  await expect(card).not.toBeVisible();
-  await expect(activity.getByText('Writing groceries.txt', { exact: true })).toBeVisible();
-  await expect(
-    page
-      .getByRole('article', { name: 'Assistant message' })
-      .getByText(E2E_DEVICE_REPLY, { exact: true }),
-  ).toBeVisible();
-  // Upserts leave one row per part, not one per state change.
-  await expect(activity.getByText('Reading notes.md', { exact: true })).toHaveCount(1);
-
-  // The parts persisted with the row: a reload shows the same activity.
-  await page.reload();
-  await expect(
-    page
-      .getByRole('article', { name: 'Assistant message' })
-      .getByText(E2E_DEVICE_REPLY, { exact: true }),
-  ).toBeVisible();
-  await expect(activity.getByText('Reading notes.md', { exact: true })).toBeVisible();
-  await expect(activity.getByText('Writing groceries.txt', { exact: true })).toBeVisible();
+  await expect(question).not.toBeVisible();
+  await expect(page.getByRole('group', { name: 'Permission needed' })).toBeVisible();
 });
 
 test('a denied ask fails the tool and the agent says so', async ({ page }) => {
   await page.goto('/chat');
   await expect(page.getByText('Relay connected')).toBeVisible();
-  await enableAgentMode(page);
+  await askWithTools(page, 'Try to write something.');
 
-  await page.getByLabel('Message your local model').fill('Try to write something.');
-  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  const question = page.getByRole('group', { name: 'The agent needs a decision' });
+  await question.getByRole('button', { name: /^Skip/ }).click();
 
-  const card = page.getByRole('group', { name: 'The agent is asking' });
-  await card.getByRole('button', { name: 'Deny', exact: true }).click();
+  const gate = page.getByRole('group', { name: 'Permission needed' });
+  await gate.getByRole('button', { name: /^Not now/ }).click();
 
   await expect(
     page.getByText('The write was declined, so nothing was changed.', { exact: false }),
