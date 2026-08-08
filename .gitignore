@@ -48,3 +48,7 @@ ds-bundle/
 .design-sync/.cache/
 .design-sync/learnings/
 .design-sync/node_modules
+
+# Design handoffs live beside the repo while an implementation is read from
+# them; they are references, not source, and are not ours to ship.
+Hearthscale Agent Interface Design/
