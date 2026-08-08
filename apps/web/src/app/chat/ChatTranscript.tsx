@@ -12,6 +12,7 @@ import {
   DecisionsCard,
   EditIcon,
   GuardIcon,
+  HearthPulse,
   IconButton,
   MonoLabel,
   PermissionCard,
@@ -242,7 +243,18 @@ function MessageTurn({
         </div>
       )}
 
-      {working && <WorkingIndicator parts={parts} gate={gate} run={run} />}
+      {/* Two indicators, and never both at once. A turn that reached for
+          tools gets the working status while it works — a subject, a phase and
+          a clock. Every turn, tool-using or not, then gets the small readout
+          under its answer: the mark, how long it took, how many tokens. That
+          readout is the whole indicator for a plain chat, which is what a
+          plain chat has always looked like. */}
+      {working && onRail && <WorkingIndicator parts={parts} gate={gate} run={run} />}
+      {run && (!onRail || !working) && (
+        <div className={onRail ? 'pl-[34px]' : ''}>
+          <RunIndicator run={run} />
+        </div>
+      )}
 
       {message.status === 'cancelled' && (
         <TurnFailure
@@ -494,6 +506,81 @@ function WorkingIndicator({
       thinking={gate === null}
     />
   );
+}
+
+/**
+ * The mark, thinking, and how long this answer took — anchored under the reply
+ * it belongs to, so it travels down the page as tokens land instead of sitting
+ * still above the composer.
+ *
+ * It stays after the run finishes, holding the final time, and only on the
+ * last generation: the next run mounts a new one further down and this one
+ * unmounts with its message's turn.
+ */
+function RunIndicator({ run }: { run: GenerationRun }) {
+  const { durationMs } = run;
+
+  return (
+    // `items-baseline` puts the text's baseline on the mark's floor — the bars
+    // sit on the bottom edge of their own box, so the two line up exactly.
+    <div role="status" className="mt-4 flex items-baseline gap-[9px]">
+      <HearthPulse size={15} state={durationMs === null ? 'thinking' : 'idle'} />
+      {/* Lowercase, unlike <MonoLabel>: this is a measurement, not a caption.
+          Nudged up off the baseline — the mark's round caps overshoot its box
+          slightly, so a true baseline match sits visually low. */}
+      <span
+        className="relative top-[-1.5px] font-mono text-[10.5px] tracking-[0.04em]"
+        style={{ color: 'var(--fg3)' }}
+      >
+        {durationMs === null ? <Elapsed startedAt={run.startedAt} /> : formatElapsed(durationMs)}
+        {run.tokens > 0 ? (
+          ` · ${formatTokens(run.tokens)} tokens`
+        ) : durationMs === null ? (
+          <ThinkingDots />
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Shown where the token count will be, while there is nothing to count: the
+ * model is prefilling or reasoning, and a reasoning model can do that for
+ * minutes with no visible output at all. The timer alone reads as a hang;
+ * "thinking…" with loading dots reads as work.
+ */
+function ThinkingDots() {
+  return (
+    <span aria-label="thinking">
+      {' · thinking'}
+      {[0, 1, 2].map((index) => (
+        <span
+          key={index}
+          aria-hidden="true"
+          style={{
+            opacity: 0,
+            animation: `hs-think-dot 1.2s ease-in-out ${index * 0.15}s infinite`,
+          }}
+        >
+          .
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * `847` · `1K` · `1.3K` · `12.4K` · `100K` · `1M` · `1.3M`.
+ *
+ * One decimal until the unit reaches three digits, then whole steps — so the
+ * last digit is always worth reading. Both thresholds are set on the *rounded*
+ * value rather than the raw one: 99,950 reads `100K`, not `99.9K`.
+ */
+function formatTokens(tokens: number): string {
+  if (tokens < 1000) return String(tokens);
+  const [divisor, unit] = tokens < 999_500 ? [1000, 'K'] : [1_000_000, 'M'];
+  const value = tokens / divisor;
+  return `${value >= 99.95 ? Math.round(value) : Math.round(value * 10) / 10}${unit}`;
 }
 
 /** Ticks while a generation runs. Isolated so the tick re-renders this label

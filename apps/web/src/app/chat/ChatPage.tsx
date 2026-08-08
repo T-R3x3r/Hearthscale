@@ -118,9 +118,11 @@ export function ChatPage() {
   // freely, ask before changing anything — is the mode that is safe to hand
   // someone who has not read a settings page.
   const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>('auto');
-  // The right-hand task panel. Open by default: the plan and the reachable
-  // tool list are the two things the design exists to keep visible.
-  const [panelOpen, setPanelOpen] = useState(true);
+  // The right-hand task panel. `null` means "follow the work": it appears when
+  // the turn in hand starts calling tools and stays away in a plain chat,
+  // where it would have nothing to say. Toggling it from the header pins it
+  // open or shut until the conversation changes.
+  const [panelPreference, setPanelPreference] = useState<boolean | null>(null);
   // Answers given this session, surfaced back as "Decisions on record". They
   // are not persisted — the wire carries the answer to the device, and no row
   // records what was asked (`docs/mvp/06-agent-harness.md` §4.1).
@@ -184,6 +186,7 @@ export function ChatPage() {
     setPendingAsk(null);
     setDecisions([]);
     setPermissionMode('auto');
+    setPanelPreference(null);
     void getConversation(conversationId).then((result) => {
       if (cancelled) return;
       setDetailLoading(false);
@@ -702,6 +705,7 @@ export function ChatPage() {
       ? lastParts.parts
       : []
     : (lastAssistant?.parts ?? []);
+  const panelOpen = panelPreference ?? panelParts.length > 0;
   const toolCount = toolRowsOf(selectedDevice).length;
 
   const permission = {
@@ -739,7 +743,7 @@ export function ChatPage() {
               size="md"
               aria-label={panelOpen ? 'Hide the task panel' : 'Show the task panel'}
               title={panelOpen ? 'Hide the task panel' : 'Show the task panel'}
-              onClick={() => setPanelOpen(!panelOpen)}
+              onClick={() => setPanelPreference(!panelOpen)}
               className="max-lg:hidden"
               style={panelOpen ? { color: 'var(--fg)' } : undefined}
             >
@@ -1205,7 +1209,7 @@ function Notices({
   }
 
   return (
-    <div className="mb-3 flex flex-col items-start gap-2">
+    <div className="mb-3 flex flex-col items-center gap-2">
       {!hasDevices && (
         <Notice>
           <StatusDot size={7} on={false} />
