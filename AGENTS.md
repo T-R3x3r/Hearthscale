@@ -91,6 +91,20 @@ here is [`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md).
    together**. Platform choices live behind `system_store()` /
    `system_probe()` and per-platform internals in `singleton`/`engine`;
    `client.yml`'s Linux and Windows matrix legs are what keep both honest.
+8. **Remote compute versus local agency**
+   ([`docs/mvp/07-local-agent-rework.md`](docs/mvp/07-local-agent-rework.md),
+   decided 2026-08-08) — **inference and action are separate concerns.** A
+   paired compute device is an inference resource: providing a model must never
+   make its filesystem, processes or credentials remotely controllable. Agent
+   tools, permissions, MCP credentials and execution belong to a locally
+   installed desktop interface on the computer where the action happens, which
+   may use a local model or a paired remote one. Remote agency returns only
+   under a grant created on the acting computer — **the wire can only narrow a
+   grant, never widen one.** This supersedes the execution-location, web-agent
+   and permission design in
+   [`06-agent-harness.md`](docs/mvp/06-agent-harness.md); that document is the
+   implementation record, not the architecture. Do not extend
+   `client/core/src/agent` in place.
 
 **Everything else is open and must not be assumed** — pricing and legal above
 all. The mockup site contains placeholder copy and invented pricing; do **not**

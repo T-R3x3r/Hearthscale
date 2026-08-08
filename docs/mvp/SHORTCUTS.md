@@ -606,6 +606,12 @@ supports exactly this, it is a one-word change to the constant plus a UI
 affordance. Making it a default is a product-and-legal decision with a
 privacy-notice change attached; it is not a default in a `const`.
 
+**Superseded 2026-08-08** by
+[`07-local-agent-rework.md`](07-local-agent-rework.md), which removes the seeded
+default in Phase 0 along with the general-purpose MCP host, and reopens the
+provider question entirely. **The entry stands until Phase 0 lands** — every
+build shipped before then carries this live.
+
 ### 5.4 The agent's permission mode is a wire field, not a device setting — **High**
 
 `agentOptions.mode` ([`messages.ts`](../../packages/protocol/src/messages.ts))
@@ -640,6 +646,14 @@ broker" into "trust the broker up to a limit set locally". Worth pairing with a
 design note for §5.1's E2EE work: **the mode belongs inside the encrypted
 envelope**, not in routing metadata, or E2EE will protect the prompt and leave
 the permission decision readable and forgeable by the relay.
+
+**Superseded 2026-08-08** by
+[`07-local-agent-rework.md`](07-local-agent-rework.md), which answers this at the
+architecture rather than patching the mode: the remote surface loses tool
+authority entirely, and remote agency returns only under a grant created on the
+computer it acts on — _"the wire can only narrow a grant, never widen one."_ The
+E2EE note above survives the rework and is the reason E2EE became a listed
+dependency there. **The entry stands until Phase 0 lands.**
 
 ---
 
@@ -1660,6 +1674,14 @@ Two of the harness's costs are filed under §5 instead, because they are
 positioning rather than engineering: **§5.3** (a third-party search server
 seeded into every install) and **§5.4** (the permission mode is a wire field
 with no device-side ceiling). Read those two with this section.
+
+> **Superseded 2026-08-08.** [`07-local-agent-rework.md`](07-local-agent-rework.md)
+> moves the tool loop off the remotely reachable compute device entirely, so
+> §10.1 and §10.2 are answered by removal rather than by the fixes written
+> below. **Nothing here is fixed yet**: the harness is live in every current
+> build, and these entries stay open until the rework's Phase 0 lands. §10.3
+> and §10.4 concern code the rework may reuse, so their fixes still apply on
+> their own terms.
 
 ### 10.1 Prompt injection is answered by a sentence in the prompt — **High**
 

@@ -234,11 +234,18 @@ operationally complete.
   builds or tests it, and its only tie to the TypeScript side is the fixture
   corpus in `packages/protocol/fixtures/` that both suites read. Since
   2026-08-04 it also carries the **agent layer** (`client/core/src/agent`):
-  the tool-calling loop, the tool registry, and the risk-tier policy — the
-  loop runs on the device, never in the broker or browser, and the wire only
-  carries the user-visible stream plus `inference.part` records
+  the tool-calling loop, the tool registry, and the risk-tier policy.
+  **Superseded 2026-08-08** — the agent layer is being moved off the
+  remotely reachable compute device; the daemon's decided role is inference
+  only, and tools, permissions and credentials belong to a local desktop
+  interface on the acting computer
+  ([`docs/mvp/07-local-agent-rework.md`](mvp/07-local-agent-rework.md)). The
+  code below `src/agent` remains as the implementation record and as
+  potentially reusable work; do not extend it in place
   ([`docs/mvp/06-agent-harness.md`](mvp/06-agent-harness.md)).
-- **`client/app`** — the planned Tauri "Hearth" tray app; does not exist yet.
+- **`client/app`** — the Tauri shell, built and signed on macOS and Windows,
+  and the surface the local agent interface grows into (Electron versus
+  extending it is open — see the rework plan).
 
 ### Hosting the MVP here — decided 2026-07-25
 
