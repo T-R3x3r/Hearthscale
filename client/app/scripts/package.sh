@@ -196,11 +196,36 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create \
-  -volname "$PRODUCT" \
-  -srcfolder "$STAGE" \
-  -ov -format UDZO \
-  "$DMG" >/dev/null
+
+# ⚠️ **`hdiutil create` is flaky on a CI runner and the retry is not optional.**
+#
+# It builds the image by attaching it and copying `-srcfolder` in, so it loses
+# to anything else touching the disk at that moment — Spotlight indexing the
+# staging directory, or a volume of the same name that a previous attempt left
+# mounted. It fails with "Resource busy", which says nothing about the app and
+# everything about the machine.
+#
+# Release client-v0.4.2 died here: a signed, *notarized*, stapled app thrown
+# away on the last step before the disk image. Unmount a stale volume, then
+# give it three goes.
+for attempt in 1 2 3; do
+  [ -d "/Volumes/$PRODUCT" ] && hdiutil detach "/Volumes/$PRODUCT" -force >/dev/null 2>&1 || true
+  if hdiutil create \
+    -volname "$PRODUCT" \
+    -srcfolder "$STAGE" \
+    -ov -format UDZO \
+    "$DMG" >/dev/null 2>"$STAGE.err"; then
+    break
+  fi
+  cat "$STAGE.err" >&2
+  if [ "$attempt" = 3 ]; then
+    echo "::error::hdiutil create failed three times; the app built and notarized fine" >&2
+    exit 1
+  fi
+  echo "  hdiutil create failed (attempt $attempt/3), retrying in 10s" >&2
+  sleep 10
+done
+rm -f "$STAGE.err"
 
 # A DMG is signed too, so Gatekeeper can vouch for the container the user
 # actually double-clicks rather than only for what is inside it.
