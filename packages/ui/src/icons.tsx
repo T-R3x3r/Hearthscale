@@ -213,6 +213,33 @@ export const GuardIcon = icon(
   </>,
 );
 
+/**
+ * A toolbox — what the agent can reach in a conversation. Distinct from
+ * `PairIcon`, which means pairing a device and nothing else, and from
+ * `ArchiveIcon`, which is a folder of files. @category Icons
+ */
+export const ToolsIcon = icon(
+  <>
+    <rect x="2.5" y="7" width="15" height="9" rx="1.5" />
+    <path d="M7 7V5.8A1.3 1.3 0 0 1 8.3 4.5h3.4A1.3 1.3 0 0 1 13 5.8V7" />
+    <path d="M2.5 11.2h15" />
+    <path d="M8.6 11.2v1.5h2.8v-1.5" />
+  </>,
+);
+
+/** A plug — one connected MCP server, or the network a tool reaches over.
+ *  @category Icons */
+export const PlugIcon = icon(
+  <>
+    <path d="M7.5 2.5v4M12.5 2.5v4" />
+    <path d="M5 6.5h10v3a5 5 0 0 1-10 0z" />
+    <path d="M10 14.5v3" />
+  </>,
+);
+
+/** The composer's add-context control. @category Icons */
+export const PlusIcon = icon(<path d="M10 4.5v11M4.5 10h11" />, { strokeWidth: 1.6 });
+
 /** @category Icons */
 export const SendIcon = icon(
   <>

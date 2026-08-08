@@ -35,20 +35,38 @@ import {
   EditIcon,
   GoldActionButton,
   Mark,
+  IconButton,
+  MenuItem,
+  MenuSeparator,
   MonoLabel,
   Notice,
-  PairIcon,
+  PlugIcon,
   QuestionCard,
   SearchIcon,
+  SidebarIcon,
   StatusDot,
+  ToolsIcon,
 } from '@hearthscale/ui';
 import { PageHeader } from '../PageHeader.tsx';
 import { RouteLink } from '../RouteLink.tsx';
-import { authClient } from '../auth-client.ts';
 import { ChatTranscript, type GenerationRun } from './ChatTranscript.tsx';
 import { TaskPanel, toolRowsOf } from './TaskPanel.tsx';
 import { planOf, resultsOf } from './agent-view.ts';
 import type { RelayInferenceMessage, RelayStatus } from './useRelay.ts';
+
+/**
+ * The empty screen's heading. Deliberately nameless: the product asks for an
+ * email and a device, never a name, so "Welcome back, Simon" would either be
+ * a guess or a field invented to fill a heading. These say the same warm thing
+ * without claiming to know who is reading.
+ */
+const GREETINGS = [
+  'Welcome back',
+  'Ready when you are',
+  'What are we working on?',
+  'Where should we start?',
+  'Good to see you',
+];
 
 const MAX_PROMPT_CHARS = 32_000;
 /** Reclaim the context window deliberately (`docs/mvp/06-agent-harness.md` §7.6). */
@@ -621,9 +639,9 @@ export function ChatPage() {
   const active = activeRef.current;
   void activityVersion; // State is the render trigger; the source of truth stays in the ref.
 
-  const { data: session } = authClient.useSession();
-  const firstName = session?.user.name?.trim().split(/\s+/)[0];
-  const greeting = firstName ? `Welcome back, ${firstName}` : 'Welcome back';
+  // Picked once per mount, not per render — a heading that reshuffles while
+  // you type reads as a glitch rather than as warmth.
+  const [greeting] = useState(() => GREETINGS[Math.floor(Math.random() * GREETINGS.length)]);
 
   /**
    * Stick to the bottom, unless the user has left it. `scrollTop` in a layout
@@ -691,6 +709,12 @@ export function ChatPage() {
     onModeChange: setPermissionMode,
     disabledReason: agentDisabledReason,
   };
+  const addMenu = (
+    <AddContextMenu
+      device={selectedDevice}
+      onOpenDevices={() => void navigate(toApp('/devices'))}
+    />
+  );
   const notices = (
     <Notices
       relayStatus={data.relayStatus}
@@ -707,7 +731,23 @@ export function ChatPage() {
 
   return (
     <>
-      <PageHeader title={title}>
+      <PageHeader
+        title={title}
+        actions={
+          emptyState ? null : (
+            <IconButton
+              size="md"
+              aria-label={panelOpen ? 'Hide the task panel' : 'Show the task panel'}
+              title={panelOpen ? 'Hide the task panel' : 'Show the task panel'}
+              onClick={() => setPanelOpen(!panelOpen)}
+              className="max-lg:hidden"
+              style={panelOpen ? { color: 'var(--fg)' } : undefined}
+            >
+              <SidebarIcon size={18} />
+            </IconButton>
+          )
+        }
+      >
         <ModelPicker
           devices={devices ?? []}
           onlineDevices={onlineDevices}
@@ -751,14 +791,8 @@ export function ChatPage() {
               }
               autoFocus
               permission={permission}
-              tools={{ count: toolCount, onClick: () => setPanelOpen(true) }}
-              footer={
-                <>
-                  <MonoLabel>{runtimeLabel}</MonoLabel>
-                  <span className="flex-1" />
-                  <MonoLabel>Runs on your device · no cloud relay</MonoLabel>
-                </>
-              }
+              toolCount={toolCount}
+              addMenu={addMenu}
               textareaRef={textareaRef}
             />
             <IdeaList
@@ -833,7 +867,8 @@ export function ChatPage() {
                   stopping={active?.phase === 'stopping'}
                   placeholder={question ? 'Type your own answer' : 'Message your local model'}
                   permission={permission}
-                  tools={{ count: toolCount, onClick: () => setPanelOpen(!panelOpen) }}
+                  toolCount={toolCount}
+                  addMenu={addMenu}
                   optionNumber={question ? String(questionOptions.length + 1) : null}
                   joined={question !== null}
                   textareaRef={textareaRef}
@@ -874,6 +909,55 @@ export function ChatPage() {
 }
 
 /**
+ * The `+` menu. Nothing here adds context on the spot, because the browser
+ * cannot: a folder is granted by answering a `request_directory` gate in the
+ * conversation, and servers and skills are files on the device. What each row
+ * does is show the count and open the one page that lists them — Devices, not
+ * Settings, which has no agent sections at all.
+ *
+ * Attachments are deliberately absent rather than present and disabled: the
+ * wire has no way to carry a file into a turn, so the row would be a promise.
+ */
+function AddContextMenu({
+  device,
+  onOpenDevices,
+}: {
+  device: DeviceSummary | null;
+  onOpenDevices: () => void;
+}) {
+  const folders = device?.agentFolders?.length ?? 0;
+  const servers = device?.mcpServers?.filter((server) => server.status === 'ready').length ?? 0;
+  const skills = device?.agentSkills?.filter((skill) => skill.loaded).length ?? 0;
+
+  return (
+    <>
+      <MenuItem
+        icon={<ArchiveIcon size={20} />}
+        trailing={<MonoLabel>{folders}</MonoLabel>}
+        onClick={onOpenDevices}
+      >
+        Folder access
+      </MenuItem>
+      <MenuItem
+        icon={<PlugIcon size={20} />}
+        trailing={<MonoLabel>{servers}</MonoLabel>}
+        onClick={onOpenDevices}
+      >
+        MCP servers
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem
+        icon={<ToolsIcon size={20} />}
+        trailing={<MonoLabel>{skills}</MonoLabel>}
+        onClick={onOpenDevices}
+      >
+        Skills
+      </MenuItem>
+    </>
+  );
+}
+
+/**
  * Openers for the empty screen. Deliberately phrased as the kind of work the
  * harness can actually take on — files, search, the web, a document — rather
  * than as feature names. Clicking one fills the draft; it never sends.
@@ -895,7 +979,7 @@ const IDEAS: { label: string; prompt: string; tools: string; icon: ReactNode }[]
     label: 'Look something up and summarise it',
     prompt: 'Search the web for ',
     tools: 'web · search',
-    icon: <PairIcon size={18} />,
+    icon: <PlugIcon size={18} />,
   },
   {
     label: 'Read a document and pull out what matters',

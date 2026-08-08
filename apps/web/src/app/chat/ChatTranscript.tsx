@@ -149,25 +149,38 @@ function MessageTurn({
   const streaming = message.status === 'streaming';
   const interrupted = streaming && !active;
   const working = streaming && active;
+  // A turn that reached for nothing has no rail, and its answer is indented by
+  // nothing either — that is what makes a plain chat look exactly as it did.
+  const onRail = timelineEntries(parts).length > 0 || gate !== null || decisions.length > 0;
 
   return (
     <div role="article" aria-label="Assistant message" className="group mb-[30px]">
-      <AgentTimeline
-        parts={parts}
-        live={working}
-        gate={gate}
-        decisions={decisions}
-        onAnswerGate={onAnswerGate}
-        collapsible={!working && !interrupted}
-      />
+      {onRail && (
+        <AgentTimeline
+          parts={parts}
+          live={working}
+          gate={gate}
+          decisions={decisions}
+          onAnswerGate={onAnswerGate}
+          collapsible={!working}
+          continues={message.content !== ''}
+        />
+      )}
 
       {message.content !== '' && (
-        <div className="relative mb-6 pl-[34px]">
-          <span
-            aria-hidden="true"
-            className="absolute top-[13px] left-[8.5px] size-[9px] rounded-full"
-            style={{ background: 'var(--gold)' }}
-          />
+        <div className={`relative mb-6 ${onRail ? 'pl-[34px]' : ''}`}>
+          {/* The answer is the last node on the rail. It draws no line of its
+              own: whatever sits above it — the last entry, or the collapsed
+              stub — already runs its rail past its own bottom edge and down to
+              here. A second rail belonging to this element would paint over
+              the dot above it, because it comes later in the document. */}
+          {onRail && (
+            <span
+              aria-hidden="true"
+              className="absolute top-[13px] left-[8.5px] size-[9px] rounded-full"
+              style={{ background: 'var(--gold)' }}
+            />
+          )}
           <div className={`chat-markdown ${working ? 'hs-stream-tail' : ''}`}>
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
@@ -279,6 +292,7 @@ function AgentTimeline({
   decisions,
   onAnswerGate,
   collapsible,
+  continues,
 }: {
   parts: StoredPart[];
   live: boolean;
@@ -286,6 +300,8 @@ function AgentTimeline({
   decisions: Decision[];
   onAnswerGate: (allow: boolean) => void;
   collapsible: boolean;
+  /** The answer follows on the same rail, so the last entry keeps its line. */
+  continues: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const entries = timelineEntries(parts);
@@ -304,7 +320,11 @@ function AgentTimeline({
 
             {entries.map((entry, index) => {
               const last =
-                index === entries.length - 1 && gate === null && decisions.length === 0 && !live;
+                index === entries.length - 1 &&
+                gate === null &&
+                decisions.length === 0 &&
+                !live &&
+                !continues;
               if (entry.kind === 'plan') {
                 return (
                   <TimelineEntry key={entry.key} last={last}>
@@ -330,13 +350,13 @@ function AgentTimeline({
             })}
 
             {decisions.length > 0 && (
-              <TimelineEntry last={gate === null && !live}>
+              <TimelineEntry last={gate === null && !live && !continues}>
                 <DecisionsCard decisions={decisions} />
               </TimelineEntry>
             )}
 
             {gate && (
-              <TimelineEntry tone="active" last={!live}>
+              <TimelineEntry tone="active" last={!live && !continues}>
                 <PermissionCard
                   icon={
                     gate.kind === 'directory' ? <ArchiveIcon size={20} /> : <GuardIcon size={20} />

@@ -31,9 +31,19 @@ export function RelayIndicator() {
 /**
  * The slim page header: title left, relay state right, and anything a page
  * wants beside its title (chat puts the device·model picker there) between.
- * On phones a two-stripe button leads, opening the sidebar drawer.
+ * `actions` sits past the relay readout, at the far right — that is where a
+ * pane toggle belongs, because it acts on the whole screen rather than on the
+ * page's content. On phones a two-stripe button leads, opening the sidebar.
  */
-export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+export function PageHeader({
+  title,
+  children,
+  actions,
+}: {
+  title: string;
+  children?: ReactNode;
+  actions?: ReactNode;
+}) {
   const { setSidebarOpen } = useAppData();
   return (
     <header
@@ -55,6 +65,7 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
       </p>
       {children}
       <RelayIndicator />
+      {actions}
     </header>
   );
 }

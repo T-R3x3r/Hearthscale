@@ -8,8 +8,8 @@ import {
   LaptopIcon,
   ListRow,
   MonoLabel,
-  PairIcon,
   PlanRow,
+  PlugIcon,
   StatusDot,
 } from '@hearthscale/ui';
 import type { DeviceSummary } from '../api.ts';
@@ -55,7 +55,7 @@ export function TaskPanel({ plan, results, device }: TaskPanelProps) {
     <aside
       aria-label="Task panel"
       className="w-[336px] flex-none overflow-y-auto border-l px-4 pt-4 pb-6 max-lg:hidden"
-      style={{ borderColor: 'var(--line)', background: 'var(--side)' }}
+      style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}
     >
       <Section title="Progress" count={plan.length > 0 ? `${done} of ${plan.length}` : '—'} first>
         {plan.length === 0 ? (
@@ -219,7 +219,7 @@ export function toolRowsOf(device: DeviceSummary | null): ToolRow[] {
   for (const server of device.mcpServers ?? []) {
     rows.push({
       key: `mcp:${server.name}`,
-      icon: <PairIcon size={20} />,
+      icon: <PlugIcon size={20} />,
       title: `${server.name} (MCP)`,
       sub:
         server.status === 'ready'

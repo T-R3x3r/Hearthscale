@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { ChevronDownIcon, CheckIcon, GuardIcon, PairIcon, SendIcon } from './icons.js';
+import { ChevronDownIcon, CheckIcon, GuardIcon, PlusIcon, SendIcon, ToolsIcon } from './icons.js';
 import { Menu } from './Menu.js';
 import { MonoLabel } from './Typography.js';
 import { OptionNumber } from './QuestionCard.js';
@@ -33,11 +33,6 @@ export interface ComposerPermissionControl {
   disabledReason?: string | null;
 }
 
-export interface ComposerToolsControl {
-  count: number;
-  onClick: () => void;
-}
-
 export interface ComposerProps {
   draft: string;
   onDraftChange: (draft: string) => void;
@@ -51,10 +46,13 @@ export interface ComposerProps {
   autoFocus?: boolean;
   /** Omit to hide the permission control (surfaces with no agent behind them). */
   permission?: ComposerPermissionControl | null;
-  /** The reachable-tool readout; clicking it opens the task panel. */
-  tools?: ComposerToolsControl | null;
-  /** The bar under the composer on the empty screen — tools, mode, provenance. */
-  footer?: ReactNode;
+  /**
+   * How many things the agent can reach, shown as a readout. Not a control —
+   * the task panel is where the list lives, and the header is what opens it.
+   */
+  toolCount?: number | null;
+  /** `MenuItem`s for the `+` menu. Omit to hide the control entirely. */
+  addMenu?: ReactNode;
   /** The next option's number, when a `QuestionCard` is docked above. */
   optionNumber?: string | null;
   /** Square the top corners and drop the shadow, joining a card above. */
@@ -68,8 +66,8 @@ export interface ComposerProps {
 
 /**
  * The message box, and the one control surface for how the agent behaves:
- * two rows inside a single 18px panel — the draft above, and below it the
- * reachable-tool count, the permission mode and send.
+ * two rows inside a single 18px panel — the draft above, and below it the `+`
+ * menu, the reachable-tool count, the permission mode and send.
  *
  * It is the only place in the product that carries a shadow at rest, and it
  * gives that shadow up when a `QuestionCard` docks onto it: two stacked
@@ -88,15 +86,16 @@ export function Composer({
   placeholder = 'Message your local model',
   autoFocus,
   permission = null,
-  tools = null,
-  footer,
+  toolCount = null,
+  addMenu,
   optionNumber = null,
   joined = false,
   textareaRef,
 }: ComposerProps) {
   const innerRef = useRef<HTMLTextAreaElement | null>(null);
   const ref = textareaRef ?? innerRef;
-  const [permissionMenu, setPermissionMenu] = useState(false);
+  const [menu, setMenu] = useState<'add' | 'permission' | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   // Overflow stays hidden until the cap is actually hit: the measured
   // scrollHeight rounds down from a fractional line-height, and that sub-pixel
@@ -110,12 +109,30 @@ export function Composer({
     el.style.overflowY = capped ? 'auto' : 'hidden';
   }, [draft, ref]);
 
+  // Any press outside the open menu closes it — including a press elsewhere
+  // *inside* the composer, which is why this tests the menu's own subtree
+  // rather than the composer's. Escape closes it too: a menu that can only be
+  // dismissed with the mouse is a menu a keyboard user is stuck in.
   useEffect(() => {
-    if (!permissionMenu) return;
-    const dismiss = () => setPermissionMenu(false);
-    document.addEventListener('mousedown', dismiss);
-    return () => document.removeEventListener('mousedown', dismiss);
-  }, [permissionMenu]);
+    if (menu === null) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      const open = rootRef.current?.querySelector('[data-composer-menu]');
+      if (target && open?.contains(target)) return;
+      setMenu(null);
+    };
+    // `KeyboardEvent` here is the DOM one, not React's synthetic type of the
+    // same name imported above.
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(null);
+    };
+    document.addEventListener('mousedown', onPointerDown, true);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown, true);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menu]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -127,9 +144,15 @@ export function Composer({
     PERMISSION_MODES.find((entry) => entry.mode === permission?.mode)?.label ?? 'Manual';
 
   return (
-    <div className="relative" onMouseDown={(event) => event.stopPropagation()}>
-      {permissionMenu && permission && (
-        <FloatingMenu left={10} width={288}>
+    <div ref={rootRef} className="relative" onMouseDown={(event) => event.stopPropagation()}>
+      {menu === 'add' && (
+        <FloatingMenu left={10} width={252}>
+          {addMenu}
+        </FloatingMenu>
+      )}
+
+      {menu === 'permission' && permission && (
+        <FloatingMenu left={56} width={288}>
           <div className="px-2.5 pt-1.5 pb-2">
             <MonoLabel>Agent permissions</MonoLabel>
           </div>
@@ -139,7 +162,7 @@ export function Composer({
               type="button"
               onClick={() => {
                 permission.onModeChange(entry.mode);
-                setPermissionMenu(false);
+                setMenu(null);
               }}
               className="flex w-full cursor-pointer items-start gap-2.5 rounded-(--r-sm) border-0 bg-transparent px-2.5 py-2 text-left hover:bg-(--hover)"
             >
@@ -197,11 +220,25 @@ export function Composer({
         </div>
 
         <div className="flex items-center gap-1.5 px-2.5 pt-1 pb-2.5">
-          {tools && (
-            <ControlButton title="Tools in this task" onClick={tools.onClick}>
-              <PairIcon size={20} />
-              <span className="font-mono text-[11px]">{tools.count} tools</span>
+          {addMenu && (
+            <ControlButton
+              title="Add context"
+              square
+              onClick={() => setMenu(menu === 'add' ? null : 'add')}
+            >
+              <PlusIcon size={20} />
             </ControlButton>
+          )}
+
+          {toolCount !== null && (
+            <span
+              title="What the agent can reach in this conversation"
+              className="flex h-8 items-center gap-[7px] px-[9px]"
+              style={{ color: 'var(--fg2)' }}
+            >
+              <ToolsIcon size={20} />
+              <span className="font-mono text-[11px]">{toolCount} tools</span>
+            </span>
           )}
 
           {permission && (
@@ -209,7 +246,7 @@ export function Composer({
               title={permission.disabledReason ?? 'Agent permissions'}
               disabled={Boolean(permission.disabledReason)}
               strong
-              onClick={() => setPermissionMenu(!permissionMenu)}
+              onClick={() => setMenu(menu === 'permission' ? null : 'permission')}
             >
               <GuardIcon size={20} />
               <span className="text-[13.5px] font-semibold">{modeLabel}</span>
@@ -253,15 +290,6 @@ export function Composer({
             </button>
           )}
         </div>
-
-        {footer && (
-          <div
-            className="flex flex-wrap items-center gap-4 rounded-b-[17px] border-t px-3.5 py-[9px]"
-            style={{ borderColor: 'var(--line)', background: 'var(--panel2)' }}
-          >
-            {footer}
-          </div>
-        )}
       </div>
     </div>
   );
@@ -279,6 +307,7 @@ function FloatingMenu({
 }) {
   return (
     <div
+      data-composer-menu
       className="absolute bottom-11 z-40 flex overflow-hidden rounded-(--r-lg)"
       style={{ left, filter: 'drop-shadow(0 10px 28px rgba(0,0,0,.34))' }}
     >
@@ -294,12 +323,14 @@ function ControlButton({
   children,
   onClick,
   disabled = false,
+  square = false,
   strong = false,
 }: {
   title: string;
   children: ReactNode;
   onClick: () => void;
   disabled?: boolean;
+  square?: boolean;
   strong?: boolean;
 }) {
   return (
@@ -310,7 +341,8 @@ function ControlButton({
       disabled={disabled}
       onClick={onClick}
       className={[
-        'flex h-8 cursor-pointer items-center gap-[7px] rounded-(--r) border-0 bg-transparent px-[9px]',
+        'flex h-8 cursor-pointer items-center gap-[7px] rounded-(--r) border-0 bg-transparent',
+        square ? 'w-8 justify-center' : 'px-[9px]',
         'hover:bg-(--hover) hover:text-(--fg)',
         'disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent',
       ].join(' ')}

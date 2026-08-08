@@ -59,7 +59,6 @@ export {
   Composer,
   type ComposerProps,
   type ComposerPermissionControl,
-  type ComposerToolsControl,
   type AgentPermissionMode,
 } from './Composer.js';
 
@@ -119,6 +118,9 @@ export {
   RegenerateIcon,
   EditIcon,
   AttachIcon,
+  ToolsIcon,
+  PlugIcon,
+  PlusIcon,
   SendIcon,
   CheckIcon,
   GuardIcon,
