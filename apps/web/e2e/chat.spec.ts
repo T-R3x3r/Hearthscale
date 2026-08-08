@@ -162,7 +162,10 @@ test('an approved agent turn runs its tools, answers, and survives a reload', as
   // A clarify docks onto the composer, and the composer offers option n+1.
   const question = page.getByRole('group', { name: 'The agent needs a decision' });
   await expect(question.getByText('How should the list be ordered?')).toBeVisible();
-  await question.getByRole('button', { name: 'By aisle', exact: true }).click();
+  // Not exact: an option carries its number chip, so its accessible name is
+  // "1By aisle" — which is also what makes the number readable to a screen
+  // reader, and why the chip is inside the button rather than beside it.
+  await question.getByRole('button', { name: /By aisle/ }).click();
   await expect(question).not.toBeVisible();
 
   // A permission gate is a card on the rail, with its own keys on its buttons.
