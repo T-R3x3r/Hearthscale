@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use crate::protocol::AskKind;
 
 use super::super::policy::Tier;
-use super::{clamp_line, AskSpec, Tool, ToolContext};
+use super::{clamp, AskSpec, Tool, ToolContext};
 
 pub struct Clarify;
 
@@ -39,17 +39,37 @@ impl Tool for Clarify {
         None
     }
 
+    /// The question, whole.
+    ///
+    /// ⚠️ **Not clamped.** Other titles are labels for something the user can
+    /// go and look at — a path, a command — so cutting them costs nothing. A
+    /// question is the thing itself, and it stays in the transcript after the
+    /// card is answered and gone, as the only record of what was asked. Clamped
+    /// to 100 characters it read "Should I remove all empty folders, just …
+    /// [line truncated]", which is not a question anyone can check an answer
+    /// against. The 2000 cap is a backstop against a runaway model, not a
+    /// display decision: a real question never comes near it.
     fn title(&self, args: &Value) -> String {
         match args.get("question").and_then(Value::as_str) {
-            Some(question) => clamp_line(question, 100),
+            Some(question) => clamp(question, 2_000, "…"),
             None => "A question for you".to_owned(),
         }
     }
 
+    /// ⚠️ **The card carries the question whole, never [`Self::title`].**
+    ///
+    /// A title is a label and may be clamped; this is the sentence the user
+    /// has to read before they can answer. Sharing the clamped string put
+    /// "… [line truncated]" in the middle of a question and asked the user to
+    /// choose anyway — a hundred characters is barely one clause.
     fn ask_spec(&self, args: &Value) -> Option<AskSpec> {
         Some(AskSpec {
             kind: AskKind::Clarify,
-            title: self.title(args),
+            title: args
+                .get("question")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .unwrap_or_else(|| "A question for you".to_owned()),
             detail: None,
             choices: args.get("choices").and_then(Value::as_str).map(str::to_owned),
         })
@@ -103,6 +123,8 @@ impl Tool for RequestDirectory {
         }
     }
 
+    /// Whole, for the same reason as `clarify`: a grant the user cannot read
+    /// in full is not a grant they can give.
     fn ask_spec(&self, args: &Value) -> Option<AskSpec> {
         Some(AskSpec {
             kind: AskKind::Directory,

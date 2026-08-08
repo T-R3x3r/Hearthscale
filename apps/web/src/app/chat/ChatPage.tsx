@@ -672,14 +672,6 @@ export function ChatPage() {
       ? (data.conversations?.find((item) => item.id === conversationId)?.title ??
         conversation?.title)
       : undefined) ?? 'New chat';
-  const canSend =
-    draft.trim() !== '' &&
-    draft.trim().length <= MAX_PROMPT_CHARS &&
-    selectedDevice !== null &&
-    selectedModel !== '' &&
-    data.relayStatus === 'connected' &&
-    !submitting &&
-    !active;
   const emptyState = !conversationId && (conversation?.messages.length ?? 0) === 0;
 
   // A clarify question docks onto the composer; a permission or directory ask
@@ -692,6 +684,33 @@ export function ChatPage() {
     .map((choice) => choice.trim())
     .filter(Boolean)
     .map((label) => ({ label }));
+
+  /**
+   * A draft is sendable in two different situations, and the second is easy to
+   * miss: while a clarify question is open the turn is still *running*, so
+   * every "is anything in flight" guard says no. That left the composer
+   * inviting an answer it then refused to send — placeholder reading "Type your
+   * own answer", option number n+1 in the corner, and a disabled stop button
+   * where send belongs. Answering a question is not starting a turn; it needs a
+   * draft and a relay to carry it, and nothing else.
+   */
+  const answering = question !== null;
+  const canSend =
+    draft.trim() !== '' &&
+    draft.trim().length <= MAX_PROMPT_CHARS &&
+    data.relayStatus === 'connected' &&
+    (answering || (selectedDevice !== null && selectedModel !== '' && !submitting && !active));
+
+  const submitDraft = () => {
+    const text = draft.trim();
+    if (text === '') return;
+    if (question) {
+      answerAsk({ allow: true, text });
+      setDraft('');
+      return;
+    }
+    void send(text);
+  };
 
   // The panel annotates the turn in hand and no other. The moment a new one
   // starts it goes empty and fills as that turn works — carrying the previous
@@ -787,7 +806,7 @@ export function ChatPage() {
             <Composer
               draft={draft}
               onDraftChange={setDraft}
-              onSend={() => void send(draft.trim())}
+              onSend={submitDraft}
               onStop={null}
               canSend={canSend}
               placeholder={
@@ -870,8 +889,10 @@ export function ChatPage() {
                 <Composer
                   draft={draft}
                   onDraftChange={setDraft}
-                  onSend={() => void send(draft.trim())}
-                  onStop={active && active.phase !== 'saving' ? stopGeneration : null}
+                  onSend={submitDraft}
+                  // Send, not stop, while a question waits: the primary action
+                  // is the answer, and declining is what the card's Skip does.
+                  onStop={active && active.phase !== 'saving' && !answering ? stopGeneration : null}
                   canSend={canSend}
                   stopping={active?.phase === 'stopping'}
                   placeholder={question ? 'Type your own answer' : 'Message your local model'}

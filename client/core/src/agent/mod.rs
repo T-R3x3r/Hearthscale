@@ -638,7 +638,15 @@ fn settle_ask_tool(
         Some(AskKind::Clarify) => {
             if answer.allow {
                 match answer.text.filter(|text| !text.trim().is_empty()) {
-                    Some(text) => Ok(format!("The user answered: {text}")),
+                    // Said explicitly, because it is not obvious to a small
+                    // model: the suggestions were *your* guesses at the
+                    // answer, and the user is free to ignore them. One 7B read
+                    // an answer outside its own list as a mistake and asked
+                    // the same question again with the same three choices.
+                    Some(text) => Ok(format!(
+                        "The user answered: {text}\n\nThis is their decision, whether or not it \
+                         was one of the choices you suggested. Act on it. Do not ask again."
+                    )),
                     None => Ok("The user confirmed, with no further detail.".to_owned()),
                 }
             } else {
