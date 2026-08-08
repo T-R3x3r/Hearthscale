@@ -71,15 +71,15 @@ export interface PlanStep {
 
 /**
  * The agent's plan, parsed out of the markdown checklist `todo` rewrites each
- * time it is called. `- [x]` is done and `- [ ]` is pending; any other marker
- * is read as in progress, so a model that invents `- [~]` is understood rather
- * than shown a wrong plan.
+ * time it is called. The tool documents three markers — `- [ ]` not started,
+ * `- [~]` in progress, `- [x]` done — and anything else in the brackets is
+ * read as in progress too, since a model reaching for `- [>]` or `- [*]` means
+ * the same thing and deserves a right answer rather than a wrong one.
  *
- * The prompt asks for "exactly one item in progress" but gives no syntax for
- * saying so, so most models only ever emit done and pending. `live` covers
- * that: while the turn is still running, the first pending step is the one
- * being worked on, which is true by construction — the model rewrites the whole
- * list every time an item's state changes.
+ * `live` covers the models that only ever emit done and pending: while the
+ * turn is still running, the first not-started step is the one being worked
+ * on, which is true by construction — the whole list is rewritten every time
+ * an item changes state.
  */
 export function parsePlan(markdown: string, live: boolean): PlanStep[] {
   const steps: PlanStep[] = [];

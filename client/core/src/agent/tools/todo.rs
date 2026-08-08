@@ -18,8 +18,10 @@ impl Tool for Todo {
 
     fn description(&self) -> &str {
         "Replace your working plan with a new markdown checklist; the user watches progress \
-         through it. Call it at the start of any multi-step task and again whenever an item's \
-         state changes, rewriting the whole list each time with exactly one item in progress."
+         through it. Write each item as `- [ ]` not started, `- [~]` in progress, or `- [x]` \
+         done. Call this at the start of any multi-step task, and again the moment an item \
+         changes state — the whole list every time, with at most one `- [~]`. A plan written \
+         once and never updated tells the user nothing about where the work has got to."
     }
 
     fn parameters(&self) -> Value {
@@ -28,7 +30,7 @@ impl Tool for Todo {
             "properties": {
                 "plan": {
                     "type": "string",
-                    "description": "the full checklist as markdown: - [ ] pending, - [x] done",
+                    "description": "the full checklist as markdown: - [ ] not started, - [~] in progress, - [x] done",
                 },
             },
             "required": ["plan"],
@@ -54,7 +56,9 @@ impl Tool for Todo {
     ) -> BoxFuture<'a, Result<String, String>> {
         Box::pin(async move {
             str_arg(args, "plan")?;
-            Ok("Plan updated — keep it current as you work.".to_owned())
+            Ok("Plan updated. Call todo again as soon as this step is done — mark it [x] \
+                and the next one [~]."
+                .to_owned())
         })
     }
 }
