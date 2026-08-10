@@ -297,6 +297,12 @@ jobs:
           name: hearth-dmg
           path: client/target/release/dist/*.dmg
           if-no-files-found: warn
+          # Short-lived on purpose. On a tag run the publish job copies this
+          # to the Release in the same run, and the Release asset is the copy
+          # that deploy.yml and users depend on — Release assets do not count
+          # against the Actions storage quota, these artifacts do. Three days
+          # is enough to install a dispatch build on a real machine.
+          retention-days: 3
 
       - name: Clean up credentials
         if: always()
@@ -447,6 +453,9 @@ jobs:
           name: hearth-windows-setup
           path: client/target/release/dist/*-setup.exe
           if-no-files-found: warn
+          # Same rationale as the DMG: the Release holds the durable copy, and
+          # at ~345 MB this artifact is what actually fills the storage quota.
+          retention-days: 3
 
   # One release, both artifacts, or nothing: `needs` means a failure in either
   # build publishes neither, so deploy.yml's exactly-one invariants can never
