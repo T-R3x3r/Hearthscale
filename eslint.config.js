@@ -21,6 +21,9 @@ export default tseslint.config(
       // Design handoffs: prototypes authored in HTML, kept as the reference the
       // implementation was read from. Not source, and not ours to lint.
       '**/design_handoff_*/**',
+      // The avatar rig, vendored byte-for-byte from its design tool (see
+      // `.design-sync/NOTES.md`). A lint fix here would fork the file.
+      'packages/ui/src/hearth-face.js',
     ],
   },
   js.configs.recommended,

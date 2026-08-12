@@ -13,3 +13,7 @@ ds-bundle/
 # Design handoffs: prototypes authored in HTML, kept as the reference an
 # implementation was read from. Not source, and not ours to format.
 *design_handoff_*/
+
+# The avatar rig, vendored byte-for-byte from its design tool (see
+# .design-sync/NOTES.md). Formatting it would fork the file.
+packages/ui/src/hearth-face.js

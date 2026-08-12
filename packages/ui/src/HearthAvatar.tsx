@@ -23,16 +23,7 @@ export type AvatarState =
   | 'asleep';
 
 export type AvatarColorway =
-  | 'ember'
-  | 'coral'
-  | 'rose'
-  | 'berry'
-  | 'violet'
-  | 'sapphire'
-  | 'sky'
-  | 'teal'
-  | 'moss'
-  | 'slate';
+  'ember' | 'coral' | 'rose' | 'berry' | 'violet' | 'sapphire' | 'sky' | 'teal' | 'moss' | 'slate';
 
 export interface HearthAvatarProps {
   /** Product state. Maps to a rig preset; cross-fades from whatever is on screen. */
@@ -110,6 +101,7 @@ declare global {
     HearthFacePresets: Record<string, Record<string, unknown>>;
     HearthFaceBehaviours: string[];
   }
+  // eslint-disable-next-line @typescript-eslint/no-namespace -- JSX intrinsic elements can only be extended through the global JSX namespace
   namespace JSX {
     interface IntrinsicElements {
       'hearth-face': DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement>;
@@ -165,7 +157,7 @@ export function HearthAvatar({
         ? window.HearthFade.fadeFromTwo(from, to)
         : window.HearthFade.fadeFromTwo(...COLORWAYS[colorway]));
     el.setAttribute('stops', JSON.stringify(trio));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- stopsKey stands in for the stops tuple
+    // `stopsKey` stands in for the `stops` tuple in the deps.
   }, [colorway, from, to, stopsKey]);
 
   useLayoutEffect(() => {
@@ -186,7 +178,8 @@ export function HearthAvatar({
     const t = reduce ? { ...target, anim: null, blink: { on: 0 } } : target;
     if (el.morphTo) el.morphTo(t, reduce ? 0 : morph);
     else el.setAttribute('spec', JSON.stringify(t));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- specKey stands in for spec; morph must not restart a running morph
+    // `specKey` stands in for `spec` in the deps, and `morph` is read but
+    // deliberately absent: a new morph duration must not restart a running morph.
   }, [key, specKey]);
 
   useEffect(() => {

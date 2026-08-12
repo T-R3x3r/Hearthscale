@@ -330,9 +330,7 @@ function WaitlistCta() {
           <div style={{ padding: 20 }}>
             {phase === 'done' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <p style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-                  You're on the waitlist!
-                </p>
+                <p style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>You're on the waitlist!</p>
                 <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: 'var(--fg2)' }}>
                   We'll email you when Hearth Agent launches.
                 </p>
@@ -611,7 +609,9 @@ function AppMockup() {
           </div>
         </aside>
 
-        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, background: 'var(--bg)' }}>
+        <div
+          style={{ display: 'flex', flexDirection: 'column', minWidth: 0, background: 'var(--bg)' }}
+        >
           <div className="mock-head">
             <span className="mock-menu" aria-hidden="true">
               <MenuIcon size={18} />
@@ -724,12 +724,34 @@ function AppMockup() {
                   boxShadow: 'var(--shadow)',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '15px 18px 0' }}>
-                  <p style={{ margin: 0, minHeight: 44, fontSize: 15.5, lineHeight: 1.5, color: 'var(--fg3)' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    padding: '15px 18px 0',
+                  }}
+                >
+                  <p
+                    style={{
+                      margin: 0,
+                      minHeight: 44,
+                      fontSize: 15.5,
+                      lineHeight: 1.5,
+                      color: 'var(--fg3)',
+                    }}
+                  >
                     Message your local model
                   </p>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px 10px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '4px 10px 10px',
+                  }}
+                >
                   <span
                     style={{
                       display: 'grid',
@@ -753,7 +775,9 @@ function AppMockup() {
                     }}
                   >
                     <ToolsIcon size={20} />
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, whiteSpace: 'nowrap' }}>
+                    <span
+                      style={{ fontFamily: 'var(--font-mono)', fontSize: 11, whiteSpace: 'nowrap' }}
+                    >
                       12 tools
                     </span>
                   </span>
@@ -788,7 +812,15 @@ function AppMockup() {
                   </span>
                 </div>
               </div>
-              <p style={{ margin: '8px 0 0', textAlign: 'center', fontSize: 11, lineHeight: 1.5, color: 'var(--fg3)' }}>
+              <p
+                style={{
+                  margin: '8px 0 0',
+                  textAlign: 'center',
+                  fontSize: 11,
+                  lineHeight: 1.5,
+                  color: 'var(--fg3)',
+                }}
+              >
                 Hearthscale can make mistakes. Check important work and info.
               </p>
             </div>
@@ -803,8 +835,14 @@ function AppMockup() {
 
 const FEATURES = [
   ['Guided setup', 'Hearthscale handles the inference engine, model setup, and secure connection.'],
-  ['Encrypted traffic', 'TLS protects traffic between your browser, the relay, and the Hearthscale client.'],
-  ['Open it anywhere', 'Phone, tablet, or laptop — sign in and open your AI directly from the browser.'],
+  [
+    'Encrypted traffic',
+    'TLS protects traffic between your browser, the relay, and the Hearthscale client.',
+  ],
+  [
+    'Open it anywhere',
+    'Phone, tablet, or laptop — sign in and open your AI directly from the browser.',
+  ],
 ] as const;
 
 const STEPS = [
@@ -902,7 +940,9 @@ const specType: CSSProperties = {
 function Faq() {
   const [open, setOpen] = useState(-1);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', borderBottom: '1px solid var(--line)' }}>
+    <div
+      style={{ display: 'flex', flexDirection: 'column', borderBottom: '1px solid var(--line)' }}
+    >
       {FAQ_ITEMS.map(([q, a], i) => (
         <div key={q} style={{ borderTop: '1px solid var(--line)' }}>
           <button
@@ -949,7 +989,16 @@ function Faq() {
             }}
           >
             <div style={{ minHeight: 0, overflow: 'hidden' }}>
-              <p style={{ margin: 0, padding: '0 0 22px', fontSize: 15, lineHeight: 1.7, color: 'var(--fg2)', maxWidth: '62ch' }}>
+              <p
+                style={{
+                  margin: 0,
+                  padding: '0 0 22px',
+                  fontSize: 15,
+                  lineHeight: 1.7,
+                  color: 'var(--fg2)',
+                  maxWidth: '62ch',
+                }}
+              >
                 {a}
               </p>
             </div>
@@ -983,7 +1032,12 @@ const PLANS: Plan[] = [
     price: 'Soon',
     note: 'Pricing to be announced',
     featuresHead: 'Includes:',
-    features: ['1 account', 'Unlimited devices', 'Web chat', 'OpenAI-compatible endpoint for agentic models'],
+    features: [
+      '1 account',
+      'Unlimited devices',
+      'Web chat',
+      'OpenAI-compatible endpoint for agentic models',
+    ],
     current: false,
   },
   {
@@ -1014,7 +1068,15 @@ function PlanCard({ plan }: { plan: Plan }) {
     >
       <div>
         <p style={{ margin: 0, fontSize: 14, color: 'var(--fg2)' }}>{plan.name}</p>
-        <p style={{ margin: '10px 0 0', fontSize: 40, fontWeight: 600, letterSpacing: '-.03em', lineHeight: 1 }}>
+        <p
+          style={{
+            margin: '10px 0 0',
+            fontSize: 40,
+            fontWeight: 600,
+            letterSpacing: '-.03em',
+            lineHeight: 1,
+          }}
+        >
           {plan.price}
         </p>
         <p style={{ margin: '8px 0 0', fontSize: 13.5, color: 'var(--fg3)' }}>{plan.note}</p>
@@ -1036,9 +1098,21 @@ function PlanCard({ plan }: { plan: Plan }) {
       )}
       <div style={{ flex: 1 }}>
         <p style={{ margin: '0 0 12px', fontSize: 13.5, fontWeight: 600 }}>{plan.featuresHead}</p>
-        <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <ul
+          style={{
+            margin: 0,
+            padding: 0,
+            listStyle: 'none',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
           {plan.features.map((feature) => (
-            <li key={feature} style={{ display: 'flex', gap: 10, fontSize: 14.5, color: 'var(--fg2)' }}>
+            <li
+              key={feature}
+              style={{ display: 'flex', gap: 10, fontSize: 14.5, color: 'var(--fg2)' }}
+            >
               <CheckIcon size={15} stroke={plan.current ? 'var(--gold)' : 'var(--fg3)'} />
               {feature}
             </li>
@@ -1117,7 +1191,15 @@ export function App() {
               Sign in, install the Hearthscale client, and use your own AI from any browser.
               Personal use is free.
             </p>
-            <p style={{ margin: '14px 0 0', fontSize: 15, lineHeight: 1.6, color: 'var(--fg3)', maxWidth: '56ch' }}>
+            <p
+              style={{
+                margin: '14px 0 0',
+                fontSize: 15,
+                lineHeight: 1.6,
+                color: 'var(--fg3)',
+                maxWidth: '56ch',
+              }}
+            >
               Get on the waitlist for Hearth Agent — fully local, fully private. GPT Work / Claude
               Cowork / Grokbot, coming soon.
             </p>
@@ -1156,8 +1238,18 @@ export function App() {
             >
               {FEATURES.map(([title, copy]) => (
                 <div key={title} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <p style={{ margin: 0, fontSize: 17, fontWeight: 600, letterSpacing: '-.015em' }}>{title}</p>
-                  <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: 'var(--fg3)', maxWidth: '36ch' }}>
+                  <p style={{ margin: 0, fontSize: 17, fontWeight: 600, letterSpacing: '-.015em' }}>
+                    {title}
+                  </p>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: 14.5,
+                      lineHeight: 1.6,
+                      color: 'var(--fg3)',
+                      maxWidth: '36ch',
+                    }}
+                  >
                     {copy}
                   </p>
                 </div>
@@ -1247,10 +1339,25 @@ export function App() {
                       </span>
                     </div>
                     <div>
-                      <h3 style={{ margin: 0, fontSize: 23, fontWeight: 600, letterSpacing: '-.02em' }}>
+                      <h3
+                        style={{
+                          margin: 0,
+                          fontSize: 23,
+                          fontWeight: 600,
+                          letterSpacing: '-.02em',
+                        }}
+                      >
                         {step.title}
                       </h3>
-                      <p style={{ margin: '10px 0 0', fontSize: 15.5, lineHeight: 1.65, color: 'var(--fg2)', maxWidth: '62ch' }}>
+                      <p
+                        style={{
+                          margin: '10px 0 0',
+                          fontSize: 15.5,
+                          lineHeight: 1.65,
+                          color: 'var(--fg2)',
+                          maxWidth: '62ch',
+                        }}
+                      >
                         {step.copy}
                       </p>
                     </div>
@@ -1261,7 +1368,9 @@ export function App() {
           </section>
 
           <section id="why" style={{ borderTop: '1px solid var(--line)' }}>
-            <div style={{ maxWidth: 1120, margin: '0 auto', padding: 'clamp(80px,11vw,152px) 32px' }}>
+            <div
+              style={{ maxWidth: 1120, margin: '0 auto', padding: 'clamp(80px,11vw,152px) 32px' }}
+            >
               <h2
                 style={{
                   margin: '0 auto',
@@ -1379,7 +1488,14 @@ export function App() {
                 pass through the Hearthscale relay to the client, where the model actually runs. No
                 router changes or inbound ports are required.
               </p>
-              <dl style={{ width: '100%', maxWidth: 640, margin: 'clamp(44px,5vw,72px) 0 0', textAlign: 'left' }}>
+              <dl
+                style={{
+                  width: '100%',
+                  maxWidth: 640,
+                  margin: 'clamp(44px,5vw,72px) 0 0',
+                  textAlign: 'left',
+                }}
+              >
                 {CONNECTION_SPEC.map(([term, value], i) => (
                   <div
                     key={term}
@@ -1399,7 +1515,9 @@ export function App() {
           </section>
 
           <section id="pricing" style={{ borderTop: '1px solid var(--line)' }}>
-            <div style={{ maxWidth: 1120, margin: '0 auto', padding: 'clamp(80px,11vw,152px) 32px' }}>
+            <div
+              style={{ maxWidth: 1120, margin: '0 auto', padding: 'clamp(80px,11vw,152px) 32px' }}
+            >
               <h2
                 style={{
                   margin: 0,
@@ -1484,7 +1602,15 @@ export function App() {
               >
                 Local AI should be this easy.
               </h2>
-              <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
+              <div
+                style={{
+                  marginTop: 4,
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                  justifyContent: 'center',
+                }}
+              >
                 <DownloadCta />
                 <WaitlistCta />
               </div>

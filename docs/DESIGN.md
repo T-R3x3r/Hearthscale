@@ -200,10 +200,10 @@ two places is a colour that eventually disagrees with itself.
 
 Every shipped surface draws from this one system:
 
-| Surface                                        | Where                                                  |
-| ---------------------------------------------- | ------------------------------------------------------ |
-| `hearthscale.com` — marketing                  | `packages/ui/src/theme.css` + `apps/web/src/site.css`  |
-| `app.hearthscale.com`, `admin.hearthscale.com` | `packages/ui/src/theme.css`                            |
+| Surface                                        | Where                                                 |
+| ---------------------------------------------- | ----------------------------------------------------- |
+| `hearthscale.com` — marketing                  | `packages/ui/src/theme.css` + `apps/web/src/site.css` |
+| `app.hearthscale.com`, `admin.hearthscale.com` | `packages/ui/src/theme.css`                           |
 
 Everything is scoped under `.hs-app`, which `<ThemeRoot>` provides;
 `data-theme` on that root selects the palette. The marketing pages pin
