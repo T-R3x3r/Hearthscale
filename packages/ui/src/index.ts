@@ -88,6 +88,14 @@ export { WebSearchCard, type WebSearchCardProps, type WebSearchSource } from './
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';
 export { ChatBubble, SystemMessage, TypingDots, StreamingIndicator } from './Message.js';
 export { HearthPulse, type HearthPulseProps, type PulseVariant } from './HearthPulse.js';
+export {
+  HearthAvatar,
+  AVATAR_STATES,
+  AVATAR_COLORWAYS,
+  type HearthAvatarProps,
+  type AvatarState,
+  type AvatarColorway,
+} from './HearthAvatar.js';
 
 export {
   GearIcon,

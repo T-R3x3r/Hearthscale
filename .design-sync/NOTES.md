@@ -64,6 +64,28 @@ sync ever prints `[FONT_MISSING]` again, that `@import` was dropped.
 
 None. The last full validate was clean: 62/62 previews render, zero warnings.
 
+## The avatar (2026-08-12)
+
+`HearthAvatar` wraps the `<hearth-face>` custom element defined by
+`packages/ui/src/hearth-face.js`. That file is **vendored byte-for-byte** from
+the avatar design project (`design_handoff_avatar/hearth-face.js` in project
+`9bbd7a71-108b-453d-82f2-a4c300dca385`), where the Face Lab authors animations
+against the identical script. Never edit it in the package — re-copy it from the
+design project and re-run the build; `packages/ui/scripts/vendor-rig.mjs` copies
+it into `dist/` after tsc, and `src/hearth-face.d.ts` is the module shim that
+lets the side-effect import typecheck without `allowJs`.
+
+## Pending re-sync (2026-08-12)
+
+The design-system project has not been re-synced since the agent-surface
+rework. Unsynced against `c198c458`: the rewritten `Composer`, the new agent
+components (`Timeline*`, `ToolChip`, `PermissionCard`, `QuestionCard`,
+`DecisionsCard`, `AgentErrorCard`, `PlanRow`, `WorkingStatus`, `WebSearchCard`),
+the new icons (`GuardIcon`, `PlusIcon`, `ToolsIcon`, `PlugIcon`,
+`PanelRightIcon`; `AgentIcon` was removed), and now `HearthAvatar`. Only
+`HearthAvatar` has a preview and a `componentSrcMap` entry so far — the agent
+set needs both before a re-sync will pass.
+
 ## Re-sync risks
 
 - **Drift between `apps/web` and `packages/ui`** is the big one. Nothing
