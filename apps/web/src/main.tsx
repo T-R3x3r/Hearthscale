@@ -7,8 +7,6 @@ import {
   useLocation,
   type RouteObject,
 } from 'react-router-dom';
-import { App } from './App.tsx';
-import { RoadmapPage } from './RoadmapPage.tsx';
 import { AppLandingPage } from './app/AppLandingPage.tsx';
 import { AppShell } from './app/AppShell.tsx';
 import { DevicesPage } from './app/DevicesPage.tsx';
@@ -122,6 +120,20 @@ function ExternalLegacyAppRedirect() {
   return null;
 }
 
+/**
+ * The marketing pages load lazily: they carry the whole landing composition
+ * plus the avatar rig, and the product/admin hosts share this entry file —
+ * a static import would ship all of that to every signed-in user.
+ */
+const marketingRoute: RouteObject = {
+  path: '/',
+  lazy: async () => ({ Component: (await import('./App.tsx')).App }),
+};
+const roadmapRoute: RouteObject = {
+  path: '/roadmap',
+  lazy: async () => ({ Component: (await import('./RoadmapPage.tsx')).RoadmapPage }),
+};
+
 /** One route table per host. Nothing but the hostname selects between them. */
 function routesFor(surface: WebSurface): RouteObject[] {
   const fallback: RouteObject = { path: '*', element: <Navigate to="/" replace /> };
@@ -138,16 +150,16 @@ function routesFor(surface: WebSurface): RouteObject[] {
       // A stock development box resolves neither `app.localhost` nor
       // `admin.localhost`, so both surfaces keep a path mount here.
       return [
-        { path: '/', element: <App /> },
-        { path: '/roadmap', element: <RoadmapPage /> },
+        marketingRoute,
+        roadmapRoute,
         productRoute('/app', '/app'),
         adminRoute('/admin'),
         fallback,
       ];
     case 'marketing':
       return [
-        { path: '/', element: <App /> },
-        { path: '/roadmap', element: <RoadmapPage /> },
+        marketingRoute,
+        roadmapRoute,
         { path: '/app/*', element: <ExternalLegacyAppRedirect /> },
         fallback,
       ];

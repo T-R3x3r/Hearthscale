@@ -1,12 +1,12 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CSSProperties, DetailedHTMLProps, HTMLAttributes, Ref } from 'react';
 
 /* Side-effect import: defines the <hearth-face> custom element and publishes the rig
-   (presets, behaviours, colour maths) on window. The file is copied byte-for-byte
-   from the avatar design project, where the Face Lab authors its animations against
-   the very same script — never fork it or hand-edit it here. A new behaviour or
-   preset designed there ships as a new copy of the file and appears in
-   `window.HearthFacePresets` / `window.HearthFaceBehaviours` with no change to
+   (presets, behaviours, colour maths) on window. The file is vendored byte-for-byte
+   from the design tool that authors the rig's animations — its upstream and the
+   re-copy procedure are recorded in `.design-sync/NOTES.md`. Never fork or
+   hand-edit it here: a new behaviour or preset ships as a fresh copy and appears
+   in `window.HearthFacePresets` / `window.HearthFaceBehaviours` with no change to
    this wrapper. */
 import './hearth-face.js';
 
@@ -37,9 +37,9 @@ export type AvatarColorway =
 export interface HearthAvatarProps {
   /** Product state. Maps to a rig preset; cross-fades from whatever is on screen. */
   state?: AvatarState;
-  /** Escape hatch: a rig preset name straight from the lab (wins over `state`). */
+  /** Escape hatch: a raw preset name from `window.HearthFacePresets` (wins over `state`). */
   preset?: string;
-  /** Escape hatch: a full rig spec object, e.g. the Face Lab's Copy JSON (wins over both). */
+  /** Escape hatch: a full rig spec — the shape of a `window.HearthFacePresets` value (wins over both). */
   spec?: Record<string, unknown>;
   /** Named three-stop fade. Default 'ember' — the brand gold. */
   colorway?: AvatarColorway;
@@ -52,6 +52,12 @@ export interface HearthAvatarProps {
   size?: number;
   /** Cross-fade seconds between states. Default 0.75. */
   morph?: number;
+  /**
+   * Paint for the eyes. The rig cuts them through the gradient plate as true
+   * holes and fills the cut with this colour via its `--hs-eye` variable —
+   * pass `'transparent'` to keep real holes that show the page through.
+   */
+  eyeInk?: string;
   /** Follow the pointer while it is near the avatar (only visible on `attentive`). */
   track?: boolean;
   /** Accessible name. Omit and the avatar is aria-hidden decoration. */
@@ -137,6 +143,7 @@ export function HearthAvatar({
   size = 36,
   morph = 0.75,
   track = false,
+  eyeInk = '#0d1219',
   label,
   className,
   style,
@@ -146,7 +153,10 @@ export function HearthAvatar({
   const specKey = spec ? JSON.stringify(spec) : '';
   const stopsKey = stops ? stops.join() : '';
 
-  useEffect(() => {
+  // Layout effects, not passive ones: the rig falls back to a 120px gold face
+  // for any attribute it has not received, so writing these after paint would
+  // flash one oversized, wrongly-coloured frame on every mount.
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const trio =
@@ -158,10 +168,10 @@ export function HearthAvatar({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- stopsKey stands in for the stops tuple
   }, [colorway, from, to, stopsKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     ref.current?.setAttribute('size', String(size));
   }, [size]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     ref.current?.setAttribute('morph', String(morph));
   }, [morph]);
 
@@ -171,9 +181,9 @@ export function HearthAvatar({
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const target = spec ?? window.HearthFacePresets?.[key] ?? window.HearthFacePresets?.['neutral'];
     if (!target) return;
-    // Reduced motion keeps the pose but drops the scripted behaviour and the
-    // cross-fade — every state still reads, nothing moves.
-    const t = reduce ? { ...target, anim: null } : target;
+    // Reduced motion keeps the pose but drops the scripted behaviour, the
+    // blink, and the cross-fade — every state still reads, nothing moves.
+    const t = reduce ? { ...target, anim: null, blink: { on: 0 } } : target;
     if (el.morphTo) el.morphTo(t, reduce ? 0 : morph);
     else el.setAttribute('spec', JSON.stringify(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- specKey stands in for spec; morph must not restart a running morph
@@ -197,7 +207,7 @@ export function HearthAvatar({
         Math.max(-1.3, Math.min(1.3, dy / (r.height * 0.7))),
       );
     };
-    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointermove', onMove, { passive: true });
     return () => {
       window.removeEventListener('pointermove', onMove);
       el.clearLook?.();
@@ -211,7 +221,14 @@ export function HearthAvatar({
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
-      style={{ display: 'inline-flex', flexShrink: 0, ...style }}
+      style={
+        {
+          display: 'inline-flex',
+          flexShrink: 0,
+          '--hs-eye': eyeInk,
+          ...style,
+        } as CSSProperties
+      }
     />
   );
 }

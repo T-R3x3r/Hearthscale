@@ -8,23 +8,23 @@
  * host can read it through the same-origin auth endpoint.
  */
 import { authClient } from './app/auth-client.ts';
-import { MACOS_CLIENT_DOWNLOAD_URL, WINDOWS_CLIENT_DOWNLOAD_URL } from './app/api.ts';
+import {
+  MACOS_CLIENT_DOWNLOAD_URL,
+  WINDOWS_CLIENT_DOWNLOAD_URL,
+  detectPlatform,
+} from './app/api.ts';
 import { appHomeHref } from './surface.ts';
 
 export type LandingOs = 'mac' | 'windows';
 
 /**
- * Which installer the landing offers. macOS and iOS visitors read "macOS";
- * everything else reads "Windows" — there are exactly two installers, so this
- * only chooses which of two working paths is put forward.
+ * Which of the two installers the landing offers. `detectPlatform` is the one
+ * platform sniffer in the app, and its `'other'` (Linux, phones) maps to the
+ * macOS build here for the same reason `clientDownloads` makes it the primary:
+ * two working links, and macOS is the original ship target.
  */
 export function landingOs(): LandingOs {
-  const ua = navigator.userAgent || '';
-  const platform =
-    (navigator as { userAgentData?: { platform?: string } }).userAgentData?.platform ??
-    navigator.platform ??
-    '';
-  return /Mac|iPhone|iPad|iPod/i.test(platform + ua) ? 'mac' : 'windows';
+  return detectPlatform() === 'windows' ? 'windows' : 'mac';
 }
 
 /** Where a Download button goes right now: the installer, or sign-in first. */

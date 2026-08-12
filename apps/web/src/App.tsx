@@ -1,11 +1,11 @@
 /**
- * hearthscale.com — the marketing landing page, from the "Hearthscale Landing"
- * design (design_handoff_landing). It renders on the product's own design
- * system: `<ThemeRoot theme="dark">` supplies every token, the components come
- * from `@hearthscale/ui`, and the hero avatar is the `<hearth-face>` rig that
- * package registers. Copy is verbatim from the design — "Hearth" is reserved
- * for the avatar, the product is always "Hearthscale" or "the Hearthscale
- * client".
+ * hearthscale.com — the marketing landing page.
+ *
+ * It renders on the product's own design system: `<ThemeRoot theme="dark">`
+ * supplies every token, the components come from `@hearthscale/ui`, and the
+ * assistant character is the `<hearth-face>` rig that package registers. In
+ * copy, "Hearth" names only the avatar and the agent it fronts; the product is
+ * always "Hearthscale" or "the Hearthscale client" (`docs/NAMING.md`).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode, Ref } from 'react';
@@ -17,6 +17,8 @@ import {
   ChevronUpIcon,
   CopyIcon,
   GearIcon,
+  GuardIcon,
+  HearthAvatar,
   IconButton,
   LaptopIcon,
   Lockup,
@@ -27,16 +29,19 @@ import {
   NewChatIcon,
   OverflowIcon,
   PairIcon,
+  PlusIcon,
   RegenerateIcon,
   SearchIcon,
   SendIcon,
   SidebarIcon,
   StatusDot,
   ThemeRoot,
+  ToolsIcon,
 } from '@hearthscale/ui';
 import { SiteFooter } from './components/SiteFooter.tsx';
 import { SiteHeader } from './components/SiteHeader.tsx';
 import { appHomeHref } from './surface.ts';
+import { request } from './app/api.ts';
 import { landingOs, useDownloadHref } from './download.ts';
 
 /* ------------------------------------------------------------- the avatar */
@@ -49,10 +54,10 @@ interface FaceEl extends HTMLElement {
 const reducedMotion = () =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-/** A rig preset, with its scripted behaviour stripped under reduced motion. */
+/** A rig preset, with its scripted behaviour and blink stripped under reduced motion. */
 function facePreset(name: string): unknown {
   const spec = window.HearthFacePresets?.[name];
-  return reducedMotion() && spec ? { ...spec, anim: null } : name;
+  return reducedMotion() && spec ? { ...spec, anim: null, blink: { on: 0 } } : name;
 }
 
 /* The eyes are holes in the gradient plate; `--hs-eye` paints them so they
@@ -71,10 +76,16 @@ function HeroFace() {
     const el = ref.current;
     if (!el) return;
     el.setAttribute('morph', '0.9');
+    let last = 0;
     const size = () => {
       const h1 = el.closest('h1');
       const px = h1 ? parseFloat(getComputedStyle(h1).fontSize) : 92;
-      el.setAttribute('size', String(Math.round((px * 98) / 92)));
+      const next = Math.round((px * 98) / 92);
+      // The headline font is a clamp(), so most resize events land on the
+      // same rounded value; skipping those spares the rig a full spec re-sync.
+      if (next === last) return;
+      last = next;
+      el.setAttribute('size', String(next));
     };
     size();
     window.addEventListener('resize', size);
@@ -105,12 +116,22 @@ function HeroFace() {
     };
     el.addEventListener('click', onClick);
 
+    // The rect is cached rather than read per pointer sample: the rig rewrites
+    // this element's attributes every animation frame, so a rect read inside
+    // pointermove would force a layout flush at mouse-move frequency.
+    let rect = el.getBoundingClientRect();
+    const refresh = () => {
+      rect = el.getBoundingClientRect();
+    };
+    window.addEventListener('resize', refresh);
+    window.addEventListener('scroll', refresh, { passive: true });
+
     const onMove = (e: PointerEvent) => {
       if (busy) return;
-      const r = el.getBoundingClientRect();
-      if (!r.width) return;
-      const nx = (e.clientX - (r.left + r.width / 2)) / (window.innerWidth * 0.34);
-      const ny = (e.clientY - (r.top + r.height / 2)) / (window.innerHeight * 0.32);
+      if (!rect.width) refresh();
+      if (!rect.width) return;
+      const nx = (e.clientX - (rect.left + rect.width / 2)) / (window.innerWidth * 0.34);
+      const ny = (e.clientY - (rect.top + rect.height / 2)) / (window.innerHeight * 0.32);
       el.lookAt?.(Math.max(-1.15, Math.min(1.15, nx)), Math.max(-1.25, Math.min(1.25, ny)));
     };
     window.addEventListener('pointermove', onMove, { passive: true });
@@ -119,32 +140,69 @@ function HeroFace() {
       clearTimeout(t1);
       clearTimeout(t2);
       el.removeEventListener('click', onClick);
+      window.removeEventListener('resize', refresh);
+      window.removeEventListener('scroll', refresh);
       window.removeEventListener('pointermove', onMove);
     };
   }, []);
 
-  return <hearth-face ref={ref as Ref<HTMLElement>} style={{ cursor: 'pointer', ...FACE_STYLE }} />;
+  return (
+    <hearth-face
+      ref={ref as Ref<HTMLElement>}
+      aria-hidden="true"
+      style={{ cursor: 'pointer', ...FACE_STYLE }}
+    />
+  );
 }
 
-/** The closing face: waving, and never putting its arm down. */
-function CtaFace() {
-  const ref = useRef<FaceEl>(null);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.setAttribute('size', '76');
-    el.setAttribute('morph', '0.9');
-  }, []);
+/**
+ * Mounts its child only while scrolled near the viewport. The rig runs an
+ * animation frame loop for as long as its element is connected, so a face far
+ * below the fold would otherwise animate for visitors who never see it;
+ * unmounting stops the loop. The wrapper keeps the child's exact box so
+ * nothing shifts when it mounts.
+ */
+function WhenVisible({
+  width,
+  height,
+  children,
+}: {
+  width: number;
+  height: number;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el?.morphTo) return;
-    const reduce = reducedMotion();
-    el.morphTo(facePreset('wavingLoop'), reduce ? 0 : 0.6);
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShown(entry?.isIntersecting ?? false);
+      },
+      { rootMargin: '200px' },
+    );
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+    };
   }, []);
 
-  return <hearth-face ref={ref as Ref<HTMLElement>} style={FACE_STYLE} />;
+  return (
+    <span
+      ref={ref}
+      style={{
+        display: 'inline-flex',
+        width,
+        height,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {shown ? children : null}
+    </span>
+  );
 }
 
 /* ------------------------------------------------------------ the actions */
@@ -229,23 +287,17 @@ function WaitlistCta() {
     if (phase === 'sending') return;
     setPhase('sending');
     setError(null);
-    try {
-      const res = await fetch('/api/waitlist', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email }),
-      });
-      const body = (await res.json().catch(() => null)) as { error?: string } | null;
-      if (!res.ok) {
-        setError(body?.error ?? 'Something went wrong. Try again.');
-        setPhase('idle');
-        return;
-      }
-      setPhase('done');
-    } catch {
-      setError('Could not reach the server. Try again.');
+    const result = await request<{ ok: true }>('/api/waitlist', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    if (!result.ok) {
+      setError(result.error);
       setPhase('idle');
+      return;
     }
+    setPhase('done');
   };
 
   return (
@@ -579,8 +631,8 @@ function AppMockup() {
               Dinner from what's in the fridge
             </p>
             <span
-              className="mock-chip"
               style={{
+                display: 'inline-flex',
                 alignItems: 'center',
                 gap: 8,
                 border: '1px solid var(--line)',
@@ -597,9 +649,9 @@ function AppMockup() {
               <ChevronDownIcon size={13} />
             </span>
             <span
-              className="mock-relay"
               style={{
                 marginLeft: 'auto',
+                display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
                 fontFamily: 'var(--font-mono)',
@@ -688,19 +740,7 @@ function AppMockup() {
                       color: 'var(--fg2)',
                     }}
                   >
-                    <svg
-                      width={20}
-                      height={20}
-                      viewBox="0 0 20 20"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.6}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      style={{ display: 'block', flexShrink: 0 }}
-                    >
-                      <path d="M10 4.5v11M4.5 10h11" />
-                    </svg>
+                    <PlusIcon size={20} />
                   </span>
                   <span
                     style={{
@@ -712,22 +752,7 @@ function AppMockup() {
                       color: 'var(--fg2)',
                     }}
                   >
-                    <svg
-                      width={20}
-                      height={20}
-                      viewBox="0 0 20 20"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.5}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      style={{ display: 'block', flexShrink: 0 }}
-                    >
-                      <rect x="2.5" y="7" width="15" height="9" rx="1.5" />
-                      <path d="M7 7V5.8A1.3 1.3 0 0 1 8.3 4.5h3.4A1.3 1.3 0 0 1 13 5.8V7" />
-                      <path d="M2.5 11.2h15" />
-                      <path d="M8.6 11.2v1.5h2.8v-1.5" />
-                    </svg>
+                    <ToolsIcon size={20} />
                     <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, whiteSpace: 'nowrap' }}>
                       12 tools
                     </span>
@@ -743,22 +768,7 @@ function AppMockup() {
                       color: 'var(--fg)',
                     }}
                   >
-                    <svg
-                      width={20}
-                      height={20}
-                      viewBox="0 0 20 20"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.5}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      style={{ display: 'block', flexShrink: 0 }}
-                    >
-                      <path d="M7.1 9.4V5.2a1.05 1.05 0 0 1 2.1 0v3.6" />
-                      <path d="M9.2 8.9V4.3a1.05 1.05 0 0 1 2.1 0v4.5" />
-                      <path d="M11.3 9.1V5.6a1.05 1.05 0 0 1 2.1 0v5.1" />
-                      <path d="M7.1 9.4V7.9a1.05 1.05 0 0 0-2.1 0v3.6c0 2.7 1.9 5 4.6 5h1.2c2.4 0 4.6-1.6 4.6-4.4" />
-                    </svg>
+                    <GuardIcon size={20} />
                     <span style={{ fontSize: 13.5, fontWeight: 600 }}>Auto</span>
                     <ChevronDownIcon size={16} />
                   </span>
@@ -1457,7 +1467,10 @@ export function App() {
                 gap: 24,
               }}
             >
-              <CtaFace />
+              {/* 131×101 is the box a size-76 face renders at (width 76·62/36, height 76·48/36). */}
+              <WhenVisible width={131} height={101}>
+                <HearthAvatar preset="wavingLoop" size={76} morph={0.9} />
+              </WhenVisible>
               <h2
                 style={{
                   margin: 0,

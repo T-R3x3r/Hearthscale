@@ -1,10 +1,10 @@
 /*
  * hearthscale.com chrome — landing and roadmap.
  *
- * The marketing pages are inline-styled straight from the landing design;
- * only rules that need a pseudo-class, ::selection, or a media query live
- * here. Everything is scoped under `.site` (set on the pages' ThemeRoot) so
- * none of it leaks into the product surface.
+ * The marketing pages are styled inline in their components; only rules that
+ * need a pseudo-class, ::selection, or a media query live here. Everything is
+ * scoped under `.site` (set on the pages' ThemeRoot) so none of it leaks into
+ * the product surface.
  */
 
 .site a {
@@ -23,6 +23,16 @@
 
 .site ::selection {
   background: rgba(255, 157, 46, 0.28);
+}
+
+.site :focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* The header is fixed, so a hash target must stop short of sliding under it. */
+.site section[id] {
+  scroll-margin-top: 68px;
 }
 
 /* The headline holds two unbreakable chunks ("Local AI." + the avatar, then
@@ -162,12 +172,14 @@
   transition-delay: 0.19s;
 }
 
+/* Sitewide, not per-element: the FAQ accordion and the menu carry inline
+ * transitions, and inline styles cannot see the media query themselves. */
 @media (prefers-reduced-motion: reduce) {
-  .site .site-menu,
-  .site .site-menu > a,
-  .site .site-menu .site-menu-actions {
-    transition-duration: 0.01s;
-    transition-delay: 0s;
+  .site *,
+  .site *::before,
+  .site *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
   }
 }
 
@@ -183,14 +195,6 @@
 
 .site .mock-side {
   display: flex;
-}
-
-.site .mock-chip {
-  display: inline-flex;
-}
-
-.site .mock-relay {
-  display: inline-flex;
 }
 
 .site .mock-head {
@@ -247,7 +251,9 @@
 }
 
 /* The waitlist dialog's one field: the TextField treatment without the label
- * row — the dialog's prompt line already says what to type. */
+ * row — the dialog's prompt line already says what to type. The site-wide
+ * `:focus-visible` outline stays on deliberately: a 1px border-colour change
+ * alone is too faint a focus cue on a dark panel. */
 .site .waitlist-input {
   width: 100%;
   box-sizing: border-box;
@@ -258,7 +264,6 @@
   padding: 11px 14px;
   font: inherit;
   font-size: 14px;
-  outline: none;
 }
 
 .site .waitlist-input:focus {

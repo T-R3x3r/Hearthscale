@@ -134,11 +134,15 @@ export function SiteHeader() {
           </a>
         ))}
         <div className="site-menu-actions">
+          {/* Close before navigating: a signed-in Download serves an attachment,
+              which never unloads the page — the menu (and its scroll lock)
+              would otherwise stay up over a page that looks frozen. */}
           <Button
             variant="outline"
             fullWidth
             tabIndex={open ? undefined : -1}
             onClick={() => {
+              setOpen(false);
               window.location.assign(downloadHref);
             }}
           >
@@ -149,6 +153,7 @@ export function SiteHeader() {
             fullWidth
             tabIndex={open ? undefined : -1}
             onClick={() => {
+              setOpen(false);
               window.location.assign(loginHref);
             }}
           >

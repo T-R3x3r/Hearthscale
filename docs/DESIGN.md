@@ -1,22 +1,21 @@
 # Hearthscale — app-wide design defaults
 
 Implementation guide for the marketing site, auth, onboarding and the web app.
-Visual reference: the "Hearthscale Landing" and "Hearthscale Style Guide"
-compositions in the Claude Design project, implemented 1:1 in `apps/web`.
 Brand/mark rules live in [`BRAND.md`](BRAND.md) — this file is the **surface**
-layer, and it covers **two systems**:
+layer. Since 2026-08-13 every shipped surface renders on **one system**:
 
-- **§1–§6 and §9: the marketing site** (`hearthscale.com`), the paper/industrial
-  direction chosen 2026-07-25. In one line: _a printed spec sheet — cream paper,
-  navy ink, one hot orange, hard hairlines, zero radius, mono for anything
-  technical._ It is shipped code, in
-  [`design-system.css`](../apps/web/src/styles/design-system.css) and
-  [`components/`](../apps/web/src/components); new pages inherit all of it, see
-  §9 before building one.
-- **§7: the product** (`app.` and `admin.hearthscale.com`, and the desktop
-  client) — warm neutrals with a matching dark palette, 6–12px radii, shipped
-  from [`packages/ui`](../packages/ui/src). The 2026-07 design study superseded
-  the marketing language here; **do not apply §1–§6 to the app.**
+- **§7: the product system** (`hearthscale.com`, `app.` and
+  `admin.hearthscale.com`, and the desktop client) — warm neutrals with a
+  matching dark palette, 6–12px radii, shipped from
+  [`packages/ui`](../packages/ui/src). The marketing landing was rebuilt on it
+  from the "Hearthscale Landing" composition in the Claude Design project:
+  [`App.tsx`](../apps/web/src/App.tsx) composes the package's components inside
+  `<ThemeRoot theme="dark">`, with its chrome rules in
+  [`site.css`](../apps/web/src/site.css). See §9 for building a marketing page.
+- **§1–§6: the retired paper/industrial marketing direction** (chosen
+  2026-07-25, replaced 2026-08-13). Its `design-system.css`/`landing.css`
+  layer was deleted with the old landing page; the sections stay as the record
+  of that system, not as instructions.
 
 ---
 
@@ -199,18 +198,17 @@ surface. The marketing site keeps everything above unchanged.
 only app-only presentation (the collapsing sidebar rail). A colour defined in
 two places is a colour that eventually disagrees with itself.
 
-So there are **two design systems in this repo, deliberately**, and picking the
-wrong one is the easy mistake:
+Every shipped surface draws from this one system:
 
-| Surface                                        | System                             | Where                                   |
-| ---------------------------------------------- | ---------------------------------- | --------------------------------------- |
-| `hearthscale.com` — marketing                  | paper/ink, radius 0 (§1–§6)        | `apps/web/src/styles/design-system.css` |
-| `app.hearthscale.com`, `admin.hearthscale.com` | warm neutrals + dark, 6–12px radii | `packages/ui/src/theme.css`             |
+| Surface                                        | Where                                                  |
+| ---------------------------------------------- | ------------------------------------------------------ |
+| `hearthscale.com` — marketing                  | `packages/ui/src/theme.css` + `apps/web/src/site.css`  |
+| `app.hearthscale.com`, `admin.hearthscale.com` | `packages/ui/src/theme.css`                            |
 
-Everything the product renders is scoped under `.hs-app`, which
-`<ThemeRoot>` provides; `data-theme` on that root selects the palette. Nothing
-leaks into a page that does not opt in, which is why the marketing site is
-unaffected by any of it.
+Everything is scoped under `.hs-app`, which `<ThemeRoot>` provides;
+`data-theme` on that root selects the palette. The marketing pages pin
+`theme="dark"`; the product follows the OS setting. Nothing leaks into a page
+that does not opt in.
 
 The package ships the components as well as the tokens — `Button`, `Card`,
 `Composer`, `Menu`, `Message`, `Modal`, `Sheet`, `TextField`, `Toggle`,
@@ -240,59 +238,37 @@ Hit targets ≥44px on touch, ≥32px in-app pointer UI. Hatching stays under
 `pointer-events:none` overlays and never behind small text. Visible focus =
 2px ember outline offset 2px (keyboard only).
 
-## 9. Implementation — building a new page
+## 9. Implementation — building a marketing page
 
 ```
 apps/web/src/
-  styles.css                  entry point; @imports the layers below
-  styles/design-system.css    SHARED — tokens, base, type roles, layout
-                              primitives, components, site chrome
-  styles/landing.css          page-specific rules for `/`
-  components/Mark.tsx         the mark (gradient / monochrome)
-  components/SiteHeader.tsx   nav bar + burger + mobile drawer
-  components/SiteFooter.tsx   footer
-  useSheetScale.ts            scales the 1200px canvas to the viewport
+  site.css                    marketing chrome — link tinting, focus ring,
+                              ::selection, and every responsive reflow rule
+  components/SiteHeader.tsx   fixed bar + burger menu (mobile)
+  components/SiteFooter.tsx   the closing band
+  download.ts                 the Download buttons' session-aware destination
   App.tsx                     the landing page
+  RoadmapPage.tsx             /roadmap
 ```
 
 To add a page:
 
-1. Wrap it in `<div className="sheet">` and call `useSheetScale()`, so it sits
-   on the same canvas and scales the same way.
-2. Mount `<SiteHeader />` and `<SiteFooter />` — that gets the desktop bar, the
-   sticky mobile bar, the burger and the drawer for free.
-3. Compose the shared classes: `.sec-index`, `.label`, `.copy`, `.h-section`,
-   `.btn`+variants, `.field`, `.status` / `.chip` / `.endpoint`, `.panel`,
-   `.spec-list`, `.figure`, `.grid-boxed` / `.grid-bleed`, `.hatch-*`.
-   Put an ink section inside `.on-ink` and the accents recolour themselves.
-4. Only genuinely page-specific rules go in a new `styles/<page>.css`, imported
-   from `styles.css` **after** the design system.
+1. Wrap it in `<ThemeRoot theme="dark" className="site">` with a root div that
+   reserves the fixed header's 68px (`paddingTop: 68`).
+2. Mount `<SiteHeader />` and `<SiteFooter />`.
+3. Compose `packages/ui` components and style layout glue inline with the
+   theme's tokens (`var(--bg)`, `var(--fg2)`, `var(--r-lg)`, …).
+4. Rules that need a pseudo-class, `::selection`, or a media query go in
+   `site.css`, scoped under `.site`.
 
 Two rules that are easy to get wrong:
 
-- **Media queries add no specificity.** The reflow block in
-  `design-system.css` cannot override a rule a later page stylesheet declares
-  at the same specificity. If a page sets its own `grid-template-columns`, it
-  must collapse them in its own `@media (max-width: 1023px)` block.
-- **The reflow breakpoint is 1024px** and lives in three places that must agree:
-  the media queries, `REFLOW_W` in `useSheetScale.ts`, and `DESKTOP_MQ` in
-  `SiteHeader.tsx`.
-
-### Responsive behaviour
-
-- **≥1024px** — the 1200px canvas scaled uniformly to the viewport width.
-  Full-bleed, and every authored proportion preserved exactly. The scale is
-  uniform on purpose: fitting the viewport _height_ too would mean widening the
-  canvas, which pulls edge-anchored art apart and stretches a composition's
-  middle.
-- **<1024px** — the sheet stops scaling, the header becomes sticky and collapses
-  to lockup + burger, the links move into the ink drawer, structural grids go to
-  one column, and art composed for the 1200px canvas is dropped rather than
-  cropped.
-
-### The drawer is the app's chrome
-
-`SiteHeader`'s drawer is an ink panel per §7, grouped into `.drawer-group`
-sections. The product's own surfaces — paired devices, connection status, the
-chat entry point — mount inside it as additional groups above the actions, so
-adding them does not change the header shell.
+- **Inline styles beat media queries.** Any `display` (or other property) that
+  a breakpoint must override has to live in `site.css`, not in the component's
+  inline style — that is why the app-mockup's reflowing parts carry
+  class names.
+- **The header height (68px) and the burger breakpoint (880px) each live in
+  more than one place** — the pages' `paddingTop`, `.site-nav-inner`,
+  `.site-menu`, and `scroll-margin-top` for the height; the `site.css`
+  `max-width: 879px` blocks and `SiteHeader`'s `min-width: 880px` matcher for
+  the breakpoint. Move one, move them all.

@@ -126,7 +126,7 @@ export function clientDownloads(): { primary: { href: string }; secondary: { hre
     : { primary: mac, secondary: windows };
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
+export async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
   let response: Response;
   try {
     response = await fetch(path, {

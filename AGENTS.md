@@ -51,18 +51,18 @@ here is [`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md).
      (`#ffd074` → `#ff9d2e`), Space Grotesk + JetBrains Mono, and the
      flat/industrial art direction (no gradient backgrounds, no glows, hard
      hairlines, square corners, gold only as solid fills).
-   - [`docs/DESIGN.md`](docs/DESIGN.md) — the **surface** layer, and it covers
-     two distinct systems. Picking the wrong one is the easy mistake:
-     - **Marketing** (`hearthscale.com`) — paper/ink, radius 0, §1–§6. Lives in
-       `apps/web/src/styles/design-system.css` + `apps/web/src/components/`.
-       Build new pages out of it (§9).
-     - **Product** (`app.` and `admin.hearthscale.com`) — warm neutrals with a
-       dark palette, 6–12px radii, §7. Lives in
-       [`packages/ui`](packages/ui/src), which is **authoritative for both the
-       theme and the components**; `apps/web/src/app/app.css` imports it rather
-       than restating it. Add reusable product UI to that package, not to
-       `apps/web` — the same components serve the app, the admin console and
-       eventually the desktop shell.
+   - [`docs/DESIGN.md`](docs/DESIGN.md) — the **surface** layer. Since
+     2026-08-13 every surface renders on **one system** (§7): warm neutrals
+     with a dark palette, 6–12px radii, shipped from
+     [`packages/ui`](packages/ui/src), which is **authoritative for both the
+     theme and the components**; `apps/web/src/app/app.css` imports it rather
+     than restating it. Add reusable product UI to that package, not to
+     `apps/web` — the same components serve the app, the admin console and
+     eventually the desktop shell.
+     - **Marketing** (`hearthscale.com`) composes those same components inside
+       `<ThemeRoot theme="dark">`, with its chrome in `apps/web/src/site.css`
+       (DESIGN.md §9). The paper/ink system DESIGN.md §1–§6 describe is
+       retired.
 3. **Naming rationale** — [`docs/NAMING.md`](docs/NAMING.md).
 4. **Product scope & MVP architecture** — [`docs/PRODUCT.md`](docs/PRODUCT.md):
    one-click zero-knowledge, own bundled engine, web-UI-only chat for the MVP,

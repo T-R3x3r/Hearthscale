@@ -798,6 +798,26 @@ JSON error (re-authenticating on `401`) instead of saving the response; only
 `URL.createObjectURL` the body on success. Deliberately not done for the MVP,
 where the plain anchor keeps the download working with no JavaScript in the path.
 
+### 6.17 The marketing page is verified by hand — **Low**
+
+The e2e suite covers the product surface only; nothing automated exercises the
+landing (`apps/web/src/App.tsx`): the waitlist dialog, the burger menu, the
+avatar wiring, the session-dependent Download destination, the responsive
+reflows. The one covered slice is the waitlist API route
+(`apps/api/test/waitlist.test.ts`).
+
+The landing's Download controls also share 6.16's failure shape with a twist:
+they are plain navigations without the `download` attribute, so a `401` (a tab
+that outlived its session) or `503` (no staged artifact) replaces the page
+with the raw JSON error body instead of saving a file. Same fix as 6.16 when
+either becomes worth doing.
+
+_What breaks:_ a landing regression — a dead button, a broken breakpoint —
+ships silently; only a human looking at the page catches it.
+
+**Fix:** a small Playwright spec against the marketing surface for the
+waitlist flow and the signed-out Download destination.
+
 ---
 
 ## 7. Deferred by canon, not by us
@@ -1241,8 +1261,8 @@ against a rebuilt bundle.
 ### 8.20 The design tokens are vendored, not imported — **Medium**
 
 The shell has no JS toolchain — `client/` is a Cargo workspace, deliberately not
-a pnpm member — so it cannot import `apps/web/src/styles/design-system.css`. It
-keeps a copy of the `:root` token block in `client/app/ui/tokens.css`.
+a pnpm member — so it cannot import `packages/ui/src/theme.css`. It keeps a
+copy of the `:root` token block in `client/app/ui/tokens.css`.
 
 Chosen over the alternatives on 2026-07-26: adding Vite and React to `client/`
 for four onboarding screens would have made the two-workspace split untrue and

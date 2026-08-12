@@ -1,8 +1,7 @@
-import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import * as schema from './schema.js';
 
-export type Database = NodePgDatabase<typeof schema>;
 /** Re-exported so consumers don't need a direct `pg` dependency for the type. */
 export type DbPool = pg.Pool;
 
@@ -34,9 +33,13 @@ export function createPool(options: ConnectOptions): pg.Pool {
   });
 }
 
-export function createDatabase(pool: pg.Pool): Database {
+export function createDatabase(pool: pg.Pool) {
   return drizzle(pool, { schema });
 }
+
+/** The handle `createDatabase` builds — the drizzle instance plus the
+ *  `$client` pool it wraps, which the migrator uses for its advisory lock. */
+export type Database = ReturnType<typeof createDatabase>;
 
 /** Strip libpq-style TLS parameters `pg` rejects, and report whether TLS is on. */
 export function normalizeConnectionString(connectionString: string): {
