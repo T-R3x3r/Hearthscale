@@ -9,6 +9,7 @@ export {
   session,
   user,
   verification,
+  waitlist,
   type PersistedErrorCode,
   type PersistedFinishReason,
   type PersistedMessageRole,

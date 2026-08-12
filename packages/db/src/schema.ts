@@ -321,3 +321,15 @@ export const message = hs.table(
     ),
   ],
 );
+
+// ---------- Marketing ----------
+
+/**
+ * The Hearth Agent waitlist — the one thing the marketing page ever writes.
+ * The email is the key: signing up twice is a no-op, not an error, so the
+ * endpoint can stay idempotent and never leak whether an address is known.
+ */
+export const waitlist = hs.table('waitlist', {
+  email: text('email').primaryKey(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});

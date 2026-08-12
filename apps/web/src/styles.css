@@ -1,9 +1,0 @@
-/**
- * Stylesheet entry point.
- *
- * `design-system.css` is the shared layer every page inherits — tokens, base,
- * type roles, layout primitives, site chrome and components (docs/DESIGN.md).
- * Page-specific rules go in their own file next to it and are imported here.
- */
-@import './styles/design-system.css';
-@import './styles/landing.css';

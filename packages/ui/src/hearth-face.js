@@ -533,59 +533,14 @@
     blink: { ...s.blink }, gaze: { ...s.gaze }
   });
 
-  /* the eye colour used when the avatar sits on a light surface (the holes would
-     otherwise show the light page through). A warm near-black, not pure #000. */
-  const INK = '#2a1a0d';
   const FX = 80;
   /* a four-point sparkle, unit sized: the particle shape the wand throws */
   const STAR = 'M0 -1 C 0.12 -0.34 0.34 -0.12 1 0 C 0.34 0.12 0.12 0.34 0 1 C -0.12 0.34 -0.34 0.12 -1 0 C -0.34 -0.12 -0.12 -0.34 0 -1 Z';
   let uid = 0;
   class HearthFace extends HTMLElement {
-    static get observedAttributes() { return ['spec', 'stops', 'size', 'eye-ink']; }
-    connectedCallback() {
-      if (!this.root) this.build();
-      this.sync();
-      this.syncInk();
-      /* the eyes are true holes, so on a LIGHT surface they would read light. Backing
-         plates sit under the mark and keep them dark; on a dark surface they stay off
-         and the eyes are real holes again. Re-checked whenever the theme can change. */
-      this._onScheme = () => this.syncInk();
-      this._mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)');
-      if (this._mq) (this._mq.addEventListener || this._mq.addListener).call(this._mq, 'change', this._onScheme);
-      this._mo = new MutationObserver(() => this.syncInk());
-      for (const n of [document.documentElement, document.body])
-        if (n) this._mo.observe(n, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
-    }
-    disconnectedCallback() {
-      cancelAnimationFrame(this.raf); this.raf = 0;
-      if (this._mq) (this._mq.removeEventListener || this._mq.removeListener).call(this._mq, 'change', this._onScheme);
-      if (this._mo) this._mo.disconnect();
-    }
-    /* the effective backdrop: first ancestor with a non-transparent background, across
-       shadow boundaries. Returns null when nothing opaque is found. */
-    backdrop() {
-      let n = this;
-      while (n) {
-        if (n.nodeType === 1) {
-          const c = getComputedStyle(n).backgroundColor;
-          const m = c && c.match(/rgba?\(([^)]+)\)/);
-          if (m) {
-            const p = m[1].split(',').map(Number);
-            if (p.length < 4 || p[3] > 0.5) return p;
-          }
-        }
-        n = n.parentNode || n.host;
-      }
-      return null;
-    }
-    syncInk() {
-      if (!this.ink) return;
-      const set = this.getAttribute('eye-ink');
-      if (set) { this.ink.setAttribute('fill', set === 'none' ? 'none' : set); return; }
-      const p = this.backdrop();
-      const lum = p ? (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255 : 0;
-      this.ink.setAttribute('fill', lum > 0.55 ? INK : 'none');
-    }
+    static get observedAttributes() { return ['spec', 'stops', 'size']; }
+    connectedCallback() { if (!this.root) this.build(); this.sync(); }
+    disconnectedCallback() { cancelAnimationFrame(this.raf); this.raf = 0; }
     attributeChangedCallback() { if (this.root) this.sync(); }
     build() {
       const id = 'hf' + (uid++); this.gid = id + 'g'; this.mid = id + 'm';
@@ -596,16 +551,15 @@
 <mask id="${this.mid}" maskUnits="userSpaceOnUse" x="-8" y="-8" width="80" height="80">
 <g stroke="#fff" stroke-linecap="round" fill="none">${'<path/>'.repeat(5)}</g>
 <rect class="eyeL" fill="#000"/><rect class="eyeR" fill="#000"/></mask>
-</defs><g class="ink" fill="none"><rect class="eyeLb"/><rect class="eyeRb"/></g>
-<rect x="-8" y="-8" width="80" height="80" fill="url(#${this.gid})" mask="url(#${this.mid})"/>
+</defs><rect x="-8" y="-8" width="80" height="80" fill="url(#${this.gid})" mask="url(#${this.mid})"/>
+<rect class="eyeLF" fill="var(--hs-eye, transparent)"/><rect class="eyeRF" fill="var(--hs-eye, transparent)"/>
 <g class="fx">${`<path d="${STAR}" opacity="0" fill="url(#${this.gid})"/>`.repeat(FX)}</g></svg>`;
       this.svg = this.root.querySelector('svg');
       this.stopEls = [...this.root.querySelectorAll('stop')];
       this.barEls = [...this.root.querySelectorAll('mask path')];
       this.fxPool = [...this.root.querySelectorAll('.fx path')];
       this.eL = this.root.querySelector('.eyeL'); this.eR = this.root.querySelector('.eyeR');
-      this.ink = this.root.querySelector('.ink');
-      this.eLb = this.root.querySelector('.eyeLb'); this.eRb = this.root.querySelector('.eyeRb');
+      this.eLF = this.root.querySelector('.eyeLF'); this.eRF = this.root.querySelector('.eyeRF');
       this.spec = clone(DEFAULTS);
       this.cur = null; this.layers = []; this.fxLive = 0; this._fx = [];
       this.blinkAt = 2 + Math.random() * 3;
@@ -720,7 +674,7 @@
         el.setAttribute('transform', `rotate(${c.rot.toFixed(2)} ${x.toFixed(2)} ${c.cy.toFixed(2)})`);
       };
       paint(this.eL, XS[1], this.cur.l); paint(this.eR, XS[3], this.cur.r);
-      paint(this.eLb, XS[1], this.cur.l); paint(this.eRb, XS[3], this.cur.r);
+      paint(this.eLF, XS[1], this.cur.l); paint(this.eRF, XS[3], this.cur.r);
       const tilt = (L.tilt || 0) + (L.tiltAmp || 0) * Math.sin(u * (L.tiltSpeed || 0));
       this.svg.style.transform = `rotate(${tilt.toFixed(2)}deg)`;
       if (L.glow > 0.01) this.svg.style.filter = `drop-shadow(0 0 ${(4.5 * L.glow).toFixed(2)}px rgba(255,157,46,${(0.45 * L.glow).toFixed(3)}))`;

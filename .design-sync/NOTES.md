@@ -68,12 +68,18 @@ None. The last full validate was clean: 62/62 previews render, zero warnings.
 
 `HearthAvatar` wraps the `<hearth-face>` custom element defined by
 `packages/ui/src/hearth-face.js`. That file is **vendored byte-for-byte** from
-the avatar design project (`design_handoff_avatar/hearth-face.js` in project
-`9bbd7a71-108b-453d-82f2-a4c300dca385`), where the Face Lab authors animations
-against the identical script. Never edit it in the package — re-copy it from the
-design project and re-run the build; `packages/ui/scripts/vendor-rig.mjs` copies
-it into `dist/` after tsc, and `src/hearth-face.d.ts` is the module shim that
-lets the side-effect import typecheck without `allowJs`.
+the design projects' shared rig, where the Face Lab authors animations against
+the identical script. Never edit it in the package — re-copy it from the design
+project and re-run the build; `packages/ui/scripts/vendor-rig.mjs` copies it
+into `dist/` after tsc, and `src/hearth-face.d.ts` is the module shim that lets
+the side-effect import typecheck without `allowJs`.
+
+Current copy (2026-08-13): from the landing project
+(`4b3b1928-f2bc-42e6-a818-20d9e494aed5`, `hearth-face.js`). This revision
+replaced the automatic backdrop detection and `eye-ink` attribute with overlay
+eye rects driven by the `--hs-eye` CSS variable — the host paints the eyes by
+setting that variable (the landing uses `#0d1219`); unset, the eyes are true
+holes.
 
 ## Pending re-sync (2026-08-12)
 

@@ -8,8 +8,8 @@
  * Everything below the import is app-only: presentation that has no meaning
  * outside this shell.
  *
- * The marketing page keeps its hand-written CSS in styles.css and is
- * untouched: the theme variables are scoped under `.hs-app`.
+ * The marketing page renders inside the same `.hs-app` scope (via ThemeRoot)
+ * and keeps only its chrome rules in `src/site.css`.
  */
 @import '../../../../packages/ui/src/theme.css';
 

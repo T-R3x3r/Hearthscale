@@ -8,6 +8,7 @@ import {
   type RouteObject,
 } from 'react-router-dom';
 import { App } from './App.tsx';
+import { RoadmapPage } from './RoadmapPage.tsx';
 import { AppLandingPage } from './app/AppLandingPage.tsx';
 import { AppShell } from './app/AppShell.tsx';
 import { DevicesPage } from './app/DevicesPage.tsx';
@@ -18,7 +19,6 @@ import {
   webSurface,
   type WebSurface,
 } from './surface.ts';
-import './styles.css';
 import './app/app.css';
 
 /**
@@ -139,6 +139,7 @@ function routesFor(surface: WebSurface): RouteObject[] {
       // `admin.localhost`, so both surfaces keep a path mount here.
       return [
         { path: '/', element: <App /> },
+        { path: '/roadmap', element: <RoadmapPage /> },
         productRoute('/app', '/app'),
         adminRoute('/admin'),
         fallback,
@@ -146,6 +147,7 @@ function routesFor(surface: WebSurface): RouteObject[] {
     case 'marketing':
       return [
         { path: '/', element: <App /> },
+        { path: '/roadmap', element: <RoadmapPage /> },
         { path: '/app/*', element: <ExternalLegacyAppRedirect /> },
         fallback,
       ];

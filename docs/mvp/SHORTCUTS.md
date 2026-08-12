@@ -343,6 +343,19 @@ a procurement blocker.
 **Fix:** an append-only audit table written on pairing and device lifecycle
 events.
 
+### 3.11 The waitlist endpoint is public and unthrottled — **Low**
+
+`POST /api/waitlist` ([`waitlist.ts`](../../apps/api/src/routes/waitlist.ts))
+takes any syntactically plausible email from anyone, with no rate limit, no
+CAPTCHA, and no verification mail. A script can fill `hearthscale.waitlist`
+with garbage addresses at line speed. The write is idempotent per address and
+the table holds nothing but emails, so the blast radius is a polluted mailing
+list, not a security boundary.
+
+**Fix when it matters:** an IP rate limit at the API (the express side has
+none of the broker's limiter machinery yet) and a confirmation mail before an
+address counts.
+
 ---
 
 ## 4. Protocol gaps

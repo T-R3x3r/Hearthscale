@@ -16,6 +16,7 @@ import { devicesRouter } from './routes/devices.js';
 import { pairRouter } from './routes/pair.js';
 import { conversationsRouter } from './routes/conversations.js';
 import { downloadsRouter } from './routes/downloads.js';
+import { waitlistRouter } from './routes/waitlist.js';
 import { adminRouter } from './routes/admin.js';
 
 function resolveFrontendDist(): string | null {
@@ -60,6 +61,7 @@ export function createApp(): Express {
   app.use('/api', pairRouter);
   app.use('/api', conversationsRouter);
   app.use('/api', downloadsRouter);
+  app.use('/api', waitlistRouter);
   app.use('/api', adminRouter);
   // …more routers mount here as the API grows…
 
