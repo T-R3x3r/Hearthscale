@@ -158,7 +158,13 @@ the inference contract, which has two parts:
 
 One protocol, two transports: loopback HTTP when both apps share a machine,
 the identical protocol over an iroh stream when inference is a paired device.
-The harness must not know the difference. The contract is versioned, and per
+The harness must not know the difference. **The offline guarantee survives
+the split**, under two conditions that are requirements, not implementation
+detail: same-machine discovery uses a well-known local port or socket, never
+the directory service; and no online sign-in is required for local use — the
+account exists to pair remote devices, not to unlock your own machine. Once
+models are downloaded, everything on one computer works with no internet at
+all. The contract is versioned, and per
 the §6.19 lesson it changes loudly: an old client is told it is old, never
 left to fail as if it had never connected.
 
