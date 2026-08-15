@@ -60,6 +60,12 @@ These are settled. Do not re-open them without a new dated decision.
    nothing sensitive stored on the phone, and it inherits every desktop
    capability. Vault-style credential sync (phone as a full peer) is a later
    upgrade, not the start.
+   The likely implementation shape (studied 2026-08-15 from the opencode
+   server, which proves it in production): the harness runs as a headless
+   local server with a session API and an event stream, and every surface —
+   the desktop's own renderer over localhost, the phone over iroh — is a
+   client of the same API. One API, all surfaces; consent cards are events
+   any connected surface may answer under the grant below.
    In 07's terms, this surface is remote agency, and it is governed
    accordingly: **pairing, approved on the desktop, is a standing grant** —
    created locally and ahead of time, visible and revocable on the desktop.

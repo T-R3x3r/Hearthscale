@@ -17,6 +17,17 @@ Design inputs, decided 2026-08-15 (see `docs/mvp/09-repo-structure.md`):
   everything-is-a-plugin design (model adapters, tools, sandbox, UI all
   behind replaceable boundaries) is the shape Hearthscale's hot-swappable
   harness platform needs.
+- **Surface architecture to study: the opencode server**
+  (https://opencode.ai/docs/server/) — the harness runs as a headless local
+  HTTP server (session API, SSE event bus, OpenAPI 3.1 spec that generates
+  the client SDKs), and every surface is a client of it. That is the shape
+  our surfaces want: the Electron renderer over localhost, the phone over
+  iroh, both speaking the same session API — and a consent card is an event
+  any connected surface may answer under the pairing grant. Their session
+  verbs (message, abort, fork, revert, summarize) are a good starting
+  inventory. Note the layering: this server is the ACTION plane's API; it
+  consumes inference through `@hearthscale/contract` underneath and never
+  replaces it.
 
 Non-negotiables carried in from `docs/mvp/08-product-vision.md`:
 
