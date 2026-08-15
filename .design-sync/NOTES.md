@@ -22,8 +22,11 @@ One intentional drift: the app's header and modal-close buttons are 32px and
 28px; `IconButton` normalises to 30px (`size="md"`). Everything else is
 pixel-identical.
 
-**`apps/web` does not consume `packages/ui` yet.** Until it does, a change to
-one must be mirrored in the other or the DS drifts from the product.
+**Consumption status (2026-08-15):** `apps/web` was split into `apps/landing`
+and `apps/webapp` on `feat/greenfield`; both import `@hearthscale/ui` (via the
+deep `src/theme.css` import, SHORTCUTS §6.18). The greenfield rule
+(`docs/mvp/09-repo-structure.md`) makes `packages/ui` the sole source of UI
+components for every future surface, `apps/desktop` first.
 
 ## Repo-specific gotchas
 
@@ -81,25 +84,26 @@ eye rects driven by the `--hs-eye` CSS variable — the host paints the eyes by
 setting that variable (the landing uses `#0d1219`); unset, the eyes are true
 holes.
 
-## Pending re-sync (2026-08-12)
+## Re-sync 2026-08-15 — the agent surface shipped
 
-The design-system project has not been re-synced since the agent-surface
-rework. Unsynced against `c198c458`: the rewritten `Composer`, the new agent
-components (`Timeline*`, `ToolChip`, `PermissionCard`, `QuestionCard`,
-`DecisionsCard`, `AgentErrorCard`, `PlanRow`, `WorkingStatus`, `WebSearchCard`),
-the new icons (`GuardIcon`, `PlusIcon`, `ToolsIcon`, `PlugIcon`,
-`PanelRightIcon`; `AgentIcon` was removed), and now `HearthAvatar`. Only
-`HearthAvatar` has a preview and a `componentSrcMap` entry so far — the agent
-set needs both before a re-sync will pass.
+The pending backlog is cleared: all 83 components (the rewritten `Composer`,
+the agent set, the five new icons, `HearthAvatar`, `HearthPulse`) are synced,
+every one with an authored, graded preview — zero floor cards. All new
+components have `componentSrcMap` entries and `@category` tags
+(`TimelineCollapse`'s tag was added in `packages/ui/src/Timeline.tsx`).
+Wide agent cards carry `cardMode: "column"` overrides in `config.json` —
+keep that override when adding similar full-width transcript cards.
 
 ## Re-sync risks
 
-- **Drift between `apps/web` and `packages/ui`** is the big one. Nothing
-  enforces it: no test compares them, and the app still renders its own copies.
-  A redesign of the app will silently leave this DS describing the old product.
-- **`componentSrcMap` rots.** It names all 62 components explicitly. A rename in
+- **Drift between the apps and `packages/ui`** remains until the greenfield
+  rule is enforced by code review: `apps/webapp` still renders its own copies
+  of several patterns. `apps/desktop` must never grow that habit.
+- **`componentSrcMap` rots.** It names all 83 components explicitly. A rename in
   `packages/ui/src` that isn't mirrored there drops the component to `general`
-  with no doc; a deletion leaves a dead entry.
+  with no doc; a deletion leaves a dead entry. Add an entry AND an `@category`
+  tag with every new component (TimelineCollapse landed without the tag and
+  fell into `general` until fixed).
 - **The mono font is network-dependent.** If Google Fonts is unreachable where
   the design agent renders, every mono caption falls back to the system mono.
   Shipping the OFL woff2 under `cfg.extraFonts` would remove that dependency.

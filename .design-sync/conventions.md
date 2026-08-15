@@ -63,7 +63,7 @@ Four helper classes ship too: `hs-gold-text` (gradient text), `chat-markdown`
   the row to 45% and disables it. Ship the surface, admit it is inert.
 - **Desktop dialog, phone sheet.** `<Modal>` on desktop; `<Sheet>` below `md`.
   The sheet has no close button on purpose — drag it down or tap the backdrop.
-- **Icons come from here only.** 28 glyphs, one 20×20 stroked style. Never mix
+- **Icons come from here only.** 33 glyphs, one 20×20 stroked style. Never mix
   in another icon set; if one is missing, say so rather than substituting.
 - **Brand geometry is fixed.** Use `<Lockup>` for mark + wordmark. Never place
   a bare `<Mark>` beside hand-set text.

@@ -100,6 +100,7 @@ const DURATION = 340;
  * decorates the way in, so the work is always readable even when nothing
  * animates. `auto` is handed back once the motion is over, so entries can
  * still grow while a turn runs.
+ * @category Chat
  */
 export function TimelineCollapse({ open, children }: { open: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
