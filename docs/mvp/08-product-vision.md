@@ -139,6 +139,29 @@ surfaces          desktop UI (primary), phone app (remote surface for the
                   desktop harness), web app (frozen demo chat).
 ```
 
+**The inference client and the desktop app are separate installable apps**
+(decided 2026-08-15), built and released independently. Their only coupling is
+the inference contract, which has two parts:
+
+- **Generation: an OpenAI-compatible API.** Chat completions with streaming
+  and tool-call output carry chat, the router's specialist calls and
+  structured proposals; the same shape's embeddings, image and audio routes
+  carry the rest. This is deliberately the same surface as the committed
+  public OpenAI-compatible endpoint — one API serves our own harness and,
+  where the plan allows, third-party ones. (Precedent: LM Studio and Ollama
+  both pair OpenAI-compatible routes with a small native API.)
+- **Control: a small first-party API** for what the OpenAI shape cannot say:
+  the installed tier bundle and versions, model download and progress, load
+  state and residency (pre-warm, evict — the router's loading UX depends on
+  it), per-model capability metadata (tool-call format), health, usage and
+  cancellation.
+
+One protocol, two transports: loopback HTTP when both apps share a machine,
+the identical protocol over an iroh stream when inference is a paired device.
+The harness must not know the difference. The contract is versioned, and per
+the §6.19 lesson it changes loudly: an old client is told it is old, never
+left to fail as if it had never connected.
+
 Connectivity: every device keypair registers with the **directory service**
 (the descendant of the broker). Devices dial each other by key over iroh —
 direct on LAN, hole-punched over the internet, relayed as last resort, always
