@@ -1,10 +1,12 @@
-# Hearthscale monorepo. apps/* are the deployable services (web = the site,
-# api = the Express server, broker = the WebSocket relay); packages/* are the
-# shared libraries. See docs/ARCHITECTURE.md.
+# Hearthscale monorepo. apps/* are the products (landing = the site, webapp =
+# the frozen web chat, api = the Express server, desktop = the Electron app,
+# mobile and inference are scaffolds); packages/* are the shared libraries
+# (ui = the design system, contract = the inference contract, harness = the
+# agent runtime, db = the Postgres layer). See docs/mvp/09-repo-structure.md.
 #
-# `client/` is deliberately NOT a member: the desktop client is a separate Cargo
-# workspace with its own toolchain, so no pnpm command builds or tests it. Adding
-# it here would be wrong — there is nothing for pnpm to do with a Rust crate.
+# `apps/inference` is Rust/Tauri and deliberately carries no package.json —
+# pnpm has nothing to do with it; it is a separate Cargo workspace once Andi
+# scaffolds it. `apps/mobile` is a README until its stack is chosen.
 packages:
   - apps/*
   - packages/*

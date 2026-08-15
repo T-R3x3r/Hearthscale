@@ -1,0 +1,62 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>hearth-face rig check</title>
+<style>
+  body { margin: 0; background: #17130e; color: #d9cfc0; font: 12px ui-monospace, monospace; }
+  section { padding: 18px 24px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 26px; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 96px; }
+  .light { background: #f5efe4; color: #4a4030; }
+  h2 { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; opacity: .6; }
+</style>
+<script src="hearth-face.js"></script>
+<section>
+  <h2>Presets (dark surface — eyes are true holes)</h2>
+  <div class="grid" id="presets"></div>
+</section>
+<section>
+  <h2>Colorways (fadeFromTwo-derived middle stop)</h2>
+  <div class="grid" id="colorways"></div>
+</section>
+<section class="light">
+  <h2>Light surface — ink plates behind the eyes</h2>
+  <div class="grid" id="light"></div>
+</section>
+<script>
+  const cell = (parent, label) => {
+    const d = document.createElement('div');
+    d.className = 'cell';
+    const f = document.createElement('hearth-face');
+    f.setAttribute('size', '44');
+    const p = document.createElement('span');
+    p.textContent = label;
+    d.append(f, p);
+    parent.append(d);
+    return f;
+  };
+  for (const name of Object.keys(window.HearthFacePresets)) {
+    const f = cell(document.getElementById('presets'), name);
+    f.morphTo(name, 0);
+  }
+  const PAIRS = {
+    ember: ['#fff0c9', '#ff9d2e'], coral: ['#ffe6d2', '#ff5a3c'], rose: ['#ffe1ec', '#ef4f92'],
+    berry: ['#fbe0ff', '#b23bd6'], violet: ['#ece2ff', '#7c53e6'], sapphire: ['#e0ebff', '#4a6fe8'],
+    sky: ['#dcf5ff', '#2ea0d8'], teal: ['#d8fbf2', '#1fae94'], moss: ['#eef9d8', '#63ad3e'],
+    slate: ['#f2f4f7', '#8a94a6'],
+  };
+  for (const [name, pair] of Object.entries(PAIRS)) {
+    const f = cell(document.getElementById('colorways'), name);
+    f.setAttribute('stops', JSON.stringify(window.HearthFade.fadeFromTwo(...pair)));
+    f.morphTo('looking', 0);
+  }
+  for (const name of ['neutral', 'smiling', 'sleeping']) {
+    const f = cell(document.getElementById('light'), name);
+    f.morphTo(name, 0);
+  }
+  window.__rig = {
+    presets: Object.keys(window.HearthFacePresets).length,
+    behaviours: window.HearthFaceBehaviours.length,
+    gold: window.HearthFade.GOLD,
+    emberMid: window.HearthFade.fadeFromTwo('#fff0c9', '#ff9d2e')[1],
+  };
+</script>

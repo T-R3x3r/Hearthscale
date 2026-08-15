@@ -296,11 +296,13 @@ assumed:
 
 Not settled; must not be guessed:
 
-- **Harness runtime base** — what the chat harness is built on (a minimal
-  existing harness such as Pi was floated; evaluate against building on the
-  reviewed pieces of `client/core/src/agent`). First implementation decision
-  of v0.
-- Electron versus extending the Tauri shell (07, unchanged, still first).
+- ~~Harness runtime base~~ — **decided 2026-08-15**: TypeScript, built on
+  the shape of pi's `pi-agent-core`, studying DeepSeek Harness's plugin
+  architecture ([`09-repo-structure.md`](09-repo-structure.md)).
+- ~~Electron versus extending the Tauri shell~~ — **decided 2026-08-15**:
+  Electron for the desktop app (the TypeScript harness needs a Node runtime);
+  the inference client keeps Rust + Tauri for its tray UI
+  ([`09-repo-structure.md`](09-repo-structure.md)).
 - **Reference machines** per tier (3090 top is likely; 3080 versus Apple
   Silicon for mid is open — decide in the tier-bundle work).
 - Exact tier-bundle contents and the first router taxonomy.

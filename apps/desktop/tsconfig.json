@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "paths": {
+      "@hearthscale/contract": ["../../packages/contract/src/index.ts"],
+      "@hearthscale/harness": ["../../packages/harness/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}
