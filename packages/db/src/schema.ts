@@ -146,6 +146,37 @@ export const device = hs.table(
   ],
 );
 
+/**
+ * The directory service: one row per iroh device linked to an account
+ * (`docs/mvp/11-device-linking.md`). Discovery only — a listing here grants
+ * nothing; the device-side grant check and consent card still gate every
+ * connection. Successor to the relay-era `device` table, which dies in the
+ * webapp-rewiring prune.
+ */
+export const linkedDevice = hs.table(
+  'linked_device',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /** The device's iroh public key (hex) — its identity everywhere. */
+    endpointId: text('endpoint_id').notNull(),
+    name: text('name').notNull(),
+    /** SHA-256 of the device token; the plaintext exists only on the device.
+     *  Re-linking the same endpoint rotates it. */
+    tokenHash: text('token_hash').notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('linked_device_endpoint_id_idx').on(table.endpointId),
+    uniqueIndex('linked_device_token_hash_idx').on(table.tokenHash),
+    index('linked_device_user_id_idx').on(table.userId),
+  ],
+);
+
 export const pairingCode = hs.table('pairing_code', {
   /** The short user-facing code, e.g. "7GX-K4P". Single use. */
   code: text('code').primaryKey(),

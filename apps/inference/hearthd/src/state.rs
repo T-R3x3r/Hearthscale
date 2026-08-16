@@ -52,12 +52,16 @@ pub struct AppState {
     pub image_lock: Mutex<()>,
     /// Fired by /local/quit; whoever runs the daemon shuts down on it.
     pub quit: tokio::sync::Notify,
+    /// The device keypair; account linking signs with it.
+    pub key: iroh::SecretKey,
+    /// Approval-page URL while a link flow is in flight.
+    pub linking: std::sync::Mutex<Option<String>>,
 }
 
 pub type SharedState = Arc<AppState>;
 
 impl AppState {
-    pub fn new(manifest: Manifest, probe: Probe, endpoint_id: iroh::EndpointId) -> SharedState {
+    pub fn new(manifest: Manifest, probe: Probe, key: iroh::SecretKey) -> SharedState {
         let slots = manifest
             .models
             .iter()
@@ -69,11 +73,13 @@ impl AppState {
             http: reqwest::Client::new(),
             slots: Mutex::new(slots),
             downloads: std::sync::Mutex::new(HashMap::new()),
-            endpoint_id,
+            endpoint_id: key.public(),
             peers: std::sync::Mutex::new(HashMap::new()),
             engine_ready: std::sync::atomic::AtomicBool::new(false),
             image_lock: Mutex::new(()),
             quit: tokio::sync::Notify::new(),
+            key,
+            linking: std::sync::Mutex::new(None),
         })
     }
 

@@ -48,6 +48,17 @@ interface Peer {
   connectedAt: number;
 }
 
+interface Account {
+  linked: boolean;
+  linking: string | null;
+}
+
+interface DirectoryDevice {
+  endpointId: string;
+  name: string;
+  self: boolean;
+}
+
 async function get<T>(path: string): Promise<T> {
   const resp = await fetch(`${BASE}${path}`);
   if (!resp.ok) throw new Error(`${path}: ${resp.status}`);
@@ -72,18 +83,20 @@ export function App() {
   const [downloads, setDownloads] = useState<Download[]>([]);
   const [grants, setGrants] = useState<string[]>([]);
   const [peers, setPeers] = useState<Peer[]>([]);
+  const [account, setAccount] = useState<Account>({ linked: false, linking: null });
   const [stopped, setStopped] = useState(false);
   const [unreachable, setUnreachable] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [h, m, b, d, g, p] = await Promise.all([
+      const [h, m, b, d, g, p, a] = await Promise.all([
         get<Host>('/local/host'),
         get<ModelStatus[]>('/control/models'),
         get<{ models: ModelInfo[] }>('/control/bundle'),
         get<Download[]>('/control/downloads'),
         get<string[]>('/local/grants'),
         get<Peer[]>('/local/peers'),
+        get<Account>('/local/account'),
       ]);
       setHost(h);
       setModels(m);
@@ -91,6 +104,7 @@ export function App() {
       setDownloads(d);
       setGrants(g);
       setPeers(p);
+      setAccount(a);
       setUnreachable(false);
     } catch {
       setUnreachable(true);
@@ -133,6 +147,7 @@ export function App() {
       bundle={bundle}
       grants={grants}
       peers={peers}
+      account={account}
       onStop={async () => {
         await post('/local/quit');
         setStopped(true);
@@ -246,6 +261,7 @@ function Dashboard({
   bundle,
   grants,
   peers,
+  account,
   onStop,
 }: {
   host: Host;
@@ -253,6 +269,7 @@ function Dashboard({
   bundle: ModelInfo[];
   grants: string[];
   peers: Peer[];
+  account: Account;
   onStop: () => Promise<void>;
 }) {
   const [copied, setCopied] = useState(false);
@@ -371,6 +388,8 @@ function Dashboard({
         </Card>
       </section>
 
+      <AccountSection account={account} />
+
       <section>
         <SectionLabel>This device</SectionLabel>
         <Card>
@@ -459,6 +478,67 @@ function Dashboard({
         </Modal>
       )}
     </div>
+  );
+}
+
+function AccountSection({ account }: { account: Account }) {
+  const [devices, setDevices] = useState<DirectoryDevice[] | null>(null);
+
+  useEffect(() => {
+    if (!account.linked) {
+      setDevices(null);
+      return;
+    }
+    get<{ devices: DirectoryDevice[] }>('/local/directory')
+      .then((r) => setDevices(r.devices))
+      .catch(() => setDevices(null));
+  }, [account.linked]);
+
+  return (
+    <section>
+      <SectionLabel>Account</SectionLabel>
+      <Card flush>
+        {!account.linked && !account.linking && (
+          <ListRow>
+            <span style={{ fontSize: 13, color: 'var(--fg3)', flex: 1 }}>
+              Link this device to your Hearthscale account to see it from your other devices.
+              Everything works without an account.
+            </span>
+            <Button size="sm" variant="outline" onClick={() => post('/local/link')}>
+              Sign in & link
+            </Button>
+          </ListRow>
+        )}
+        {!account.linked && account.linking && (
+          <ListRow>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
+              <HearthPulse state="thinking" size={11} />
+              <span style={{ fontSize: 13, color: 'var(--fg2)' }}>
+                Waiting for approval in your browser…
+              </span>
+            </div>
+          </ListRow>
+        )}
+        {account.linked && (
+          <>
+            <ListRow>
+              <span style={{ fontSize: 13, flex: 1 }}>Linked to your account</span>
+              <Button size="sm" variant="ghost" onClick={() => post('/local/unlink')}>
+                Unlink
+              </Button>
+            </ListRow>
+            {(devices ?? [])
+              .filter((d) => !d.self)
+              .map((d) => (
+                <ListRow key={d.endpointId} divided>
+                  <span style={{ fontSize: 13, flex: 1 }}>{d.name}</span>
+                  <MonoLabel size={10.5}>{shortKey(d.endpointId)}</MonoLabel>
+                </ListRow>
+              ))}
+          </>
+        )}
+      </Card>
+    </section>
   );
 }
 

@@ -40,6 +40,10 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/revoke", post(local_revoke))
         .route("/local/peers", get(local_peers))
         .route("/local/quit", post(local_quit))
+        .route("/local/account", get(local_account))
+        .route("/local/link", post(local_link))
+        .route("/local/unlink", post(local_unlink))
+        .route("/local/directory", get(local_directory))
         .with_state(state)
 }
 
@@ -272,6 +276,61 @@ async fn local_peers(State(state): State<SharedState>) -> Response {
 async fn local_quit(State(state): State<SharedState>) -> Response {
     state.quit.notify_waiters();
     StatusCode::NO_CONTENT.into_response()
+}
+
+async fn local_account(State(state): State<SharedState>) -> Response {
+    let linking = state.linking.lock().unwrap().clone();
+    Json(json!({
+        "linked": crate::link::stored_token().is_some(),
+        "linking": linking,
+    }))
+    .into_response()
+}
+
+/// Kick off the browser link flow; the approval URL lands in `linking` and
+/// is also returned once known. A flow already in progress is answered with
+/// its URL instead of a second browser tab.
+async fn local_link(State(state): State<SharedState>) -> Response {
+    if crate::link::stored_token().is_some() {
+        return error(StatusCode::CONFLICT, anyhow::anyhow!("already linked"));
+    }
+    if let Some(url) = state.linking.lock().unwrap().clone() {
+        return Json(json!({ "url": url })).into_response();
+    }
+
+    let (url_tx, url_rx) = tokio::sync::oneshot::channel::<String>();
+    let st = state.clone();
+    tokio::spawn(async move {
+        let result = crate::link::link(&st.http, &st.key, |url| {
+            *st.linking.lock().unwrap() = Some(url.clone());
+            let _ = url_tx.send(url);
+        })
+        .await;
+        if let Err(e) = result {
+            tracing::warn!("link flow ended: {e:#}");
+        }
+        *st.linking.lock().unwrap() = None;
+    });
+
+    match tokio::time::timeout(std::time::Duration::from_secs(15), url_rx).await {
+        Ok(Ok(url)) => Json(json!({ "url": url })).into_response(),
+        _ => error(
+            StatusCode::BAD_GATEWAY,
+            anyhow::anyhow!("could not reach the Hearthscale api"),
+        ),
+    }
+}
+
+async fn local_unlink(State(state): State<SharedState>) -> Response {
+    crate::link::unlink(&state.http).await;
+    StatusCode::NO_CONTENT.into_response()
+}
+
+async fn local_directory(State(state): State<SharedState>) -> Response {
+    match crate::link::directory(&state.http).await {
+        Ok(devices) => Json(devices).into_response(),
+        Err(e) => error(StatusCode::CONFLICT, e),
+    }
 }
 
 /// Drops the model's active count once the proxied stream finishes or the

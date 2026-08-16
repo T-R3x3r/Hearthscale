@@ -4,6 +4,7 @@ export {
   conversation,
   device,
   hs,
+  linkedDevice,
   message,
   pairingCode,
   session,

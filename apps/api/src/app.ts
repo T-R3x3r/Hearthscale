@@ -11,13 +11,12 @@ import { auth } from './auth/auth.js';
 import { config } from './config.js';
 import { healthRouter } from './routes/health.js';
 import { runtimeRouter } from './routes/runtime.js';
-import { catalogRouter } from './routes/catalog.js';
 import { devicesRouter } from './routes/devices.js';
-import { pairRouter } from './routes/pair.js';
-import { conversationsRouter } from './routes/conversations.js';
 import { downloadsRouter } from './routes/downloads.js';
 import { waitlistRouter } from './routes/waitlist.js';
 import { adminRouter } from './routes/admin.js';
+import { linkRouter } from './routes/link.js';
+import { directoryRouter } from './routes/directory.js';
 
 function resolveFrontendDist(): string | null {
   // Container: FRONTEND_DIST is set explicitly by the Dockerfile.
@@ -56,13 +55,12 @@ export function createApp(): Express {
 
   app.use('/api', healthRouter);
   app.use('/api', runtimeRouter);
-  app.use('/api', catalogRouter);
   app.use('/api', devicesRouter);
-  app.use('/api', pairRouter);
-  app.use('/api', conversationsRouter);
   app.use('/api', downloadsRouter);
   app.use('/api', waitlistRouter);
   app.use('/api', adminRouter);
+  app.use('/api', linkRouter);
+  app.use('/api', directoryRouter);
   // …more routers mount here as the API grows…
 
   // Unknown /api routes → JSON 404 (must come before the SPA fallback).

@@ -8,6 +8,7 @@ pub mod download;
 pub mod engine;
 pub mod grants;
 pub mod iroh_srv;
+pub mod link;
 pub mod manifest;
 pub mod paths;
 pub mod probe;

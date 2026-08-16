@@ -21,7 +21,7 @@ pub async fn start(consent: Option<ConsentTx>) -> Result<Daemon> {
 
     let key = iroh_srv::secret_key()?;
     let manifest = manifest::load();
-    let state = state::AppState::new(manifest, probe, key.public());
+    let state = state::AppState::new(manifest, probe, key.clone());
 
     start_downloads(&state).await;
 
