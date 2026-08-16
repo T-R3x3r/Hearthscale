@@ -1,0 +1,52 @@
+/**
+ * The runtime's core interfaces. See README.md for the design inputs and
+ * the invariants these types carry.
+ */
+import type {
+  ChatCompletionChunk,
+  ChatCompletionRequest,
+  ToolDefinition,
+} from '@hearthscale/contract';
+
+/**
+ * Where tokens come from. The only seam between the harness and inference:
+ * implementations wrap a same-machine inference client or a paired remote
+ * one, and the loop cannot tell them apart.
+ */
+export interface InferenceProvider {
+  complete(request: ChatCompletionRequest, signal: AbortSignal): AsyncIterable<ChatCompletionChunk>;
+}
+
+/**
+ * What a tool call is allowed to do, decided before it runs.
+ * - Reads are silent by default.
+ * - Every mutation and every outbound action asks.
+ * - A durable allow exists only for local file writes in user-chosen folders.
+ */
+export type PermissionDecision = 'allow' | 'ask' | 'deny';
+
+export interface PermissionPolicy {
+  decide(tool: ToolDefinition, args: unknown): Promise<PermissionDecision>;
+}
+
+/** A tool the loop may offer the model. Execution always passes the policy. */
+export interface Tool {
+  definition: ToolDefinition;
+  /** True when the tool mutates state or sends anything off the machine —
+   *  such tools can never resolve to a silent allow. */
+  mutating: boolean;
+  execute(args: unknown, signal: AbortSignal): Promise<string>;
+}
+
+/**
+ * A harness: one product experience over the shared runtime. The stable
+ * interface the platform vision needs — the v0 chat harness is its first
+ * consumer, and a capability it cannot reach through here is a defect in
+ * this interface, not cause for a bypass.
+ */
+export interface Harness {
+  id: string;
+  /** The system prompt every session under this harness starts from. */
+  systemPrompt: string;
+  tools: Tool[];
+}
