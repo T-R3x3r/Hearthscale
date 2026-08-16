@@ -9,13 +9,18 @@
  *   GET  /session/:id           one session with its messages
  *   POST /session/:id/message   { text } — start a turn; 409 while one runs
  *   POST /session/:id/abort     cancel the running turn
+ *   POST /consent/:id           { allow, grantFolder? } — answer a parked call
+ *   GET  /grants                the granted folders
+ *   POST /grants/revoke         { folder } — drop a grant
  *   GET  /event                 SSE: every turn event, session-tagged
  */
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 import { serve, type ServerType } from '@hono/node-server';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { TurnEvent } from './events.ts';
+import type { FolderGrants } from './grants.ts';
 import { runTurn } from './loop.ts';
 import { SessionStore, type SessionData } from './store.ts';
 import type { Harness, InferenceProvider, PermissionPolicy } from './types.ts';
@@ -24,8 +29,11 @@ export interface ServerOptions {
   harness: Harness;
   provider: InferenceProvider;
   policy: PermissionPolicy;
+  /** The store behind the policy's folder exception; consent answers with
+   *  `grantFolder` and the grants routes write it. */
+  grants: FolderGrants;
   model: string;
-  /** Directory holding the session files. */
+  /** The harness data root; sessions live in its `sessions/` subfolder. */
   dataDir: string;
   /** 0 binds an ephemeral port; the return value carries the real one. */
   port: number;
@@ -42,11 +50,13 @@ export interface HarnessServer {
 export type SessionEvent = TurnEvent & { sessionId: string };
 
 export async function startServer(options: ServerOptions): Promise<HarnessServer> {
-  const store = new SessionStore(options.dataDir);
+  const store = new SessionStore(join(options.dataDir, 'sessions'));
   await store.init();
 
   /** AbortControllers of the turns running right now, by session id. */
   const active = new Map<string, AbortController>();
+  /** Consent requests parked on a surface's answer, by consent id. */
+  const pending = new Map<string, (allow: boolean) => void>();
   const listeners = new Set<(event: SessionEvent) => void>();
   const broadcast = (event: SessionEvent) => {
     for (const listener of listeners) listener(event);
@@ -105,6 +115,28 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     return c.json({ aborted: true });
   });
 
+  app.post('/consent/:id', async (c) => {
+    const answer = pending.get(c.req.param('id'));
+    if (!answer) return c.json({ error: 'no such consent request' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      allow?: boolean;
+      grantFolder?: string;
+    };
+    if (body.allow && body.grantFolder) await options.grants.add(body.grantFolder);
+    pending.delete(c.req.param('id'));
+    answer(Boolean(body.allow));
+    return c.json({ answered: true });
+  });
+
+  app.get('/grants', (c) => c.json(options.grants.list()));
+
+  app.post('/grants/revoke', async (c) => {
+    const { folder } = (await c.req.json().catch(() => ({}))) as { folder?: string };
+    if (!folder) return c.json({ error: 'folder is required' }, 400);
+    await options.grants.remove(folder);
+    return c.json({ revoked: true });
+  });
+
   app.get('/event', (c) =>
     streamSSE(c, async (stream) => {
       const listener = (event: SessionEvent) => {
@@ -127,6 +159,20 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
         harness: options.harness,
         provider: options.provider,
         policy: options.policy,
+        // Parks the loop until POST /consent/:id answers; an aborted turn
+        // resolves every parked request as refused.
+        consent: ({ consentId }) =>
+          new Promise<boolean>((resolveAnswer) => {
+            pending.set(consentId, resolveAnswer);
+            signal.addEventListener(
+              'abort',
+              () => {
+                pending.delete(consentId);
+                resolveAnswer(false);
+              },
+              { once: true },
+            );
+          }),
         model: options.model,
         messages: session.messages,
         signal,

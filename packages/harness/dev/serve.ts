@@ -6,9 +6,13 @@
  * Run from the package: pnpm serve
  */
 import { join } from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { fileTools } from '../src/tools/files.ts';
+import { FolderGrants } from '../src/grants.ts';
+import { filePolicy } from '../src/policy.ts';
 import { LoopbackProvider } from '../src/provider.ts';
 import { startServer } from '../src/server.ts';
-import type { Harness, PermissionPolicy, Tool } from '../src/types.ts';
+import type { Harness, Tool } from '../src/types.ts';
 
 const localTime: Tool = {
   definition: {
@@ -24,30 +28,26 @@ const harness: Harness = {
   id: 'dev',
   systemPrompt:
     'You are Hearthscale, a private assistant running entirely on this computer. Answer briefly.',
-  tools: [localTime],
-};
-
-const allowReads: PermissionPolicy = {
-  decide: async () => 'allow',
+  tools: [localTime, ...fileTools],
 };
 
 const provider = new LoopbackProvider();
 await provider.hello();
 
-const dataDir = join(
-  process.env.LOCALAPPDATA ?? '.',
-  'Hearthscale',
-  'desktop',
-  'sessions',
-);
+const dataDir = join(process.env.LOCALAPPDATA ?? '.', 'Hearthscale', 'desktop');
+await mkdir(dataDir, { recursive: true });
+const grants = new FolderGrants(join(dataDir, 'grants.json'));
+await grants.load();
+
 const server = await startServer({
   harness,
   provider,
-  policy: allowReads,
+  policy: filePolicy(grants),
+  grants,
   model: 'qwen3-4b',
   dataDir,
   port: 7301,
   token: 'dev',
 });
 console.log(`session server on http://127.0.0.1:${server.port} (token: dev)`);
-console.log(`sessions in ${dataDir}`);
+console.log(`data in ${dataDir}`);

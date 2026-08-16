@@ -4,14 +4,18 @@
  * repeat until the model stops. A tool-call proposal is model output format,
  * never authority — authority is decided here, on this machine.
  */
+import { randomUUID } from 'node:crypto';
 import type { ChatCompletionRequest, ChatMessage, ToolCall } from '@hearthscale/contract';
 import type { TurnEvent } from './events.ts';
-import type { Harness, InferenceProvider, PermissionPolicy, Tool } from './types.ts';
+import type { ConsentRequest, Harness, InferenceProvider, PermissionPolicy, Tool } from './types.ts';
 
 export interface TurnOptions {
   harness: Harness;
   provider: InferenceProvider;
   policy: PermissionPolicy;
+  /** Resolves when a surface answers the consent request. The loop stays
+   *  parked on the call until then; false means the call is refused. */
+  consent: (request: ConsentRequest) => Promise<boolean>;
   model: string;
   /** The conversation so far. The loop appends the assistant and tool
    *  messages it produces; the caller owns persistence. */
@@ -21,7 +25,7 @@ export interface TurnOptions {
 
 /** Runs one turn, yielding events as they happen. */
 export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnEvent> {
-  const { harness, provider, policy, model, messages, signal } = opts;
+  const { harness, provider, policy, consent, model, messages, signal } = opts;
   const definitions = harness.tools.map((t) => t.definition);
 
   for (;;) {
@@ -67,40 +71,58 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnEvent> {
     for (const call of calls) {
       const tool = harness.tools.find((t) => t.definition.name === call.name);
       yield { type: 'toolStarted', callId: call.id, name: call.name, arguments: call.arguments };
-      const { result, isError } = await executeCall(tool, call, policy, signal);
-      yield { type: 'toolFinished', callId: call.id, result, isError };
-      messages.push({ role: 'tool', content: result, toolCallId: call.id });
+
+      let outcome: Outcome;
+      const args = parseArguments(call);
+      if (!tool) {
+        outcome = { result: `no such tool: ${call.name}`, isError: true };
+      } else if (args === invalid) {
+        outcome = { result: 'arguments are not valid JSON', isError: true };
+      } else {
+        let decision = await policy.decide(tool, args);
+        if (decision === 'ask') {
+          const request: ConsentRequest = {
+            consentId: randomUUID(),
+            callId: call.id,
+            name: call.name,
+            arguments: call.arguments,
+          };
+          yield { type: 'consentRequested', ...request };
+          const allow = await consent(request);
+          yield { type: 'consentAnswered', consentId: request.consentId, allow };
+          decision = allow ? 'allow' : 'deny';
+        }
+        outcome =
+          decision === 'allow'
+            ? await execute(tool, args, signal)
+            : { result: 'The user did not consent to this call.', isError: true };
+      }
+
+      yield { type: 'toolFinished', callId: call.id, result: outcome.result, isError: outcome.isError };
+      messages.push({ role: 'tool', content: outcome.result, toolCallId: call.id });
     }
   }
 }
 
-/** Gates one call through the policy and runs it. Failures become tool
- *  results the model can read, never loop crashes. */
-async function executeCall(
-  tool: Tool | undefined,
-  call: ToolCall,
-  policy: PermissionPolicy,
-  signal: AbortSignal,
-): Promise<{ result: string; isError: boolean }> {
-  if (!tool) return { result: `no such tool: ${call.name}`, isError: true };
+interface Outcome {
+  result: string;
+  isError: boolean;
+}
 
-  let args: unknown;
+/** Sentinel for a call whose arguments do not parse. */
+const invalid = Symbol('invalid arguments');
+
+function parseArguments(call: ToolCall): unknown {
   try {
-    args = call.arguments ? JSON.parse(call.arguments) : {};
+    return call.arguments ? JSON.parse(call.arguments) : {};
   } catch {
-    return { result: 'arguments are not valid JSON', isError: true };
+    return invalid;
   }
+}
 
-  let decision = await policy.decide(tool.definition, args);
-  // A mutating tool can never resolve to a silent allow, whatever the
-  // policy says.
-  if (tool.mutating && decision === 'allow') decision = 'ask';
-  // Consent is not wired yet; a call that must ask is refused. The consent
-  // flow replaces this branch.
-  if (decision !== 'allow') {
-    return { result: 'Hearthscale refused this call: it requires user consent.', isError: true };
-  }
-
+/** Runs an approved call. Failures become tool results the model can read,
+ *  never loop crashes. */
+async function execute(tool: Tool, args: unknown, signal: AbortSignal): Promise<Outcome> {
   try {
     return { result: await tool.execute(args, signal), isError: false };
   } catch (e) {

@@ -26,16 +26,25 @@ export interface InferenceProvider {
 export type PermissionDecision = 'allow' | 'ask' | 'deny';
 
 export interface PermissionPolicy {
-  decide(tool: ToolDefinition, args: unknown): Promise<PermissionDecision>;
+  decide(tool: Tool, args: unknown): Promise<PermissionDecision>;
 }
 
 /** A tool the loop may offer the model. Execution always passes the policy. */
 export interface Tool {
   definition: ToolDefinition;
   /** True when the tool mutates state or sends anything off the machine —
-   *  such tools can never resolve to a silent allow. */
+   *  such tools are never silently allowed outside a durable, user-created
+   *  grant (which exists only for local file writes in chosen folders). */
   mutating: boolean;
   execute(args: unknown, signal: AbortSignal): Promise<string>;
+}
+
+/** What the loop hands a consent surface when a call must ask. */
+export interface ConsentRequest {
+  consentId: string;
+  callId: string;
+  name: string;
+  arguments: string;
 }
 
 /**

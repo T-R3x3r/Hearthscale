@@ -42,6 +42,8 @@ for await (const event of runTurn({
   harness,
   provider,
   policy: allowReads,
+  // No consent surface exists in this runner; a call that asks is refused.
+  consent: async () => false,
   model: 'qwen3-4b',
   messages: [{ role: 'user', content: prompt }],
   signal: new AbortController().signal,

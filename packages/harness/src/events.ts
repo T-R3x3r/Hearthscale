@@ -6,8 +6,12 @@
 export type TurnEvent =
   /** A fragment of streamed assistant text. */
   | { type: 'delta'; text: string }
-  /** A tool call left the policy gate and is executing. */
+  /** The model proposed a tool call; the policy gate runs next. */
   | { type: 'toolStarted'; callId: string; name: string; arguments: string }
+  /** The call needs consent; the loop is parked until a surface answers. */
+  | { type: 'consentRequested'; consentId: string; callId: string; name: string; arguments: string }
+  /** A surface answered; broadcast so every other surface drops the card. */
+  | { type: 'consentAnswered'; consentId: string; allow: boolean }
   /** The tool call's result, as fed back to the model. */
   | { type: 'toolFinished'; callId: string; result: string; isError: boolean }
   /** The turn is over; no further events follow. */

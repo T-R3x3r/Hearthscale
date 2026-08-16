@@ -8,3 +8,6 @@ export * from './provider.ts';
 export * from './loop.ts';
 export * from './store.ts';
 export * from './server.ts';
+export * from './grants.ts';
+export * from './policy.ts';
+export * from './tools/files.ts';
