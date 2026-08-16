@@ -14,7 +14,8 @@
         "width": 860,
         "height": 680,
         "minWidth": 680,
-        "minHeight": 480
+        "minHeight": 480,
+        "additionalBrowserArguments": "--disable-http-cache"
       }
     ],
     "security": {
