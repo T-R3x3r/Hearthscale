@@ -6,6 +6,14 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import {
+  applyEdits,
+  detectLineEnding,
+  normalizeToLF,
+  restoreLineEndings,
+  stripBom,
+  type Edit,
+} from './edit-match.ts';
 import type { Tool } from '../types.ts';
 
 /** Caps on what one read returns; the output says how to continue. */
@@ -102,7 +110,7 @@ function editTool(cwd: string): Tool {
     definition: {
       name: 'edit',
       description:
-        'Edit a file by replacing exact text. Each oldText must match the file contents exactly and appear exactly once; include enough surrounding lines to make it unique.',
+        'Edit a file by replacing exact text. Each oldText must appear exactly once; include enough surrounding lines to make it unique. Minor whitespace and typographic differences are tolerated.',
       parameters: {
         type: 'object',
         properties: {
@@ -125,22 +133,12 @@ function editTool(cwd: string): Tool {
     },
     mutating: true,
     async execute(args) {
-      const { path, edits } = args as { path: string; edits: { oldText: string; newText: string }[] };
+      const { path, edits } = args as { path: string; edits: Edit[] };
       const target = resolvePath(cwd, path);
-      let text = await readFile(target, 'utf8');
-      for (const { oldText, newText } of edits) {
-        const first = text.indexOf(oldText);
-        if (first === -1) {
-          throw new Error(`oldText was not found in ${path}; it must match the file exactly`);
-        }
-        if (text.indexOf(oldText, first + 1) !== -1) {
-          throw new Error(
-            `oldText appears more than once in ${path}; include more surrounding context to make it unique`,
-          );
-        }
-        text = text.slice(0, first) + newText + text.slice(first + oldText.length);
-      }
-      await writeFile(target, text);
+      const { bom, text } = stripBom(await readFile(target, 'utf8'));
+      const ending = detectLineEnding(text);
+      const edited = applyEdits(normalizeToLF(text), edits, path);
+      await writeFile(target, bom + restoreLineEndings(edited, ending));
       return `Applied ${edits.length} edit${edits.length === 1 ? '' : 's'} to ${target}`;
     },
   };
