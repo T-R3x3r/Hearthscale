@@ -5,9 +5,10 @@
  *
  * Run from the package: pnpm serve
  */
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { mkdir } from 'node:fs/promises';
-import { fileTools } from '../src/tools/files.ts';
+import { piTools } from '../src/tools/pi.ts';
 import { imageTool } from '../src/tools/image.ts';
 import { connectMcpServers } from '../src/mcp.ts';
 import { FolderGrants } from '../src/grants.ts';
@@ -38,7 +39,7 @@ const harness: Harness = {
   id: 'dev',
   systemPrompt:
     'You are Hearthscale, a private assistant running entirely on this computer. Answer briefly.',
-  tools: [localTime, ...fileTools, imageTool(provider, join(dataDir, 'images')), ...mcp.tools],
+  tools: [localTime, ...piTools(homedir()), imageTool(provider, join(dataDir, 'images')), ...mcp.tools],
 };
 const grants = new FolderGrants(join(dataDir, 'grants.json'));
 await grants.load();

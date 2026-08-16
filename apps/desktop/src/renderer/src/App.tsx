@@ -35,12 +35,14 @@ import {
  *  which is what decides whether the chip is loud. */
 function chipFor(name: string): { name: string; verb: string } {
   switch (name) {
-    case 'list_dir':
-      return { name: 'files', verb: 'list' };
-    case 'read_file':
+    case 'read':
       return { name: 'files', verb: 'read' };
-    case 'write_file':
+    case 'write':
       return { name: 'files', verb: 'write' };
+    case 'edit':
+      return { name: 'files', verb: 'edit' };
+    case 'bash':
+      return { name: 'shell', verb: 'run' };
     case 'create_image':
       return { name: 'image', verb: 'create' };
     default:
@@ -48,11 +50,13 @@ function chipFor(name: string): { name: string; verb: string } {
   }
 }
 
-/** The path argument of a file tool call, for display beside its chip. */
+/** The path or command argument of a call, for display beside its chip. */
 function pathOf(args: string): string | null {
   try {
-    const parsed = JSON.parse(args) as { path?: unknown };
-    return typeof parsed.path === 'string' ? parsed.path : null;
+    const parsed = JSON.parse(args) as { path?: unknown; command?: unknown };
+    if (typeof parsed.path === 'string') return parsed.path;
+    if (typeof parsed.command === 'string') return parsed.command;
+    return null;
   } catch {
     return null;
   }
@@ -253,8 +257,8 @@ export function App() {
   const answer = async (allow: boolean) => {
     if (!consent) return;
     const path = pathOf(consent.arguments);
-    const grantFolder =
-      allow && grantChecked && consent.name === 'write_file' && path ? folderOf(path) : undefined;
+    const grantable = consent.name === 'write' || consent.name === 'edit';
+    const grantFolder = allow && grantChecked && grantable && path ? folderOf(path) : undefined;
     await answerConsent(consent.consentId, allow, grantFolder);
     setConsent(null);
   };
@@ -344,7 +348,13 @@ export function App() {
               <div style={{ marginBottom: 24 }}>
                 <PermissionCard
                   icon={<ShieldIcon size={20} />}
-                  label={consent.name === 'write_file' ? 'Permission · file write' : `Permission · ${consent.name}`}
+                  label={
+                    consent.name === 'write' || consent.name === 'edit'
+                      ? 'Permission · file write'
+                      : consent.name === 'bash'
+                        ? 'Permission · run command'
+                        : `Permission · ${consent.name}`
+                  }
                   onAccept={() => void answer(true)}
                   onDecline={() => void answer(false)}
                 >
@@ -495,12 +505,20 @@ function ConsentBody({
   onGrantChange: (checked: boolean) => void;
 }) {
   const path = pathOf(consent.arguments);
-  if (consent.name !== 'write_file' || !path) {
+  if (consent.name === 'bash' && path) {
+    return (
+      <>
+        The agent wants to run{' '}
+        <span style={{ fontFamily: 'var(--mono, monospace)', fontSize: 13 }}>{path}</span>.
+      </>
+    );
+  }
+  if (!(consent.name === 'write' || consent.name === 'edit') || !path) {
     return <>The agent wants to run {consent.name}.</>;
   }
   return (
     <>
-      The agent wants to write{' '}
+      The agent wants to {consent.name === 'edit' ? 'edit' : 'write'}{' '}
       <span style={{ fontFamily: 'var(--mono, monospace)', fontSize: 13 }}>{path}</span>.
       <span
         style={{

@@ -20,3 +20,7 @@ allowBuilds:
   esbuild: true
   # Electron's install script downloads the runtime binary.
   electron: true
+  # LLM-provider transitive deps of pi-agent-core; only its tool
+  # implementations are used, so their native/build scripts stay off.
+  '@google/genai': false
+  protobufjs: false

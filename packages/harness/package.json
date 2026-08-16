@@ -11,6 +11,7 @@
     "serve": "tsx dev/serve.ts"
   },
   "dependencies": {
+    "@earendil-works/pi-agent-core": "^0.84.2",
     "@hearthscale/contract": "workspace:*",
     "@hono/node-server": "^2.1.1",
     "@modelcontextprotocol/sdk": "^1.30.0",
