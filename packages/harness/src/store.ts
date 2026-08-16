@@ -23,13 +23,18 @@ export class SessionStore {
     await mkdir(this.dir, { recursive: true });
   }
 
+  /** Every readable session, newest first. A file that does not parse is
+   *  reported and skipped — it stays on disk and never hides the rest. */
   async list(): Promise<SessionData[]> {
     const files = await readdir(this.dir);
-    const sessions = await Promise.all(
-      files
-        .filter((f) => f.endsWith('.json'))
-        .map((f) => this.readFile(join(this.dir, f))),
-    );
+    const sessions: SessionData[] = [];
+    for (const f of files.filter((f) => f.endsWith('.json'))) {
+      try {
+        sessions.push(await this.readFile(join(this.dir, f)));
+      } catch (e) {
+        console.warn(`unreadable session file ${f}: ${e instanceof Error ? e.message : e}`);
+      }
+    }
     return sessions.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
@@ -54,6 +59,9 @@ export class SessionStore {
   }
 
   private async readFile(path: string): Promise<SessionData> {
-    return JSON.parse(await readFile(path, 'utf8')) as SessionData;
+    const text = await readFile(path, 'utf8');
+    // A byte-order mark (an outside editor's, typically) is not content.
+    const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+    return JSON.parse(clean) as SessionData;
   }
 }

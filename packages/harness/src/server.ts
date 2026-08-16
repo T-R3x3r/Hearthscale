@@ -10,6 +10,7 @@
  *   GET  /session/:id           one session with its messages
  *   POST /session/:id/message   { text } — start a turn; 409 while one runs
  *   POST /session/:id/abort     cancel the running turn
+ *   DELETE /session/:id         abort any turn and remove the session
  *   POST /consent/:id           { allow, grantFolder? } — answer a parked call
  *   GET  /grants                the granted folders
  *   POST /grants/revoke         { folder } — drop a grant
@@ -113,11 +114,22 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
 
     session.messages.push({ role: 'user', content: text });
     if (session.messages.length === 1) session.title = text.slice(0, 80);
+    // The user's side persists before the turn runs: a crash, quit or
+    // forever-parked consent must never lose what they typed.
+    session.updatedAt = new Date().toISOString();
+    await store.write(session);
 
     const controller = new AbortController();
     active.set(session.id, controller);
     void runSessionTurn(session, controller.signal);
     return c.json({ started: true }, 202);
+  });
+
+  app.delete('/session/:id', async (c) => {
+    const id = c.req.param('id');
+    active.get(id)?.abort();
+    await store.remove(id);
+    return c.json({ deleted: true });
   });
 
   app.post('/session/:id/abort', (c) => {
@@ -205,6 +217,12 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
         signal,
       })) {
         broadcast({ sessionId: session.id, ...event });
+        // Each completed tool call is durable at once; a kill mid-turn
+        // loses at most the reply being streamed.
+        if (event.type === 'toolFinished') {
+          session.updatedAt = new Date().toISOString();
+          await store.write(session);
+        }
       }
     } finally {
       active.delete(session.id);

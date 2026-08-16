@@ -7,6 +7,9 @@ import {
   ChatBubble,
   Composer,
   ConversationRow,
+  DeleteIcon,
+  Menu,
+  MenuItem,
   NewChatIcon,
   PermissionCard,
   SectionLabel,
@@ -21,6 +24,7 @@ import {
   abortTurn,
   answerConsent,
   createSession,
+  deleteSession,
   harnessInfo,
   listSessions,
   sendMessage,
@@ -78,6 +82,7 @@ export function App() {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [toolCount, setToolCount] = useState<number | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
 
   const [running, setRunning] = useState(false);
   const [pendingUser, setPendingUser] = useState<string | null>(null);
@@ -160,12 +165,35 @@ export function App() {
   }, [refresh, resetTurn]);
 
   // First load: newest session opens, matching where the user left off.
+  // Brief retries cover the server still binding; a persistent failure is
+  // surfaced, never a silently empty sidebar.
   useEffect(() => {
-    void refresh().then((list) => {
-      if (list.length) setCurrentId(list[0].id);
-    });
-    void harnessInfo().then((info) => setToolCount(info.tools.length));
+    void (async () => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const list = await refresh();
+          if (list.length) setCurrentId(list[0].id);
+          const info = await harnessInfo();
+          setToolCount(info.tools.length);
+          return;
+        } catch (e) {
+          if (attempt >= 4) {
+            setTurnError(`could not load sessions: ${e instanceof Error ? e.message : e}`);
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+      }
+    })();
   }, [refresh]);
+
+  // Any press outside the open row menu closes it.
+  useEffect(() => {
+    if (menuFor === null) return;
+    const close = () => setMenuFor(null);
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [menuFor]);
 
   useEffect(() => {
     const el = transcriptRef.current;
@@ -188,7 +216,23 @@ export function App() {
     setPendingUser(text);
     setRunning(true);
     setTurnError(null);
-    await sendMessage(id, text);
+    try {
+      await sendMessage(id, text);
+    } catch (e) {
+      setRunning(false);
+      setPendingUser(null);
+      setTurnError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const removeSession = async (id: string) => {
+    setMenuFor(null);
+    await deleteSession(id);
+    const list = await refresh();
+    if (currentId === id) {
+      setCurrentId(list.length ? list[0].id : null);
+      resetTurn();
+    }
   };
 
   const newChat = async () => {
@@ -246,12 +290,30 @@ export function App() {
         </div>
         <div style={{ flex: 1, overflowY: 'auto' }}>
           {sessions.map((s) => (
-            <ConversationRow
-              key={s.id}
-              title={s.title}
-              active={s.id === currentId}
-              onOpen={() => openSession(s.id)}
-            />
+            <div key={s.id} style={{ position: 'relative' }}>
+              <ConversationRow
+                title={s.title}
+                active={s.id === currentId}
+                onOpen={() => openSession(s.id)}
+                onOpenMenu={() => setMenuFor(menuFor === s.id ? null : s.id)}
+              />
+              {menuFor === s.id && (
+                <div
+                  style={{ position: 'absolute', right: 6, top: 34, zIndex: 40 }}
+                  onMouseDown={(event) => event.stopPropagation()}
+                >
+                  <Menu>
+                    <MenuItem
+                      danger
+                      icon={<DeleteIcon />}
+                      onClick={() => void removeSession(s.id)}
+                    >
+                      Delete
+                    </MenuItem>
+                  </Menu>
+                </div>
+              )}
+            </div>
           ))}
         </div>
       </aside>

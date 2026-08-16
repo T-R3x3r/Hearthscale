@@ -30,6 +30,8 @@ export const sendMessage = (id: string, text: string) =>
 
 export const abortTurn = (id: string) => api(`/session/${id}/abort`, { method: 'POST' });
 
+export const deleteSession = (id: string) => api(`/session/${id}`, { method: 'DELETE' });
+
 export const answerConsent = (id: string, allow: boolean, grantFolder?: string) =>
   api(`/consent/${id}`, { method: 'POST', body: JSON.stringify({ allow, grantFolder }) });
 

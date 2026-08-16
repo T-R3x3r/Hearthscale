@@ -5,7 +5,8 @@
  * is a client of the session API — no product data crosses Electron IPC.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { watchFile } from 'node:fs';
 import { join } from 'node:path';
 import { BrowserWindow, app, dialog } from 'electron';
 import type { TierBundle } from '@hearthscale/contract';
@@ -60,6 +61,15 @@ async function start(): Promise<void> {
   });
   console.log(`harness server on http://127.0.0.1:${server.port}`);
 
+  // Quit waits briefly for the server so running turns settle and persist;
+  // a hung close must still not trap the user in a zombie process.
+  app.on('window-all-closed', () => {
+    void Promise.race([
+      server.close(),
+      new Promise((resolve) => setTimeout(resolve, 2000)),
+    ]).finally(() => app.quit());
+  });
+
   const win = new BrowserWindow({
     width: 1240,
     height: 820,
@@ -95,7 +105,24 @@ async function start(): Promise<void> {
       await writeFile(process.env.HEARTHSCALE_SHOT!, image.toPNG());
     }, 2500);
   }
+
+  // Second half of the verification hook: a watched script file whose
+  // content runs in the renderer on every change, so the real UI can be
+  // driven — typed into, clicked — without eyes or hands on the machine.
+  if (process.env.HEARTHSCALE_DRIVE) {
+    const drive = process.env.HEARTHSCALE_DRIVE;
+    let last = '';
+    watchFile(drive, { interval: 300 }, async () => {
+      const script = await readFile(drive, 'utf8').catch(() => '');
+      if (!script || script === last) return;
+      last = script;
+      try {
+        await win.webContents.executeJavaScript(script, true);
+      } catch (e) {
+        console.log(`[drive] ${e instanceof Error ? e.message : e}`);
+      }
+    });
+  }
 }
 
 app.whenReady().then(start);
-app.on('window-all-closed', () => app.quit());
