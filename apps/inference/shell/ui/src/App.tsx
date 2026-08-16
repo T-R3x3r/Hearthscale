@@ -501,8 +501,8 @@ function AccountSection({ account }: { account: Account }) {
         {!account.linked && !account.linking && (
           <ListRow>
             <span style={{ fontSize: 13, color: 'var(--fg3)', flex: 1 }}>
-              Link this device to your Hearthscale account to see it from your other devices.
-              Everything works without an account.
+              Link this device to your Hearthscale account to see it from your other devices
+              without having to manually enter the endpoint id.
             </span>
             <Button size="sm" variant="outline" onClick={() => post('/local/link')}>
               Sign in & link
