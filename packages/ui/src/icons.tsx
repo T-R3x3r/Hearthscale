@@ -283,6 +283,29 @@ export function StopIcon({ size = 13 }: { size?: number }) {
   );
 }
 
+/** Question mark in a ring — the inline "what is this?" trigger. @category Icons */
+export function HelpIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+      style={{ display: 'block', flexShrink: 0 }}
+    >
+      <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M7.8 8.1c0-1.25 1-2.1 2.2-2.1s2.2.82 2.2 2c0 .9-.5 1.35-1.2 1.85-.63.44-1 .78-1 1.55v.3"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <circle cx="10" cy="14.4" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
 /** Three dots — the per-row overflow menu trigger (14×14 viewBox). @category Icons */
 export function OverflowIcon({ size = 14 }: { size?: number }) {
   return (

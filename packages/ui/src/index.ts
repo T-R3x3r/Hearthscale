@@ -138,6 +138,7 @@ export {
   GuardIcon,
   StopIcon,
   OverflowIcon,
+  HelpIcon,
   StatusDot,
   type IconProps,
   type StatusDotProps,

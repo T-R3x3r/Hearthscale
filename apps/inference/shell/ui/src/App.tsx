@@ -3,8 +3,11 @@ import {
   Button,
   Card,
   HearthPulse,
+  HelpIcon,
+  IconButton,
   ListRow,
   Lockup,
+  Modal,
   MonoLabel,
   SectionLabel,
   StackedLockup,
@@ -253,6 +256,7 @@ function Dashboard({
   onStop: () => Promise<void>;
 }) {
   const [copied, setCopied] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const info = (id: string) => bundle.find((m) => m.id === id);
 
   return (
@@ -373,7 +377,17 @@ function Dashboard({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span style={{ fontSize: 13 }}>Endpoint id</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontSize: 13 }}>Endpoint id</span>
+                  <IconButton
+                    aria-label="What can I do with this?"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setHelpOpen(true)}
+                  >
+                    <HelpIcon />
+                  </IconButton>
+                </div>
                 <MonoLabel size={10.5}>{host.endpointId}</MonoLabel>
               </div>
               <Button
@@ -399,6 +413,44 @@ function Dashboard({
           </div>
         </Card>
       </section>
+
+      {helpOpen && (
+        <Modal title="What this device serves" onClose={() => setHelpOpen(false)}>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              fontSize: 13,
+              lineHeight: 1.55,
+              color: 'var(--fg2)',
+            }}
+          >
+            <p style={{ margin: 0 }}>
+              This app runs the models above on your own hardware and serves them to other
+              apps. Nothing you send them leaves your devices.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong style={{ color: 'var(--fg)' }}>On this computer</strong> — any tool that
+              speaks the OpenAI API can use your models at{' '}
+              <MonoLabel size={11}>http://127.0.0.1:7283/v1</MonoLabel>: chat completions,
+              image generation, model listing. No key, no account, no internet needed.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong style={{ color: 'var(--fg)' }}>From your other devices</strong> — the
+              endpoint id below is this device's address and public key in one. Enter it in a
+              Hearthscale app on another device and it can chat with these models over an
+              end-to-end encrypted connection, from anywhere. The first time a new device
+              connects, this computer asks you before letting it in — and you can revoke any
+              device under Access grants.
+            </p>
+            <p style={{ margin: 0 }}>
+              A Hearthscale account will make that pairing automatic across your devices.
+              Everything on this screen works without one.
+            </p>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
