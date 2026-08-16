@@ -421,7 +421,7 @@ function Dashboard({
               display: 'flex',
               flexDirection: 'column',
               gap: 20,
-              padding: '8px 4px 12px',
+              padding: '18px 20px 22px',
               fontSize: 13,
               lineHeight: 1.65,
               color: 'var(--fg2)',
