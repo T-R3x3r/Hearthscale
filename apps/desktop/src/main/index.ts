@@ -118,8 +118,8 @@ async function start(): Promise<void> {
   // driven without eyes on the screen. Dev-run only, off unless set.
   if (process.env.HEARTHSCALE_SHOT) {
     console.log(`verification token: ${token}`);
-    win.webContents.on('console-message', (_event, level, message) => {
-      console.log(`[renderer:${level}] ${message}`);
+    win.webContents.on('console-message', (event) => {
+      console.log(`[renderer:${event.level}] ${event.message}`);
     });
     setInterval(async () => {
       const image = await win.capturePage();

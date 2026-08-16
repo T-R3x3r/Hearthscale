@@ -30,10 +30,11 @@ export interface ImageProvider {
 /**
  * What a tool call is allowed to do, decided before it runs.
  * - Reads are silent by default.
- * - Every mutation and every outbound action asks.
+ * - Every mutation and every outbound action asks; only the human at a
+ *   surface can refuse.
  * - A durable allow exists only for local file writes in user-chosen folders.
  */
-export type PermissionDecision = 'allow' | 'ask' | 'deny';
+export type PermissionDecision = 'allow' | 'ask';
 
 export interface PermissionPolicy {
   decide(tool: Tool, args: unknown): Promise<PermissionDecision>;

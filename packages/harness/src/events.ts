@@ -9,6 +9,10 @@
  *  id; the image itself is served on `GET /image/:id`. */
 export const IMAGE_MARKER = /^\[image:([0-9a-f-]+)\]$/;
 
+export function imageMarker(id: string): string {
+  return `[image:${id}]`;
+}
+
 export type TurnEvent =
   /** A fragment of streamed assistant text. */
   | { type: 'delta'; text: string }

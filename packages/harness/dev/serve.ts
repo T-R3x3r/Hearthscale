@@ -15,17 +15,7 @@ import { FolderGrants } from '../src/grants.ts';
 import { filePolicy } from '../src/policy.ts';
 import { LoopbackProvider } from '../src/provider.ts';
 import { startServer } from '../src/server.ts';
-import type { Harness, Tool } from '../src/types.ts';
-
-const localTime: Tool = {
-  definition: {
-    name: 'local_time',
-    description: "Reads this computer's current date and time.",
-    parameters: { type: 'object', properties: {} },
-  },
-  mutating: false,
-  execute: async () => new Date().toString(),
-};
+import type { Harness } from '../src/types.ts';
 
 const provider = new LoopbackProvider();
 await provider.hello();
@@ -39,7 +29,7 @@ const harness: Harness = {
   id: 'dev',
   systemPrompt:
     'You are Hearthscale, a private assistant running entirely on this computer. Answer briefly.',
-  tools: [localTime, ...piTools(homedir()), imageTool(provider, join(dataDir, 'images')), ...mcp.tools],
+  tools: [...piTools(homedir()), imageTool(provider, join(dataDir, 'images')), ...mcp.tools],
 };
 const grants = new FolderGrants(join(dataDir, 'grants.json'));
 await grants.load();

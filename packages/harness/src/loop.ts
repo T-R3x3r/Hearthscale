@@ -32,13 +32,12 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnEvent> {
     const request: ChatCompletionRequest = {
       model,
       messages: [{ role: 'system', content: harness.systemPrompt }, ...messages],
-      stream: true,
       ...(definitions.length && { tools: definitions }),
     };
 
     let text = '';
     let calls: ToolCall[] = [];
-    let finish: 'stop' | 'length' | 'tool_calls' | 'cancelled' = 'stop';
+    let finish: 'stop' | 'length' | 'tool_calls' = 'stop';
     try {
       for await (const chunk of provider.complete(request, signal)) {
         if (chunk.delta.content) {
@@ -83,8 +82,8 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnEvent> {
       } else if (args === invalid) {
         outcome = { result: 'arguments are not valid JSON', isError: true };
       } else {
-        let decision = await policy.decide(tool, args);
-        if (decision === 'ask') {
+        let allowed = (await policy.decide(tool, args)) === 'allow';
+        if (!allowed) {
           const request: ConsentRequest = {
             consentId: randomUUID(),
             callId: call.id,
@@ -92,14 +91,12 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnEvent> {
             arguments: call.arguments,
           };
           yield { type: 'consentRequested', ...request };
-          const allow = await consent(request);
-          yield { type: 'consentAnswered', consentId: request.consentId, allow };
-          decision = allow ? 'allow' : 'deny';
+          allowed = await consent(request);
+          yield { type: 'consentAnswered', consentId: request.consentId, allow: allowed };
         }
-        outcome =
-          decision === 'allow'
-            ? await execute(tool, args, signal)
-            : { result: 'The user did not consent to this call.', isError: true };
+        outcome = allowed
+          ? await execute(tool, args, signal)
+          : { result: 'The user did not consent to this call.', isError: true };
       }
 
       yield { type: 'toolFinished', callId: call.id, result: outcome.result, isError: outcome.isError };

@@ -32,9 +32,6 @@ export interface ToolCall {
 export interface ChatCompletionRequest {
   model: string;
   messages: ChatMessage[];
-  stream?: boolean;
-  temperature?: number;
-  maxTokens?: number;
   /** Tool definitions offered to the model, OpenAI function-tool shape. */
   tools?: ToolDefinition[];
 }
@@ -47,11 +44,7 @@ export interface ToolDefinition {
 }
 
 export interface ImageGenerationRequest {
-  /** Defaults to the bundle's image model. */
-  model?: string;
   prompt: string;
-  /** "WxH"; defaults to "512x512". */
-  size?: string;
 }
 
 export interface ImageGenerationResponse {
@@ -63,5 +56,5 @@ export interface ChatCompletionChunk {
   id: string;
   model: string;
   delta: Partial<ChatMessage>;
-  finishReason?: 'stop' | 'length' | 'tool_calls' | 'cancelled';
+  finishReason?: 'stop' | 'length' | 'tool_calls';
 }

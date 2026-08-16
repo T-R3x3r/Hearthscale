@@ -149,8 +149,6 @@ function toWire(request: ChatCompletionRequest): unknown {
     model: request.model,
     stream: true,
     messages: request.messages.map(toWireMessage),
-    ...(request.temperature !== undefined && { temperature: request.temperature }),
-    ...(request.maxTokens !== undefined && { max_tokens: request.maxTokens }),
     ...(request.tools?.length && {
       tools: request.tools.map((t) => ({
         type: 'function',

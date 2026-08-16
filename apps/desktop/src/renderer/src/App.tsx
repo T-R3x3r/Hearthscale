@@ -338,9 +338,7 @@ export function App() {
                 last={index === liveTools.length - 1 && !consent}
               >
                 <ToolEntryBody name={tool.name} args={tool.arguments} />
-                {tool.result && IMAGE_MARKER.test(tool.result) && (
-                  <SessionImage id={IMAGE_MARKER.exec(tool.result)![1]} />
-                )}
+                <ToolImage result={tool.result} />
               </TimelineEntry>
             ))}
 
@@ -414,6 +412,12 @@ export function App() {
       </main>
     </div>
   );
+}
+
+/** The image behind a tool result's marker, or nothing. */
+function ToolImage({ result }: { result?: string }) {
+  const marker = result ? IMAGE_MARKER.exec(result) : null;
+  return marker ? <SessionImage id={marker[1]} /> : null;
 }
 
 /** An image the specialist produced, fetched with the bearer token (an
@@ -518,7 +522,7 @@ function ConsentBody({
   }
   return (
     <>
-      The agent wants to {consent.name === 'edit' ? 'edit' : 'write'}{' '}
+      The agent wants to {consent.name}{' '}
       <span style={{ fontFamily: 'var(--mono, monospace)', fontSize: 13 }}>{path}</span>.
       <span
         style={{

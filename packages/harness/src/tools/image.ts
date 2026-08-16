@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { imageMarker } from '../events.ts';
 import type { ImageProvider, Tool } from '../types.ts';
 
 export function imageTool(provider: ImageProvider, imagesDir: string): Tool {
@@ -31,7 +32,7 @@ export function imageTool(provider: ImageProvider, imagesDir: string): Tool {
       if (!image) throw new Error('the image model returned no image');
       const id = randomUUID();
       await writeFile(join(imagesDir, `${id}.png`), Buffer.from(image.b64Json, 'base64'));
-      return `[image:${id}]`;
+      return imageMarker(id);
     },
   };
 }
