@@ -38,6 +38,7 @@ pub async fn fetch(
 
     let mut file = tokio::fs::OpenOptions::new()
         .create(true)
+        .truncate(false)
         .write(true)
         .open(&part)
         .await?;

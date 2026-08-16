@@ -33,6 +33,5 @@ pub fn remove(id: &str) -> Result<()> {
 }
 
 pub fn is_granted(id: &EndpointId) -> bool {
-    let id = id.to_string();
-    list().iter().any(|g| *g == id)
+    list().contains(&id.to_string())
 }

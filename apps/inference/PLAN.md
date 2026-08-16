@@ -2,6 +2,34 @@
 
 Approved 2026-08-16. Architecture: `docs/mvp/10-inference-plane.md`.
 
+## Verified state (end of 2026-08-16)
+
+Everything below ran on real hardware, not in tests:
+
+- **Loopback**: streamed chat completions and OpenAI-shape image generation
+  (`/v1/images/generations`, stable-diffusion.cpp per request) on the dev
+  machine's RTX 3080; multi-model residency with LRU eviction against the
+  10 GB budget; all control and `/local` routes.
+- **iroh, two physical machines**: a laptop with only the static-CRT
+  `hearthd.exe` dialed by endpoint id, was approved through the shell's
+  consent dialog, and streamed chat through the desktop's GPU — on the same
+  Wi-Fi and across networks (phone hotspot). Grant revocation closes the
+  connection path. **Offline LAN (mDNS-only, no internet) is wired but not
+  yet verified** — needs a router-uplink pull.
+- **Shell**: window (onboarding with live download progress, dashboard,
+  help dialog, account card), tray with live states, consent dialogs,
+  clean shutdown, transparent five-stripe icon in taskbar and tray.
+- **Device linking + directory** (`docs/mvp/11-device-linking.md`): full
+  flow — start, browser approval on a real session, proof-checked
+  completion, token issue, directory listing, unlink — verified against a
+  local api + Postgres. The production api gains the routes at the next
+  `main` deploy; until then the shell treats the api as unreachable, which
+  is the normal unlinked state.
+
+Still open, by decision not by gap: central bundle hosting (Lightsail
+manifest URL), real tier bundles (models here are placeholders), macOS
+build, installer/signing/autostart, onboarding window design pass.
+
 ## Ground rules
 
 - **Simple wins.** Every piece gets the simplest implementation that serves

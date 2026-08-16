@@ -9,7 +9,7 @@ use anyhow::{bail, Context, Result};
 
 use crate::manifest::ManifestModel;
 use crate::paths;
-use crate::probe::{Backend, Probe};
+use crate::probe::Backend;
 
 const SD_TAG: &str = "master-820-de298c2";
 
@@ -71,7 +71,6 @@ pub async fn ensure_installed(client: &reqwest::Client, backend: Backend) -> Res
 /// Render one image and return PNG bytes. Blocks a worker thread for the
 /// whole run (model load + sampling); the caller serializes requests.
 pub async fn generate(
-    _probe: Probe,
     model: &ManifestModel,
     prompt: &str,
     width: u32,

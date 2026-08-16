@@ -216,7 +216,7 @@ async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>)
     if let Err(e) = state.free_vram_for(model).await {
         return error(StatusCode::CONFLICT, e);
     }
-    match crate::sd::generate(state.probe, model, &req.prompt, w, h).await {
+    match crate::sd::generate(model, &req.prompt, w, h).await {
         Ok(png) => {
             use base64::Engine;
             let b64 = base64::engine::general_purpose::STANDARD.encode(png);

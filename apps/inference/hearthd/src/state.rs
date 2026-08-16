@@ -235,7 +235,7 @@ impl AppState {
 
     pub async fn shutdown(&self) {
         let mut slots = self.slots.lock().await;
-        for (_, slot) in slots.iter_mut() {
+        for slot in slots.values_mut() {
             *slot = Slot::Cold;
         }
     }
