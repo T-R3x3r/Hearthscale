@@ -1,12 +1,98 @@
 /**
- * Electron main-process entry. The harness host: owns the agent loop
- * (@hearthscale/harness), the inference provider selection, credentials via
- * the platform seam, and the app windows. Grows from here.
+ * Electron main process: the harness host. It boots the session server on
+ * an ephemeral loopback port with a per-run token, hands both to the
+ * renderer through the preload script, and opens the window. The renderer
+ * is a client of the session API — no product data crosses Electron IPC.
  */
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { BrowserWindow, app, dialog } from 'electron';
+import type { TierBundle } from '@hearthscale/contract';
+import { FolderGrants, LoopbackProvider, filePolicy, startServer } from '@hearthscale/harness';
+import { chatHarness } from './chat.ts';
 import { loadPlatform } from './platform/platform.ts';
 
-export async function main(): Promise<void> {
-  const platform = await loadPlatform();
-  void platform;
-  // Electron app bootstrap lands here with the first window.
+/** The bundle's chat model is the harness's model; there is no model menu. */
+async function resolveChatModel(provider: LoopbackProvider): Promise<string> {
+  const res = await fetch(`${provider.baseUrl}/control/bundle`);
+  if (!res.ok) throw new Error(`bundle: HTTP ${res.status}`);
+  const bundle = (await res.json()) as TierBundle;
+  const chat = bundle.models.find((m) => m.role === 'chat');
+  if (!chat) throw new Error('the installed bundle has no chat model');
+  return chat.id;
 }
+
+async function start(): Promise<void> {
+  const platform = await loadPlatform();
+  const dataDir = platform.dataDir();
+  await mkdir(dataDir, { recursive: true });
+
+  const provider = new LoopbackProvider();
+  let model: string;
+  try {
+    await provider.hello();
+    model = await resolveChatModel(provider);
+  } catch (e) {
+    dialog.showErrorBox(
+      'Hearthscale',
+      `The Hearthscale inference client is not reachable on this computer.\n\n${
+        e instanceof Error ? e.message : String(e)
+      }`,
+    );
+    app.quit();
+    return;
+  }
+
+  const grants = new FolderGrants(join(dataDir, 'grants.json'));
+  await grants.load();
+
+  const token = randomUUID();
+  const server = await startServer({
+    harness: chatHarness,
+    provider,
+    policy: filePolicy(grants),
+    grants,
+    model,
+    dataDir,
+    port: 0,
+    token,
+  });
+  console.log(`harness server on http://127.0.0.1:${server.port}`);
+
+  const win = new BrowserWindow({
+    width: 1240,
+    height: 820,
+    minWidth: 760,
+    minHeight: 520,
+    backgroundColor: '#141210',
+    webPreferences: {
+      preload: join(import.meta.dirname, '../preload/index.mjs'),
+      additionalArguments: [`--harness-port=${server.port}`, `--harness-token=${token}`],
+      // ESM preloads need the sandbox off; context isolation stays on and
+      // is the boundary that matters.
+      sandbox: false,
+    },
+  });
+  win.setMenuBarVisibility(false);
+
+  if (process.env.ELECTRON_RENDERER_URL) {
+    await win.loadURL(process.env.ELECTRON_RENDERER_URL);
+  } else {
+    await win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
+  }
+
+  // Headless verification hook: capture the window to the given PNG every
+  // few seconds and print the API token, so a build can be checked and
+  // driven without eyes on the screen. Dev-run only, off unless set.
+  if (process.env.HEARTHSCALE_SHOT) {
+    console.log(`verification token: ${token}`);
+    setInterval(async () => {
+      const image = await win.capturePage();
+      await writeFile(process.env.HEARTHSCALE_SHOT!, image.toPNG());
+    }, 2500);
+  }
+}
+
+app.whenReady().then(start);
+app.on('window-all-closed', () => app.quit());

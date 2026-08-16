@@ -3,16 +3,26 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "main": "src/main/index.ts",
+  "main": "out/main/index.js",
   "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
+  "devDependencies": {
     "@hearthscale/contract": "workspace:*",
     "@hearthscale/harness": "workspace:*",
-    "@hearthscale/ui": "workspace:*"
-  },
-  "devDependencies": {
-    "typescript": "^5.6.3"
+    "@hearthscale/ui": "workspace:*",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "@types/node": "^26.2.0",
+    "@types/react": "^18.3.31",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^43.4.0",
+    "electron-vite": "^5.0.0",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.21"
   }
 }

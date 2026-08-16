@@ -101,10 +101,13 @@ function finishReason(wire: string): NonNullable<ChatCompletionChunk['finishReas
 
 /** Yields each JSON payload of an SSE byte stream; ends at `[DONE]`. */
 async function* sseJson(body: ReadableStream<Uint8Array>): AsyncGenerator<unknown> {
+  const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  for await (const bytes of body) {
-    buffer += decoder.decode(bytes, { stream: true });
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
     let cut;
     while ((cut = buffer.indexOf('\n\n')) !== -1) {
       const event = buffer.slice(0, cut);

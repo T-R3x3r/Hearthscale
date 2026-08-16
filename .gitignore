@@ -52,3 +52,6 @@ ds-bundle/
 # Design handoffs live beside the repo while an implementation is read from
 # them; they are references, not source, and are not ours to ship.
 Hearthscale Agent Interface Design/
+
+# Electron build output
+apps/desktop/out/

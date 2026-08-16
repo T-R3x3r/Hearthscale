@@ -57,11 +57,15 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnEvent> {
       return;
     }
 
-    messages.push({
-      role: 'assistant',
-      content: text,
-      ...(calls.length && { toolCalls: calls }),
-    });
+    // A reply with no text and no calls is not appended: an empty assistant
+    // turn in the transcript teaches the model to answer with nothing.
+    if (text || calls.length) {
+      messages.push({
+        role: 'assistant',
+        content: text,
+        ...(calls.length && { toolCalls: calls }),
+      });
+    }
 
     if (finish !== 'tool_calls' || !calls.length) {
       yield { type: 'finished', reason: finish === 'length' ? 'length' : 'stop' };

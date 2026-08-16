@@ -1,0 +1,429 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ChatMessage, ToolCall } from '@hearthscale/contract';
+import type { SessionData, SessionEvent } from '@hearthscale/harness';
+import {
+  Button,
+  ChatBubble,
+  Composer,
+  ConversationRow,
+  NewChatIcon,
+  PermissionCard,
+  SectionLabel,
+  ShieldIcon,
+  StreamingIndicator,
+  TimelineEntry,
+  Toggle,
+  ToolChip,
+  WorkingStatus,
+} from '@hearthscale/ui';
+import {
+  abortTurn,
+  answerConsent,
+  createSession,
+  listSessions,
+  sendMessage,
+  subscribeEvents,
+} from './api.ts';
+
+/** How a tool call reads in the transcript: the tool family and the verb,
+ *  which is what decides whether the chip is loud. */
+function chipFor(name: string): { name: string; verb: string } {
+  switch (name) {
+    case 'list_dir':
+      return { name: 'files', verb: 'list' };
+    case 'read_file':
+      return { name: 'files', verb: 'read' };
+    case 'write_file':
+      return { name: 'files', verb: 'write' };
+    default:
+      return { name, verb: 'run' };
+  }
+}
+
+/** The path argument of a file tool call, for display beside its chip. */
+function pathOf(args: string): string | null {
+  try {
+    const parsed = JSON.parse(args) as { path?: unknown };
+    return typeof parsed.path === 'string' ? parsed.path : null;
+  } catch {
+    return null;
+  }
+}
+
+function folderOf(path: string): string {
+  return path.replace(/[\\/][^\\/]*$/, '');
+}
+
+interface LiveTool {
+  callId: string;
+  name: string;
+  arguments: string;
+  done: boolean;
+  isError: boolean;
+}
+
+interface LiveConsent {
+  consentId: string;
+  name: string;
+  arguments: string;
+}
+
+export function App() {
+  const [sessions, setSessions] = useState<SessionData[]>([]);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+
+  const [running, setRunning] = useState(false);
+  const [pendingUser, setPendingUser] = useState<string | null>(null);
+  const [streamText, setStreamText] = useState('');
+  const [liveTools, setLiveTools] = useState<LiveTool[]>([]);
+  const [consent, setConsent] = useState<LiveConsent | null>(null);
+  const [grantChecked, setGrantChecked] = useState(false);
+  const [turnError, setTurnError] = useState<string | null>(null);
+
+  const currentIdRef = useRef(currentId);
+  currentIdRef.current = currentId;
+  const transcriptRef = useRef<HTMLDivElement | null>(null);
+
+  const refresh = useCallback(async () => {
+    const list = await listSessions();
+    setSessions(list);
+    return list;
+  }, []);
+
+  const resetTurn = useCallback(() => {
+    setRunning(false);
+    setPendingUser(null);
+    setStreamText('');
+    setLiveTools([]);
+    setConsent(null);
+    setGrantChecked(false);
+  }, []);
+
+  // One subscription for the window's lifetime; events for other sessions
+  // are ignored rather than unsubscribed.
+  useEffect(() => {
+    const onEvent = (event: SessionEvent) => {
+      if (event.sessionId !== currentIdRef.current) return;
+      // A turn may have been started by another surface; any activity event
+      // means one is running here too.
+      if (event.type !== 'finished') setRunning(true);
+      switch (event.type) {
+        case 'delta':
+          setStreamText((text) => text + event.text);
+          break;
+        case 'toolStarted':
+          setLiveTools((tools) => [
+            ...tools,
+            { callId: event.callId, name: event.name, arguments: event.arguments, done: false, isError: false },
+          ]);
+          break;
+        case 'toolFinished':
+          setLiveTools((tools) =>
+            tools.map((t) =>
+              t.callId === event.callId ? { ...t, done: true, isError: event.isError } : t,
+            ),
+          );
+          break;
+        case 'consentRequested':
+          setConsent({ consentId: event.consentId, name: event.name, arguments: event.arguments });
+          setGrantChecked(false);
+          break;
+        case 'consentAnswered':
+          setConsent(null);
+          break;
+        case 'finished':
+          setTurnError(event.reason === 'error' ? (event.error ?? 'the turn failed') : null);
+          void refresh().then(resetTurn);
+          break;
+      }
+    };
+    const unsubscribe = subscribeEvents(onEvent);
+    return unsubscribe;
+  }, [refresh, resetTurn]);
+
+  // First load: newest session opens, matching where the user left off.
+  useEffect(() => {
+    void refresh().then((list) => {
+      if (list.length) setCurrentId(list[0].id);
+    });
+  }, [refresh]);
+
+  useEffect(() => {
+    const el = transcriptRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [sessions, currentId, pendingUser, streamText, liveTools, consent]);
+
+  const current = sessions.find((s) => s.id === currentId) ?? null;
+
+  const send = async () => {
+    const text = draft.trim();
+    if (!text || running) return;
+    let id = currentId;
+    if (!id) {
+      const session = await createSession();
+      id = session.id;
+      setSessions((list) => [session, ...list]);
+      setCurrentId(id);
+    }
+    setDraft('');
+    setPendingUser(text);
+    setRunning(true);
+    setTurnError(null);
+    await sendMessage(id, text);
+  };
+
+  const newChat = async () => {
+    const session = await createSession();
+    setSessions((list) => [session, ...list]);
+    setCurrentId(session.id);
+    resetTurn();
+    setTurnError(null);
+  };
+
+  const openSession = (id: string) => {
+    if (id === currentId) return;
+    setCurrentId(id);
+    resetTurn();
+    setTurnError(null);
+  };
+
+  const answer = async (allow: boolean) => {
+    if (!consent) return;
+    const path = pathOf(consent.arguments);
+    const grantFolder =
+      allow && grantChecked && consent.name === 'write_file' && path ? folderOf(path) : undefined;
+    await answerConsent(consent.consentId, allow, grantFolder);
+    setConsent(null);
+  };
+
+  const workingLabel = (() => {
+    const active = liveTools.find((t) => !t.done);
+    if (active) {
+      const path = pathOf(active.arguments);
+      return `Running ${active.name}${path ? ` on ${path}` : ''}`;
+    }
+    return 'Talking to your local model';
+  })();
+
+  return (
+    <div style={{ display: 'flex', height: '100vh', background: 'var(--bg)', color: 'var(--fg)' }}>
+      <aside
+        style={{
+          width: 264,
+          flexShrink: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          borderRight: '1px solid var(--line)',
+          padding: '14px 10px',
+          gap: 12,
+        }}
+      >
+        <Button variant="gold" onClick={() => void newChat()}>
+          <NewChatIcon size={18} />
+          New chat
+        </Button>
+        <div style={{ padding: '0 8px' }}>
+          <SectionLabel>Conversations</SectionLabel>
+        </div>
+        <div style={{ flex: 1, overflowY: 'auto' }}>
+          {sessions.map((s) => (
+            <ConversationRow
+              key={s.id}
+              title={s.title}
+              active={s.id === currentId}
+              onOpen={() => openSession(s.id)}
+            />
+          ))}
+        </div>
+      </aside>
+
+      <main style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        <div ref={transcriptRef} style={{ flex: 1, overflowY: 'auto' }}>
+          <div style={{ maxWidth: 760, margin: '0 auto', padding: '28px 24px 12px' }}>
+            {current?.messages.map((message, index) => (
+              <HistoricalMessage key={index} message={message} />
+            ))}
+
+            {pendingUser !== null && <ChatBubble>{pendingUser}</ChatBubble>}
+
+            {liveTools.map((tool, index) => (
+              <TimelineEntry
+                key={tool.callId}
+                tone={tool.done ? (tool.isError ? 'danger' : 'neutral') : 'active'}
+                last={index === liveTools.length - 1 && !consent}
+              >
+                <ToolEntryBody name={tool.name} args={tool.arguments} />
+              </TimelineEntry>
+            ))}
+
+            {consent && (
+              <div style={{ marginBottom: 24 }}>
+                <PermissionCard
+                  icon={<ShieldIcon size={20} />}
+                  label={consent.name === 'write_file' ? 'Permission · file write' : `Permission · ${consent.name}`}
+                  onAccept={() => void answer(true)}
+                  onDecline={() => void answer(false)}
+                >
+                  <ConsentBody
+                    consent={consent}
+                    grantChecked={grantChecked}
+                    onGrantChange={setGrantChecked}
+                  />
+                </PermissionCard>
+              </div>
+            )}
+
+            {streamText && (
+              <div>
+                <StreamingIndicator />
+                <AssistantText>{streamText}</AssistantText>
+              </div>
+            )}
+
+            {running && !streamText && !consent && (
+              <WorkingStatus label={workingLabel} meta="on this computer" />
+            )}
+
+            {turnError && (
+              <div
+                style={{
+                  marginBottom: 24,
+                  fontSize: 13.5,
+                  color: 'var(--danger)',
+                }}
+              >
+                The turn failed: {turnError}
+              </div>
+            )}
+
+            {!current && !pendingUser && (
+              <div style={{ paddingTop: 120, textAlign: 'center', color: 'var(--fg3)' }}>
+                <div style={{ fontSize: 15.5 }}>Your local model is ready.</div>
+                <div style={{ marginTop: 6, fontSize: 13.5 }}>
+                  Everything stays on this computer.
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div style={{ maxWidth: 760, margin: '0 auto', width: '100%', padding: '0 24px 18px' }}>
+          <Composer
+            draft={draft}
+            onDraftChange={setDraft}
+            onSend={() => void send()}
+            onStop={running && currentId ? () => void abortTurn(currentId) : null}
+            canSend={Boolean(draft.trim()) && !running}
+            toolCount={3}
+          />
+        </div>
+      </main>
+    </div>
+  );
+}
+
+/** Assistant prose: plain body text on the page background, no bubble. */
+function AssistantText({ children }: { children: string }) {
+  return (
+    <div
+      style={{
+        marginBottom: 28,
+        fontSize: 14.5,
+        lineHeight: 1.65,
+        whiteSpace: 'pre-wrap',
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** A tool call's line in the timeline: the chip, then the path it touched. */
+function ToolEntryBody({ name, args }: { name: string; args: string }) {
+  const chip = chipFor(name);
+  const path = pathOf(args);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 26 }}>
+      <ToolChip name={chip.name} verb={chip.verb} />
+      {path && (
+        <span
+          style={{
+            fontFamily: 'var(--mono, monospace)',
+            fontSize: 12,
+            color: 'var(--fg2)',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {path}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** The consent card's body: the scope sentence, and for file writes the
+ *  folder-grant toggle — the only durable allow that exists. */
+function ConsentBody({
+  consent,
+  grantChecked,
+  onGrantChange,
+}: {
+  consent: LiveConsent;
+  grantChecked: boolean;
+  onGrantChange: (checked: boolean) => void;
+}) {
+  const path = pathOf(consent.arguments);
+  if (consent.name !== 'write_file' || !path) {
+    return <>The agent wants to run {consent.name}.</>;
+  }
+  return (
+    <>
+      The agent wants to write{' '}
+      <span style={{ fontFamily: 'var(--mono, monospace)', fontSize: 13 }}>{path}</span>.
+      <span
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          marginTop: 12,
+          fontSize: 13,
+          color: 'var(--fg2)',
+        }}
+      >
+        <Toggle
+          checked={grantChecked}
+          onChange={onGrantChange}
+          aria-label="Always allow writes in this folder"
+        />
+        Always allow writes in{' '}
+        <span style={{ fontFamily: 'var(--mono, monospace)', fontSize: 12.5 }}>
+          {folderOf(path)}
+        </span>
+      </span>
+    </>
+  );
+}
+
+/** One stored message. Tool results are folded into their call's entry, so
+ *  the `tool` role renders nothing. */
+function HistoricalMessage({ message }: { message: ChatMessage }) {
+  if (message.role === 'user') return <ChatBubble>{message.content}</ChatBubble>;
+  if (message.role !== 'assistant') return null;
+  return (
+    <>
+      {message.toolCalls?.map((call: ToolCall, index: number) => (
+        <TimelineEntry
+          key={call.id}
+          tone="neutral"
+          last={index === (message.toolCalls?.length ?? 0) - 1}
+        >
+          <ToolEntryBody name={call.name} args={call.arguments} />
+        </TimelineEntry>
+      ))}
+      {message.content && <AssistantText>{message.content}</AssistantText>}
+    </>
+  );
+}

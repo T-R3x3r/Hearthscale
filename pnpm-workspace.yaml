@@ -18,3 +18,5 @@ allowBuilds:
   # one-shot stylesheet build, which needs no native binary.
   '@parcel/watcher': false
   esbuild: true
+  # Electron's install script downloads the runtime binary.
+  electron: true
