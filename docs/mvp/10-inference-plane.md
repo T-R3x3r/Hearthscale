@@ -17,15 +17,26 @@ the inference plane and the webapp rewiring that 08 and
    encrypted. Conversations never touch our database again: `apps/api` keeps
    accounts and the device-key directory and stores no message content; the
    relay-era chat-persistence paths in `apps/api` (already marked dead in 09)
-   are pruned in this work. Conversation state lives in the browser tab and
-   nowhere else.
-2. **The webapp dials the inference client directly, never the harness.**
-   The demo speaks the contract's OpenAI-compatible generation routes over
-   iroh to a paired device's inference client. This makes the web freeze
-   (08 decision 3) structural instead of disciplinary: the inference plane
-   never executes tools, so the web surface *cannot* grow capabilities, and
-   the demo works as soon as the inference client exists — it does not wait
-   for the desktop harness.
+   are pruned in this work. Conversation history lives **on the device, in
+   the harness plane's session store** — never in our database and never in
+   the browser, which holds only its device keypair and render state.
+2. **The webapp is a second remote surface of the desktop harness**
+   (amended 2026-08-16, same day — an earlier draft had it dial the
+   inference client directly, which left history homeless). It is a client
+   of the same session API the phone uses, over iroh: it lists the device's
+   sessions, opens them, sends turns, renders the event stream. History
+   therefore lives where the desktop UI's and the phone's history lives, and
+   a browser is just another window onto it. Two things keep the web freeze
+   (08 decision 3) real under this shape:
+   - **The web grant is chat-scoped.** Like every surface, a browser key is
+     approved on the desktop into a standing, revocable grant — but unlike
+     the phone's grant, the web grant cannot answer consent cards, and web
+     sessions run with tools disabled (chat and image only). A hijacked
+     browser session can talk to a model; it cannot approve a mutation.
+   - **No new web surface work** beyond this rewiring, per 08.
+   The consequence: the demo requires the desktop app, not just the
+   inference client. That is the funnel working as intended — the web demo
+   demonstrates the product, and the product is the desktop app.
 3. **One serving engine for v0: llama.cpp, supervised, process-per-model.**
    The Rust core is a supervisor, not an inference engine. It owns the
    catalog, downloads, hardware/backend selection, residency and eviction,
@@ -116,20 +127,29 @@ direct paths — the browser limitation is the webapp's alone.)
 
 The flow:
 
-1. The webapp generates an ephemeral device keypair per browser (persisted
-   in the tab's storage, never server-side).
+1. The webapp generates a device keypair per browser (persisted in the
+   tab's storage, never server-side). The keypair is the browser's identity
+   only — no conversation data accompanies it.
 2. Sign-in to the account shows the account's devices from the directory
    service — public keys only.
 3. First connection from a browser key raises a consent card **on the
-   device's inference client** (tray UI); approval there creates a standing,
-   revocable grant for that browser key. Authority is created locally, per
+   desktop app**; approval there creates the standing, revocable,
+   chat-scoped web grant from decision 2. Authority is created locally, per
    the invariant — the server cannot mint access to a device.
-4. Chat then streams browser ⇄ relay ⇄ inference client, contract
-   generation routes inside an iroh stream. Nothing persists anywhere but
-   the browser.
+4. The browser then speaks the harness's session API inside an iroh stream,
+   browser ⇄ relay ⇄ desktop: list sessions, open one, send a turn, render
+   the event stream. History is read from and written to the harness's
+   on-device session store; close the tab and nothing is lost, clear the
+   browser and nothing is lost — the same continuity the phone gets.
 
 Latency through the relay is fine for a demo chat and is also honest
 marketing: the demo is the worst path, every installed surface is faster.
+
+Ordering consequence: the webapp rewiring now depends on the harness's
+session API existing, not just the inference client. If a transport proof is
+wanted earlier, a throwaway stateless mode (browser → inference client,
+generation routes, no history) can validate the iroh path first — but it
+ships to no one; the demo that ships is the session-API client above.
 
 ## Open, still
 
