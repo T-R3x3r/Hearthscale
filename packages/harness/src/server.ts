@@ -59,8 +59,10 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
   const imagesDir = join(options.dataDir, 'images');
   await mkdir(imagesDir, { recursive: true });
 
-  /** AbortControllers of the turns running right now, by session id. */
-  const active = new Map<string, AbortController>();
+  /** The turns running right now, by session id: the abort handle and the
+   *  queue of user messages sent mid-turn (steered into the run when the
+   *  loop next calls the model, or run as the next turn otherwise). */
+  const active = new Map<string, { controller: AbortController; queue: string[] }>();
   /** Consent requests parked on a surface's answer, by consent id. */
   const pending = new Map<string, (allow: boolean) => void>();
   const listeners = new Set<(event: SessionEvent) => void>();
@@ -105,12 +107,17 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
   });
 
   app.post('/session/:id/message', async (c) => {
-    const session = await store.read(c.req.param('id'));
-    if (!session) return c.json({ error: 'no such session' }, 404);
-    if (active.has(session.id)) return c.json({ error: 'a turn is already running' }, 409);
-
     const { text } = (await c.req.json().catch(() => ({}))) as { text?: string };
     if (!text) return c.json({ error: 'text is required' }, 400);
+
+    const running = active.get(c.req.param('id'));
+    if (running) {
+      running.queue.push(text);
+      return c.json({ queued: true }, 202);
+    }
+
+    const session = await store.read(c.req.param('id'));
+    if (!session) return c.json({ error: 'no such session' }, 404);
 
     session.messages.push({ role: 'user', content: text });
     if (session.messages.length === 1) session.title = text.slice(0, 80);
@@ -119,23 +126,24 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     session.updatedAt = new Date().toISOString();
     await store.write(session);
 
-    const controller = new AbortController();
-    active.set(session.id, controller);
-    void runSessionTurn(session, controller.signal);
+    const entry = { controller: new AbortController(), queue: [] };
+    active.set(session.id, entry);
+    void runSessionTurn(session, entry);
     return c.json({ started: true }, 202);
   });
 
   app.delete('/session/:id', async (c) => {
     const id = c.req.param('id');
-    active.get(id)?.abort();
+    active.get(id)?.controller.abort();
     await store.remove(id);
     return c.json({ deleted: true });
   });
 
   app.post('/session/:id/abort', (c) => {
-    const controller = active.get(c.req.param('id'));
-    if (!controller) return c.json({ error: 'no running turn' }, 404);
-    controller.abort();
+    const entry = active.get(c.req.param('id'));
+    if (!entry) return c.json({ error: 'no running turn' }, 404);
+    entry.queue.length = 0;
+    entry.controller.abort();
     return c.json({ aborted: true });
   });
 
@@ -191,39 +199,54 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     }),
   );
 
-  /** Drives one turn to completion and persists the session it mutated. */
-  async function runSessionTurn(session: SessionData, signal: AbortSignal): Promise<void> {
+  /** Drives turns to completion and persists the session they mutate.
+   *  Messages queued too late to steer into a run become the next turn. */
+  async function runSessionTurn(
+    session: SessionData,
+    entry: { controller: AbortController; queue: string[] },
+  ): Promise<void> {
+    const signal = entry.controller.signal;
     try {
-      for await (const event of runTurn({
-        harness: options.harness,
-        provider: options.provider,
-        policy: options.policy,
-        // Parks the loop until POST /consent/:id answers; an aborted turn
-        // resolves every parked request as refused.
-        consent: ({ consentId }) =>
-          new Promise<boolean>((resolveAnswer) => {
-            pending.set(consentId, resolveAnswer);
-            signal.addEventListener(
-              'abort',
-              () => {
-                pending.delete(consentId);
-                resolveAnswer(false);
-              },
-              { once: true },
-            );
-          }),
-        model: options.model,
-        messages: session.messages,
-        signal,
-      })) {
-        broadcast({ sessionId: session.id, ...event });
-        // Each completed tool call is durable at once; a kill mid-turn
-        // loses at most the reply being streamed.
-        if (event.type === 'toolFinished') {
-          session.updatedAt = new Date().toISOString();
-          await store.write(session);
+      do {
+        for await (const event of runTurn({
+          harness: options.harness,
+          provider: options.provider,
+          policy: options.policy,
+          // Parks the loop until POST /consent/:id answers; an aborted turn
+          // resolves every parked request as refused.
+          consent: ({ consentId }) =>
+            new Promise<boolean>((resolveAnswer) => {
+              pending.set(consentId, resolveAnswer);
+              signal.addEventListener(
+                'abort',
+                () => {
+                  pending.delete(consentId);
+                  resolveAnswer(false);
+                },
+                { once: true },
+              );
+            }),
+          steer: () => entry.queue.splice(0),
+          model: options.model,
+          messages: session.messages,
+          signal,
+        })) {
+          broadcast({ sessionId: session.id, ...event });
+          // Each completed tool call is durable at once; a kill mid-turn
+          // loses at most the reply being streamed.
+          if (event.type === 'toolFinished') {
+            session.updatedAt = new Date().toISOString();
+            await store.write(session);
+          }
         }
-      }
+        const followUps = entry.queue.splice(0);
+        if (signal.aborted || !followUps.length) break;
+        for (const text of followUps) {
+          session.messages.push({ role: 'user', content: text });
+        }
+        session.updatedAt = new Date().toISOString();
+        await store.write(session);
+      } while (true);
     } finally {
       active.delete(session.id);
       session.updatedAt = new Date().toISOString();
@@ -243,7 +266,7 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     port,
     close: () =>
       new Promise((resolve, reject) => {
-        for (const controller of active.values()) controller.abort();
+        for (const entry of active.values()) entry.controller.abort();
         server.close((e) => (e ? reject(e) : resolve()));
       }),
   };

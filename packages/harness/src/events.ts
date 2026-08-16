@@ -18,6 +18,8 @@ export type TurnEvent =
   | { type: 'delta'; text: string }
   /** The model proposed a tool call; the policy gate runs next. */
   | { type: 'toolStarted'; callId: string; name: string; arguments: string }
+  /** A running tool's output so far — a full snapshot, not a delta. */
+  | { type: 'toolUpdated'; callId: string; output: string }
   /** The call needs consent; the loop is parked until a surface answers. */
   | { type: 'consentRequested'; consentId: string; callId: string; name: string; arguments: string }
   /** A surface answered; broadcast so every other surface drops the card. */

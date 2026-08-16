@@ -47,7 +47,9 @@ export interface Tool {
    *  such tools are never silently allowed outside a durable, user-created
    *  grant (which exists only for local file writes in chosen folders). */
   mutating: boolean;
-  execute(args: unknown, signal: AbortSignal): Promise<string>;
+  /** `onUpdate` may be called with a full snapshot of the output so far;
+   *  long-running tools use it to stream progress to the surfaces. */
+  execute(args: unknown, signal: AbortSignal, onUpdate?: (output: string) => void): Promise<string>;
 }
 
 /** What the loop hands a consent surface when a call must ask. */

@@ -5,6 +5,7 @@ import type { SessionData, SessionEvent } from '@hearthscale/harness';
 import {
   Button,
   ChatBubble,
+  CodeBlock,
   Composer,
   ConversationRow,
   DeleteIcon,
@@ -73,6 +74,8 @@ interface LiveTool {
   done: boolean;
   isError: boolean;
   result?: string;
+  /** Streaming snapshot of a running tool's output. */
+  output?: string;
 }
 
 interface LiveConsent {
@@ -89,7 +92,7 @@ export function App() {
   const [menuFor, setMenuFor] = useState<string | null>(null);
 
   const [running, setRunning] = useState(false);
-  const [pendingUser, setPendingUser] = useState<string | null>(null);
+  const [pendingUsers, setPendingUsers] = useState<string[]>([]);
   const [streamText, setStreamText] = useState('');
   const [liveTools, setLiveTools] = useState<LiveTool[]>([]);
   const [consent, setConsent] = useState<LiveConsent | null>(null);
@@ -108,7 +111,7 @@ export function App() {
 
   const resetTurn = useCallback(() => {
     setRunning(false);
-    setPendingUser(null);
+    setPendingUsers([]);
     setStreamText('');
     setLiveTools([]);
     setConsent(null);
@@ -141,6 +144,11 @@ export function App() {
             ...tools,
             { callId: event.callId, name: event.name, arguments: event.arguments, done: false, isError: false },
           ]);
+          break;
+        case 'toolUpdated':
+          setLiveTools((tools) =>
+            tools.map((t) => (t.callId === event.callId ? { ...t, output: event.output } : t)),
+          );
           break;
         case 'toolFinished':
           setLiveTools((tools) =>
@@ -202,13 +210,13 @@ export function App() {
   useEffect(() => {
     const el = transcriptRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [sessions, currentId, pendingUser, streamText, liveTools, consent]);
+  }, [sessions, currentId, pendingUsers, streamText, liveTools, consent]);
 
   const current = sessions.find((s) => s.id === currentId) ?? null;
 
   const send = async () => {
     const text = draft.trim();
-    if (!text || running) return;
+    if (!text) return;
     let id = currentId;
     if (!id) {
       const session = await createSession();
@@ -217,14 +225,14 @@ export function App() {
       setCurrentId(id);
     }
     setDraft('');
-    setPendingUser(text);
+    setPendingUsers((list) => [...list, text]);
     setRunning(true);
     setTurnError(null);
     try {
       await sendMessage(id, text);
     } catch (e) {
       setRunning(false);
-      setPendingUser(null);
+      setPendingUsers([]);
       setTurnError(e instanceof Error ? e.message : String(e));
     }
   };
@@ -329,7 +337,9 @@ export function App() {
               <HistoricalMessage key={index} message={message} />
             ))}
 
-            {pendingUser !== null && <ChatBubble>{pendingUser}</ChatBubble>}
+            {pendingUsers.map((text, index) => (
+              <ChatBubble key={index}>{text}</ChatBubble>
+            ))}
 
             {liveTools.map((tool, index) => (
               <TimelineEntry
@@ -338,6 +348,11 @@ export function App() {
                 last={index === liveTools.length - 1 && !consent}
               >
                 <ToolEntryBody name={tool.name} args={tool.arguments} />
+                {!tool.done && tool.output && (
+                  <div style={{ marginTop: 10, maxHeight: 260, overflowY: 'auto' }}>
+                    <CodeBlock code={tool.output} language="output" />
+                  </div>
+                )}
                 <ToolImage result={tool.result} />
               </TimelineEntry>
             ))}
@@ -388,7 +403,7 @@ export function App() {
               </div>
             )}
 
-            {!current && !pendingUser && (
+            {!current && !pendingUsers.length && (
               <div style={{ paddingTop: 120, textAlign: 'center', color: 'var(--fg3)' }}>
                 <div style={{ fontSize: 15.5 }}>Your local model is ready.</div>
                 <div style={{ marginTop: 6, fontSize: 13.5 }}>
@@ -405,7 +420,7 @@ export function App() {
             onDraftChange={setDraft}
             onSend={() => void send()}
             onStop={running && currentId ? () => void abortTurn(currentId) : null}
-            canSend={Boolean(draft.trim()) && !running}
+            canSend={Boolean(draft.trim())}
             toolCount={toolCount}
           />
         </div>

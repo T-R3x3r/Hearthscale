@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ChatCompletionRequest, ChatMessage, ToolCall } from '@hearthscale/contract';
 import type { TurnEvent } from './events.ts';
-import type { ConsentRequest, Harness, InferenceProvider, PermissionPolicy, Tool } from './types.ts';
+import type { ConsentRequest, Harness, InferenceProvider, PermissionPolicy } from './types.ts';
 
 export interface TurnOptions {
   harness: Harness;
@@ -16,6 +16,9 @@ export interface TurnOptions {
   /** Resolves when a surface answers the consent request. The loop stays
    *  parked on the call until then; false means the call is refused. */
   consent: (request: ConsentRequest) => Promise<boolean>;
+  /** Drains user messages sent while the turn runs; the loop appends them
+   *  before each model call so steering lands mid-run. */
+  steer?: () => string[];
   model: string;
   /** The conversation so far. The loop appends the assistant and tool
    *  messages it produces; the caller owns persistence. */
@@ -25,10 +28,13 @@ export interface TurnOptions {
 
 /** Runs one turn, yielding events as they happen. */
 export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnEvent> {
-  const { harness, provider, policy, consent, model, messages, signal } = opts;
+  const { harness, provider, policy, consent, steer, model, messages, signal } = opts;
   const definitions = harness.tools.map((t) => t.definition);
 
   for (;;) {
+    for (const text of steer?.() ?? []) {
+      messages.push({ role: 'user', content: text });
+    }
     const request: ChatCompletionRequest = {
       model,
       messages: [{ role: 'system', content: harness.systemPrompt }, ...messages],
@@ -56,17 +62,21 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnEvent> {
       return;
     }
 
-    // A reply with no text and no calls is not appended: an empty assistant
-    // turn in the transcript teaches the model to answer with nothing.
-    if (text || calls.length) {
+    // Calls are recorded only when they will execute: a call without a
+    // result is a malformed transcript (a length-cut runaway can carry
+    // dozens of unexecuted duplicates). An empty reply is not appended
+    // either — an empty assistant turn teaches the model to answer with
+    // nothing.
+    const executing = finish === 'tool_calls' && calls.length > 0;
+    if (text || executing) {
       messages.push({
         role: 'assistant',
         content: text,
-        ...(calls.length && { toolCalls: calls }),
+        ...(executing && { toolCalls: calls }),
       });
     }
 
-    if (finish !== 'tool_calls' || !calls.length) {
+    if (!executing) {
       yield { type: 'finished', reason: finish === 'length' ? 'length' : 'stop' };
       return;
     }
@@ -94,9 +104,44 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnEvent> {
           allowed = await consent(request);
           yield { type: 'consentAnswered', consentId: request.consentId, allow: allowed };
         }
-        outcome = allowed
-          ? await execute(tool, args, signal)
-          : { result: 'The user did not consent to this call.', isError: true };
+        if (allowed) {
+          // Bridge the tool's update callback into the event stream: the
+          // generator drains the latest snapshot while execution runs.
+          let update: string | null = null;
+          let wake: (() => void) | null = null;
+          let settled = false;
+          const run = tool
+            .execute(args, signal, (output) => {
+              update = output;
+              wake?.();
+            })
+            .then(
+              (result) => ({ result, isError: false }),
+              (e: unknown) => ({
+                result: e instanceof Error ? e.message : String(e),
+                isError: true,
+              }),
+            )
+            .finally(() => {
+              settled = true;
+              wake?.();
+            });
+          while (!settled || update !== null) {
+            if (update !== null) {
+              const output: string = update;
+              update = null;
+              yield { type: 'toolUpdated', callId: call.id, output };
+              continue;
+            }
+            await new Promise<void>((resolve) => {
+              wake = resolve;
+            });
+            wake = null;
+          }
+          outcome = await run;
+        } else {
+          outcome = { result: 'The user did not consent to this call.', isError: true };
+        }
       }
 
       yield { type: 'toolFinished', callId: call.id, result: outcome.result, isError: outcome.isError };
@@ -121,12 +166,3 @@ function parseArguments(call: ToolCall): unknown {
   }
 }
 
-/** Runs an approved call. Failures become tool results the model can read,
- *  never loop crashes. */
-async function execute(tool: Tool, args: unknown, signal: AbortSignal): Promise<Outcome> {
-  try {
-    return { result: await tool.execute(args, signal), isError: false };
-  } catch (e) {
-    return { result: e instanceof Error ? e.message : String(e), isError: true };
-  }
-}

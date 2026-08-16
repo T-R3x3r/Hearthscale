@@ -7,7 +7,10 @@
  * never used.
  */
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Tool } from '../types.ts';
 
@@ -43,7 +46,7 @@ function findBash(): string {
 }
 
 /** Last lines of the combined output, within the caps. */
-function clipTail(raw: string): string {
+function clipTail(raw: string): { text: string; clipped: boolean } {
   const lines = raw.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
   let start = Math.max(0, lines.length - MAX_LINES);
   let size = 0;
@@ -55,8 +58,11 @@ function clipTail(raw: string): string {
     }
   }
   const text = lines.slice(start).join('\n');
-  if (start === 0) return text;
-  return `${text}\n\n[Showing last ${lines.length - start} of ${lines.length} output lines.]`;
+  if (start === 0) return { text, clipped: false };
+  return {
+    text: `${text}\n\n[Showing last ${lines.length - start} of ${lines.length} output lines.]`,
+    clipped: true,
+  };
 }
 
 export function bashTool(cwd: string): Tool {
@@ -74,7 +80,7 @@ export function bashTool(cwd: string): Tool {
       },
     },
     mutating: true,
-    execute(args, signal) {
+    execute(args, signal, onUpdate) {
       const { command, timeout } = args as { command: string; timeout?: number };
       const shell = findBash();
       return new Promise((resolvePromise, reject) => {
@@ -87,10 +93,18 @@ export function bashTool(cwd: string): Tool {
 
         const chunks: Buffer[] = [];
         let size = 0;
+        let updateTimer: NodeJS.Timeout | undefined;
         const collect = (chunk: Buffer) => {
           chunks.push(chunk);
           size += chunk.length;
           while (size > CAPTURE_BYTES && chunks.length > 1) size -= chunks.shift()!.length;
+          // Throttled snapshot of the output so far for the surfaces.
+          if (onUpdate && !updateTimer) {
+            updateTimer = setTimeout(() => {
+              updateTimer = undefined;
+              onUpdate(clipTail(Buffer.concat(chunks).toString('utf8')).text);
+            }, 250);
+          }
         };
         child.stdout.on('data', collect);
         child.stderr.on('data', collect);
@@ -120,13 +134,25 @@ export function bashTool(cwd: string): Tool {
         child.on('error', reject);
         child.on('close', (code) => {
           if (timer) clearTimeout(timer);
+          if (updateTimer) clearTimeout(updateTimer);
           signal.removeEventListener('abort', kill);
-          const output = clipTail(Buffer.concat(chunks).toString('utf8'));
-          const withStatus = (status: string) => (output ? `${output}\n\n${status}` : status);
-          if (signal.aborted) reject(new Error(withStatus('Command aborted')));
-          else if (timedOut) reject(new Error(withStatus(`Command timed out after ${timeout} seconds`)));
-          else if (code !== 0) reject(new Error(withStatus(`Command exited with code ${code}`)));
-          else resolvePromise(output || '(no output)');
+          void (async () => {
+            const raw = Buffer.concat(chunks).toString('utf8');
+            const clip = clipTail(raw);
+            let output = clip.text;
+            if (clip.clipped) {
+              // The clipped remainder is still readable: spill the capture
+              // to a temp file the read tool can page through.
+              const spill = join(tmpdir(), `hearthscale-bash-${randomUUID()}.txt`);
+              await writeFile(spill, raw);
+              output += `\n[Full output: ${spill}]`;
+            }
+            const withStatus = (status: string) => (output ? `${output}\n\n${status}` : status);
+            if (signal.aborted) reject(new Error(withStatus('Command aborted')));
+            else if (timedOut) reject(new Error(withStatus(`Command timed out after ${timeout} seconds`)));
+            else if (code !== 0) reject(new Error(withStatus(`Command exited with code ${code}`)));
+            else resolvePromise(output || '(no output)');
+          })();
         });
       });
     },
