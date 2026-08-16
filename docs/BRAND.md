@@ -18,6 +18,10 @@ which is also a **signal / activity meter**. That double read (a hearth that is
 also "live, online, transmitting") is the point. No flame, no literal fire.
 
 - Source of truth: [`web/brand/mark.svg`](../web/brand/mark.svg) — monochrome, uses `currentColor`.
+- Gold rendition: [`web/brand/mark-gold.svg`](../web/brand/mark-gold.svg) — the same
+  bars carrying the Molten Gold gradient on a transparent field, no tile. This is
+  the app identity (executable, taskbar, tray) wherever the surface supports
+  transparency; the tile below remains the padded squircle for icon grids.
 - **Two crops.** The standalone mark and the wordmark lockup use the **tight crop**
   (`viewBox="9 14 46 36"`) so the bars fill their frame — the old `0 0 64 64` box floated
   the mark in padding and made it read small. The **rounded app-icon tile keeps the padded
