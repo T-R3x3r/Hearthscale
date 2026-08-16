@@ -18,10 +18,12 @@ Approved 2026-08-16. Architecture: `docs/mvp/10-inference-plane.md`.
 
 ## Shape
 
-Single Rust package `hearthd`, the supervisor daemon. Engines are pinned,
-checksummed llama.cpp release binaries run as child processes — one per
-resident model — never linked in. The Tauri shell comes after the endpoint
-works; grants are managed by CLI until then.
+A Cargo workspace: `hearthd/` is the supervisor as a library plus the CLI
+binary; `shell/` is the Tauri app that embeds the same supervisor with a
+tray (live model states, copy endpoint id, quit) and native consent
+dialogs — an ungranted iroh peer holds its connection while the person at
+the machine answers. Engines are pinned, checksummed llama.cpp release
+binaries run as child processes — one per resident model — never linked in.
 
 - `contract.rs` mirrors `packages/contract` (source of truth for shared
   constants: contract version, loopback port, iroh ALPN).
@@ -34,16 +36,26 @@ works; grants are managed by CLI until then.
 
 ## Slices
 
-1. **Loopback**: probe → download engine + models → spawn `llama-server` →
-   `/v1/chat/completions` streams; `/hello` answers with the contract
-   version. Exit: curl streams a completion offline.
-2. **Control plane**: multi-model, process-per-model, load/evict/status/
-   downloads/health routes, residency arithmetic.
-3. **iroh**: same router over iroh bi-streams; grants checked per
-   connection; `hearthd hello|chat --node <id>` proves it from outside.
-4. **Tauri shell** (later): tray, onboarding, status, grant approve/revoke.
-5. **Bundle versioning** (later): centrally updated manifests, outdated
-   answer per the contract.
+1. **Loopback** — built and verified 2026-08-16: probe → download engine +
+   models → spawn `llama-server` → `/v1/chat/completions` streams; `/hello`
+   answers with the contract version.
+2. **Control plane** — built and verified 2026-08-16: multi-model,
+   process-per-model, load/evict/status/downloads/health routes, residency
+   arithmetic.
+3. **iroh** — built and verified 2026-08-16: same router over iroh
+   bi-streams; grants enforced per connection (approve, revoke, reject all
+   exercised); `hearthd hello|chat --node <id>` drives it from outside.
+4. **Tauri shell** — built 2026-08-16: tray with live states, consent
+   dialogs for ungranted peers, clean shutdown. Onboarding UI still open.
+5. **Bundle versioning** — blocked on the hosting decision (where manifests
+   and models are served from). The versioned manifest and the outdated
+   handshake already exist.
+
+Also blocked on open decisions, in scope for this app but not buildable
+without guessing: image generation (per-tier image model choice is open),
+embeddings placement (deferred to harness memory work), directory-service
+registration (`apps/api` design), installer/autostart/signing (release
+work).
 
 ## Pinned externals
 
