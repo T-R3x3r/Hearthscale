@@ -415,38 +415,45 @@ function Dashboard({
       </section>
 
       {helpOpen && (
-        <Modal title="What this device serves" onClose={() => setHelpOpen(false)}>
+        <Modal title="What this device serves" onClose={() => setHelpOpen(false)} width={500}>
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
-              gap: 12,
+              gap: 20,
+              padding: '8px 4px 12px',
               fontSize: 13,
-              lineHeight: 1.55,
+              lineHeight: 1.65,
               color: 'var(--fg2)',
             }}
           >
             <p style={{ margin: 0 }}>
-              This app runs the models above on your own hardware and serves them to other
-              apps. Nothing you send them leaves your devices.
+              Your models run on this computer and serve other apps. Nothing leaves your
+              devices.
             </p>
+            <div>
+              <div style={{ color: 'var(--fg)', fontWeight: 600, marginBottom: 4 }}>
+                On this computer
+              </div>
+              <p style={{ margin: 0 }}>
+                Any OpenAI-compatible tool works at{' '}
+                <MonoLabel size={11}>http://127.0.0.1:7283/v1</MonoLabel> — chat, images,
+                model list. No key, no account, no internet.
+              </p>
+            </div>
+            <div>
+              <div style={{ color: 'var(--fg)', fontWeight: 600, marginBottom: 4 }}>
+                From your other devices
+              </div>
+              <p style={{ margin: 0 }}>
+                The endpoint id is this device's address and key in one. Enter it in a
+                Hearthscale app elsewhere to use these models over an encrypted connection.
+                New devices need your approval here; revoke them under Access grants.
+              </p>
+            </div>
             <p style={{ margin: 0 }}>
-              <strong style={{ color: 'var(--fg)' }}>On this computer</strong> — any tool that
-              speaks the OpenAI API can use your models at{' '}
-              <MonoLabel size={11}>http://127.0.0.1:7283/v1</MonoLabel>: chat completions,
-              image generation, model listing. No key, no account, no internet needed.
-            </p>
-            <p style={{ margin: 0 }}>
-              <strong style={{ color: 'var(--fg)' }}>From your other devices</strong> — the
-              endpoint id below is this device's address and public key in one. Enter it in a
-              Hearthscale app on another device and it can chat with these models over an
-              end-to-end encrypted connection, from anywhere. The first time a new device
-              connects, this computer asks you before letting it in — and you can revoke any
-              device under Access grants.
-            </p>
-            <p style={{ margin: 0 }}>
-              A Hearthscale account will make that pairing automatic across your devices.
-              Everything on this screen works without one.
+              A Hearthscale account will pair your devices automatically — everything here
+              works without one.
             </p>
           </div>
         </Modal>

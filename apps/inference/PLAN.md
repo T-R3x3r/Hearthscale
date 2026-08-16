@@ -15,9 +15,10 @@ Approved 2026-08-16. Architecture: `docs/mvp/10-inference-plane.md`.
 - Cargo builds must run with `CARGO_TARGET_DIR` outside Dropbox
   (`%LOCALAPPDATA%\hearthscale-target`) — Dropbox file locks corrupt
   in-repo target directories.
-- After changing `shell/ui`, rebuild the **shell exe** too: the webview
-  assets and icons bake into the binary at compile time, so a Vite build
-  alone changes nothing in a running or relaunched old exe.
+- After changing `shell/ui`, run the Vite build and **restart the shell**:
+  debug builds serve the webview assets from `ui/dist` on disk at launch
+  (release builds embed them). Icons compile into the binary either way —
+  icon changes always need a cargo rebuild.
 
 ## Shape
 
