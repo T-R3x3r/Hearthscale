@@ -10,7 +10,14 @@ import { watchFile } from 'node:fs';
 import { join } from 'node:path';
 import { BrowserWindow, app, dialog } from 'electron';
 import type { TierBundle } from '@hearthscale/contract';
-import { FolderGrants, LoopbackProvider, filePolicy, startServer } from '@hearthscale/harness';
+import {
+  FolderGrants,
+  LoopbackProvider,
+  connectMcpServers,
+  filePolicy,
+  startServer,
+  type McpConnections,
+} from '@hearthscale/harness';
 import { chatHarness } from './chat.ts';
 import { loadPlatform } from './platform/platform.ts';
 
@@ -48,9 +55,22 @@ async function start(): Promise<void> {
   const grants = new FolderGrants(join(dataDir, 'grants.json'));
   await grants.load();
 
+  // A broken MCP config or a server that will not start must not keep the
+  // app from opening; it is reported and the session runs without it.
+  let mcp: McpConnections = { tools: [], close: async () => {} };
+  try {
+    mcp = await connectMcpServers(join(dataDir, 'mcp.json'));
+    if (mcp.tools.length) console.log(`mcp: ${mcp.tools.map((t) => t.definition.name).join(', ')}`);
+  } catch (e) {
+    console.warn(`mcp: ${e instanceof Error ? e.message : e}`);
+  }
+
+  const harness = chatHarness(provider, dataDir);
+  harness.tools.push(...mcp.tools);
+
   const token = randomUUID();
   const server = await startServer({
-    harness: chatHarness(provider, dataDir),
+    harness,
     provider,
     policy: filePolicy(grants),
     grants,
@@ -61,11 +81,12 @@ async function start(): Promise<void> {
   });
   console.log(`harness server on http://127.0.0.1:${server.port}`);
 
-  // Quit waits briefly for the server so running turns settle and persist;
-  // a hung close must still not trap the user in a zombie process.
+  // Quit waits briefly for the server and MCP children so running turns
+  // settle and persist; a hung close must still not trap the user in a
+  // zombie process.
   app.on('window-all-closed', () => {
     void Promise.race([
-      server.close(),
+      Promise.all([server.close(), mcp.close()]),
       new Promise((resolve) => setTimeout(resolve, 2000)),
     ]).finally(() => app.quit());
   });

@@ -24,15 +24,27 @@ real models, the real Electron window; screenshots via the
   stable-diffusion PNG under `images/`, rendered in the timeline through
   the authenticated `/image/:id` route.
 
+- **MCP**: local servers from `mcp.json` in the data root (stdio, tools
+  prefixed `<server>_`); a server-declared read-only tool runs silently,
+  everything else passes the consent gate. Verified with the official
+  filesystem server: the read ran silently, the write parked until
+  answered — in the window, on a card answered by a human.
+- **Durability**: the user message persists before the turn runs and each
+  tool call persists as it completes; a corrupt session file is skipped,
+  never deleted, and never hides the rest; sessions leave the machine only
+  through the row menu's Delete.
+
 Lessons already folded in: an assistant reply with no text and no tool
 calls is never persisted (an empty assistant turn teaches the model to
 answer with nothing); the SSE stream carries comment pings so minutes-long
 tool runs cannot starve it; running-state derives from events so a turn
 started on any surface shows on all of them.
 
-Slice 7 (MCP) is not started. The consent card and folder-grant toggle
-render but await the eyes-on pass; streaming visuals verified by API, the
-in-window frame timing by the same pass.
+The verification rig: `HEARTHSCALE_SHOT` captures the window to PNG on an
+interval and prints the API token; `HEARTHSCALE_DRIVE` executes a watched
+script file in the renderer, so the real UI is driven by real typing and
+clicks. All seven slices are done; the milestone's remainder is polish and
+the next milestone is the phone surface over iroh.
 
 ## Ground rules
 

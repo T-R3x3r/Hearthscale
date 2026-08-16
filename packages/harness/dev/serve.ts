@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { fileTools } from '../src/tools/files.ts';
 import { imageTool } from '../src/tools/image.ts';
+import { connectMcpServers } from '../src/mcp.ts';
 import { FolderGrants } from '../src/grants.ts';
 import { filePolicy } from '../src/policy.ts';
 import { LoopbackProvider } from '../src/provider.ts';
@@ -31,11 +32,13 @@ await provider.hello();
 const dataDir = join(process.env.LOCALAPPDATA ?? '.', 'Hearthscale', 'desktop');
 await mkdir(dataDir, { recursive: true });
 
+const mcp = await connectMcpServers(join(dataDir, 'mcp.json'));
+
 const harness: Harness = {
   id: 'dev',
   systemPrompt:
     'You are Hearthscale, a private assistant running entirely on this computer. Answer briefly.',
-  tools: [localTime, ...fileTools, imageTool(provider, join(dataDir, 'images'))],
+  tools: [localTime, ...fileTools, imageTool(provider, join(dataDir, 'images')), ...mcp.tools],
 };
 const grants = new FolderGrants(join(dataDir, 'grants.json'));
 await grants.load();

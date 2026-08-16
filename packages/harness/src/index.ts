@@ -12,3 +12,4 @@ export * from './grants.ts';
 export * from './policy.ts';
 export * from './tools/files.ts';
 export * from './tools/image.ts';
+export * from './mcp.ts';
