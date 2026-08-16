@@ -15,7 +15,7 @@
         "height": 680,
         "minWidth": 680,
         "minHeight": 480,
-        "additionalBrowserArguments": "--disable-http-cache"
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-http-cache"
       }
     ],
     "security": {
