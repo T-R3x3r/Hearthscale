@@ -5,6 +5,8 @@
 import type {
   ChatCompletionChunk,
   ChatCompletionRequest,
+  ImageGenerationRequest,
+  ImageGenerationResponse,
   ToolDefinition,
 } from '@hearthscale/contract';
 
@@ -15,6 +17,14 @@ import type {
  */
 export interface InferenceProvider {
   complete(request: ChatCompletionRequest, signal: AbortSignal): AsyncIterable<ChatCompletionChunk>;
+}
+
+/** The image specialist's seam, implemented by the same providers. */
+export interface ImageProvider {
+  generateImage(
+    request: ImageGenerationRequest,
+    signal: AbortSignal,
+  ): Promise<ImageGenerationResponse>;
 }
 
 /**

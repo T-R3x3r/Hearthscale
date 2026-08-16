@@ -4,6 +4,36 @@ Approved 2026-08-16. Architecture: `docs/mvp/08-product-vision.md`,
 `docs/mvp/09-repo-structure.md`. Covers `apps/desktop` and
 `packages/harness` together — the harness is the desktop app's backend.
 
+## Verified state (end of 2026-08-17)
+
+Slices 1–6 are built and verified on the real stack (live inference client,
+real models, the real Electron window; screenshots via the
+`HEARTHSCALE_SHOT` hook):
+
+- **Loop + provider**: streamed turns with native tool round trips through
+  `qwen3-4b` on loopback; hello handshake with the outdated check.
+- **Session server**: session verbs, SSE events, bearer token, restart
+  persistence, mid-stream abort — all exercised over `curl`.
+- **Tools + consent**: a write parks the loop until a surface answers; a
+  folder grant makes the next write silent; revoke makes it ask again; a
+  denial reaches the model as a refusal and no file appears.
+- **Window + renderer**: real chat in the real window, history faithful
+  after restart, turns driven by another client stream into the open
+  session, sidebar updates on turns from other surfaces.
+- **Image specialist**: `create_image` → `/v1/images/generations` →
+  stable-diffusion PNG under `images/`, rendered in the timeline through
+  the authenticated `/image/:id` route.
+
+Lessons already folded in: an assistant reply with no text and no tool
+calls is never persisted (an empty assistant turn teaches the model to
+answer with nothing); the SSE stream carries comment pings so minutes-long
+tool runs cannot starve it; running-state derives from events so a turn
+started on any surface shows on all of them.
+
+Slice 7 (MCP) is not started. The consent card and folder-grant toggle
+render but await the eyes-on pass; streaming visuals verified by API, the
+in-window frame timing by the same pass.
+
 ## Ground rules
 
 Same as `apps/inference/PLAN.md`:

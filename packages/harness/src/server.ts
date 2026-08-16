@@ -4,6 +4,7 @@
  * webapp over iroh — is a client of this one API.
  *
  * Routes (all under the bearer token):
+ *   GET  /harness               the hosted harness's identity and tool names
  *   POST /session               create a session
  *   GET  /session               list sessions, newest first
  *   GET  /session/:id           one session with its messages
@@ -12,9 +13,11 @@
  *   POST /consent/:id           { allow, grantFolder? } — answer a parked call
  *   GET  /grants                the granted folders
  *   POST /grants/revoke         { folder } — drop a grant
+ *   GET  /image/:id             a PNG the image specialist produced
  *   GET  /event                 SSE: every turn event, session-tagged
  */
 import { randomUUID } from 'node:crypto';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { serve, type ServerType } from '@hono/node-server';
 import { Hono } from 'hono';
@@ -52,6 +55,8 @@ export type SessionEvent = TurnEvent & { sessionId: string };
 export async function startServer(options: ServerOptions): Promise<HarnessServer> {
   const store = new SessionStore(join(options.dataDir, 'sessions'));
   await store.init();
+  const imagesDir = join(options.dataDir, 'images');
+  await mkdir(imagesDir, { recursive: true });
 
   /** AbortControllers of the turns running right now, by session id. */
   const active = new Map<string, AbortController>();
@@ -70,6 +75,13 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     }
     await next();
   });
+
+  app.get('/harness', (c) =>
+    c.json({
+      id: options.harness.id,
+      tools: options.harness.tools.map((t) => t.definition.name),
+    }),
+  );
 
   app.post('/session', async (c) => {
     const now = new Date().toISOString();
@@ -137,14 +149,29 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     return c.json({ revoked: true });
   });
 
+  app.get('/image/:id', async (c) => {
+    const id = c.req.param('id');
+    if (!/^[0-9a-f-]+$/.test(id)) return c.json({ error: 'no such image' }, 404);
+    try {
+      const png = await readFile(join(imagesDir, `${id}.png`));
+      return c.body(new Uint8Array(png), 200, { 'content-type': 'image/png' });
+    } catch {
+      return c.json({ error: 'no such image' }, 404);
+    }
+  });
+
   app.get('/event', (c) =>
     streamSSE(c, async (stream) => {
       const listener = (event: SessionEvent) => {
         void stream.writeSSE({ data: JSON.stringify(event) });
       };
       listeners.add(listener);
+      // A long tool run emits nothing for minutes; comment pings keep the
+      // idle stream from being reaped under any client or transport.
+      const ping = setInterval(() => void stream.write(': ping\n\n'), 15_000);
       await new Promise<void>((resolve) =>
         stream.onAbort(() => {
+          clearInterval(ping);
           listeners.delete(listener);
           resolve();
         }),

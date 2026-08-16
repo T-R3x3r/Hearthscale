@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { IMAGE_MARKER } from '@hearthscale/harness/src/events.ts';
 import type { ChatMessage, ToolCall } from '@hearthscale/contract';
 import type { SessionData, SessionEvent } from '@hearthscale/harness';
 import {
@@ -20,6 +21,7 @@ import {
   abortTurn,
   answerConsent,
   createSession,
+  harnessInfo,
   listSessions,
   sendMessage,
   subscribeEvents,
@@ -35,6 +37,8 @@ function chipFor(name: string): { name: string; verb: string } {
       return { name: 'files', verb: 'read' };
     case 'write_file':
       return { name: 'files', verb: 'write' };
+    case 'create_image':
+      return { name: 'image', verb: 'create' };
     default:
       return { name, verb: 'run' };
   }
@@ -60,6 +64,7 @@ interface LiveTool {
   arguments: string;
   done: boolean;
   isError: boolean;
+  result?: string;
 }
 
 interface LiveConsent {
@@ -72,6 +77,7 @@ export function App() {
   const [sessions, setSessions] = useState<SessionData[]>([]);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [toolCount, setToolCount] = useState<number | null>(null);
 
   const [running, setRunning] = useState(false);
   const [pendingUser, setPendingUser] = useState<string | null>(null);
@@ -104,7 +110,16 @@ export function App() {
   // are ignored rather than unsubscribed.
   useEffect(() => {
     const onEvent = (event: SessionEvent) => {
-      if (event.sessionId !== currentIdRef.current) return;
+      if (event.sessionId !== currentIdRef.current) {
+        // A turn another surface drove still updates the sidebar; with
+        // nothing open, the freshest conversation opens.
+        if (event.type === 'finished') {
+          void refresh().then((list) => {
+            if (!currentIdRef.current && list.length) setCurrentId(list[0].id);
+          });
+        }
+        return;
+      }
       // A turn may have been started by another surface; any activity event
       // means one is running here too.
       if (event.type !== 'finished') setRunning(true);
@@ -121,7 +136,9 @@ export function App() {
         case 'toolFinished':
           setLiveTools((tools) =>
             tools.map((t) =>
-              t.callId === event.callId ? { ...t, done: true, isError: event.isError } : t,
+              t.callId === event.callId
+                ? { ...t, done: true, isError: event.isError, result: event.result }
+                : t,
             ),
           );
           break;
@@ -147,6 +164,7 @@ export function App() {
     void refresh().then((list) => {
       if (list.length) setCurrentId(list[0].id);
     });
+    void harnessInfo().then((info) => setToolCount(info.tools.length));
   }, [refresh]);
 
   useEffect(() => {
@@ -254,6 +272,9 @@ export function App() {
                 last={index === liveTools.length - 1 && !consent}
               >
                 <ToolEntryBody name={tool.name} args={tool.arguments} />
+                {tool.result && IMAGE_MARKER.test(tool.result) && (
+                  <SessionImage id={IMAGE_MARKER.exec(tool.result)![1]} />
+                )}
               </TimelineEntry>
             ))}
 
@@ -315,11 +336,47 @@ export function App() {
             onSend={() => void send()}
             onStop={running && currentId ? () => void abortTurn(currentId) : null}
             canSend={Boolean(draft.trim()) && !running}
-            toolCount={3}
+            toolCount={toolCount}
           />
         </div>
       </main>
     </div>
+  );
+}
+
+/** An image the specialist produced, fetched with the bearer token (an
+ *  <img src> cannot carry it) and shown from an object URL. */
+function SessionImage({ id }: { id: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let revoked: string | null = null;
+    void fetch(`${window.hearthscale.harnessUrl}/image/${id}`, {
+      headers: { authorization: `Bearer ${window.hearthscale.token}` },
+    })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (blob) {
+          revoked = URL.createObjectURL(blob);
+          setUrl(revoked);
+        }
+      });
+    return () => {
+      if (revoked) URL.revokeObjectURL(revoked);
+    };
+  }, [id]);
+  if (!url) return null;
+  return (
+    <img
+      src={url}
+      alt="Generated image"
+      style={{
+        display: 'block',
+        marginTop: 10,
+        maxWidth: 420,
+        borderRadius: 'var(--r-lg, 10px)',
+        border: '1px solid var(--line2)',
+      }}
+    />
   );
 }
 
@@ -407,10 +464,18 @@ function ConsentBody({
   );
 }
 
-/** One stored message. Tool results are folded into their call's entry, so
- *  the `tool` role renders nothing. */
+/** One stored message. Tool results are folded into their call's entry and
+ *  render nothing — except an image marker, which renders its image. */
 function HistoricalMessage({ message }: { message: ChatMessage }) {
   if (message.role === 'user') return <ChatBubble>{message.content}</ChatBubble>;
+  if (message.role === 'tool') {
+    const marker = IMAGE_MARKER.exec(message.content);
+    return marker ? (
+      <div style={{ marginBottom: 24 }}>
+        <SessionImage id={marker[1]} />
+      </div>
+    ) : null;
+  }
   if (message.role !== 'assistant') return null;
   return (
     <>

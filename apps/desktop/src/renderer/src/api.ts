@@ -21,6 +21,8 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const listSessions = () => api<SessionData[]>('/session');
 
+export const harnessInfo = () => api<{ id: string; tools: string[] }>('/harness');
+
 export const createSession = () => api<SessionData>('/session', { method: 'POST' });
 
 export const sendMessage = (id: string, text: string) =>

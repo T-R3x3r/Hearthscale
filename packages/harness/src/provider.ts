@@ -13,11 +13,13 @@ import {
   type ChatCompletionRequest,
   type ChatMessage,
   type HelloResponse,
+  type ImageGenerationRequest,
+  type ImageGenerationResponse,
   type ToolCall,
 } from '@hearthscale/contract';
-import type { InferenceProvider } from './types.ts';
+import type { ImageProvider, InferenceProvider } from './types.ts';
 
-export class LoopbackProvider implements InferenceProvider {
+export class LoopbackProvider implements InferenceProvider, ImageProvider {
   constructor(readonly baseUrl = `http://127.0.0.1:${LOOPBACK_PORT}`) {}
 
   /** The handshake. Throws when the client is unreachable or the contract
@@ -33,6 +35,26 @@ export class LoopbackProvider implements InferenceProvider {
     const body = (await res.json()) as HelloResponse;
     if (body.outdated) throw new Error(body.outdated);
     return body;
+  }
+
+  /** One image, synchronous from the caller's view. The inference client
+   *  frees VRAM for the image model itself; this call just waits. */
+  async generateImage(
+    request: ImageGenerationRequest,
+    signal: AbortSignal,
+  ): Promise<ImageGenerationResponse> {
+    const res = await fetch(`${this.baseUrl}/v1/images/generations`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(request),
+      signal,
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      throw new Error(`images: HTTP ${res.status} ${detail}`.trim());
+    }
+    const wire = (await res.json()) as { created: number; data: { b64_json: string }[] };
+    return { created: wire.created, data: wire.data.map((d) => ({ b64Json: d.b64_json })) };
   }
 
   /** Streams one completion. Text deltas pass through as they arrive;

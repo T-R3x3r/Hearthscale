@@ -49,7 +49,7 @@ async function start(): Promise<void> {
 
   const token = randomUUID();
   const server = await startServer({
-    harness: chatHarness,
+    harness: chatHarness(provider, dataDir),
     provider,
     policy: filePolicy(grants),
     grants,
@@ -87,6 +87,9 @@ async function start(): Promise<void> {
   // driven without eyes on the screen. Dev-run only, off unless set.
   if (process.env.HEARTHSCALE_SHOT) {
     console.log(`verification token: ${token}`);
+    win.webContents.on('console-message', (_event, level, message) => {
+      console.log(`[renderer:${level}] ${message}`);
+    });
     setInterval(async () => {
       const image = await win.capturePage();
       await writeFile(process.env.HEARTHSCALE_SHOT!, image.toPNG());

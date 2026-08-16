@@ -1,7 +1,13 @@
 /**
  * Events one turn of the agent loop emits, in order. The session server
  * forwards them onto its SSE stream; every surface renders from them.
+ * This file is surface-facing protocol and must stay free of Node imports —
+ * browser renderers import it directly.
  */
+
+/** Marker an image-specialist tool result uses to hand surfaces an image
+ *  id; the image itself is served on `GET /image/:id`. */
+export const IMAGE_MARKER = /^\[image:([0-9a-f-]+)\]$/;
 
 export type TurnEvent =
   /** A fragment of streamed assistant text. */
