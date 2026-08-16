@@ -7,10 +7,13 @@
   "types": "src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "dev": "tsx dev/turn.ts"
+    "dev": "tsx dev/turn.ts",
+    "serve": "tsx dev/serve.ts"
   },
   "dependencies": {
-    "@hearthscale/contract": "workspace:*"
+    "@hearthscale/contract": "workspace:*",
+    "@hono/node-server": "^2.1.1",
+    "hono": "^4.13.2"
   },
   "devDependencies": {
     "tsx": "^4.19.2",
