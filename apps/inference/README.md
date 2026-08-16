@@ -1,7 +1,9 @@
 # Hearthscale inference client
 
-**Owner: Andi.** The inference plane as its own installable app, fresh start
-(decided 2026-08-15, `docs/mvp/09-repo-structure.md`).
+**Owner: T-R3x3r for the greenfield trial** (solo build decided 2026-08-16,
+`docs/mvp/10-inference-plane.md`, which also specifies the engine strategy
+and the supervisor architecture). The inference plane as its own installable
+app, fresh start (decided 2026-08-15, `docs/mvp/09-repo-structure.md`).
 
 - **Rust core** — model catalog, download and lifecycle, hardware/backend
   selection, inference and streaming, residency/eviction for the tier
