@@ -23,6 +23,7 @@ import { join } from 'node:path';
 import { serve, type ServerType } from '@hono/node-server';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
+import type { ChatMessage } from '@hearthscale/contract';
 import type { TurnEvent } from './events.ts';
 import type { FolderGrants } from './grants.ts';
 import { runTurn } from './loop.ts';
@@ -37,6 +38,11 @@ export interface ServerOptions {
    *  `grantFolder` and the grants routes write it. */
   grants: FolderGrants;
   model: string;
+  /** The model that folds outgrown history into a summary — the bundle's
+   *  utility model where one exists. */
+  summaryModel: string;
+  /** The chat model's context length; compaction triggers against it. */
+  contextTokens: number;
   /** The harness data root; sessions live in its `sessions/` subfolder. */
   dataDir: string;
   /** 0 binds an ephemeral port; the return value carries the real one. */
@@ -199,6 +205,65 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     }),
   );
 
+  /** Rough token count of what a request carries; chars/4 is close enough
+   *  for a trigger threshold. */
+  function estimateTokens(messages: ChatMessage[]): number {
+    return Math.ceil((JSON.stringify(messages).length + options.harness.systemPrompt.length) / 4);
+  }
+
+  /** What the model sees: the summary (once one exists) plus the tail of
+   *  the full transcript. */
+  function contextMessages(session: SessionData): ChatMessage[] {
+    if (!session.compaction) return [...session.messages];
+    return [
+      {
+        role: 'user',
+        content: `Summary of the conversation so far:\n${session.compaction.summary}`,
+      },
+      ...session.messages.slice(session.compaction.tailStart),
+    ];
+  }
+
+  /** Folds outgrown history into the summary. The stored transcript is
+   *  untouched; only the model's view shrinks. */
+  async function maybeCompact(session: SessionData): Promise<void> {
+    if (estimateTokens(contextMessages(session)) <= options.contextTokens * 0.7) return;
+
+    // Keep the freshest quarter-budget of messages, starting on a user
+    // message so the tail reads as a complete exchange.
+    const tailStart = session.compaction?.tailStart ?? 0;
+    let keep = session.messages.length;
+    let size = 0;
+    while (keep > tailStart) {
+      size += Math.ceil(JSON.stringify(session.messages[keep - 1]).length / 4);
+      if (size > options.contextTokens * 0.25) break;
+      keep--;
+    }
+    while (keep < session.messages.length && session.messages[keep].role !== 'user') keep++;
+    if (keep <= tailStart || keep >= session.messages.length) return;
+
+    const folded = session.messages
+      .slice(tailStart, keep)
+      .map((m) => `${m.role}: ${m.content}`.slice(0, 800))
+      .join('\n')
+      .slice(-24_000);
+    const prompt = [
+      session.compaction ? `Current summary:\n${session.compaction.summary}\n` : '',
+      'Fold the following conversation into one compact summary. Keep facts, decisions, file paths, tool outcomes and open tasks. Answer with only the summary.',
+      folded,
+    ].join('\n');
+
+    let summary = '';
+    for await (const chunk of options.provider.complete(
+      { model: options.summaryModel, messages: [{ role: 'user', content: prompt }] },
+      new AbortController().signal,
+    )) {
+      if (chunk.delta.content) summary += chunk.delta.content;
+    }
+    session.compaction = { summary: summary.trim(), tailStart: keep };
+    await store.write(session);
+  }
+
   /** Drives turns to completion and persists the session they mutate.
    *  Messages queued too late to steer into a run become the next turn. */
   async function runSessionTurn(
@@ -208,6 +273,17 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     const signal = entry.controller.signal;
     try {
       do {
+        await maybeCompact(session);
+        // The loop works on the model's view; whatever it appends there is
+        // synced back onto the full transcript as it lands.
+        const context = contextMessages(session);
+        let synced = context.length;
+        const sync = () => {
+          session.messages.push(...context.slice(synced));
+          synced = context.length;
+          session.updatedAt = new Date().toISOString();
+        };
+
         for await (const event of runTurn({
           harness: options.harness,
           provider: options.provider,
@@ -228,19 +304,23 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
             }),
           steer: () => entry.queue.splice(0),
           model: options.model,
-          messages: session.messages,
+          messages: context,
           signal,
         })) {
           broadcast({ sessionId: session.id, ...event });
           // Each completed tool call is durable at once; a kill mid-turn
           // loses at most the reply being streamed.
           if (event.type === 'toolFinished') {
-            session.updatedAt = new Date().toISOString();
+            sync();
             await store.write(session);
           }
         }
+        sync();
         const followUps = entry.queue.splice(0);
-        if (signal.aborted || !followUps.length) break;
+        if (signal.aborted || !followUps.length) {
+          await store.write(session);
+          break;
+        }
         for (const text of followUps) {
           session.messages.push({ role: 'user', content: text });
         }

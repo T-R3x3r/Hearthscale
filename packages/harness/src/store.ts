@@ -13,7 +13,12 @@ export interface SessionData {
   title: string;
   createdAt: string;
   updatedAt: string;
+  /** The full transcript, never truncated — surfaces render all of it. */
   messages: ChatMessage[];
+  /** Set once the conversation outgrows the model's context: the model
+   *  sees this summary plus `messages` from `tailStart` on, while the
+   *  stored transcript above stays complete. */
+  compaction?: { summary: string; tailStart: number };
 }
 
 export class SessionStore {

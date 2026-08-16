@@ -41,6 +41,10 @@ const server = await startServer({
   policy: filePolicy(grants),
   grants,
   model: 'qwen3-4b',
+  summaryModel: 'qwen3-0.6b',
+  // Shrinkable from the environment so compaction can be exercised without
+  // filling a real 16k context first.
+  contextTokens: Number(process.env.HEARTHSCALE_CTX ?? 16384),
   dataDir,
   port: 7301,
   token: 'dev',

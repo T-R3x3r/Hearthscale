@@ -34,11 +34,23 @@ real models, the real Electron window; screenshots via the
   never deleted, and never hides the rest; sessions leave the machine only
   through the row menu's Delete.
 
+Post-milestone additions, verified 2026-08-17: the edit tool matches
+fuzzily (pi's engine: whitespace, smart quotes, Unicode dashes) with
+untouched lines byte-preserved; bash streams throttled output snapshots as
+`toolUpdated` events and spills clipped captures to a temp file; a message
+sent mid-turn steers into the running loop or runs as the next turn — no
+more 409; and conversations that outgrow the context compact — the utility
+model folds old history into a summary held beside the session while the
+stored transcript stays complete. Skills and generic tool-call hooks are
+deliberately absent until a consumer exists (decided 2026-08-17).
+
 Lessons already folded in: an assistant reply with no text and no tool
 calls is never persisted (an empty assistant turn teaches the model to
-answer with nothing); the SSE stream carries comment pings so minutes-long
-tool runs cannot starve it; running-state derives from events so a turn
-started on any surface shows on all of them.
+answer with nothing); tool calls are recorded only when they execute (a
+length-cut runaway must not persist unanswered calls); the SSE stream
+carries comment pings so minutes-long tool runs cannot starve it;
+running-state derives from events so a turn started on any surface shows
+on all of them.
 
 The verification rig: `HEARTHSCALE_SHOT` captures the window to PNG on an
 interval and prints the API token; `HEARTHSCALE_DRIVE` executes a watched

@@ -21,14 +21,22 @@ import {
 import { chatHarness } from './chat.ts';
 import { loadPlatform } from './platform/platform.ts';
 
-/** The bundle's chat model is the harness's model; there is no model menu. */
-async function resolveChatModel(provider: LoopbackProvider): Promise<string> {
+/** The bundle's chat model is the harness's model — there is no model
+ *  menu — and its utility model, where one exists, folds summaries. */
+async function resolveModels(
+  provider: LoopbackProvider,
+): Promise<{ model: string; summaryModel: string; contextTokens: number }> {
   const res = await fetch(`${provider.baseUrl}/control/bundle`);
   if (!res.ok) throw new Error(`bundle: HTTP ${res.status}`);
   const bundle = (await res.json()) as TierBundle;
   const chat = bundle.models.find((m) => m.role === 'chat');
   if (!chat) throw new Error('the installed bundle has no chat model');
-  return chat.id;
+  const utility = bundle.models.find((m) => m.role === 'utility');
+  return {
+    model: chat.id,
+    summaryModel: (utility ?? chat).id,
+    contextTokens: chat.contextLength,
+  };
 }
 
 async function start(): Promise<void> {
@@ -37,10 +45,10 @@ async function start(): Promise<void> {
   await mkdir(dataDir, { recursive: true });
 
   const provider = new LoopbackProvider();
-  let model: string;
+  let models: { model: string; summaryModel: string; contextTokens: number };
   try {
     await provider.hello();
-    model = await resolveChatModel(provider);
+    models = await resolveModels(provider);
   } catch (e) {
     dialog.showErrorBox(
       'Hearthscale',
@@ -74,7 +82,7 @@ async function start(): Promise<void> {
     provider,
     policy: filePolicy(grants),
     grants,
-    model,
+    ...models,
     dataDir,
     port: 0,
     token,
