@@ -15,6 +15,9 @@ Approved 2026-08-16. Architecture: `docs/mvp/10-inference-plane.md`.
 - Cargo builds must run with `CARGO_TARGET_DIR` outside Dropbox
   (`%LOCALAPPDATA%\hearthscale-target`) — Dropbox file locks corrupt
   in-repo target directories.
+- After changing `shell/ui`, rebuild the **shell exe** too: the webview
+  assets and icons bake into the binary at compile time, so a Vite build
+  alone changes nothing in a running or relaunched old exe.
 
 ## Shape
 

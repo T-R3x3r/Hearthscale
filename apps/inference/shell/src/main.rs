@@ -71,6 +71,14 @@ fn main() {
                 .on_menu_event(on_menu_event)
                 .build(app)?;
 
+            // The taskbar reads the live window icon; hand it the 256px
+            // render directly instead of trusting config-level plumbing.
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_icon(tauri::image::Image::from_bytes(include_bytes!(
+                    "../icons/128x128@2x.png"
+                ))?)?;
+            }
+
             tauri::async_runtime::spawn(refresh_tray(app.handle().clone()));
             Ok(())
         })
