@@ -41,12 +41,19 @@ async fn iroh_request(
         .header("content-type", "application/json")
         .body(Full::new(Bytes::from(body.to_string())))?;
     let resp = sender.send_request(req).await?;
-    anyhow::ensure!(resp.status().is_success(), "request failed: {}", resp.status());
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let body = resp.into_body().collect().await?.to_bytes();
+        anyhow::bail!("{status}: {}", String::from_utf8_lossy(&body));
+    }
 
-    Ok(resp
-        .into_body()
-        .into_data_stream()
-        .map(|r| r.map_err(Into::into)))
+    // The endpoint and connection must live as long as the body stream;
+    // dropping them tears the connection down mid-response.
+    let guard = (endpoint, conn);
+    Ok(resp.into_body().into_data_stream().map(move |r| {
+        let _ = &guard;
+        r.map_err(Into::into)
+    }))
 }
 
 async fn loopback_request(
@@ -61,7 +68,10 @@ async fn loopback_request(
         _ => client.get(url),
     };
     let resp = req.send().await?;
-    anyhow::ensure!(resp.status().is_success(), "request failed: {}", resp.status());
+    if !resp.status().is_success() {
+        let status = resp.status();
+        anyhow::bail!("{status}: {}", resp.text().await.unwrap_or_default());
+    }
     Ok(resp.bytes_stream().map(|r| r.map_err(Into::into)))
 }
 

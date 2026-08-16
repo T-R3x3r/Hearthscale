@@ -111,6 +111,8 @@ impl EngineProcess {
             .args([
                 "-m",
                 gguf.to_str().unwrap(),
+                "-a",
+                &model.id,
                 "--host",
                 "127.0.0.1",
                 "--port",
