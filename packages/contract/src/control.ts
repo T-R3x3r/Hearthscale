@@ -39,7 +39,9 @@ export interface ModelInfo {
   contextLength: number;
 }
 
-export type ModelLoadState = 'cold' | 'loading' | 'resident' | 'evicting';
+/** Eviction is synchronous — a killed engine process — so it is never an
+ *  observable state. */
+export type ModelLoadState = 'cold' | 'loading' | 'resident';
 
 export interface ModelStatus {
   id: string;

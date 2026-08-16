@@ -1,0 +1,203 @@
+//! Supervisor state: one slot per manifest model, download progress, and
+//! the residency arithmetic that decides what stays hot.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Instant;
+
+use anyhow::{bail, Result};
+use tokio::sync::Mutex;
+
+use crate::contract::{DownloadProgress, ModelLoadState, ModelStatus};
+use crate::engine::EngineProcess;
+use crate::manifest::Manifest;
+use crate::probe::Probe;
+
+/// VRAM held back from the model budget for the display and other users.
+const VRAM_RESERVE: u64 = 1024 * 1024 * 1024;
+
+pub enum Slot {
+    Cold,
+    Downloading,
+    Loading,
+    Resident {
+        proc: EngineProcess,
+        last_used: Instant,
+        active: u32,
+    },
+}
+
+impl Slot {
+    fn load_state(&self) -> ModelLoadState {
+        match self {
+            Slot::Cold | Slot::Downloading => ModelLoadState::Cold,
+            Slot::Loading => ModelLoadState::Loading,
+            Slot::Resident { .. } => ModelLoadState::Resident,
+        }
+    }
+}
+
+pub struct AppState {
+    pub manifest: Manifest,
+    pub probe: Probe,
+    pub http: reqwest::Client,
+    pub slots: Mutex<HashMap<String, Slot>>,
+    pub downloads: std::sync::Mutex<HashMap<String, (u64, u64)>>,
+    pub endpoint_id: iroh::EndpointId,
+}
+
+pub type SharedState = Arc<AppState>;
+
+impl AppState {
+    pub fn new(manifest: Manifest, probe: Probe, endpoint_id: iroh::EndpointId) -> SharedState {
+        let slots = manifest
+            .models
+            .iter()
+            .map(|m| (m.id.clone(), Slot::Cold))
+            .collect();
+        Arc::new(AppState {
+            manifest,
+            probe,
+            http: reqwest::Client::new(),
+            slots: Mutex::new(slots),
+            downloads: std::sync::Mutex::new(HashMap::new()),
+            endpoint_id,
+        })
+    }
+
+    pub async fn statuses(&self) -> Vec<ModelStatus> {
+        let slots = self.slots.lock().await;
+        self.manifest
+            .models
+            .iter()
+            .map(|m| ModelStatus {
+                id: m.id.clone(),
+                state: slots[&m.id].load_state(),
+            })
+            .collect()
+    }
+
+    pub fn download_progress(&self) -> Vec<DownloadProgress> {
+        self.downloads
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(id, (got, total))| DownloadProgress {
+                model_id: id.clone(),
+                received_bytes: *got,
+                total_bytes: *total,
+            })
+            .collect()
+    }
+
+    /// Ensure the model is resident and return its engine port. Loads on
+    /// demand; evicts idle models, least recently used first, when the
+    /// VRAM budget would overflow.
+    pub async fn ensure_resident(self: &Arc<Self>, id: &str) -> Result<u16> {
+        let Some(model) = self.manifest.model(id) else {
+            bail!("unknown model: {id}");
+        };
+
+        loop {
+            {
+                let mut slots = self.slots.lock().await;
+                match slots.get_mut(id).unwrap() {
+                    Slot::Resident {
+                        proc,
+                        last_used,
+                        active,
+                    } => {
+                        *last_used = Instant::now();
+                        *active += 1;
+                        return Ok(proc.port);
+                    }
+                    Slot::Downloading => bail!("model {id} is still downloading"),
+                    Slot::Loading => {}
+                    Slot::Cold => {
+                        let budget = self.probe.vram_bytes.saturating_sub(VRAM_RESERVE);
+                        let mut resident_vram: u64 = slots
+                            .iter()
+                            .filter(|(_, s)| matches!(s, Slot::Resident { .. }))
+                            .map(|(mid, _)| self.manifest.model(mid).unwrap().vram_bytes)
+                            .sum();
+
+                        while resident_vram + model.vram_bytes > budget {
+                            let victim = slots
+                                .iter()
+                                .filter_map(|(mid, s)| match s {
+                                    Slot::Resident {
+                                        last_used,
+                                        active: 0,
+                                        ..
+                                    } => Some((mid.clone(), *last_used)),
+                                    _ => None,
+                                })
+                                .min_by_key(|(_, t)| *t)
+                                .map(|(mid, _)| mid);
+                            let Some(victim) = victim else {
+                                bail!("no VRAM for {id}: all resident models are busy");
+                            };
+                            tracing::info!("evicting {victim} to make room for {id}");
+                            slots.insert(victim.clone(), Slot::Cold);
+                            resident_vram -= self.manifest.model(&victim).unwrap().vram_bytes;
+                        }
+
+                        slots.insert(id.to_string(), Slot::Loading);
+                        drop(slots);
+
+                        tracing::info!("loading {id}");
+                        let spawned =
+                            EngineProcess::spawn(self.probe, model, &self.http).await;
+                        let mut slots = self.slots.lock().await;
+                        match spawned {
+                            Ok(proc) => {
+                                tracing::info!("{id} resident on port {}", proc.port);
+                                slots.insert(
+                                    id.to_string(),
+                                    Slot::Resident {
+                                        proc,
+                                        last_used: Instant::now(),
+                                        active: 0,
+                                    },
+                                );
+                            }
+                            Err(e) => {
+                                slots.insert(id.to_string(), Slot::Cold);
+                                return Err(e);
+                            }
+                        }
+                        continue;
+                    }
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+    }
+
+    /// Balances the `active` count taken by `ensure_resident`.
+    pub async fn release(&self, id: &str) {
+        let mut slots = self.slots.lock().await;
+        if let Some(Slot::Resident { active, .. }) = slots.get_mut(id) {
+            *active = active.saturating_sub(1);
+        }
+    }
+
+    pub async fn evict(&self, id: &str) -> Result<()> {
+        let mut slots = self.slots.lock().await;
+        match slots.get_mut(id) {
+            Some(slot @ Slot::Resident { .. }) => {
+                *slot = Slot::Cold;
+                Ok(())
+            }
+            Some(_) => bail!("model {id} is not resident"),
+            None => bail!("unknown model: {id}"),
+        }
+    }
+
+    pub async fn shutdown(&self) {
+        let mut slots = self.slots.lock().await;
+        for (_, slot) in slots.iter_mut() {
+            *slot = Slot::Cold;
+        }
+    }
+}
