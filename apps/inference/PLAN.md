@@ -28,7 +28,9 @@ Everything below ran on real hardware, not in tests:
 
 Still open, by decision not by gap: central bundle hosting (Lightsail
 manifest URL), real tier bundles (models here are placeholders), macOS
-build, installer/signing/autostart, onboarding window design pass.
+build, the family installer (`docs/mvp/12-installer.md` — one custom
+design-system installer for desktop app + inference client, user picks
+what to install), onboarding window design pass.
 
 ## Ground rules
 
