@@ -26,6 +26,7 @@ async fn iroh_request(
     let id = EndpointId::from_str(node).context("parsing endpoint id")?;
     let endpoint = Endpoint::builder(iroh::endpoint::presets::N0)
         .secret_key(crate::iroh_srv::client_secret_key()?)
+        .address_lookup(iroh_mdns_address_lookup::MdnsAddressLookup::builder())
         .bind()
         .await?;
     let conn = endpoint.connect(id, IROH_ALPN).await?;

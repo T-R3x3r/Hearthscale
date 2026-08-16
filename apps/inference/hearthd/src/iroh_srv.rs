@@ -34,9 +34,13 @@ fn load_key(path: std::path::PathBuf) -> Result<SecretKey> {
     Ok(key)
 }
 
+/// mDNS runs beside the n0 preset's DNS lookup, so two devices on one LAN
+/// find each other with no internet at all — the offline guarantee's
+/// same-network case.
 pub async fn bind(key: SecretKey) -> Result<Endpoint> {
     let endpoint = Endpoint::builder(iroh::endpoint::presets::N0)
         .secret_key(key)
+        .address_lookup(iroh_mdns_address_lookup::MdnsAddressLookup::builder())
         .alpns(vec![IROH_ALPN.to_vec()])
         .bind()
         .await?;
