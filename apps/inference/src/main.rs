@@ -110,8 +110,14 @@ async fn run() -> Result<()> {
 
     let router = server::router(state.clone());
 
-    let listener =
-        tokio::net::TcpListener::bind(("127.0.0.1", contract::LOOPBACK_PORT)).await?;
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", contract::LOOPBACK_PORT))
+        .await
+        .map_err(|e| {
+            anyhow::anyhow!(
+                "cannot bind port {}: {e} — is another hearthd already running?",
+                contract::LOOPBACK_PORT
+            )
+        })?;
     tracing::info!("loopback: http://127.0.0.1:{}", contract::LOOPBACK_PORT);
 
     let endpoint = iroh_srv::bind(key).await?;
