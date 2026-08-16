@@ -73,9 +73,11 @@ fn main() {
 
             // The taskbar reads the live window icon; hand it the 256px
             // render directly instead of trusting config-level plumbing.
+            // icon-win-256.png is the bare gold mark on transparency — the
+            // Windows identity; the mac tile PNGs paint a white squircle.
             if let Some(window) = app.get_webview_window("main") {
                 window.set_icon(tauri::image::Image::from_bytes(include_bytes!(
-                    "../icons/128x128@2x.png"
+                    "../icons/icon-win-256.png"
                 ))?)?;
             }
 
