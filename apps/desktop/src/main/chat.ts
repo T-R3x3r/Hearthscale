@@ -5,7 +5,7 @@
  */
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { imageTool, piTools, type Harness, type ImageProvider } from '@hearthscale/harness';
+import { bashTool, fileTools, imageTool, type Harness, type ImageProvider } from '@hearthscale/harness';
 
 export function chatHarness(provider: ImageProvider, dataDir: string): Harness {
   return {
@@ -15,6 +15,6 @@ export function chatHarness(provider: ImageProvider, dataDir: string): Harness {
       "You may read the user's files silently; every mutating action asks the user first.",
       'Use the tools when they help. Be concise and direct.',
     ].join(' '),
-    tools: [...piTools(homedir()), imageTool(provider, join(dataDir, 'images'))],
+    tools: [...fileTools(homedir()), bashTool(homedir()), imageTool(provider, join(dataDir, 'images'))],
   };
 }

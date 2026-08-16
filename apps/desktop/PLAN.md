@@ -98,9 +98,10 @@ Same as `apps/inference/PLAN.md`:
 - **electron + electron-vite** — the shell and its dev/build pipeline.
 - **@modelcontextprotocol/sdk** — the MCP client (no servers configured by
   default; `mcp.json` in the data root turns them on).
-- **@earendil-works/pi-agent-core** — pi's real four execution tools
-  (read, bash, edit, write; decided 2026-08-17), adapted behind this
-  runtime's Tool interface with the posture stamped on: read silent, the
+- **No agent-framework dependency.** The four execution tools (read,
+  bash, edit, write; decided 2026-08-17) follow pi-agent-core's tool
+  shapes (MIT) and are implemented natively in `src/tools/` — pi is the
+  studied skeleton, never an embedded runtime. Posture: read silent, the
   other three consented, folder grants covering write and edit only. The
   full tool set is those four plus `create_image`.
 - No validation library, no ORM, no state library.
