@@ -1,9 +1,13 @@
-//! All persistent state lives under %LOCALAPPDATA%\Hearthscale.
+//! All persistent state lives under %LOCALAPPDATA%\Hearthscale\inference.
+//! The Hearthscale root is shared across the product family; each app owns
+//! exactly one subfolder of it.
 
 use std::path::PathBuf;
 
 pub fn data_dir() -> PathBuf {
-    PathBuf::from(std::env::var("LOCALAPPDATA").expect("LOCALAPPDATA is set")).join("Hearthscale")
+    PathBuf::from(std::env::var("LOCALAPPDATA").expect("LOCALAPPDATA is set"))
+        .join("Hearthscale")
+        .join("inference")
 }
 
 pub fn models_dir() -> PathBuf {
