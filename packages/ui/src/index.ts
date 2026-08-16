@@ -6,7 +6,14 @@
 
 export { ThemeRoot, type ThemePreference, type ThemeRootProps } from './ThemeRoot.js';
 
-export { Mark, Lockup, type MarkProps, type LockupProps } from './Logo.js';
+export {
+  Mark,
+  Lockup,
+  StackedLockup,
+  type MarkProps,
+  type LockupProps,
+  type StackedLockupProps,
+} from './Logo.js';
 
 export {
   Button,

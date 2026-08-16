@@ -46,6 +46,19 @@ export interface ToolDefinition {
   parameters: Record<string, unknown>;
 }
 
+export interface ImageGenerationRequest {
+  /** Defaults to the bundle's image model. */
+  model?: string;
+  prompt: string;
+  /** "WxH"; defaults to "512x512". */
+  size?: string;
+}
+
+export interface ImageGenerationResponse {
+  created: number;
+  data: { b64Json: string }[];
+}
+
 export interface ChatCompletionChunk {
   id: string;
   model: string;

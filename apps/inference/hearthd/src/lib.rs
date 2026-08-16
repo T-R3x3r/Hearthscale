@@ -11,5 +11,6 @@ pub mod iroh_srv;
 pub mod manifest;
 pub mod paths;
 pub mod probe;
+pub mod sd;
 pub mod server;
 pub mod state;

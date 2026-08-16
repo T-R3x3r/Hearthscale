@@ -11,7 +11,7 @@ use hearthd::daemon::Daemon;
 use hearthd::iroh_srv::ConsentRequest;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 static DAEMON: OnceLock<Daemon> = OnceLock::new();
 
@@ -35,6 +35,13 @@ fn main() {
                 match hearthd::daemon::start(Some(consent_tx)).await {
                     Ok(daemon) => {
                         let _ = DAEMON.set(daemon);
+                        // The UI's Stop button fires the daemon's quit
+                        // signal; honor it as a full application exit.
+                        if let Some(daemon) = DAEMON.get() {
+                            daemon.state.quit.notified().await;
+                            daemon.shutdown().await;
+                            handle.exit(0);
+                        }
                     }
                     Err(e) => {
                         rfd::MessageDialog::new()
@@ -49,7 +56,11 @@ fn main() {
 
             let menu = Menu::with_items(
                 app,
-                &[&MenuItem::with_id(app, "starting", "Starting…", false, None::<&str>)?],
+                &[
+                    &MenuItem::with_id(app, "open", "Open Hearthscale", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "starting", "Starting…", false, None::<&str>)?,
+                    &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?,
+                ],
             )?;
             TrayIconBuilder::with_id(TRAY_ID)
                 .icon(tauri::image::Image::from_bytes(include_bytes!(
@@ -63,8 +74,23 @@ fn main() {
             tauri::async_runtime::spawn(refresh_tray(app.handle().clone()));
             Ok(())
         })
+        .on_window_event(|window, event| {
+            // Closing the window leaves the daemon serving; the tray owns
+            // the real exit.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .run(tauri::generate_context!())
         .expect("tauri runs");
+}
+
+fn show_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 /// Each consent request becomes a native yes/no dialog; the answer flows
@@ -90,6 +116,7 @@ async fn answer_consent(mut rx: tokio::sync::mpsc::Receiver<ConsentRequest>) {
 
 fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     match event.id.as_ref() {
+        "open" => show_window(app),
         "quit" => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
@@ -123,18 +150,29 @@ async fn refresh_tray(handle: AppHandle) {
             .statuses()
             .await
             .into_iter()
-            .map(|s| format!("{} — {}", s.id, state_label(s.state)))
+            .map(|s| {
+                let model = daemon.state.manifest.model(&s.id);
+                let name = model.map(|m| m.name.as_str()).unwrap_or(&s.id);
+                let label = if model.is_some_and(|m| m.role == "image") {
+                    "on demand"
+                } else {
+                    state_label(s.state)
+                };
+                format!("{name} — {label}")
+            })
             .collect();
         for p in daemon.state.download_progress() {
             let pct = p.received_bytes * 100 / p.total_bytes.max(1);
             lines.push(format!("downloading {} — {pct}%", p.model_id));
         }
-        let resident = lines.iter().filter(|l| l.ends_with("resident")).count();
+        let resident = lines.iter().filter(|l| l.ends_with("— running")).count();
 
         let handle2 = handle.clone();
         let _ = handle.run_on_main_thread(move || {
             let Some(tray) = handle2.tray_by_id(TRAY_ID) else { return };
             let build = || -> tauri::Result<Menu<tauri::Wry>> {
+                let open =
+                    MenuItem::with_id(&handle2, "open", "Open Hearthscale", true, None::<&str>)?;
                 let mut items: Vec<MenuItem<tauri::Wry>> = Vec::new();
                 for (i, line) in lines.iter().enumerate() {
                     items.push(MenuItem::with_id(
@@ -149,7 +187,10 @@ async fn refresh_tray(handle: AppHandle) {
                     MenuItem::with_id(&handle2, "copy-id", "Copy endpoint id", true, None::<&str>)?;
                 let quit = MenuItem::with_id(&handle2, "quit", "Quit", true, None::<&str>)?;
                 let sep = PredefinedMenuItem::separator(&handle2)?;
+                let sep2 = PredefinedMenuItem::separator(&handle2)?;
                 let mut refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = Vec::new();
+                refs.push(&open);
+                refs.push(&sep2);
                 for item in &items {
                     refs.push(item);
                 }
@@ -162,7 +203,7 @@ async fn refresh_tray(handle: AppHandle) {
                 Ok(menu) => {
                     let _ = tray.set_menu(Some(menu));
                     let _ = tray.set_tooltip(Some(format!(
-                        "Hearthscale Inference — {resident} model(s) resident"
+                        "Hearthscale Inference — {resident} model(s) running"
                     )));
                 }
                 Err(e) => tracing::error!("tray menu rebuild failed: {e}"),
@@ -173,8 +214,8 @@ async fn refresh_tray(handle: AppHandle) {
 
 fn state_label(state: hearthd::contract::ModelLoadState) -> &'static str {
     match state {
-        hearthd::contract::ModelLoadState::Cold => "cold",
-        hearthd::contract::ModelLoadState::Loading => "loading",
-        hearthd::contract::ModelLoadState::Resident => "resident",
+        hearthd::contract::ModelLoadState::Cold => "not running",
+        hearthd::contract::ModelLoadState::Loading => "starting…",
+        hearthd::contract::ModelLoadState::Resident => "running",
     }
 }

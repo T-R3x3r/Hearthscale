@@ -44,6 +44,14 @@ pub struct AppState {
     pub slots: Mutex<HashMap<String, Slot>>,
     pub downloads: std::sync::Mutex<HashMap<String, (u64, u64)>>,
     pub endpoint_id: iroh::EndpointId,
+    /// Currently connected iroh peers: endpoint id → unix seconds connected.
+    pub peers: std::sync::Mutex<HashMap<String, u64>>,
+    /// True once every engine binary is installed and verified.
+    pub engine_ready: std::sync::atomic::AtomicBool,
+    /// One image render at a time; the transient sd process owns the GPU.
+    pub image_lock: Mutex<()>,
+    /// Fired by /local/quit; whoever runs the daemon shuts down on it.
+    pub quit: tokio::sync::Notify,
 }
 
 pub type SharedState = Arc<AppState>;
@@ -62,6 +70,10 @@ impl AppState {
             slots: Mutex::new(slots),
             downloads: std::sync::Mutex::new(HashMap::new()),
             endpoint_id,
+            peers: std::sync::Mutex::new(HashMap::new()),
+            engine_ready: std::sync::atomic::AtomicBool::new(false),
+            image_lock: Mutex::new(()),
+            quit: tokio::sync::Notify::new(),
         })
     }
 
@@ -97,6 +109,9 @@ impl AppState {
         let Some(model) = self.manifest.model(id) else {
             bail!("unknown model: {id}");
         };
+        if model.engine != crate::manifest::Engine::Llama {
+            bail!("model {id} does not serve chat");
+        }
 
         loop {
             {
@@ -114,34 +129,7 @@ impl AppState {
                     Slot::Downloading => bail!("model {id} is still downloading"),
                     Slot::Loading => {}
                     Slot::Cold => {
-                        let budget = self.probe.vram_bytes.saturating_sub(VRAM_RESERVE);
-                        let mut resident_vram: u64 = slots
-                            .iter()
-                            .filter(|(_, s)| matches!(s, Slot::Resident { .. }))
-                            .map(|(mid, _)| self.manifest.model(mid).unwrap().vram_bytes)
-                            .sum();
-
-                        while resident_vram + model.vram_bytes > budget {
-                            let victim = slots
-                                .iter()
-                                .filter_map(|(mid, s)| match s {
-                                    Slot::Resident {
-                                        last_used,
-                                        active: 0,
-                                        ..
-                                    } => Some((mid.clone(), *last_used)),
-                                    _ => None,
-                                })
-                                .min_by_key(|(_, t)| *t)
-                                .map(|(mid, _)| mid);
-                            let Some(victim) = victim else {
-                                bail!("no VRAM for {id}: all resident models are busy");
-                            };
-                            tracing::info!("evicting {victim} to make room for {id}");
-                            slots.insert(victim.clone(), Slot::Cold);
-                            resident_vram -= self.manifest.model(&victim).unwrap().vram_bytes;
-                        }
-
+                        Self::evict_to_fit(&self.manifest, &self.probe, &mut slots, model)?;
                         slots.insert(id.to_string(), Slot::Loading);
                         drop(slots);
 
@@ -172,6 +160,51 @@ impl AppState {
             }
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         }
+    }
+
+    /// Evict idle resident models, least recently used first, until
+    /// `model.vram_bytes` fits inside the budget beside what remains.
+    fn evict_to_fit(
+        manifest: &Manifest,
+        probe: &Probe,
+        slots: &mut HashMap<String, Slot>,
+        model: &crate::manifest::ManifestModel,
+    ) -> Result<()> {
+        let budget = probe.vram_bytes.saturating_sub(VRAM_RESERVE);
+        let mut resident_vram: u64 = slots
+            .iter()
+            .filter(|(_, s)| matches!(s, Slot::Resident { .. }))
+            .map(|(mid, _)| manifest.model(mid).unwrap().vram_bytes)
+            .sum();
+
+        while resident_vram + model.vram_bytes > budget {
+            let victim = slots
+                .iter()
+                .filter_map(|(mid, s)| match s {
+                    Slot::Resident {
+                        last_used,
+                        active: 0,
+                        ..
+                    } => Some((mid.clone(), *last_used)),
+                    _ => None,
+                })
+                .min_by_key(|(_, t)| *t)
+                .map(|(mid, _)| mid);
+            let Some(victim) = victim else {
+                bail!("no VRAM for {}: all resident models are busy", model.id);
+            };
+            tracing::info!("evicting {victim} to make room for {}", model.id);
+            slots.insert(victim.clone(), Slot::Cold);
+            resident_vram -= manifest.model(&victim).unwrap().vram_bytes;
+        }
+        Ok(())
+    }
+
+    /// Make room for a transient GPU consumer (the image engine); its VRAM
+    /// is claimed only for the duration of the external process.
+    pub async fn free_vram_for(&self, model: &crate::manifest::ManifestModel) -> Result<()> {
+        let mut slots = self.slots.lock().await;
+        Self::evict_to_fit(&self.manifest, &self.probe, &mut slots, model)
     }
 
     /// Balances the `active` count taken by `ensure_resident`.

@@ -67,28 +67,30 @@ pub async fn ensure_installed(client: &reqwest::Client, backend: Backend) -> Res
         crate::download::fetch(client, asset.url, &zip_path, asset.sha256, |_| {}).await?;
         let dir = dir.clone();
         let zip_path2 = zip_path.clone();
-        tokio::task::spawn_blocking(move || -> Result<()> {
-            let mut archive = zip::ZipArchive::new(std::fs::File::open(&zip_path2)?)?;
-            for i in 0..archive.len() {
-                let mut entry = archive.by_index(i)?;
-                let Some(name) = entry.enclosed_name().and_then(|p| {
-                    p.file_name().map(|f| f.to_owned())
-                }) else {
-                    continue;
-                };
-                if entry.is_dir() {
-                    continue;
-                }
-                let mut out = std::fs::File::create(dir.join(name))?;
-                std::io::copy(&mut entry, &mut out)?;
-            }
-            Ok(())
-        })
-        .await??;
+        tokio::task::spawn_blocking(move || unzip_flat(&zip_path2, &dir)).await??;
         std::fs::remove_file(&zip_path)?;
     }
     if !server_exe(backend).exists() {
         bail!("engine install produced no llama-server.exe");
+    }
+    Ok(())
+}
+
+/// Extract every file in the archive into `dir`, dropping directory
+/// structure — engine release zips are flat binaries plus DLLs.
+pub fn unzip_flat(zip_path: &std::path::Path, dir: &std::path::Path) -> Result<()> {
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(zip_path)?)?;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i)?;
+        let Some(name) = entry.enclosed_name().and_then(|p| p.file_name().map(|f| f.to_owned()))
+        else {
+            continue;
+        };
+        if entry.is_dir() {
+            continue;
+        }
+        let mut out = std::fs::File::create(dir.join(name))?;
+        std::io::copy(&mut entry, &mut out)?;
     }
     Ok(())
 }

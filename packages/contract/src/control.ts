@@ -31,6 +31,8 @@ export interface TierBundle {
 
 export interface ModelInfo {
   id: string;
+  /** Human name for surfaces; the id stays the API handle. */
+  name: string;
   /** The task the router selects this model for (chat, image, voice, …). */
   role: string;
   /** Which tool-call format the model emits — a statement about output

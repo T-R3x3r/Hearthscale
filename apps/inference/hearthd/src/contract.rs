@@ -39,6 +39,8 @@ pub struct TierBundle {
 #[serde(rename_all = "camelCase")]
 pub struct ModelInfo {
     pub id: String,
+    /// Human name for surfaces; the id stays the API handle.
+    pub name: String,
     pub role: String,
     pub tool_call_format: String,
     pub context_length: u32,

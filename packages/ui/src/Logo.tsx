@@ -56,6 +56,43 @@ export interface LockupProps {
  * never set the wordmark as plain text next to a bare `<Mark>`.
  * @category Brand
  */
+export interface StackedLockupProps {
+  /** Multiplies the whole arrangement; 1 = 54px mark over a 24px wordmark. */
+  scale?: number;
+}
+
+/**
+ * The vertical lockup for hero moments (onboarding, empty states): the mark
+ * centered above the wordmark. Same rule as `Lockup` — this is the one
+ * sanctioned stacked geometry, scaled as a unit, never re-spaced by eye.
+ * @category Brand
+ */
+export function StackedLockup({ scale = 1 }: StackedLockupProps) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 12 * scale,
+      }}
+    >
+      <Mark width={54 * scale} height={42 * scale} />
+      <span
+        style={{
+          whiteSpace: 'nowrap',
+          fontSize: 24 * scale,
+          fontWeight: 600,
+          letterSpacing: '-0.015em',
+          lineHeight: 1,
+        }}
+      >
+        Hearthscale
+      </span>
+    </div>
+  );
+}
+
 export function Lockup({ markOnly = false }: LockupProps) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', height: 38 }}>

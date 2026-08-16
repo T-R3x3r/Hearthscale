@@ -53,7 +53,10 @@ async fn main() -> Result<()> {
     match Cli::parse().command.unwrap_or(Command::Run) {
         Command::Run => {
             let daemon = daemon::start(None).await?;
-            tokio::signal::ctrl_c().await?;
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = daemon.state.quit.notified() => {}
+            }
             daemon.shutdown().await;
             Ok(())
         }

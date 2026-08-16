@@ -5,7 +5,7 @@ use anyhow::Result;
 
 use crate::iroh_srv::ConsentTx;
 use crate::state::{SharedState, Slot};
-use crate::{contract, download, engine, iroh_srv, manifest, paths, probe, server, state};
+use crate::{contract, download, engine, iroh_srv, manifest, paths, probe, sd, server, state};
 
 pub struct Daemon {
     pub state: SharedState,
@@ -26,6 +26,12 @@ pub async fn start(consent: Option<ConsentTx>) -> Result<Daemon> {
     start_downloads(&state).await;
 
     let router = server::router(state.clone());
+    // The shell UI's webview is a different origin than the loopback
+    // server; management stays local by binding, not by origin checks.
+    let local = router
+        .clone()
+        .merge(server::local_router(state.clone()))
+        .layer(tower_http::cors::CorsLayer::permissive());
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", contract::LOOPBACK_PORT))
         .await
@@ -40,8 +46,13 @@ pub async fn start(consent: Option<ConsentTx>) -> Result<Daemon> {
     let endpoint = iroh_srv::bind(key).await?;
     tracing::info!("endpoint id: {}", endpoint.id());
 
-    tokio::spawn(iroh_srv::serve(endpoint.clone(), router.clone(), consent));
-    tokio::spawn(async move { axum::serve(listener, router).await });
+    tokio::spawn(iroh_srv::serve(
+        endpoint.clone(),
+        router,
+        state.clone(),
+        consent,
+    ));
+    tokio::spawn(async move { axum::serve(listener, local).await });
 
     Ok(Daemon { state, endpoint })
 }
@@ -66,10 +77,15 @@ async fn start_downloads(state: &SharedState) {
 
     let st = state.clone();
     tokio::spawn(async move {
-        if let Err(e) = engine::ensure_installed(&st.http, st.probe.backend).await {
-            tracing::error!("engine install failed: {e:#}");
-        } else {
-            tracing::info!("engine ready");
+        let llama = engine::ensure_installed(&st.http, st.probe.backend).await;
+        let sd = sd::ensure_installed(&st.http, st.probe.backend).await;
+        match llama.and(sd) {
+            Ok(()) => {
+                st.engine_ready
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                tracing::info!("engines ready");
+            }
+            Err(e) => tracing::error!("engine install failed: {e:#}"),
         }
     });
 

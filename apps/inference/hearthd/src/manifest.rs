@@ -14,11 +14,21 @@ pub struct Manifest {
     pub models: Vec<ManifestModel>,
 }
 
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Engine {
+    Llama,
+    Sd,
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ManifestModel {
     pub id: String,
+    /// Human name shown in every surface; the id stays the API handle.
+    pub name: String,
     pub role: String,
+    pub engine: Engine,
     pub tool_call_format: String,
     pub context_length: u32,
     pub file: String,
@@ -48,6 +58,7 @@ impl Manifest {
                 .iter()
                 .map(|m| ModelInfo {
                     id: m.id.clone(),
+                    name: m.name.clone(),
                     role: m.role.clone(),
                     tool_call_format: m.tool_call_format.clone(),
                     context_length: m.context_length,

@@ -4,11 +4,13 @@
 # (ui = the design system, contract = the inference contract, harness = the
 # agent runtime, db = the Postgres layer). See docs/mvp/09-repo-structure.md.
 #
-# `apps/inference` is Rust/Tauri and deliberately carries no package.json —
-# pnpm has nothing to do with it; it is a separate Cargo workspace once Andi
-# scaffolds it. `apps/mobile` is a README until its stack is chosen.
+# `apps/inference` is a separate Cargo workspace; pnpm's only business inside
+# it is `shell/ui`, the Tauri shell's webview frontend, which consumes the
+# design system and builds with Vite like every other UI. `apps/mobile` is a
+# README until its stack is chosen.
 packages:
   - apps/*
+  - apps/inference/shell/ui
   - packages/*
 # esbuild (via Vite/tsx) needs its install script to fetch its native binary.
 allowBuilds:

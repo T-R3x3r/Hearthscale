@@ -51,20 +51,31 @@ pub struct ConsentRequest {
 
 pub type ConsentTx = tokio::sync::mpsc::Sender<ConsentRequest>;
 
-pub async fn serve(endpoint: Endpoint, router: Router, consent: Option<ConsentTx>) {
+pub async fn serve(
+    endpoint: Endpoint,
+    router: Router,
+    state: crate::state::SharedState,
+    consent: Option<ConsentTx>,
+) {
     while let Some(incoming) = endpoint.accept().await {
         let router = router.clone();
+        let state = state.clone();
         let consent = consent.clone();
         tokio::spawn(async move {
             match incoming.await {
-                Ok(conn) => serve_connection(conn, router, consent).await,
+                Ok(conn) => serve_connection(conn, router, state, consent).await,
                 Err(e) => tracing::debug!("iroh handshake failed: {e}"),
             }
         });
     }
 }
 
-async fn serve_connection(conn: Connection, router: Router, consent: Option<ConsentTx>) {
+async fn serve_connection(
+    conn: Connection,
+    router: Router,
+    state: crate::state::SharedState,
+    consent: Option<ConsentTx>,
+) {
     let remote = conn.remote_id();
     if !grants::is_granted(&remote) && !ask_consent(consent, &remote).await {
         tracing::info!("rejecting ungranted peer {remote}");
@@ -72,6 +83,12 @@ async fn serve_connection(conn: Connection, router: Router, consent: Option<Cons
         return;
     }
     tracing::info!("peer {remote} connected");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    state.peers.lock().unwrap().insert(remote.to_string(), now);
+
     while let Ok((send, recv)) = conn.accept_bi().await {
         let service = TowerToHyperService::new(router.clone());
         tokio::spawn(async move {
@@ -81,6 +98,8 @@ async fn serve_connection(conn: Connection, router: Router, consent: Option<Cons
             }
         });
     }
+    state.peers.lock().unwrap().remove(&remote.to_string());
+    tracing::info!("peer {remote} disconnected");
 }
 
 /// Hold the connection while the shell asks the person at the machine.

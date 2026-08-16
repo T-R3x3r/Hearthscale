@@ -4,7 +4,9 @@
   "models": [
     {
       "id": "qwen3-4b",
+      "name": "Qwen3 4B",
       "role": "chat",
+      "engine": "llama",
       "toolCallFormat": "native",
       "contextLength": 16384,
       "file": "Qwen3-4B-Q4_K_M.gguf",
@@ -15,7 +17,9 @@
     },
     {
       "id": "qwen3-0.6b",
+      "name": "Qwen3 0.6B",
       "role": "utility",
+      "engine": "llama",
       "toolCallFormat": "native",
       "contextLength": 8192,
       "file": "Qwen3-0.6B-Q8_0.gguf",
@@ -23,6 +27,19 @@
       "sha256": "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
       "sizeBytes": 639446688,
       "vramBytes": 2000000000
+    },
+    {
+      "id": "sd15",
+      "name": "Stable Diffusion 1.5",
+      "role": "image",
+      "engine": "sd",
+      "toolCallFormat": "none",
+      "contextLength": 0,
+      "file": "v1-5-pruned-emaonly.safetensors",
+      "url": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/main/v1-5-pruned-emaonly.safetensors",
+      "sha256": "6ce0161689b3853acaa03779ec93eafe75a02f4ced659bee03f50797806fa2fa",
+      "sizeBytes": 4265146304,
+      "vramBytes": 4000000000
     }
   ]
 }

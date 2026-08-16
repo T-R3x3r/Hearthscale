@@ -27,6 +27,19 @@ pub fn router(state: SharedState) -> Router {
         .route("/control/evict", post(evict))
         .route("/v1/models", get(v1_models))
         .route("/v1/chat/completions", post(chat))
+        .route("/v1/images/generations", post(images))
+        .with_state(state)
+}
+
+/// Management routes for the shell UI and CLI. Served on loopback only —
+/// never over iroh: a granted peer may use models, not administer them.
+pub fn local_router(state: SharedState) -> Router {
+    Router::new()
+        .route("/local/host", get(host))
+        .route("/local/grants", get(local_grants))
+        .route("/local/revoke", post(local_revoke))
+        .route("/local/peers", get(local_peers))
+        .route("/local/quit", post(local_quit))
         .with_state(state)
 }
 
@@ -162,6 +175,103 @@ async fn chat(State(state): State<SharedState>, body: axum::body::Bytes) -> Resp
         .header("content-type", content_type)
         .body(Body::from_stream(stream))
         .unwrap()
+}
+
+#[derive(serde::Deserialize)]
+struct ImageRequest {
+    #[serde(default)]
+    model: Option<String>,
+    prompt: String,
+    #[serde(default)]
+    size: Option<String>,
+}
+
+/// OpenAI images shape, one image per request. The transient sd process
+/// gets its VRAM by evicting idle chat models first.
+async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>) -> Response {
+    let model = match req.model.as_deref() {
+        Some(id) => state.manifest.model(id),
+        None => state
+            .manifest
+            .models
+            .iter()
+            .find(|m| m.engine == crate::manifest::Engine::Sd),
+    };
+    let Some(model) = model.filter(|m| m.engine == crate::manifest::Engine::Sd) else {
+        return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("no image model"));
+    };
+
+    let (w, h) = req
+        .size
+        .as_deref()
+        .and_then(|s| s.split_once('x'))
+        .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
+        .unwrap_or((512, 512));
+
+    let _serial = state.image_lock.lock().await;
+    if let Err(e) = state.free_vram_for(model).await {
+        return error(StatusCode::CONFLICT, e);
+    }
+    match crate::sd::generate(state.probe, model, &req.prompt, w, h).await {
+        Ok(png) => {
+            use base64::Engine;
+            let b64 = base64::engine::general_purpose::STANDARD.encode(png);
+            Json(json!({
+                "created": std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0),
+                "data": [{ "b64_json": b64 }],
+            }))
+            .into_response()
+        }
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn host(State(state): State<SharedState>) -> Response {
+    Json(json!({
+        "endpointId": state.endpoint_id.to_string(),
+        "backend": format!("{:?}", state.probe.backend),
+        "vramBytes": state.probe.vram_bytes,
+        "engineReady": state.engine_ready.load(std::sync::atomic::Ordering::Relaxed),
+        "version": env!("CARGO_PKG_VERSION"),
+        "tier": state.manifest.tier,
+        "bundleVersion": state.manifest.version,
+    }))
+    .into_response()
+}
+
+async fn local_grants() -> Response {
+    Json(crate::grants::list()).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct GrantRef {
+    id: String,
+}
+
+async fn local_revoke(Json(g): Json<GrantRef>) -> Response {
+    match crate::grants::remove(&g.id) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn local_peers(State(state): State<SharedState>) -> Response {
+    let peers: Vec<_> = state
+        .peers
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(id, connected)| json!({ "id": id, "connectedAt": connected }))
+        .collect();
+    Json(peers).into_response()
+}
+
+async fn local_quit(State(state): State<SharedState>) -> Response {
+    state.quit.notify_waiters();
+    StatusCode::NO_CONTENT.into_response()
 }
 
 /// Drops the model's active count once the proxied stream finishes or the
