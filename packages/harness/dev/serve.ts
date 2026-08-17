@@ -36,7 +36,10 @@ const harness: Harness = {
 const grants = new FolderGrants(join(dataDir, 'grants.json'));
 await grants.load();
 
-const plugins = new PluginHost(join(dataDir, '..', 'shared'), { provider });
+const plugins = new PluginHost(join(dataDir, '..', 'shared'), {
+  provider,
+  controlUrl: provider.baseUrl,
+});
 await plugins.init();
 
 const server = await startServer({

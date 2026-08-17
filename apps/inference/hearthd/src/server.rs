@@ -25,6 +25,7 @@ pub fn router(state: SharedState) -> Router {
         .route("/control/endpoint", get(endpoint_info))
         .route("/control/load", post(load))
         .route("/control/evict", post(evict))
+        .route("/control/pull", post(pull))
         .route("/v1/models", get(v1_models))
         .route("/v1/chat/completions", post(chat))
         .route("/v1/images/generations", post(images))
@@ -62,8 +63,79 @@ async fn hello(Json(req): Json<HelloRequest>) -> Json<HelloResponse> {
     })
 }
 
+/// The curated bundle plus every installed plugin's declared models.
+/// Serving this route rescans plugin manifests, so a plugin enabled while
+/// the daemon runs appears without a restart.
 async fn bundle(State(state): State<SharedState>) -> Response {
-    Json(state.manifest.bundle()).into_response()
+    state.rescan_plugins().await;
+    let mut bundle = state.manifest.bundle();
+    for m in state.plugin_models.read().unwrap().iter() {
+        bundle.models.push(crate::contract::ModelInfo {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            role: m.role.clone(),
+            tool_call_format: m.tool_call_format.clone(),
+            context_length: m.context_length,
+        });
+    }
+    Json(bundle).into_response()
+}
+
+/// Start downloading a model, plugin-declared or curated. Answers as soon
+/// as the download task is spawned; progress is on /control/downloads. The
+/// only gate beyond the caller's consent is actual free disk space.
+async fn pull(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Response {
+    state.rescan_plugins().await;
+    let Some(model) = state.find_model(&m.id) else {
+        return error(StatusCode::NOT_FOUND, anyhow::anyhow!("unknown model: {}", m.id));
+    };
+    let dest = crate::paths::models_dir().join(&model.file);
+    if dest.exists() {
+        state.slots.lock().await.insert(model.id.clone(), crate::state::Slot::Cold);
+        return StatusCode::NO_CONTENT.into_response();
+    }
+    match fs4::available_space(crate::paths::models_dir()) {
+        Ok(free) if free < model.size_bytes => {
+            return error(
+                StatusCode::INSUFFICIENT_STORAGE,
+                anyhow::anyhow!(
+                    "{} needs {} bytes; {free} free",
+                    model.id,
+                    model.size_bytes
+                ),
+            );
+        }
+        _ => {}
+    }
+
+    state
+        .slots
+        .lock()
+        .await
+        .insert(model.id.clone(), crate::state::Slot::Downloading);
+    let st = state.clone();
+    tokio::spawn(async move {
+        let result = crate::download::fetch(&st.http, &model.url, &dest, &model.sha256, |got| {
+            st.downloads
+                .lock()
+                .unwrap()
+                .insert(model.id.clone(), (got, model.size_bytes));
+        })
+        .await;
+        st.downloads.lock().unwrap().remove(&model.id);
+        let slot = match result {
+            Ok(()) => {
+                tracing::info!("model {} ready", model.id);
+                crate::state::Slot::Cold
+            }
+            Err(e) => {
+                tracing::error!("download of {} failed: {e:#}", model.id);
+                crate::state::Slot::Cold
+            }
+        };
+        st.slots.lock().await.insert(model.id.clone(), slot);
+    });
+    StatusCode::ACCEPTED.into_response()
 }
 
 async fn models(State(state): State<SharedState>) -> Response {
@@ -108,10 +180,12 @@ async fn evict(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Res
 }
 
 async fn v1_models(State(state): State<SharedState>) -> Response {
+    let plugin_models = state.plugin_models.read().unwrap().clone();
     let data: Vec<_> = state
         .manifest
         .models
         .iter()
+        .chain(plugin_models.iter())
         .map(|m| json!({ "id": m.id, "object": "model", "owned_by": "hearthscale" }))
         .collect();
     Json(json!({ "object": "list", "data": data })).into_response()

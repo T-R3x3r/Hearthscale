@@ -39,6 +39,9 @@ impl Slot {
 
 pub struct AppState {
     pub manifest: Manifest,
+    /// Models declared by installed plugins, rescanned on demand. Slots for
+    /// them appear on rescan; the curated manifest never changes at runtime.
+    pub plugin_models: std::sync::RwLock<Vec<crate::manifest::ManifestModel>>,
     pub probe: Probe,
     pub http: reqwest::Client,
     pub slots: Mutex<HashMap<String, Slot>>,
@@ -62,13 +65,16 @@ pub type SharedState = Arc<AppState>;
 
 impl AppState {
     pub fn new(manifest: Manifest, probe: Probe, key: iroh::SecretKey) -> SharedState {
+        let plugin_models = crate::manifest::plugin_models(&crate::paths::plugins_dir());
         let slots = manifest
             .models
             .iter()
+            .chain(plugin_models.iter())
             .map(|m| (m.id.clone(), Slot::Cold))
             .collect();
         Arc::new(AppState {
             manifest,
+            plugin_models: std::sync::RwLock::new(plugin_models),
             probe,
             http: reqwest::Client::new(),
             slots: Mutex::new(slots),
@@ -83,14 +89,40 @@ impl AppState {
         })
     }
 
+    /// A model by id, curated or plugin-declared.
+    pub fn find_model(&self, id: &str) -> Option<crate::manifest::ManifestModel> {
+        self.manifest.model(id).cloned().or_else(|| {
+            self.plugin_models
+                .read()
+                .unwrap()
+                .iter()
+                .find(|m| m.id == id)
+                .cloned()
+        })
+    }
+
+    /// Re-reads plugin manifests from disk; new models get cold slots.
+    /// Models of removed plugins keep their slot until restart — harmless,
+    /// since every listing iterates the model lists, not the slot map.
+    pub async fn rescan_plugins(&self) {
+        let fresh = crate::manifest::plugin_models(&crate::paths::plugins_dir());
+        let mut slots = self.slots.lock().await;
+        for model in &fresh {
+            slots.entry(model.id.clone()).or_insert(Slot::Cold);
+        }
+        *self.plugin_models.write().unwrap() = fresh;
+    }
+
     pub async fn statuses(&self) -> Vec<ModelStatus> {
         let slots = self.slots.lock().await;
+        let plugin_models = self.plugin_models.read().unwrap().clone();
         self.manifest
             .models
             .iter()
+            .chain(plugin_models.iter())
             .map(|m| ModelStatus {
                 id: m.id.clone(),
-                state: slots[&m.id].load_state(),
+                state: slots.get(&m.id).map(Slot::load_state).unwrap_or(ModelLoadState::Cold),
             })
             .collect()
     }
@@ -112,7 +144,7 @@ impl AppState {
     /// demand; evicts idle models, least recently used first, when the
     /// VRAM budget would overflow.
     pub async fn ensure_resident(self: &Arc<Self>, id: &str) -> Result<u16> {
-        let Some(model) = self.manifest.model(id) else {
+        let Some(model) = self.find_model(id) else {
             bail!("unknown model: {id}");
         };
         if model.engine != crate::manifest::Engine::Llama {
@@ -122,7 +154,7 @@ impl AppState {
         loop {
             {
                 let mut slots = self.slots.lock().await;
-                match slots.get_mut(id).unwrap() {
+                match slots.entry(id.to_string()).or_insert(Slot::Cold) {
                     Slot::Resident {
                         proc,
                         last_used,
@@ -135,13 +167,16 @@ impl AppState {
                     Slot::Downloading => bail!("model {id} is still downloading"),
                     Slot::Loading => {}
                     Slot::Cold => {
-                        Self::evict_to_fit(&self.manifest, &self.probe, &mut slots, model)?;
+                        if !crate::paths::models_dir().join(&model.file).exists() {
+                            bail!("model {id} is not downloaded");
+                        }
+                        self.evict_to_fit(&mut slots, &model)?;
                         slots.insert(id.to_string(), Slot::Loading);
                         drop(slots);
 
                         tracing::info!("loading {id}");
                         let spawned =
-                            EngineProcess::spawn(self.probe, model, &self.http).await;
+                            EngineProcess::spawn(self.probe, &model, &self.http).await;
                         let mut slots = self.slots.lock().await;
                         match spawned {
                             Ok(proc) => {
@@ -171,16 +206,17 @@ impl AppState {
     /// Evict idle resident models, least recently used first, until
     /// `model.vram_bytes` fits inside the budget beside what remains.
     fn evict_to_fit(
-        manifest: &Manifest,
-        probe: &Probe,
+        &self,
         slots: &mut HashMap<String, Slot>,
         model: &crate::manifest::ManifestModel,
     ) -> Result<()> {
-        let budget = probe.vram_bytes.saturating_sub(VRAM_RESERVE);
+        let vram_of =
+            |id: &str| self.find_model(id).map(|m| m.vram_bytes).unwrap_or(0);
+        let budget = self.probe.vram_bytes.saturating_sub(VRAM_RESERVE);
         let mut resident_vram: u64 = slots
             .iter()
             .filter(|(_, s)| matches!(s, Slot::Resident { .. }))
-            .map(|(mid, _)| manifest.model(mid).unwrap().vram_bytes)
+            .map(|(mid, _)| vram_of(mid))
             .sum();
 
         while resident_vram + model.vram_bytes > budget {
@@ -201,7 +237,7 @@ impl AppState {
             };
             tracing::info!("evicting {victim} to make room for {}", model.id);
             slots.insert(victim.clone(), Slot::Cold);
-            resident_vram -= manifest.model(&victim).unwrap().vram_bytes;
+            resident_vram -= vram_of(&victim);
         }
         Ok(())
     }
@@ -210,7 +246,7 @@ impl AppState {
     /// is claimed only for the duration of the external process.
     pub async fn free_vram_for(&self, model: &crate::manifest::ManifestModel) -> Result<()> {
         let mut slots = self.slots.lock().await;
-        Self::evict_to_fit(&self.manifest, &self.probe, &mut slots, model)
+        self.evict_to_fit(&mut slots, model)
     }
 
     /// Balances the `active` count taken by `ensure_resident`.

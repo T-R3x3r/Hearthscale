@@ -34,8 +34,13 @@ export interface PluginModel {
   url: string;
   sha256: string;
   bytes: number;
-  /** The serving engine, e.g. "llama-server". */
+  /** The serving engine: "llama-server" or "sd". */
   engine: string;
+  contextLength: number;
+  /** Estimated total VRAM at load; the residency planner budgets with it. */
+  vramBytes: number;
+  name?: string;
+  toolCallFormat?: 'native' | 'generic' | 'none';
 }
 
 /** An OpenAI-compatible cloud upstream the plugin offers. The key is never

@@ -26,6 +26,14 @@ export interface PluginHarnessContext {
   dataDir: string;
 }
 
+/** What the host itself needs beyond the activation context. */
+export interface PluginHostOptions {
+  provider: InferenceProvider;
+  /** The inference client's control API; declared models are pulled
+   *  through it when their plugin is enabled. */
+  controlUrl: string;
+}
+
 interface HarnessModule {
   activate(ctx: PluginHarnessContext): { harnesses?: Harness[] };
   deactivate?(): void;
@@ -53,7 +61,7 @@ export class PluginHost {
 
   constructor(
     private readonly sharedDir: string,
-    private readonly ctx: Omit<PluginHarnessContext, 'dataDir'>,
+    private readonly options: PluginHostOptions,
   ) {}
 
   /** Reads the plugins directory and the enabled set, and loads the
@@ -111,8 +119,28 @@ export class PluginHost {
       plugin.entry.enabled = true;
       this.loadHarness(plugin);
       await this.writeEnabled();
+      this.pullModels(plugin);
     }
     return plugin.entry;
+  }
+
+  /** Asks the inference client to download the plugin's declared models.
+   *  Fire-and-forget: progress and failures live on the control API, and
+   *  a model that never arrives simply stays cold. */
+  private pullModels(plugin: LoadedPlugin): void {
+    for (const model of plugin.entry.manifest.models ?? []) {
+      const id = `plugin:${plugin.entry.manifest.id}/${model.id}`;
+      fetch(`${this.options.controlUrl}/control/pull`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id }),
+      }).then(
+        (res) => {
+          if (!res.ok) console.warn(`pull ${id}: HTTP ${res.status}`);
+        },
+        (e) => console.warn(`pull ${id}: ${e instanceof Error ? e.message : e}`),
+      );
+    }
   }
 
   async disable(id: string): Promise<PluginEntry> {
@@ -150,7 +178,10 @@ export class PluginHost {
       // file as it is on disk now.
       delete this.require.cache[this.require.resolve(path)];
       const module = this.require(path) as HarnessModule;
-      const result = module.activate({ ...this.ctx, dataDir: join(plugin.dir, 'data') });
+      const result = module.activate({
+        provider: this.options.provider,
+        dataDir: join(plugin.dir, 'data'),
+      });
       plugin.module = module;
       plugin.harnesses = result.harnesses ?? [];
     } catch (e) {

@@ -14,6 +14,18 @@ pub fn models_dir() -> PathBuf {
     data_dir().join("models")
 }
 
+/// The machine-shared root: themes and plugins install once for the whole
+/// product family, beside each app's own folder.
+pub fn shared_dir() -> PathBuf {
+    PathBuf::from(std::env::var("LOCALAPPDATA").expect("LOCALAPPDATA is set"))
+        .join("Hearthscale")
+        .join("shared")
+}
+
+pub fn plugins_dir() -> PathBuf {
+    shared_dir().join("plugins")
+}
+
 pub fn engines_dir() -> PathBuf {
     data_dir().join("engines")
 }

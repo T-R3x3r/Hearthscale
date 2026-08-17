@@ -84,7 +84,7 @@ async function start(): Promise<void> {
   const harness = chatHarness(provider, dataDir);
   harness.tools.push(...mcp.tools);
 
-  const plugins = new PluginHost(sharedDir, { provider });
+  const plugins = new PluginHost(sharedDir, { provider, controlUrl: provider.baseUrl });
   await plugins.init();
 
   const token = randomUUID();
