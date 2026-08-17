@@ -9,7 +9,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
 import { join } from 'node:path';
 import { BrowserWindow, app, dialog, nativeTheme } from 'electron';
-import { loadTheme, readAppearance } from '../shared/appearance.ts';
+import { loadTheme, readAppearance, themeColor } from '../shared/appearance.ts';
 import type { TierBundle } from '@hearthscale/contract';
 import {
   FolderGrants,
@@ -113,32 +113,32 @@ async function start(): Promise<void> {
 
   // The window paints its background before the renderer resolves the
   // palette; matching it here is what keeps the first frame from flashing
-  // the wrong scheme. A community theme pins the scheme to its base.
+  // the wrong scheme. A community theme pins the scheme to its base, and
+  // its own token values color the frame and the caption-button overlay.
   const appearance = readAppearance(sharedDir, dataDir);
-  const themeBase = appearance.theme ? loadTheme(sharedDir, appearance.theme)?.base : undefined;
+  const theme = appearance.theme ? loadTheme(sharedDir, appearance.theme) : null;
   const scheme =
-    themeBase ??
+    theme?.base ??
     (appearance.scheme === 'system'
       ? nativeTheme.shouldUseDarkColors
         ? 'dark'
         : 'light'
       : appearance.scheme);
+  const bg = (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#010409' : '#f8f7f4');
+  const symbol =
+    (theme && themeColor(theme.css, 'fg2')) ?? (scheme === 'dark' ? '#8b9ab4' : '#5a6579');
 
   const win = new BrowserWindow({
     width: 1240,
     height: 820,
     minWidth: 760,
     minHeight: 520,
-    backgroundColor: scheme === 'dark' ? '#010409' : '#f8f7f4',
-    icon: join(import.meta.dirname, '../../resources/icon.ico'),
+    backgroundColor: bg,
+    icon: join(import.meta.dirname, '../../resources/icon.png'),
     // No OS title bar; the native caption buttons overlay the renderer's
     // top-right corner and the renderer reserves a drag strip under them.
     titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: scheme === 'dark' ? '#010409' : '#f8f7f4',
-      symbolColor: scheme === 'dark' ? '#8b9ab4' : '#5a6579',
-      height: 32,
-    },
+    titleBarOverlay: { color: bg, symbolColor: symbol, height: 32 },
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.mjs'),
       additionalArguments: [`--harness-port=${server.port}`, `--harness-token=${token}`],

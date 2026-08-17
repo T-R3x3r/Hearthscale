@@ -52,6 +52,18 @@ export function readAppearance(sharedDir: string, dataDir: string): Appearance {
   };
 }
 
+/** The literal value a theme stylesheet assigns to a token, for consumers
+ *  outside the CSS cascade (window background, caption-button overlay).
+ *  Only plain color literals are found; a token built from var() chains
+ *  yields undefined and the scheme default applies. The last assignment
+ *  wins, matching the cascade within one stylesheet. */
+export function themeColor(css: string, token: string): string | undefined {
+  const matches = [
+    ...css.matchAll(new RegExp(`--${token}:\\s*(#[0-9a-fA-F]{3,8}|rgba?\\([^)]*\\))`, 'g')),
+  ];
+  return matches.at(-1)?.[1];
+}
+
 /** A theme that is missing or malformed is reported and skipped — the app
  *  must always open, on the built-in look at worst. */
 export function loadTheme(sharedDir: string, name: string): LoadedTheme | null {
