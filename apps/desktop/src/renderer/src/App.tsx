@@ -107,8 +107,10 @@ export function App() {
   currentIdRef.current = currentId;
   const transcriptRef = useRef<HTMLDivElement | null>(null);
 
+  // This view is the chat harness's surface: it lists its own sessions.
+  // A session naming no harness runs under the default, which is chat.
   const refresh = useCallback(async () => {
-    const list = await listSessions();
+    const list = (await listSessions()).filter((s) => !s.harness || s.harness === 'chat');
     setSessions(list);
     return list;
   }, []);

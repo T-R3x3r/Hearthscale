@@ -161,17 +161,13 @@ async fn pull(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Resp
         })
         .await;
         st.downloads.lock().unwrap().remove(&model.id);
-        let slot = match result {
-            Ok(()) => {
-                tracing::info!("model {} ready", model.id);
-                crate::state::Slot::Cold
-            }
-            Err(e) => {
-                tracing::error!("download of {} failed: {e:#}", model.id);
-                crate::state::Slot::Cold
-            }
-        };
-        st.slots.lock().await.insert(model.id.clone(), slot);
+        match &result {
+            Ok(()) => tracing::info!("model {} ready", model.id),
+            Err(e) => tracing::error!("download of {} failed: {e:#}", model.id),
+        }
+        // Cold either way: a failed download leaves no file, and the next
+        // pull starts it again.
+        st.slots.lock().await.insert(model.id.clone(), crate::state::Slot::Cold);
     });
     StatusCode::ACCEPTED.into_response()
 }
