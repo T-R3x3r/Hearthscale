@@ -303,4 +303,18 @@ policy and provider-key UX; what remains:
   page and the desktop app's community tab are built in slice 7, and
   governance is decided against real submissions, not in advance. Pricing
   numbers (revenue share included) stay open per 08.
+- **Bring-your-own-loop harnesses** (raised 2026-08-17, not decided). Today
+  a harness is prompt + tools and the runtime owns the turn loop — which is
+  where consent, steering, compaction and the session store live. Some
+  products need more than a request-answer loop: the motivating case is a
+  proactive assistant (Poke-shaped) that initiates its own turns — texts
+  the user unprompted, watches files, acts on schedules. That needs
+  self-initiated execution, an outbound-message channel, and possibly
+  standing grants beyond folder writes — runtime changes, not just a
+  bigger tool list. It would also open wholesale imports of foreign agent
+  loops (OpenCode-shaped). The hard part is the same in both cases: a
+  plugin-owned loop must reach the user only through a runtime API that
+  enforces consent, so the loop cannot bypass what the platform promises.
+  Design when the first such product is real; until then the shared loop
+  is the only loop.
 - Everything 08 and 10 list as open, unchanged.
