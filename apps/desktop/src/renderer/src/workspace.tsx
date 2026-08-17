@@ -63,7 +63,7 @@ export function Workspace() {
   if (view.immersive || list.length < 2) return <Body />;
 
   return (
-    <div className="hs-workspace" style={{ display: 'flex', height: '100vh' }}>
+    <div className="hs-workspace" style={{ display: 'flex', height: '100%' }}>
       <nav
         className="hs-workspace-rail"
         style={{

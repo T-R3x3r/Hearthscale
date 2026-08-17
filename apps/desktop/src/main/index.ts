@@ -130,6 +130,15 @@ async function start(): Promise<void> {
     minWidth: 760,
     minHeight: 520,
     backgroundColor: scheme === 'dark' ? '#010409' : '#f8f7f4',
+    icon: join(import.meta.dirname, '../../resources/icon.ico'),
+    // No OS title bar; the native caption buttons overlay the renderer's
+    // top-right corner and the renderer reserves a drag strip under them.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: scheme === 'dark' ? '#010409' : '#f8f7f4',
+      symbolColor: scheme === 'dark' ? '#8b9ab4' : '#5a6579',
+      height: 32,
+    },
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.mjs'),
       additionalArguments: [`--harness-port=${server.port}`, `--harness-token=${token}`],

@@ -282,7 +282,7 @@ export function App() {
   })();
 
   return (
-    <div style={{ display: 'flex', height: '100vh', background: 'var(--bg)', color: 'var(--fg)' }}>
+    <div style={{ display: 'flex', height: '100%', background: 'var(--bg)', color: 'var(--fg)' }}>
       <aside
         style={{
           width: 264,
