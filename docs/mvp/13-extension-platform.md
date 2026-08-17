@@ -122,6 +122,15 @@ entitlement choke point.
     inside the end-to-end-encrypted channel, are write-only through the
     contract (no read-back route exists), and delivery from a remote
     surface requires that surface's standing grant.
+14. **The user may waive consent prompts permanently** (decided
+    2026-08-17). Asking on every mutation stays the default, but it is the
+    user's machine and their choice: settings offer a global
+    skip-all-consent switch and a per-plugin trust toggle that silences
+    that plugin's prompts. Waiving is explicit, informed and revocable —
+    the enable-time disclosure card still shows, and turning trust back
+    off restores asking. Implementation details (exact granularity beyond
+    global/per-plugin, whether a quiet indicator marks consent-free runs)
+    are decided when this is built.
 
 ## Themes
 
