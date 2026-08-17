@@ -1,8 +1,8 @@
 # The prompt for Claude Design
 
 Paste the block below into a new design chat that has the **Hearthscale
-Design System** project attached. Fill the one bracketed slot with your
-creative direction before sending; everything else is preloaded fact.
+Design System** project attached. The Direction section carries the
+creative intent; edit it freely before sending.
 
 ---
 
@@ -13,8 +13,41 @@ I direct, and design the surfaces listed below that the current system
 predates. Read `guidelines/redesign-handoff.md` in the project first; it is
 the full context for everything here.
 
-**Direction:** [describe the look and feel you want — what stays, what
-changes, references, mood]
+**Process: explore first, consolidate later.** I want to experiment —
+show me divergent options, mood boards, and interactive mockups before
+committing to anything. The delivery-shape rules at the end apply only to
+the final consolidated system, not to exploration rounds.
+
+**Direction — what I want to explore:**
+
+- **A new icon set.** Replace the current 33 glyphs with a new style, same
+  names and coverage. Show me two or three stylistic directions on a
+  sample of icons before drawing the full set.
+- **New default colorways and shape language.** Rework the corner-radius
+  scale and the surface palette. The default accent stays Molten Gold —
+  but the other avatar colorways stop being avatar-only: explore how apps,
+  harness surfaces, and even moments inside the default chat use them as
+  identity colors in deliberate, unique ways.
+- **A rethought general app layout.** The workspace (rail, title strip,
+  chat, settings) is minimal today — treat the overall arrangement as
+  open. Explore layouts where the top strip and rail carry real content.
+- **The avatar does much more.** Animated speech bubbles attached to the
+  avatar, richer reactive behaviors, expression during tool runs and
+  errors. Author these against the Face Lab rig in this project — the app
+  re-vendors the rig, so new behaviors and presets designed here can ship.
+  Composition around the avatar (bubble components, halo states) is
+  equally welcome.
+- **Tool calls, redesigned.** New visual treatment for tool activity in
+  the transcript, with designed states for: full detail, collapsed,
+  and hidden entirely (hiding will be configurable, e.g. per harness).
+  Plugins can already re-label tool chips, so design the treatment as a
+  system others can extend, not a one-off.
+- **From sessions to "hearth avatars".** Explore rebranding plain chat
+  sessions into persona-like entities you talk to — each with its own
+  avatar spec, colorway, and voice, in the spirit of character-style
+  assistants. Design the picker, the identity treatment in the transcript,
+  and how a persona's colorway flavors its surface without breaking the
+  one-gold-accent rule.
 
 **Hard constraints — these are engineering contracts, not preferences:**
 
@@ -27,9 +60,11 @@ changes, references, mood]
    keeps its `hs-*` class and `data-variant`/`data-size`/`data-tone`/
    `data-state` hooks. If you believe a rename or removal is right, flag it
    as a breaking-change proposal — do not just do it.
-3. The **avatar rig is untouchable**: work with `HearthAvatar`'s states,
-   colorways and `--hs-eye` only. New animations are a Face Lab task, not
-   part of this redesign.
+3. The **avatar rig evolves here, not in the app**: new behaviors,
+   presets and colorways are authored against the Face Lab rig in this
+   project and ship to the app by re-vendoring the rig file. The app never
+   hand-edits it, and `HearthAvatar`'s spec/preset/colorway surface stays
+   the only way app code drives it.
 4. **No new fonts, no bundled assets** — the native system stack plus
    runtime JetBrains Mono for mono captions.
 5. Third-party **plugins build their UIs from this system** and must look
