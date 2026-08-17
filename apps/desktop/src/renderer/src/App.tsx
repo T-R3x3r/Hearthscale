@@ -26,7 +26,7 @@ import {
   answerConsent,
   createSession,
   deleteSession,
-  harnessInfo,
+  listHarnesses,
   listSessions,
   sendMessage,
   subscribeEvents,
@@ -185,8 +185,9 @@ export function App() {
         try {
           const list = await refresh();
           if (list.length) setCurrentId(list[0].id);
-          const info = await harnessInfo();
-          setToolCount(info.tools.length);
+          const harnesses = await listHarnesses();
+          const chat = harnesses.find((h) => h.id === 'chat') ?? harnesses[0];
+          setToolCount(chat.tools.length);
           return;
         } catch (e) {
           if (attempt >= 4) {
@@ -219,7 +220,7 @@ export function App() {
     if (!text) return;
     let id = currentId;
     if (!id) {
-      const session = await createSession();
+      const session = await createSession('chat');
       id = session.id;
       setSessions((list) => [session, ...list]);
       setCurrentId(id);
@@ -248,7 +249,7 @@ export function App() {
   };
 
   const newChat = async () => {
-    const session = await createSession();
+    const session = await createSession('chat');
     setSessions((list) => [session, ...list]);
     setCurrentId(session.id);
     resetTurn();

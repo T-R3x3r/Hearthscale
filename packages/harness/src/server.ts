@@ -4,8 +4,8 @@
  * webapp over iroh — is a client of this one API.
  *
  * Routes (all under the bearer token):
- *   GET  /harness               the hosted harness's identity and tool names
- *   POST /session               create a session
+ *   GET  /harness               the hosted harnesses: identities and tool names
+ *   POST /session               { harness? } — create a session under a harness
  *   GET  /session               list sessions, newest first
  *   GET  /session/:id           one session with its messages
  *   POST /session/:id/message   { text } — start a turn; 409 while one runs
@@ -31,7 +31,9 @@ import { SessionStore, type SessionData } from './store.ts';
 import type { Harness, InferenceProvider, PermissionPolicy } from './types.ts';
 
 export interface ServerOptions {
-  harness: Harness;
+  /** The hosted harnesses. The first entry is the default for new sessions
+   *  that name none. */
+  harnesses: Harness[];
   provider: InferenceProvider;
   policy: PermissionPolicy;
   /** The store behind the policy's folder exception; consent answers with
@@ -85,18 +87,31 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     await next();
   });
 
+  /** The harness a session runs under. A session whose harness is gone —
+   *  its plugin disabled or uninstalled — stays readable and runs under the
+   *  default instead of becoming a dead file. */
+  const harnessFor = (session: SessionData): Harness =>
+    options.harnesses.find((h) => h.id === session.harness) ?? options.harnesses[0];
+
   app.get('/harness', (c) =>
-    c.json({
-      id: options.harness.id,
-      tools: options.harness.tools.map((t) => t.definition.name),
-    }),
+    c.json(
+      options.harnesses.map((h) => ({
+        id: h.id,
+        tools: h.tools.map((t) => t.definition.name),
+      })),
+    ),
   );
 
   app.post('/session', async (c) => {
+    const { harness } = (await c.req.json().catch(() => ({}))) as { harness?: string };
+    if (harness && !options.harnesses.some((h) => h.id === harness)) {
+      return c.json({ error: `no harness "${harness}"` }, 400);
+    }
     const now = new Date().toISOString();
     const session: SessionData = {
       id: randomUUID(),
       title: 'New session',
+      harness: harness ?? options.harnesses[0].id,
       createdAt: now,
       updatedAt: now,
       messages: [],
@@ -207,8 +222,8 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
 
   /** Rough token count of what a request carries; chars/4 is close enough
    *  for a trigger threshold. */
-  function estimateTokens(messages: ChatMessage[]): number {
-    return Math.ceil((JSON.stringify(messages).length + options.harness.systemPrompt.length) / 4);
+  function estimateTokens(messages: ChatMessage[], harness: Harness): number {
+    return Math.ceil((JSON.stringify(messages).length + harness.systemPrompt.length) / 4);
   }
 
   /** What the model sees: the summary (once one exists) plus the tail of
@@ -227,7 +242,8 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
   /** Folds outgrown history into the summary. The stored transcript is
    *  untouched; only the model's view shrinks. */
   async function maybeCompact(session: SessionData): Promise<void> {
-    if (estimateTokens(contextMessages(session)) <= options.contextTokens * 0.7) return;
+    if (estimateTokens(contextMessages(session), harnessFor(session)) <= options.contextTokens * 0.7)
+      return;
 
     // Keep the freshest quarter-budget of messages, starting on a user
     // message so the tail reads as a complete exchange.
@@ -285,7 +301,7 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
         };
 
         for await (const event of runTurn({
-          harness: options.harness,
+          harness: harnessFor(session),
           provider: options.provider,
           policy: options.policy,
           // Parks the loop until POST /consent/:id answers; an aborted turn

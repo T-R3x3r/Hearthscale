@@ -11,6 +11,9 @@ export interface SessionData {
   id: string;
   /** Shown in session lists; derived from the first user message. */
   title: string;
+  /** The harness this session runs under. A session that names none, or
+   *  names one that is not installed, runs under the default harness. */
+  harness?: string;
   createdAt: string;
   updatedAt: string;
   /** The full transcript, never truncated — surfaces render all of it. */

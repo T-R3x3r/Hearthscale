@@ -36,7 +36,7 @@ const grants = new FolderGrants(join(dataDir, 'grants.json'));
 await grants.load();
 
 const server = await startServer({
-  harness,
+  harnesses: [harness],
   provider,
   policy: filePolicy(grants),
   grants,

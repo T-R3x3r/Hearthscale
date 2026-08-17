@@ -1,8 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ThemeRoot } from '@hearthscale/ui';
+import { NewChatIcon, ThemeRoot } from '@hearthscale/ui';
 import '@hearthscale/ui/ui.css';
 import { App } from './App.tsx';
+import { Workspace, registerView } from './workspace.tsx';
+
+registerView({ id: 'chat', title: 'Chat', icon: <NewChatIcon />, component: App });
 
 const { appearance } = window.hearthscale;
 
@@ -14,7 +17,7 @@ createRoot(document.getElementById('root')!).render(
       themeBase={appearance.theme?.base}
       style={{ minHeight: '100vh' }}
     >
-      <App />
+      <Workspace />
     </ThemeRoot>
   </StrictMode>,
 );
