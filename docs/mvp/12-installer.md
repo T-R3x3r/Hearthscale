@@ -27,6 +27,37 @@ document only fixes the shape:
   apps with our own progress UI, then launches straight into first-run
   onboarding. Models keep downloading inside the inference client as today.
 
+## The unified client (decided 2026-08-17)
+
+The both-apps install is not just the common case — it is the **default
+download, presented as one app**. 99% of people should never learn that a
+desktop app and an inference client exist as separate things.
+
+- **The desktop app supervises `hearthd`.** At startup it probes the
+  well-known loopback port: a daemon already answering (a standalone
+  inference install on the same machine) is used as-is; otherwise the app
+  spawns the installed `hearthd` binary and owns its lifetime. One
+  machine, one daemon, no configuration.
+- **The inference dashboard becomes a workspace view** in the desktop app
+  (models, grants, peers, endpoint id — today's shell surface). The Tauri
+  shell remains only for inference-only installs. Both hosts render **one
+  dashboard codebase** — the shell UI is extracted so nothing is written
+  twice; it is already a pure client of the daemon's local API, so both
+  hosts embed the same components unchanged.
+- **`hearthd` is one artifact everywhere.** The unified install ships the
+  identical binary the inference-only install gets. There is no unified
+  fork of any code: the three offerings are **compositions assembled at
+  release** — unified = desktop app + `hearthd` + embedded dashboard
+  view; inference-only = `hearthd` + tray shell; desktop-only = the
+  desktop app alone.
+- **Interoperability is untouched**, because every piece is already a
+  client of the same contract over loopback and iroh: a unified install
+  serves paired devices exactly like a standalone inference client, and a
+  desktop-only install pairs to a remote `hearthd` as today.
+- Open at build time: the daemon's lifetime when the unified app closes
+  while peers are being served (tray keep-alive is the likely answer),
+  and autostart defaults.
+
 ## Blocked on
 
 - **Code signing** (the only external dependency): unsigned installers hit
