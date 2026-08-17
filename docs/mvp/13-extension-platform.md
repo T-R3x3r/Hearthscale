@@ -333,19 +333,29 @@ session API.
    this only needs to serve the middle ground between ask-always and
    trust-fully.
 6. **Prompt composition.** A harness's system prompt stops being one
-   fixed string: the runtime assembles each session's prompt from layers —
-   the harness's own prompt, plus attachable documents anyone can add.
-   Skills (on-demand instruction files a session can load), persona
-   documents (a `soul.md` giving a hearth avatar its voice), and
-   user-authored context all ride the same mechanism: named documents
-   attached per harness or per session, visible and removable by the
-   user. Plugins ship documents with their harnesses; users drop their
-   own in. Mechanically this is assembly at turn start — the design care
-   is precedence and visibility, not machinery. The earlier skills design
-   (06 §6.3) belonged to the deleted agent layer and is not revived; this
-   capability is its platform-level successor, and the standing rule
-   holds: built when the first consumer exists — the hearth-avatars
-   direction (a persona document per avatar) is the likely one.
+   fixed string. Two mechanisms, deliberately different in how they
+   occupy context:
+   - **Layers, always in context**: attachable documents assembled into
+     the system prompt at turn start — persona documents (a `soul.md`
+     giving a hearth avatar its voice) and user-authored context. Named,
+     attached per harness or per session, visible and removable by the
+     user; plugins ship them, users drop their own in. The design care
+     is precedence and visibility, not machinery.
+   - **Skills, progressively disclosed — copy pi's implementation**
+     (badlogic/pi-mono, which follows the Agent Skills standard). A
+     skill is a folder with a `SKILL.md`: YAML frontmatter (`name`,
+     `description`) plus instructions and optional helper files. Only
+     the name and description of every discovered skill sit in the
+     system prompt; when a task matches, the model loads the full body
+     itself through the ordinary `read` tool — nothing else enters
+     context until needed. Discovery scans the shared data root and
+     plugin folders; name collisions warn and keep the first found; the
+     user can force-load a skill by naming it. Skills never bloat a
+     session that does not use them.
+   The earlier skills design (06 §6.3) belonged to the deleted agent
+   layer and is not revived. The standing rule holds: built when the
+   first consumer exists — the hearth-avatars direction (a persona
+   document per avatar) is the likely one for layers.
 7. **Secrets vault.** One central store for the user's keys and secrets —
    account-scoped ideally, device-scoped when not signed in — held in the
    OS keychain behind the platform seam, entered once by the user. A
