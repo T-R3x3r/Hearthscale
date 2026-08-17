@@ -22,6 +22,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { serve, type ServerType } from '@hono/node-server';
 import { Hono } from 'hono';
+import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import type { ChatMessage } from '@hearthscale/contract';
 import type { TurnEvent } from './events.ts';
@@ -79,6 +80,13 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
   };
 
   const app = new Hono();
+
+  // Every surface is a browser-context client on a different origin (the
+  // dev renderer on the Vite port, the packaged renderer on file:), and the
+  // authorization header makes each request preflighted — so preflights
+  // must be answered. Open CORS is safe here: the server binds loopback
+  // only, and the bearer token below is the boundary that matters.
+  app.use('*', cors({ origin: '*', allowHeaders: ['authorization', 'content-type'] }));
 
   app.use('*', async (c, next) => {
     if (c.req.header('authorization') !== `Bearer ${options.token}`) {

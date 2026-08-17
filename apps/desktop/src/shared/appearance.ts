@@ -29,7 +29,10 @@ export interface LoadedTheme {
 
 function readJson(path: string): Record<string, unknown> {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    const text = readFileSync(path, 'utf8');
+    // A byte-order mark (an outside editor's, typically) is not content.
+    const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+    const parsed: unknown = JSON.parse(clean);
     return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
   } catch {
     return {};
