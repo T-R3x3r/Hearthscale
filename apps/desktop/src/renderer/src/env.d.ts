@@ -8,5 +8,10 @@ interface Window {
       scheme: 'system' | 'light' | 'dark';
       theme: { name: string; base: 'light' | 'dark'; css: string } | null;
     };
+    listThemes(): string[];
+    setAppearance(next: {
+      scheme: 'system' | 'light' | 'dark';
+      theme: string | null;
+    }): void;
   };
 }

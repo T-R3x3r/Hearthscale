@@ -31,10 +31,14 @@ import {
   sendMessage,
   subscribeEvents,
 } from './api.ts';
+import { toolChips } from './plugins.tsx';
 
 /** How a tool call reads in the transcript: the tool family and the verb,
- *  which is what decides whether the chip is loud. */
+ *  which is what decides whether the chip is loud. Plugin-registered chips
+ *  take precedence over the built-in map. */
 function chipFor(name: string): { name: string; verb: string } {
+  const plugin = toolChips.get(name);
+  if (plugin) return plugin;
   switch (name) {
     case 'read':
       return { name: 'files', verb: 'read' };

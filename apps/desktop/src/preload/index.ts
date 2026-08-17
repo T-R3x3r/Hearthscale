@@ -1,11 +1,14 @@
 /**
  * The renderer's one bridge: where the session server listens, the token to
- * speak to it, and the machine's appearance preference with the selected
- * community theme already read from disk. Everything else the renderer does
- * goes over that HTTP API, exactly like every other surface.
+ * speak to it, the machine's appearance preference with the selected
+ * community theme already read from disk, and the appearance controls the
+ * settings surface needs. Everything else the renderer does goes over that
+ * HTTP API, exactly like every other surface.
  */
+import { readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { contextBridge } from 'electron';
-import { loadTheme, readAppearance } from '../shared/appearance.ts';
+import { loadTheme, readAppearance, type Scheme } from '../shared/appearance.ts';
 
 function arg(name: string): string {
   const prefix = `--${name}=`;
@@ -22,5 +25,20 @@ contextBridge.exposeInMainWorld('hearthscale', {
   appearance: {
     scheme: appearance.scheme,
     theme: appearance.theme ? loadTheme(sharedDir, appearance.theme) : null,
+  },
+  /** Theme folder names that carry a loadable manifest and stylesheet. */
+  listThemes: (): string[] => {
+    try {
+      return readdirSync(join(sharedDir, 'themes'), { withFileTypes: true })
+        .filter((f) => f.isDirectory() && loadTheme(sharedDir, f.name) !== null)
+        .map((f) => f.name);
+    } catch {
+      return [];
+    }
+  },
+  /** Writes the machine-shared appearance preference; the caller reloads
+   *  to apply it. `theme: null` selects the built-in look. */
+  setAppearance: (next: { scheme: Scheme; theme: string | null }): void => {
+    writeFileSync(join(sharedDir, 'appearance.json'), JSON.stringify(next, null, 2));
   },
 });

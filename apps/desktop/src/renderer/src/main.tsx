@@ -1,11 +1,15 @@
 import { StrictMode, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
-import { NewChatIcon, ThemeRoot } from '@hearthscale/ui';
+import { GearIcon, NewChatIcon, ThemeRoot } from '@hearthscale/ui';
 import '@hearthscale/ui/ui.css';
 import { App } from './App.tsx';
+import { bootPlugins } from './plugins.tsx';
+import { SettingsView } from './settings.tsx';
 import { Workspace, registerView } from './workspace.tsx';
 
 registerView({ id: 'chat', title: 'Chat', icon: <NewChatIcon />, component: App });
+registerView({ id: 'settings', title: 'Settings', icon: <GearIcon />, component: SettingsView });
+void bootPlugins();
 
 const { appearance } = window.hearthscale;
 

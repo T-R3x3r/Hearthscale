@@ -13,6 +13,7 @@ import { bashTool } from '../src/tools/shell.ts';
 import { imageTool } from '../src/tools/image.ts';
 import { connectMcpServers } from '../src/mcp.ts';
 import { FolderGrants } from '../src/grants.ts';
+import { PluginHost } from '../src/plugins.ts';
 import { filePolicy } from '../src/policy.ts';
 import { LoopbackProvider } from '../src/provider.ts';
 import { startServer } from '../src/server.ts';
@@ -35,8 +36,12 @@ const harness: Harness = {
 const grants = new FolderGrants(join(dataDir, 'grants.json'));
 await grants.load();
 
+const plugins = new PluginHost(join(dataDir, '..', 'shared'), { provider });
+await plugins.init();
+
 const server = await startServer({
   harnesses: [harness],
+  plugins,
   provider,
   policy: filePolicy(grants),
   grants,

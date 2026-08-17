@@ -14,3 +14,4 @@ export * from './tools/files.ts';
 export * from './tools/shell.ts';
 export * from './tools/image.ts';
 export * from './mcp.ts';
+export * from './plugins.ts';

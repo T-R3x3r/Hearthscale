@@ -3,18 +3,24 @@
  * surface among equals: the same calls the phone and the webapp will make,
  * spoken over localhost.
  */
-import type { SessionData, SessionEvent } from '@hearthscale/harness';
+import type { PluginEntry, SessionData, SessionEvent } from '@hearthscale/harness';
 
 const { harnessUrl, token } = window.hearthscale;
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${harnessUrl}${path}`, {
+/** An authenticated request to the session server; the raw Response, for
+ *  callers (plugins included) that want more than JSON. */
+export function request(path: string, init?: RequestInit): Promise<Response> {
+  return fetch(`${harnessUrl}${path}`, {
     ...init,
     headers: {
       authorization: `Bearer ${token}`,
       ...(init?.body ? { 'content-type': 'application/json' } : {}),
     },
   });
+}
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await request(path, init);
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
   return (await res.json()) as T;
 }
@@ -35,6 +41,20 @@ export const deleteSession = (id: string) => api(`/session/${id}`, { method: 'DE
 
 export const answerConsent = (id: string, allow: boolean, grantFolder?: string) =>
   api(`/consent/${id}`, { method: 'POST', body: JSON.stringify({ allow, grantFolder }) });
+
+export const listPlugins = () => api<PluginEntry[]>('/plugins');
+
+export const enablePlugin = (id: string) =>
+  api<PluginEntry>(`/plugins/${id}/enable`, { method: 'POST' });
+
+export const disablePlugin = (id: string) =>
+  api<PluginEntry>(`/plugins/${id}/disable`, { method: 'POST' });
+
+export const pluginFile = async (id: string, name: 'renderer.js' | 'styles.css') => {
+  const res = await request(`/plugins/${id}/${name}`);
+  if (!res.ok) throw new Error(`plugin ${id} ${name}: HTTP ${res.status}`);
+  return res.text();
+};
 
 /** Reads the SSE event stream; returns the unsubscribe. Implemented over
  *  fetch because EventSource cannot carry the Authorization header. */

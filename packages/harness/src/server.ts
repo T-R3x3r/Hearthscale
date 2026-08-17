@@ -16,6 +16,11 @@
  *   POST /grants/revoke         { folder } — drop a grant
  *   GET  /image/:id             a PNG the image specialist produced
  *   GET  /event                 SSE: every turn event, session-tagged
+ *   GET  /plugins               the plugin catalog with enabled state
+ *   POST /plugins/:id/enable    enable; loads the harness half hot
+ *   POST /plugins/:id/disable   disable; unloads it
+ *   GET  /plugins/:id/renderer.js  the renderer half, for surfaces to run
+ *   GET  /plugins/:id/styles.css   the plugin stylesheet
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -28,13 +33,15 @@ import type { ChatMessage } from '@hearthscale/contract';
 import type { TurnEvent } from './events.ts';
 import type { FolderGrants } from './grants.ts';
 import { runTurn } from './loop.ts';
+import type { PluginHost } from './plugins.ts';
 import { SessionStore, type SessionData } from './store.ts';
 import type { Harness, InferenceProvider, PermissionPolicy } from './types.ts';
 
 export interface ServerOptions {
-  /** The hosted harnesses. The first entry is the default for new sessions
-   *  that name none. */
+  /** The built-in harnesses. The first entry is the default for new
+   *  sessions that name none; plugin harnesses join the set live. */
   harnesses: Harness[];
+  plugins: PluginHost;
   provider: InferenceProvider;
   policy: PermissionPolicy;
   /** The store behind the policy's folder exception; consent answers with
@@ -95,15 +102,20 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     await next();
   });
 
+  /** Built-in harnesses plus whatever enabled plugins contribute now. */
+  const allHarnesses = () => [...options.harnesses, ...options.plugins.harnesses()];
+
   /** The harness a session runs under. A session whose harness is gone —
    *  its plugin disabled or uninstalled — stays readable and runs under the
    *  default instead of becoming a dead file. */
-  const harnessFor = (session: SessionData): Harness =>
-    options.harnesses.find((h) => h.id === session.harness) ?? options.harnesses[0];
+  const harnessFor = (session: SessionData): Harness => {
+    const harnesses = allHarnesses();
+    return harnesses.find((h) => h.id === session.harness) ?? harnesses[0];
+  };
 
   app.get('/harness', (c) =>
     c.json(
-      options.harnesses.map((h) => ({
+      allHarnesses().map((h) => ({
         id: h.id,
         tools: h.tools.map((t) => t.definition.name),
       })),
@@ -112,7 +124,7 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
 
   app.post('/session', async (c) => {
     const { harness } = (await c.req.json().catch(() => ({}))) as { harness?: string };
-    if (harness && !options.harnesses.some((h) => h.id === harness)) {
+    if (harness && !allHarnesses().some((h) => h.id === harness)) {
       return c.json({ error: `no harness "${harness}"` }, 400);
     }
     const now = new Date().toISOString();
@@ -207,6 +219,36 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     } catch {
       return c.json({ error: 'no such image' }, 404);
     }
+  });
+
+  app.get('/plugins', (c) => c.json(options.plugins.list()));
+
+  app.post('/plugins/:id/enable', async (c) => {
+    try {
+      return c.json(await options.plugins.enable(c.req.param('id')));
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 404);
+    }
+  });
+
+  app.post('/plugins/:id/disable', async (c) => {
+    try {
+      return c.json(await options.plugins.disable(c.req.param('id')));
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 404);
+    }
+  });
+
+  app.get('/plugins/:id/renderer.js', (c) => {
+    const code = options.plugins.file(c.req.param('id'), 'renderer.js');
+    if (code === null) return c.json({ error: 'no such file' }, 404);
+    return c.text(code, 200, { 'content-type': 'text/javascript' });
+  });
+
+  app.get('/plugins/:id/styles.css', (c) => {
+    const css = options.plugins.file(c.req.param('id'), 'styles.css');
+    if (css === null) return c.json({ error: 'no such file' }, 404);
+    return c.text(css, 200, { 'content-type': 'text/css' });
   });
 
   app.get('/event', (c) =>

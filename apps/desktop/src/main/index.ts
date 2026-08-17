@@ -14,6 +14,7 @@ import type { TierBundle } from '@hearthscale/contract';
 import {
   FolderGrants,
   LoopbackProvider,
+  PluginHost,
   connectMcpServers,
   filePolicy,
   startServer,
@@ -49,6 +50,7 @@ async function start(): Promise<void> {
   // machine; `shared` sits beside each app's own data directory.
   const sharedDir = join(dataDir, '..', 'shared');
   await mkdir(join(sharedDir, 'themes'), { recursive: true });
+  await mkdir(join(sharedDir, 'plugins'), { recursive: true });
 
   const provider = new LoopbackProvider();
   let models: { model: string; summaryModel: string; contextTokens: number };
@@ -82,9 +84,13 @@ async function start(): Promise<void> {
   const harness = chatHarness(provider, dataDir);
   harness.tools.push(...mcp.tools);
 
+  const plugins = new PluginHost(sharedDir, { provider });
+  await plugins.init();
+
   const token = randomUUID();
   const server = await startServer({
     harnesses: [harness],
+    plugins,
     provider,
     policy: filePolicy(grants),
     grants,
