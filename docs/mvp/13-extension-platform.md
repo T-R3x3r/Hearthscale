@@ -332,7 +332,21 @@ session API.
    decision 14's per-plugin trust toggle covers the trust-fully end, so
    this only needs to serve the middle ground between ask-always and
    trust-fully.
-6. **Secrets vault.** One central store for the user's keys and secrets —
+6. **Prompt composition.** A harness's system prompt stops being one
+   fixed string: the runtime assembles each session's prompt from layers —
+   the harness's own prompt, plus attachable documents anyone can add.
+   Skills (on-demand instruction files a session can load), persona
+   documents (a `soul.md` giving a hearth avatar its voice), and
+   user-authored context all ride the same mechanism: named documents
+   attached per harness or per session, visible and removable by the
+   user. Plugins ship documents with their harnesses; users drop their
+   own in. Mechanically this is assembly at turn start — the design care
+   is precedence and visibility, not machinery. The earlier skills design
+   (06 §6.3) belonged to the deleted agent layer and is not revived; this
+   capability is its platform-level successor, and the standing rule
+   holds: built when the first consumer exists — the hearth-avatars
+   direction (a persona document per avatar) is the likely one.
+7. **Secrets vault.** One central store for the user's keys and secrets —
    account-scoped ideally, device-scoped when not signed in — held in the
    OS keychain behind the platform seam, entered once by the user. A
    plugin reads a secret through a one-time permission ("may OpenRouter
@@ -342,7 +356,7 @@ session API.
    devices (and under what encryption) is decided when accounts grow that
    far; the vault itself does not wait for that answer.
 
-With these six, a Poke-shaped proactive assistant and cron-style
+With these seven, a Poke-shaped proactive assistant and cron-style
 automation are plugins, not runtime forks.
 
 ## Build order
