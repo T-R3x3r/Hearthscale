@@ -54,9 +54,11 @@ desktop app and an inference client exist as separate things.
   client of the same contract over loopback and iroh: a unified install
   serves paired devices exactly like a standalone inference client, and a
   desktop-only install pairs to a remote `hearthd` as today.
-- Open at build time: the daemon's lifetime when the unified app closes
-  while peers are being served (tray keep-alive is the likely answer),
-  and autostart defaults.
+- **Closing the window does not stop serving** (decided 2026-08-17): the
+  unified app keeps the daemon alive from the tray, so paired devices
+  never lose their models because a window closed. Quitting from the tray
+  is the deliberate full stop. Autostart defaults stay open for build
+  time.
 
 ## Blocked on
 
