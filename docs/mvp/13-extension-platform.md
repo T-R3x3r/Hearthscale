@@ -92,6 +92,36 @@ entitlement choke point.
    developer loop). The community catalog (a public repo, PR submission,
    automated checks plus human review, in-app browser) ships with the SDK
    publication, not before, and rides GitHub releases so we host nothing.
+9. **Runtime modules resolve through a host `require`.** The loader wraps
+   plugin code in a function scope and supplies `require`; plugins compile
+   to a single CommonJS `main.js`. Obsidian proved this contract and its
+   developer experience at ecosystem scale; import maps and bundler-external
+   globals are rejected.
+10. **Nothing about the workspace is forced.** Every chrome element the
+    shell offers — the rail, side panels, status items — is an optional
+    registration, never a requirement. A view may declare itself
+    *immersive*: it owns the entire surface, the shell renders no chrome
+    around it, and the view decides where (or whether) rail-style
+    navigation appears. A multi-channel music-editing studio with a fully
+    custom layout is the reference case the API must pass. The one
+    invariant that survives immersion is `packages/ui` as the component
+    source, so even a total-takeover UI still reads as Hearthscale.
+11. **Settings are central.** One settings surface for the whole app, with
+    a tab per plugin next to its enable/disable switch. Plugins never
+    scatter settings into their own views.
+12. **No disk budget for plugin models.** The install consent card shows
+    the total download size; if the user accepts and the disk has the
+    space, the install proceeds. The only hard stop is actual free disk
+    space, checked before download. No quotas, no threshold prompts.
+13. **Provider keys can be entered from any surface, including the desktop
+    app.** A control route carries the key to the inference machine, which
+    stores it in its OS keychain and returns only a key *reference*. The
+    route is the same over loopback and over iroh (one protocol, two
+    transports — the requester must not know the difference), so the
+    paired-GPU-box case costs nothing extra by design. Keys transit only
+    inside the end-to-end-encrypted channel, are write-only through the
+    contract (no read-back route exists), and delivery from a remote
+    surface requires that surface's standing grant.
 
 ## Themes
 
@@ -163,13 +193,16 @@ renderer and/or inference shell UI, per `surfaces`). It imports two
 host-supplied runtime modules — the same mechanism as Obsidian's `obsidian`
 module, resolved by the plugin host, not bundled:
 
-- **`hearthscale`** — the platform API. Register a view, a settings tab, a
-  command, a tool-result renderer (replacing the hard-coded tool→chip map),
-  an avatar preset/colorway (spec JSON only, never rig code). Read app
-  identity (surface, version, paths). Get the session-API client on the
-  desktop surface and the control-API client on both. Per-plugin storage (a
-  data directory plus a small JSON store). Every registration returns
-  through a cleanup registry so disable/unload is hot and leak-free.
+- **`hearthscale`** — the platform API. Register a main view (plain or
+  immersive, per decision 10), a side panel, a status item, a settings tab
+  in the central settings surface, a command, a tool-result renderer
+  (replacing the hard-coded tool→chip map), an avatar preset/colorway (spec
+  JSON only, never rig code). Read app identity (surface, version, paths).
+  Get the session-API client on the desktop surface and the control-API
+  client on both. Per-plugin storage (a data directory plus a small JSON
+  store). Every registration returns through a cleanup registry so
+  disable/unload is hot and leak-free. The module arrives through the host
+  `require` (decision 9).
 - **`@hearthscale/ui`** — the design system at runtime: the component
   library including `HearthAvatar`. This is what makes third-party UI look
   native by construction and keeps 09's rule ("`packages/ui` is the only
@@ -204,8 +237,10 @@ identity. The registry replaces the singleton:
   into the singleton.
 - The renderer's hard-coded single-view layout becomes a minimal workspace:
   the active harness's view fills the main surface, and registered views are
-  reachable from a rail. The chat UI becomes the first registered view — per
-  08, if chat needs a bypass, the interface is wrong.
+  reachable from a rail. Rail, side panels and status bar are chrome the
+  shell *offers*, never imposes — an immersive view suppresses all of it
+  and owns the whole surface (decision 10). The chat UI becomes the first
+  registered view — per 08, if chat needs a bypass, the interface is wrong.
 
 ## Models and providers in the inference plane
 
@@ -216,17 +251,20 @@ identity. The registry replaces the singleton:
   Plugin models are namespaced, excluded from the router taxonomy, counted
   by the residency planner, evictable, and sha256-verified by the existing
   downloader. Download starts only after the install consent card that
-  showed the size.
+  showed the size, and the only gate beyond consent is actual free disk
+  space (decision 12).
 - **Providers.** A provider declaration registers an OpenAI-compatible
   upstream (base URL, key reference, model ids). Keys go in the OS keychain
   on the inference machine, referenced by name from config, never stored in
-  the manifest or synced. `hearthd` proxies `/v1` generation for provider
-  models and reports them via the contract with `location: "cloud"`;
-  everything else in the daemon treats them as models with zero download and
-  zero VRAM. Surfaces must render cloud models visibly distinct — the
-  offline promise is the product, and a cloud path is never silent. An
-  OpenRouter plugin is then: a provider declaration plus a settings panel in
-  the shell UI for the key — no Rust, no daemon changes.
+  the manifest or synced. Key entry happens on whatever surface the user is
+  sitting at — a write-only control route delivers the key and stores it,
+  identically over loopback and iroh (decision 13). `hearthd` proxies `/v1`
+  generation for provider models and reports them via the contract with
+  `location: "cloud"`; everything else in the daemon treats them as models
+  with zero download and zero VRAM. Surfaces must render cloud models
+  visibly distinct — the offline promise is the product, and a cloud path
+  is never silent. An OpenRouter plugin is then: a provider declaration
+  plus a settings tab for the key — no Rust, no daemon changes.
 
 ## Build order
 
@@ -236,12 +274,12 @@ that get more expensive the longer they wait:
 | Slice | Contents |
 | --- | --- |
 | 1. Theme foundation | Widen tokens; `hs-*` class names on `packages/ui`; runtime theme loading; shared appearance config; desktop scheme preference replaces pinned dark |
-| 2. Harness registry | Registry in `packages/harness`; per-session harness selection; `GET /harness` lists; renderer workspace shell with chat as the first registered view |
-| 3. Plugin host, desktop | Manifest schema in `packages/contract`; loader + lifecycle + cleanup registry; `hearthscale` and `@hearthscale/ui` runtime modules; sideloading; install consent card |
-| 4. Plugin models | Data-driven manifest in `hearthd`; namespaced plugin entries; download consent flow |
-| 5. Providers | Provider declarations; keychain-backed keys; `/v1` proxy; `location: "cloud"` through the contract; shell settings surface |
+| 2. Harness registry | Registry in `packages/harness`; per-session harness selection; `GET /harness` lists; renderer workspace shell (optional chrome, immersive views) with chat as the first registered view |
+| 3. Plugin host, desktop | Manifest schema in `packages/contract`; loader (host `require`) + lifecycle + cleanup registry; `hearthscale` and `@hearthscale/ui` runtime modules; central settings surface with per-plugin tabs; sideloading; install consent card |
+| 4. Plugin models | Data-driven manifest in `hearthd`; namespaced plugin entries; download consent flow; free-space check |
+| 5. Providers | Provider declarations; keychain-backed keys with the write-only key-delivery route; `/v1` proxy; `location: "cloud"` through the contract; settings tabs on both surfaces |
 | 6. Plugin host, inference shell | The renderer plugin runtime in the Tauri shell UI; `surfaces` honored end to end; theme carry-over verified on both apps |
-| 7. Catalog + SDK | Published typings + docs; catalog repo, submission checks, policies; in-app browser. Gated on 08 decision 8 and rides the installer/signing work in [`12-installer.md`](12-installer.md) |
+| 7. Community page + SDK | Published typings + docs; the community web page where plugins and themes live; the community tab in the desktop app that installs from it; submission checks and policies. Gated on 08 decision 8 and rides the installer/signing work in [`12-installer.md`](12-installer.md) |
 
 Slices 1–2 are cheap now and expensive later (class names and the registry
 freeze into public API the moment third-party code exists). Slice 7 is
@@ -250,20 +288,13 @@ commitment.
 
 ## Open decisions
 
-Not settled; must not be guessed:
+Not settled; must not be guessed. Decisions 9–13 (2026-08-17, same day)
+closed the module mechanism, workspace granularity, settings placement, disk
+policy and provider-key UX; what remains:
 
-- The module-resolution mechanism for host-supplied runtime modules in each
-  surface (import map, host `require`, or a bundler contract) — decide in
-  slice 3 with real code.
-- View-registration granularity for the workspace shell (full-screen views
-  only, or also side panels and status items) — decide in slice 2 from the
-  chat refactor.
-- Whether plugin settings live in one settings surface or per-plugin views —
-  decide in slice 3.
-- Disk budget policy for plugin models (per plugin? global? prompt at
-  threshold?) — decide in slice 4.
-- Provider key UX on a paired-inference setup (the key lives on the
-  inference machine; where is it entered?) — decide in slice 5.
-- Catalog governance: review capacity, policy text, dispute handling — with
-  slice 7, alongside all pricing numbers (revenue share stays open per 08).
+- **Community governance** — review capacity, policy text, dispute
+  handling. Deliberately deferred until plugins exist: the community web
+  page and the desktop app's community tab are built in slice 7, and
+  governance is decided against real submissions, not in advance. Pricing
+  numbers (revenue share included) stay open per 08.
 - Everything 08 and 10 list as open, unchanged.
