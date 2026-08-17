@@ -1,0 +1,22 @@
+{
+  "id": "openrouter",
+  "name": "OpenRouter",
+  "version": "0.1.0",
+  "minContract": "0.1.0",
+  "surfaces": ["inference"],
+  "entitlement": "free",
+  "description": "Cloud models through your own OpenRouter key. Requests for cloud: models leave this machine.",
+  "author": "Hearthscale",
+  "disclosures": {
+    "network": ["https://openrouter.ai — the upstream every cloud: completion is sent to"],
+    "filesOutsideDataRoot": []
+  },
+  "providers": [
+    {
+      "id": "openrouter",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "keyRef": "openrouter-key",
+      "models": ["openai/gpt-5", "anthropic/claude-sonnet-5"]
+    }
+  ]
+}

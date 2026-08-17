@@ -12,6 +12,7 @@ import {
   SectionLabel,
   StackedLockup,
 } from '@hearthscale/ui';
+import { PluginPanels } from './plugins.tsx';
 
 const BASE = 'http://127.0.0.1:7283';
 
@@ -432,6 +433,8 @@ function Dashboard({
           </div>
         </Card>
       </section>
+
+      <PluginPanels />
 
       {helpOpen && (
         <Modal title="What this device serves" onClose={() => setHelpOpen(false)} width={500}>

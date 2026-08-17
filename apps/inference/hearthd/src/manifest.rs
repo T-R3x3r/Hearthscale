@@ -84,6 +84,19 @@ struct PluginModelEntry {
     tool_call_format: Option<String>,
 }
 
+/// The enabled plugin ids, from the machine-shared plugins.json that
+/// lives beside the plugins folder.
+pub fn enabled_plugins(plugins_dir: &std::path::Path) -> Vec<String> {
+    plugins_dir
+        .parent()
+        .and_then(|shared| std::fs::read_to_string(shared.join("plugins.json")).ok())
+        .and_then(|text| {
+            serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')).ok()
+        })
+        .and_then(|v| serde_json::from_value(v.get("enabled")?.clone()).ok())
+        .unwrap_or_default()
+}
+
 /// Models and providers declared by installed plugins. Models are
 /// namespaced `plugin:<id>/<model>`, provider models `cloud:<provider>/<model>`;
 /// neither is ever a router target. A folder that fails to parse is
@@ -94,16 +107,8 @@ pub fn plugin_extensions(
     let Ok(folders) = std::fs::read_dir(plugins_dir) else {
         return (Vec::new(), Vec::new());
     };
-    // Only enabled plugins contribute; the enabled set lives beside the
-    // plugins folder in the machine-shared plugins.json.
-    let enabled: Vec<String> = plugins_dir
-        .parent()
-        .and_then(|shared| std::fs::read_to_string(shared.join("plugins.json")).ok())
-        .and_then(|text| {
-            serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')).ok()
-        })
-        .and_then(|v| serde_json::from_value(v.get("enabled")?.clone()).ok())
-        .unwrap_or_default();
+    // Only enabled plugins contribute.
+    let enabled = enabled_plugins(plugins_dir);
     let mut models = Vec::new();
     let mut providers = Vec::new();
     for folder in folders.flatten() {

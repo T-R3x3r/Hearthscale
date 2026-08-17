@@ -38,6 +38,9 @@ pub fn router(state: SharedState) -> Router {
 pub fn local_router(state: SharedState) -> Router {
     Router::new()
         .route("/local/host", get(host))
+        .route("/local/appearance", get(local_appearance))
+        .route("/local/plugins", get(local_plugins))
+        .route("/local/plugins/{id}/{file}", get(local_plugin_file))
         .route("/local/grants", get(local_grants))
         .route("/local/revoke", post(local_revoke))
         .route("/local/peers", get(local_peers))
@@ -366,6 +369,94 @@ async fn host(State(state): State<SharedState>) -> Response {
         "bundleVersion": state.manifest.version,
     }))
     .into_response()
+}
+
+fn read_json_file(path: &std::path::Path) -> serde_json::Value {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
+        .unwrap_or(serde_json::Value::Null)
+}
+
+/// The machine-shared appearance preference with the selected theme's
+/// stylesheet, for the shell UI. Mirrors the desktop app's reader: the
+/// shared file first, this app's own data-dir file overriding per field.
+async fn local_appearance() -> Response {
+    let shared = crate::paths::shared_dir();
+    let mut scheme = "system".to_string();
+    let mut theme_name: Option<String> = None;
+    for path in [
+        shared.join("appearance.json"),
+        crate::paths::data_dir().join("appearance.json"),
+    ] {
+        let v = read_json_file(&path);
+        if let Some(s) = v.get("scheme").and_then(|s| s.as_str()) {
+            if matches!(s, "system" | "light" | "dark") {
+                scheme = s.to_string();
+            }
+        }
+        if let Some(t) = v.get("theme") {
+            theme_name = t.as_str().map(String::from);
+        }
+    }
+    let theme = theme_name.and_then(|name| {
+        let dir = shared.join("themes").join(&name);
+        let manifest = read_json_file(&dir.join("manifest.json"));
+        let base = manifest
+            .get("base")?
+            .as_str()
+            .filter(|b| matches!(*b, "light" | "dark"))?
+            .to_string();
+        let css = std::fs::read_to_string(dir.join("theme.css")).ok()?;
+        Some(json!({ "name": name, "base": base, "css": css }))
+    });
+    Json(json!({ "scheme": scheme, "theme": theme })).into_response()
+}
+
+/// The plugin catalog as the shell UI needs it: raw manifests, enabled
+/// state, and which loadable files each folder ships.
+async fn local_plugins() -> Response {
+    let dir = crate::paths::plugins_dir();
+    let enabled = crate::manifest::enabled_plugins(&dir);
+    let mut list = Vec::new();
+    let Ok(folders) = std::fs::read_dir(&dir) else {
+        return Json(list).into_response();
+    };
+    for folder in folders.flatten() {
+        let manifest = read_json_file(&folder.path().join("manifest.json"));
+        if manifest.is_null() {
+            continue;
+        }
+        let name = folder.file_name().to_string_lossy().to_string();
+        list.push(json!({
+            "manifest": manifest,
+            "enabled": enabled.contains(&name),
+            "hasRenderer": folder.path().join("renderer.js").exists(),
+            "hasStyles": folder.path().join("styles.css").exists(),
+        }));
+    }
+    Json(list).into_response()
+}
+
+async fn local_plugin_file(
+    axum::extract::Path((id, file)): axum::extract::Path<(String, String)>,
+) -> Response {
+    if !matches!(file.as_str(), "renderer.js" | "styles.css")
+        || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return error(StatusCode::NOT_FOUND, anyhow::anyhow!("no such file"));
+    }
+    match std::fs::read_to_string(crate::paths::plugins_dir().join(&id).join(&file)) {
+        Ok(text) => {
+            let kind = if file.ends_with(".js") { "text/javascript" } else { "text/css" };
+            Response::builder()
+                .status(StatusCode::OK)
+                .header("content-type", kind)
+                .body(Body::from(text))
+                .unwrap()
+        }
+        Err(_) => error(StatusCode::NOT_FOUND, anyhow::anyhow!("no such file")),
+    }
 }
 
 async fn local_grants() -> Response {
