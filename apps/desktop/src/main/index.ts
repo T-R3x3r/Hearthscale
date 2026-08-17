@@ -8,7 +8,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
 import { join } from 'node:path';
-import { BrowserWindow, app, dialog } from 'electron';
+import { BrowserWindow, app, dialog, nativeTheme } from 'electron';
+import { loadTheme, readAppearance } from '../shared/appearance.ts';
 import type { TierBundle } from '@hearthscale/contract';
 import {
   FolderGrants,
@@ -43,6 +44,11 @@ async function start(): Promise<void> {
   const platform = await loadPlatform();
   const dataDir = platform.dataDir();
   await mkdir(dataDir, { recursive: true });
+
+  // Themes and plugins install once for every Hearthscale app on the
+  // machine; `shared` sits beside each app's own data directory.
+  const sharedDir = join(dataDir, '..', 'shared');
+  await mkdir(join(sharedDir, 'themes'), { recursive: true });
 
   const provider = new LoopbackProvider();
   let models: { model: string; summaryModel: string; contextTokens: number };
@@ -99,12 +105,31 @@ async function start(): Promise<void> {
     ]).finally(() => app.quit());
   });
 
+  // The preload script re-reads appearance from these paths. They travel as
+  // environment variables because Windows re-parses a child's command line,
+  // which mangles argv entries containing spaces.
+  process.env.HEARTHSCALE_DATA_DIR = dataDir;
+  process.env.HEARTHSCALE_SHARED_DIR = sharedDir;
+
+  // The window paints its background before the renderer resolves the
+  // palette; matching it here is what keeps the first frame from flashing
+  // the wrong scheme. A community theme pins the scheme to its base.
+  const appearance = readAppearance(sharedDir, dataDir);
+  const themeBase = appearance.theme ? loadTheme(sharedDir, appearance.theme)?.base : undefined;
+  const scheme =
+    themeBase ??
+    (appearance.scheme === 'system'
+      ? nativeTheme.shouldUseDarkColors
+        ? 'dark'
+        : 'light'
+      : appearance.scheme);
+
   const win = new BrowserWindow({
     width: 1240,
     height: 820,
     minWidth: 760,
     minHeight: 520,
-    backgroundColor: '#141210',
+    backgroundColor: scheme === 'dark' ? '#010409' : '#f8f7f4',
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.mjs'),
       additionalArguments: [`--harness-port=${server.port}`, `--harness-token=${token}`],

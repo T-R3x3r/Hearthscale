@@ -9,7 +9,7 @@ import { HearthPulse } from './HearthPulse.js';
  */
 export function ChatBubble({ children }: { children: ReactNode }) {
   return (
-    <div role="article" aria-label="User message" className="mb-7 flex justify-end">
+    <div role="article" aria-label="User message" className="hs-chat-bubble mb-7 flex justify-end">
       <div
         className="max-w-[78%] px-4 py-3 text-[14.5px] leading-[1.65] whitespace-pre-wrap"
         style={{ background: 'var(--bubble)', borderRadius: '12px 12px 4px 12px' }}
@@ -28,7 +28,7 @@ export function SystemMessage({ children }: { children: ReactNode }) {
   return (
     <div
       aria-label="System message"
-      className="mb-7 border-l-2 pl-4 text-[13.5px] whitespace-pre-wrap"
+      className="hs-system-message mb-7 border-l-2 pl-4 text-[13.5px] whitespace-pre-wrap"
       style={{ borderColor: 'var(--gold)', color: 'var(--fg2)' }}
     >
       {children}
@@ -46,14 +46,14 @@ export function SystemMessage({ children }: { children: ReactNode }) {
  * @category Chat
  */
 export function TypingDots() {
-  return <HearthPulse size={15} state="thinking" />;
+  return <HearthPulse size={15} state="thinking" className="hs-typing-dots" />;
 }
 
 /** The gold "Streaming" banner shown above a reply that is still arriving. @category Chat */
 export function StreamingIndicator() {
   return (
     <div
-      className="hs-gold-text mb-2 flex items-center gap-2 font-mono text-[10px] tracking-[0.12em] uppercase"
+      className="hs-streaming-indicator hs-gold-text mb-2 flex items-center gap-2 font-mono text-[10px] tracking-[0.12em] uppercase"
       style={{ backgroundImage: 'linear-gradient(90deg, var(--gold2), var(--gold))' }}
     >
       <span

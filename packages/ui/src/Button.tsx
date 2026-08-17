@@ -58,7 +58,12 @@ export function Button({
     <button
       {...rest}
       type={type}
+      data-variant={variant}
+      data-size={size}
       className={[
+        // `hs-button` is the stable theme selector; see README "Stable class
+        // names". Renaming it breaks published themes.
+        'hs-button',
         'inline-flex cursor-pointer items-center justify-center rounded-(--r-sm) whitespace-nowrap',
         'disabled:cursor-default disabled:opacity-50',
         SIZES[size],
@@ -124,7 +129,10 @@ export function IconButton({
     <button
       {...rest}
       type={type}
+      data-variant={variant}
+      data-size={size}
       className={[
+        'hs-icon-button',
         'grid shrink-0 cursor-pointer place-items-center',
         'disabled:cursor-default disabled:opacity-40',
         ICON_SIZES[size],

@@ -21,14 +21,14 @@ export function Modal({ title, children, onClose, width = 460 }: ModalProps) {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-60 flex items-center justify-center"
+      className="hs-modal-backdrop fixed inset-0 z-60 flex items-center justify-center"
       style={{ background: 'rgba(4,9,18,.55)' }}
     >
       <div
         role="dialog"
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
-        className="overflow-hidden rounded-(--r-lg) border"
+        className="hs-modal overflow-hidden rounded-(--r-lg) border"
         style={{
           width,
           maxWidth: 'calc(100% - 32px)',

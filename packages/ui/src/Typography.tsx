@@ -19,7 +19,7 @@ export interface MonoLabelProps {
 export function MonoLabel({ children, size = 10, tracking = 0.12 }: MonoLabelProps) {
   return (
     <span
-      className="font-mono uppercase"
+      className="hs-mono-label font-mono uppercase"
       style={{
         fontSize: size,
         letterSpacing: `${tracking}em`,
@@ -35,7 +35,7 @@ export function MonoLabel({ children, size = 10, tracking = 0.12 }: MonoLabelPro
 export function SectionLabel({ children }: { children: ReactNode }) {
   return (
     <p
-      className="m-0 mb-1 px-2 text-[11px] font-semibold tracking-[0.04em] whitespace-nowrap"
+      className="hs-section-label m-0 mb-1 px-2 text-[11px] font-semibold tracking-[0.04em] whitespace-nowrap"
       style={{ color: 'var(--fg3)' }}
     >
       {children}
@@ -62,8 +62,8 @@ export function PageTitle({ children, lead, hero = false }: PageTitleProps) {
       <h1
         className={
           hero
-            ? 'm-0 mb-[22px] text-center text-[28px] font-semibold tracking-[-0.02em]'
-            : 'm-0 mb-1.5 text-[26px] font-semibold tracking-[-0.02em]'
+            ? 'hs-page-title m-0 mb-[22px] text-center text-[28px] font-semibold tracking-[-0.02em]'
+            : 'hs-page-title m-0 mb-1.5 text-[26px] font-semibold tracking-[-0.02em]'
         }
       >
         {children}
@@ -95,7 +95,7 @@ function initialsOf(name: string | null | undefined, email: string): string {
 export function Avatar({ name = null, email }: AvatarProps) {
   return (
     <span
-      className="grid size-6 shrink-0 place-items-center rounded-[5px] border text-[10.5px] font-semibold"
+      className="hs-avatar grid size-6 shrink-0 place-items-center rounded-[5px] border text-[10.5px] font-semibold"
       style={{ background: 'var(--bubble)', borderColor: 'var(--line2)' }}
     >
       {initialsOf(name, email)}

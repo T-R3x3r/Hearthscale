@@ -29,7 +29,8 @@ const RELAY_TEXT: Record<RelayStatus, string> = {
 export function RelayIndicator({ status }: { status: RelayStatus }) {
   return (
     <div
-      className="ml-auto flex items-center gap-1.5 font-mono text-[10px] tracking-[0.12em] uppercase"
+      data-state={status}
+      className="hs-relay-indicator ml-auto flex items-center gap-1.5 font-mono text-[10px] tracking-[0.12em] uppercase"
       style={{ color: 'var(--fg3)' }}
     >
       <StatusDot size={6} on={status === 'connected'} />
@@ -59,7 +60,7 @@ export interface PageHeaderProps {
 export function PageHeader({ title, children, relayStatus, onOpenSidebar }: PageHeaderProps) {
   return (
     <header
-      className="flex shrink-0 items-center gap-2.5 border-b px-[18px] py-3 max-md:px-3"
+      className="hs-page-header flex shrink-0 items-center gap-2.5 border-b px-[18px] py-3 max-md:px-3"
       style={{ borderColor: 'var(--line)' }}
     >
       {onOpenSidebar && (

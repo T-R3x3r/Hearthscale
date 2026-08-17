@@ -65,7 +65,7 @@ export function Sheet({ title, children, onClose, height = '88dvh' }: SheetProps
   return (
     <div
       onClick={close}
-      className="fixed inset-0 z-60"
+      className="hs-sheet-backdrop fixed inset-0 z-60"
       style={{
         background: 'rgba(4,9,18,.55)',
         opacity: offscreen ? 0 : 1,
@@ -76,7 +76,7 @@ export function Sheet({ title, children, onClose, height = '88dvh' }: SheetProps
         role="dialog"
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
-        className="fixed inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-2xl border-x border-t"
+        className="hs-sheet fixed inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-2xl border-x border-t"
         style={{
           height,
           borderColor: 'var(--line)',

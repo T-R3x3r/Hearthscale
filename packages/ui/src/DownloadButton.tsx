@@ -22,6 +22,7 @@ export function DownloadButton({ href, children, fullWidth = true }: DownloadBut
       href={href}
       download
       className={[
+        'hs-download-button',
         'inline-flex cursor-pointer items-center justify-center gap-[9px] rounded-(--r-sm) border px-3.5 py-2.5 text-[13.5px] font-medium text-(--fg) no-underline hover:border-(--gold)',
         fullWidth ? 'w-full' : '',
       ]

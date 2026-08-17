@@ -35,7 +35,7 @@ export interface TimelineEntryProps {
 export function TimelineEntry({ children, tone = 'neutral', last = false }: TimelineEntryProps) {
   const node = NODE[tone];
   return (
-    <div className="relative mb-6 pl-[34px]">
+    <div className="hs-timeline-entry relative mb-6 pl-[34px]" data-tone={tone}>
       {!last && (
         <span
           aria-hidden="true"
@@ -65,7 +65,7 @@ export function TimelineStub({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       title="Show the work"
       aria-label="Show the work"
-      className="relative block h-[26px] w-full cursor-pointer border-0 bg-transparent p-0 pl-[34px]"
+      className="hs-timeline-stub relative block h-[26px] w-full cursor-pointer border-0 bg-transparent p-0 pl-[34px]"
     >
       {/* Same rule as an entry's rail: node bottom (4 + 9) to the next node's
           top, which is 13px below this 26px stub — the answer follows it with
@@ -124,6 +124,7 @@ export function TimelineCollapse({ open, children }: { open: boolean; children: 
 
   return (
     <div
+      className="hs-timeline-collapse"
       style={{
         height: height === 'auto' ? 'auto' : `${height}px`,
         overflow: height === 'auto' ? undefined : 'hidden',
@@ -148,7 +149,7 @@ export function TimelineCollapseStrip({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       title="Hide the work"
       aria-label="Hide the work"
-      className="absolute top-0 bottom-0 left-0 z-[2] w-[26px] cursor-pointer border-0 bg-transparent p-0"
+      className="hs-timeline-collapse-strip absolute top-0 bottom-0 left-0 z-[2] w-[26px] cursor-pointer border-0 bg-transparent p-0"
     />
   );
 }

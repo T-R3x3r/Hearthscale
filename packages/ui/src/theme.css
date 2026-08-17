@@ -55,6 +55,10 @@
   --r-lg: 12px;
   --r-sm: 6px;
 
+  /* chat typography */
+  --fs-chat: 14.5px;
+  --lh-chat: 1.75;
+
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-app);
@@ -176,8 +180,8 @@
  * ------------------------------------------------------------------------- */
 
 .chat-markdown {
-  font-size: 14.5px;
-  line-height: 1.75;
+  font-size: var(--fs-chat);
+  line-height: var(--lh-chat);
 }
 
 .chat-markdown > :first-child {

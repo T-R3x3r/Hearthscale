@@ -16,7 +16,7 @@ export function DecisionsCard({ decisions }: { decisions: Decision[] }) {
 
   return (
     <div
-      className="rounded-(--r-lg) border border-dashed px-4 py-3.5"
+      className="hs-decisions-card rounded-(--r-lg) border border-dashed px-4 py-3.5"
       style={{ borderColor: 'var(--line2)', background: 'var(--panel2)' }}
     >
       <MonoLabel>Decisions on record</MonoLabel>

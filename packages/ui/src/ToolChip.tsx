@@ -21,7 +21,7 @@ export interface ToolChipProps {
 export function ToolChip({ name, verb }: ToolChipProps) {
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full border px-[7px] py-px font-mono text-[10px] whitespace-nowrap"
+      className="hs-tool-chip inline-flex items-center gap-1.5 rounded-full border px-[7px] py-px font-mono text-[10px] whitespace-nowrap"
       style={{
         borderColor: 'var(--line)',
         background: 'var(--panel2)',

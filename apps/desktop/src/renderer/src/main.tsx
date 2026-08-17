@@ -4,9 +4,16 @@ import { ThemeRoot } from '@hearthscale/ui';
 import '@hearthscale/ui/ui.css';
 import { App } from './App.tsx';
 
+const { appearance } = window.hearthscale;
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeRoot theme="dark" style={{ minHeight: '100vh' }}>
+    <ThemeRoot
+      theme={appearance.scheme}
+      themeCss={appearance.theme?.css}
+      themeBase={appearance.theme?.base}
+      style={{ minHeight: '100vh' }}
+    >
       <App />
     </ThemeRoot>
   </StrictMode>,

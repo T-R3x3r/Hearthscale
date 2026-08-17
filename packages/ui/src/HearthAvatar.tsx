@@ -210,7 +210,8 @@ export function HearthAvatar({
   return (
     <hearth-face
       ref={ref as Ref<HTMLElement>}
-      className={className}
+      className={['hs-hearth-avatar', className ?? ''].filter(Boolean).join(' ')}
+      data-state={state}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

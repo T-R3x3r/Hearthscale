@@ -144,7 +144,11 @@ export function Composer({
     PERMISSION_MODES.find((entry) => entry.mode === permission?.mode)?.label ?? 'Manual';
 
   return (
-    <div ref={rootRef} className="relative" onMouseDown={(event) => event.stopPropagation()}>
+    <div
+      ref={rootRef}
+      className="hs-composer relative"
+      onMouseDown={(event) => event.stopPropagation()}
+    >
       {menu === 'add' && (
         <FloatingMenu left={10} width={252}>
           {addMenu}

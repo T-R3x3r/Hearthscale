@@ -22,6 +22,7 @@ export function SettingRow({ title, detail, children, comingSoon = false }: Sett
   return (
     <div
       className={[
+        'hs-setting-row',
         'flex items-center gap-3 border-t py-3.5',
         comingSoon ? 'opacity-45 select-none' : '',
       ]

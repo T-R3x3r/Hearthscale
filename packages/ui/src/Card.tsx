@@ -23,7 +23,9 @@ export interface CardProps {
 export function Card({ children, tone = 'panel', flush = false, className, style }: CardProps) {
   return (
     <div
+      data-tone={tone}
       className={[
+        'hs-card',
         'overflow-hidden rounded-(--r-lg) border',
         flush ? '' : 'px-5 py-4',
         className ?? '',
@@ -59,6 +61,7 @@ export function ListRow({ children, divided = false, onClick }: ListRowProps) {
     <div
       onClick={onClick}
       className={[
+        'hs-list-row',
         'flex flex-wrap items-center gap-x-4 gap-y-2.5 px-5 py-[18px] max-md:px-4',
         onClick ? 'cursor-pointer hover:bg-(--hover)' : '',
       ]

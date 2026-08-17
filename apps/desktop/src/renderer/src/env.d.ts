@@ -4,5 +4,9 @@ interface Window {
   hearthscale: {
     harnessUrl: string;
     token: string;
+    appearance: {
+      scheme: 'system' | 'light' | 'dark';
+      theme: { name: string; base: 'light' | 'dark'; css: string } | null;
+    };
   };
 }

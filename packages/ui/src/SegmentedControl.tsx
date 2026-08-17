@@ -21,7 +21,7 @@ export interface SegmentedControlProps {
  */
 export function SegmentedControl({ options, value, onChange }: SegmentedControlProps) {
   return (
-    <div className="flex gap-2">
+    <div className="hs-segmented-control flex gap-2">
       {options.map((option) => {
         const selected = option.value === value;
         return (

@@ -1,0 +1,67 @@
+/**
+ * The appearance preference and the community-theme loader, shared by the
+ * main process (window background color) and the preload script (what the
+ * renderer paints).
+ *
+ * `appearance.json` in the machine-wide shared directory sets scheme and
+ * theme for every Hearthscale app; a file of the same name in an app's own
+ * data directory overrides either field for that app alone. A theme is a
+ * folder under `<shared>/themes/<name>/` holding `manifest.json` (with the
+ * `base` palette it extends) and `theme.css`.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+export type Scheme = 'system' | 'light' | 'dark';
+
+export interface Appearance {
+  scheme: Scheme;
+  /** Folder name under `<shared>/themes/`, or null for the built-in look. */
+  theme: string | null;
+}
+
+export interface LoadedTheme {
+  name: string;
+  /** The built-in palette the stylesheet extends; pins `data-theme`. */
+  base: 'light' | 'dark';
+  css: string;
+}
+
+function readJson(path: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function readAppearance(sharedDir: string, dataDir: string): Appearance {
+  const merged = {
+    ...readJson(join(sharedDir, 'appearance.json')),
+    ...readJson(join(dataDir, 'appearance.json')),
+  };
+  const scheme = merged.scheme;
+  const theme = merged.theme;
+  return {
+    scheme: scheme === 'light' || scheme === 'dark' ? scheme : 'system',
+    theme: typeof theme === 'string' && theme.length > 0 ? theme : null,
+  };
+}
+
+/** A theme that is missing or malformed is reported and skipped — the app
+ *  must always open, on the built-in look at worst. */
+export function loadTheme(sharedDir: string, name: string): LoadedTheme | null {
+  const dir = join(sharedDir, 'themes', name);
+  const manifest = readJson(join(dir, 'manifest.json'));
+  if (manifest.base !== 'light' && manifest.base !== 'dark') {
+    console.warn(`theme "${name}": manifest.json must declare "base": "light" | "dark"; skipped`);
+    return null;
+  }
+  try {
+    return { name, base: manifest.base, css: readFileSync(join(dir, 'theme.css'), 'utf8') };
+  } catch {
+    console.warn(`theme "${name}": theme.css is missing or unreadable; skipped`);
+    return null;
+  }
+}

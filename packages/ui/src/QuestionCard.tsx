@@ -53,7 +53,7 @@ export function QuestionCard({
     <div
       role="group"
       aria-label="The agent needs a decision"
-      className="overflow-hidden rounded-t-(--r-lg) border border-b-0 pb-0.5"
+      className="hs-question-card overflow-hidden rounded-t-(--r-lg) border border-b-0 pb-0.5"
       style={{ borderColor: 'var(--line2)', background: 'var(--panel)' }}
     >
       <div
@@ -100,7 +100,7 @@ export function QuestionCard({
 export function OptionNumber({ children }: { children: string }) {
   return (
     <span
-      className="grid size-5 flex-none place-items-center rounded-(--r-sm) border font-mono text-[11px]"
+      className="hs-option-number grid size-5 flex-none place-items-center rounded-(--r-sm) border font-mono text-[11px]"
       style={{ borderColor: 'var(--line2)', color: 'var(--fg3)' }}
     >
       {children}

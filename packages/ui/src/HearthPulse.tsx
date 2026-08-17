@@ -9,6 +9,8 @@ export interface HearthPulseProps {
   state?: 'idle' | 'thinking';
   /** Mark height in px, the same unit as `<Mark height>`. 15 on the composer rail. */
   size?: number;
+  /** Appended after the component's own classes on the root `<svg>`. */
+  className?: string;
 }
 
 /**
@@ -206,7 +208,12 @@ const lerp = (a: Delta, b: Delta, w: number): Delta => ({
  * `prefers-reduced-motion: reduce` pins it to rest permanently.
  * @category Chat
  */
-export function HearthPulse({ variant = 'medley', state = 'idle', size = 15 }: HearthPulseProps) {
+export function HearthPulse({
+  variant = 'medley',
+  state = 'idle',
+  size = 15,
+  className,
+}: HearthPulseProps) {
   const uid = useId().replace(/[^\w-]/g, '');
   const svgRef = useRef<SVGSVGElement>(null);
   const bars = useRef<(SVGPathElement | null)[]>([]);
@@ -353,6 +360,9 @@ export function HearthPulse({ variant = 'medley', state = 'idle', size = 15 }: H
   return (
     <svg
       ref={svgRef}
+      className={['hs-hearth-pulse', className ?? ''].filter(Boolean).join(' ')}
+      data-variant={variant}
+      data-state={state}
       // Wider than the mark's own `9 14 46 36` purely to give the motion
       // headroom; `size` stays interchangeable with `<Mark height>`.
       viewBox="1 2 62 48"

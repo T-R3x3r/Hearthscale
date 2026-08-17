@@ -19,7 +19,7 @@ export function Menu({ children, width = 186 }: MenuProps) {
   return (
     <div
       role="menu"
-      className="rounded-(--r) border p-[5px]"
+      className="hs-menu rounded-(--r) border p-[5px]"
       style={{
         width,
         borderColor: 'var(--line)',
@@ -63,7 +63,7 @@ export function MenuItem({
   download = false,
   ...rest
 }: MenuItemProps & { title?: string }) {
-  const className = `${ITEM_CLASS} ${danger ? 'hover:bg-(--danger-soft)' : 'hover:bg-(--hover)'}`;
+  const className = `hs-menu-item ${ITEM_CLASS} ${danger ? 'hover:bg-(--danger-soft)' : 'hover:bg-(--hover)'}`;
   const style = {
     color: danger ? 'var(--danger)' : muted ? 'var(--fg2)' : 'var(--fg)',
   };
@@ -110,5 +110,5 @@ export function MenuItem({
 
 /** The hairline that fences a destructive action off from the rest. @category Overlays */
 export function MenuSeparator() {
-  return <div className="mx-1 my-[5px] h-px" style={{ background: 'var(--line)' }} />;
+  return <div className="hs-menu-separator mx-1 my-[5px] h-px" style={{ background: 'var(--line)' }} />;
 }

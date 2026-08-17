@@ -26,7 +26,8 @@ export function PlanRow({ index, label, state }: PlanRowProps) {
 
   return (
     <div
-      className="flex items-start gap-2.5 rounded-(--r-sm) px-2 py-[7px]"
+      data-state={state}
+      className="hs-plan-row flex items-start gap-2.5 rounded-(--r-sm) px-2 py-[7px]"
       style={{ background: state === 'running' ? 'var(--hover)' : 'transparent' }}
     >
       <span

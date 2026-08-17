@@ -28,7 +28,7 @@ export function ConversationRow({
   return (
     <div
       onClick={onOpen}
-      className="flex cursor-pointer items-center gap-1.5 rounded-(--r) py-[7px] pr-1.5 pl-2 hover:bg-(--hover)"
+      className="hs-conversation-row flex cursor-pointer items-center gap-1.5 rounded-(--r) py-[7px] pr-1.5 pl-2 hover:bg-(--hover)"
       style={active ? { background: 'var(--hover)' } : undefined}
     >
       <span className="min-w-0 flex-1 overflow-hidden text-[13.5px] leading-[1.3] text-ellipsis whitespace-nowrap">

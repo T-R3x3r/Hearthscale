@@ -32,7 +32,7 @@ export function AgentErrorCard({ label, children, detail, remedy }: AgentErrorCa
     <div
       role="group"
       aria-label="Failure"
-      className="rounded-(--r-lg) border px-4 pt-[15px] pb-3.5"
+      className="hs-agent-error-card rounded-(--r-lg) border px-4 pt-[15px] pb-3.5"
       style={{ borderColor: 'var(--danger)', background: 'var(--danger-soft)' }}
     >
       <div className="flex items-center gap-[9px]">

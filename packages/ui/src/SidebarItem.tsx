@@ -32,7 +32,7 @@ export function SidebarItem({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="mx-2 flex h-[38px] w-[calc(100%-16px)] cursor-pointer items-center gap-3 rounded-(--r) border-0 bg-transparent px-2 text-left text-sm font-medium whitespace-nowrap hover:bg-(--hover) disabled:cursor-default disabled:opacity-50"
+      className="hs-sidebar-item mx-2 flex h-[38px] w-[calc(100%-16px)] cursor-pointer items-center gap-3 rounded-(--r) border-0 bg-transparent px-2 text-left text-sm font-medium whitespace-nowrap hover:bg-(--hover) disabled:cursor-default disabled:opacity-50"
     >
       <span className="grid w-6 shrink-0 place-items-center">{icon}</span>
       <span className="min-w-0 flex-1">

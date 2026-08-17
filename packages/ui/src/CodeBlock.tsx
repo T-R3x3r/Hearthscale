@@ -27,7 +27,7 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
 
   return (
     <div
-      className="mb-3.5 overflow-hidden rounded-(--r) border"
+      className="hs-code-block mb-3.5 overflow-hidden rounded-(--r) border"
       style={{ borderColor: 'var(--line)', background: 'var(--panel2)' }}
     >
       <div

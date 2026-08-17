@@ -56,7 +56,7 @@ export function PermissionCard({
     <div
       role="group"
       aria-label="Permission needed"
-      className="rounded-(--r-lg) border border-dashed px-4 pt-[15px] pb-3.5"
+      className="hs-permission-card rounded-(--r-lg) border border-dashed px-4 pt-[15px] pb-3.5"
       style={{ borderColor: 'var(--line2)', background: 'var(--panel)' }}
     >
       <div className="flex items-center gap-[9px]">

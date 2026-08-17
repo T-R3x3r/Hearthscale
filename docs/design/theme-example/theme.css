@@ -1,0 +1,36 @@
+/*
+ * Ember — the reference community theme. A warm recolor of the dark palette
+ * that proves the theme pipeline end to end: install the folder under
+ * `<shared>/themes/ember/`, set `"theme": "ember"` in `appearance.json`,
+ * restart the app.
+ *
+ * Selector rule: token overrides go on `.hs-app[data-theme]`. The built-in
+ * palettes define their values on `.hs-app[data-theme='dark']` (same
+ * specificity), and a theme's stylesheet is injected after them, so the tie
+ * breaks in the theme's favor. Bare `.hs-app` would lose to the palette.
+ */
+.hs-app[data-theme] {
+  --bg: #0c0503;
+  --side: #070201;
+  --panel: #120806;
+  --panel2: #180b08;
+  --line: #26120c;
+  --line2: #3a1c12;
+  --hover: #1c0d09;
+  --bubble: #1a0d09;
+
+  --fg: #f6e9e2;
+  --fg2: #b49485;
+  --fg3: #7d6155;
+
+  --gold: #ff5e2e;
+  --gold2: #ffb474;
+  --grad: linear-gradient(180deg, var(--gold2), var(--gold));
+
+  --shadow: 0 10px 34px rgba(0, 0, 0, 0.85);
+}
+
+/* Component-selector example: themes may restyle any `hs-*` class. */
+.hs-app[data-theme] .hs-button[data-variant='outline'] {
+  border-color: var(--line2);
+}

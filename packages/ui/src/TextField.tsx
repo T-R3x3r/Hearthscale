@@ -32,7 +32,7 @@ export function TextField({
   const generated = useId();
   const inputId = id ?? generated;
   return (
-    <div>
+    <div className="hs-text-field" data-variant={appearance}>
       <label htmlFor={inputId} className="mb-2 block text-[13.5px] font-medium">
         {label}{' '}
         {labelNote && (

@@ -18,6 +18,7 @@ export function Mark({ width = 27, height = 21 }: MarkProps) {
   const id = useId();
   return (
     <svg
+      className="hs-mark"
       width={width}
       height={height}
       viewBox="9 14 46 36"
@@ -70,6 +71,7 @@ export interface StackedLockupProps {
 export function StackedLockup({ scale = 1 }: StackedLockupProps) {
   return (
     <div
+      className="hs-stacked-lockup"
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -95,7 +97,7 @@ export function StackedLockup({ scale = 1 }: StackedLockupProps) {
 
 export function Lockup({ markOnly = false }: LockupProps) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', height: 38 }}>
+    <div className="hs-lockup" style={{ display: 'flex', alignItems: 'center', height: 38 }}>
       <div style={{ position: 'relative', marginLeft: 10, width: 38, height: 38, flexShrink: 0 }}>
         <span
           style={{

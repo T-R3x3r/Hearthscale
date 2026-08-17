@@ -42,7 +42,7 @@ export function WebSearchCard({
   const rest = sources.length - shown.length;
 
   return (
-    <div className="mb-4 flex flex-col gap-2">
+    <div className="hs-web-search-card mb-4 flex flex-col gap-2">
       <div className="flex items-center gap-2" style={{ color: 'var(--fg2)' }}>
         <SearchIcon size={15} />
         <span className="min-w-0 truncate text-[13.5px]">

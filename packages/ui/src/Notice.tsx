@@ -10,7 +10,7 @@ import type { MouseEventHandler, ReactNode } from 'react';
 export function Notice({ children }: { children: ReactNode }) {
   return (
     <div
-      className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-(--r) border px-[13px] py-[9px] text-[13px]"
+      className="hs-notice inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-(--r) border px-[13px] py-[9px] text-[13px]"
       style={{ borderColor: 'var(--line)', color: 'var(--fg2)' }}
     >
       {children}
@@ -38,7 +38,7 @@ export function GoldLink({ href, children, onClick }: GoldLinkProps) {
     <a
       href={href}
       onClick={onClick}
-      className="hs-gold-text text-[13px] underline decoration-(--gold) underline-offset-3"
+      className="hs-gold-link hs-gold-text text-[13px] underline decoration-(--gold) underline-offset-3"
     >
       {children}
     </a>
@@ -51,7 +51,7 @@ export function GoldActionButton({ onClick, children }: { onClick: () => void; c
     <button
       type="button"
       onClick={onClick}
-      className="hs-gold-text cursor-pointer border-0 bg-transparent p-0 text-[13px] underline decoration-(--gold) underline-offset-3"
+      className="hs-gold-action-button hs-gold-text cursor-pointer border-0 bg-transparent p-0 text-[13px] underline decoration-(--gold) underline-offset-3"
     >
       {children}
     </button>

@@ -19,7 +19,7 @@ export function Toggle({ checked, onChange, disabled = false, ...rest }: ToggleP
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange?.(!checked)}
-      className="flex h-[23px] w-10 shrink-0 cursor-pointer items-center rounded-md border p-0.5 disabled:cursor-default"
+      className="hs-toggle flex h-[23px] w-10 shrink-0 cursor-pointer items-center rounded-md border p-0.5 disabled:cursor-default"
       style={{
         background: checked ? 'var(--grad)' : 'var(--bubble)',
         borderColor: checked ? 'transparent' : 'var(--line2)',
