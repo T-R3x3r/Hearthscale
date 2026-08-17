@@ -131,6 +131,13 @@ entitlement choke point.
     off restores asking. Implementation details (exact granularity beyond
     global/per-plugin, whether a quiet indicator marks consent-free runs)
     are decided when this is built.
+15. **The shared loop is the only loop** (decided 2026-08-17). Harnesses
+    never bring their own turn loop, and foreign agent loops are not
+    hosted — wholesale imports are rejected. Everything a plugin does
+    flows through the runtime's loop and session API, which is where
+    consent, steering, compaction and the session store live. Proactive
+    and multi-agent products are served by the runtime capabilities in
+    this document, not by opening the loop.
 
 ## Themes
 
@@ -292,12 +299,12 @@ unchanged — a trigger is a message, and everything still flows through the
 session API.
 
 1. **Scheduler.** Persisted triggers that fire by posting a prompt into a
-   designated (or fresh) session under a harness. Plugins declare
-   schedules in the manifest so the enable-time card discloses them
-   ("runs every morning at 8:00"); users define their own cron entries in
-   settings on the same service. Schedules are listed and revocable like
-   grants. Time triggers first; file watchers and webhooks are later
-   trigger types on the same shape. Requires the app to be running —
+   designated (or fresh) session under a harness. A plugin capability
+   only: plugins declare schedules in the manifest so the enable-time
+   card discloses them ("runs every morning at 8:00"). There is no
+   user-facing cron authoring anywhere — settings only list and revoke
+   what plugins declared, like grants. Time triggers first; file watchers
+   and webhooks are later trigger types on the same shape. Requires the app to be running —
    which tray + autostart ([`12-installer.md`](12-installer.md) territory)
    makes effectively always; a separate headless harness daemon is the
    escalation only if tray mode proves insufficient.
@@ -320,8 +327,7 @@ session API.
    trust-fully.
 
 With these four, a Poke-shaped proactive assistant and cron-style
-automation are plugins, not runtime forks — and the bring-your-own-loop
-question (open, below) narrows to hosting foreign agent loops wholesale.
+automation are plugins, not runtime forks.
 
 ## Build order
 
@@ -354,14 +360,6 @@ policy and provider-key UX; what remains:
   page and the desktop app's community tab are built in slice 7, and
   governance is decided against real submissions, not in advance. Pricing
   numbers (revenue share included) stay open per 08.
-- **Bring-your-own-loop harnesses** (raised 2026-08-17, not decided;
-  narrowed the same day by the runtime-capabilities direction above).
-  Proactive assistants and multi-agent orchestration turned out not to
-  need a foreign loop — the scheduler, notifications, sessions capability
-  and standing grants cover them on the shared loop. What remains behind
-  this question is hosting a foreign agent's own loop wholesale
-  (OpenCode-shaped). The hard part stands: a plugin-owned loop must reach
-  the user only through a runtime API that enforces consent, so the loop
-  cannot bypass what the platform promises. Design when the first such
-  product is real; until then the shared loop is the only loop.
-- Everything 08 and 10 list as open, unchanged.
+- Everything 08 and 10 list as open, unchanged. (Bring-your-own-loop,
+  briefly open here, was closed by decision 15: the shared loop is the
+  only loop.)
