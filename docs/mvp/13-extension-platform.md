@@ -165,6 +165,12 @@ vendored and no theme or plugin ever patches it.
 
 ## Plugins
 
+**The files** (settled 2026-08-17, with slice 3's real loader): entry points
+are fixed names, not manifest fields — `renderer.js` (CommonJS, the renderer
+half), `harness.js` (CommonJS, the desktop main-process half, exporting
+`activate(ctx)`/`deactivate()`), `styles.css`. Presence of the file is what
+declares the capability.
+
 **The manifest** (`manifest.json`, schema in `packages/contract`, mirrored in
 `hearthd`'s contract module where relevant):
 
