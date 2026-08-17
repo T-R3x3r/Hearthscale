@@ -281,6 +281,48 @@ identity. The registry replaces the singleton:
   is never silent. An OpenRouter plugin is then: a provider declaration
   plus a settings tab for the key — no Rust, no daemon changes.
 
+## Runtime capabilities
+
+Direction decided 2026-08-17; none built. Platform services the runtime
+provides and plugins declare and consume — the same pattern as models and
+providers. A plugin must never rig these up itself out of its Node access:
+what the runtime provides is disclosed, listed in settings, and revocable;
+what a plugin improvises is invisible. All of them ride the existing loop
+unchanged — a trigger is a message, and everything still flows through the
+session API.
+
+1. **Scheduler.** Persisted triggers that fire by posting a prompt into a
+   designated (or fresh) session under a harness. Plugins declare
+   schedules in the manifest so the enable-time card discloses them
+   ("runs every morning at 8:00"); users define their own cron entries in
+   settings on the same service. Schedules are listed and revocable like
+   grants. Time triggers first; file watchers and webhooks are later
+   trigger types on the same shape. Requires the app to be running —
+   which tray + autostart ([`12-installer.md`](12-installer.md) territory)
+   makes effectively always; a separate headless harness daemon is the
+   escalation only if tray mode proves insufficient.
+2. **Notifications.** The runtime raises an OS notification when an
+   assistant message lands in a session no surface is viewing; activating
+   it opens that session. This is the in-app half of proactive assistants;
+   off-machine channels (texting services) are ordinary plugin tools under
+   the consent model.
+3. **Sessions capability.** An authenticated session-API client handed to
+   tools and harness activation, so an agent can spawn another session,
+   send it prompts, wait on or stream its progress, and message other
+   agents — orchestrators and agent teams as plain tool calls. Ships with
+   spawn depth and count limits, and consent cards raised by background
+   sessions must surface on whatever the user is viewing.
+4. **Standing grants.** Durable allows beyond today's folder writes, for
+   recurring proactive actions a consent card cannot interrupt (the 8:00
+   message while the user sleeps). The consent-design-heavy piece;
+   decision 14's per-plugin trust toggle covers the trust-fully end, so
+   this only needs to serve the middle ground between ask-always and
+   trust-fully.
+
+With these four, a Poke-shaped proactive assistant and cron-style
+automation are plugins, not runtime forks — and the bring-your-own-loop
+question (open, below) narrows to hosting foreign agent loops wholesale.
+
 ## Build order
 
 Ordered so every slice lands something usable alone, earliest the things
@@ -312,18 +354,14 @@ policy and provider-key UX; what remains:
   page and the desktop app's community tab are built in slice 7, and
   governance is decided against real submissions, not in advance. Pricing
   numbers (revenue share included) stay open per 08.
-- **Bring-your-own-loop harnesses** (raised 2026-08-17, not decided). Today
-  a harness is prompt + tools and the runtime owns the turn loop — which is
-  where consent, steering, compaction and the session store live. Some
-  products need more than a request-answer loop: the motivating case is a
-  proactive assistant (Poke-shaped) that initiates its own turns — texts
-  the user unprompted, watches files, acts on schedules. That needs
-  self-initiated execution, an outbound-message channel, and possibly
-  standing grants beyond folder writes — runtime changes, not just a
-  bigger tool list. It would also open wholesale imports of foreign agent
-  loops (OpenCode-shaped). The hard part is the same in both cases: a
-  plugin-owned loop must reach the user only through a runtime API that
-  enforces consent, so the loop cannot bypass what the platform promises.
-  Design when the first such product is real; until then the shared loop
-  is the only loop.
+- **Bring-your-own-loop harnesses** (raised 2026-08-17, not decided;
+  narrowed the same day by the runtime-capabilities direction above).
+  Proactive assistants and multi-agent orchestration turned out not to
+  need a foreign loop — the scheduler, notifications, sessions capability
+  and standing grants cover them on the shared loop. What remains behind
+  this question is hosting a foreign agent's own loop wholesale
+  (OpenCode-shaped). The hard part stands: a plugin-owned loop must reach
+  the user only through a runtime API that enforces consent, so the loop
+  cannot bypass what the platform promises. Design when the first such
+  product is real; until then the shared loop is the only loop.
 - Everything 08 and 10 list as open, unchanged.
