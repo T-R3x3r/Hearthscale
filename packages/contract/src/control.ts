@@ -39,6 +39,10 @@ export interface ModelInfo {
    *  format, never about execution authority. */
   toolCallFormat: 'native' | 'generic' | 'none';
   contextLength: number;
+  /** "cloud" for provider-proxied models. Absent means local — surfaces
+   *  must render cloud models visibly distinct; a cloud path is never
+   *  silent. */
+  location?: 'cloud';
 }
 
 /** Eviction is synchronous — a killed engine process — so it is never an

@@ -25,6 +25,7 @@ hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "service", "server"] }
 iroh = "1"
 iroh-mdns-address-lookup = "0.4"
+keyring = { version = "3", features = ["windows-native", "apple-native"] }
 open = "5"
 rand = "0.9"
 reqwest = { version = "0.12", features = ["json", "stream"] }

@@ -44,14 +44,28 @@ pub fn load() -> Manifest {
     serde_json::from_str(include_str!("../manifest.json")).expect("embedded manifest is valid")
 }
 
+/// An OpenAI-compatible cloud upstream a plugin declares. The key is never
+/// in the manifest: the user delivers it to /control/provider/key and it
+/// lives in this machine's OS keychain under `key_ref`.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderDecl {
+    pub id: String,
+    pub base_url: String,
+    pub key_ref: String,
+    pub models: Vec<String>,
+}
+
 /// A plugin's manifest, reduced to what the inference plane consumes: the
-/// models it declares. Everything else in the file belongs to the apps.
+/// models and providers it declares. Everything else belongs to the apps.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PluginManifestFile {
     id: String,
     #[serde(default)]
     models: Vec<PluginModelEntry>,
+    #[serde(default)]
+    providers: Vec<ProviderDecl>,
 }
 
 #[derive(Deserialize)]
@@ -70,15 +84,32 @@ struct PluginModelEntry {
     tool_call_format: Option<String>,
 }
 
-/// Models declared by installed plugins, namespaced `plugin:<id>/<model>`.
-/// They are never router targets; only the declaring plugin's harnesses
-/// request them. A folder that fails to parse is reported and skipped.
-pub fn plugin_models(plugins_dir: &std::path::Path) -> Vec<ManifestModel> {
+/// Models and providers declared by installed plugins. Models are
+/// namespaced `plugin:<id>/<model>`, provider models `cloud:<provider>/<model>`;
+/// neither is ever a router target. A folder that fails to parse is
+/// reported and skipped.
+pub fn plugin_extensions(
+    plugins_dir: &std::path::Path,
+) -> (Vec<ManifestModel>, Vec<ProviderDecl>) {
     let Ok(folders) = std::fs::read_dir(plugins_dir) else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
+    // Only enabled plugins contribute; the enabled set lives beside the
+    // plugins folder in the machine-shared plugins.json.
+    let enabled: Vec<String> = plugins_dir
+        .parent()
+        .and_then(|shared| std::fs::read_to_string(shared.join("plugins.json")).ok())
+        .and_then(|text| {
+            serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')).ok()
+        })
+        .and_then(|v| serde_json::from_value(v.get("enabled")?.clone()).ok())
+        .unwrap_or_default();
     let mut models = Vec::new();
+    let mut providers = Vec::new();
     for folder in folders.flatten() {
+        if !enabled.iter().any(|id| folder.file_name().to_str() == Some(id)) {
+            continue;
+        }
         let path = folder.path().join("manifest.json");
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
@@ -121,8 +152,9 @@ pub fn plugin_models(plugins_dir: &std::path::Path) -> Vec<ManifestModel> {
                 vram_bytes: m.vram_bytes,
             });
         }
+        providers.extend(parsed.providers);
     }
-    models
+    (models, providers)
 }
 
 impl Manifest {
@@ -143,6 +175,7 @@ impl Manifest {
                     role: m.role.clone(),
                     tool_call_format: m.tool_call_format.clone(),
                     context_length: m.context_length,
+                    location: None,
                 })
                 .collect(),
         }

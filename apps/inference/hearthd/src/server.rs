@@ -26,6 +26,7 @@ pub fn router(state: SharedState) -> Router {
         .route("/control/load", post(load))
         .route("/control/evict", post(evict))
         .route("/control/pull", post(pull))
+        .route("/control/provider/key", post(provider_key))
         .route("/v1/models", get(v1_models))
         .route("/v1/chat/completions", post(chat))
         .route("/v1/images/generations", post(images))
@@ -76,9 +77,43 @@ async fn bundle(State(state): State<SharedState>) -> Response {
             role: m.role.clone(),
             tool_call_format: m.tool_call_format.clone(),
             context_length: m.context_length,
+            location: None,
         });
     }
+    for p in state.providers.read().unwrap().iter() {
+        for m in &p.models {
+            bundle.models.push(crate::contract::ModelInfo {
+                id: format!("cloud:{}/{m}", p.id),
+                name: format!("{} · {m}", p.id),
+                role: "cloud".to_string(),
+                tool_call_format: "native".to_string(),
+                context_length: 0,
+                location: Some("cloud".to_string()),
+            });
+        }
+    }
     Json(bundle).into_response()
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProviderKey {
+    key_ref: String,
+    key: String,
+}
+
+/// Write-only key delivery: the key lands in this machine's OS keychain
+/// under the reference providers name in their manifests. No read-back
+/// route exists.
+async fn provider_key(Json(k): Json<ProviderKey>) -> Response {
+    let entry = match keyring::Entry::new("hearthscale", &k.key_ref) {
+        Ok(entry) => entry,
+        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
+    };
+    match entry.set_password(&k.key) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
+    }
 }
 
 /// Start downloading a model, plugin-declared or curated. Answers as soon
@@ -181,13 +216,22 @@ async fn evict(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Res
 
 async fn v1_models(State(state): State<SharedState>) -> Response {
     let plugin_models = state.plugin_models.read().unwrap().clone();
-    let data: Vec<_> = state
+    let mut data: Vec<_> = state
         .manifest
         .models
         .iter()
         .chain(plugin_models.iter())
         .map(|m| json!({ "id": m.id, "object": "model", "owned_by": "hearthscale" }))
         .collect();
+    for p in state.providers.read().unwrap().iter() {
+        for m in &p.models {
+            data.push(json!({
+                "id": format!("cloud:{}/{m}", p.id),
+                "object": "model",
+                "owned_by": p.id,
+            }));
+        }
+    }
     Json(json!({ "object": "list", "data": data })).into_response()
 }
 
@@ -201,6 +245,10 @@ async fn chat(State(state): State<SharedState>, body: axum::body::Bytes) -> Resp
     let Some(model) = req.get("model").and_then(|m| m.as_str()).map(String::from) else {
         return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("missing model field"));
     };
+
+    if model.starts_with("cloud:") {
+        return cloud_chat(state, model, req).await;
+    }
 
     let port = match state.ensure_resident(&model).await {
         Ok(port) => port,
@@ -405,6 +453,79 @@ async fn local_directory(State(state): State<SharedState>) -> Response {
         Ok(devices) => Json(devices).into_response(),
         Err(e) => error(StatusCode::CONFLICT, e),
     }
+}
+
+/// Proxy a chat completion to a plugin-declared cloud provider. The model
+/// id `cloud:<provider>/<upstream>` picks the provider; the upstream sees
+/// its own model id and the key from this machine's keychain. The body
+/// otherwise passes through, streaming included.
+async fn cloud_chat(
+    state: SharedState,
+    model: String,
+    mut req: serde_json::Value,
+) -> Response {
+    let Some((provider_id, upstream_model)) = model
+        .strip_prefix("cloud:")
+        .and_then(|rest| rest.split_once('/'))
+    else {
+        return error(
+            StatusCode::BAD_REQUEST,
+            anyhow::anyhow!("cloud model id must be cloud:<provider>/<model>"),
+        );
+    };
+    let provider = state
+        .providers
+        .read()
+        .unwrap()
+        .iter()
+        .find(|p| p.id == provider_id)
+        .cloned();
+    let Some(provider) = provider.filter(|p| p.models.iter().any(|m| m == upstream_model)) else {
+        return error(StatusCode::NOT_FOUND, anyhow::anyhow!("unknown model: {model}"));
+    };
+
+    let key = keyring::Entry::new("hearthscale", &provider.key_ref)
+        .and_then(|entry| entry.get_password());
+    let Ok(key) = key else {
+        return error(
+            StatusCode::CONFLICT,
+            anyhow::anyhow!(
+                "no key stored for provider {provider_id}; deliver one to /control/provider/key"
+            ),
+        );
+    };
+
+    req["model"] = serde_json::Value::String(upstream_model.to_string());
+    let upstream = state
+        .http
+        .post(format!("{}/chat/completions", provider.base_url.trim_end_matches('/')))
+        .bearer_auth(key)
+        .json(&req)
+        .send()
+        .await;
+    let resp = match upstream {
+        Ok(resp) => resp,
+        Err(e) => return error(StatusCode::BAD_GATEWAY, e.into()),
+    };
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/json")
+        .to_string();
+    let stream = futures_util::stream::unfold(resp, |mut resp| async move {
+        match resp.chunk().await {
+            Ok(Some(chunk)) => Some((Ok::<_, std::io::Error>(chunk), resp)),
+            _ => None,
+        }
+    });
+    Response::builder()
+        .status(status)
+        .header("content-type", content_type)
+        .body(Body::from_stream(stream))
+        .unwrap()
 }
 
 /// Drops the model's active count once the proxied stream finishes or the

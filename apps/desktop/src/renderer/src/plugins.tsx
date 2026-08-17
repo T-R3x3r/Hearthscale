@@ -11,6 +11,7 @@ import * as ReactDom from 'react-dom';
 import * as JsxRuntime from 'react/jsx-runtime';
 import type { ComponentType } from 'react';
 import * as UI from '@hearthscale/ui';
+import { LOOPBACK_PORT } from '@hearthscale/contract';
 import type { PluginEntry, SessionEvent } from '@hearthscale/harness';
 import { disablePlugin, enablePlugin, listPlugins, pluginFile, request, subscribeEvents } from './api.ts';
 import { registerView, type WorkspaceView } from './workspace.tsx';
@@ -18,6 +19,9 @@ import { registerView, type WorkspaceView } from './workspace.tsx';
 /** What `require('hearthscale')` resolves to inside a plugin. */
 export interface PluginApi {
   app: { surface: 'desktop' };
+  /** The inference client's control API on this machine — where a
+   *  provider plugin delivers its key (write-only route). */
+  controlUrl: string;
   manifest: PluginEntry['manifest'];
   registerView(view: WorkspaceView): void;
   registerSettingsTab(tab: { title: string; component: ComponentType }): void;
@@ -134,6 +138,7 @@ function makeApi(entry: PluginEntry, record: RunningPlugin): PluginApi {
   const id = entry.manifest.id;
   return {
     app: { surface: 'desktop' },
+    controlUrl: `http://127.0.0.1:${LOOPBACK_PORT}`,
     manifest: entry.manifest,
     registerView(view) {
       record.cleanups.push(registerView(view));

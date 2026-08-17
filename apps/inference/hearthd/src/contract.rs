@@ -44,6 +44,11 @@ pub struct ModelInfo {
     pub role: String,
     pub tool_call_format: String,
     pub context_length: u32,
+    /// "cloud" for provider-proxied models. Absent means local — surfaces
+    /// must render cloud models visibly distinct; a cloud path is never
+    /// silent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
 }
 
 /// Eviction is synchronous — a killed engine process — so it is never an

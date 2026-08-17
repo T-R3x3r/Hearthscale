@@ -42,6 +42,9 @@ pub struct AppState {
     /// Models declared by installed plugins, rescanned on demand. Slots for
     /// them appear on rescan; the curated manifest never changes at runtime.
     pub plugin_models: std::sync::RwLock<Vec<crate::manifest::ManifestModel>>,
+    /// Cloud providers declared by installed plugins; their models proxy
+    /// upstream and never touch slots or VRAM.
+    pub providers: std::sync::RwLock<Vec<crate::manifest::ProviderDecl>>,
     pub probe: Probe,
     pub http: reqwest::Client,
     pub slots: Mutex<HashMap<String, Slot>>,
@@ -65,7 +68,8 @@ pub type SharedState = Arc<AppState>;
 
 impl AppState {
     pub fn new(manifest: Manifest, probe: Probe, key: iroh::SecretKey) -> SharedState {
-        let plugin_models = crate::manifest::plugin_models(&crate::paths::plugins_dir());
+        let (plugin_models, providers) =
+            crate::manifest::plugin_extensions(&crate::paths::plugins_dir());
         let slots = manifest
             .models
             .iter()
@@ -75,6 +79,7 @@ impl AppState {
         Arc::new(AppState {
             manifest,
             plugin_models: std::sync::RwLock::new(plugin_models),
+            providers: std::sync::RwLock::new(providers),
             probe,
             http: reqwest::Client::new(),
             slots: Mutex::new(slots),
@@ -105,12 +110,14 @@ impl AppState {
     /// Models of removed plugins keep their slot until restart — harmless,
     /// since every listing iterates the model lists, not the slot map.
     pub async fn rescan_plugins(&self) {
-        let fresh = crate::manifest::plugin_models(&crate::paths::plugins_dir());
+        let (models, providers) =
+            crate::manifest::plugin_extensions(&crate::paths::plugins_dir());
         let mut slots = self.slots.lock().await;
-        for model in &fresh {
+        for model in &models {
             slots.entry(model.id.clone()).or_insert(Slot::Cold);
         }
-        *self.plugin_models.write().unwrap() = fresh;
+        *self.plugin_models.write().unwrap() = models;
+        *self.providers.write().unwrap() = providers;
     }
 
     pub async fn statuses(&self) -> Vec<ModelStatus> {
