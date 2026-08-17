@@ -121,18 +121,23 @@ async function start(): Promise<void> {
   // palette; matching it here is what keeps the first frame from flashing
   // the wrong scheme. A community theme pins the scheme to its base, and
   // its own token values color the frame and the caption-button overlay.
-  const appearance = readAppearance(sharedDir, dataDir);
-  const theme = appearance.theme ? loadTheme(sharedDir, appearance.theme) : null;
-  const scheme =
-    theme?.base ??
-    (appearance.scheme === 'system'
-      ? nativeTheme.shouldUseDarkColors
-        ? 'dark'
-        : 'light'
-      : appearance.scheme);
-  const bg = (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#010409' : '#f8f7f4');
-  const symbol =
-    (theme && themeColor(theme.css, 'fg2')) ?? (scheme === 'dark' ? '#8b9ab4' : '#5a6579');
+  const frameColors = () => {
+    const appearance = readAppearance(sharedDir, dataDir);
+    const theme = appearance.theme ? loadTheme(sharedDir, appearance.theme) : null;
+    const scheme =
+      theme?.base ??
+      (appearance.scheme === 'system'
+        ? nativeTheme.shouldUseDarkColors
+          ? 'dark'
+          : 'light'
+        : appearance.scheme);
+    return {
+      bg: (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#010409' : '#f8f7f4'),
+      symbol:
+        (theme && themeColor(theme.css, 'fg2')) ?? (scheme === 'dark' ? '#8b9ab4' : '#5a6579'),
+    };
+  };
+  const { bg, symbol } = frameColors();
 
   const win = new BrowserWindow({
     width: 1240,
@@ -154,6 +159,20 @@ async function start(): Promise<void> {
     },
   });
   win.setMenuBarVisibility(false);
+
+  // The overlay is main-process state: an appearance change applies to the
+  // renderer by reload, but the native frame must be recolored here. The
+  // OS scheme flipping under `system` arrives as a nativeTheme event; a
+  // settings change arrives as a write to one of the appearance files.
+  const recolorFrame = () => {
+    const colors = frameColors();
+    win.setBackgroundColor(colors.bg);
+    win.setTitleBarOverlay({ color: colors.bg, symbolColor: colors.symbol, height: 32 });
+  };
+  nativeTheme.on('updated', recolorFrame);
+  for (const file of [join(sharedDir, 'appearance.json'), join(dataDir, 'appearance.json')]) {
+    watchFile(file, { interval: 500 }, recolorFrame);
+  }
 
   if (process.env.ELECTRON_RENDERER_URL) {
     await win.loadURL(process.env.ELECTRON_RENDERER_URL);
