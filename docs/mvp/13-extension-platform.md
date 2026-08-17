@@ -325,8 +325,17 @@ session API.
    decision 14's per-plugin trust toggle covers the trust-fully end, so
    this only needs to serve the middle ground between ask-always and
    trust-fully.
+5. **Secrets vault.** One central store for the user's keys and secrets —
+   account-scoped ideally, device-scoped when not signed in — held in the
+   OS keychain behind the platform seam, entered once by the user. A
+   plugin reads a secret through a one-time permission ("may OpenRouter
+   read your openrouter key?") that becomes a standing, revocable grant,
+   so plugins are seamless without ever holding or storing keys
+   themselves. Whether account scope means syncing vault entries between
+   devices (and under what encryption) is decided when accounts grow that
+   far; the vault itself does not wait for that answer.
 
-With these four, a Poke-shaped proactive assistant and cron-style
+With these five, a Poke-shaped proactive assistant and cron-style
 automation are plugins, not runtime forks.
 
 ## Build order
