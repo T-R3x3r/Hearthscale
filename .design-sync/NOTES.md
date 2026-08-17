@@ -94,6 +94,21 @@ components have `componentSrcMap` entries and `@category` tags
 Wide agent cards carry `cardMode: "column"` overrides in `config.json` —
 keep that override when adding similar full-width transcript cards.
 
+## Re-sync 2026-08-17 — the extension platform froze the theme API
+
+29 components re-uploaded (the `hs-*` class-name freeze with
+`data-variant`/`size`/`tone`/`state` hooks, `ThemeRoot`'s `themeCss`/
+`themeBase`, `HearthPulse`'s `className`), plus styling (`--fs-chat`,
+`--lh-chat`), bundle and aux. Render check 85/85 clean, nothing to grade.
+Two rot cases fixed during the run: `HelpIcon` and `StackedLockup` were
+missing from `componentSrcMap` (entries added), and `Lockup`'s doc block
+— with its `@category Brand` tag — was attached to `StackedLockupProps`
+in `Logo.tsx` instead of the `Lockup` function, dropping it to `general`
+(doc moved onto the function; verify the card sits in brand after the
+next sync too). `conventions.md` gained the chat-type tokens and the
+stable-class-name rule. New in the project: `guidelines/redesign-handoff.md`
+and its screenshots — the brief for the redesign pass.
+
 ## Re-sync risks
 
 - **Drift between the apps and `packages/ui`** remains until the greenfield

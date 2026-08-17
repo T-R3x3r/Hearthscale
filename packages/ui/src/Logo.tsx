@@ -48,15 +48,6 @@ export interface LockupProps {
   markOnly?: boolean;
 }
 
-/**
- * Mark + wordmark in their one sanctioned relationship: the mark sits
- * bottom-aligned inside a 38px box with a 10px baseline inset, and the
- * wordmark rides 1px below the box's centre.
- *
- * This geometry was tuned in the design study — never re-space it by eye, and
- * never set the wordmark as plain text next to a bare `<Mark>`.
- * @category Brand
- */
 export interface StackedLockupProps {
   /** Multiplies the whole arrangement; 1 = 54px mark over a 24px wordmark. */
   scale?: number;
@@ -95,6 +86,15 @@ export function StackedLockup({ scale = 1 }: StackedLockupProps) {
   );
 }
 
+/**
+ * Mark + wordmark in their one sanctioned relationship: the mark sits
+ * bottom-aligned inside a 38px box with a 10px baseline inset, and the
+ * wordmark rides 1px below the box's centre.
+ *
+ * This geometry was tuned in the design study — never re-space it by eye, and
+ * never set the wordmark as plain text next to a bare `<Mark>`.
+ * @category Brand
+ */
 export function Lockup({ markOnly = false }: LockupProps) {
   return (
     <div className="hs-lockup" style={{ display: 'flex', alignItems: 'center', height: 38 }}>

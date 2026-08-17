@@ -44,6 +44,7 @@ The full vocabulary — use these names exactly:
 | Danger | `--danger`, `--danger-soft` (its hover tint) |
 | Shape | `--r-sm` 6px, `--r` 8px, `--r-lg` 12px, `--shadow` |
 | Type | `--font-app` (native UI stack), `--font-mono` (JetBrains Mono) |
+| Chat type | `--fs-chat` 14.5px, `--lh-chat` 1.75 (assistant prose) |
 
 Four helper classes ship too: `hs-gold-text` (gradient text), `chat-markdown`
 (assistant prose), `hs-stream-tail` and `hs-caret` (the streaming caret).
@@ -67,6 +68,10 @@ Four helper classes ship too: `hs-gold-text` (gradient text), `chat-markdown`
   in another icon set; if one is missing, say so rather than substituting.
 - **Brand geometry is fixed.** Use `<Lockup>` for mark + wordmark. Never place
   a bare `<Mark>` beside hand-set text.
+- **Class names are public API.** Every component's root carries a stable
+  `hs-*` class, with `data-variant` / `data-size` / `data-tone` / `data-state`
+  hooks where an enum prop selects styling. Community themes target these
+  selectors, so they never change casually — a rename is a breaking change.
 
 ## 4. A representative screen
 
