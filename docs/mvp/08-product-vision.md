@@ -110,8 +110,10 @@ These are settled. Do not re-open them without a new dated decision.
    files, so a technical user can swap the chat model for their own; nothing
    should actively break when they do, and we do not fight it. But there is
    no UI for it, no support commitment, and marketplace harnesses still
-   target only the curated bundles. The average user never learns what model
-   they are running.
+   target only the curated bundles — except for models a plugin itself
+   declares and owns
+   ([`13-extension-platform.md`](13-extension-platform.md) decision 4,
+   2026-08-17). The average user never learns what model they are running.
 8. **Closed apps now; protocol docs and an SDK later.** No public mention of
    open source or a marketplace. The architecture, however, treats the
    harness interface as a real boundary from day one (see **Platform
@@ -221,7 +223,12 @@ Built for from day one, shipped much later:
   paid products later is a server flag, not an architecture change.
 - Third-party harnesses target **only the curated tier models** — that is
   what makes "build against a known model" possible, and it is why the tier
-  bundles stay few and versioned.
+  bundles stay few and versioned. **Amended 2026-08-17
+  ([`13-extension-platform.md`](13-extension-platform.md) decision 4):**
+  plugins may additionally declare their own model downloads. Those models
+  are namespaced, never router targets, and requested only by the declaring
+  plugin's harnesses; the sentence above still governs the router and the
+  tier bundles.
 - North star, not roadmap: a store, revenue share, and a "Hearthscale One"
   bundle subscription. Nothing in v0–v1 depends on any of it.
 
@@ -296,7 +303,11 @@ assumed:
 - A **cloud model offering** inside the bundle, for tasks local models cannot
   do, is an idea only. If it ever exists it is strictly opt-in and visibly
   separate from the local product, because it strays from the core promise.
-  Not a decision.
+  Not a decision. **Amended 2026-08-17
+  ([`13-extension-platform.md`](13-extension-platform.md) decision 5):**
+  *user-configured* cloud access via plugin-declared providers is now
+  supported — opt-in, visibly separate, keys local. A first-party cloud
+  offering inside the bundle remains an idea only.
 
 ## Open decisions
 

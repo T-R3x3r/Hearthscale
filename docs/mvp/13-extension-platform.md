@@ -1,0 +1,269 @@
+# The extension platform: themes and plugins
+
+Status: **direction decided 2026-08-17; nothing here is built.** This document
+fills in the "Platform architecture" section of
+[`08-product-vision.md`](08-product-vision.md) with a concrete design, and it
+amends two of 08's points with new dated decisions (marked below). Everything
+else 08 and [`10-inference-plane.md`](10-inference-plane.md) settled still
+stands. Like 08's platform section, this whole document is
+**Internal — do not communicate publicly** until 08's decision 8 (publish the
+SDK later) is exercised.
+
+## The model
+
+Hearthscale copies the shape that lets Obsidian be closed source, free, and
+login-free while carrying a large community ecosystem:
+
+- **The API is open; the implementation is not.** Obsidian publishes only
+  TypeScript type definitions (`obsidian.d.ts`); plugins import from an
+  `obsidian` module that the closed app supplies at runtime. Hearthscale does
+  the same with a `hearthscale` module and a runtime `@hearthscale/ui`
+  module.
+- **Plugins are a folder of files, loaded into the app.** Manifest + compiled
+  JS + optional CSS, installed under the user's data directory, hot
+  enable/disable, cleanup on unload.
+- **Themes are pure CSS** over a large, documented set of CSS variables and
+  stable class names.
+- **Trust is policy and review, not a sandbox.** A vetted directory, written
+  developer policies (no telemetry, no obfuscation, disclosed network use),
+  and removal on violation. Hearthscale goes one step further than Obsidian:
+  every tool a plugin registers still passes the consent model.
+- **Distribution rides GitHub.** A release with the artifact files attached;
+  a central catalog repo accepts submissions by PR; the in-app browser pulls
+  from GitHub. We host nothing on the hot path, which is what keeps the core
+  free with no login.
+
+One naming rule, to keep 08's vocabulary intact: **"plugin" is the
+user-facing artifact; "harness" is one thing a plugin can provide.** A plugin
+may contribute harnesses, tools, UI views, themes, avatar presets, model
+declarations and cloud-provider declarations, in any combination. First-party
+paid products (writing assist, the music studio) are plugins whose manifest
+carries a non-free entitlement — the same pipeline, gated at the existing
+entitlement choke point.
+
+## Decisions made 2026-08-17
+
+1. **Public typed API, closed apps.** The extension API ships as published
+   type definitions and documentation only (when 08 decision 8 is
+   exercised); the implementation stays inside the closed apps. Until then
+   the API exists privately and the v0 chat harness is its first consumer.
+2. **Two artifact kinds.** *Themes* are declarative (manifest + CSS, no
+   code). *Plugins* are code plus declarations (manifest + `main.js` +
+   optional `styles.css` + assets). A theme can ship alone or inside a
+   plugin.
+3. **Extensions are shared across both apps.** Themes and plugins install
+   once, under `%LOCALAPPDATA%\Hearthscale\shared\{themes,plugins}\`
+   (platform equivalents likewise), and a manifest field declares which
+   surfaces they run on. The selected theme applies to the desktop app and
+   the inference client together by default; either app can override it with
+   its own choice. Both apps render from `packages/ui`, so one `theme.css`
+   styles both.
+4. **Plugins may declare model downloads.** This amends 08 ("third-party
+   harnesses target only the curated tier models"). The curated tier
+   bundles remain the only models the router routes to; plugin models are a
+   separate, namespaced class (`plugin:<plugin-id>/<model-id>`) that only
+   the declaring plugin's harnesses request explicitly. The inference
+   client's manifest becomes data-driven to carry them (below).
+5. **Cloud model providers are declarative, and they live in the inference
+   plane.** This amends 08's pricing note that a cloud offering "is an idea
+   only": user-configured cloud access via plugins is now supported —
+   strictly opt-in, visibly separate from local models, keys stored locally,
+   never a default. A provider is a declaration (OpenAI-compatible base URL,
+   key reference, model list), not code; `hearthd` proxies generation to it
+   for exactly those models. The desktop app is unchanged by design — it
+   already talks to `hearthd` for all inference, so cloud models arrive
+   through the same contract with a `location: "cloud"` flag the UI must
+   surface.
+6. **No third-party code in `hearthd`.** The Rust daemon accepts
+   declarations (models, providers), never plugin code. Code-carrying
+   extensibility on the inference client lives in its Tauri shell UI, which
+   hosts the same renderer plugin runtime as the desktop app.
+7. **Trust model: disclosure, review, consent.** No plugin sandbox in v1.
+   Install shows a consent card built from the manifest's disclosures
+   (network endpoints, model downloads with sizes, file access outside the
+   data root). Plugin-registered tools carry the `mutating` flag and route
+   through `PermissionPolicy` like every built-in tool. Directory policies
+   copy Obsidian's: no client-side telemetry, no code obfuscation, no
+   injected ads, disclosed network use, removal on violation. This answers
+   the disclosure gap named in
+   [`07-local-agent-rework.md`](07-local-agent-rework.md).
+8. **Distribution: sideload first, GitHub catalog later.** Dropping a folder
+   into the plugins/themes directory works from day one (it is also the
+   developer loop). The community catalog (a public repo, PR submission,
+   automated checks plus human review, in-app browser) ships with the SDK
+   publication, not before, and rides GitHub releases so we host nothing.
+
+## Themes
+
+**What exists**: one token file (`packages/ui/src/theme.css`) defining ~20
+color/radius/shadow variables on `.hs-app`, a `data-theme` switch with
+hard-coded `light`/`dark` palettes, and a `ThemeRoot` component. The desktop
+app pins dark; the webapp has a cookie-backed preference.
+
+**What a theme is**: a folder with `manifest.json` (name, version, author,
+minimum contract version, base scheme) and `theme.css`. The CSS overrides
+token variables and, where needed, component selectors. `base: light | dark`
+declares which built-in palette the theme extends, so scheme-dependent
+rendering (shadows, images) stays correct.
+
+**What must change to make themes real**:
+
+- **Widen the token surface.** Today's tokens cover color, radius and
+  shadow; spacing, the typographic scale and per-component values live in
+  Tailwind utility classes compiled at build time, out of any theme's reach.
+  The token set grows to spacing steps, font sizes/weights, and
+  component-level variables (button, card, bubble, consent card, avatar
+  frame), and `packages/ui` components consume tokens instead of hard-coded
+  utilities wherever a theme should plausibly reach.
+- **Stable class names are public API.** Every `packages/ui` component gets
+  a documented `hs-*` class name. Once themes exist, these names and the
+  broad DOM shape freeze — renames become breaking changes. Choose them
+  deliberately, once.
+- **Runtime loading.** The app injects the active theme's CSS after the
+  design system's own stylesheet, per surface, with no rebuild. Theme
+  switching is file selection plus style-tag replacement.
+- **A shared appearance config.** `%LOCALAPPDATA%\Hearthscale\shared\appearance.json`
+  holds the scheme preference (`system | light | dark`) and the selected
+  theme; each app may hold an override in its own data dir. The desktop
+  app's pinned `theme="dark"` is replaced by this preference. The webapp
+  keeps its cookie mechanism and does not load community themes (frozen
+  surface, per 08 decision 3).
+
+The avatar is themeable through what it already exposes — colorways,
+`--hs-eye`, and the gradient stops — surfaced as tokens. The rig itself is
+vendored and no theme or plugin ever patches it.
+
+## Plugins
+
+**The manifest** (`manifest.json`, schema in `packages/contract`, mirrored in
+`hearthd`'s contract module where relevant):
+
+```jsonc
+{
+  "id": "music-studio",            // unique, catalog-enforced
+  "name": "Music Studio",
+  "version": "1.0.0",              // semver, must match the release tag
+  "minContract": 3,                // CONTRACT_VERSION gate, told loudly when old
+  "surfaces": ["desktop"],         // "desktop" | "inference" | both
+  "entitlement": "free",           // free | licensed | subscription
+  "disclosures": {
+    "network": [],                 // endpoints + why; empty means offline
+    "filesOutsideDataRoot": []     // paths + why
+  },
+  "models": [                      // optional, decision 4
+    { "id": "songgen-v1", "url": "…", "sha256": "…", "bytes": 3200000000,
+      "engine": "llama-server", "launch": { } }
+  ],
+  "providers": []                  // optional, decision 5
+}
+```
+
+**The renderer half.** `main.js` loads into the surface's renderer (desktop
+renderer and/or inference shell UI, per `surfaces`). It imports two
+host-supplied runtime modules — the same mechanism as Obsidian's `obsidian`
+module, resolved by the plugin host, not bundled:
+
+- **`hearthscale`** — the platform API. Register a view, a settings tab, a
+  command, a tool-result renderer (replacing the hard-coded tool→chip map),
+  an avatar preset/colorway (spec JSON only, never rig code). Read app
+  identity (surface, version, paths). Get the session-API client on the
+  desktop surface and the control-API client on both. Per-plugin storage (a
+  data directory plus a small JSON store). Every registration returns
+  through a cleanup registry so disable/unload is hot and leak-free.
+- **`@hearthscale/ui`** — the design system at runtime: the component
+  library including `HearthAvatar`. This is what makes third-party UI look
+  native by construction and keeps 09's rule ("`packages/ui` is the only
+  source of UI components") true for code we do not write. Today the
+  library is compiled into each app's bundle with no runtime surface; the
+  plugin host exposes it as a shared runtime module and the apps consume it
+  the same way.
+
+**The harness half.** A plugin's manifest may name a harness entry point that
+runs in the desktop app's main process (Node), providing
+`Harness { id, systemPrompt, tools }` implementations to the harness
+registry. Tools declare `mutating` and inherit consent. The music studio is
+the shape-proving example: a full-screen view built from `@hearthscale/ui`,
+a harness whose tools drive composition, and a declared song model that
+`hearthd` downloads on consent.
+
+**Lifecycle.** Enable/disable in settings is hot: load runs `main.js` and
+collects registrations; disable runs the cleanup registry and drops the
+module. The entitlement check runs at every harness launch (08's choke
+point, unchanged). A dev-mode reload command closes the developer loop.
+
+## The harness registry
+
+Today `startServer` takes exactly one harness and `GET /harness` returns one
+identity. The registry replaces the singleton:
+
+- `startServer({ harnesses, … })` — the registry, with the chat harness as
+  the only built-in entry.
+- `GET /harness` returns the list; sessions carry a harness id; new-session
+  creation selects one (default: chat).
+- MCP tools join the harness they are configured for instead of being pushed
+  into the singleton.
+- The renderer's hard-coded single-view layout becomes a minimal workspace:
+  the active harness's view fills the main surface, and registered views are
+  reachable from a rail. The chat UI becomes the first registered view — per
+  08, if chat needs a bypass, the interface is wrong.
+
+## Models and providers in the inference plane
+
+- **The bundle manifest becomes data-driven.** Today it is embedded at
+  compile time. It becomes: the curated tier manifest (shipped and updated
+  with the app) plus plugin-declared model entries, merged at runtime.
+  Curated tiers keep their invariants — few, versioned, router-targeted.
+  Plugin models are namespaced, excluded from the router taxonomy, counted
+  by the residency planner, evictable, and sha256-verified by the existing
+  downloader. Download starts only after the install consent card that
+  showed the size.
+- **Providers.** A provider declaration registers an OpenAI-compatible
+  upstream (base URL, key reference, model ids). Keys go in the OS keychain
+  on the inference machine, referenced by name from config, never stored in
+  the manifest or synced. `hearthd` proxies `/v1` generation for provider
+  models and reports them via the contract with `location: "cloud"`;
+  everything else in the daemon treats them as models with zero download and
+  zero VRAM. Surfaces must render cloud models visibly distinct — the
+  offline promise is the product, and a cloud path is never silent. An
+  OpenRouter plugin is then: a provider declaration plus a settings panel in
+  the shell UI for the key — no Rust, no daemon changes.
+
+## Build order
+
+Ordered so every slice lands something usable alone, earliest the things
+that get more expensive the longer they wait:
+
+| Slice | Contents |
+| --- | --- |
+| 1. Theme foundation | Widen tokens; `hs-*` class names on `packages/ui`; runtime theme loading; shared appearance config; desktop scheme preference replaces pinned dark |
+| 2. Harness registry | Registry in `packages/harness`; per-session harness selection; `GET /harness` lists; renderer workspace shell with chat as the first registered view |
+| 3. Plugin host, desktop | Manifest schema in `packages/contract`; loader + lifecycle + cleanup registry; `hearthscale` and `@hearthscale/ui` runtime modules; sideloading; install consent card |
+| 4. Plugin models | Data-driven manifest in `hearthd`; namespaced plugin entries; download consent flow |
+| 5. Providers | Provider declarations; keychain-backed keys; `/v1` proxy; `location: "cloud"` through the contract; shell settings surface |
+| 6. Plugin host, inference shell | The renderer plugin runtime in the Tauri shell UI; `surfaces` honored end to end; theme carry-over verified on both apps |
+| 7. Catalog + SDK | Published typings + docs; catalog repo, submission checks, policies; in-app browser. Gated on 08 decision 8 and rides the installer/signing work in [`12-installer.md`](12-installer.md) |
+
+Slices 1–2 are cheap now and expensive later (class names and the registry
+freeze into public API the moment third-party code exists). Slice 7 is
+explicitly later — nothing before it requires hosting, accounts, or public
+commitment.
+
+## Open decisions
+
+Not settled; must not be guessed:
+
+- The module-resolution mechanism for host-supplied runtime modules in each
+  surface (import map, host `require`, or a bundler contract) — decide in
+  slice 3 with real code.
+- View-registration granularity for the workspace shell (full-screen views
+  only, or also side panels and status items) — decide in slice 2 from the
+  chat refactor.
+- Whether plugin settings live in one settings surface or per-plugin views —
+  decide in slice 3.
+- Disk budget policy for plugin models (per plugin? global? prompt at
+  threshold?) — decide in slice 4.
+- Provider key UX on a paired-inference setup (the key lives on the
+  inference machine; where is it entered?) — decide in slice 5.
+- Catalog governance: review capacity, policy text, dispute handling — with
+  slice 7, alongside all pricing numbers (revenue share stays open per 08).
+- Everything 08 and 10 list as open, unchanged.

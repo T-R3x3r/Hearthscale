@@ -1,5 +1,13 @@
 # Architecture
 
+> **Superseded on `feat/greenfield` (2026-08-17).** This document describes
+> the pre-greenfield stack (`apps/web`, `client/`, the WebSocket broker). On
+> the greenfield branch, the current architecture lives in
+> [`mvp/09-repo-structure.md`](mvp/09-repo-structure.md) and
+> [`mvp/10-inference-plane.md`](mvp/10-inference-plane.md); the extension
+> platform in [`mvp/13-extension-platform.md`](mvp/13-extension-platform.md).
+> This file remains accurate for `main` only.
+
 How the Hearthscale website and web app are built. This is the decided
 architecture — follow it. Deploy specifics live in [`DEPLOY.md`](DEPLOY.md);
 brand/visual rules in [`BRAND.md`](BRAND.md).
