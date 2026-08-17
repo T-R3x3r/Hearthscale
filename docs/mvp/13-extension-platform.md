@@ -313,19 +313,26 @@ session API.
    it opens that session. This is the in-app half of proactive assistants;
    off-machine channels (texting services) are ordinary plugin tools under
    the consent model.
-3. **Sessions capability.** An authenticated session-API client handed to
+3. **Deep links.** The `hearthscale://` scheme registered with the OS:
+   any link anywhere on the machine opens the app at a specific place —
+   a session, a settings section, a plugin view (plugins register routes
+   for their own views). The glue between the app and everything outside
+   it: notification clicks, the community page's install buttons, shared
+   "look at this conversation" links. Built after notifications, whose
+   clicks are its first emitter.
+4. **Sessions capability.** An authenticated session-API client handed to
    tools and harness activation, so an agent can spawn another session,
    send it prompts, wait on or stream its progress, and message other
    agents — orchestrators and agent teams as plain tool calls. Ships with
    spawn depth and count limits, and consent cards raised by background
    sessions must surface on whatever the user is viewing.
-4. **Standing grants.** Durable allows beyond today's folder writes, for
+5. **Standing grants.** Durable allows beyond today's folder writes, for
    recurring proactive actions a consent card cannot interrupt (the 8:00
    message while the user sleeps). The consent-design-heavy piece;
    decision 14's per-plugin trust toggle covers the trust-fully end, so
    this only needs to serve the middle ground between ask-always and
    trust-fully.
-5. **Secrets vault.** One central store for the user's keys and secrets —
+6. **Secrets vault.** One central store for the user's keys and secrets —
    account-scoped ideally, device-scoped when not signed in — held in the
    OS keychain behind the platform seam, entered once by the user. A
    plugin reads a secret through a one-time permission ("may OpenRouter
@@ -335,7 +342,7 @@ session API.
    devices (and under what encryption) is decided when accounts grow that
    far; the vault itself does not wait for that answer.
 
-With these five, a Poke-shaped proactive assistant and cron-style
+With these six, a Poke-shaped proactive assistant and cron-style
 automation are plugins, not runtime forks.
 
 ## Build order
