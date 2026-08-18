@@ -366,7 +366,32 @@ session API.
    devices (and under what encryption) is decided when accounts grow that
    far; the vault itself does not wait for that answer.
 
-With these seven, a Poke-shaped proactive assistant and cron-style
+8. **Memory** (direction decided 2026-08-18). Three tiers:
+   - **Per-session plugin memory.** The enabler is small and comes
+     first: tool execution learns which session it runs in (the server
+     already knows; the loop passes it through), and session deletion
+     informs the harness. With that, a plugin shards its own storage by
+     session — each song project, each persona chat, its own memory. No
+     new store needed.
+   - **Account-wide long-term memory.** One shared store of durable
+     facts about the user — account-scoped, device-scoped when signed
+     out, exactly the vault's scoping. Plugins read it only through a
+     one-time permission that becomes a standing, revocable grant (the
+     vault's access pattern too): granted, a plugin instantly knows your
+     stuff; denied, it starts blank. The store is the user's, not any
+     plugin's — visible, editable and deletable entry by entry.
+   - **Plugin-scoped long-term memory.** A plugin that is denied the
+     shared store — or simply prefers privacy — builds its own long-term
+     memory in its own storage, no grant needed, never leaving the
+     plugin.
+   Open at build time: how entries get written (extraction by the
+   utility model, an explicit remember tool, or both), the entry format,
+   and the surface where the user reads and prunes their memory. The
+   privacy weight is real: memory is the most personal data the product
+   holds, and the same rules apply as everywhere — on the device, never
+   in our database, nothing silent.
+
+With these eight, a Poke-shaped proactive assistant and cron-style
 automation are plugins, not runtime forks.
 
 ## Build order
