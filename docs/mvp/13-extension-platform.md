@@ -428,3 +428,9 @@ policy and provider-key UX; what remains:
 - Everything 08 and 10 list as open, unchanged. (Bring-your-own-loop,
   briefly open here, was closed by decision 15: the shared loop is the
   only loop.)
+- **Inbound MCP** — exposing plugin tools, harness spawning and
+  marketplace install to any MCP-capable agent, including external ones —
+  is a noted future direction ([`SOMEDAY.md`](SOMEDAY.md), 2026-08-26),
+  not scope here. Its one present-day consequence: plugin tool
+  declarations stay caller-agnostic — no tool contract may assume the
+  internal loop is the only caller it will ever have.

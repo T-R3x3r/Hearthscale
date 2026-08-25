@@ -9,6 +9,54 @@ Each entry records the date it was noted, what the thing is, and why it fits
 this product in particular — so a future reader can re-evaluate it without
 re-researching it.
 
+## Plugins callable over MCP — the inbound server (noted 2026-08-26)
+
+**What:** Hearthscale gains an **inbound MCP surface**, so any MCP-capable
+agent — the central chat agent, another plugin's harness, or an external
+agent entirely (Claude, a coding CLI, whatever the user runs) — can operate
+the platform through tools:
+
+- **Call a plugin's tools.** A plugin may expose (a subset of) its harness
+  tools over MCP; the music studio's composition tools become callable by
+  any agent, not only from inside its own view.
+- **Spawn installed plugins.** Launching a harness session or opening a
+  plugin view is itself an exposed tool, so an outside agent can start the
+  studio and drive it.
+- **Browse the marketplace and install plugins,** behind user permission —
+  discovery and install-with-consent as tools, so an agent can fetch a
+  capability it is missing.
+
+**Why it fits here:** it is the symmetric half of what is already decided.
+[`06-agent-harness.md`](06-agent-harness.md) §5 built the outbound MCP
+*client*; this makes the platform a *server*, and the machinery it needs
+already has names in [`13-extension-platform.md`](13-extension-platform.md):
+the harness registry knows every plugin's tools, the sessions capability
+defines spawn, the consent model governs every mutating call no matter who
+makes it, and the entitlement choke point still gates paid plugins. Done
+right, Hearthscale becomes the local tool hub for whichever agent the user
+prefers — the plugins are the value, and MCP makes them reachable without
+making anything about them cloud-shaped.
+
+**Boundaries that carry over unchanged:**
+
+- **13 decision 15 stands.** An external agent brings its own loop, but the
+  inbound surface exposes *tool calls*, never hosts that loop — every call
+  still lands in the runtime's session/consent machinery.
+- **Consent is per-caller.** An external agent is a remote surface like the
+  phone: it gets a standing, revocable grant created by approval on the
+  desktop, and its mutating calls raise the same cards. Cards from a caller
+  no window is watching must surface wherever the user is (capability 4's
+  rule already says this for background sessions).
+
+**What it presupposes, which is why it is not v1:** the plugin host, the
+harness registry and the marketplace (13's slices 2, 3 and 7) all built
+first; a pairing/grant story for external callers; and a stability decision,
+because an exposed tool name and schema become public API the moment an
+outside agent depends on them. **The one thing to take into account now:**
+plugin tool declarations must stay caller-agnostic — nothing about a tool's
+contract may assume the internal loop is the only thing that will ever call
+it. 13's open-decisions list carries this pointer.
+
 ## Feedback, wishes and bug reports through the agent (noted 2026-08-25)
 
 **What:** the product's own feedback channel is the chat agent. The default
