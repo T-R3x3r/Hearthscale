@@ -7,6 +7,7 @@
  * quiet disclosure lines that fold into "Worked" when the turn settles.
  */
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -254,11 +255,14 @@ export function ChatView(props: ChatViewProps) {
   }, [props.subscribeTurn, props.refreshSessions, resetTurn]);
 
   // Rough context estimate against the chat model, for the composer ring.
+  // The history's character count is settled between turns; only the live
+  // stream length moves per token.
+  const historyChars = useMemo(() => JSON.stringify(props.messages).length, [props.messages]);
   useEffect(() => {
-    const chars = JSON.stringify(props.messages).length + streamText.length;
+    const chars = historyChars + streamText.length;
     const pct = Math.min(100, Math.round(((chars / 4) * 100) / Math.max(1, props.contextTokens)));
     props.onContextPct(pct);
-  }, [props.messages, streamText, props.contextTokens]);
+  }, [historyChars, streamText, props.contextTokens]);
 
   const sendText = async (text: string) => {
     if (!text.trim()) return;
@@ -276,8 +280,12 @@ export function ChatView(props: ChatViewProps) {
     }
   };
 
+  // Settled turns keep their object identities across streaming updates,
+  // so the runtime's per-message conversion cache holds and each token
+  // re-renders only the live turn.
+  const historyTurns = useMemo(() => turnsFromHistory(props.messages), [props.messages]);
   const turns = useMemo(() => {
-    const list = turnsFromHistory(props.messages);
+    const list = [...historyTurns];
     pendingUsers.forEach((text, i) =>
       list.push({ id: `p${i}`, role: 'user', text, tools: [], running: false }),
     );
@@ -285,7 +293,7 @@ export function ChatView(props: ChatViewProps) {
       list.push({ id: 'live', role: 'assistant', text: streamText, tools: liveTools, running: true });
     }
     return list;
-  }, [props.messages, pendingUsers, streamText, liveTools, running]);
+  }, [historyTurns, pendingUsers, streamText, liveTools, running]);
 
   const turnById = useMemo(() => new Map(turns.map((t) => [t.id, t])), [turns]);
 
@@ -330,6 +338,15 @@ export function ChatView(props: ChatViewProps) {
 
   const elapsed = turnStart ? ((Date.now() - turnStart) / 1000).toFixed(1) : null;
 
+  const toggleWorked = useCallback(
+    (id: string) => setOpenWorked((m) => ({ ...m, [id]: !m[id] })),
+    [],
+  );
+  const toggleCall = useCallback(
+    (cid: string) => setOpenCall((m) => ({ ...m, [cid]: !m[cid] })),
+    [],
+  );
+
   const renderTurn = (id: string) => {
     const turn = turnById.get(id);
     if (!turn) return null;
@@ -338,9 +355,9 @@ export function ChatView(props: ChatViewProps) {
       <AssistantTurn
         turn={turn}
         workedOpen={openWorked[turn.id] ?? false}
-        onToggleWorked={() => setOpenWorked((m) => ({ ...m, [turn.id]: !m[turn.id] }))}
+        onToggleWorked={toggleWorked}
         openCall={openCall}
-        onToggleCall={(cid) => setOpenCall((m) => ({ ...m, [cid]: !m[cid] }))}
+        onToggleCall={toggleCall}
       />
     );
   };
@@ -736,7 +753,7 @@ function ContextRing({
   );
 }
 
-function UserBubble({ text }: { text: string }) {
+const UserBubble = memo(function UserBubble({ text }: { text: string }) {
   return (
     <div
       className="hs-turn"
@@ -771,11 +788,12 @@ function UserBubble({ text }: { text: string }) {
       </div>
     </div>
   );
-}
+});
 
 /** An assistant turn: running turns show live tool lines; settled turns
- *  fold them into one "Worked" line above the reply. */
-function AssistantTurn({
+ *  fold them into one "Worked" line above the reply. Memoized — settled
+ *  turns keep stable props, so streaming re-renders only the live turn. */
+const AssistantTurn = memo(function AssistantTurn({
   turn,
   workedOpen,
   onToggleWorked,
@@ -784,7 +802,7 @@ function AssistantTurn({
 }: {
   turn: ShellMsg;
   workedOpen: boolean;
-  onToggleWorked: () => void;
+  onToggleWorked: (id: string) => void;
   openCall: Record<string, boolean>;
   onToggleCall: (id: string) => void;
 }) {
@@ -807,7 +825,7 @@ function AssistantTurn({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 7, margin: '6px 0 0' }}>
           <div
             className="hs-work"
-            onClick={onToggleWorked}
+            onClick={() => onToggleWorked(turn.id)}
             style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
           >
             <span style={{ fontSize: 13.5, color: 'var(--mut)', userSelect: 'none' }}>
@@ -895,7 +913,7 @@ function AssistantTurn({
       )}
     </div>
   );
-}
+});
 
 function ToolLine({
   tool,

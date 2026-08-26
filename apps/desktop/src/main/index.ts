@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
 import { join } from 'node:path';
-import { BrowserWindow, app, dialog, ipcMain, nativeTheme, shell } from 'electron';
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, shell } from 'electron';
 import { loadTheme, readAppearance, themeColor } from '../shared/appearance.ts';
 import type { TierBundle } from '@hearthscale/contract';
 import {
@@ -158,6 +158,10 @@ async function start(): Promise<void> {
       sandbox: false,
     },
   });
+  // The default application menu was invisible under the hidden title bar
+  // but still alive — accelerators registered, structures resident. The
+  // shell owns every shortcut, so no menu exists at all.
+  Menu.setApplicationMenu(null);
   win.setMenuBarVisibility(false);
 
   // The shell draws its own caption buttons; this channel is how they act.
