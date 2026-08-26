@@ -1,9 +1,10 @@
 /**
- * The one popup primitive, two frost levels: hover tips use the light
- * recipe (1px blur), context menus and pickers the heavy frost
+ * The shell's one popup primitive, two frost levels: hover tips use the
+ * light recipe (1px blur), context menus and pickers the heavy frost
  * (blur 14 / saturate 1.35). Anchors are runtime values measured from the
  * clicked element — the one sanctioned style-hole. A 12px grace halo
- * around every menu dismisses on mouse-leave.
+ * around every menu dismisses on mouse-leave. Requires an `.hs-shell`
+ * token scope.
  */
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 
@@ -30,6 +31,7 @@ export function anchorFrom(key: string, e: ReactMouseEvent<HTMLElement>): MenuAn
   };
 }
 
+/** The heavy-frost popup surface a context menu or picker sits on. @category Overlays */
 export function MenuSurface({
   anchor,
   align = 'left',
@@ -78,6 +80,7 @@ export function MenuSurface({
   );
 }
 
+/** One row of a shell menu: glyph, label, optional sub/chip/check. @category Overlays */
 export function MItem({
   icon,
   label,
@@ -116,7 +119,13 @@ export function MItem({
     >
       {icon}
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
-        <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', color: danger ? 'var(--bad)' : undefined }}>
+        <span
+          style={{
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            color: danger ? 'var(--bad)' : undefined,
+          }}
+        >
           {label}
         </span>
         {sub && <span style={{ fontSize: 10.5, color: 'var(--dim)' }}>{sub}</span>}
@@ -144,11 +153,12 @@ export function MItem({
   );
 }
 
+/** Hairline between menu groups. @category Overlays */
 export function MDivider() {
   return <div style={{ height: 1, background: 'var(--tipline)', margin: '4px 6px' }} />;
 }
 
-/** Mono-caps section label inside a menu (model picker sections). */
+/** Mono-caps section label inside a menu (model picker sections). @category Overlays */
 export function MSection({ children }: { children: ReactNode }) {
   return (
     <div
@@ -165,7 +175,7 @@ export function MSection({ children }: { children: ReactNode }) {
   );
 }
 
-/** Hover tip content box; the parent carries `hs-tipwrap` and position. */
+/** Hover tip content box; the parent carries `hs-tipwrap` and position. @category Overlays */
 export function Tip({
   style,
   title,

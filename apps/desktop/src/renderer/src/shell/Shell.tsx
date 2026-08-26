@@ -15,22 +15,19 @@ import {
 import type { ModelInfo, TierBundle } from '@hearthscale/contract';
 import { LOOPBACK_PORT } from '@hearthscale/contract';
 import type { PluginEntry, SessionData, SessionEvent } from '@hearthscale/harness';
-import { Mark } from '@hearthscale/ui';
-import { createSession, deleteSession, listPlugins, listSessions, subscribeEvents } from '../api.ts';
-import { useViews } from '../workspace.tsx';
-import { ChatView, type AccessLevel } from './ChatView.tsx';
-import { PANEL_DEFAULT, RightPanel, newTabId, type PanelState } from './RightPanel.tsx';
-import { Sidebar, type ShellPlugin } from './Sidebar.tsx';
-import { TitleBar } from './TitleBar.tsx';
-import { SettingsModal } from './SettingsModal.tsx';
-import { anchorFrom, MDivider, MItem, MenuSurface, MSection, Tip, type MenuAnchor } from './menus.tsx';
 import {
+  anchorFrom,
   ArchiveGlyph,
   ChevronDownGlyph,
   CloudGlyph,
   LaptopGlyph,
   LockClosedGlyph,
   LockOpenGlyph,
+  Mark,
+  MDivider,
+  MenuSurface,
+  MItem,
+  MSection,
   PanelClosedGlyph,
   PanelOpenGlyph,
   PencilGlyph,
@@ -38,8 +35,17 @@ import {
   PlugGlyph,
   SideNarrowGlyph,
   SideWideGlyph,
+  Tip,
   TrashGlyph,
-} from './icons.tsx';
+  type MenuAnchor,
+} from '@hearthscale/ui';
+import { createSession, deleteSession, listPlugins, listSessions, subscribeEvents } from '../api.ts';
+import { useViews } from '../workspace.tsx';
+import { ChatView, type AccessLevel } from './ChatView.tsx';
+import { PANEL_DEFAULT, RightPanel, newTabId, type PanelState } from './RightPanel.tsx';
+import { Sidebar, type ShellPlugin } from './Sidebar.tsx';
+import { TitleBar } from './TitleBar.tsx';
+import { SettingsModal } from './SettingsModal.tsx';
 
 const GRAIN =
   'url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E)';

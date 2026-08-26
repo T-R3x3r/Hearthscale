@@ -15,7 +15,6 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
-import { getPanelViews, subscribePanelViews, type PanelView } from '../plugins.tsx';
 import {
   BackGlyph,
   CloseGlyph,
@@ -30,7 +29,8 @@ import {
   ReloadGlyph,
   SearchGlyph,
   TreeChevronGlyph,
-} from './icons.tsx';
+} from '@hearthscale/ui';
+import { getPanelViews, subscribePanelViews, type PanelView } from '../plugins.tsx';
 
 export interface PanelTab {
   id: string;

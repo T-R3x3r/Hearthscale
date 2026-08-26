@@ -6,8 +6,15 @@
  * interactive element opts out.
  */
 import type { CSSProperties, ReactNode } from 'react';
-import { Lockup } from '@hearthscale/ui';
-import { GearGlyph, HelpGlyph, PersonGlyph, WinCloseGlyph, WinMaxGlyph, WinMinGlyph } from './icons.tsx';
+import {
+  GearGlyph,
+  HelpGlyph,
+  Lockup,
+  PersonGlyph,
+  WinCloseGlyph,
+  WinMaxGlyph,
+  WinMinGlyph,
+} from '@hearthscale/ui';
 
 const drag = { WebkitAppRegion: 'drag' } as CSSProperties;
 const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties;

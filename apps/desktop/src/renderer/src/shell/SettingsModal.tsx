@@ -6,9 +6,17 @@
 import { useState, type ReactNode } from 'react';
 import type { TierBundle } from '@hearthscale/contract';
 import type { PluginEntry } from '@hearthscale/harness';
-import { Mark } from '@hearthscale/ui';
+import {
+  CloseGlyph,
+  GearGlyph,
+  KeyboardGlyph,
+  Mark,
+  PackageGlyph,
+  PaletteGlyph,
+  PlugGlyph,
+  SearchGlyph,
+} from '@hearthscale/ui';
 import { getSettingsTabs, setPluginEnabled } from '../plugins.tsx';
-import { CloseGlyph, GearGlyph, KeyboardGlyph, PackageGlyph, PaletteGlyph, PlugGlyph, SearchGlyph } from './icons.tsx';
 
 type PageId = string;
 

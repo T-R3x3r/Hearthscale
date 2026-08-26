@@ -6,7 +6,7 @@
  */
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import type { SessionData } from '@hearthscale/harness';
-import { DotsGlyph, MarketGlyph, PinGlyph, PlusGlyph } from './icons.tsx';
+import { DotsGlyph, MarketGlyph, PinGlyph, PlusGlyph } from '@hearthscale/ui';
 
 export interface ShellPlugin {
   id: string;

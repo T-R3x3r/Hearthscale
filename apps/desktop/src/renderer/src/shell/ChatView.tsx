@@ -23,9 +23,6 @@ import {
 import { IMAGE_MARKER } from '@hearthscale/harness/src/events.ts';
 import type { ChatMessage } from '@hearthscale/contract';
 import type { SessionEvent } from '@hearthscale/harness';
-import { Mark } from '@hearthscale/ui';
-import { answerConsent, abortTurn, sendMessage } from '../api.ts';
-import { toolChips } from '../plugins.tsx';
 import {
   AttachPlusGlyph,
   ChevronDownGlyph,
@@ -33,11 +30,14 @@ import {
   CopyGlyph,
   LockClosedGlyph,
   LockOpenGlyph,
+  Mark,
   PencilGlyph,
   RetryGlyph,
   SendGlyph,
   TurnMark,
-} from './icons.tsx';
+} from '@hearthscale/ui';
+import { answerConsent, abortTurn, sendMessage } from '../api.ts';
+import { toolChips } from '../plugins.tsx';
 
 export type AccessLevel = 'Supervised' | 'Auto-accept edits' | 'Full access';
 

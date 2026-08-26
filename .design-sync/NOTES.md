@@ -109,6 +109,19 @@ next sync too). `conventions.md` gained the chat-type tokens and the
 stable-class-name rule. New in the project: `guidelines/redesign-handoff.md`
 and its screenshots — the brief for the redesign pass.
 
+## Re-sync 2026-08-26 — the shell primitives joined the library
+
+The desktop shell's shared primitives moved from `apps/desktop/src/renderer/
+src/shell/` into `packages/ui` and synced: `shell-icons.tsx` (the 45-glyph
+solid-mark set plus `TurnMark`) and `ShellMenu.tsx` (`MenuSurface`, `MItem`,
+`MDivider`, `MSection`, `Tip`, plus the non-component `anchorFrom`/
+`MenuAnchor`). 51 new components uploaded with authored previews and grades;
+136 total, render check clean. Shell previews wrap their stage in an
+`.hs-shell` div for the token scope — the DS preview environment renders
+them in the light colorway. The big shell surfaces (Shell, Sidebar,
+TitleBar, ChatView, RightPanel, SettingsModal) stay app-side composition;
+only the reusable vocabulary lives in the package.
+
 ## Re-sync risks
 
 - **Drift between the apps and `packages/ui`** remains until the greenfield

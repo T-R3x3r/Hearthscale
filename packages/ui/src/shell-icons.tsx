@@ -1,9 +1,10 @@
 /**
  * The solid-mark icon set: stamp-like geometric fills with punched
  * counters, viewBox 20, currentColor, evenodd. Paths are verbatim from the
- * shell design (docs/design/shell-mockup/Shell.dc.html). The globe is
- * Bootstrap Icons' globe-europe-africa-fill (MIT), scaled 1.25× into the
- * 20-viewBox.
+ * shell design (docs/design/shell-mockup/Shell.dc.html). This set is the
+ * shell's icon vocabulary; the stroked set in `icons.tsx` belongs to the
+ * pre-shell surfaces. The globe is Bootstrap Icons'
+ * globe-europe-africa-fill (MIT), scaled 1.25× into the 20-viewBox.
  */
 import { useId, type CSSProperties } from 'react';
 
@@ -22,91 +23,128 @@ function glyph(d: string) {
   };
 }
 
+/** Help. @category Icons */
 export const HelpGlyph = glyph(
   'M10 2.5a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15ZM7.4 6.2h5.2v3.6h-2.1v1.7H8.4V8.9h2.1v-1H7.4V6.2Zm1 7h2.1v2H8.4v-2Z',
 );
+/** Profile. @category Icons */
 export const PersonGlyph = glyph(
   'M10 2.8a3.4 3.4 0 1 1 0 6.8 3.4 3.4 0 0 1 0-6.8ZM3.8 17a6.2 6.2 0 0 1 12.4 0v.5H3.8V17Z',
 );
+/** Settings. @category Icons */
 export const GearGlyph = glyph(
   'M10 2.6l6.4 3.7v7.4L10 17.4l-6.4-3.7V6.3L10 2.6Zm0 4.9a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
 );
+/** Horizontal overflow. @category Icons */
 export const DotsGlyph = glyph(
   'M5 8.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm5 0a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm5 0a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Z',
 );
+/** Vertical overflow. @category Icons */
 export const KebabGlyph = glyph(
   'M10 3.4a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm0 5.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm0 5.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Z',
 );
-export const PlusGlyph = glyph(
-  'M8.7 3.5h2.6v5.2h5.2v2.6h-5.2v5.2H8.7v-5.2H3.5V8.7h5.2V3.5Z',
-);
+/** New session, new tab. @category Icons */
+export const PlusGlyph = glyph('M8.7 3.5h2.6v5.2h5.2v2.6h-5.2v5.2H8.7v-5.2H3.5V8.7h5.2V3.5Z');
+/** Pin. @category Icons */
 export const PinGlyph = glyph('M8 3h4v4.8l2.3 2.4v1.8h-3.2V17h-2.2v-5H5.7v-1.8L8 7.8V3Z');
+/** Rename. @category Icons */
 export const PencilGlyph = glyph('M12.9 3.1l4 4-9.3 9.3H3.6v-4l9.3-9.3Z');
+/** Archive. @category Icons */
 export const ArchiveGlyph = glyph('M3 4h14v3.4H3V4Zm1 4.4h12V17H4V8.4Zm4 1.6h4v1.7H8V10Z');
+/** Delete. @category Icons */
 export const TrashGlyph = glyph('M8 3h4l.6 1.5H16V6H4V4.5h3.4L8 3ZM5 7.5h10L14.2 17H5.8L5 7.5Z');
-export const ChevronRightGlyph = glyph(
-  'M7.1 3.9 13.2 10l-6.1 6.1-1.6-1.6L10 10 5.5 5.5l1.6-1.6Z',
-);
+/** Disclosure, closed. @category Icons */
+export const ChevronRightGlyph = glyph('M7.1 3.9 13.2 10l-6.1 6.1-1.6-1.6L10 10 5.5 5.5l1.6-1.6Z');
+/** Disclosure, open; dropdowns. @category Icons */
 export const ChevronDownGlyph = glyph('M10 13.4 4.6 8l1.6-1.6L10 10.2l3.8-3.8L15.4 8 10 13.4Z');
+/** Local device model. @category Icons */
 export const LaptopGlyph = glyph(
   'M4 4h12v8.2H4V4Zm1.7 1.6v5h8.6v-5H5.7ZM2.5 13.4h15v1.6h-15v-1.6Z',
 );
+/** Cloud model. @category Icons */
 export const CloudGlyph = glyph(
   'M6.6 15.5a3.6 3.6 0 0 1-.5-7.16 4.7 4.7 0 0 1 9.15.75 3.25 3.25 0 0 1-.75 6.41H6.6Z',
 );
+/** Confirmation tick. @category Icons */
 export const CheckGlyph = glyph('M8.2 14.4 4.2 10.4l1.5-1.5 2.5 2.5 6.1-6.1 1.5 1.5-7.6 7.6Z');
+/** Sidebar expanded. @category Icons */
 export const SideWideGlyph = glyph('M3 3.5h14v13H3v-13Zm5.2 1.7v9.6h7.1V5.2H8.2Z');
+/** Sidebar collapsed. @category Icons */
 export const SideNarrowGlyph = glyph('M3 3.5h14v13H3v-13Zm3.2 1.7v9.6h9.1V5.2H6.2Z');
+/** Right panel closed. @category Icons */
 export const PanelClosedGlyph = glyph('M3 3.5h14v13H3v-13Zm1.7 1.7v9.6h9.1V5.2H4.7Z');
+/** Right panel open. @category Icons */
 export const PanelOpenGlyph = glyph('M3 3.5h14v13H3v-13Zm1.7 1.7v9.6h7.1V5.2H4.7Z');
+/** Community marketplace. @category Icons */
 export const MarketGlyph = glyph(
   'M3 3h5.4v5.4H3V3Zm0 8.6h5.4V17H3v-5.4Zm8.6 0H17V17h-5.4v-5.4ZM13.9 1.8l3.2 3.2-3.2 3.2-3.2-3.2 3.2-3.2Z',
 );
+/** File-tree folder. @category Icons */
 export const FolderGlyph = glyph('M3 5h5.2l1.5 1.8H17v9.7H3V5Z');
+/** File-tree document. @category Icons */
 export const DocGlyph = glyph('M5 2.5h6.5L15 6v11.5H5v-15Z');
-export const BackGlyph = glyph('M10.8 3.9 4.7 10l6.1 6.1 1.6-1.6-3.4-3.4h7.8v-2.2H9l3.4-3.4-1.6-1.6Z');
+/** Browser back. @category Icons */
+export const BackGlyph = glyph(
+  'M10.8 3.9 4.7 10l6.1 6.1 1.6-1.6-3.4-3.4h7.8v-2.2H9l3.4-3.4-1.6-1.6Z',
+);
+/** Browser forward. @category Icons */
 export const ForwardGlyph = glyph(
   'M9.2 3.9 15.3 10l-6.1 6.1-1.6-1.6 3.4-3.4H3.2v-2.2H11L7.6 5.5l1.6-1.6Z',
 );
+/** Browser reload. @category Icons */
 export const ReloadGlyph = glyph(
   'M10 4.6V1.9l4.2 3.4L10 8.7V6.4a3.8 3.8 0 1 0 3.8 4.1h1.8A5.6 5.6 0 1 1 10 4.6Z',
 );
+/** Panel full-width. @category Icons */
 export const ExpandGlyph = glyph(
   'M11.4 3.3h5.3v5.3l-2-2-2.5 2.5-1.3-1.3 2.5-2.5-2-2ZM8.6 16.7H3.3v-5.3l2 2 2.5-2.5 1.3 1.3-2.5 2.5 2 2Z',
 );
+/** Search. @category Icons */
 export const SearchGlyph = glyph(
   'M8.8 3a5.8 5.8 0 0 1 4.6 9.3l3.4 3.4-1.6 1.6-3.4-3.4A5.8 5.8 0 1 1 8.8 3Zm0 2.2a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2Z',
 );
+/** Go to address. @category Icons */
 export const GoGlyph = glyph('M7 4.8h8.2V13h-2.2V8.6l-6.4 6.4-1.6-1.6 6.4-6.4H7V4.8Z');
+/** Composer send. @category Icons */
 export const SendGlyph = glyph('M10 4.2 15.2 9.4l-1.4 1.4-2.8-2.8v7.8H9V8l-2.8 2.8L4.8 9.4 10 4.2Z');
+/** Regenerate a turn. @category Icons */
 export const RetryGlyph = glyph(
   'M10 4.6V1.9l4.2 3.4L10 8.7V6.4a3.8 3.8 0 1 0 3.8 4.1h1.8A5.6 5.6 0 1 1 10 4.6Z',
 );
+/** Edit a message. @category Icons */
 export const EditGlyph = glyph(
   'M4 13.2 12.6 4.6l2.8 2.8L6.8 16H4v-2.8Zm10.2-10.2 1.4-1.4 2.8 2.8-1.4 1.4-2.8-2.8Z',
 );
+/** Composer attach. @category Icons */
 export const AttachPlusGlyph = glyph('M9 4h2v5h5v2h-5v5H9v-5H4V9h5V4Z');
+/** Access locked down. @category Icons */
 export const LockClosedGlyph = glyph(
   'M10 2.8a3.6 3.6 0 0 1 3.6 3.6V8H15v8.5H5V8h1.4V6.4A3.6 3.6 0 0 1 10 2.8Zm0 1.7A1.9 1.9 0 0 0 8.1 6.4V8h3.8V6.4A1.9 1.9 0 0 0 10 4.5Z',
 );
+/** Access opened up. @category Icons */
 export const LockOpenGlyph = glyph(
   'M10 2.8a3.6 3.6 0 0 1 3.55 3l-1.7.35A1.9 1.9 0 0 0 8.1 6.4V8H15v8.5H5V8h1.4V6.4A3.6 3.6 0 0 1 10 2.8Z',
 );
+/** Appearance settings. @category Icons */
 export const PaletteGlyph = glyph(
   'M10 2.8c4.1 0 7.4 2.9 7.4 6.5 0 2.3-1.9 3.5-3.6 3.5h-1.6c-.9 0-1.4.6-1.4 1.3 0 .5.2.8.5 1.2.3.4.5.8.5 1.3 0 .9-.8 1.6-1.8 1.6-4.1 0-7.4-3.3-7.4-7.7S5.9 2.8 10 2.8ZM6.1 7.3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Zm3.9-2.6a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Zm3.9 2.6a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Z',
 );
+/** Keybinding settings. @category Icons */
 export const KeyboardGlyph = glyph(
   'M2.5 5.5h15v9h-15v-9Zm2 2v1.5h1.5V7.5H4.5Zm3 0v1.5H9V7.5H7.5Zm3 0v1.5h1.5V7.5h-1.5Zm3 0v1.5H15V7.5h-1.5Zm-9 3.5v1.5h1.5V11H4.5Zm3 0v1.5h6V11h-6Zm7.5 0v1.5H15V11h-1.5Z',
 );
+/** Plugin package. @category Icons */
 export const PackageGlyph = glyph(
   'M3.2 6 10 2.6 16.8 6v8L10 17.4 3.2 14V6Zm6.8-1.5L6 6.6l4 2 4-2-4-2.1ZM4.9 8v5l4.2 2.1v-5L4.9 8Zm10.2 0-4.2 2.1v5l4.2-2.1V8Z',
 );
+/** Provider integration. @category Icons */
 export const PlugGlyph = glyph(
   'M7 2.5h1.8V6h2.4V2.5H13V6h1.5v3.2a4.5 4.5 0 0 1-3.6 4.4v3.9H9.1v-3.9A4.5 4.5 0 0 1 5.5 9.2V6H7V2.5Z',
 );
+/** File-tree twisty. @category Icons */
 export const TreeChevronGlyph = glyph('M7.1 4.6 12.5 10l-5.4 5.4-1.5-1.5L9.5 10 5.6 6.1l1.5-1.5Z');
 
-/** The user-message copy glyph — two solid sheets, no evenodd punch. */
+/** The user-message copy glyph — two solid sheets, no evenodd punch. @category Icons */
 export function CopyGlyph({ size = 13, style }: GlyphProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 20 20" style={{ flex: 'none', ...style }}>
@@ -116,7 +154,7 @@ export function CopyGlyph({ size = 13, style }: GlyphProps) {
   );
 }
 
-/** Close cross on the 10-viewBox, as the window and tab closers draw it. */
+/** Close cross on the 10-viewBox, as the window and tab closers draw it. @category Icons */
 export function CloseGlyph({ size = 9, style }: GlyphProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 10 10" style={{ flex: 'none', ...style }}>
@@ -128,6 +166,7 @@ export function CloseGlyph({ size = 9, style }: GlyphProps) {
   );
 }
 
+/** Browser globe. @category Icons */
 export function GlobeGlyph({ size = 16, style }: GlyphProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 20 20" style={{ flex: 'none', ...style }}>
@@ -142,7 +181,7 @@ export function GlobeGlyph({ size = 16, style }: GlyphProps) {
   );
 }
 
-/** Window caption glyphs (10-viewBox strokes, as Windows draws them). */
+/** Window minimize caption glyph (10-viewBox stroke, as Windows draws it). @category Icons */
 export function WinMinGlyph() {
   return (
     <svg width={10} height={10} viewBox="0 0 10 10">
@@ -150,25 +189,41 @@ export function WinMinGlyph() {
     </svg>
   );
 }
+/** Window maximize caption glyph. @category Icons */
 export function WinMaxGlyph() {
   return (
     <svg width={10} height={10} viewBox="0 0 10 10">
-      <rect x={0.8} y={0.8} width={8.4} height={8.4} fill="none" stroke="currentColor" strokeWidth={1.1} />
+      <rect
+        x={0.8}
+        y={0.8}
+        width={8.4}
+        height={8.4}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.1}
+      />
     </svg>
   );
 }
+/** Window close caption glyph. @category Icons */
 export function WinCloseGlyph() {
   return (
     <svg width={10} height={10} viewBox="0 0 10 10">
-      <path d="M0.8 0.8l8.4 8.4M9.2 0.8 0.8 9.2" stroke="currentColor" strokeWidth={1.1} fill="none" />
+      <path
+        d="M0.8 0.8l8.4 8.4M9.2 0.8 0.8 9.2"
+        stroke="currentColor"
+        strokeWidth={1.1}
+        fill="none"
+      />
     </svg>
   );
 }
 
 /** The small gradient Mark that closes an assistant turn: the five bars
  *  as gradient-filled rounded rects. Fills, not strokes — a gradient
- *  stroke does not paint reliably here — and per-instance defs, since
- *  useId's colons are invalid inside url(#…). */
+ *  stroke does not paint reliably in Chromium — and per-instance defs,
+ *  since useId's colons are invalid inside url(#…).
+ *  @category Brand */
 export function TurnMark() {
   const id = `hsmg-${useId().replace(/:/g, '')}`;
   return (
