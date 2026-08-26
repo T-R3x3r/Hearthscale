@@ -665,12 +665,41 @@ interface Listing {
   files: string[];
 }
 
+/** Formats Chromium renders natively when a webview navigates to the file:
+ *  the built-in PDF viewer, the image viewer (incl. SVG), the media player
+ *  and plain HTML. Everything else falls back to text or the system app. */
+const NATIVE_VIEW_EXTS = new Set([
+  'pdf',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg',
+  'mp4', 'webm', 'ogv', 'mp3', 'wav', 'flac', 'm4a', 'aac', 'ogg', 'opus',
+  'html', 'htm',
+]);
+
+/** file:// URL for a local path, each segment percent-encoded. The drive
+ *  colon stays literal — Windows filenames cannot contain one elsewhere. */
+function fileUrl(path: string): string {
+  return (
+    'file:///' +
+    path
+      .replace(/\\/g, '/')
+      .split('/')
+      .map((s) => encodeURIComponent(s).replace(/%3A/gi, ':'))
+      .join('/')
+  );
+}
+
 /** The Files view: the workspace tree on the right, a preview on the left,
  *  served by the harness's silent-read routes. */
 function FilesTab() {
   const [listing, setListing] = useState<Listing | null>(null);
   const [filter, setFilter] = useState('');
-  const [preview, setPreview] = useState<{ path: string; text?: string; binary?: boolean; size: number } | null>(null);
+  const [preview, setPreview] = useState<{
+    path: string;
+    text?: string;
+    binary?: boolean;
+    native?: boolean;
+    size: number;
+  } | null>(null);
 
   const load = async (path?: string) => {
     const res = await fetch(
@@ -687,6 +716,11 @@ function FilesTab() {
   const openFile = async (name: string) => {
     if (!listing) return;
     const path = `${listing.path.replace(/[\\/]$/, '')}${listing.path.includes('/') ? '/' : '\\'}${name}`;
+    const ext = name.split('.').pop()?.toLowerCase() ?? '';
+    if (NATIVE_VIEW_EXTS.has(ext)) {
+      setPreview({ path, native: true, size: 0 });
+      return;
+    }
     const res = await fetch(`${window.hearthscale.harnessUrl}/fs/read?path=${encodeURIComponent(path)}`, {
       headers: { authorization: `Bearer ${window.hearthscale.token}` },
     });
@@ -718,15 +752,60 @@ function FilesTab() {
           {listing?.path ?? '…'}
         </span>
         <span style={{ flex: 1 }} />
+        {preview && (
+          <button
+            className="hs-glassbtn"
+            title="Open with the system app"
+            onClick={() => void window.hearthscale.openPath(preview.path)}
+            style={{
+              flex: 'none',
+              height: 24,
+              padding: '0 10px',
+              borderRadius: 6,
+              fontSize: 11,
+              fontFamily: 'var(--font-app)',
+              color: 'var(--mut)',
+              cursor: 'pointer',
+            }}
+          >
+            Open
+          </button>
+        )}
       </div>
       <div className="hs-rview" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', borderRight: '1px solid var(--tipline)' }}>
           {preview ? (
-            preview.binary ? (
+            preview.native ? (
+              // Keyed by path so a new file mounts a fresh guest; a changed
+              // src on a live webview restarts navigation mid-load.
+              <webview
+                key={preview.path}
+                src={fileUrl(preview.path)}
+                plugins=""
+                style={{ flex: 1, minHeight: 0, background: '#fff' } as CSSProperties}
+              />
+            ) : preview.binary ? (
               <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
-                <span style={{ fontSize: 12, color: 'var(--mut)' }}>
-                  Binary file · {(preview.size / 1024).toFixed(0)} KB
-                </span>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+                  <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+                    Binary file · {(preview.size / 1024).toFixed(0)} KB
+                  </span>
+                  <button
+                    className="hs-glassbtn"
+                    onClick={() => void window.hearthscale.openPath(preview.path)}
+                    style={{
+                      height: 28,
+                      padding: '0 13px',
+                      borderRadius: 8,
+                      fontSize: 12,
+                      fontFamily: 'var(--font-app)',
+                      color: 'var(--text)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Open with the system app
+                  </button>
+                </div>
               </div>
             ) : (
               <pre

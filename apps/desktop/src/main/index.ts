@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
 import { join } from 'node:path';
-import { BrowserWindow, app, dialog, ipcMain, nativeTheme } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain, nativeTheme, shell } from 'electron';
 import { loadTheme, readAppearance, themeColor } from '../shared/appearance.ts';
 import type { TierBundle } from '@hearthscale/contract';
 import {
@@ -167,6 +167,10 @@ async function start(): Promise<void> {
     else if (action === 'maximize') (win.isMaximized() ? win.unmaximize() : win.maximize());
     else if (action === 'close') win.close();
   });
+
+  // The Files view's "open with the system app" action. shell.openPath
+  // resolves to an empty string on success, an error message otherwise.
+  ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));
 
   // The window's backing color is main-process state: an appearance change
   // applies to the renderer by reload, but the first frame after a resize

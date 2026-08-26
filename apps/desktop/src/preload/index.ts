@@ -30,6 +30,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
     maximize: () => ipcRenderer.send('hs:window', 'maximize'),
     close: () => ipcRenderer.send('hs:window', 'close'),
   },
+  /** Opens a file with the OS default application. Resolves to an empty
+   *  string on success, an error message otherwise. */
+  openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),
   appearance: {
     scheme: appearance.scheme,
     theme: appearance.theme ? loadTheme(sharedDir, appearance.theme) : null,

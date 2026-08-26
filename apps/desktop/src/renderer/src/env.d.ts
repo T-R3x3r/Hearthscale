@@ -6,6 +6,9 @@ declare namespace React {
         src?: string;
         allowpopups?: string;
         partition?: string;
+        /** Presence enables browser plugins in the guest — Chromium's
+         *  built-in PDF viewer rides this. */
+        plugins?: string;
       };
     }
   }
@@ -23,6 +26,7 @@ interface Window {
     };
     platform: string;
     window: { minimize(): void; maximize(): void; close(): void };
+    openPath(path: string): Promise<string>;
     listThemes(): string[];
     setAppearance(next: {
       scheme: 'system' | 'light' | 'dark';
