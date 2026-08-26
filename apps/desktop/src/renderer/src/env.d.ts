@@ -8,6 +8,8 @@ interface Window {
       scheme: 'system' | 'light' | 'dark';
       theme: { name: string; base: 'light' | 'dark'; css: string } | null;
     };
+    platform: string;
+    window: { minimize(): void; maximize(): void; close(): void };
     listThemes(): string[];
     setAppearance(next: {
       scheme: 'system' | 'light' | 'dark';

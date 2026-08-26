@@ -32,8 +32,8 @@ export const listHarnesses = () => api<{ id: string; tools: string[] }[]>('/harn
 export const createSession = (harness?: string) =>
   api<SessionData>('/session', { method: 'POST', body: JSON.stringify({ harness }) });
 
-export const sendMessage = (id: string, text: string) =>
-  api(`/session/${id}/message`, { method: 'POST', body: JSON.stringify({ text }) });
+export const sendMessage = (id: string, text: string, model?: string) =>
+  api(`/session/${id}/message`, { method: 'POST', body: JSON.stringify({ text, model }) });
 
 export const abortTurn = (id: string) => api(`/session/${id}/abort`, { method: 'POST' });
 

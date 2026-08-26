@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
 import { join } from 'node:path';
-import { BrowserWindow, app, dialog, nativeTheme } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain, nativeTheme } from 'electron';
 import { loadTheme, readAppearance, themeColor } from '../shared/appearance.ts';
 import type { TierBundle } from '@hearthscale/contract';
 import {
@@ -132,27 +132,27 @@ async function start(): Promise<void> {
           : 'light'
         : appearance.scheme);
     return {
-      bg: (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#010409' : '#f8f7f4'),
-      symbol:
-        (theme && themeColor(theme.css, 'fg2')) ?? (scheme === 'dark' ? '#8b9ab4' : '#5a6579'),
+      bg: (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#0b0b0c' : '#eef0f2'),
     };
   };
-  const { bg, symbol } = frameColors();
+  const { bg } = frameColors();
 
   const win = new BrowserWindow({
-    width: 1240,
-    height: 820,
-    minWidth: 760,
-    minHeight: 520,
+    width: 1360,
+    height: 860,
+    minWidth: 860,
+    minHeight: 560,
     backgroundColor: bg,
     icon: join(import.meta.dirname, '../../resources/icon.png'),
-    // No OS title bar; the native caption buttons overlay the renderer's
-    // top-right corner and the renderer reserves a drag strip under them.
+    // No OS title bar and no native caption overlay: the shell draws its
+    // own window controls inside the glass grab bar (macOS keeps native
+    // traffic lights, which `titleBarStyle: 'hidden'` provides there).
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: bg, symbolColor: symbol, height: 32 },
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.mjs'),
       additionalArguments: [`--harness-port=${server.port}`, `--harness-token=${token}`],
+      // The right panel's browser view renders through <webview>.
+      webviewTag: true,
       // ESM preloads need the sandbox off; context isolation stays on and
       // is the boundary that matters.
       sandbox: false,
@@ -160,15 +160,19 @@ async function start(): Promise<void> {
   });
   win.setMenuBarVisibility(false);
 
-  // The overlay is main-process state: an appearance change applies to the
-  // renderer by reload, but the native frame must be recolored here. The
-  // OS scheme flipping under `system` arrives as a nativeTheme event; a
-  // settings change arrives as a write to one of the appearance files.
-  const recolorFrame = () => {
-    const colors = frameColors();
-    win.setBackgroundColor(colors.bg);
-    win.setTitleBarOverlay({ color: colors.bg, symbolColor: colors.symbol, height: 32 });
-  };
+  // The shell draws its own caption buttons; this channel is how they act.
+  // Window chrome is not product data — the session API stays untouched.
+  ipcMain.on('hs:window', (_event, action: string) => {
+    if (action === 'minimize') win.minimize();
+    else if (action === 'maximize') (win.isMaximized() ? win.unmaximize() : win.maximize());
+    else if (action === 'close') win.close();
+  });
+
+  // The window's backing color is main-process state: an appearance change
+  // applies to the renderer by reload, but the first frame after a resize
+  // paints this color. The OS scheme flipping under `system` arrives as a
+  // nativeTheme event; a settings change as a write to an appearance file.
+  const recolorFrame = () => win.setBackgroundColor(frameColors().bg);
   nativeTheme.on('updated', recolorFrame);
   for (const file of [join(sharedDir, 'appearance.json'), join(dataDir, 'appearance.json')]) {
     watchFile(file, { interval: 500 }, recolorFrame);

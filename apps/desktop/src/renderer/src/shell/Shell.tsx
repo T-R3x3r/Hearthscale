@@ -1,0 +1,606 @@
+/**
+ * The shell: one continuous frosted-glass sheet (grab bar + sidebar) over
+ * the color-blob layer, with the solid inner window floating on it. Owns
+ * the app-level state — plugins, sessions, selection, menus, per-session
+ * memory — and the one session-event subscription every part feeds from.
+ */
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
+import type { ModelInfo, TierBundle } from '@hearthscale/contract';
+import { LOOPBACK_PORT } from '@hearthscale/contract';
+import type { PluginEntry, SessionData, SessionEvent } from '@hearthscale/harness';
+import { Mark } from '@hearthscale/ui';
+import { createSession, deleteSession, listPlugins, listSessions, subscribeEvents } from '../api.ts';
+import { useViews } from '../workspace.tsx';
+import { ChatView, type AccessLevel } from './ChatView.tsx';
+import { Sidebar, type ShellPlugin } from './Sidebar.tsx';
+import { TitleBar } from './TitleBar.tsx';
+import { SettingsModal } from './SettingsModal.tsx';
+import { anchorFrom, MDivider, MItem, MenuSurface, MSection, Tip, type MenuAnchor } from './menus.tsx';
+import {
+  ArchiveGlyph,
+  ChevronDownGlyph,
+  CloudGlyph,
+  LaptopGlyph,
+  LockClosedGlyph,
+  LockOpenGlyph,
+  PencilGlyph,
+  PinGlyph,
+  PlugGlyph,
+  SideNarrowGlyph,
+  SideWideGlyph,
+  TrashGlyph,
+} from './icons.tsx';
+
+const GRAIN =
+  'url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E)';
+
+interface SessionMemory {
+  draft?: string;
+  access?: AccessLevel;
+  model?: string;
+}
+
+export function Shell() {
+  const [plugins, setPlugins] = useState<PluginEntry[]>([]);
+  const [sessions, setSessions] = useState<SessionData[]>([]);
+  const [bundle, setBundle] = useState<TierBundle | null>(null);
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem('shell:collapsed') === 'true',
+  );
+  const [openLists, setOpenLists] = useState<Record<string, boolean>>({ chat: true });
+  const [selPlugin, setSelPlugin] = useState('chat');
+  const [selSession, setSelSession] = useState<string | null>(null);
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
+  const [menuSession, setMenuSession] = useState<string | null>(null);
+  const [menuPlugin, setMenuPlugin] = useState<string | null>(null);
+  const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
+  const [ctxPct, setCtxPct] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const views = useViews();
+  const menuTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const listeners = useRef(new Set<(event: SessionEvent) => void>());
+
+  const refreshSessions = useCallback(async () => {
+    const list = await listSessions();
+    setSessions(list);
+    return list;
+  }, []);
+
+  // One subscription for the window's lifetime; the chat view listens
+  // through the fan-out, and a finished turn anywhere refreshes the lists.
+  useEffect(() => {
+    return subscribeEvents((event) => {
+      for (const listener of listeners.current) listener(event);
+      if (event.type === 'finished') void refreshSessions();
+    });
+  }, [refreshSessions]);
+
+  const subscribeTurn = useCallback((fn: (event: SessionEvent) => void) => {
+    listeners.current.add(fn);
+    return () => listeners.current.delete(fn);
+  }, []);
+
+  // Boot: sessions, the plugin catalog, and the model bundle. Brief
+  // retries cover the harness server still binding.
+  useEffect(() => {
+    void (async () => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const list = await refreshSessions();
+          setPlugins(await listPlugins());
+          const chatSessions = list.filter((s) => (s.harness ?? 'chat') === 'chat');
+          if (chatSessions.length) setSelSession(chatSessions[0].id);
+          break;
+        } catch {
+          if (attempt >= 4) break;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+      }
+      try {
+        const res = await fetch(`http://127.0.0.1:${LOOPBACK_PORT}/control/bundle`);
+        if (res.ok) setBundle((await res.json()) as TierBundle);
+      } catch {
+        // The inference client's absence surfaces on the first turn.
+      }
+    })();
+  }, [refreshSessions]);
+
+  useEffect(() => {
+    localStorage.setItem('shell:collapsed', String(collapsed));
+  }, [collapsed]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setCollapsed((c) => !c);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const shellPlugins: ShellPlugin[] = useMemo(() => {
+    const fromCatalog = plugins
+      .filter((p) => p.enabled && p.manifest.surfaces.includes('desktop'))
+      .map((p) => {
+        const view = views.find((v) => v.id === p.manifest.id);
+        return {
+          id: p.manifest.id,
+          name: p.manifest.name,
+          logo: view?.icon ?? <PlugGlyph size={18} />,
+          hasSessions: p.hasHarness,
+        };
+      });
+    return [
+      { id: 'chat', name: 'Chat', logo: <Mark width={18} height={14} />, hasSessions: true },
+      ...fromCatalog,
+    ];
+  }, [plugins, views]);
+
+  const closeMenus = useCallback(() => {
+    setMenu((m) => {
+      if (!m || m.closing) return m;
+      clearTimeout(menuTimer.current);
+      menuTimer.current = setTimeout(() => {
+        setMenu(null);
+        setMenuSession(null);
+        setMenuPlugin(null);
+      }, 140);
+      return { ...m, closing: true };
+    });
+  }, []);
+
+  const openMenu = (key: string, e: ReactMouseEvent<HTMLElement>) => {
+    e.stopPropagation();
+    clearTimeout(menuTimer.current);
+    if (menu?.key === key && !menu.closing) {
+      closeMenus();
+      return;
+    }
+    setMenu(anchorFrom(key, e));
+  };
+
+  const session = sessions.find((s) => s.id === selSession) ?? null;
+  const memKey = selSession ?? `new:${selPlugin}`;
+  const mem = memory[memKey] ?? {};
+  const patchMem = (patch: SessionMemory) =>
+    setMemory((m) => ({ ...m, [memKey]: { ...(m[memKey] ?? {}), ...patch } }));
+
+  const localModels = useMemo(
+    () => (bundle?.models ?? []).filter((m) => m.role === 'chat' && !m.location),
+    [bundle],
+  );
+  const cloudModels = useMemo(
+    () => (bundle?.models ?? []).filter((m) => m.location === 'cloud'),
+    [bundle],
+  );
+  const defaultModel = localModels[0];
+  const modelId = mem.model ?? session?.model ?? defaultModel?.id;
+  const modelInfo: ModelInfo | undefined = [...localModels, ...cloudModels].find(
+    (m) => m.id === modelId,
+  );
+  const modelIsCloud = modelInfo?.location === 'cloud';
+  const contextTokens = (modelInfo?.contextLength || defaultModel?.contextLength) ?? 16384;
+  const access: AccessLevel = mem.access ?? 'Supervised';
+
+  const activeView = views.find((v) => v.id === selPlugin);
+  const showChat = !activeView || selPlugin === 'chat';
+  const pluginName = shellPlugins.find((p) => p.id === selPlugin)?.name ?? selPlugin;
+  const pluginLogo = shellPlugins.find((p) => p.id === selPlugin)?.logo;
+
+  const openSession = (id: string) => {
+    const s = sessions.find((x) => x.id === id);
+    setSelSession(id);
+    if (s) setSelPlugin(s.harness ?? 'chat');
+  };
+
+  const openPlugin = (pluginId: string) => {
+    setSelPlugin(pluginId);
+    const list = sessions.filter((s) => (s.harness ?? 'chat') === pluginId);
+    setSelSession(list.length ? list[0].id : null);
+  };
+
+  const newSession = async (pluginId: string) => {
+    const s = await createSession(pluginId);
+    await refreshSessions();
+    setSelPlugin(pluginId);
+    setSelSession(s.id);
+    setOpenLists((m) => ({ ...m, [pluginId]: true }));
+  };
+
+  const ensureSession = async () => {
+    if (selSession) return selSession;
+    const s = await createSession(selPlugin);
+    await refreshSessions();
+    setSelSession(s.id);
+    return s.id;
+  };
+
+  const removeSession = async (id: string) => {
+    await deleteSession(id);
+    const list = await refreshSessions();
+    if (selSession === id) {
+      const remaining = list.filter((s) => (s.harness ?? 'chat') === selPlugin);
+      setSelSession(remaining.length ? remaining[0].id : null);
+    }
+  };
+
+  const ViewBody = activeView?.component;
+
+  return (
+    <div
+      className="hs-shell"
+      data-collapsed={collapsed ? 'true' : 'false'}
+      onClick={closeMenus}
+      style={{
+        position: 'relative',
+        height: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
+      <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', background: 'var(--fadeL)' }} />
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          background: 'var(--glass)',
+          backdropFilter: 'blur(36px) saturate(1.45)',
+          WebkitBackdropFilter: 'blur(36px) saturate(1.45)',
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          background: 'var(--gloss)',
+          boxShadow: 'inset 0 1px 0 var(--glossline)',
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          zIndex: 90,
+          opacity: 'var(--grain)' as unknown as number,
+          backgroundImage: GRAIN,
+          backgroundSize: '140px 140px',
+        }}
+      />
+
+      <TitleBar onSettings={() => setSettingsOpen(true)} />
+
+      <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
+        <div className="hs-side" style={{ flex: 'none', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <Sidebar
+            collapsed={collapsed}
+            plugins={shellPlugins}
+            sessions={sessions}
+            selectedSession={selSession}
+            selectedPlugin={selPlugin}
+            openLists={openLists}
+            menuPlugin={menuPlugin}
+            menuSession={menuSession}
+            onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
+            onOpenPlugin={openPlugin}
+            onOpenSession={openSession}
+            onNewSession={(id) => void newSession(id)}
+            onPluginMenu={(id, e) => {
+              setMenuPlugin(id);
+              openMenu('plugin', e);
+            }}
+            onSessionMenu={(id, e) => {
+              setMenuSession(id);
+              openMenu('session', e);
+            }}
+          />
+        </div>
+
+        <div style={{ position: 'relative', flex: 1, minWidth: 0, padding: '0 6px 6px 4px' }}>
+          <div
+            style={{
+              position: 'relative',
+              height: '100%',
+              borderRadius: 12,
+              background: 'var(--win)',
+              border: '1px solid var(--winb)',
+              boxShadow: 'var(--wshadow)',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 20,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                height: 46,
+                flex: 'none',
+                padding: '0 12px 0 8px',
+                borderBottom: '1px solid var(--line)',
+              }}
+            >
+              <span
+                className="hs-tipwrap hs-hovmut"
+                onClick={() => setCollapsed((c) => !c)}
+                style={{
+                  position: 'relative',
+                  display: 'grid',
+                  placeItems: 'center',
+                  width: 30,
+                  height: 30,
+                  borderRadius: 6,
+                  color: 'var(--dim)',
+                  cursor: 'pointer',
+                }}
+              >
+                {collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
+                <Tip style={{ top: 34, left: 0 }} title="Toggle sidebar" chip="Ctrl+B" />
+              </span>
+
+              <span
+                style={{
+                  display: 'grid',
+                  placeItems: 'center',
+                  width: 22,
+                  height: 22,
+                  marginRight: -4,
+                  transform: 'translateY(-1px)',
+                  color: 'var(--text)',
+                }}
+              >
+                {pluginLogo}
+              </span>
+              <span style={{ fontSize: 15.5, fontWeight: 620, color: 'var(--mut)', whiteSpace: 'nowrap' }}>
+                {pluginName}
+              </span>
+              {session && (
+                <>
+                  <span
+                    style={{
+                      fontSize: 18.5,
+                      fontWeight: 620,
+                      color: 'var(--dim)',
+                      transform: 'scaleY(1.12)',
+                    }}
+                  >
+                    /
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 15.5,
+                      fontWeight: 620,
+                      color: 'var(--text)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      minWidth: 0,
+                    }}
+                  >
+                    {session.title}
+                  </span>
+                </>
+              )}
+
+              <span style={{ flex: 1 }} />
+              {showChat && modelInfo && (
+                <span
+                  className={`hs-tipwrap hs-hovbox${menu?.key === 'model' ? ' hs-boxsel' : ''}`}
+                  onClick={(e) => openMenu('model', e)}
+                  style={{
+                    position: 'relative',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    height: 26,
+                    padding: '0 8px',
+                    borderRadius: 6,
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                  }}
+                >
+                  {modelIsCloud ? (
+                    <CloudGlyph size={16} style={{ color: 'var(--mut)' }} />
+                  ) : (
+                    <LaptopGlyph size={16} style={{ color: 'var(--mut)' }} />
+                  )}
+                  <span
+                    style={{
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: 11,
+                      letterSpacing: '0.1em',
+                      color: 'var(--mut)',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    {modelInfo.name}
+                  </span>
+                  <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />
+                  {menu?.key !== 'model' && (
+                    <Tip
+                      style={{ top: 32, right: 0 }}
+                      title={modelIsCloud ? 'Runs in the cloud' : 'Runs locally'}
+                      sub={modelIsCloud ? `via ${modelId?.split(':')[1]?.split('/')[0] ?? 'provider'}` : 'on this computer'}
+                    />
+                  )}
+                </span>
+              )}
+            </div>
+
+            <div style={{ position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex' }}>
+              <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+                {showChat ? (
+                  <ChatView
+                    sessionId={selSession}
+                    messages={session?.messages ?? []}
+                    greeting="The hearth is lit."
+                    draft={mem.draft ?? ''}
+                    onDraftChange={(text) => patchMem({ draft: text })}
+                    ensureSession={ensureSession}
+                    refreshSessions={refreshSessions}
+                    subscribeTurn={subscribeTurn}
+                    model={mem.model ?? session?.model}
+                    contextTokens={contextTokens}
+                    access={access}
+                    onAccessClick={(e) => openMenu('access', e)}
+                    accessMenuOpen={menu?.key === 'access'}
+                    onCtxClick={(e) => openMenu('ctx', e)}
+                    ctxMenuOpen={menu?.key === 'ctx'}
+                    onContextPct={setCtxPct}
+                  />
+                ) : (
+                  ViewBody && (
+                    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden auto' }}>
+                      <ViewBody />
+                    </div>
+                  )
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {menu?.key === 'plugin' && menuPlugin && (
+        <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
+          <MItem label="Plugin settings" onClick={closeMenus} />
+          <MDivider />
+          <MItem danger icon={<TrashGlyph size={14} />} label="Remove plugin" onClick={closeMenus} />
+        </MenuSurface>
+      )}
+
+      {menu?.key === 'session' && menuSession && (
+        <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
+          <MItem icon={<PencilGlyph size={14} />} label="Rename" onClick={closeMenus} />
+          <MItem icon={<ArchiveGlyph size={14} />} label="Archive" onClick={closeMenus} />
+          <MItem icon={<PinGlyph size={14} />} label="Pin" onClick={closeMenus} />
+          <MDivider />
+          <MItem
+            danger
+            icon={<TrashGlyph size={14} />}
+            label="Delete"
+            onClick={() => {
+              const id = menuSession;
+              closeMenus();
+              void removeSession(id);
+            }}
+          />
+        </MenuSurface>
+      )}
+
+      {menu?.key === 'model' && (
+        <MenuSurface anchor={menu} align="right" onDismiss={closeMenus} minWidth={238}>
+          <MSection>ON THIS DEVICE</MSection>
+          {localModels.map((m) => (
+            <MItem
+              key={m.id}
+              icon={<LaptopGlyph size={14} />}
+              label={m.name}
+              selected={m.id === modelId}
+              checked={m.id === modelId}
+              onClick={() => {
+                patchMem({ model: m.id });
+                closeMenus();
+              }}
+            />
+          ))}
+          {cloudModels.length > 0 && (
+            <>
+              <MDivider />
+              <MSection>CLOUD PROVIDERS</MSection>
+              {cloudModels.map((m) => (
+                <MItem
+                  key={m.id}
+                  icon={<CloudGlyph size={14} />}
+                  label={m.name}
+                  selected={m.id === modelId}
+                  checked={m.id === modelId}
+                  onClick={() => {
+                    patchMem({ model: m.id });
+                    closeMenus();
+                  }}
+                />
+              ))}
+            </>
+          )}
+        </MenuSurface>
+      )}
+
+      {menu?.key === 'access' && (
+        <MenuSurface anchor={menu} dir="up" onDismiss={closeMenus} minWidth={216}>
+          <MItem
+            icon={<LockClosedGlyph size={14} />}
+            label="Supervised"
+            sub="Approves every action"
+            selected={access === 'Supervised'}
+            checked={access === 'Supervised'}
+            onClick={() => {
+              patchMem({ access: 'Supervised' });
+              closeMenus();
+            }}
+          />
+          <MItem
+            icon={<PencilGlyph size={14} />}
+            label="Auto-accept edits"
+            sub="Edits apply automatically"
+            selected={access === 'Auto-accept edits'}
+            checked={access === 'Auto-accept edits'}
+            onClick={() => {
+              patchMem({ access: 'Auto-accept edits' });
+              closeMenus();
+            }}
+          />
+          <MItem
+            icon={<LockOpenGlyph size={14} />}
+            label="Full access"
+            sub="No approval prompts"
+            selected={access === 'Full access'}
+            checked={access === 'Full access'}
+            onClick={() => {
+              patchMem({ access: 'Full access' });
+              closeMenus();
+            }}
+          />
+        </MenuSurface>
+      )}
+
+      {menu?.key === 'ctx' && (
+        <MenuSurface anchor={menu} align="right" dir="up" onDismiss={closeMenus} minWidth={0}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '3px 6px', whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text)' }}>
+              Context {ctxPct}% full
+            </span>
+            <span style={{ fontSize: 10.5, color: 'var(--mut)' }}>
+              {100 - ctxPct}% remaining before compaction
+            </span>
+          </div>
+        </MenuSurface>
+      )}
+
+      {settingsOpen && (
+        <SettingsModal
+          plugins={plugins}
+          bundle={bundle}
+          onClose={() => setSettingsOpen(false)}
+          onPluginsChanged={() => void listPlugins().then(setPlugins)}
+        />
+      )}
+    </div>
+  );
+}

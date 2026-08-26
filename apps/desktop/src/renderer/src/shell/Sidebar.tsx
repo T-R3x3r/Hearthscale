@@ -1,0 +1,383 @@
+/**
+ * The sidebar: a flat list of installed plugins (Chat first), each row
+ * expanding its session list behind one rounded guide line. Wide 236px ↔
+ * rail 60px; the shell root's data-collapsed drives the width transition.
+ * Rows never navigate — only sessions do; rail icons navigate directly.
+ */
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import type { SessionData } from '@hearthscale/harness';
+import { DotsGlyph, MarketGlyph, PinGlyph, PlusGlyph } from './icons.tsx';
+
+export interface ShellPlugin {
+  id: string;
+  name: string;
+  logo: ReactNode;
+  /** Sessions group under the plugin's harness id; view-only plugins
+   *  navigate directly instead. */
+  hasSessions: boolean;
+}
+
+export interface SidebarProps {
+  collapsed: boolean;
+  plugins: ShellPlugin[];
+  sessions: SessionData[];
+  selectedSession: string | null;
+  selectedPlugin: string | null;
+  openLists: Record<string, boolean>;
+  menuPlugin: string | null;
+  menuSession: string | null;
+  onToggleList: (pluginId: string) => void;
+  onOpenPlugin: (pluginId: string) => void;
+  onOpenSession: (id: string) => void;
+  onNewSession: (pluginId: string) => void;
+  onPluginMenu: (pluginId: string, e: ReactMouseEvent<HTMLElement>) => void;
+  onSessionMenu: (id: string, e: ReactMouseEvent<HTMLElement>) => void;
+}
+
+function RowAction({
+  title,
+  tight,
+  open,
+  onClick,
+  children,
+}: {
+  title: string;
+  tight?: boolean;
+  open?: boolean;
+  onClick: (e: ReactMouseEvent<HTMLElement>) => void;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className="hs-rowact hs-hovink"
+      data-open={open ? 'true' : 'false'}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick(e);
+      }}
+      title={title}
+      style={{
+        display: 'grid',
+        placeItems: 'center',
+        width: 24,
+        height: 26,
+        color: 'var(--dim)',
+        cursor: 'pointer',
+        flex: 'none',
+        marginLeft: tight ? -8 : undefined,
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function Sidebar(props: SidebarProps) {
+  const sessionsOf = (pluginId: string) =>
+    props.sessions.filter((s) => (s.harness ?? 'chat') === pluginId);
+
+  if (props.collapsed) {
+    return (
+      <div
+        style={{
+          width: 60,
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          padding: '6px 0 12px',
+        }}
+      >
+        <div
+          className="hs-scroll"
+          style={{
+            flex: 1,
+            minHeight: 0,
+            alignSelf: 'stretch',
+            overflow: 'hidden auto',
+            scrollbarGutter: 'stable both-edges',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 2,
+            paddingBottom: 64,
+            WebkitMaskImage:
+              'linear-gradient(180deg,#000 calc(100% - 64px),transparent calc(100% - 12px))',
+            maskImage: 'linear-gradient(180deg,#000 calc(100% - 64px),transparent calc(100% - 12px))',
+          }}
+        >
+          {props.plugins.map((p) => {
+            const active = props.selectedPlugin === p.id;
+            return (
+              <span
+                key={p.id}
+                title={p.name}
+                onClick={() => props.onOpenPlugin(p.id)}
+                className={active ? 'hs-boxact' : 'hs-hovbox'}
+                style={{
+                  display: 'grid',
+                  placeItems: 'center',
+                  width: 38,
+                  height: 34,
+                  borderRadius: 8,
+                  color: 'var(--text)',
+                  cursor: active ? undefined : 'pointer',
+                  flex: 'none',
+                }}
+              >
+                {p.logo}
+              </span>
+            );
+          })}
+        </div>
+        <span
+          title="Plugin Marketplace"
+          className="hs-glassbtn"
+          style={{
+            display: 'grid',
+            placeItems: 'center',
+            width: 44,
+            height: 40,
+            borderRadius: 8,
+            color: 'var(--text)',
+            cursor: 'pointer',
+            marginTop: 4,
+          }}
+        >
+          <MarketGlyph size={18} />
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      style={{
+        width: 236,
+        flex: 1,
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        padding: '6px 0 12px 10px',
+      }}
+    >
+      <div
+        className="hs-scroll"
+        style={{
+          flex: 1,
+          minHeight: 0,
+          overflow: 'hidden auto',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 2,
+          paddingRight: 4,
+          paddingBottom: 76,
+          WebkitMaskImage:
+            'linear-gradient(180deg,#000 calc(100% - 76px),transparent calc(100% - 14px))',
+          maskImage: 'linear-gradient(180deg,#000 calc(100% - 76px),transparent calc(100% - 14px))',
+        }}
+      >
+        {props.plugins.map((p) => {
+          const list = p.hasSessions ? sessionsOf(p.id) : [];
+          const open = props.openLists[p.id] ?? false;
+          const menuOpen = props.menuPlugin === p.id;
+          return (
+            <div key={p.id} style={{ display: 'contents' }}>
+              <div
+                className={`hs-plugrow hs-hovbox${menuOpen ? ' hs-boxsel' : ''}`}
+                onClick={() => (p.hasSessions ? props.onToggleList(p.id) : props.onOpenPlugin(p.id))}
+                style={{
+                  position: 'relative',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  height: 34,
+                  padding: '0 10px',
+                  borderRadius: 8,
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: 'var(--text)',
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                  flex: 'none',
+                }}
+              >
+                <span
+                  style={{
+                    display: 'grid',
+                    placeItems: 'center',
+                    width: 20,
+                    height: 20,
+                    marginRight: -4,
+                    transform: 'translateY(-1px)',
+                    color: 'var(--text)',
+                  }}
+                >
+                  {p.logo}
+                </span>
+                {p.name}
+                <span style={{ flex: 1 }} />
+                <RowAction title="Plugin menu" open={menuOpen} onClick={(e) => props.onPluginMenu(p.id, e)}>
+                  <DotsGlyph size={16} />
+                </RowAction>
+                {p.hasSessions && (
+                  <RowAction
+                    title="New session"
+                    tight
+                    onClick={() => props.onNewSession(p.id)}
+                  >
+                    <span style={{ marginRight: -6, display: 'grid', placeItems: 'center' }}>
+                      <PlusGlyph size={16} />
+                    </span>
+                  </RowAction>
+                )}
+              </div>
+              {p.hasSessions && (
+                <div className="hs-sess" data-open={open ? 'true' : 'false'}>
+                  <div style={{ minHeight: 0, overflow: 'hidden' }}>
+                    <div
+                      style={{
+                        position: 'relative',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 1,
+                        padding: '2px 0 8px 18px',
+                      }}
+                    >
+                      <span
+                        style={{
+                          position: 'absolute',
+                          left: 10,
+                          top: 4,
+                          bottom: 12,
+                          width: 2,
+                          borderRadius: 1,
+                          background: 'var(--sline)',
+                        }}
+                      />
+                      {list.map((s) => {
+                        const selected = props.selectedSession === s.id;
+                        const sMenuOpen = props.menuSession === s.id;
+                        return (
+                          <div key={s.id} style={{ display: 'flex' }}>
+                            <div
+                              className={`hs-sessrow hs-hovbox-ink${selected || sMenuOpen ? ' hs-boxsel' : ''}`}
+                              onClick={() => props.onOpenSession(s.id)}
+                              style={{
+                                position: 'relative',
+                                flex: 1,
+                                height: 28,
+                                display: 'flex',
+                                alignItems: 'center',
+                                borderRadius: 6,
+                                fontSize: 12,
+                                color: 'var(--mut)',
+                                cursor: 'pointer',
+                                userSelect: 'none',
+                                minWidth: 0,
+                              }}
+                            >
+                              <span
+                                className="hs-stitle"
+                                style={{
+                                  flex: 1,
+                                  padding: '0 8px',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                }}
+                              >
+                                {s.title}
+                              </span>
+                              <span
+                                className="hs-rowact"
+                                data-open={sMenuOpen ? 'true' : 'false'}
+                                style={{
+                                  position: 'absolute',
+                                  right: 4,
+                                  top: '50%',
+                                  transform: 'translateY(-50%)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                }}
+                              >
+                                <span
+                                  className="hs-hovink"
+                                  onClick={(e) => e.stopPropagation()}
+                                  title="Pin session"
+                                  style={{
+                                    display: 'grid',
+                                    placeItems: 'center',
+                                    width: 24,
+                                    height: 26,
+                                    color: 'var(--dim)',
+                                    cursor: 'pointer',
+                                    flex: 'none',
+                                  }}
+                                >
+                                  <PinGlyph size={15} />
+                                </span>
+                                <span
+                                  className="hs-hovink"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    props.onSessionMenu(s.id, e);
+                                  }}
+                                  title="Session menu"
+                                  style={{
+                                    display: 'grid',
+                                    placeItems: 'center',
+                                    width: 24,
+                                    height: 26,
+                                    color: 'var(--dim)',
+                                    cursor: 'pointer',
+                                    flex: 'none',
+                                    marginLeft: -8,
+                                  }}
+                                >
+                                  <DotsGlyph size={16} />
+                                </span>
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ flex: 'none', display: 'flex', flexDirection: 'column', gap: 2, paddingRight: 4 }}>
+        <div
+          className="hs-glassbtn"
+          style={{
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 10,
+            height: 40,
+            padding: '0 10px',
+            borderRadius: 8,
+            fontSize: 12.5,
+            fontWeight: 600,
+            color: 'var(--text)',
+            cursor: 'pointer',
+            userSelect: 'none',
+            marginTop: 2,
+          }}
+        >
+          <span
+            style={{ display: 'grid', placeItems: 'center', width: 20, height: 20, marginRight: -4 }}
+          >
+            <MarketGlyph size={18} />
+          </span>
+          Plugin Marketplace
+        </div>
+      </div>
+    </div>
+  );
+}

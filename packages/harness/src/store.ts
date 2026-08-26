@@ -14,6 +14,9 @@ export interface SessionData {
   /** The harness this session runs under. A session that names none, or
    *  names one that is not installed, runs under the default harness. */
   harness?: string;
+  /** The model this session's turns request; absent means the server's
+   *  default chat model. Cloud-provider ids pass through unchanged. */
+  model?: string;
   createdAt: string;
   updatedAt: string;
   /** The full transcript, never truncated — surfaces render all of it. */

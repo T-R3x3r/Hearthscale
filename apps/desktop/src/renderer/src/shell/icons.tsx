@@ -1,0 +1,182 @@
+/**
+ * The solid-mark icon set: stamp-like geometric fills with punched
+ * counters, viewBox 20, currentColor, evenodd. Paths are verbatim from the
+ * shell design (docs/design/shell-mockup/Shell.dc.html). The globe is
+ * Bootstrap Icons' globe-europe-africa-fill (MIT), scaled 1.25× into the
+ * 20-viewBox.
+ */
+import type { CSSProperties } from 'react';
+
+export interface GlyphProps {
+  size?: number;
+  style?: CSSProperties;
+}
+
+function glyph(d: string) {
+  return function Glyph({ size = 16, style }: GlyphProps) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 20 20" style={{ flex: 'none', ...style }}>
+        <path d={d} fill="currentColor" fillRule="evenodd" />
+      </svg>
+    );
+  };
+}
+
+export const HelpGlyph = glyph(
+  'M10 2.5a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15ZM7.4 6.2h5.2v3.6h-2.1v1.7H8.4V8.9h2.1v-1H7.4V6.2Zm1 7h2.1v2H8.4v-2Z',
+);
+export const PersonGlyph = glyph(
+  'M10 2.8a3.4 3.4 0 1 1 0 6.8 3.4 3.4 0 0 1 0-6.8ZM3.8 17a6.2 6.2 0 0 1 12.4 0v.5H3.8V17Z',
+);
+export const GearGlyph = glyph(
+  'M10 2.6l6.4 3.7v7.4L10 17.4l-6.4-3.7V6.3L10 2.6Zm0 4.9a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
+);
+export const DotsGlyph = glyph(
+  'M5 8.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm5 0a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm5 0a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Z',
+);
+export const KebabGlyph = glyph(
+  'M10 3.4a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm0 5.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm0 5.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Z',
+);
+export const PlusGlyph = glyph(
+  'M8.7 3.5h2.6v5.2h5.2v2.6h-5.2v5.2H8.7v-5.2H3.5V8.7h5.2V3.5Z',
+);
+export const PinGlyph = glyph('M8 3h4v4.8l2.3 2.4v1.8h-3.2V17h-2.2v-5H5.7v-1.8L8 7.8V3Z');
+export const PencilGlyph = glyph('M12.9 3.1l4 4-9.3 9.3H3.6v-4l9.3-9.3Z');
+export const ArchiveGlyph = glyph('M3 4h14v3.4H3V4Zm1 4.4h12V17H4V8.4Zm4 1.6h4v1.7H8V10Z');
+export const TrashGlyph = glyph('M8 3h4l.6 1.5H16V6H4V4.5h3.4L8 3ZM5 7.5h10L14.2 17H5.8L5 7.5Z');
+export const ChevronRightGlyph = glyph(
+  'M7.1 3.9 13.2 10l-6.1 6.1-1.6-1.6L10 10 5.5 5.5l1.6-1.6Z',
+);
+export const ChevronDownGlyph = glyph('M10 13.4 4.6 8l1.6-1.6L10 10.2l3.8-3.8L15.4 8 10 13.4Z');
+export const LaptopGlyph = glyph(
+  'M4 4h12v8.2H4V4Zm1.7 1.6v5h8.6v-5H5.7ZM2.5 13.4h15v1.6h-15v-1.6Z',
+);
+export const CloudGlyph = glyph(
+  'M6.6 15.5a3.6 3.6 0 0 1-.5-7.16 4.7 4.7 0 0 1 9.15.75 3.25 3.25 0 0 1-.75 6.41H6.6Z',
+);
+export const CheckGlyph = glyph('M8.2 14.4 4.2 10.4l1.5-1.5 2.5 2.5 6.1-6.1 1.5 1.5-7.6 7.6Z');
+export const SideWideGlyph = glyph('M3 3.5h14v13H3v-13Zm5.2 1.7v9.6h7.1V5.2H8.2Z');
+export const SideNarrowGlyph = glyph('M3 3.5h14v13H3v-13Zm3.2 1.7v9.6h9.1V5.2H6.2Z');
+export const PanelClosedGlyph = glyph('M3 3.5h14v13H3v-13Zm1.7 1.7v9.6h9.1V5.2H4.7Z');
+export const PanelOpenGlyph = glyph('M3 3.5h14v13H3v-13Zm1.7 1.7v9.6h7.1V5.2H4.7Z');
+export const MarketGlyph = glyph(
+  'M3 3h5.4v5.4H3V3Zm0 8.6h5.4V17H3v-5.4Zm8.6 0H17V17h-5.4v-5.4ZM13.9 1.8l3.2 3.2-3.2 3.2-3.2-3.2 3.2-3.2Z',
+);
+export const FolderGlyph = glyph('M3 5h5.2l1.5 1.8H17v9.7H3V5Z');
+export const DocGlyph = glyph('M5 2.5h6.5L15 6v11.5H5v-15Z');
+export const BackGlyph = glyph('M10.8 3.9 4.7 10l6.1 6.1 1.6-1.6-3.4-3.4h7.8v-2.2H9l3.4-3.4-1.6-1.6Z');
+export const ForwardGlyph = glyph(
+  'M9.2 3.9 15.3 10l-6.1 6.1-1.6-1.6 3.4-3.4H3.2v-2.2H11L7.6 5.5l1.6-1.6Z',
+);
+export const ReloadGlyph = glyph(
+  'M10 4.6V1.9l4.2 3.4L10 8.7V6.4a3.8 3.8 0 1 0 3.8 4.1h1.8A5.6 5.6 0 1 1 10 4.6Z',
+);
+export const ExpandGlyph = glyph(
+  'M11.4 3.3h5.3v5.3l-2-2-2.5 2.5-1.3-1.3 2.5-2.5-2-2ZM8.6 16.7H3.3v-5.3l2 2 2.5-2.5 1.3 1.3-2.5 2.5 2 2Z',
+);
+export const SearchGlyph = glyph(
+  'M8.8 3a5.8 5.8 0 0 1 4.6 9.3l3.4 3.4-1.6 1.6-3.4-3.4A5.8 5.8 0 1 1 8.8 3Zm0 2.2a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2Z',
+);
+export const GoGlyph = glyph('M7 4.8h8.2V13h-2.2V8.6l-6.4 6.4-1.6-1.6 6.4-6.4H7V4.8Z');
+export const SendGlyph = glyph('M10 4.2 15.2 9.4l-1.4 1.4-2.8-2.8v7.8H9V8l-2.8 2.8L4.8 9.4 10 4.2Z');
+export const RetryGlyph = glyph(
+  'M10 4.6V1.9l4.2 3.4L10 8.7V6.4a3.8 3.8 0 1 0 3.8 4.1h1.8A5.6 5.6 0 1 1 10 4.6Z',
+);
+export const EditGlyph = glyph(
+  'M4 13.2 12.6 4.6l2.8 2.8L6.8 16H4v-2.8Zm10.2-10.2 1.4-1.4 2.8 2.8-1.4 1.4-2.8-2.8Z',
+);
+export const AttachPlusGlyph = glyph('M9 4h2v5h5v2h-5v5H9v-5H4V9h5V4Z');
+export const LockClosedGlyph = glyph(
+  'M10 2.8a3.6 3.6 0 0 1 3.6 3.6V8H15v8.5H5V8h1.4V6.4A3.6 3.6 0 0 1 10 2.8Zm0 1.7A1.9 1.9 0 0 0 8.1 6.4V8h3.8V6.4A1.9 1.9 0 0 0 10 4.5Z',
+);
+export const LockOpenGlyph = glyph(
+  'M10 2.8a3.6 3.6 0 0 1 3.55 3l-1.7.35A1.9 1.9 0 0 0 8.1 6.4V8H15v8.5H5V8h1.4V6.4A3.6 3.6 0 0 1 10 2.8Z',
+);
+export const PaletteGlyph = glyph(
+  'M10 2.8c4.1 0 7.4 2.9 7.4 6.5 0 2.3-1.9 3.5-3.6 3.5h-1.6c-.9 0-1.4.6-1.4 1.3 0 .5.2.8.5 1.2.3.4.5.8.5 1.3 0 .9-.8 1.6-1.8 1.6-4.1 0-7.4-3.3-7.4-7.7S5.9 2.8 10 2.8ZM6.1 7.3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Zm3.9-2.6a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Zm3.9 2.6a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Z',
+);
+export const KeyboardGlyph = glyph(
+  'M2.5 5.5h15v9h-15v-9Zm2 2v1.5h1.5V7.5H4.5Zm3 0v1.5H9V7.5H7.5Zm3 0v1.5h1.5V7.5h-1.5Zm3 0v1.5H15V7.5h-1.5Zm-9 3.5v1.5h1.5V11H4.5Zm3 0v1.5h6V11h-6Zm7.5 0v1.5H15V11h-1.5Z',
+);
+export const PackageGlyph = glyph(
+  'M3.2 6 10 2.6 16.8 6v8L10 17.4 3.2 14V6Zm6.8-1.5L6 6.6l4 2 4-2-4-2.1ZM4.9 8v5l4.2 2.1v-5L4.9 8Zm10.2 0-4.2 2.1v5l4.2-2.1V8Z',
+);
+export const PlugGlyph = glyph(
+  'M7 2.5h1.8V6h2.4V2.5H13V6h1.5v3.2a4.5 4.5 0 0 1-3.6 4.4v3.9H9.1v-3.9A4.5 4.5 0 0 1 5.5 9.2V6H7V2.5Z',
+);
+export const TreeChevronGlyph = glyph('M7.1 4.6 12.5 10l-5.4 5.4-1.5-1.5L9.5 10 5.6 6.1l1.5-1.5Z');
+
+/** The user-message copy glyph — two solid sheets, no evenodd punch. */
+export function CopyGlyph({ size = 13, style }: GlyphProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" style={{ flex: 'none', ...style }}>
+      <path d="M7 3h9v11h-2.2V5.2H7V3Z" fill="currentColor" />
+      <path d="M4 6h9v11H4V6Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Close cross on the 10-viewBox, as the window and tab closers draw it. */
+export function CloseGlyph({ size = 9, style }: GlyphProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 10 10" style={{ flex: 'none', ...style }}>
+      <path
+        d="M2 0.9 5 3.9 8 0.9 9.1 2 6.1 5l3 3L8 9.1 5 6.1l-3 3L0.9 8l3-3-3-3L2 0.9Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+export function GlobeGlyph({ size = 16, style }: GlyphProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" style={{ flex: 'none', ...style }}>
+      <g transform="scale(1.25)">
+        <path
+          d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0m0 1a6.97 6.97 0 0 0-4.335 1.505l-.285.641a.847.847 0 0 0 1.48.816l.244-.368a.81.81 0 0 1 1.035-.275.81.81 0 0 0 .722 0l.262-.13a1 1 0 0 1 .775-.05l.984.34q.118.04.243.054c.784.093.855.377.694.801a.84.84 0 0 1-1.035.487l-.01-.003C8.273 4.663 7.747 4.5 6 4.5 4.8 4.5 3.5 5.62 3.5 7c0 3 1.935 1.89 3 3 1.146 1.194-1 4 2 4 1.75 0 3-3.5 3-4.5 0-.704 1.5-1 1-2.5-.097-.291-.396-.568-.642-.756-.173-.133-.206-.396-.051-.55a.334.334 0 0 1 .42-.043l1.085.724a.276.276 0 0 0 .348-.035c.15-.15.414-.083.488.117.16.428.445 1.046.847 1.354A7 7 0 0 0 8 1"
+          fill="currentColor"
+          fillRule="evenodd"
+        />
+      </g>
+    </svg>
+  );
+}
+
+/** Window caption glyphs (10-viewBox strokes, as Windows draws them). */
+export function WinMinGlyph() {
+  return (
+    <svg width={10} height={10} viewBox="0 0 10 10">
+      <path d="M0 5h10" stroke="currentColor" strokeWidth={1.1} fill="none" />
+    </svg>
+  );
+}
+export function WinMaxGlyph() {
+  return (
+    <svg width={10} height={10} viewBox="0 0 10 10">
+      <rect x={0.8} y={0.8} width={8.4} height={8.4} fill="none" stroke="currentColor" strokeWidth={1.1} />
+    </svg>
+  );
+}
+export function WinCloseGlyph() {
+  return (
+    <svg width={10} height={10} viewBox="0 0 10 10">
+      <path d="M0.8 0.8l8.4 8.4M9.2 0.8 0.8 9.2" stroke="currentColor" strokeWidth={1.1} fill="none" />
+    </svg>
+  );
+}
+
+/** The small gradient Mark that closes an assistant turn. Requires the
+ *  `hsmg` gradient defined once in the chat stream's defs. */
+export function TurnMark() {
+  return (
+    <svg width={19} height={15} viewBox="9 14 46 36">
+      <g stroke="url(#hsmg)" strokeWidth={6} strokeLinecap="round">
+        <path d="M14 44V30" />
+        <path d="M23 44V22" />
+        <path d="M32 44V17" />
+        <path d="M41 44V22" />
+        <path d="M50 44V30" />
+      </g>
+    </svg>
+  );
+}

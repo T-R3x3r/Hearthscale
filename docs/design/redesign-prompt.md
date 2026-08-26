@@ -21,16 +21,16 @@ the final consolidated system, not to exploration rounds.
 **Direction — what I want to explore:**
 
 - **A new icon set.** Replace the current 33 glyphs with a new style, same
-  names and coverage. Show me two or three stylistic directions on a
+  names but more coverage, i want to support a huge icon set for all purposses. Show me two or three stylistic directions on a
   sample of icons before drawing the full set.
 - **New default colorways and shape language.** Rework the corner-radius
-  scale and the surface palette. The default accent stays Molten Gold —
+  scale and the surface palette. The default accent stays Molten Gold (but maybe i want to explore just a white, and then have all the various Color fades from the avatar available) —
   but the other avatar colorways stop being avatar-only: explore how apps,
   harness surfaces, and even moments inside the default chat use them as
-  identity colors in deliberate, unique ways.
+  identity colors in deliberate, unique ways. and for the corner radius, i love how the buttons look with its corners, i want these corners everywhere, so not scaled but these little corners on all shapes.
 - **A rethought general app layout.** The workspace (rail, title strip,
   chat, settings) is minimal today — treat the overall arrangement as
-  open. Explore layouts where the top strip and rail carry real content.
+  open. Explore layouts where the top strip and rail carry real content. we are making a desktop app, which means the top grab bar, next to the windows minimise, maximise and close icon is real estate to be used for buttons, tool tips, setting and so on and the entire app should send up that way, or at least smoothly fade out ontop and not a hard cutoff!
 - **The avatar does much more.** Animated speech bubbles attached to the
   avatar, richer reactive behaviors, expression during tool runs and
   errors. Author these against the Face Lab rig in this project — the app

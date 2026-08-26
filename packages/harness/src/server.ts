@@ -148,7 +148,10 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
   });
 
   app.post('/session/:id/message', async (c) => {
-    const { text } = (await c.req.json().catch(() => ({}))) as { text?: string };
+    const { text, model } = (await c.req.json().catch(() => ({}))) as {
+      text?: string;
+      model?: string;
+    };
     if (!text) return c.json({ error: 'text is required' }, 400);
 
     const running = active.get(c.req.param('id'));
@@ -160,6 +163,7 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     const session = await store.read(c.req.param('id'));
     if (!session) return c.json({ error: 'no such session' }, 404);
 
+    if (model) session.model = model;
     session.messages.push({ role: 'user', content: text });
     if (session.messages.length === 1) session.title = text.slice(0, 80);
     // The user's side persists before the turn runs: a crash, quit or
@@ -369,7 +373,7 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
               );
             }),
           steer: () => entry.queue.splice(0),
-          model: options.model,
+          model: session.model ?? options.model,
           messages: context,
           signal,
         })) {

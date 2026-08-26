@@ -7,7 +7,7 @@
  */
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { contextBridge } from 'electron';
+import { contextBridge, ipcRenderer } from 'electron';
 import { loadTheme, readAppearance, type Scheme } from '../shared/appearance.ts';
 
 function arg(name: string): string {
@@ -22,6 +22,14 @@ const appearance = readAppearance(sharedDir, dataDir);
 contextBridge.exposeInMainWorld('hearthscale', {
   harnessUrl: `http://127.0.0.1:${arg('harness-port')}`,
   token: arg('harness-token'),
+  /** The OS family, for the grab bar's per-OS layout. */
+  platform: process.platform,
+  /** The shell's own caption buttons act through here. */
+  window: {
+    minimize: () => ipcRenderer.send('hs:window', 'minimize'),
+    maximize: () => ipcRenderer.send('hs:window', 'maximize'),
+    close: () => ipcRenderer.send('hs:window', 'close'),
+  },
   appearance: {
     scheme: appearance.scheme,
     theme: appearance.theme ? loadTheme(sharedDir, appearance.theme) : null,

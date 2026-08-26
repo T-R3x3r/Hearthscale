@@ -86,6 +86,171 @@
   color: var(--fg3);
 }
 
+/* ---------------------------------------------------------------------------
+ * The shell — the desktop app's glass frame (docs/design/shell-mockup/).
+ * Every value is a token on `.hs-shell`; a theme plugin restyles the whole
+ * frame by overriding this set at `.hs-shell[data-theme]` specificity.
+ * ------------------------------------------------------------------------- */
+
+.hs-shell {
+  --bg: #0b0b0c;
+  --fadeL: radial-gradient(460px 360px at 2% 0%, rgba(94, 150, 196, 0.16) 0%, rgba(94, 150, 196, 0.1) 35%, rgba(94, 150, 196, 0.05) 60%, rgba(94, 150, 196, 0) 85%),
+    radial-gradient(480px 600px at 9% 50%, rgba(60, 150, 135, 0.1) 0%, rgba(60, 150, 135, 0.07) 35%, rgba(60, 150, 135, 0.03) 60%, rgba(60, 150, 135, 0) 85%),
+    radial-gradient(560px 200px at 62% 0%, rgba(94, 150, 196, 0.13) 0%, rgba(94, 150, 196, 0.09) 35%, rgba(94, 150, 196, 0.04) 60%, rgba(94, 150, 196, 0) 85%),
+    radial-gradient(420px 460px at 2% 102%, rgba(215, 206, 190, 0.12) 0%, rgba(215, 206, 190, 0.08) 35%, rgba(215, 206, 190, 0.04) 60%, rgba(215, 206, 190, 0) 85%),
+    radial-gradient(600px 230px at 45% -8%, rgba(140, 110, 220, 0.11) 0%, rgba(140, 110, 220, 0.07) 35%, rgba(140, 110, 220, 0.04) 60%, rgba(140, 110, 220, 0) 85%),
+    radial-gradient(520px 210px at 88% -6%, rgba(94, 150, 196, 0.1) 0%, rgba(94, 150, 196, 0.07) 35%, rgba(94, 150, 196, 0.03) 60%, rgba(94, 150, 196, 0) 85%);
+  --glass: rgba(19, 19, 21, 0.42);
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02) 140px, rgba(255, 255, 255, 0) 45%);
+  --glossline: rgba(255, 255, 255, 0.1);
+  --text: #ebedf2;
+  --mut: #9aa0ae;
+  --dim: #63666f;
+  --win: #131316;
+  --winb: #26262c;
+  --line: #1e1e24;
+  --card: #18181d;
+  --cardb: #2b2b33;
+  --hov: rgba(150, 158, 175, 0.13);
+  --act: rgba(158, 166, 182, 0.19);
+  --accent: #ff9d2e;
+  --bad: #d5573f;
+  --bubu: #f4f5f6;
+  --bubut: #101115;
+  --buba: #1f2026;
+  --bubat: #ebedf2;
+  --tipbg: rgba(26, 26, 30, 0.28);
+  --tipline: rgba(255, 255, 255, 0.14);
+  --grain: 0.016;
+  --btnhov: rgba(158, 166, 182, 0.19);
+  --sline: #26262c;
+  --glimmer: rgba(255, 255, 255, 0.45);
+  --barbg: rgba(13, 13, 17, 0.3);
+  --wshadow: 0 2px 8px rgba(0, 0, 0, 0.2), 0 10px 28px rgba(0, 0, 0, 0.22);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-app);
+}
+
+.hs-shell[data-theme='light'],
+[data-theme='light'] .hs-shell {
+  --bg: #eef0f2;
+  --fadeL: radial-gradient(460px 360px at 2% 0%, rgba(150, 192, 228, 0.65) 0%, rgba(150, 192, 228, 0.43) 35%, rgba(150, 192, 228, 0.22) 60%, rgba(150, 192, 228, 0) 85%),
+    radial-gradient(480px 600px at 9% 50%, rgba(178, 214, 200, 0.42) 0%, rgba(178, 214, 200, 0.28) 35%, rgba(178, 214, 200, 0.14) 60%, rgba(178, 214, 200, 0) 85%),
+    radial-gradient(560px 200px at 62% 0%, rgba(242, 211, 184, 0.38) 0%, rgba(242, 211, 184, 0.25) 35%, rgba(242, 211, 184, 0.13) 60%, rgba(242, 211, 184, 0) 85%),
+    radial-gradient(420px 460px at 2% 102%, rgba(233, 222, 200, 0.5) 0%, rgba(233, 222, 200, 0.33) 35%, rgba(233, 222, 200, 0.16) 60%, rgba(233, 222, 200, 0) 85%),
+    radial-gradient(600px 230px at 45% -8%, rgba(200, 186, 238, 0.45) 0%, rgba(200, 186, 238, 0.3) 35%, rgba(200, 186, 238, 0.15) 60%, rgba(200, 186, 238, 0) 85%),
+    radial-gradient(520px 210px at 88% -6%, rgba(150, 192, 228, 0.4) 0%, rgba(150, 192, 228, 0.27) 35%, rgba(150, 192, 228, 0.13) 60%, rgba(150, 192, 228, 0) 85%);
+  --glass: rgba(250, 251, 252, 0.4);
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.18) 140px, rgba(255, 255, 255, 0) 45%);
+  --glossline: rgba(255, 255, 255, 0.75);
+  --text: #15181f;
+  --mut: #4c5260;
+  --dim: #7b8290;
+  --win: #ffffff;
+  --winb: #e7e1d6;
+  --line: #f0ede6;
+  --card: #faf8f4;
+  --cardb: #e7e1d6;
+  --hov: rgba(120, 127, 145, 0.12);
+  --act: rgba(255, 255, 255, 0.55);
+  --accent: #cf7514;
+  --bubu: #23262e;
+  --bubut: #f6f7f9;
+  --buba: #f2efe9;
+  --bubat: #23262e;
+  --tipbg: rgba(252, 252, 253, 0.28);
+  --tipline: rgba(20, 20, 30, 0.12);
+  --btnhov: rgba(120, 127, 145, 0.2);
+  --sline: rgba(30, 30, 40, 0.11);
+  --glimmer: rgba(255, 255, 255, 0.95);
+  --barbg: rgba(215, 212, 206, 0.3);
+  --wshadow: 0 2px 8px rgba(95, 72, 40, 0.08), -8px 10px 48px rgba(95, 72, 40, 0.12);
+}
+
+/* Shell structural rules — hover surfaces, popups, animation grammar. All
+ * token-driven; nothing here names a literal color. */
+.hs-shell a { color: var(--accent); }
+.hs-hovbox:hover { background: var(--hov); box-shadow: inset 0 1px 0 var(--glossline); }
+.hs-hovbox-ink:hover { background: var(--hov); box-shadow: inset 0 1px 0 var(--glossline); color: var(--text); }
+.hs-hovink:hover { color: var(--text) !important; }
+.hs-hovmut:hover { color: var(--mut); background: var(--hov); }
+.hs-boxsel { background: var(--hov); color: var(--text) !important; box-shadow: inset 0 1px 0 var(--glossline); }
+.hs-boxact { background: var(--act); box-shadow: inset 0 1px 0 var(--glossline); }
+.hs-glassbtn { background: var(--hov); border: 1px solid var(--tipline); box-shadow: inset 0 1px 0 var(--glossline); }
+.hs-glassbtn:hover { background: var(--btnhov) !important; }
+.hs-utilbtn { color: var(--dim); opacity: 0.55; }
+.hs-utilbtn:hover { opacity: 1; color: var(--text); }
+.hs-winbtn:hover { background: var(--hov); color: var(--text); }
+.hs-winbtn-close:hover { background: #e81123; color: #fff; }
+
+.hs-scroll { scrollbar-width: thin; scrollbar-color: var(--hov) transparent; }
+.hs-scroll::-webkit-scrollbar { width: 8px; }
+.hs-scroll::-webkit-scrollbar-track { background: transparent; }
+.hs-scroll::-webkit-scrollbar-thumb { background: var(--hov); border-radius: 8px; box-shadow: inset 0 1px 0 var(--glossline); }
+.hs-scroll::-webkit-scrollbar-thumb:hover { background: var(--act); }
+
+.hs-side { width: 236px; transition: width 0.13s cubic-bezier(0.4, 0, 0.2, 1); }
+.hs-shell[data-collapsed='true'] .hs-side { width: 60px; }
+.hs-plugrow .hs-rowact, .hs-sessrow .hs-rowact { opacity: 0; transition: opacity 0.1s; }
+.hs-plugrow:hover .hs-rowact, .hs-sessrow:hover .hs-rowact, .hs-rowact[data-open='true'] { opacity: 1; }
+.hs-sessrow:hover .hs-stitle {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 60px), transparent calc(100% - 14px));
+  mask-image: linear-gradient(90deg, #000 calc(100% - 60px), transparent calc(100% - 14px));
+}
+.hs-sess { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.16s cubic-bezier(0.4, 0, 0.2, 1); }
+.hs-sess[data-open='false'] { grid-template-rows: 0fr; }
+.hs-sess > div { opacity: 1; transition: opacity 0.16s; }
+.hs-sess[data-open='false'] > div { opacity: 0; }
+
+.hs-turn .hs-abar { opacity: 0; transition: opacity 0.15s; }
+.hs-turn:hover .hs-abar { opacity: 1; }
+.hs-work:hover span, .hs-work:hover svg { color: var(--text) !important; }
+
+@keyframes hsPop { from { opacity: 0; transform: translateY(-5px); } }
+@keyframes hsPopX { from { opacity: 0; transform: translateX(-7px); } }
+@keyframes hsWork { 50% { opacity: 0.3; } }
+.hs-menu { opacity: 1; transform: translateY(0); transition: opacity 0.13s ease, transform 0.13s ease; animation: hsPop 0.13s ease-out; }
+.hs-menu[data-closing='true'] { opacity: 0; transform: translateY(-5px); }
+.hs-mitem[data-sel='true'] { background: var(--hov); color: var(--text) !important; box-shadow: inset 0 1px 0 var(--glossline); }
+.hs-tipwrap:hover > .hs-tip { opacity: 1 !important; }
+
+.hs-ta { field-sizing: content; min-height: 48px; max-height: 136px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hov) transparent; }
+.hs-ta::placeholder, .hs-in::placeholder { color: var(--dim); }
+
+.hs-rpanel { transition: width 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+.hs-shell[data-rdrag='true'] .hs-rpanel, .hs-shell[data-vswitch='true'] .hs-rpanel { transition: none; }
+.hs-shell[data-vswitch='true'] .hs-rview, .hs-shell[data-vswitch='true'] .hs-ptab { animation: none; }
+.hs-rview { animation: hsPop 0.16s ease-out; }
+.hs-ptab { animation: hsPopX 0.15s ease-out; }
+.hs-tabscroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.hs-tabscroll:hover { scrollbar-color: var(--hov) transparent; }
+.hs-tabscroll[data-fade='r'] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
+.hs-tabscroll[data-fade='l'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px); mask-image: linear-gradient(90deg, transparent, #000 12px); }
+.hs-tabscroll[data-fade='lr'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 22px), transparent); }
+.hs-tabscroll::-webkit-scrollbar { height: 6px; }
+.hs-tabscroll::-webkit-scrollbar-track { background: transparent; }
+.hs-tabscroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 8px; }
+.hs-tabscroll:hover::-webkit-scrollbar-thumb { background: var(--hov); box-shadow: inset 0 1px 0 var(--glossline); }
+.hs-tabscroll:hover::-webkit-scrollbar-thumb:hover { background: var(--act); }
+
+.hs-tog { display: flex; align-items: center; width: 40px; height: 23px; padding: 2px; box-sizing: border-box; border-radius: 6px; background: var(--hov); border: 1px solid var(--tipline); box-shadow: inset 0 1px 0 var(--glossline); backdrop-filter: blur(14px) saturate(1.35); -webkit-backdrop-filter: blur(14px) saturate(1.35); cursor: pointer; flex: none; transition: background 0.15s, border-color 0.15s; }
+.hs-tog:hover { background: var(--btnhov); }
+.hs-tog[data-on='true'] { background: var(--accent); border-color: rgba(255, 255, 255, 0.22); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), 0 2px 8px rgba(240, 138, 18, 0.28); }
+.hs-tog i { width: 19px; height: 19px; border-radius: 4px; background: var(--mut); box-shadow: inset 0 1px 0 var(--glossline); display: block; transition: transform 0.15s, background 0.15s; }
+.hs-tog[data-on='true'] i { transform: translateX(15px); background: #241505; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+
+.hs-url { background: var(--hov); box-shadow: inset 0 1px 0 var(--glossline); transition: background 0.12s, box-shadow 0.12s; }
+.hs-url:hover:not(:focus-within) { background: var(--btnhov); }
+.hs-url:focus-within { background: var(--barbg); box-shadow: none; }
+.hs-urlin::placeholder { color: transparent; }
+.hs-urlph { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 12px; color: var(--mut); pointer-events: none; white-space: nowrap; transition: left 0.15s ease, transform 0.15s ease, opacity 0.1s; }
+.hs-url:focus-within .hs-urlph { left: 12px; transform: translateY(-50%); }
+.hs-urlin:not(:placeholder-shown) ~ .hs-urlph { opacity: 0; }
+.hs-urlgo { opacity: 0; transition: opacity 0.12s; pointer-events: none; }
+.hs-url:hover .hs-urlgo, .hs-url:focus-within .hs-urlgo { opacity: 1; }
+.hs-url:focus-within .hs-ph-icon { left: 29px; }
+
 .hs-app ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
