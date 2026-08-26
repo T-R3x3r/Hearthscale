@@ -62,6 +62,13 @@ not the transcript plumbing.
    (`apps/mobile/README.md`), `@assistant-ui/react-native` exists and is
    maintained, but at 0.1.x it is a bonus, not a plan.
 
+## Status
+
+Implemented in the desktop shell 2026-08-26 (`apps/desktop`'s chat view
+runs on `useExternalStoreRuntime` with the session-event adapter; the
+webapp still awaits its iroh rewiring and will consume the same layer
+when that lands).
+
 ## What it replaces
 
 The webapp's hand-rolled chat machinery: the `ActiveGeneration` state machine
