@@ -1,3 +1,16 @@
+/** The right panel's browser renders through Electron's <webview>. */
+declare namespace React {
+  namespace JSX {
+    interface IntrinsicElements {
+      webview: React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & {
+        src?: string;
+        allowpopups?: string;
+        partition?: string;
+      };
+    }
+  }
+}
+
 /** Exposed by the preload script; the renderer's only Electron-provided
  *  facts. Everything else arrives over the session API. */
 interface Window {

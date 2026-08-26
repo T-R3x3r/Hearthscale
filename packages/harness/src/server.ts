@@ -21,9 +21,12 @@
  *   POST /plugins/:id/disable   disable; unloads it
  *   GET  /plugins/:id/renderer.js  the renderer half, for surfaces to run
  *   GET  /plugins/:id/styles.css   the plugin stylesheet
+ *   GET  /fs/list?path=            directories and files at a path
+ *   GET  /fs/read?path=            a text file's content (capped)
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { serve, type ServerType } from '@hono/node-server';
 import { Hono } from 'hono';
@@ -253,6 +256,36 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     const css = options.plugins.file(c.req.param('id'), 'styles.css');
     if (css === null) return c.json({ error: 'no such file' }, 404);
     return c.text(css, 200, { 'content-type': 'text/css' });
+  });
+
+  // Reads are silent by policy; these serve the panel's file browser the
+  // same way the read tool serves the model.
+  app.get('/fs/list', async (c) => {
+    const path = c.req.query('path') || homedir();
+    try {
+      const entries = await readdir(path, { withFileTypes: true });
+      return c.json({
+        path,
+        dirs: entries.filter((e) => e.isDirectory()).map((e) => e.name),
+        files: entries.filter((e) => e.isFile()).map((e) => e.name),
+      });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  app.get('/fs/read', async (c) => {
+    const path = c.req.query('path');
+    if (!path) return c.json({ error: 'path is required' }, 400);
+    try {
+      const buffer = await readFile(path);
+      // A NUL in the head marks binary; the panel shows a stub instead.
+      const head = buffer.subarray(0, 8000);
+      if (head.includes(0)) return c.json({ path, binary: true, size: buffer.length });
+      return c.json({ path, binary: false, size: buffer.length, text: buffer.subarray(0, 262144).toString('utf8') });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
   });
 
   app.get('/event', (c) =>

@@ -1,0 +1,844 @@
+/**
+ * The right panel: an in-window overlay dock, per-session. A spacer of the
+ * same width pushes the chat aside while the frosted overlay sits above
+ * it, so expanding to full width never moves the chat column. Tabs mix
+ * browser pages, file views and plugin-docked views in one strip; the
+ * launcher is the empty state. The browser is Electron's own Chromium
+ * through <webview> — real pages, real navigation.
+ */
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
+import { getPanelViews, subscribePanelViews, type PanelView } from '../plugins.tsx';
+import {
+  BackGlyph,
+  CloseGlyph,
+  DocGlyph,
+  ExpandGlyph,
+  FolderGlyph,
+  ForwardGlyph,
+  GlobeGlyph,
+  GoGlyph,
+  KebabGlyph,
+  PlusGlyph,
+  ReloadGlyph,
+  SearchGlyph,
+  TreeChevronGlyph,
+} from './icons.tsx';
+
+export interface PanelTab {
+  id: string;
+  /** 'browser' | 'files' | a plugin panel-view id. */
+  kind: string;
+  title: string;
+  url?: string;
+}
+
+export interface PanelState {
+  open: boolean;
+  /** Width as a percentage of the content area. */
+  w: number;
+  full: boolean;
+  tabs: PanelTab[];
+  active: string | null;
+}
+
+export const PANEL_DEFAULT: PanelState = { open: false, w: 60, full: false, tabs: [], active: null };
+
+export const newTabId = () => crypto.randomUUID().slice(0, 8);
+
+interface WebviewElement extends HTMLElement {
+  loadURL(url: string): Promise<void>;
+  goBack(): void;
+  goForward(): void;
+  reload(): void;
+  canGoBack(): boolean;
+  canGoForward(): boolean;
+  getURL(): string;
+}
+
+function StripButton({
+  title,
+  onClick,
+  children,
+  boxed,
+}: {
+  title: string;
+  onClick: (e: ReactMouseEvent<HTMLElement>) => void;
+  children: ReactNode;
+  boxed?: boolean;
+}) {
+  return (
+    <span
+      onClick={onClick}
+      title={title}
+      className={`hs-hovbox-ink${boxed ? ' hs-boxsel' : ''}`}
+      style={{
+        display: 'grid',
+        placeItems: 'center',
+        width: 28,
+        height: 28,
+        borderRadius: 6,
+        color: 'var(--dim)',
+        cursor: 'pointer',
+        flex: 'none',
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function RightPanel({
+  state,
+  onChange,
+  onResizing,
+}: {
+  state: PanelState;
+  onChange: (patch: Partial<PanelState>) => void;
+  onResizing: (dragging: boolean) => void;
+}) {
+  const pluginViews = useSyncExternalStore(subscribePanelViews, getPanelViews);
+  const [tabFade, setTabFade] = useState<'none' | 'l' | 'r' | 'lr'>('none');
+  const [browserMenu, setBrowserMenu] = useState<{ left: number; top: number } | null>(null);
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  const active = state.tabs.find((t) => t.id === state.active) ?? null;
+
+  const syncFade = () => {
+    const el = stripRef.current;
+    if (!el) return;
+    const f =
+      ((el.scrollLeft > 2 ? 'l' : '') +
+        (el.scrollLeft < el.scrollWidth - el.clientWidth - 2 ? 'r' : '')) || 'none';
+    setTabFade(f as typeof tabFade);
+  };
+  useEffect(syncFade, [state.tabs.length]);
+
+  const openTab = (tab: PanelTab) => {
+    onChange({ tabs: [...state.tabs, tab], active: tab.id });
+    setTimeout(() => {
+      const el = stripRef.current;
+      if (el) el.scrollLeft = el.scrollWidth;
+      syncFade();
+    }, 60);
+  };
+
+  const closeTab = (id: string) => {
+    const tabs = state.tabs.filter((t) => t.id !== id);
+    onChange({
+      tabs,
+      active: state.active === id ? (tabs.length ? tabs[tabs.length - 1].id : null) : state.active,
+    });
+    setTimeout(syncFade, 60);
+  };
+
+  const startResize = (e: ReactMouseEvent<HTMLElement>) => {
+    e.preventDefault();
+    const cont = panelRef.current?.parentElement;
+    if (!cont) return;
+    const rect = cont.getBoundingClientRect();
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'ew-resize';
+    onResizing(true);
+    const move = (ev: MouseEvent) => {
+      const pct = Math.max(28, Math.min(82, ((rect.right - ev.clientX) / rect.width) * 100));
+      onChange({ w: Math.round(pct * 10) / 10, full: false });
+    };
+    const up = () => {
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
+      onResizing(false);
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('mouseup', up);
+    };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+  };
+
+  const tabIcon = (tab: PanelTab): ReactNode => {
+    if (tab.kind === 'browser') return <GlobeGlyph size={13} />;
+    if (tab.kind === 'files') return <DocGlyph size={13} />;
+    const view = pluginViews.find((v) => v.id === tab.kind);
+    return view ? (
+      <span style={{ display: 'grid', placeItems: 'center', width: 13, height: 13 }}>{view.icon}</span>
+    ) : (
+      <DocGlyph size={13} />
+    );
+  };
+
+  const width = state.open ? (state.full ? 100 : state.w) : 0;
+
+  return (
+    <>
+      <div className="hs-rpanel" style={{ width: `${state.open ? state.w : 0}%`, flex: 'none' }} />
+      <div
+        ref={panelRef}
+        className="hs-rpanel"
+        style={{
+          position: 'absolute',
+          right: 0,
+          top: 0,
+          bottom: 0,
+          width: `${width}%`,
+          overflow: 'hidden',
+          display: 'flex',
+          zIndex: 15,
+        }}
+      >
+        <div
+          style={{
+            position: 'relative',
+            flex: 1,
+            minWidth: 300,
+            background: 'var(--hov)',
+            backdropFilter: 'blur(14px) saturate(1.35)',
+            WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+            borderLeft: '1px solid var(--tipline)',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}
+        >
+          <span
+            onMouseDown={startResize}
+            title="Drag to resize"
+            style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 7, cursor: 'ew-resize', zIndex: 5 }}
+          />
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              height: 44,
+              flex: 'none',
+              padding: '0 13px 0 8px',
+              borderBottom: '1px solid var(--tipline)',
+            }}
+          >
+            <div
+              ref={stripRef}
+              className="hs-tabscroll"
+              data-fade={tabFade}
+              onScroll={syncFade}
+              onWheel={(e) => {
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 5,
+                minWidth: 0,
+                flex: '0 1 auto',
+                overflowX: 'auto',
+                overflowY: 'hidden',
+                alignSelf: 'stretch',
+                paddingTop: 6,
+                boxSizing: 'border-box',
+              }}
+            >
+              {state.tabs.map((tab) => (
+                <div
+                  key={tab.id}
+                  className="hs-mitem hs-ptab hs-hovbox-ink"
+                  data-sel={tab.id === state.active ? 'true' : 'false'}
+                  onClick={() => onChange({ active: tab.id })}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    height: 30,
+                    padding: '0 5px 0 10px',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    color: 'var(--mut)',
+                    cursor: 'pointer',
+                    maxWidth: 260,
+                    userSelect: 'none',
+                    flex: 'none',
+                  }}
+                >
+                  {tabIcon(tab)}
+                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}>{tab.title}</span>
+                  <span
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      closeTab(tab.id);
+                    }}
+                    title="Close tab"
+                    className="hs-hovbox-ink"
+                    style={{
+                      display: 'grid',
+                      placeItems: 'center',
+                      width: 20,
+                      height: 20,
+                      borderRadius: 6,
+                      color: 'var(--dim)',
+                      cursor: 'pointer',
+                      flex: 'none',
+                    }}
+                  >
+                    <CloseGlyph size={9} />
+                  </span>
+                </div>
+              ))}
+            </div>
+            <StripButton title="New tab" onClick={() => onChange({ active: null })}>
+              <PlusGlyph size={15} />
+            </StripButton>
+            <span style={{ flex: 1 }} />
+            <StripButton title="Expand panel" onClick={() => onChange({ full: !state.full })}>
+              <ExpandGlyph size={14} />
+            </StripButton>
+          </div>
+
+          {!active && (
+            <div
+              className="hs-rview"
+              style={{
+                flex: 1,
+                minHeight: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                padding: '0 16px 40px',
+              }}
+            >
+              <LauncherRow
+                icon={<GlobeGlyph size={16} style={{ color: 'var(--mut)' }} />}
+                label="Browser"
+                chip="Ctrl+T"
+                onClick={() => openTab({ id: newTabId(), kind: 'browser', title: 'New tab' })}
+              />
+              <LauncherRow
+                icon={<FolderGlyph size={16} style={{ color: 'var(--mut)' }} />}
+                label="Files"
+                chip="Ctrl+P"
+                onClick={() => openTab({ id: newTabId(), kind: 'files', title: 'Files' })}
+              />
+              {pluginViews.map((view) => (
+                <LauncherRow
+                  key={view.id}
+                  icon={<span style={{ display: 'grid', placeItems: 'center', width: 16, height: 16, color: 'var(--mut)' }}>{view.icon}</span>}
+                  label={view.title}
+                  onClick={() => openTab({ id: newTabId(), kind: view.id, title: view.title })}
+                />
+              ))}
+            </div>
+          )}
+
+          {state.tabs.map((tab) => (
+            <div
+              key={tab.id}
+              style={{
+                flex: 1,
+                minHeight: 0,
+                display: tab.id === state.active ? 'flex' : 'none',
+                flexDirection: 'column',
+              }}
+            >
+              {tab.kind === 'browser' ? (
+                <BrowserTab
+                  tab={tab}
+                  onPatch={(patch) =>
+                    onChange({ tabs: state.tabs.map((t) => (t.id === tab.id ? { ...t, ...patch } : t)) })
+                  }
+                  menuOpen={browserMenu !== null && tab.id === state.active}
+                  onKebab={(e) => {
+                    e.stopPropagation();
+                    if (browserMenu) {
+                      setBrowserMenu(null);
+                      return;
+                    }
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const host = panelRef.current!.getBoundingClientRect();
+                    setBrowserMenu({ left: Math.min(r.left - host.left, host.width - 230), top: r.bottom - host.top + 6 });
+                  }}
+                />
+              ) : tab.kind === 'files' ? (
+                <FilesTab />
+              ) : (
+                (() => {
+                  const view = pluginViews.find((v) => v.id === tab.kind);
+                  const Body = view?.component;
+                  return Body ? (
+                    <div className="hs-rview" style={{ flex: 1, minHeight: 0, overflow: 'hidden auto' }}>
+                      <Body />
+                    </div>
+                  ) : null;
+                })()
+              )}
+            </div>
+          ))}
+
+          {browserMenu && (
+            <div
+              onMouseLeave={() => setBrowserMenu(null)}
+              onClick={(e) => e.stopPropagation()}
+              style={{ position: 'absolute', left: browserMenu.left, top: browserMenu.top, zIndex: 40, padding: 12, margin: -12 }}
+            >
+              <div
+                className="hs-menu"
+                style={{
+                  minWidth: 210,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 2,
+                  padding: 6,
+                  borderRadius: 12,
+                  background: 'var(--tipbg)',
+                  backdropFilter: 'blur(14px) saturate(1.35)',
+                  WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+                  border: '1px solid var(--tipline)',
+                  boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
+                }}
+              >
+                <BrowserMenuItem
+                  label="New tab"
+                  chip="Ctrl+T"
+                  onClick={() => {
+                    setBrowserMenu(null);
+                    openTab({ id: newTabId(), kind: 'browser', title: 'New tab' });
+                  }}
+                />
+                <BrowserMenuItem label="Find in page" chip="Ctrl+F" onClick={() => setBrowserMenu(null)} />
+                <BrowserMenuItem label="Print…" onClick={() => setBrowserMenu(null)} />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function BrowserMenuItem({ label, chip, onClick }: { label: string; chip?: string; onClick: () => void }) {
+  return (
+    <div
+      className="hs-hovbox-ink"
+      onClick={onClick}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 9,
+        padding: '7px 10px',
+        borderRadius: 6,
+        fontSize: 12,
+        color: 'var(--mut)',
+        cursor: 'pointer',
+      }}
+    >
+      <span style={{ flex: 1 }}>{label}</span>
+      {chip && (
+        <span style={{ padding: '2px 6px', borderRadius: 6, background: 'var(--hov)', fontSize: 10.5, color: 'var(--mut)', flex: 'none' }}>
+          {chip}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function LauncherRow({
+  icon,
+  label,
+  chip,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  chip?: string;
+  onClick: () => void;
+}) {
+  return (
+    <div
+      className="hs-glassbtn"
+      onClick={onClick}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 11,
+        height: 46,
+        width: '100%',
+        maxWidth: 400,
+        boxSizing: 'border-box',
+        padding: '0 14px',
+        borderRadius: 8,
+        fontSize: 13,
+        color: 'var(--text)',
+        cursor: 'pointer',
+        userSelect: 'none',
+      }}
+    >
+      {icon}
+      <span>{label}</span>
+      <span style={{ flex: 1 }} />
+      {chip && (
+        <span style={{ padding: '2px 7px', borderRadius: 6, background: 'var(--hov)', fontSize: 10.5, color: 'var(--mut)', flex: 'none' }}>
+          {chip}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** One browser tab: Electron's Chromium in a <webview>, with the glass
+ *  nav row above it. The webview stays mounted per tab so navigation
+ *  history survives tab switches. */
+function BrowserTab({
+  tab,
+  onPatch,
+  onKebab,
+  menuOpen,
+}: {
+  tab: PanelTab;
+  onPatch: (patch: Partial<PanelTab>) => void;
+  onKebab: (e: ReactMouseEvent<HTMLElement>) => void;
+  menuOpen: boolean;
+}) {
+  const webviewRef = useRef<WebviewElement | null>(null);
+  // The src attribute is written exactly once; every later navigation is
+  // imperative, because a changed src prop restarts navigation and aborts
+  // the in-flight load.
+  const srcRef = useRef<string | undefined>(tab.url);
+  const [input, setInput] = useState(tab.url ?? '');
+  const [canBack, setCanBack] = useState(false);
+  const [canForward, setCanForward] = useState(false);
+
+  useEffect(() => {
+    const el = webviewRef.current;
+    if (!el) return;
+    const onTitle = (e: Event) => {
+      const title = (e as unknown as { title: string }).title;
+      if (title) onPatch({ title });
+    };
+    const onNavigate = () => {
+      setCanBack(el.canGoBack());
+      setCanForward(el.canGoForward());
+      const url = el.getURL();
+      if (url && url !== 'about:blank') {
+        setInput(url);
+        onPatch({ url });
+      }
+    };
+    el.addEventListener('page-title-updated', onTitle);
+    el.addEventListener('did-navigate', onNavigate);
+    el.addEventListener('did-navigate-in-page', onNavigate);
+    return () => {
+      el.removeEventListener('page-title-updated', onTitle);
+      el.removeEventListener('did-navigate', onNavigate);
+      el.removeEventListener('did-navigate-in-page', onNavigate);
+    };
+  }, [tab.url === undefined]);
+
+  const go = () => {
+    const raw = input.trim();
+    if (!raw) return;
+    const url = /^[a-z]+:\/\//i.test(raw)
+      ? raw
+      : raw.includes('.') && !raw.includes(' ')
+        ? `https://${raw}`
+        : `https://duckduckgo.com/?q=${encodeURIComponent(raw)}`;
+    if (webviewRef.current) {
+      void webviewRef.current.loadURL(url).catch(() => {});
+    } else {
+      srcRef.current = url;
+      onPatch({ url });
+    }
+  };
+
+  return (
+    <>
+      <div
+        style={{
+          flex: 'none',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 4,
+          padding: '7px 10px',
+          borderBottom: '1px solid var(--tipline)',
+        }}
+      >
+        <StripButton title="Back" onClick={() => webviewRef.current?.goBack()}>
+          <BackGlyph size={15} style={{ opacity: canBack ? 1 : 0.5 }} />
+        </StripButton>
+        <StripButton title="Forward" onClick={() => webviewRef.current?.goForward()}>
+          <ForwardGlyph size={15} style={{ opacity: canForward ? 1 : 0.5 }} />
+        </StripButton>
+        <StripButton title="Reload" onClick={() => webviewRef.current?.reload()}>
+          <ReloadGlyph size={14} />
+        </StripButton>
+        <span
+          className="hs-url"
+          style={{
+            position: 'relative',
+            flex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            height: 30,
+            borderRadius: 8,
+            border: '1px solid var(--tipline)',
+            padding: '0 5px 0 12px',
+            margin: '0 2px',
+          }}
+        >
+          <input
+            className="hs-in hs-urlin"
+            placeholder="Enter a URL"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') go();
+            }}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              border: 'none',
+              outline: 'none',
+              background: 'transparent',
+              fontFamily: 'var(--font-app)',
+              fontSize: 12,
+              color: 'var(--text)',
+            }}
+          />
+          <span className="hs-urlph">Enter a URL</span>
+          <span className="hs-urlgo" style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', flex: 'none' }}>
+            <GoGlyph size={12} />
+          </span>
+        </span>
+        <StripButton title="Browser menu" onClick={onKebab} boxed={menuOpen}>
+          <KebabGlyph size={14} />
+        </StripButton>
+      </div>
+      {srcRef.current ? (
+        <webview
+          ref={webviewRef as never}
+          src={srcRef.current}
+          style={{ flex: 1, minHeight: 0, background: '#fff' } as CSSProperties}
+        />
+      ) : (
+        <div className="hs-rview" style={{ flex: 1, minHeight: 0, display: 'grid', placeItems: 'center' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, transform: 'translateY(-24px)' }}>
+            <GlobeGlyph size={40} style={{ color: 'var(--dim)' }} />
+            <span style={{ fontSize: 15, fontWeight: 620, color: 'var(--text)', marginTop: 4 }}>Start browsing</span>
+            <span style={{ fontSize: 12, color: 'var(--mut)' }}>Enter a URL to open a page</span>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+const FILE_COLORS: Record<string, string> = {
+  md: '#63ad3e',
+  json: '#c3a469',
+  js: '#c3a469',
+  ts: '#5e96c4',
+  tsx: '#5e96c4',
+  rs: '#d5573f',
+  py: '#5e96c4',
+  png: '#e06c9f',
+  jpg: '#e06c9f',
+  svg: '#ff9d2e',
+  css: '#8c6edc',
+  html: '#d5573f',
+  gitignore: '#d5573f',
+};
+
+function fileColor(name: string): string {
+  const ext = name.replace(/^\./, '').split('.').pop()?.toLowerCase() ?? '';
+  return FILE_COLORS[ext] ?? '#8f96a3';
+}
+
+interface Listing {
+  path: string;
+  dirs: string[];
+  files: string[];
+}
+
+/** The Files view: the workspace tree on the right, a preview on the left,
+ *  served by the harness's silent-read routes. */
+function FilesTab() {
+  const [listing, setListing] = useState<Listing | null>(null);
+  const [filter, setFilter] = useState('');
+  const [preview, setPreview] = useState<{ path: string; text?: string; binary?: boolean; size: number } | null>(null);
+
+  const load = async (path?: string) => {
+    const res = await fetch(
+      `${window.hearthscale.harnessUrl}/fs/list${path ? `?path=${encodeURIComponent(path)}` : ''}`,
+      { headers: { authorization: `Bearer ${window.hearthscale.token}` } },
+    );
+    if (res.ok) setListing((await res.json()) as Listing);
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const openFile = async (name: string) => {
+    if (!listing) return;
+    const path = `${listing.path.replace(/[\\/]$/, '')}${listing.path.includes('/') ? '/' : '\\'}${name}`;
+    const res = await fetch(`${window.hearthscale.harnessUrl}/fs/read?path=${encodeURIComponent(path)}`, {
+      headers: { authorization: `Bearer ${window.hearthscale.token}` },
+    });
+    if (res.ok) setPreview((await res.json()) as typeof preview);
+  };
+
+  const enter = (dir: string) => {
+    if (!listing) return;
+    const sep = listing.path.includes('/') ? '/' : '\\';
+    void load(dir === '..' ? listing.path.split(/[\\/]/).slice(0, -1).join(sep) || listing.path : `${listing.path.replace(/[\\/]$/, '')}${sep}${dir}`);
+  };
+
+  const match = (name: string) => name.toLowerCase().includes(filter.toLowerCase());
+
+  return (
+    <>
+      <div
+        style={{
+          flex: 'none',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          height: 38,
+          padding: '0 8px 0 14px',
+          borderBottom: '1px solid var(--tipline)',
+        }}
+      >
+        <span style={{ fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {listing?.path ?? '…'}
+        </span>
+        <span style={{ flex: 1 }} />
+      </div>
+      <div className="hs-rview" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', borderRight: '1px solid var(--tipline)' }}>
+          {preview ? (
+            preview.binary ? (
+              <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
+                <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+                  Binary file · {(preview.size / 1024).toFixed(0)} KB
+                </span>
+              </div>
+            ) : (
+              <pre
+                className="hs-scroll"
+                style={{
+                  flex: 1,
+                  margin: 0,
+                  padding: '12px 14px',
+                  overflow: 'auto',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: 11,
+                  lineHeight: 1.6,
+                  color: 'var(--mut)',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                }}
+              >
+                {preview.text}
+              </pre>
+            )
+          ) : (
+            <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, transform: 'translateY(-24px)' }}>
+                <FolderGlyph size={36} style={{ color: 'var(--dim)' }} />
+                <span style={{ fontSize: 15, fontWeight: 620, color: 'var(--text)', marginTop: 4 }}>Open file</span>
+                <span style={{ fontSize: 12, color: 'var(--mut)' }}>Select a file from the workspace tree</span>
+              </div>
+            </div>
+          )}
+        </div>
+        <div style={{ width: '44%', minWidth: 190, maxWidth: 340, flex: 'none', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ flex: 'none', padding: '10px 10px 6px' }}>
+            <span
+              className="hs-url"
+              style={{
+                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 7,
+                height: 30,
+                padding: '0 10px',
+                borderRadius: 8,
+                border: '1px solid var(--tipline)',
+              }}
+            >
+              <SearchGlyph size={12} style={{ color: 'var(--dim)' }} />
+              <input
+                className="hs-in hs-urlin"
+                placeholder="Filter files…"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  border: 'none',
+                  outline: 'none',
+                  background: 'transparent',
+                  fontFamily: 'var(--font-app)',
+                  fontSize: 12,
+                  color: 'var(--text)',
+                }}
+              />
+              <span className="hs-urlph hs-ph-icon">Filter files…</span>
+            </span>
+          </div>
+          <div className="hs-scroll" style={{ flex: 1, minHeight: 0, overflow: 'hidden auto', padding: '2px 8px 10px', display: 'flex', flexDirection: 'column' }}>
+            <TreeRow icon={<TreeChevronGlyph size={11} style={{ color: 'var(--dim)', transform: 'rotate(180deg)' }} />} name=".." onClick={() => enter('..')} />
+            {(listing?.dirs ?? []).filter(match).map((d) => (
+              <TreeRow key={d} icon={<TreeChevronGlyph size={11} style={{ color: 'var(--dim)' }} />} name={d} onClick={() => enter(d)} />
+            ))}
+            {(listing?.files ?? []).filter(match).map((f) => (
+              <TreeRow
+                key={f}
+                icon={
+                  <svg width={12} height={12} viewBox="0 0 20 20" style={{ flex: 'none' }}>
+                    <path d="M5 2.5h7l3 3v12H5v-15Z" fill={fileColor(f)} opacity={0.85} />
+                  </svg>
+                }
+                name={f}
+                onClick={() => void openFile(f)}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function TreeRow({ icon, name, onClick }: { icon: ReactNode; name: string; onClick: () => void }) {
+  return (
+    <div
+      className="hs-hovbox-ink"
+      onClick={onClick}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 7,
+        height: 27,
+        padding: '0 8px',
+        borderRadius: 6,
+        fontSize: 12,
+        color: 'var(--mut)',
+        cursor: 'pointer',
+        userSelect: 'none',
+        flex: 'none',
+      }}
+    >
+      {icon}
+      <span style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}>{name}</span>
+    </div>
+  );
+}
+
+export type { PanelView };

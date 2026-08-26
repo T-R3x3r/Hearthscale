@@ -9,7 +9,7 @@
 import * as React from 'react';
 import * as ReactDom from 'react-dom';
 import * as JsxRuntime from 'react/jsx-runtime';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import * as UI from '@hearthscale/ui';
 import { LOOPBACK_PORT } from '@hearthscale/contract';
 import type { PluginEntry, SessionEvent } from '@hearthscale/harness';
@@ -25,6 +25,7 @@ export interface PluginApi {
   manifest: PluginEntry['manifest'];
   registerView(view: WorkspaceView): void;
   registerSettingsTab(tab: { title: string; component: ComponentType }): void;
+  registerPanelView(view: { id: string; title: string; icon: ReactNode; component: ComponentType }): void;
   /** How the tool's transcript chip reads; `verb` decides how loud it is. */
   registerToolChip(tool: string, chip: { name: string; verb: string }): void;
   /** An authenticated request to the session API. */
@@ -40,6 +41,29 @@ export interface SettingsTab {
   pluginId: string;
   title: string;
   component: ComponentType;
+}
+
+/** A view a plugin docks into the right panel: a launcher row that opens
+ *  as a tab. The shell owns the strip, resize and expand; the plugin only
+ *  supplies tab content. */
+export interface PanelView {
+  pluginId: string;
+  id: string;
+  title: string;
+  icon: ReactNode;
+  component: ComponentType;
+}
+
+let panelViews: PanelView[] = [];
+const panelListeners = new Set<() => void>();
+
+export function subscribePanelViews(listener: () => void): () => void {
+  panelListeners.add(listener);
+  return () => panelListeners.delete(listener);
+}
+
+export function getPanelViews(): PanelView[] {
+  return panelViews;
 }
 
 /** Chips contributed by plugins, consulted before the built-in map. */
@@ -150,6 +174,15 @@ function makeApi(entry: PluginEntry, record: RunningPlugin): PluginApi {
       record.cleanups.push(() => {
         settingsTabs = settingsTabs.filter((t) => t !== full);
         for (const listener of tabListeners) listener();
+      });
+    },
+    registerPanelView(view) {
+      const full: PanelView = { pluginId: id, ...view };
+      panelViews = [...panelViews, full];
+      for (const listener of panelListeners) listener();
+      record.cleanups.push(() => {
+        panelViews = panelViews.filter((v) => v !== full);
+        for (const listener of panelListeners) listener();
       });
     },
     registerToolChip(tool, chip) {

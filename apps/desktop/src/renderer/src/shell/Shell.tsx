@@ -19,6 +19,7 @@ import { Mark } from '@hearthscale/ui';
 import { createSession, deleteSession, listPlugins, listSessions, subscribeEvents } from '../api.ts';
 import { useViews } from '../workspace.tsx';
 import { ChatView, type AccessLevel } from './ChatView.tsx';
+import { PANEL_DEFAULT, RightPanel, newTabId, type PanelState } from './RightPanel.tsx';
 import { Sidebar, type ShellPlugin } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
 import { SettingsModal } from './SettingsModal.tsx';
@@ -30,6 +31,8 @@ import {
   LaptopGlyph,
   LockClosedGlyph,
   LockOpenGlyph,
+  PanelClosedGlyph,
+  PanelOpenGlyph,
   PencilGlyph,
   PinGlyph,
   PlugGlyph,
@@ -45,6 +48,7 @@ interface SessionMemory {
   draft?: string;
   access?: AccessLevel;
   model?: string;
+  panel?: PanelState;
 }
 
 export function Shell() {
@@ -63,6 +67,8 @@ export function Shell() {
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
   const [ctxPct, setCtxPct] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [rdrag, setRdrag] = useState(false);
+  const [vswitch, setVswitch] = useState(false);
 
   const views = useViews();
   const menuTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -117,16 +123,13 @@ export function Shell() {
     localStorage.setItem('shell:collapsed', String(collapsed));
   }, [collapsed]);
 
+  // The session switch is a clean cut for the panel too: suppress its
+  // width and mount animations for one frame around the change.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'b') {
-        e.preventDefault();
-        setCollapsed((c) => !c);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+    setVswitch(true);
+    const t = setTimeout(() => setVswitch(false), 80);
+    return () => clearTimeout(t);
+  }, [selSession]);
 
   const shellPlugins: ShellPlugin[] = useMemo(() => {
     const fromCatalog = plugins
@@ -174,6 +177,45 @@ export function Shell() {
   const mem = memory[memKey] ?? {};
   const patchMem = (patch: SessionMemory) =>
     setMemory((m) => ({ ...m, [memKey]: { ...(m[memKey] ?? {}), ...patch } }));
+
+  const panel = mem.panel ?? PANEL_DEFAULT;
+  const patchPanel = (patch: Partial<PanelState>) =>
+    setMemory((m) => {
+      const cur = m[memKey] ?? {};
+      return { ...m, [memKey]: { ...cur, panel: { ...(cur.panel ?? PANEL_DEFAULT), ...patch } } };
+    });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.shiftKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 'b') {
+        e.preventDefault();
+        setCollapsed((c) => !c);
+      } else if (key === '.') {
+        e.preventDefault();
+        patchPanel({ open: !panel.open });
+      } else if (key === 't') {
+        e.preventDefault();
+        const id = newTabId();
+        patchPanel({
+          open: true,
+          tabs: [...panel.tabs, { id, kind: 'browser', title: 'New tab' }],
+          active: id,
+        });
+      } else if (key === 'p') {
+        e.preventDefault();
+        const id = newTabId();
+        patchPanel({
+          open: true,
+          tabs: [...panel.tabs, { id, kind: 'files', title: 'Files' }],
+          active: id,
+        });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const localModels = useMemo(
     () => (bundle?.models ?? []).filter((m) => m.role === 'chat' && !m.location),
@@ -240,6 +282,8 @@ export function Shell() {
     <div
       className="hs-shell"
       data-collapsed={collapsed ? 'true' : 'false'}
+      data-rdrag={rdrag ? 'true' : 'false'}
+      data-vswitch={vswitch ? 'true' : 'false'}
       onClick={closeMenus}
       style={{
         position: 'relative',
@@ -441,9 +485,28 @@ export function Shell() {
                   )}
                 </span>
               )}
+              {showChat && (
+                <span
+                  className="hs-tipwrap hs-hovmut"
+                  onClick={() => patchPanel({ open: !panel.open })}
+                  style={{
+                    position: 'relative',
+                    display: 'grid',
+                    placeItems: 'center',
+                    width: 30,
+                    height: 30,
+                    borderRadius: 6,
+                    color: 'var(--dim)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {panel.open ? <PanelOpenGlyph size={16} /> : <PanelClosedGlyph size={16} />}
+                  <Tip style={{ top: 34, right: 0 }} title="Toggle panel" chip="Ctrl+." />
+                </span>
+              )}
             </div>
 
-            <div style={{ position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex' }}>
+            <div className="hs-crow" style={{ position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex' }}>
               <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
                 {showChat ? (
                   <ChatView
@@ -472,6 +535,7 @@ export function Shell() {
                   )
                 )}
               </div>
+              {showChat && <RightPanel state={panel} onChange={patchPanel} onResizing={setRdrag} />}
             </div>
           </div>
         </div>
