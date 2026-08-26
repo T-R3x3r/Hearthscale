@@ -1,19 +1,27 @@
 /**
- * The chat stream and composer, per session. Assistant replies are plain
- * body text on the window surface; only the user gets a bubble. Reasoning
- * and tool calls share one disclosure grammar — a quiet line that folds
- * into "Worked for Ns" when the turn settles. The composer is glass
- * floating over the scroll; messages pass behind it through the frost.
+ * The chat stream and composer, per session, on assistant-ui's headless
+ * runtime: an ExternalStoreAdapter projects the harness's session store
+ * and the live turn into the thread, and the viewport primitives own
+ * scroll following. Every visible pixel stays ours — assistant replies
+ * are plain body text, only the user gets a bubble, and tool calls are
+ * quiet disclosure lines that fold into "Worked" when the turn settles.
  */
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
+import {
+  AssistantRuntimeProvider,
+  ThreadPrimitive,
+  useExternalStoreRuntime,
+  type ThreadMessageLike,
+} from '@assistant-ui/react';
 import { IMAGE_MARKER } from '@hearthscale/harness/src/events.ts';
-import type { ChatMessage, ToolCall } from '@hearthscale/contract';
+import type { ChatMessage } from '@hearthscale/contract';
 import type { SessionEvent } from '@hearthscale/harness';
 import { Mark } from '@hearthscale/ui';
 import { answerConsent, abortTurn, sendMessage } from '../api.ts';
@@ -68,16 +76,24 @@ function folderOf(path: string): string {
   return path.replace(/[\\/][^\\/]*$/, '');
 }
 
-interface LiveTool {
+interface ToolItem {
   callId: string;
   name: string;
   arguments: string;
-  startedAt: number;
-  ms?: number;
   done: boolean;
   isError: boolean;
   result?: string;
   output?: string;
+  ms?: number;
+}
+
+/** One turn as the thread renders it — the external store's message type. */
+interface ShellMsg {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  tools: ToolItem[];
+  running: boolean;
 }
 
 interface LiveConsent {
@@ -106,35 +122,52 @@ export interface ChatViewProps {
   onContextPct: (pct: number) => void;
 }
 
+/** The stored transcript folded into turns: an assistant turn absorbs the
+ *  tool results that answer its calls. */
+function turnsFromHistory(messages: ChatMessage[]): ShellMsg[] {
+  const turns: ShellMsg[] = [];
+  const results = new Map<string, string>();
+  for (const m of messages) {
+    if (m.role === 'tool' && m.toolCallId) results.set(m.toolCallId, m.content);
+  }
+  messages.forEach((m, i) => {
+    if (m.role === 'user') {
+      turns.push({ id: `h${i}`, role: 'user', text: m.content, tools: [], running: false });
+    } else if (m.role === 'assistant') {
+      turns.push({
+        id: `h${i}`,
+        role: 'assistant',
+        text: m.content,
+        running: false,
+        tools: (m.toolCalls ?? []).map((call) => ({
+          callId: call.id,
+          name: call.name,
+          arguments: call.arguments,
+          done: true,
+          isError: false,
+          result: results.get(call.id),
+        })),
+      });
+    }
+  });
+  return turns;
+}
+
 export function ChatView(props: ChatViewProps) {
   const [running, setRunning] = useState(false);
   const [turnStart, setTurnStart] = useState<number | null>(null);
   const [pendingUsers, setPendingUsers] = useState<string[]>([]);
   const [streamText, setStreamText] = useState('');
-  const [liveTools, setLiveTools] = useState<LiveTool[]>([]);
+  const [liveTools, setLiveTools] = useState<ToolItem[]>([]);
   const [consent, setConsent] = useState<LiveConsent | null>(null);
   const [turnError, setTurnError] = useState<string | null>(null);
-  const [jump, setJump] = useState(false);
-  const [openWorked, setOpenWorked] = useState<Record<number, boolean>>({});
+  const [openWorked, setOpenWorked] = useState<Record<string, boolean>>({});
   const [openCall, setOpenCall] = useState<Record<string, boolean>>({});
 
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const followRef = useRef(true);
-  const autoRef = useRef(false);
   const sessionRef = useRef(props.sessionId);
   sessionRef.current = props.sessionId;
   const accessRef = useRef(props.access);
   accessRef.current = props.access;
-
-  const stick = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el || !followRef.current) return;
-    autoRef.current = true;
-    el.scrollTop = el.scrollHeight - el.clientHeight;
-    requestAnimationFrame(() => {
-      autoRef.current = false;
-    });
-  }, []);
 
   const resetTurn = useCallback(() => {
     setRunning(false);
@@ -151,12 +184,6 @@ export function ChatView(props: ChatViewProps) {
     setTurnError(null);
     setOpenWorked({});
     setOpenCall({});
-    followRef.current = true;
-    setJump(false);
-    requestAnimationFrame(() => {
-      const el = scrollRef.current;
-      if (el) el.scrollTop = el.scrollHeight;
-    });
   }, [props.sessionId, resetTurn]);
 
   useEffect(() => {
@@ -177,7 +204,7 @@ export function ChatView(props: ChatViewProps) {
               callId: event.callId,
               name: event.name,
               arguments: event.arguments,
-              startedAt: Date.now(),
+              ms: Date.now(),
               done: false,
               isError: false,
             },
@@ -197,7 +224,7 @@ export function ChatView(props: ChatViewProps) {
                     done: true,
                     isError: event.isError,
                     result: event.result,
-                    ms: Date.now() - t.startedAt,
+                    ms: Date.now() - (t.ms ?? Date.now()),
                   }
                 : t,
             ),
@@ -226,10 +253,6 @@ export function ChatView(props: ChatViewProps) {
     });
   }, [props.subscribeTurn, props.refreshSessions, resetTurn]);
 
-  useEffect(() => {
-    stick();
-  }, [props.messages, pendingUsers, streamText, liveTools, consent, stick]);
-
   // Rough context estimate against the chat model, for the composer ring.
   useEffect(() => {
     const chars = JSON.stringify(props.messages).length + streamText.length;
@@ -237,17 +260,14 @@ export function ChatView(props: ChatViewProps) {
     props.onContextPct(pct);
   }, [props.messages, streamText, props.contextTokens]);
 
-  const send = async () => {
-    const text = props.draft.trim();
-    if (!text) return;
+  const sendText = async (text: string) => {
+    if (!text.trim()) return;
     const id = props.sessionId ?? (await props.ensureSession());
     props.onDraftChange('');
     setPendingUsers((list) => [...list, text]);
     setRunning(true);
     setTurnStart(Date.now());
     setTurnError(null);
-    followRef.current = true;
-    setJump(false);
     try {
       await sendMessage(id, text, props.model);
     } catch (e) {
@@ -256,183 +276,176 @@ export function ChatView(props: ChatViewProps) {
     }
   };
 
+  const turns = useMemo(() => {
+    const list = turnsFromHistory(props.messages);
+    pendingUsers.forEach((text, i) =>
+      list.push({ id: `p${i}`, role: 'user', text, tools: [], running: false }),
+    );
+    if (running || streamText || liveTools.length) {
+      list.push({ id: 'live', role: 'assistant', text: streamText, tools: liveTools, running: true });
+    }
+    return list;
+  }, [props.messages, pendingUsers, streamText, liveTools, running]);
+
+  const turnById = useMemo(() => new Map(turns.map((t) => [t.id, t])), [turns]);
+
+  const runtime = useExternalStoreRuntime<ShellMsg>({
+    messages: turns,
+    isRunning: running,
+    onNew: async (message) => {
+      const text = message.content
+        .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
+        .map((p) => p.text)
+        .join('\n');
+      await sendText(text);
+    },
+    onCancel: async () => {
+      if (sessionRef.current) await abortTurn(sessionRef.current);
+    },
+    convertMessage: (m): ThreadMessageLike => ({
+      id: m.id,
+      role: m.role,
+      content:
+        m.role === 'user'
+          ? [{ type: 'text', text: m.text }]
+          : [
+              ...m.tools.map((t) => ({
+                type: 'tool-call' as const,
+                toolCallId: t.callId,
+                toolName: t.name,
+                argsText: t.arguments,
+                result: t.result,
+                isError: t.isError || undefined,
+              })),
+              ...(m.text ? [{ type: 'text' as const, text: m.text }] : []),
+            ],
+    }),
+  });
+
   const answer = async (allow: boolean, grantFolder?: string) => {
     if (!consent) return;
     await answerConsent(consent.consentId, allow, grantFolder);
     setConsent(null);
   };
 
-  const hasContent = props.messages.length > 0 || pendingUsers.length > 0;
   const elapsed = turnStart ? ((Date.now() - turnStart) / 1000).toFixed(1) : null;
 
+  const renderTurn = (id: string) => {
+    const turn = turnById.get(id);
+    if (!turn) return null;
+    if (turn.role === 'user') return <UserBubble text={turn.text} />;
+    return (
+      <AssistantTurn
+        turn={turn}
+        workedOpen={openWorked[turn.id] ?? false}
+        onToggleWorked={() => setOpenWorked((m) => ({ ...m, [turn.id]: !m[turn.id] }))}
+        openCall={openCall}
+        onToggleCall={(cid) => setOpenCall((m) => ({ ...m, [cid]: !m[cid] }))}
+      />
+    );
+  };
+
   return (
-    <div style={{ position: 'absolute', inset: 0 }}>
-      <div
-        className="hs-scroll"
-        ref={scrollRef}
-        onScroll={(e) => {
-          if (autoRef.current) return;
-          const el = e.currentTarget;
-          const near = el.scrollHeight - el.scrollTop - el.clientHeight < 90;
-          followRef.current = near;
-          setJump(!near);
-        }}
-        onWheel={(e) => {
-          if (e.deltaY < 0 && followRef.current) {
-            followRef.current = false;
-            setJump(true);
-          }
-        }}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          overflow: 'hidden auto',
-          scrollbarGutter: 'stable both-edges',
-          padding: '40px 0 224px',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
-        <svg width={0} height={0} style={{ position: 'absolute' }}>
-          <defs>
-            <linearGradient id="hsmg" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#ffd77e" />
-              <stop offset="1" stopColor="#ef8409" />
-            </linearGradient>
-          </defs>
-        </svg>
-        <div
+    <AssistantRuntimeProvider runtime={runtime}>
+      <div style={{ position: 'absolute', inset: 0 }}>
+        <ThreadPrimitive.Viewport
+          className="hs-scroll"
           style={{
-            width: '100%',
-            maxWidth: 760,
-            margin: 'auto auto 0',
-            padding: '0 32px',
-            boxSizing: 'border-box',
+            position: 'absolute',
+            inset: 0,
+            overflow: 'hidden auto',
+            scrollbarGutter: 'stable both-edges',
+            padding: '40px 0 224px',
             display: 'flex',
             flexDirection: 'column',
-            gap: 8,
           }}
         >
-          {!hasContent && (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 14,
-                padding: '40px 0 80px',
-              }}
-            >
-              <Mark width={46} height={36} />
-              <span style={{ fontSize: 19, fontWeight: 640, color: 'var(--text)' }}>
-                {props.greeting}
-              </span>
-            </div>
-          )}
-
-          {props.messages.map((message, index) => (
-            <HistoricalMessage
-              key={index}
-              message={message}
-              workedOpen={openWorked[index] ?? false}
-              onToggleWorked={() => setOpenWorked((m) => ({ ...m, [index]: !m[index] }))}
-              openCall={openCall}
-              onToggleCall={(id) => setOpenCall((m) => ({ ...m, [id]: !m[id] }))}
-            />
-          ))}
-
-          {pendingUsers.map((text, index) => (
-            <UserBubble key={`p${index}`} text={text} />
-          ))}
-
-          {liveTools.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, margin: '6px 0 2px' }}>
-              {liveTools.map((tool) => (
-                <ToolLine
-                  key={tool.callId}
-                  label={toolLabel(tool.name, tool.arguments)}
-                  running={!tool.done}
-                  isError={tool.isError}
-                  ms={tool.ms}
-                  open={openCall[tool.callId] ?? false}
-                  onToggle={() => setOpenCall((m) => ({ ...m, [tool.callId]: !m[tool.callId] }))}
-                  args={tool.arguments}
-                  result={tool.result}
-                  output={tool.output}
-                />
-              ))}
-            </div>
-          )}
-
-          {consent && (
-            <PermissionAsk
-              consent={consent}
-              onAllow={() => void answer(true)}
-              onDeny={() => void answer(false)}
-              onAlways={(folder) => void answer(true, folder)}
-            />
-          )}
-
-          {streamText && (
-            <div
-              style={{
-                maxWidth: '70ch',
-                fontSize: 13.5,
-                lineHeight: 1.65,
-                color: 'var(--text)',
-                margin: '6px 0 2px',
-                whiteSpace: 'pre-wrap',
-              }}
-            >
-              {streamText}
-            </div>
-          )}
-
-          {running && !streamText && !consent && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0 2px' }}>
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: '50%',
-                  background: 'var(--accent)',
-                  flex: 'none',
-                  margin: '0 2px',
-                  animation: 'hsWork 1.5s ease-in-out infinite',
-                }}
-              />
-              <span style={{ fontSize: 11.5, color: 'var(--mut)' }}>
-                Thinking{elapsed ? ` · ${elapsed}s` : ''}
-              </span>
-            </div>
-          )}
-
-          {turnError && <ErrorCard error={turnError} />}
-        </div>
-      </div>
-
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          display: 'flex',
-          justifyContent: 'center',
-          pointerEvents: 'none',
-        }}
-      >
-        <div style={{ position: 'relative', width: '100%', maxWidth: 760, height: '100%' }}>
           <div
             style={{
-              position: 'absolute',
-              left: 32,
-              right: 32,
-              bottom: 6,
+              width: '100%',
+              maxWidth: 760,
+              margin: 'auto auto 0',
+              padding: '0 32px',
+              boxSizing: 'border-box',
               display: 'flex',
               flexDirection: 'column',
-              pointerEvents: 'auto',
+              gap: 8,
             }}
           >
-            {jump && (
+            <ThreadPrimitive.Empty>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 14,
+                  padding: '40px 0 80px',
+                }}
+              >
+                <Mark width={46} height={36} />
+                <span style={{ fontSize: 19, fontWeight: 640, color: 'var(--text)' }}>
+                  {props.greeting}
+                </span>
+              </div>
+            </ThreadPrimitive.Empty>
+
+            <ThreadPrimitive.Messages>
+              {({ message }) => renderTurn(message.id)}
+            </ThreadPrimitive.Messages>
+
+            {consent && (
+              <PermissionAsk
+                consent={consent}
+                onAllow={() => void answer(true)}
+                onDeny={() => void answer(false)}
+                onAlways={(folder) => void answer(true, folder)}
+              />
+            )}
+
+            {running && !streamText && !consent && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0 2px' }}>
+                <span
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    background: 'var(--accent)',
+                    flex: 'none',
+                    margin: '0 2px',
+                    animation: 'hsWork 1.5s ease-in-out infinite',
+                  }}
+                />
+                <span style={{ fontSize: 11.5, color: 'var(--mut)' }}>
+                  Thinking{elapsed ? ` · ${elapsed}s` : ''}
+                </span>
+              </div>
+            )}
+
+            {turnError && <ErrorCard error={turnError} />}
+          </div>
+        </ThreadPrimitive.Viewport>
+
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            justifyContent: 'center',
+            pointerEvents: 'none',
+          }}
+        >
+          <div style={{ position: 'relative', width: '100%', maxWidth: 760, height: '100%' }}>
+            <div
+              style={{
+                position: 'absolute',
+                left: 32,
+                right: 32,
+                bottom: 6,
+                display: 'flex',
+                flexDirection: 'column',
+                pointerEvents: 'auto',
+              }}
+            >
               <div
                 style={{
                   position: 'absolute',
@@ -446,14 +459,9 @@ export function ChatView(props: ChatViewProps) {
                   pointerEvents: 'none',
                 }}
               >
-                <span
-                  onClick={() => {
-                    followRef.current = true;
-                    setJump(false);
-                    stick();
-                  }}
+                <ThreadPrimitive.ScrollToBottom
+                  className="hs-jump hs-glassbtn"
                   title="Scroll to latest"
-                  className="hs-glassbtn"
                   style={{
                     pointerEvents: 'auto',
                     display: 'grid',
@@ -465,194 +473,239 @@ export function ChatView(props: ChatViewProps) {
                     WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
                     color: 'var(--text)',
                     cursor: 'pointer',
+                    padding: 0,
                   }}
                 >
                   <ChevronDownGlyph size={12} />
-                </span>
+                </ThreadPrimitive.ScrollToBottom>
               </div>
-            )}
-            <div
-              style={{
-                position: 'relative',
-                zIndex: 1,
-                borderRadius: 12,
-                background: 'var(--hov)',
-                backdropFilter: 'blur(14px) saturate(1.35)',
-                WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-                border: '1px solid var(--tipline)',
-                boxShadow: 'inset 0 1px 0 var(--glossline),0 8px 28px rgba(0,0,0,.10)',
-                overflow: 'hidden',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              <span
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: '9%',
-                  right: '9%',
-                  height: 1,
-                  background: 'linear-gradient(90deg,transparent,var(--glimmer) 50%,transparent)',
-                  pointerEvents: 'none',
+              <Composer
+                draft={props.draft}
+                onDraftChange={props.onDraftChange}
+                onSend={() => void sendText(props.draft)}
+                running={running}
+                onStop={() => {
+                  if (props.sessionId) void abortTurn(props.sessionId);
                 }}
+                access={props.access}
+                onAccessClick={props.onAccessClick}
+                accessMenuOpen={props.accessMenuOpen}
+                onCtxClick={props.onCtxClick}
+                messages={props.messages}
+                contextTokens={props.contextTokens}
               />
-              <textarea
-                className="hs-ta hs-scroll"
-                value={props.draft}
-                onChange={(e) => props.onDraftChange(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    void send();
-                  }
-                }}
-                placeholder="Message your hearth…"
-                style={{
-                  margin: '14px 16px 4px',
-                  padding: 0,
-                  border: 'none',
-                  outline: 'none',
-                  background: 'transparent',
-                  resize: 'none',
-                  fontFamily: 'var(--font-app)',
-                  fontSize: 13,
-                  lineHeight: 1.55,
-                  color: 'var(--text)',
-                }}
-              />
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 8px 8px' }}>
-                <span
-                  title="Attach"
-                  className="hs-hovink"
-                  style={{
-                    display: 'grid',
-                    placeItems: 'center',
-                    width: 30,
-                    height: 30,
-                    borderRadius: 8,
-                    color: 'var(--dim)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <AttachPlusGlyph size={16} />
-                </span>
-                <span
-                  className={`hs-hovbox-ink${props.accessMenuOpen ? ' hs-boxsel' : ''}`}
-                  onClick={props.onAccessClick}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    height: 28,
-                    padding: '0 9px',
-                    borderRadius: 8,
-                    fontSize: 12,
-                    color: 'var(--mut)',
-                    cursor: 'pointer',
-                    userSelect: 'none',
-                  }}
-                >
-                  {props.access === 'Supervised' && <LockClosedGlyph size={14} />}
-                  {props.access === 'Auto-accept edits' && <PencilGlyph size={14} />}
-                  {props.access === 'Full access' && <LockOpenGlyph size={14} />}
-                  <span>{props.access}</span>
-                  <ChevronDownGlyph size={10} style={{ color: 'var(--dim)' }} />
-                </span>
-                <span style={{ flex: 1 }} />
-                <span
-                  onClick={props.onCtxClick}
-                  style={{
-                    position: 'relative',
-                    display: 'grid',
-                    placeItems: 'center',
-                    width: 26,
-                    height: 26,
-                    marginRight: 4,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <ContextRing messages={props.messages} contextTokens={props.contextTokens} />
-                </span>
-                {running && props.sessionId ? (
-                  <span
-                    title="Stop"
-                    onClick={() => void abortTurn(props.sessionId!)}
-                    style={{
-                      display: 'grid',
-                      placeItems: 'center',
-                      width: 30,
-                      height: 30,
-                      borderRadius: '50%',
-                      background:
-                        'radial-gradient(95% 130% at 50% 96%,#fff3c4 0%,#ffd77e 22%,#ffab38 48%,#ef8409 72%,#cf6404 100%)',
-                      color: '#241505',
-                      cursor: 'pointer',
-                      boxShadow:
-                        'inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1.5px 0 rgba(255,255,255,.6),0 2px 8px rgba(240,138,18,.35)',
-                    }}
-                  >
-                    <svg width={12} height={12} viewBox="0 0 20 20">
-                      <rect x={5} y={5} width={10} height={10} rx={1.5} fill="currentColor" />
-                    </svg>
-                  </span>
-                ) : props.draft.trim() ? (
-                  <span
-                    title="Send"
-                    onClick={() => void send()}
-                    style={{
-                      display: 'grid',
-                      placeItems: 'center',
-                      width: 30,
-                      height: 30,
-                      borderRadius: '50%',
-                      background:
-                        'radial-gradient(95% 130% at 50% 96%,#fff3c4 0%,#ffd77e 22%,#ffab38 48%,#ef8409 72%,#cf6404 100%)',
-                      color: '#241505',
-                      cursor: 'pointer',
-                      boxShadow:
-                        'inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1.5px 0 rgba(255,255,255,.6),0 2px 8px rgba(240,138,18,.35)',
-                    }}
-                  >
-                    <SendGlyph size={18} />
-                  </span>
-                ) : (
-                  <span
-                    title="Send"
-                    style={{
-                      display: 'grid',
-                      placeItems: 'center',
-                      width: 30,
-                      height: 30,
-                      borderRadius: '50%',
-                      background:
-                        'radial-gradient(95% 130% at 50% 96%,#ecd7a8 0%,#dbb679 22%,#c39149 48%,#a97431 72%,#91601f 100%)',
-                      color: '#3a2812',
-                      cursor: 'default',
-                      opacity: 0.6,
-                      boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.18),inset 0 1.5px 0 rgba(255,255,255,.45)',
-                    }}
-                  >
-                    <SendGlyph size={18} />
-                  </span>
-                )}
-              </div>
+              <div style={{ height: 10, flex: 'none' }} />
             </div>
-            <div style={{ height: 10, flex: 'none' }} />
           </div>
         </div>
+        <div
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 8,
+            height: 48,
+            background: 'linear-gradient(180deg,var(--win) 8%,transparent)',
+            pointerEvents: 'none',
+          }}
+        />
       </div>
-      <div
+    </AssistantRuntimeProvider>
+  );
+}
+
+function Composer({
+  draft,
+  onDraftChange,
+  onSend,
+  running,
+  onStop,
+  access,
+  onAccessClick,
+  accessMenuOpen,
+  onCtxClick,
+  messages,
+  contextTokens,
+}: {
+  draft: string;
+  onDraftChange: (text: string) => void;
+  onSend: () => void;
+  running: boolean;
+  onStop: () => void;
+  access: AccessLevel;
+  onAccessClick: (e: ReactMouseEvent<HTMLElement>) => void;
+  accessMenuOpen: boolean;
+  onCtxClick: (e: ReactMouseEvent<HTMLElement>) => void;
+  messages: ChatMessage[];
+  contextTokens: number;
+}) {
+  return (
+    <div
+      style={{
+        position: 'relative',
+        zIndex: 1,
+        borderRadius: 12,
+        background: 'var(--hov)',
+        backdropFilter: 'blur(14px) saturate(1.35)',
+        WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+        border: '1px solid var(--tipline)',
+        boxShadow: 'inset 0 1px 0 var(--glossline),0 8px 28px rgba(0,0,0,.10)',
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      <span
         style={{
           position: 'absolute',
           top: 0,
-          left: 0,
-          right: 8,
-          height: 48,
-          background: 'linear-gradient(180deg,var(--win) 8%,transparent)',
+          left: '9%',
+          right: '9%',
+          height: 1,
+          background: 'linear-gradient(90deg,transparent,var(--glimmer) 50%,transparent)',
           pointerEvents: 'none',
         }}
       />
+      <textarea
+        className="hs-ta hs-scroll"
+        value={draft}
+        onChange={(e) => onDraftChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            onSend();
+          }
+        }}
+        placeholder="Message your hearth…"
+        style={{
+          margin: '14px 16px 4px',
+          padding: 0,
+          border: 'none',
+          outline: 'none',
+          background: 'transparent',
+          resize: 'none',
+          fontFamily: 'var(--font-app)',
+          fontSize: 13,
+          lineHeight: 1.55,
+          color: 'var(--text)',
+        }}
+      />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 8px 8px' }}>
+        <span
+          title="Attach"
+          className="hs-hovink"
+          style={{
+            display: 'grid',
+            placeItems: 'center',
+            width: 30,
+            height: 30,
+            borderRadius: 8,
+            color: 'var(--dim)',
+            cursor: 'pointer',
+          }}
+        >
+          <AttachPlusGlyph size={16} />
+        </span>
+        <span
+          className={`hs-hovbox-ink${accessMenuOpen ? ' hs-boxsel' : ''}`}
+          onClick={onAccessClick}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            height: 28,
+            padding: '0 9px',
+            borderRadius: 8,
+            fontSize: 12,
+            color: 'var(--mut)',
+            cursor: 'pointer',
+            userSelect: 'none',
+          }}
+        >
+          {access === 'Supervised' && <LockClosedGlyph size={14} />}
+          {access === 'Auto-accept edits' && <PencilGlyph size={14} />}
+          {access === 'Full access' && <LockOpenGlyph size={14} />}
+          <span>{access}</span>
+          <ChevronDownGlyph size={10} style={{ color: 'var(--dim)' }} />
+        </span>
+        <span style={{ flex: 1 }} />
+        <span
+          onClick={onCtxClick}
+          style={{
+            position: 'relative',
+            display: 'grid',
+            placeItems: 'center',
+            width: 26,
+            height: 26,
+            marginRight: 4,
+            cursor: 'pointer',
+          }}
+        >
+          <ContextRing messages={messages} contextTokens={contextTokens} />
+        </span>
+        {running ? (
+          <span
+            title="Stop"
+            onClick={onStop}
+            style={{
+              display: 'grid',
+              placeItems: 'center',
+              width: 30,
+              height: 30,
+              borderRadius: '50%',
+              background:
+                'radial-gradient(95% 130% at 50% 96%,#fff3c4 0%,#ffd77e 22%,#ffab38 48%,#ef8409 72%,#cf6404 100%)',
+              color: '#241505',
+              cursor: 'pointer',
+              boxShadow:
+                'inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1.5px 0 rgba(255,255,255,.6),0 2px 8px rgba(240,138,18,.35)',
+            }}
+          >
+            <svg width={12} height={12} viewBox="0 0 20 20">
+              <rect x={5} y={5} width={10} height={10} rx={1.5} fill="currentColor" />
+            </svg>
+          </span>
+        ) : draft.trim() ? (
+          <span
+            title="Send"
+            onClick={onSend}
+            style={{
+              display: 'grid',
+              placeItems: 'center',
+              width: 30,
+              height: 30,
+              borderRadius: '50%',
+              background:
+                'radial-gradient(95% 130% at 50% 96%,#fff3c4 0%,#ffd77e 22%,#ffab38 48%,#ef8409 72%,#cf6404 100%)',
+              color: '#241505',
+              cursor: 'pointer',
+              boxShadow:
+                'inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1.5px 0 rgba(255,255,255,.6),0 2px 8px rgba(240,138,18,.35)',
+            }}
+          >
+            <SendGlyph size={18} />
+          </span>
+        ) : (
+          <span
+            title="Send"
+            style={{
+              display: 'grid',
+              placeItems: 'center',
+              width: 30,
+              height: 30,
+              borderRadius: '50%',
+              background:
+                'radial-gradient(95% 130% at 50% 96%,#ecd7a8 0%,#dbb679 22%,#c39149 48%,#a97431 72%,#91601f 100%)',
+              color: '#3a2812',
+              cursor: 'default',
+              opacity: 0.6,
+              boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.18),inset 0 1.5px 0 rgba(255,255,255,.45)',
+            }}
+          >
+            <SendGlyph size={18} />
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -720,28 +773,141 @@ function UserBubble({ text }: { text: string }) {
   );
 }
 
+/** An assistant turn: running turns show live tool lines; settled turns
+ *  fold them into one "Worked" line above the reply. */
+function AssistantTurn({
+  turn,
+  workedOpen,
+  onToggleWorked,
+  openCall,
+  onToggleCall,
+}: {
+  turn: ShellMsg;
+  workedOpen: boolean;
+  onToggleWorked: () => void;
+  openCall: Record<string, boolean>;
+  onToggleCall: (id: string) => void;
+}) {
+  const tools = turn.tools;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+      {tools.length > 0 && turn.running && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 7, margin: '6px 0 2px' }}>
+          {tools.map((tool) => (
+            <ToolLine
+              key={tool.callId}
+              tool={tool}
+              open={openCall[tool.callId] ?? false}
+              onToggle={() => onToggleCall(tool.callId)}
+            />
+          ))}
+        </div>
+      )}
+      {tools.length > 0 && !turn.running && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 7, margin: '6px 0 0' }}>
+          <div
+            className="hs-work"
+            onClick={onToggleWorked}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
+          >
+            <span style={{ fontSize: 13.5, color: 'var(--mut)', userSelect: 'none' }}>
+              Worked · {tools.length} {tools.length === 1 ? 'step' : 'steps'}
+            </span>
+            <ChevronRightGlyph
+              size={10}
+              style={{ color: 'var(--dim)', transform: workedOpen ? 'rotate(90deg)' : undefined }}
+            />
+          </div>
+          {workedOpen && (
+            <div
+              style={{
+                position: 'relative',
+                padding: '0 0 0 14px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 7,
+              }}
+            >
+              <span
+                style={{
+                  position: 'absolute',
+                  left: 4,
+                  top: 2,
+                  bottom: 2,
+                  width: 2,
+                  borderRadius: 1,
+                  background: 'var(--sline)',
+                }}
+              />
+              {tools.map((tool) => (
+                <ToolLine
+                  key={tool.callId}
+                  tool={tool}
+                  open={openCall[tool.callId] ?? false}
+                  onToggle={() => onToggleCall(tool.callId)}
+                />
+              ))}
+            </div>
+          )}
+          {tools.map((tool) => {
+            const marker = tool.result ? IMAGE_MARKER.exec(tool.result) : null;
+            return marker ? <SessionImage key={tool.callId} id={marker[1]} /> : null;
+          })}
+        </div>
+      )}
+      {turn.text && (
+        <div className="hs-turn" style={{ display: 'flex', flexDirection: 'column' }}>
+          <div
+            style={{
+              maxWidth: '70ch',
+              fontSize: 13.5,
+              lineHeight: 1.65,
+              color: 'var(--text)',
+              margin: '6px 0 2px',
+              whiteSpace: 'pre-wrap',
+            }}
+          >
+            {turn.text}
+          </div>
+          {!turn.running && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '1px 0 2px -5px' }}>
+              <div className="hs-abar" style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                <span
+                  title="Copy"
+                  className="hs-hovink"
+                  onClick={() => void navigator.clipboard.writeText(turn.text)}
+                  style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', cursor: 'pointer' }}
+                >
+                  <CopyGlyph />
+                </span>
+                <span
+                  title="Retry"
+                  className="hs-hovink"
+                  style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', cursor: 'pointer' }}
+                >
+                  <RetryGlyph />
+                </span>
+              </div>
+              <TurnMark />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ToolLine({
-  label,
-  running,
-  isError,
-  ms,
+  tool,
   open,
   onToggle,
-  args,
-  result,
-  output,
 }: {
-  label: string;
-  running: boolean;
-  isError: boolean;
-  ms?: number;
+  tool: ToolItem;
   open: boolean;
   onToggle: () => void;
-  args: string;
-  result?: string;
-  output?: string;
 }) {
-  if (running) {
+  const label = toolLabel(tool.name, tool.arguments);
+  if (!tool.done) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -758,7 +924,7 @@ function ToolLine({
           />
           <span style={{ fontSize: 12, color: 'var(--mut)' }}>{label}…</span>
         </div>
-        {output && (
+        {tool.output && (
           <pre
             className="hs-scroll"
             style={{
@@ -776,13 +942,13 @@ function ToolLine({
               whiteSpace: 'pre-wrap',
             }}
           >
-            {output}
+            {tool.output}
           </pre>
         )}
       </div>
     );
   }
-  const marker = result ? IMAGE_MARKER.exec(result) : null;
+  const marker = tool.result ? IMAGE_MARKER.exec(tool.result) : null;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div
@@ -790,7 +956,7 @@ function ToolLine({
         onClick={onToggle}
         style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
       >
-        {isError ? (
+        {tool.isError ? (
           <svg width={10} height={10} viewBox="0 0 10 10" style={{ color: 'var(--bad)', flex: 'none' }}>
             <path d="M0.8 0.8l8.4 8.4M9.2 0.8 0.8 9.2" stroke="currentColor" strokeWidth={1.4} fill="none" />
           </svg>
@@ -801,9 +967,9 @@ function ToolLine({
           />
         )}
         <span style={{ fontSize: 12, color: 'var(--mut)', userSelect: 'none' }}>{label}</span>
-        {ms !== undefined && (
+        {tool.ms !== undefined && tool.done && (
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)' }}>
-            {ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`}
+            {tool.ms >= 1000 ? `${(tool.ms / 1000).toFixed(1)}s` : `${tool.ms}ms`}
           </span>
         )}
       </div>
@@ -828,8 +994,8 @@ function ToolLine({
               background: 'var(--sline)',
             }}
           />
-          <MonoBlock label="ARGUMENTS" text={args} />
-          {result && !marker && <MonoBlock label="RESULT" text={result} />}
+          <MonoBlock label="ARGUMENTS" text={tool.arguments} />
+          {tool.result && !marker && <MonoBlock label="RESULT" text={tool.result} />}
         </div>
       )}
       {marker && <SessionImage id={marker[1]} />}
@@ -1077,121 +1243,6 @@ function ErrorCard({ error }: { error: string }) {
       >
         {error}
       </pre>
-    </div>
-  );
-}
-
-/** One stored message in the new grammar: user bubble, or an assistant
- *  turn whose tool calls fold into a "Worked" line above the reply. */
-function HistoricalMessage({
-  message,
-  workedOpen,
-  onToggleWorked,
-  openCall,
-  onToggleCall,
-}: {
-  message: ChatMessage;
-  workedOpen: boolean;
-  onToggleWorked: () => void;
-  openCall: Record<string, boolean>;
-  onToggleCall: (id: string) => void;
-}) {
-  if (message.role === 'user') return <UserBubble text={message.content} />;
-  if (message.role === 'tool') {
-    const marker = IMAGE_MARKER.exec(message.content);
-    return marker ? <SessionImage id={marker[1]} /> : null;
-  }
-  if (message.role !== 'assistant') return null;
-  const calls = message.toolCalls ?? [];
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-      {calls.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 7, margin: '6px 0 0' }}>
-          <div
-            className="hs-work"
-            onClick={onToggleWorked}
-            style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
-          >
-            <span style={{ fontSize: 13.5, color: 'var(--mut)', userSelect: 'none' }}>
-              Worked · {calls.length} {calls.length === 1 ? 'step' : 'steps'}
-            </span>
-            <ChevronRightGlyph
-              size={10}
-              style={{ color: 'var(--dim)', transform: workedOpen ? 'rotate(90deg)' : undefined }}
-            />
-          </div>
-          {workedOpen && (
-            <div
-              style={{
-                position: 'relative',
-                padding: '0 0 0 14px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 7,
-              }}
-            >
-              <span
-                style={{
-                  position: 'absolute',
-                  left: 4,
-                  top: 2,
-                  bottom: 2,
-                  width: 2,
-                  borderRadius: 1,
-                  background: 'var(--sline)',
-                }}
-              />
-              {calls.map((call: ToolCall) => (
-                <ToolLine
-                  key={call.id}
-                  label={toolLabel(call.name, call.arguments)}
-                  running={false}
-                  isError={false}
-                  open={openCall[call.id] ?? false}
-                  onToggle={() => onToggleCall(call.id)}
-                  args={call.arguments}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {message.content && (
-        <div className="hs-turn" style={{ display: 'flex', flexDirection: 'column' }}>
-          <div
-            style={{
-              maxWidth: '70ch',
-              fontSize: 13.5,
-              lineHeight: 1.65,
-              color: 'var(--text)',
-              margin: '6px 0 2px',
-              whiteSpace: 'pre-wrap',
-            }}
-          >
-            {message.content}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '1px 0 2px -5px' }}>
-            <div className="hs-abar" style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              <span
-                title="Copy"
-                className="hs-hovink"
-                onClick={() => void navigator.clipboard.writeText(message.content)}
-                style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', cursor: 'pointer' }}
-              >
-                <CopyGlyph />
-              </span>
-              <span
-                title="Retry"
-                className="hs-hovink"
-                style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', cursor: 'pointer' }}
-              >
-                <RetryGlyph />
-              </span>
-            </div>
-            <TurnMark />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

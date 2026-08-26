@@ -5,7 +5,7 @@
  * Bootstrap Icons' globe-europe-africa-fill (MIT), scaled 1.25× into the
  * 20-viewBox.
  */
-import type { CSSProperties } from 'react';
+import { useId, type CSSProperties } from 'react';
 
 export interface GlyphProps {
   size?: number;
@@ -165,17 +165,26 @@ export function WinCloseGlyph() {
   );
 }
 
-/** The small gradient Mark that closes an assistant turn. Requires the
- *  `hsmg` gradient defined once in the chat stream's defs. */
+/** The small gradient Mark that closes an assistant turn: the five bars
+ *  as gradient-filled rounded rects. Fills, not strokes — a gradient
+ *  stroke does not paint reliably here — and per-instance defs, since
+ *  useId's colons are invalid inside url(#…). */
 export function TurnMark() {
+  const id = `hsmg-${useId().replace(/:/g, '')}`;
   return (
     <svg width={19} height={15} viewBox="9 14 46 36">
-      <g stroke="url(#hsmg)" strokeWidth={6} strokeLinecap="round">
-        <path d="M14 44V30" />
-        <path d="M23 44V22" />
-        <path d="M32 44V17" />
-        <path d="M41 44V22" />
-        <path d="M50 44V30" />
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffd77e" />
+          <stop offset="1" stopColor="#ef8409" />
+        </linearGradient>
+      </defs>
+      <g fill={`url(#${id})`}>
+        <rect x={11} y={27} width={6} height={20} rx={3} />
+        <rect x={20} y={19} width={6} height={28} rx={3} />
+        <rect x={29} y={14} width={6} height={33} rx={3} />
+        <rect x={38} y={19} width={6} height={28} rx={3} />
+        <rect x={47} y={27} width={6} height={20} rx={3} />
       </g>
     </svg>
   );
