@@ -546,7 +546,7 @@ function BrowserTab({
       ? raw
       : raw.includes('.') && !raw.includes(' ')
         ? `https://${raw}`
-        : `https://duckduckgo.com/?q=${encodeURIComponent(raw)}`;
+        : `https://www.google.com/search?q=${encodeURIComponent(raw)}`;
     if (webviewRef.current) {
       void webviewRef.current.loadURL(url).catch(() => {});
     } else {
