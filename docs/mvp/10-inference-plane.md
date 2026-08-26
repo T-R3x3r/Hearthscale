@@ -151,6 +151,40 @@ wanted earlier, a throwaway stateless mode (browser → inference client,
 generation routes, no history) can validate the iroh path first — but it
 ships to no one; the demo that ships is the session-API client above.
 
+## The three-machine split (decided 2026-08-27)
+
+The three planes may eventually run on three machines: the desktop UI on
+one, the harness on a second, hearthd on a third. **Decision: build this
+with the webapp-over-iroh work above, not before.** The seams already are
+the only interfaces — the renderer speaks nothing but the session API
+(HTTP + SSE, bearer token), and the harness speaks nothing but
+`packages/contract` to the supervisor, whose architecture diagram already
+reserves iroh streams beside loopback HTTP. So the split is transport,
+pairing and packaging, not redesign:
+
+- **UI ⇄ remote harness** is the same session-API-over-iroh client the
+  webapp rewiring builds — the desktop reuses it with the native iroh
+  bindings and gets direct paths instead of the browser's relay.
+- **Harness ⇄ remote hearthd** rides the same pairing-grant machinery from
+  the other side, through the supervisor's iroh door.
+- **The harness machine is the product's home.** Sessions, history, memory,
+  plugins and the working file system live where the harness runs — the
+  reason surfaces never dial the inference client directly (decision 2).
+  In a split deployment the harness box is the one that must stay on, so
+  the tray keep-alive from [`12-installer.md`](12-installer.md) belongs to
+  it.
+- **A standalone headless harness process is wanted** (today the desktop
+  app starts the harness in-process) but deferred to the same point: it is
+  a packaging task that belongs with 12's unified-client assembly, not an
+  architecture task. Until then, nothing on the build list digs against
+  the split as long as the two seam rules keep holding: the renderer
+  speaks only the session API; the harness speaks only the contract.
+
+Sequencing rationale: the runtime capabilities
+([`13-extension-platform.md`](13-extension-platform.md)) expand the
+session API; growing the surface first and carrying it over one transport
+once beats stabilizing a remote protocol and then churning it.
+
 ## Open, still
 
 - The wasm wrapper crate's shape (thin `fetch`-like API over iroh streams
