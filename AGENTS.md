@@ -1,183 +1,218 @@
 # Working in this repo
 
-For humans and coding agents. Read this before making changes. It's short on
-purpose.
+For humans and coding agents. Read this before making changes.
 
-## What this is
+## Where you are
 
-Hearthscale — "one click to bring your local AI online." The repo holds a
-**locked brand identity**, a **live marketing site**, and the **MVP
-implementation**: the wire protocol ([`packages/protocol`](packages/protocol/)),
-the shared Postgres schema ([`packages/db`](packages/db/)), the product design
-system ([`packages/ui`](packages/ui/)), the broker
-([`apps/broker`](apps/broker/)), a device emulator
-([`packages/fake-device`](packages/fake-device/)), and the desktop client's
-daemon ([`client/core`](client/core/)).
+Branch **`feat/greenfield`** — a solo rebuild of the product, running since
+2026-08-16. **This branch does not merge to `main` for the duration of the
+trial.** `main` still carries the pre-greenfield product (the WebSocket broker,
+the Rust `client/` workspace, the combined `apps/web`); none of that exists
+here.
 
-`apps/web` serves three surfaces from one SPA: the marketing site, the product
-app at `app.hearthscale.com`, and an operator console at
-`admin.hearthscale.com` (decided 2026-07-31).
+There are **no CI workflows**. All four were deleted on purpose
+([`docs/mvp/09-repo-structure.md`](docs/mvp/09-repo-structure.md), decision 7)
+and will be remade when there is something to release. Nothing is checked
+automatically — run the commands below yourself.
 
-**Two workspaces.** pnpm covers `apps/` and `packages/` (the former nested `mvp/`
-workspace was merged in on 2026-07-25). `client/` is a **separate Cargo
-workspace**: no `pnpm` command builds or tests it, and `pnpm test` passing tells
-you nothing about the client. Use `cargo` in `client/`.
+## Code principles
 
-As of 2026-07-26 the whole demo loop works against production. A real Mac running
-`client/core` pairs with `broker.hearthscale.com`, appears online in the web app,
-and answers chats from a phone on cellular. The Tauri shell
-([`client/app`](client/app/)) onboards and sits in the menu bar over the same
-daemon.
-
-**Packaging is done too.** The signed, notarized, stapled macOS DMG and the
-Windows installer both ship from one `client-v*` tag, with the bundled engine
-included; the client was signed off for MVP distribution on 2026-07-26 and
-Windows followed on 2026-07-29
-([`docs/mvp/04-macos-client.md`](docs/mvp/04-macos-client.md),
-[`docs/mvp/05-windows-client.md`](docs/mvp/05-windows-client.md)). What is left
-to build is [`REMAINING.md`](docs/mvp/REMAINING.md); what was compromised to get
-here is [`SHORTCUTS.md`](docs/mvp/SHORTCUTS.md).
-
-## The one rule that matters
-
-**These are decided. Respect them; don't invent the rest.**
-
-1. **Name** — **Hearthscale**, everywhere a user can see it. There is **no short
-   form**; "Hearth" was dropped. Internal identifiers keep the `hearth` stem and
-   are not user-facing (`hearth-core`, `hearthd`, `HEARTH_*` env vars) — leave
-   them alone. See [`docs/NAMING.md`](docs/NAMING.md).
-2. **Design & brand** — two files, both canon, and **two design systems**:
-   - [`docs/BRAND.md`](docs/BRAND.md) — the mark, the Molten Gold palette
-     (`#ffd074` → `#ff9d2e`), Space Grotesk + JetBrains Mono, and the
-     flat/industrial art direction (no gradient backgrounds, no glows, hard
-     hairlines, square corners, gold only as solid fills).
-   - [`docs/DESIGN.md`](docs/DESIGN.md) — the **surface** layer. Since
-     2026-08-13 every surface renders on **one system** (§7): warm neutrals
-     with a dark palette, 6–12px radii, shipped from
-     [`packages/ui`](packages/ui/src), which is **authoritative for both the
-     theme and the components**; `apps/web/src/app/app.css` imports it rather
-     than restating it. Add reusable product UI to that package, not to
-     `apps/web` — the same components serve the app, the admin console and
-     eventually the desktop shell.
-     - **Marketing** (`hearthscale.com`) composes those same components inside
-       `<ThemeRoot theme="dark">`, with its chrome in `apps/web/src/site.css`
-       (DESIGN.md §9). The paper/ink system DESIGN.md §1–§6 describe is
-       retired.
-3. **Naming rationale** — [`docs/NAMING.md`](docs/NAMING.md).
-4. **Product scope & MVP architecture** — [`docs/PRODUCT.md`](docs/PRODUCT.md):
-   one-click zero-knowledge, own bundled engine, web-UI-only chat for the MVP,
-   OpenAI-compatible API post-MVP. Implementation plans in
-   [`docs/mvp/`](docs/mvp/00-overview.md).
-5. **Hosting & product stack** ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md),
-   decided 2026-07-25) — the whole MVP on one AWS Lightsail container service
-   alongside the marketing site; the product UI folds into the existing Vite +
-   React SPA (**not** Next.js); Better Auth with **Google only**; Postgres on
-   PlanetScale.
-6. **Desktop client** ([`docs/mvp/04-macos-client.md`](docs/mvp/04-macos-client.md),
-   decided 2026-07-26) — the model catalog is **served by the API** at
-   `GET /api/catalog` and cached on disk by the client (it was compiled in
-   until later the same day; the client no longer ships a copy); the
-   Rust and TypeScript protocol implementations are held together by the
-   **fixture corpus** in `packages/protocol/fixtures/`; and close code **4401 is
-   terminal** (a revoked client parks, it never reconnect-loops).
-7. **Windows client** ([`docs/mvp/05-windows-client.md`](docs/mvp/05-windows-client.md),
-   decided 2026-07-29) — the same `client/core` + `client/app` code ships both
-   platforms (the shell was renamed from `client/macos`; Linux remains
-   roadmap). Three bundled engine backends selected at runtime (CUDA 12.4 /
-   Vulkan / CPU), all-or-nothing GPU offload, `LockFileEx` singleton, a
-   kill-on-close job object around the engine, Credential Manager token
-   storage, an unsigned per-user NSIS installer with the signing hook
-   pre-wired, and **one `client-v*` tag releasing the DMG and the installer
-   together**. Platform choices live behind `system_store()` /
-   `system_probe()` and per-platform internals in `singleton`/`engine`;
-   `client.yml`'s Linux and Windows matrix legs are what keep both honest.
-8. **Remote compute versus local agency**
-   ([`docs/mvp/07-local-agent-rework.md`](docs/mvp/07-local-agent-rework.md),
-   decided 2026-08-08) — **inference and action are separate concerns.** A
-   paired compute device is an inference resource: providing a model must never
-   make its filesystem, processes or credentials remotely controllable. Agent
-   tools, permissions, MCP credentials and execution belong to a locally
-   installed desktop interface on the computer where the action happens, which
-   may use a local model or a paired remote one. Remote agency returns only
-   under a grant created on the acting computer — **the wire can only narrow a
-   grant, never widen one.** This supersedes the execution-location, web-agent
-   and permission design in
-   [`06-agent-harness.md`](docs/mvp/06-agent-harness.md); that document is the
-   implementation record, not the architecture. Do not extend
-   `client/core/src/agent` in place.
-
-**Everything else is open and must not be assumed** — pricing and legal above
-all. The mockup site contains placeholder copy and invented pricing; do **not**
-treat anything in it as a product decision where it conflicts with
-`docs/PRODUCT.md`. If a task requires choosing in an open area, surface it for a
-human decision instead of guessing.
-
-Known compromises in the MVP are catalogued with severity in
-[`docs/mvp/SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) — read it before treating any of
-the product code as production-ready. What is left to build, in order, is
-[`docs/mvp/REMAINING.md`](docs/mvp/REMAINING.md).
-
-## Engineering principles
-
-How to build here. These bind design choices, not just style — when a plan
+These are hard rules. They bind architecture, not just style. When a plan
 conflicts with one of them, change the plan.
 
-- Do not preserve backward compatibility. Remove obsolete paths instead of
-  adding compatibility layers, fallbacks, or migrations.
-- Choose the simplest implementation that fully meets the current requirements.
-  Avoid speculative abstractions, configuration, and indirection.
+### 1. Comments describe the code, and nothing else
+
+Every comment must stand alone. Never refer to the conversation, the request,
+a review, or the change history — no "as discussed", "per the user", "new
+behavior", "previously", "no longer", "used to", "for now". A reader who sees
+only the file, with no knowledge of any chat, must fully understand the
+comment.
+
+Keep comments to an absolute minimum. A comment states a constraint the code
+cannot show. It is never an excuse for a shortcut or a workaround.
+
+### 2. No dead code
+
+No unused exports, unreachable branches, orphaned files, commented-out blocks,
+or code left stranded by another change. No stubs for capabilities nothing
+calls. The codebase stays clean and well organized. If you change something,
+remove what your change made pointless.
+
+### 3. No backwards compatibility, no graceful fallbacks
+
+Anything that no longer matches the main idea gets **deleted and replaced**.
+No compatibility shims, no aliases kept so old callers keep compiling, no
+migration code for old on-disk formats, no fallback branch that keeps an old
+design alive, no invented default that hides a missing input.
+
+Ordinary runtime error handling is not a fallback. Handling an unreachable
+host or an unparseable file is correct; keeping a superseded design working
+beside its replacement is not.
+
+The `packages/contract` boundary follows this too. It is versioned and it
+breaks **loudly**: a peer on an older major is told so in the handshake and
+must fail visibly. Required fields are never added to existing messages. Do
+not add capability negotiation or optional-field gates to accommodate a peer
+nobody is running.
+
+### 4. No programmatic tests
+
+Do not write unit, integration, or browser tests for anything in this rebuild.
+Verification is done by hand, on the real machine, through the real UI. The
+vitest suites still present in `apps/api` and `packages/db` are frozen
+pre-greenfield code — do not extend them, and do not add runners anywhere
+else.
+
+### 5. And the rest
+
+- Choose the simplest implementation that fully meets the current requirement.
+  Avoid speculative abstraction, configuration, and indirection.
 - Grow the system in layers. Start from the smallest version that works end to
-  end, and add each new capability on top of a product that already works. Never
+  end, then add each capability on top of a product that already works. Never
   trade a working product for unfinished complexity.
 - Keep components modular and concerns clearly separated.
-- Prefer established, well-maintained libraries when they reduce overall
-  complexity or improve reliability. Do not reimplement common functionality
-  without a clear reason.
 - Lean on the dependencies already in the project before writing your own
-  implementation or adding packages. Do not assume a library lacks a capability
-  without checking its documentation and types.
+  implementation or adding a package. Do not assume a library lacks a
+  capability without checking its documentation and types.
+- Prefer an established, well-maintained library when it reduces overall
+  complexity. Do not reimplement common functionality without a clear reason.
 - Make architectural decisions for the long term. Do not accept a stopgap that
   only works for now and is meant to be replaced later.
 
-The first rule applies to the **wire protocol too, for now**. There are no
-external users — only developers, who can rebuild — so a distributed client
-running an older protocol is not a constraint: change the schema, regenerate
-the fixtures, rebuild the client. Do not add capability negotiation, optional
-fields or version gates to accommodate a client nobody is running. This
-changes at launch; until then, breaking it is free and compatibility shims are
-the more expensive mistake.
+## Layout
+
+```
+apps/
+  desktop/     The Electron product app: harness host + the shell UI.
+  inference/   The Rust inference client — its own Cargo workspace.
+    hearthd/     The daemon: engine supervision, models, iroh, the contract.
+    shell/       The Tauri tray shell.
+    shell/ui/    The shell's webview frontend (the one pnpm member inside).
+  api/         Express — accounts, auth, and the device-key directory.
+  webapp/      app. + admin.hearthscale.com — the frozen demo chat.
+  landing/     hearthscale.com — the marketing site.
+  mobile/      A README. The stack is deferred.
+packages/
+  ui/          @hearthscale/ui — the design system: theme + components.
+  contract/    The inference contract: generation, control, extension types.
+  harness/     The TypeScript agent runtime consumed by apps/desktop.
+  db/          The Drizzle/Postgres layer behind apps/api.
+docs/          Canon and plans. docs/mvp/ holds the numbered decisions.
+web/           Brand assets and the original mockup — not a shipped site.
+infra/caddy/   The public router container.
+```
+
+**Two workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`, and
+`packages/*`. `apps/inference` is a **separate Cargo workspace** that no pnpm
+command builds or tests.
+
+```
+pnpm install
+pnpm typecheck · pnpm lint · pnpm build · pnpm format
+pnpm --filter @hearthscale/desktop dev      # the Electron app
+pnpm --filter @hearthscale/harness serve    # the harness dev runner
+```
+
+For the Rust side, **always redirect the Cargo target directory** — the repo
+lives in Dropbox, and Dropbox's file locks break builds in place:
+
+```
+cd apps/inference
+CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
+```
+
+### What is currently red
+
+- `pnpm typecheck` fails in `apps/webapp` only. It imports the deleted
+  `@hearthscale/protocol` and stays broken until it is rewired to
+  `packages/contract` ([`10-inference-plane.md`](docs/mvp/10-inference-plane.md)).
+  Everything else typechecks clean.
+- `pnpm lint` and `pnpm format:check` both fail. The bulk of the lint output
+  is Electron build output under `apps/desktop/out/`, which the eslint ignore
+  list does not yet cover.
+- `cargo check --workspace` in `apps/inference` is clean.
+
+## What is decided
+
+**Respect these. Do not re-open them; do not invent the rest.**
+
+1. **Name** — **Hearthscale**, everywhere a user can see it. There is no short
+   form. Internal identifiers keep the `hearth` stem and are not user-facing
+   (`hearthd`, `HEARTH_*`). [`docs/NAMING.md`](docs/NAMING.md).
+2. **Brand** — [`docs/BRAND.md`](docs/BRAND.md): the mark, the Molten Gold
+   palette (`#ffd074` → `#ff9d2e`), Space Grotesk + JetBrains Mono, flat
+   industrial art direction.
+3. **Surface design** — [`docs/DESIGN.md`](docs/DESIGN.md) §7: every surface
+   renders on one system, shipped from [`packages/ui`](packages/ui/src), which
+   is authoritative for both the theme and the components. **Every UI element
+   starts from that package.** Add reusable product UI there, never as a
+   one-off in an app.
+4. **Product scope** — [`docs/PRODUCT.md`](docs/PRODUCT.md).
+5. **Product vision and build order** —
+   [`08-product-vision.md`](docs/mvp/08-product-vision.md), decided
+   2026-08-15. Local AI for people who know nothing about AI: no model
+   picking, a router agent over a curated set of specialists, growing into a
+   platform of hot-swappable harnesses. Transport is **iroh** — device
+   keypairs, end-to-end encrypted QUIC, direct paths with relay only as
+   fallback. The broker shrinks to a directory service.
+6. **Repo structure and stack** —
+   [`09-repo-structure.md`](docs/mvp/09-repo-structure.md), executed
+   2026-08-15. The harness is TypeScript. The desktop app is Electron. The
+   inference client stays Rust and keeps Tauri. OS-specific code lives under
+   `apps/desktop/src/main/platform/{windows,macos,linux}/` behind one
+   interface, and nothing outside it branches on the platform.
+7. **The inference plane** —
+   [`10-inference-plane.md`](docs/mvp/10-inference-plane.md), decided
+   2026-08-16. The webapp goes dark to the server and becomes a second remote
+   surface of the desktop harness over iroh; conversations never touch our
+   database. One serving engine for v0: llama.cpp, supervised,
+   process-per-model.
+8. **Device linking** — [`11-device-linking.md`](docs/mvp/11-device-linking.md).
+   **Installer** — [`12-installer.md`](docs/mvp/12-installer.md): one custom
+   installer for the whole product family, rendered from `packages/ui`.
+   **Extension platform** —
+   [`13-extension-platform.md`](docs/mvp/13-extension-platform.md).
+   **Chat runtime** — [`14-chat-runtime.md`](docs/mvp/14-chat-runtime.md):
+   assistant-ui (`@assistant-ui/react`), used headless.
+9. **Inference and action are separate concerns** —
+   [`07-local-agent-rework.md`](docs/mvp/07-local-agent-rework.md). Providing a
+   model must never make a device's filesystem, processes or credentials
+   remotely controllable. Remote agency returns only under a grant created on
+   the acting computer: **the wire can only narrow a grant, never widen one.**
+
+**Everything else is open and must not be assumed** — pricing and legal above
+all. The mockup contains placeholder copy and invented prices. If a task needs
+a choice in an open area, surface it for a human decision instead of guessing.
+
+Sections in `docs/mvp/` marked **Internal — do not communicate publicly** must
+not reach any user-facing surface.
+
+## Documents that are out of date
+
+Do not trust these on this branch:
+
+- **`README.md`** — its roadmap, repo-layout table and status all describe the
+  pre-greenfield product.
+- **`docs/ARCHITECTURE.md`** — carries its own superseded banner; it is
+  accurate for `main` only.
+- **`docs/DEPLOY.md`**, **`docs/mvp/00-overview.md`**, **`REMAINING.md`**,
+  **`SHORTCUTS.md`**, and `docs/mvp/01`–`07` — written for the broker-era
+  product. `SHORTCUTS.md` is still useful as the record of what went wrong
+  before, and §10's findings must not be reintroduced.
+- **`Dockerfile`** and **`docker-compose.yml`** — they reference `apps/web`
+  and `apps/broker`, which no longer exist.
 
 ## Conventions
 
-- **Document decisions as Markdown in `docs/`.** When something moves from "open"
-  to "decided", write it down there and update `README.md`'s decided/open list.
-- **Brand changes go through `docs/BRAND.md` first**, then the assets. Everything
-  visual is regenerable from `web/brand/mark.svg` plus the two gradient stops.
-- **The website + web app** live in `apps/` — see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-  for the decided stack, conventions, and the DB/auth build plans. Follow it.
-- **`web/` at the repo root is brand assets + the original mockup** (the source for
-  `docs/BRAND.md`), not the shipped site — that's `apps/web`. Fonts load from a CDN
-  today; self-host before any deployment.
-- **The desktop client is Rust, in `client/`** — see
-  [`client/core/README.md`](client/core/README.md). Run `cargo test` there; the
-  pnpm suites never touch it. Two rules that are easy to break silently:
-  - **After changing a Zod schema**, regenerate the fixtures
-    (`UPDATE_FIXTURES=1 pnpm --filter @hearthscale/protocol test`) and re-run
-    `cargo test`, or the two protocol implementations drift apart.
-  - **Keep the core portable.** A macOS-only dependency belongs under
-    `[target.'cfg(target_os = "macos")'.dependencies]`; the Linux CI job exists
-    to catch the ones that don't.
-- **CI is two workflows, and `deploy.yml` is gated on one of them.** `ci.yml`
-  runs the pnpm suites — on pull requests, and on every push to `main` because
-  `deploy.yml` calls it as its first job. Lightsail is only reached when that
-  job goes green (`workflow_dispatch` with `skip_checks` is the one way past
-  it). `client.yml` runs the Rust suites, only when `client/**` or
-  `packages/protocol/**` changes.
-  **Testing and shipping are separate decisions**: every push to `main` is
-  tested, while `deploy.yml`'s `shippable` job decides whether the diff can
-  change a container image at all. Its list mirrors `.dockerignore` — see
-  [`docs/mvp/SHORTCUTS.md`](docs/mvp/SHORTCUTS.md) §6.14 before editing either.
-
-## Layout
-
-See the repo layout table in [`README.md`](README.md).
+- **Document decisions as Markdown in `docs/`.** When something moves from
+  open to decided, write it down with the date. New decisions get a numbered
+  file in `docs/mvp/`; a decision that amends an earlier one says so in both.
+- **Brand changes go through `docs/BRAND.md` first**, then the assets.
+  Everything visual is regenerable from `web/brand/mark.svg` plus the two
+  gradient stops.
+- **`packages/contract` is hand-mirrored in Rust.** The TypeScript shapes in
+  `packages/contract/src/` have their counterpart in
+  `apps/inference/hearthd/src/contract.rs`. Change both sides in the same
+  commit, or they drift silently.
+- **Write in the design system.** If a component does not exist in
+  `packages/ui`, add it there rather than inlining styles in an app.
