@@ -308,6 +308,15 @@ session API.
    which tray + autostart ([`12-installer.md`](12-installer.md) territory)
    makes effectively always; a separate headless harness daemon is the
    escalation only if tray mode proves insufficient.
+   **The dynamic half** (added 2026-08-27): declaration covers standing
+   rhythms known before any code runs, but an agent that decides its own
+   cadence — watch this page hourly now that the sale is close, stop when
+   it is over — needs a runtime API to create, adjust and cancel its own
+   triggers mid-turn. Both halves land: manifest declaration for what the
+   enable-time card must disclose, and a consent-gated call for what the
+   agent decides later. Agent-created triggers obey the same rules as
+   declared ones — listed and revocable in settings, never invisible —
+   and a plugin only ever touches its own.
 2. **Notifications.** The runtime raises an OS notification when an
    assistant message lands in a session no surface is viewing; activating
    it opens that session. This is the in-app half of proactive assistants;
