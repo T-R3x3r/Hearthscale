@@ -326,6 +326,11 @@ session API.
    agents — orchestrators and agent teams as plain tool calls. Ships with
    spawn depth and count limits, and consent cards raised by background
    sessions must surface on whatever the user is viewing.
+   **Continuing counts as much as spawning** (added 2026-08-27, from the
+   Hermes review): the capability includes enqueueing a user turn into an
+   *existing* session — the primitive that goal-style auto-continuation
+   and every "pick the conversation back up" pattern rides on. A host that
+   can only create sessions cannot express an agent that returns to one.
 5. **Standing grants.** Durable allows beyond today's folder writes, for
    recurring proactive actions a consent card cannot interrupt (the 8:00
    message while the user sleeps). The consent-design-heavy piece;
@@ -391,7 +396,19 @@ session API.
    holds, and the same rules apply as everywhere — on the device, never
    in our database, nothing silent.
 
-With these eight, a Poke-shaped proactive assistant and cron-style
+9. **Heartbeat** (decided 2026-08-27, from the Hermes review). A
+   standalone capability beside the scheduler, because the shape is
+   different and the building block must stay simple: one recurring
+   prompt attached to an *existing* session, fired as an ordinary user
+   turn **only while the session is idle** — never mid-run — with missed
+   ticks coalesced into one. The scheduler answers "at 8:00, start this";
+   the heartbeat answers "while this conversation lives, keep it
+   breathing". Plugins declare heartbeats like schedules (disclosed at
+   enable time, listed and revocable in settings), and the whole thing is
+   the sessions capability's continue primitive on a timer — deliberately
+   small enough that a plugin author understands it in one sentence.
+
+With these nine, a Poke-shaped proactive assistant and cron-style
 automation are plugins, not runtime forks.
 
 ## Build order
