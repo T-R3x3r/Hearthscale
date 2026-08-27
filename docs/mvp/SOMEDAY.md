@@ -115,9 +115,11 @@ through anyone's cloud. It also slots into machinery that already exists:
 - The per-page tool list is dynamic, which lands on the same tool-budget and
   snapshot-per-turn discipline the MCP hub established.
 
-**What it presupposes, which is why it is not v1:** an in-app browser surface
-in the desktop app — itself unplanned; no decision doc mentions one. WebMCP
-is only worth revisiting when (a) an in-app browser exists or is being
-decided, and (b) the standard has left the flag stage in stable Chromium.
-Whoever picks this up should re-check the spec's shape first; it was
-pre-standards-track when noted.
+**Status (2026-08-27): the precondition is met and WebMCP support is
+intended.** The in-app browser exists (the right panel's Chromium), and the
+browser-handle capability that plugins drive it through
+([`13-extension-platform.md`](13-extension-platform.md), capability 10)
+names WebMCP as a reason it is host-owned. What remains gating is the
+standard itself: it ships behind Chrome flags, so this lands when it leaves
+the flag stage in stable Chromium. Whoever picks it up should re-check the
+spec's shape first; it was pre-standards-track when noted.

@@ -417,8 +417,50 @@ session API.
    the sessions capability's continue primitive on a timer — deliberately
    small enough that a plugin author understands it in one sentence.
 
-With these nine, a Poke-shaped proactive assistant and cron-style
-automation are plugins, not runtime forks.
+10. **The in-app browser handle** (decided 2026-08-27). **Plugins bring
+    their own browser tools; the runtime lends the browser.** Nothing
+    forces a plugin to use it — a plugin may bundle its own automation —
+    but driving the shell's Chromium is the encouraged path, because it
+    is the only one where the human can watch. The capability is a thin
+    handle on the plugin context (shape 1): open/goto, read the page,
+    click, type, evaluate, screenshot, close. A plugin composes its own
+    tools on top and declares browser use in its manifest, so the
+    enable-time card discloses it and browser access stays per plugin.
+    - **The panel opens itself.** The first call opens the right panel,
+      creates or focuses a browser tab bound to that session, and marks
+      it as driven by the plugin, so the agent's navigation happens in
+      front of the user rather than in a hidden process.
+    - **One browser, the user's own.** The same Chromium and the same
+      persistent profile the human browses in — real cookies, real
+      history, no second browser downloaded per plugin, and none of the
+      fresh-profile bot-detection posture a bundled headless browser
+      carries.
+    - **The handoff is the payoff.** A login wall or captcha is not a
+      dead end: the tool raises an ask, the human takes the visible tab,
+      solves it, and the agent continues. This is the same pause-for-
+      human posture as the consent model, and it only works because the
+      browser is shared.
+    - **Transport.** Commands ride the existing session event stream and
+      results return over a small harness route — the request/response
+      shape the consent flow already uses, so it works unchanged over
+      iroh when the surfaces separate
+      ([`10-inference-plane.md`](10-inference-plane.md)).
+    - **WebMCP is the reason to own this seam.** Pages that expose typed
+      tools via the WebMCP draft are discovered and called through this
+      handle, on the user's machine and session, with nothing routed
+      through anyone's cloud. Page-declared tools are third-party tools:
+      the `external` tier and ordinary consent cards apply unchanged, per
+      [`06-agent-harness.md`](06-agent-harness.md) §5.3 — a page's
+      self-description never sets its own trust. Background in
+      [`SOMEDAY.md`](SOMEDAY.md); this capability is its precondition,
+      and it lands when the standard leaves the flag stage.
+    Open at build time: whether a plugin may touch tabs it did not open
+    (the default should be no), and a headless mode on the same handle
+    and profile for background checks that must not steal focus.
+
+With these ten, a Poke-shaped proactive assistant, cron-style automation
+and an agent that books your tickets in a browser you can watch are
+plugins, not runtime forks.
 
 ## Build order
 
