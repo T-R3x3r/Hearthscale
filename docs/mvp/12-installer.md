@@ -60,6 +60,40 @@ desktop app and an inference client exist as separate things.
   is the deliberate full stop. Autostart defaults stay open for build
   time.
 
+## The three levels (decided 2026-08-27)
+
+The offerings, restated as **three levels of increasing technical
+ability** — this extends the composition list above with the headless
+tier. Everything stays interoperable (every piece is a client of the same
+contract), and **every artifact is assembled automatically from this one
+repo at release**; there are no per-SKU forks.
+
+1. **Level 1 — the unified app, the 99% default.** Desktop app +
+   `hearthd` in one installer, presented as one app. The inference
+   dashboard opens from **an icon in the title bar's top row, beside
+   settings**; the daemon always runs in the background regardless
+   (tray keep-alive above). From here the machine can also become a
+   server — pairing other devices works exactly as a standalone
+   inference install would. Nothing about the unified shape changes;
+   it is simply the default.
+2. **Level 2 — the split pair.** A desktop-app-only download (the
+   frontend **with the harness backend bundled**) for the machine you
+   work at, and a standalone inference app for a machine that only
+   serves models — possibly renamed **the server app** at release;
+   naming open.
+3. **Level 3 — headless pieces and the light frontend.** For running
+   the product across machines: a headless inference install, a
+   headless **harness backend** install (the standalone harness daemon
+   from the three-machine split in
+   [`10-inference-plane.md`](10-inference-plane.md) — this is its SKU),
+   and a **frontend-only** desktop client so a light device carries
+   nothing but the UI while harness and inference live on a server.
+   These artifacts land with the inference-plane work, on its
+   timeline — the SKU exists here so packaging builds toward it.
+
+Levels 1 and 2 serve most people; level 3 is the enthusiast/server
+tier the architecture already supports by construction.
+
 ## Blocked on
 
 - **Code signing** (the only external dependency): unsigned installers hit
