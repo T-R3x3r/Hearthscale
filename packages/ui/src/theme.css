@@ -185,9 +185,6 @@
 .hs-glassbtn:hover { background: var(--btnhov) !important; }
 .hs-utilbtn { color: var(--dim); opacity: 0.55; }
 .hs-utilbtn:hover { opacity: 1; color: var(--text); }
-.hs-winbtn, .hs-winbtn-close { color: var(--dim); transition: background 0.1s, color 0.1s; }
-.hs-winbtn:hover { background: var(--hov); color: var(--text); }
-.hs-winbtn-close:hover { background: #e81123; color: #fff; }
 
 .hs-shell .hs-scroll::-webkit-scrollbar { width: 11px; height: 11px; }
 .hs-shell .hs-scroll::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
