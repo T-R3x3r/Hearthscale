@@ -100,7 +100,7 @@ export function Sidebar(props: SidebarProps) {
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: 2,
+            gap: 4,
             paddingBottom: 64,
             WebkitMaskImage:
               'linear-gradient(180deg,#000 calc(100% - 64px),transparent calc(100% - 12px))',
