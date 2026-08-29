@@ -172,6 +172,13 @@ async function start(): Promise<void> {
     else if (action === 'close') win.close();
   });
 
+  // The caption's middle button draws maximize or restore, so the shell has
+  // to know which state the window is in.
+  ipcMain.handle('hs:is-maximized', () => win.isMaximized());
+  const sendMaximized = () => win.webContents.send('hs:maximized', win.isMaximized());
+  win.on('maximize', sendMaximized);
+  win.on('unmaximize', sendMaximized);
+
   // The Files view's "open with the system app" action. shell.openPath
   // resolves to an empty string on success, an error message otherwise.
   ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));

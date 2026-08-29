@@ -5,7 +5,7 @@
  * lights and centers the lockup. The whole bar drags the window; every
  * interactive element opts out.
  */
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   GearGlyph,
   HelpGlyph,
@@ -14,6 +14,7 @@ import {
   WinCloseGlyph,
   WinMaxGlyph,
   WinMinGlyph,
+  WinRestoreGlyph,
 } from '@hearthscale/ui';
 
 const drag = { WebkitAppRegion: 'drag' } as CSSProperties;
@@ -52,6 +53,13 @@ function UtilityButton({
 
 export function TitleBar({ onSettings }: { onSettings: () => void }) {
   const isMac = window.hearthscale.platform === 'darwin';
+  const [maximized, setMaximized] = useState(false);
+
+  useEffect(() => {
+    void window.hearthscale.window.isMaximized().then(setMaximized);
+    return window.hearthscale.window.onMaximized(setMaximized);
+  }, []);
+
   return (
     <div style={{ position: 'relative', display: 'flex', alignItems: 'center', height: 42, flex: 'none', ...drag }}>
       {isMac ? (
@@ -97,10 +105,11 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
             </span>
             <span
               className="hs-winbtn"
+              title={maximized ? 'Restore' : 'Maximize'}
               onClick={() => window.hearthscale.window.maximize()}
               style={{ display: 'grid', placeItems: 'center', width: 42, cursor: 'pointer' }}
             >
-              <WinMaxGlyph />
+              {maximized ? <WinRestoreGlyph /> : <WinMaxGlyph />}
             </span>
             <span
               className="hs-winbtn-close"

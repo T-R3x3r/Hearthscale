@@ -25,7 +25,13 @@ interface Window {
       theme: { name: string; base: 'light' | 'dark'; css: string } | null;
     };
     platform: string;
-    window: { minimize(): void; maximize(): void; close(): void };
+    window: {
+      minimize(): void;
+      maximize(): void;
+      close(): void;
+      isMaximized(): Promise<boolean>;
+      onMaximized(listener: (maximized: boolean) => void): () => void;
+    };
     openPath(path: string): Promise<string>;
     loadTheme(name: string): { name: string; base: 'light' | 'dark'; css: string } | null;
     listThemes(): string[];

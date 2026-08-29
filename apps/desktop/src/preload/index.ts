@@ -29,6 +29,14 @@ contextBridge.exposeInMainWorld('hearthscale', {
     minimize: () => ipcRenderer.send('hs:window', 'minimize'),
     maximize: () => ipcRenderer.send('hs:window', 'maximize'),
     close: () => ipcRenderer.send('hs:window', 'close'),
+    isMaximized: (): Promise<boolean> => ipcRenderer.invoke('hs:is-maximized') as Promise<boolean>,
+    onMaximized: (listener: (maximized: boolean) => void): (() => void) => {
+      const forward = (_event: unknown, maximized: boolean) => listener(maximized);
+      ipcRenderer.on('hs:maximized', forward);
+      return () => {
+        ipcRenderer.off('hs:maximized', forward);
+      };
+    },
   },
   /** Opens a file with the OS default application. Resolves to an empty
    *  string on success, an error message otherwise. */
