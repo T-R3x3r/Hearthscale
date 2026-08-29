@@ -20,6 +20,7 @@ import {
   ArchiveGlyph,
   ChevronDownGlyph,
   CloudGlyph,
+  GearGlyph,
   LaptopGlyph,
   LockClosedGlyph,
   LockOpenGlyph,
@@ -73,6 +74,7 @@ export function Shell() {
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
   const [ctxPct, setCtxPct] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPage, setSettingsPage] = useState<string | undefined>();
   const [rdrag, setRdrag] = useState(false);
   const [vswitch, setVswitch] = useState(false);
 
@@ -549,7 +551,15 @@ export function Shell() {
 
       {menu?.key === 'plugin' && menuPlugin && (
         <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
-          <MItem label="Plugin settings" onClick={closeMenus} />
+          <MItem
+            icon={<GearGlyph size={14} />}
+            label="Plugin settings"
+            onClick={() => {
+              setSettingsPage(`p-${menuPlugin}`);
+              setSettingsOpen(true);
+              closeMenus();
+            }}
+          />
           <MDivider />
           <MItem danger icon={<TrashGlyph size={14} />} label="Remove plugin" onClick={closeMenus} />
         </MenuSurface>
@@ -667,7 +677,11 @@ export function Shell() {
         <SettingsModal
           plugins={plugins}
           bundle={bundle}
-          onClose={() => setSettingsOpen(false)}
+          initialPage={settingsPage}
+          onClose={() => {
+            setSettingsOpen(false);
+            setSettingsPage(undefined);
+          }}
           onPluginsChanged={() => void listPlugins().then(setPlugins)}
         />
       )}

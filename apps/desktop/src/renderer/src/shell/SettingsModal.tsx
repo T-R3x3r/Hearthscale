@@ -55,15 +55,18 @@ const TOG_DEFAULTS: Record<string, boolean> = {
 export function SettingsModal({
   plugins,
   bundle,
+  initialPage,
   onClose,
   onPluginsChanged,
 }: {
   plugins: PluginEntry[];
   bundle: TierBundle | null;
+  /** The page the modal opens on; the plugin menu names a plugin's own. */
+  initialPage?: PageId;
   onClose: () => void;
   onPluginsChanged: () => void;
 }) {
-  const [page, setPage] = useState<PageId>('general');
+  const [page, setPage] = useState<PageId>(initialPage ?? 'general');
   const [togs, setTogs] = useState<Record<string, boolean>>(readTogs);
   const [consentFor, setConsentFor] = useState<PluginEntry | null>(null);
 

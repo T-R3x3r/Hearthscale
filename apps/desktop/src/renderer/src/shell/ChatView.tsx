@@ -166,6 +166,7 @@ export function ChatView(props: ChatViewProps) {
   const [openWorked, setOpenWorked] = useState<Record<string, boolean>>({});
   const [openCall, setOpenCall] = useState<Record<string, boolean>>({});
 
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const sessionRef = useRef(props.sessionId);
   sessionRef.current = props.sessionId;
   const accessRef = useRef(props.access);
@@ -367,6 +368,7 @@ export function ChatView(props: ChatViewProps) {
     <AssistantRuntimeProvider runtime={runtime}>
       <div style={{ position: 'absolute', inset: 0 }}>
         <ThreadPrimitive.Viewport
+          ref={viewportRef}
           className="hs-scroll"
           style={{
             position: 'absolute',
@@ -480,6 +482,11 @@ export function ChatView(props: ChatViewProps) {
                 <ThreadPrimitive.ScrollToBottom
                   className="hs-jump hs-glassbtn"
                   title="Scroll to latest"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    const vp = viewportRef.current;
+                    vp?.scrollTo({ top: vp.scrollHeight, behavior: 'smooth' });
+                  }}
                   style={{
                     pointerEvents: 'auto',
                     display: 'grid',
