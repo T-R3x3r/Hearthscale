@@ -123,6 +123,8 @@
   --tipline: rgba(255, 255, 255, 0.14);
   --grain: 0.016;
   --btnhov: rgba(158, 166, 182, 0.19);
+  --scroll: rgba(255, 255, 255, 0.11);
+  --scrollhov: rgba(255, 255, 255, 0.28);
   --sline: #26262c;
   --glimmer: rgba(255, 255, 255, 0.45);
   --barbg: rgba(13, 13, 17, 0.3);
@@ -162,6 +164,8 @@
   --tipbg: rgba(252, 252, 253, 0.28);
   --tipline: rgba(20, 20, 30, 0.12);
   --btnhov: rgba(120, 127, 145, 0.2);
+  --scroll: rgba(0, 0, 0, 0.16);
+  --scrollhov: rgba(0, 0, 0, 0.32);
   --sline: rgba(30, 30, 40, 0.11);
   --glimmer: rgba(255, 255, 255, 0.95);
   --barbg: rgba(215, 212, 206, 0.3);
@@ -187,8 +191,8 @@
 .hs-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
 .hs-scroll::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
 .hs-scroll::-webkit-scrollbar-track { background: transparent; }
-.hs-scroll::-webkit-scrollbar-thumb { background: var(--hov); border-radius: 8px; box-shadow: inset 0 1px 0 var(--glossline); }
-.hs-scroll::-webkit-scrollbar-thumb:hover { background: var(--act); }
+.hs-scroll::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 8px; }
+.hs-scroll::-webkit-scrollbar-thumb:hover { background: var(--scrollhov); }
 
 .hs-side { width: 236px; transition: width 0.13s cubic-bezier(0.4, 0, 0.2, 1); }
 .hs-shell[data-collapsed='true'] .hs-side { width: 60px; }
@@ -219,7 +223,7 @@
 .hs-mitem[data-sel='true'] { background: var(--hov); color: var(--text) !important; box-shadow: inset 0 1px 0 var(--glossline); }
 .hs-tipwrap:hover > .hs-tip { opacity: 1 !important; }
 
-.hs-ta { field-sizing: content; min-height: 48px; max-height: 136px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hov) transparent; }
+.hs-ta { field-sizing: content; min-height: 48px; max-height: 136px; overflow-y: auto; }
 .hs-ta::placeholder, .hs-in::placeholder { color: var(--dim); }
 
 .hs-rpanel { transition: width 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
@@ -227,16 +231,15 @@
 .hs-shell[data-vswitch='true'] .hs-rview, .hs-shell[data-vswitch='true'] .hs-ptab { animation: none; }
 .hs-rview { animation: hsPop 0.16s ease-out; }
 .hs-ptab { animation: hsPopX 0.15s ease-out; }
-.hs-tabscroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-.hs-tabscroll:hover { scrollbar-color: var(--hov) transparent; }
+.hs-tabscroll::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
 .hs-tabscroll[data-fade='r'] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
 .hs-tabscroll[data-fade='l'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px); mask-image: linear-gradient(90deg, transparent, #000 12px); }
 .hs-tabscroll[data-fade='lr'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 22px), transparent); }
 .hs-tabscroll::-webkit-scrollbar { height: 6px; }
 .hs-tabscroll::-webkit-scrollbar-track { background: transparent; }
 .hs-tabscroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 8px; }
-.hs-tabscroll:hover::-webkit-scrollbar-thumb { background: var(--hov); box-shadow: inset 0 1px 0 var(--glossline); }
-.hs-tabscroll:hover::-webkit-scrollbar-thumb:hover { background: var(--act); }
+.hs-tabscroll:hover::-webkit-scrollbar-thumb { background: var(--scroll); }
+.hs-tabscroll:hover::-webkit-scrollbar-thumb:hover { background: var(--scrollhov); }
 
 .hs-tog { display: flex; align-items: center; width: 40px; height: 23px; padding: 2px; box-sizing: border-box; border-radius: 6px; background: var(--hov); border: 1px solid var(--tipline); box-shadow: inset 0 1px 0 var(--glossline); backdrop-filter: blur(14px) saturate(1.35); -webkit-backdrop-filter: blur(14px) saturate(1.35); cursor: pointer; flex: none; transition: background 0.15s, border-color 0.15s; }
 .hs-tog:hover { background: var(--btnhov); }
