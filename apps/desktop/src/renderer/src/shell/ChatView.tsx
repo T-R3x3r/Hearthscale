@@ -398,7 +398,7 @@ export function ChatView(props: ChatViewProps) {
           <div
             style={{
               width: '100%',
-              maxWidth: 760,
+              maxWidth: 836,
               margin: 'auto auto 0',
               padding: '0 32px',
               boxSizing: 'border-box',
@@ -469,7 +469,7 @@ export function ChatView(props: ChatViewProps) {
             pointerEvents: 'none',
           }}
         >
-          <div style={{ position: 'relative', width: '100%', maxWidth: 760, height: '100%' }}>
+          <div style={{ position: 'relative', width: '100%', maxWidth: 836, height: '100%' }}>
             <div
               style={{
                 position: 'absolute',
@@ -616,7 +616,7 @@ function Composer({
             onSend();
           }
         }}
-        placeholder="Message your hearth…"
+        placeholder="Ask anything, attach pictures or files, let it do work for you"
         style={{
           margin: '14px 16px 4px',
           padding: 0,
@@ -625,7 +625,7 @@ function Composer({
           background: 'transparent',
           resize: 'none',
           fontFamily: 'var(--font-app)',
-          fontSize: 13,
+          fontSize: 14.5,
           lineHeight: 1.55,
           color: 'var(--text)',
         }}
@@ -785,8 +785,8 @@ const UserBubble = memo(function UserBubble({ text }: { text: string }) {
       <span
         style={{
           maxWidth: '62%',
-          padding: '8px 13px',
-          fontSize: 13,
+          padding: '9px 14px',
+          fontSize: 14.5,
           lineHeight: 1.5,
           borderRadius: '10px 10px 2px 10px',
           background: 'var(--bubu)',
@@ -901,7 +901,7 @@ const AssistantTurn = memo(function AssistantTurn({
           <div
             className="hs-md"
             style={{
-              fontSize: 13.5,
+              fontSize: 15,
               lineHeight: 1.65,
               color: 'var(--text)',
               margin: '6px 0 2px',

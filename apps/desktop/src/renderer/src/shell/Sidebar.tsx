@@ -126,7 +126,9 @@ export function Sidebar(props: SidebarProps) {
                   flex: 'none',
                 }}
               >
-                {p.logo}
+                <span style={{ display: 'grid', placeItems: 'center', transform: 'translateY(-1px)' }}>
+                  {p.logo}
+                </span>
               </span>
             );
           })}
