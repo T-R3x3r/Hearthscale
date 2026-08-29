@@ -43,6 +43,138 @@ import { toolChips } from '../plugins.tsx';
 
 export type AccessLevel = 'Supervised' | 'Auto-accept edits' | 'Full access';
 
+/** How many user turns the rail keeps; older ones fall off the top. */
+const RAIL_MARKS = 15;
+const RAIL_STEP = 9;
+
+/** Markdown reads as noise at preview size; the card wants the words. */
+function previewText(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[`*_>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+interface TurnMarkEntry {
+  id: string;
+  prompt: string;
+  reply: string;
+}
+
+/** The turn rail: one mark per user turn beside the transcript. Hovering
+ *  swells the marks around the pointer and previews that exchange; clicking
+ *  travels to it. */
+function TurnRail({ marks, onJump }: { marks: TurnMarkEntry[]; onJump: (id: string) => void }) {
+  const [hover, setHover] = useState<number | null>(null);
+  if (marks.length < 2) return null;
+  const active = hover === null ? null : marks[hover];
+  return (
+    <div
+      onMouseLeave={() => setHover(null)}
+      style={{
+        position: 'absolute',
+        left: 6,
+        top: '50%',
+        transform: 'translateY(-50%)',
+        zIndex: 5,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        padding: '10px 8px',
+      }}
+    >
+      {marks.map((mark, i) => {
+        const d = hover === null ? 9 : Math.abs(i - hover);
+        const width = d === 0 ? 26 : d === 1 ? 20 : d === 2 ? 15 : 12;
+        return (
+          <span
+            key={mark.id}
+            onMouseEnter={() => setHover(i)}
+            onClick={() => onJump(mark.id)}
+            title=""
+            style={{
+              width: 46,
+              height: RAIL_STEP,
+              display: 'flex',
+              alignItems: 'center',
+              cursor: 'pointer',
+              flex: 'none',
+            }}
+          >
+            <span
+              style={{
+                display: 'block',
+                width,
+                height: 2,
+                borderRadius: 1,
+                background: d === 0 ? 'var(--text)' : d <= 2 ? 'var(--mut)' : 'var(--dim)',
+                transition: 'width 0.13s ease, background 0.13s ease',
+              }}
+            />
+          </span>
+        );
+      })}
+      {active && (
+        <div
+          className="hs-menu"
+          style={{
+            position: 'absolute',
+            left: 'calc(100% + 6px)',
+            top: (hover as number) * RAIL_STEP + 10 + RAIL_STEP / 2,
+            transform: 'translateY(-50%)',
+            width: 320,
+            padding: '11px 13px',
+            borderRadius: 12,
+            background: 'var(--tipbg)',
+            backdropFilter: 'blur(14px) saturate(1.35)',
+            WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+            border: '1px solid var(--tipline)',
+            boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
+            pointerEvents: 'none',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 7,
+          }}
+        >
+          <span
+            style={{
+              fontSize: 13,
+              fontWeight: 620,
+              lineHeight: 1.45,
+              color: 'var(--text)',
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden',
+            }}
+          >
+            {active.prompt}
+          </span>
+          {active.reply && (
+            <span
+              style={{
+                fontSize: 12.5,
+                lineHeight: 1.5,
+                color: 'var(--mut)',
+                display: '-webkit-box',
+                WebkitLineClamp: 3,
+                WebkitBoxOrient: 'vertical',
+                overflow: 'hidden',
+              }}
+            >
+              {active.reply}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** How a tool call reads in a disclosure line. Plugin-registered chips
  *  take precedence over the built-in map. */
 function toolLabel(name: string, args: string): string {
@@ -314,6 +446,28 @@ export function ChatView(props: ChatViewProps) {
 
   const turnById = useMemo(() => new Map(turns.map((t) => [t.id, t])), [turns]);
 
+  const marks = useMemo(() => {
+    const list: TurnMarkEntry[] = [];
+    turns.forEach((turn, i) => {
+      if (turn.role !== 'user') return;
+      const reply = turns.slice(i + 1).find((t) => t.role === 'assistant');
+      list.push({
+        id: turn.id,
+        prompt: previewText(turn.text),
+        reply: previewText(reply?.text ?? ''),
+      });
+    });
+    return list.slice(-RAIL_MARKS);
+  }, [turns]);
+
+  const jumpTo = useCallback((id: string) => {
+    const vp = viewportRef.current;
+    const el = vp?.querySelector(`[data-turn="${id}"]`);
+    if (!vp || !el) return;
+    const top = el.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop - 28;
+    vp.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }, []);
+
   const runtime = useExternalStoreRuntime<ShellMsg>({
     messages: turns,
     isRunning: running,
@@ -367,7 +521,7 @@ export function ChatView(props: ChatViewProps) {
   const renderTurn = (id: string) => {
     const turn = turnById.get(id);
     if (!turn) return null;
-    if (turn.role === 'user') return <UserBubble text={turn.text} />;
+    if (turn.role === 'user') return <UserBubble id={turn.id} text={turn.text} />;
     return (
       <AssistantTurn
         turn={turn}
@@ -459,6 +613,8 @@ export function ChatView(props: ChatViewProps) {
             {turnError && <ErrorCard error={turnError} />}
           </div>
         </ThreadPrimitive.Viewport>
+
+        <TurnRail marks={marks} onJump={jumpTo} />
 
         <div
           style={{
@@ -776,10 +932,11 @@ function ContextRing({
   );
 }
 
-const UserBubble = memo(function UserBubble({ text }: { text: string }) {
+const UserBubble = memo(function UserBubble({ id, text }: { id: string; text: string }) {
   return (
     <div
       className="hs-turn"
+      data-turn={id}
       style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 5, margin: '12px 0 2px' }}
     >
       <span
