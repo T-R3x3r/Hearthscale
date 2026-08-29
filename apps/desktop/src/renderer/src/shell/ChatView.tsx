@@ -68,7 +68,16 @@ interface TurnMarkEntry {
 /** The turn rail: one mark per user turn beside the transcript. Hovering
  *  swells the marks around the pointer and previews that exchange; clicking
  *  travels to it. */
-function TurnRail({ marks, onJump }: { marks: TurnMarkEntry[]; onJump: (id: string) => void }) {
+function TurnRail({
+  marks,
+  lit,
+  onJump,
+}: {
+  marks: TurnMarkEntry[];
+  /** Turns on screen right now; their marks read in full ink. */
+  lit: Set<string>;
+  onJump: (id: string) => void;
+}) {
   const [hover, setHover] = useState<number | null>(null);
   if (marks.length < 2) return null;
   const active = hover === null ? null : marks[hover];
@@ -90,6 +99,7 @@ function TurnRail({ marks, onJump }: { marks: TurnMarkEntry[]; onJump: (id: stri
       {marks.map((mark, i) => {
         const d = hover === null ? 9 : Math.abs(i - hover);
         const width = d === 0 ? 21 : d === 1 ? 16 : d === 2 ? 12 : 8;
+        const bright = d === 0 || lit.has(mark.id);
         return (
           <span
             key={mark.id}
@@ -111,8 +121,8 @@ function TurnRail({ marks, onJump }: { marks: TurnMarkEntry[]; onJump: (id: stri
                 width,
                 height: 2,
                 borderRadius: 1,
-                background: d === 0 ? 'var(--text)' : 'var(--dim)',
-                opacity: d === 0 ? 1 : 0.6,
+                background: bright ? 'var(--text)' : 'var(--dim)',
+                opacity: bright ? 1 : 0.6,
                 transition: 'width 0.13s ease, background 0.13s ease, opacity 0.13s ease',
               }}
             />
@@ -461,6 +471,40 @@ export function ChatView(props: ChatViewProps) {
     return list.slice(-RAIL_MARKS);
   }, [turns]);
 
+  const markKey = marks.map((m) => m.id).join('|');
+  const [lit, setLit] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    let frame: number | null = null;
+    const measure = () => {
+      frame = null;
+      const box = vp.getBoundingClientRect();
+      const seen: string[] = [];
+      // The turn being read when its own prompt has scrolled past the top.
+      let above: string | null = null;
+      for (const el of vp.querySelectorAll<HTMLElement>('[data-turn]')) {
+        const r = el.getBoundingClientRect();
+        const id = el.dataset.turn ?? '';
+        if (r.bottom > box.top && r.top < box.bottom) seen.push(id);
+        else if (r.top <= box.top) above = id;
+      }
+      const next = seen.length ? seen : above ? [above] : [];
+      setLit((prev) =>
+        prev.size === next.length && next.every((id) => prev.has(id)) ? prev : new Set(next),
+      );
+    };
+    const onScroll = () => {
+      if (frame === null) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    vp.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      vp.removeEventListener('scroll', onScroll);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, [markKey]);
+
   const jumpTo = useCallback((id: string) => {
     const vp = viewportRef.current;
     const el = vp?.querySelector(`[data-turn="${id}"]`);
@@ -615,7 +659,7 @@ export function ChatView(props: ChatViewProps) {
           </div>
         </ThreadPrimitive.Viewport>
 
-        <TurnRail marks={marks} onJump={jumpTo} />
+        <TurnRail marks={marks} lit={lit} onJump={jumpTo} />
 
         <div
           style={{
