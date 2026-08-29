@@ -89,7 +89,7 @@ function TurnRail({ marks, onJump }: { marks: TurnMarkEntry[]; onJump: (id: stri
     >
       {marks.map((mark, i) => {
         const d = hover === null ? 9 : Math.abs(i - hover);
-        const width = d === 0 ? 17 : d === 1 ? 13 : d === 2 ? 10 : 8;
+        const width = d === 0 ? 26 : d === 1 ? 20 : d === 2 ? 15 : 8;
         return (
           <span
             key={mark.id}
@@ -111,8 +111,8 @@ function TurnRail({ marks, onJump }: { marks: TurnMarkEntry[]; onJump: (id: stri
                 width,
                 height: 2,
                 borderRadius: 1,
-                background: d === 0 ? 'var(--text)' : d <= 2 ? 'var(--mut)' : 'var(--dim)',
-                opacity: d === 0 ? 1 : d <= 2 ? 0.85 : 0.6,
+                background: d === 0 ? 'var(--text)' : 'var(--dim)',
+                opacity: d === 0 ? 1 : 0.6,
                 transition: 'width 0.13s ease, background 0.13s ease, opacity 0.13s ease',
               }}
             />

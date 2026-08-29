@@ -188,11 +188,11 @@
 .hs-winbtn:hover { background: var(--hov); color: var(--text); }
 .hs-winbtn-close:hover { background: #e81123; color: #fff; }
 
-.hs-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
-.hs-scroll::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
-.hs-scroll::-webkit-scrollbar-track { background: transparent; }
-.hs-scroll::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 8px; }
-.hs-scroll::-webkit-scrollbar-thumb:hover { background: var(--scrollhov); }
+.hs-shell .hs-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.hs-shell .hs-scroll::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
+.hs-shell .hs-scroll::-webkit-scrollbar-track { background: transparent; }
+.hs-shell .hs-scroll::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 8px; }
+.hs-shell .hs-scroll::-webkit-scrollbar-thumb:hover { background: var(--scrollhov); }
 
 .hs-side { width: 236px; transition: width 0.13s cubic-bezier(0.4, 0, 0.2, 1); }
 .hs-shell[data-collapsed='true'] .hs-side { width: 60px; }
@@ -231,15 +231,15 @@
 .hs-shell[data-vswitch='true'] .hs-rview, .hs-shell[data-vswitch='true'] .hs-ptab { animation: none; }
 .hs-rview { animation: hsPop 0.16s ease-out; }
 .hs-ptab { animation: hsPopX 0.15s ease-out; }
-.hs-tabscroll::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
+.hs-shell .hs-tabscroll::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
 .hs-tabscroll[data-fade='r'] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
 .hs-tabscroll[data-fade='l'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px); mask-image: linear-gradient(90deg, transparent, #000 12px); }
 .hs-tabscroll[data-fade='lr'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 22px), transparent); }
-.hs-tabscroll::-webkit-scrollbar { height: 6px; }
-.hs-tabscroll::-webkit-scrollbar-track { background: transparent; }
-.hs-tabscroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 8px; }
-.hs-tabscroll:hover::-webkit-scrollbar-thumb { background: var(--scroll); }
-.hs-tabscroll:hover::-webkit-scrollbar-thumb:hover { background: var(--scrollhov); }
+.hs-shell .hs-tabscroll::-webkit-scrollbar { height: 6px; }
+.hs-shell .hs-tabscroll::-webkit-scrollbar-track { background: transparent; }
+.hs-shell .hs-tabscroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 8px; }
+.hs-shell .hs-tabscroll:hover::-webkit-scrollbar-thumb { background: var(--scroll); }
+.hs-shell .hs-tabscroll:hover::-webkit-scrollbar-thumb:hover { background: var(--scrollhov); }
 
 .hs-tog { display: flex; align-items: center; width: 40px; height: 23px; padding: 2px; box-sizing: border-box; border-radius: 6px; background: var(--hov); border: 1px solid var(--tipline); box-shadow: inset 0 1px 0 var(--glossline); backdrop-filter: blur(14px) saturate(1.35); -webkit-backdrop-filter: blur(14px) saturate(1.35); cursor: pointer; flex: none; transition: background 0.15s, border-color 0.15s; }
 .hs-tog:hover { background: var(--btnhov); }
