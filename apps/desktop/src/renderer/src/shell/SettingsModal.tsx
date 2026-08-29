@@ -16,6 +16,7 @@ import {
   PlugGlyph,
   SearchGlyph,
 } from '@hearthscale/ui';
+import { applyAppearance, useAppearance } from '../appearance.tsx';
 import { getSettingsTabs, setPluginEnabled } from '../plugins.tsx';
 
 type PageId = string;
@@ -76,13 +77,9 @@ export function SettingsModal({
     localStorage.setItem('shell:toggles', JSON.stringify(next));
   };
 
-  const appearance = window.hearthscale.appearance;
+  const appearance = useAppearance();
   const themes = window.hearthscale.listThemes();
   const isLight = (appearance.theme?.base ?? appearance.scheme) === 'light';
-  const applyAppearance = (scheme: 'dark' | 'light', theme: string | null) => {
-    window.hearthscale.setAppearance({ scheme, theme });
-    location.reload();
-  };
 
   const toggle = async (entry: PluginEntry, enabled: boolean) => {
     if (enabled && disclosureLines(entry).length > 0) {

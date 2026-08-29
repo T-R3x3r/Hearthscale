@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
     scheme: appearance.scheme,
     theme: appearance.theme ? loadTheme(sharedDir, appearance.theme) : null,
   },
+  /** A community theme's manifest and stylesheet, for switching in place. */
+  loadTheme: (name: string) => loadTheme(sharedDir, name),
   /** Theme folder names that carry a loadable manifest and stylesheet. */
   listThemes: (): string[] => {
     try {

@@ -27,6 +27,7 @@ interface Window {
     platform: string;
     window: { minimize(): void; maximize(): void; close(): void };
     openPath(path: string): Promise<string>;
+    loadTheme(name: string): { name: string; base: 'light' | 'dark'; css: string } | null;
     listThemes(): string[];
     setAppearance(next: {
       scheme: 'system' | 'light' | 'dark';
