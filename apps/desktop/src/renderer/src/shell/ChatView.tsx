@@ -21,6 +21,8 @@ import {
   useExternalStoreRuntime,
   type ThreadMessageLike,
 } from '@assistant-ui/react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { IMAGE_MARKER } from '@hearthscale/harness/src/events.ts';
 import type { ChatMessage } from '@hearthscale/contract';
 import type { SessionEvent } from '@hearthscale/harness';
@@ -35,7 +37,6 @@ import {
   PencilGlyph,
   RetryGlyph,
   SendGlyph,
-  TurnMark,
 } from '@hearthscale/ui';
 import { answerConsent, abortTurn, sendMessage } from '../api.ts';
 import { toolChips } from '../plugins.tsx';
@@ -455,8 +456,8 @@ export function ChatView(props: ChatViewProps) {
             <div
               style={{
                 position: 'absolute',
-                left: 32,
-                right: 32,
+                left: 29,
+                right: 29,
                 bottom: 6,
                 display: 'flex',
                 flexDirection: 'column',
@@ -876,16 +877,15 @@ const AssistantTurn = memo(function AssistantTurn({
       {turn.text && (
         <div className="hs-turn" style={{ display: 'flex', flexDirection: 'column' }}>
           <div
+            className="hs-md"
             style={{
-              maxWidth: '70ch',
               fontSize: 13.5,
               lineHeight: 1.65,
               color: 'var(--text)',
               margin: '6px 0 2px',
-              whiteSpace: 'pre-wrap',
             }}
           >
-            {turn.text}
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{turn.text}</ReactMarkdown>
           </div>
           {!turn.running && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '1px 0 2px -5px' }}>
@@ -906,7 +906,6 @@ const AssistantTurn = memo(function AssistantTurn({
                   <RetryGlyph />
                 </span>
               </div>
-              <TurnMark />
             </div>
           )}
         </div>
