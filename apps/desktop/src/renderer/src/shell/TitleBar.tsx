@@ -91,21 +91,21 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
             <span
               className="hs-winbtn"
               onClick={() => window.hearthscale.window.minimize()}
-              style={{ display: 'grid', placeItems: 'center', width: 42, color: 'var(--dim)', cursor: 'pointer' }}
+              style={{ display: 'grid', placeItems: 'center', width: 42, cursor: 'pointer' }}
             >
               <WinMinGlyph />
             </span>
             <span
               className="hs-winbtn"
               onClick={() => window.hearthscale.window.maximize()}
-              style={{ display: 'grid', placeItems: 'center', width: 42, color: 'var(--dim)', cursor: 'pointer' }}
+              style={{ display: 'grid', placeItems: 'center', width: 42, cursor: 'pointer' }}
             >
               <WinMaxGlyph />
             </span>
             <span
               className="hs-winbtn-close"
               onClick={() => window.hearthscale.window.close()}
-              style={{ display: 'grid', placeItems: 'center', width: 42, color: 'var(--dim)', cursor: 'pointer' }}
+              style={{ display: 'grid', placeItems: 'center', width: 42, cursor: 'pointer' }}
             >
               <WinCloseGlyph />
             </span>
