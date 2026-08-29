@@ -105,7 +105,6 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
             </span>
             <span
               className="hs-winbtn"
-              title={maximized ? 'Restore' : 'Maximize'}
               onClick={() => window.hearthscale.window.maximize()}
               style={{ display: 'grid', placeItems: 'center', width: 42, cursor: 'pointer' }}
             >
