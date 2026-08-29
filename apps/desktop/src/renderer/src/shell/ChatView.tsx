@@ -167,12 +167,19 @@ export function ChatView(props: ChatViewProps) {
   const [openCall, setOpenCall] = useState<Record<string, boolean>>({});
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  // Deltas arrive per token; the reply re-parses as markdown on every state
+  // change, so they land in a buffer that flushes once per frame.
+  const streamBuffer = useRef('');
+  const streamFrame = useRef<number | null>(null);
   const sessionRef = useRef(props.sessionId);
   sessionRef.current = props.sessionId;
   const accessRef = useRef(props.access);
   accessRef.current = props.access;
 
   const resetTurn = useCallback(() => {
+    if (streamFrame.current !== null) cancelAnimationFrame(streamFrame.current);
+    streamFrame.current = null;
+    streamBuffer.current = '';
     setRunning(false);
     setTurnStart(null);
     setPendingUsers([]);
@@ -198,7 +205,15 @@ export function ChatView(props: ChatViewProps) {
       }
       switch (event.type) {
         case 'delta':
-          setStreamText((text) => text + event.text);
+          streamBuffer.current += event.text;
+          if (streamFrame.current === null) {
+            streamFrame.current = requestAnimationFrame(() => {
+              streamFrame.current = null;
+              const chunk = streamBuffer.current;
+              streamBuffer.current = '';
+              if (chunk) setStreamText((text) => text + chunk);
+            });
+          }
           break;
         case 'toolStarted':
           setLiveTools((tools) => [
