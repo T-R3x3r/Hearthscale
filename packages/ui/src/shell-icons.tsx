@@ -235,6 +235,7 @@ export function WinCloseGlyph() {
         d="M0 0l10 10M10 0 0 10"
         stroke="currentColor"
         strokeWidth={captionStroke(1.25)}
+        shapeRendering="crispEdges"
         fill="none"
       />
     </svg>
