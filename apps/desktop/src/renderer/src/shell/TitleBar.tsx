@@ -78,7 +78,20 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
       <UtilityButton title="Settings" size={18} onClick={onSettings}>
         <GearGlyph size={18} />
       </UtilityButton>
-      <span style={{ width: 10 }} />
+      {isMac ? (
+        <span style={{ width: 10 }} />
+      ) : (
+        <span
+          style={{
+            width: 1,
+            height: 34,
+            background: 'var(--tipline)',
+            opacity: 0.35,
+            margin: '0 8px 0 6px',
+            alignSelf: 'center',
+          }}
+        />
+      )}
     </div>
   );
 }
