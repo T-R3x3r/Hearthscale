@@ -8,7 +8,17 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
 import { join } from 'node:path';
-import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, screen, shell } from 'electron';
+import {
+  BrowserWindow,
+  Menu,
+  app,
+  dialog,
+  ipcMain,
+  nativeImage,
+  nativeTheme,
+  screen,
+  shell,
+} from 'electron';
 import { loadTheme, readAppearance, themeColor } from '../shared/appearance.ts';
 import type { TierBundle } from '@hearthscale/contract';
 import {
@@ -200,10 +210,23 @@ async function start(): Promise<void> {
   // resolves to an empty string on success, an error message otherwise.
   ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));
 
-  // The icon the machine itself shows for a file, so a PDF or an archive
-  // in this app looks like the one in the file manager. The renderer keys
-  // its cache by extension; this only ever reads the association.
-  ipcMain.handle('hs:file-icon', async (_event, path: string) => {
+  // The icon the machine itself shows for a thing, so a PDF or an archive
+  // in this app looks like the one in the file manager.
+  //
+  // Two calls, because they answer different questions. For a file the
+  // association is what matters, and getFileIcon reads it from the
+  // extension alone without touching the disk. It cannot answer for a
+  // folder at all — a folder has no extension, and what comes back is
+  // whatever that empty lookup lands on. The shell's own image for the
+  // item does answer, and honours the marks a desktop puts on its special
+  // folders.
+  ipcMain.handle('hs:file-icon', async (_event, path: string, isDir: boolean) => {
+    if (isDir) {
+      const image = await nativeImage
+        .createThumbnailFromPath(path, { width: 32, height: 32 })
+        .catch(() => null);
+      return image && !image.isEmpty() ? image.toDataURL() : null;
+    }
     const icon = await app.getFileIcon(path, { size: 'normal' });
     return icon.isEmpty() ? null : icon.toDataURL();
   });

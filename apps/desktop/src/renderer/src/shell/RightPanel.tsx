@@ -1131,7 +1131,7 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
           alignItems: 'center',
           gap: 8,
           height: 38,
-          padding: '0 8px 0 14px',
+          padding: '0 13px 0 14px',
           borderBottom: '1px solid var(--tipline)',
         }}
       >
@@ -1197,22 +1197,26 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
           </div>
         )}
         {preview && (
-          <button
-            className="hs-glassbtn"
+          // The same mark the address bar uses for handing a page outward,
+          // in the column the expand button holds one row above.
+          <span
+            className="hs-hovbox-ink hs-tipwrap"
             onClick={() => void window.hearthscale.openPath(preview.path)}
             style={{
-              flex: 'none',
-              height: 24,
-              padding: '0 10px',
+              position: 'relative',
+              display: 'grid',
+              placeItems: 'center',
+              width: 28,
+              height: 28,
               borderRadius: 6,
-              fontSize: 11,
-              fontFamily: 'var(--font-app)',
-              color: 'var(--mut)',
+              color: 'var(--dim)',
               cursor: 'pointer',
+              flex: 'none',
             }}
           >
-            Open
-          </button>
+            <GoGlyph size={13} />
+            <Tip style={{ top: 32, right: 0 }} title="Open with the system app" />
+          </span>
         )}
       </div>
       <div className="hs-rview" style={{ flex: 1, minHeight: 0, display: 'flex' }}>

@@ -22,8 +22,8 @@ export function iconKey(path: string, isDir: boolean): string {
   return dot > 0 ? name.slice(dot).toLowerCase() : 'file';
 }
 
-async function fetchIcon(key: string, path: string): Promise<string | null> {
-  const icon = await window.hearthscale.fileIcon(path).catch(() => null);
+async function fetchIcon(key: string, path: string, isDir: boolean): Promise<string | null> {
+  const icon = await window.hearthscale.fileIcon(path, isDir).catch(() => null);
   cache.set(key, icon);
   inFlight.delete(key);
   for (const listener of listeners) listener();
@@ -38,13 +38,13 @@ export function useFileIcon(path: string, isDir: boolean): string | null {
 
   useEffect(() => {
     if (cache.has(key)) return;
-    if (!inFlight.has(key)) inFlight.set(key, fetchIcon(key, path));
+    if (!inFlight.has(key)) inFlight.set(key, fetchIcon(key, path, isDir));
     const listener = () => bump((n) => n + 1);
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
     };
-  }, [key, path]);
+  }, [key, path, isDir]);
 
   return cache.get(key) ?? null;
 }
