@@ -26,11 +26,23 @@ interface Window {
     };
     platform: string;
     openPath(path: string): Promise<string>;
+    onCaptionHover(fn: (index: number) => void): void;
+    onMaximized(fn: (maximized: boolean) => void): void;
     loadTheme(name: string): { name: string; base: 'light' | 'dark'; css: string } | null;
     listThemes(): string[];
     setAppearance(next: {
       scheme: 'system' | 'light' | 'dark';
       theme: string | null;
     }): void;
+  };
+}
+
+/** The Window Controls Overlay geometry: where the page's half of the grab
+ *  bar ends, and when that edge moves. */
+interface Navigator {
+  windowControlsOverlay?: {
+    getTitlebarAreaRect(): DOMRect;
+    addEventListener(type: 'geometrychange', listener: () => void): void;
+    removeEventListener(type: 'geometrychange', listener: () => void): void;
   };
 }

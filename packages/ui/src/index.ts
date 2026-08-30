@@ -192,6 +192,7 @@ export {
   GlobeGlyph,
   WinMinGlyph,
   WinMaxGlyph,
+  WinRestoreGlyph,
   WinCloseGlyph,
   TurnMark,
   type GlyphProps,

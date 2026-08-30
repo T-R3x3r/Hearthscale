@@ -19,6 +19,32 @@ const sharedDir = process.env.HEARTHSCALE_SHARED_DIR ?? '';
 const dataDir = process.env.HEARTHSCALE_DATA_DIR ?? '';
 const appearance = readAppearance(sharedDir, dataDir);
 
+interface OverlayGeometry {
+  getTitlebarAreaRect: () => DOMRect;
+  addEventListener: (type: 'geometrychange', listener: () => void) => void;
+}
+const overlay = (navigator as Navigator & { windowControlsOverlay?: OverlayGeometry })
+  .windowControlsOverlay;
+if (overlay) {
+  // Where the page's half of the grab bar ends. The rect is empty until
+  // the page has a layout, so the load is the first moment worth telling.
+  const report = () =>
+    ipcRenderer.send('hs:caption-area', overlay.getTitlebarAreaRect().width);
+  overlay.addEventListener('geometrychange', report);
+  window.addEventListener('load', report);
+
+  // The page never sees the pointer on the system's buttons, nor anywhere
+  // on the grab bar, which is a drag region and so is hit-tested away from
+  // it. A move anywhere else is the last warning it can give, and is what
+  // sets the main process watching the cursor.
+  let nudged = 0;
+  window.addEventListener('mousemove', () => {
+    if (Date.now() - nudged < 150) return;
+    nudged = Date.now();
+    ipcRenderer.send('hs:caption-near');
+  });
+}
+
 contextBridge.exposeInMainWorld('hearthscale', {
   harnessUrl: `http://127.0.0.1:${arg('harness-port')}`,
   token: arg('harness-token'),
@@ -27,6 +53,15 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** Opens a file with the OS default application. Resolves to an empty
    *  string on success, an error message otherwise. */
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),
+  /** Which of the system's caption buttons the pointer is on, counting
+   *  from the left of the strip; -1 for none. */
+  onCaptionHover: (fn: (index: number) => void): void => {
+    ipcRenderer.on('hs:caption-hover', (_event, index: number) => fn(index));
+  },
+  /** Whether the window fills the screen, for the restore glyph. */
+  onMaximized: (fn: (maximized: boolean) => void): void => {
+    ipcRenderer.on('hs:maximized', (_event, maximized: boolean) => fn(maximized));
+  },
   appearance: {
     scheme: appearance.scheme,
     theme: appearance.theme ? loadTheme(sharedDir, appearance.theme) : null,

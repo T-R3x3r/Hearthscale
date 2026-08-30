@@ -5,8 +5,17 @@
  * lights and centers the lockup. The whole bar drags the window; every
  * interactive element opts out.
  */
-import type { CSSProperties, ReactNode } from 'react';
-import { GearGlyph, HelpGlyph, Lockup, PersonGlyph } from '@hearthscale/ui';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  GearGlyph,
+  HelpGlyph,
+  Lockup,
+  PersonGlyph,
+  WinCloseGlyph,
+  WinMaxGlyph,
+  WinMinGlyph,
+  WinRestoreGlyph,
+} from '@hearthscale/ui';
 
 const drag = { WebkitAppRegion: 'drag' } as CSSProperties;
 const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties;
@@ -39,6 +48,66 @@ function UtilityButton({
     >
       {children}
     </span>
+  );
+}
+
+/**
+ * The symbols on the system's caption buttons. The overlay draws none of
+ * its own, so these are the only ones there — which is what lets a single
+ * button answer the pointer. They never take a click: the system's buttons
+ * lie over them and own every event, including the hit test Snap Layouts
+ * reads. The close button is the exception Chromium keeps for itself, a
+ * white symbol over its red plate, painted above this one.
+ */
+function CaptionSymbols() {
+  const [hovered, setHovered] = useState(-1);
+  const [maximized, setMaximized] = useState(false);
+  const [strip, setStrip] = useState(0);
+
+  useEffect(() => {
+    window.hearthscale.onCaptionHover(setHovered);
+    window.hearthscale.onMaximized(setMaximized);
+    const overlay = navigator.windowControlsOverlay;
+    if (!overlay) return;
+    const measure = () => {
+      const rect = overlay.getTitlebarAreaRect();
+      setStrip(window.innerWidth - (rect.x + rect.width));
+    };
+    measure();
+    overlay.addEventListener('geometrychange', measure);
+    return () => overlay.removeEventListener('geometrychange', measure);
+  }, []);
+
+  if (!strip) return null;
+  const glyphs = [<WinMinGlyph />, maximized ? <WinRestoreGlyph /> : <WinMaxGlyph />, <WinCloseGlyph />];
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: 0,
+        right: 0,
+        width: strip,
+        height: 42,
+        display: 'flex',
+        pointerEvents: 'none',
+        ...noDrag,
+      }}
+    >
+      {glyphs.map((glyph, i) => (
+        <span
+          key={i}
+          style={{
+            flex: 1,
+            display: 'grid',
+            placeItems: 'center',
+            color: hovered === i ? (i === 2 ? '#fff' : 'var(--text)') : 'var(--capt)',
+            transition: 'color 0.1s',
+          }}
+        >
+          {glyph}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -92,6 +161,7 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
           }}
         />
       )}
+      {!isMac && <CaptionSymbols />}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
 import { join } from 'node:path';
-import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, shell } from 'electron';
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, screen, shell } from 'electron';
 import { loadTheme, readAppearance, themeColor } from '../shared/appearance.ts';
 import type { TierBundle } from '@hearthscale/contract';
 import {
@@ -41,9 +41,19 @@ async function resolveModels(
   };
 }
 
-/** The caption overlay paints nothing of its own, so the grab bar's glass
- *  carries straight through beneath the system's buttons. */
+/** The overlay paints neither plate nor glyph: the grab bar's glass carries
+ *  straight through the system's buttons, and the page draws the symbols
+ *  itself, which is the only way they can answer the pointer one at a
+ *  time. What stays the system's is what matters — the hit testing that
+ *  Snap Layouts needs, the hover plates, and the clicks. */
 const TRANSPARENT = '#00000000';
+
+/** The grab bar's height, which the overlay matches. */
+const CAPTION_HEIGHT = 42;
+
+/** Minimize and maximize; the close button keeps a white symbol of
+ *  Chromium's own on hover, painted over the page. */
+const CAPTION_OVERLAY = { color: TRANSPARENT, symbolColor: TRANSPARENT, height: CAPTION_HEIGHT };
 
 async function start(): Promise<void> {
   const platform = await loadPlatform();
@@ -137,17 +147,15 @@ async function start(): Promise<void> {
         : appearance.scheme);
     return {
       bg: (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#0b0b0c' : '#eef0f2'),
-      symbol: (theme && themeColor(theme.css, 'capt')) ?? (scheme === 'dark' ? '#46484e' : '#b0b5be'),
       source: (theme?.base ?? (appearance.scheme === 'system' ? 'system' : appearance.scheme)) as
         | 'system'
         | 'light'
         | 'dark',
     };
   };
-  const { bg, symbol, source } = frameColors();
-  // Chromium shades the caption buttons from its own colour provider, not from
-  // the overlay colour, so its theme has to agree with the colourway or the
-  // hover wash lands invisible on one of them.
+  const { bg, source } = frameColors();
+  // Chromium shades the hover plates from its own colour provider, so its
+  // theme has to agree with the colourway or a plate lands invisible.
   nativeTheme.themeSource = source;
 
   const win = new BrowserWindow({
@@ -163,7 +171,7 @@ async function start(): Promise<void> {
     titleBarStyle: 'hidden',
     ...(process.platform === 'darwin'
       ? {}
-      : { titleBarOverlay: { color: TRANSPARENT, symbolColor: symbol, height: 42 } }),
+      : { titleBarOverlay: CAPTION_OVERLAY }),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.mjs'),
       additionalArguments: [`--harness-port=${server.port}`, `--harness-token=${token}`],
@@ -184,6 +192,65 @@ async function start(): Promise<void> {
   // resolves to an empty string on success, an error message otherwise.
   ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));
 
+  // The page draws the caption symbols but never sees the pointer on them:
+  // the system's buttons take those events. So the page says where its own
+  // half of the bar ends and when the pointer has reached the bar, and the
+  // cursor is read from here for as long as it stays — nothing polls while
+  // the pointer is anywhere else.
+  if (process.platform === 'win32') {
+    const WM_NCMOUSEMOVE = 0x00a0;
+    const CAPTION_BUTTONS = 3;
+    let captionArea = 0;
+    let hovered = -1;
+    let poll: ReturnType<typeof setInterval> | null = null;
+    const setHovered = (next: number) => {
+      if (next === hovered) return;
+      hovered = next;
+      win.webContents.send('hs:caption-hover', next);
+    };
+    const stop = () => {
+      if (poll) clearInterval(poll);
+      poll = null;
+      setHovered(-1);
+    };
+    // Watching costs a cursor read every 60ms, so it gives up once the
+    // pointer has spent this long away from the bar. Any move over the
+    // page sets it going again, which is warning enough: the pointer
+    // cannot reach the buttons without passing through.
+    const WATCH_IDLE = 2000;
+    let approached = 0;
+    const read = () => {
+      const bounds = win.getContentBounds();
+      const cursor = screen.getCursorScreenPoint();
+      const x = cursor.x - bounds.x;
+      const y = cursor.y - bounds.y;
+      if (y < 0 || y >= CAPTION_HEIGHT || x < captionArea || x >= bounds.width) {
+        setHovered(-1);
+        if (Date.now() - approached > WATCH_IDLE) stop();
+        return;
+      }
+      approached = Date.now();
+      const button = (bounds.width - captionArea) / CAPTION_BUTTONS;
+      setHovered(Math.min(CAPTION_BUTTONS - 1, Math.floor((x - captionArea) / button)));
+    };
+    const watch = () => {
+      if (!captionArea) return;
+      approached = Date.now();
+      if (!poll) poll = setInterval(read, 60);
+      read();
+    };
+    ipcMain.on('hs:caption-area', (_event, width: number) => {
+      captionArea = width;
+    });
+    ipcMain.on('hs:caption-near', watch);
+    win.hookWindowMessage(WM_NCMOUSEMOVE, watch);
+    win.on('blur', stop);
+
+    const sendMaximized = () => win.webContents.send('hs:maximized', win.isMaximized());
+    win.on('maximize', sendMaximized);
+    win.on('unmaximize', sendMaximized);
+  }
+
   // The window's backing color is main-process state: an appearance change
   // applies to the renderer by reload, but the first frame after a resize
   // paints this color. The OS scheme flipping under `system` arrives as a
@@ -192,9 +259,6 @@ async function start(): Promise<void> {
     const next = frameColors();
     if (nativeTheme.themeSource !== next.source) nativeTheme.themeSource = next.source;
     win.setBackgroundColor(next.bg);
-    if (process.platform !== 'darwin') {
-      win.setTitleBarOverlay({ color: TRANSPARENT, symbolColor: next.symbol, height: 42 });
-    }
   };
   nativeTheme.on('updated', recolorFrame);
   // The settings surface says so the moment it writes; the watchers still
