@@ -19,6 +19,34 @@ const sharedDir = process.env.HEARTHSCALE_SHARED_DIR ?? '';
 const dataDir = process.env.HEARTHSCALE_DATA_DIR ?? '';
 const appearance = readAppearance(sharedDir, dataDir);
 
+// The system's caption buttons are drawn over the page but outside it, so
+// only the page is told how much of the grab bar is left to it. The main
+// process needs that edge to know when the pointer is on those buttons.
+const CAPTION_HEIGHT = 42;
+
+interface OverlayGeometry {
+  getTitlebarAreaRect: () => DOMRect;
+  addEventListener: (type: 'geometrychange', listener: () => void) => void;
+}
+const wco = (navigator as Navigator & { windowControlsOverlay?: OverlayGeometry })
+  .windowControlsOverlay;
+if (wco) {
+  // The rect is empty until the page has a layout, so the load is the
+  // first moment worth reporting.
+  const report = () => ipcRenderer.send('hs:caption-area', wco.getTitlebarAreaRect().width);
+  wco.addEventListener('geometrychange', report);
+  window.addEventListener('load', report);
+  // The page loses sight of the pointer the moment it crosses onto those
+  // buttons, so while it is anywhere in the grab bar the main process is
+  // kept nudged to watch the cursor itself.
+  let nudged = 0;
+  window.addEventListener('mousemove', (event) => {
+    if (event.clientY >= CAPTION_HEIGHT || Date.now() - nudged < 150) return;
+    nudged = Date.now();
+    ipcRenderer.send('hs:caption-near');
+  });
+}
+
 contextBridge.exposeInMainWorld('hearthscale', {
   harnessUrl: `http://127.0.0.1:${arg('harness-port')}`,
   token: arg('harness-token'),
