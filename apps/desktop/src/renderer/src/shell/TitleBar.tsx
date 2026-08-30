@@ -62,31 +62,26 @@ function UtilityButton({
 function CaptionSymbols() {
   const [hovered, setHovered] = useState(-1);
   const [maximized, setMaximized] = useState(false);
-  const [strip, setStrip] = useState(0);
 
   useEffect(() => {
     window.hearthscale.onCaptionHover(setHovered);
     window.hearthscale.onMaximized(setMaximized);
-    const overlay = navigator.windowControlsOverlay;
-    if (!overlay) return;
-    const measure = () => {
-      const rect = overlay.getTitlebarAreaRect();
-      setStrip(window.innerWidth - (rect.x + rect.width));
-    };
-    measure();
-    overlay.addEventListener('geometrychange', measure);
-    return () => overlay.removeEventListener('geometrychange', measure);
   }, []);
 
-  if (!strip) return null;
-  const glyphs = [<WinMinGlyph />, maximized ? <WinRestoreGlyph /> : <WinMaxGlyph />, <WinCloseGlyph />];
+  const glyphs = [
+    <WinMinGlyph />,
+    maximized ? <WinRestoreGlyph /> : <WinMaxGlyph />,
+    <WinCloseGlyph />,
+  ];
   return (
     <div
       style={{
         position: 'absolute',
         top: 0,
+        // Where the page's half of the bar ends is the environment's to
+        // say, and it says it again on every resize, maximize and restore.
+        left: 'calc(env(titlebar-area-x, 0px) + env(titlebar-area-width, 100%))',
         right: 0,
-        width: strip,
         height: 42,
         display: 'flex',
         pointerEvents: 'none',
@@ -100,7 +95,10 @@ function CaptionSymbols() {
             flex: 1,
             display: 'grid',
             placeItems: 'center',
-            color: hovered === i ? (i === 2 ? '#fff' : 'var(--text)') : 'var(--capt)',
+            // The hovered close button is Chromium's own white symbol over
+            // its red plate; a second one under it only thickens the mark.
+            visibility: hovered === 2 && i === 2 ? 'hidden' : undefined,
+            color: hovered === i ? 'var(--text)' : 'var(--capt)',
             transition: 'color 0.1s',
           }}
         >

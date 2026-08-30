@@ -216,12 +216,14 @@ export function WinRestoreGlyph() {
     </svg>
   );
 }
-/** Window close caption glyph. @category Icons */
+/** Window close caption glyph. It fills its box, because the system paints
+ *  this one mark itself over the hovered button and the two must be the
+ *  same size. @category Icons */
 export function WinCloseGlyph() {
   return (
     <svg width={10} height={10} viewBox="0 0 10 10">
       <path
-        d="M0.8 0.8l8.4 8.4M9.2 0.8 0.8 9.2"
+        d="M0.55 0.55l8.9 8.9M9.45 0.55 0.55 9.45"
         stroke="currentColor"
         strokeWidth={1.1}
         fill="none"
