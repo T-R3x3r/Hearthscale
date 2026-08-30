@@ -55,6 +55,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** Opens a file with the OS default application. Resolves to an empty
    *  string on success, an error message otherwise. */
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),
+  /** The machine's own icon for a file, as a data URL; null when the
+   *  system offers none. */
+  fileIcon: (path: string): Promise<string | null> => ipcRenderer.invoke('hs:file-icon', path),
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
   /** Which of the system's caption buttons the pointer is on, counting

@@ -200,6 +200,14 @@ async function start(): Promise<void> {
   // resolves to an empty string on success, an error message otherwise.
   ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));
 
+  // The icon the machine itself shows for a file, so a PDF or an archive
+  // in this app looks like the one in the file manager. The renderer keys
+  // its cache by extension; this only ever reads the association.
+  ipcMain.handle('hs:file-icon', async (_event, path: string) => {
+    const icon = await app.getFileIcon(path, { size: 'normal' });
+    return icon.isEmpty() ? null : icon.toDataURL();
+  });
+
   // The panel's browser hands a page to the machine's own browser. Only
   // the web schemes travel, so a page cannot aim the shell at a file or a
   // protocol handler.

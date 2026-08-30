@@ -35,6 +35,7 @@ import {
   TreeChevronGlyph,
   TuneGlyph,
 } from '@hearthscale/ui';
+import { useFileIcon } from '../fileIcons.tsx';
 import { getPanelViews, subscribePanelViews, type PanelView } from '../plugins.tsx';
 
 export interface PanelTab {
@@ -968,8 +969,60 @@ function fileColor(name: string): string {
 
 interface Listing {
   path: string;
+  /** The drive or volume the path sits on, which is where walking up ends. */
+  root: string;
   dirs: string[];
   files: string[];
+}
+
+/** One row of the tree, wearing the icon the machine gives its kind. */
+function EntryRow({
+  dir,
+  parent,
+  name,
+  onClick,
+}: {
+  dir: boolean;
+  parent: string;
+  name: string;
+  onClick: () => void;
+}) {
+  const icon = useFileIcon(joinPath(parent, name), dir);
+  return (
+    <TreeRow
+      icon={
+        icon ? (
+          <img src={icon} alt="" width={15} height={15} style={{ flex: 'none' }} />
+        ) : dir ? (
+          <FolderGlyph size={13} style={{ color: 'var(--dim)' }} />
+        ) : (
+          <DocGlyph size={13} style={{ color: fileColor(name) }} />
+        )
+      }
+      name={name}
+      onClick={onClick}
+    />
+  );
+}
+
+/** Joins a segment onto a path without doubling the separator at a drive
+ *  root, where the path already ends in one. */
+function joinPath(base: string, name: string): string {
+  const sep = base.includes('\\') ? '\\' : '/';
+  return `${base.replace(/[\\/]+$/, '')}${sep}${name}`;
+}
+
+/** The path broken into the pieces a breadcrumb can walk back through:
+ *  the root, then each segment with the path that reaches it. */
+function crumbs(path: string, root: string): { label: string; path: string }[] {
+  const rest = path.slice(root.length).split(/[\\/]/).filter(Boolean);
+  const out = [{ label: root.replace(/[\\/]+$/, '') || root, path: root }];
+  let at = root;
+  for (const segment of rest) {
+    at = joinPath(at, segment);
+    out.push({ label: segment, path: at });
+  }
+  return out;
 }
 
 /** Formats Chromium renders natively when a webview navigates to the file:
@@ -999,6 +1052,7 @@ function fileUrl(path: string): string {
  *  served by the harness's silent-read routes. */
 function FilesTab() {
   const [listing, setListing] = useState<Listing | null>(null);
+  const [typing, setTyping] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const [preview, setPreview] = useState<{
     path: string;
@@ -1022,7 +1076,7 @@ function FilesTab() {
 
   const openFile = async (name: string) => {
     if (!listing) return;
-    const path = `${listing.path.replace(/[\\/]$/, '')}${listing.path.includes('/') ? '/' : '\\'}${name}`;
+    const path = joinPath(listing.path, name);
     const ext = name.split('.').pop()?.toLowerCase() ?? '';
     if (NATIVE_VIEW_EXTS.has(ext)) {
       setPreview({ path, native: true, size: 0 });
@@ -1036,8 +1090,12 @@ function FilesTab() {
 
   const enter = (dir: string) => {
     if (!listing) return;
-    const sep = listing.path.includes('/') ? '/' : '\\';
-    void load(dir === '..' ? listing.path.split(/[\\/]/).slice(0, -1).join(sep) || listing.path : `${listing.path.replace(/[\\/]$/, '')}${sep}${dir}`);
+    void load(joinPath(listing.path, dir));
+  };
+
+  const up = () => {
+    if (!listing || listing.path === listing.root) return;
+    void load(joinPath(listing.path, '..'));
   };
 
   const match = (name: string) => name.toLowerCase().includes(filter.toLowerCase());
@@ -1055,10 +1113,67 @@ function FilesTab() {
           borderBottom: '1px solid var(--tipline)',
         }}
       >
-        <span style={{ fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {listing?.path ?? '…'}
-        </span>
-        <span style={{ flex: 1 }} />
+        {typing !== null ? (
+          <input
+            className="hs-in"
+            autoFocus
+            value={typing}
+            onChange={(e) => setTyping(e.target.value)}
+            onBlur={() => setTyping(null)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                void load(typing.trim());
+                setTyping(null);
+              } else if (e.key === 'Escape') setTyping(null);
+            }}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              height: 24,
+              borderRadius: 6,
+              border: '1px solid var(--tipline)',
+              background: 'var(--hov)',
+              outline: 'none',
+              padding: '0 8px',
+              fontFamily: 'var(--font-app)',
+              fontSize: 12,
+              color: 'var(--text)',
+            }}
+          />
+        ) : (
+          // Every segment walks back to itself; the gap after them opens
+          // the path for typing or pasting.
+          <div
+            className="hs-tabscroll"
+            onClick={() => setTyping(listing?.path ?? '')}
+            style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', overflow: 'hidden auto', cursor: 'text' }}
+          >
+            {listing &&
+              crumbs(listing.path, listing.root).map((crumb, i) => (
+                <span key={crumb.path} style={{ display: 'flex', alignItems: 'center', flex: 'none' }}>
+                  {i > 0 && <span style={{ color: 'var(--dim)', fontSize: 11, padding: '0 1px' }}>›</span>}
+                  <span
+                    className="hs-hovbox-ink"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void load(crumb.path);
+                    }}
+                    style={{
+                      padding: '3px 6px',
+                      borderRadius: 5,
+                      fontSize: 12,
+                      color: 'var(--mut)',
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {crumb.label}
+                  </span>
+                </span>
+              ))}
+            <span style={{ flex: 1, minWidth: 24, alignSelf: 'stretch' }} />
+          </div>
+        )}
         {preview && (
           <button
             className="hs-glassbtn"
@@ -1178,21 +1293,18 @@ function FilesTab() {
             </span>
           </div>
           <div className="hs-scroll" style={{ flex: 1, minHeight: 0, overflow: 'hidden auto', padding: '2px 8px 10px', display: 'flex', flexDirection: 'column' }}>
-            <TreeRow icon={<TreeChevronGlyph size={11} style={{ color: 'var(--dim)', transform: 'rotate(180deg)' }} />} name=".." onClick={() => enter('..')} />
+            {listing && listing.path !== listing.root && (
+              <TreeRow
+                icon={<TreeChevronGlyph size={11} style={{ color: 'var(--dim)', transform: 'rotate(180deg)' }} />}
+                name=".."
+                onClick={up}
+              />
+            )}
             {(listing?.dirs ?? []).filter(match).map((d) => (
-              <TreeRow key={d} icon={<TreeChevronGlyph size={11} style={{ color: 'var(--dim)' }} />} name={d} onClick={() => enter(d)} />
+              <EntryRow key={d} dir parent={listing!.path} name={d} onClick={() => enter(d)} />
             ))}
             {(listing?.files ?? []).filter(match).map((f) => (
-              <TreeRow
-                key={f}
-                icon={
-                  <svg width={12} height={12} viewBox="0 0 20 20" style={{ flex: 'none' }}>
-                    <path d="M5 2.5h7l3 3v12H5v-15Z" fill={fileColor(f)} opacity={0.85} />
-                  </svg>
-                }
-                name={f}
-                onClick={() => void openFile(f)}
-              />
+              <EntryRow key={f} dir={false} parent={listing!.path} name={f} onClick={() => void openFile(f)} />
             ))}
           </div>
         </div>

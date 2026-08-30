@@ -27,7 +27,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, parse, resolve } from 'node:path';
 import { serve, type ServerType } from '@hono/node-server';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
@@ -261,13 +261,18 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
   // Reads are silent by policy; these serve the panel's file browser the
   // same way the read tool serves the model.
   app.get('/fs/list', async (c) => {
-    const path = c.req.query('path') || homedir();
+    // Resolved, because a client that walks up from `C:\Users` arrives at
+    // `C:` — which names the drive's working directory, not its root, and
+    // sends the listing somewhere nobody asked for.
+    const path = resolve(c.req.query('path') || parse(homedir()).root);
     try {
       const entries = await readdir(path, { withFileTypes: true });
+      const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
       return c.json({
         path,
-        dirs: entries.filter((e) => e.isDirectory()).map((e) => e.name),
-        files: entries.filter((e) => e.isFile()).map((e) => e.name),
+        root: parse(path).root,
+        dirs: entries.filter((e) => e.isDirectory()).map((e) => e.name).sort(byName),
+        files: entries.filter((e) => e.isFile()).map((e) => e.name).sort(byName),
       });
     } catch (e) {
       return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
