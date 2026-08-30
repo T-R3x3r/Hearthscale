@@ -42,8 +42,7 @@ import { toolChips } from '../plugins.tsx';
 
 export type AccessLevel = 'Supervised' | 'Auto-accept edits' | 'Full access';
 
-/** How many user turns the rail keeps; older ones fall off the top. */
-const RAIL_MARKS = 15;
+/** The height one mark occupies on the rail. */
 const RAIL_STEP = 9;
 
 /** The empty screen's headline. One is drawn per session, so a new
@@ -73,9 +72,10 @@ interface TurnMarkEntry {
   reply: string;
 }
 
-/** The turn rail: one mark per user turn beside the transcript. Hovering
- *  swells the marks around the pointer and previews that exchange; clicking
- *  travels to it. */
+/** The turn rail: one mark per user turn beside the transcript, the whole
+ *  session's. Two marks read as an accident rather than a spine, so it
+ *  waits for a third. Hovering swells the marks around the pointer and
+ *  previews that exchange; clicking travels to it. */
 function TurnRail({
   marks,
   lit,
@@ -87,7 +87,7 @@ function TurnRail({
   onJump: (id: string) => void;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  if (marks.length < 2) return null;
+  if (marks.length < 3) return null;
   const active = hover === null ? null : marks[hover];
   return (
     <div
@@ -481,7 +481,7 @@ export function ChatView(props: ChatViewProps) {
         reply: previewText(reply?.text ?? ''),
       });
     });
-    return list.slice(-RAIL_MARKS);
+    return list;
   }, [turns]);
 
   const markKey = marks.map((m) => m.id).join('|');
