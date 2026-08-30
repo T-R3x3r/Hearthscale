@@ -181,3 +181,28 @@ caption symbols being the system's buttons with our marks.
 The shell surfaces (TitleBar, Shell, ChatView, RightPanel, Sidebar,
 SettingsModal) stay app-side composition, as before; only the vocabulary they
 use lives here.
+
+**Run result.** Verdict v2 `ok: true`, anchor `ok`, all four stages green
+(build → diff → validate → capture). 136 unchanged, 0 changed, 1 added
+(`WinRestoreGlyph`), 0 removed; render check clean across 137 with zero
+warnings, so the "known render warns: none" line above still holds.
+`pendingGrade` was `WinRestoreGlyph` alone — both its stories graded good.
+Uploaded 15 files: the new component's four plus its preview, `WinCloseGlyph`
+re-emitted for the new cross geometry, the bundle, `styles.css`, the README
+and the sidecar. 137 components on the project now.
+
+Two gotchas for the next run, both cost a failed attempt here:
+
+- **`--node-modules` wants `apps/desktop/node_modules`.** pnpm leaves the repo
+  root sparse (no `react` there), and `packages/ui/node_modules` has react but
+  not the `@hearthscale/ui` self-link the d.ts reader opens. A consumer app's
+  tree has both.
+- **The previous bundle at `C:/Users/Bebob/hearthscale-ds-bundle` still held the
+  last `_ds_sync.json`,** byte-identical to the remote's. Copy it aside before
+  building — the build overwrites it — and pass the copy as `--remote`. That
+  spares fetching the anchor through the agent's context, and without an anchor
+  every component captures and re-grades.
+
+**Still open:** `HelpIcon` and `StackedLockup` are in `componentSrcMap` with no
+preview under `.design-sync/previews/` (137 mapped, 135 previews). They came in
+with the 2026-08-17 pass and have carried floor cards since.
