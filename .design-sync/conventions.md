@@ -49,6 +49,30 @@ The full vocabulary — use these names exactly:
 Four helper classes ship too: `hs-gold-text` (gradient text), `chat-markdown`
 (assistant prose), `hs-stream-tail` and `hs-caret` (the streaming caret).
 
+### The shell scope
+
+The desktop shell is a second, complete palette on the `.hs-shell` class —
+glass over a colour-blob field, with a solid inner window floating on it. It
+is what the shell primitives (`MenuSurface`, `Tip`, the solid-mark glyphs)
+read, so a preview that uses them wraps its stage in a `.hs-shell` div. A
+community theme restyles the product by overriding these, and nothing else:
+
+| Group | Tokens |
+|---|---|
+| Sheet | `--bg`, `--fadeL` (the colour blobs), `--glass`, `--gloss`, `--glossline`, `--grain`, `--barbg` |
+| Inner window | `--win`, `--winb`, `--wshadow`, `--line`, `--card`, `--cardb`, `--sline` |
+| Ink | `--text`, `--mut`, `--dim`, `--capt` (caption symbols) |
+| States | `--hov`, `--act`, `--btnhov`, `--scroll`, `--scrollhov` |
+| Accent | `--accent`, `--bad`, `--glimmer` |
+| Bubbles | `--bubu` / `--bubut` (user), `--buba` / `--bubat` (assistant) |
+| Popups | `--tipbg`, `--tipline` |
+
+Shell helper classes: `hs-md` (markdown prose), `hs-scroll` and `hs-tabscroll`
+(scrollbars), `hs-tipwrap` (hover host for a `<Tip>`), `hs-utilbtn`,
+`hs-glassbtn`, `hs-hovbox` / `hs-hovbox-ink` / `hs-hovink` / `hs-hovmut`
+(hover fills), `hs-boxsel` / `hs-boxact` (held states), `hs-stitle` (the
+session-title fade), `hs-jump` (the scroll-to-latest button).
+
 ## 3. House rules the components encode
 
 - **One gold thing per view.** `<Button variant="gold">` is the single primary
@@ -68,6 +92,25 @@ Four helper classes ship too: `hs-gold-text` (gradient text), `chat-markdown`
   in another icon set; if one is missing, say so rather than substituting.
 - **Brand geometry is fixed.** Use `<Lockup>` for mark + wordmark. Never place
   a bare `<Mark>` beside hand-set text.
+- **One kind of tooltip.** Every hoverable control that needs a label hosts a
+  `<Tip>` inside an `hs-tipwrap` element. Never set a `title` attribute: the
+  browser draws that one itself, in no theme and on its own timing, and the
+  two kinds side by side read as a bug. The system's window buttons are the
+  one exception, and only because their tooltip cannot be turned off.
+- **Corners are small and constant.** 6px for controls, 8px for rows, 10px for
+  marks and openers, 12px for cards, windows and popups. Never a pill, never a
+  radius scaled to the element.
+- **Scrollbars are furniture.** `hs-scroll` gives a neutral thumb on
+  `--scroll`, brightening to `--scrollhov`, inset from its track and carrying
+  no stepper arrows. Setting the standard `scrollbar-width` or `scrollbar-color`
+  anywhere makes Chromium drop every `::-webkit-scrollbar` rule, so the shell
+  styles the pseudo-elements only.
+- **Caption symbols are the system's, drawn by us.** On Windows the window
+  controls are the OS's — that is what Snap Layouts reads — but the overlay
+  paints no symbols, so `WinMinGlyph`, `WinMaxGlyph`, `WinRestoreGlyph` and
+  `WinCloseGlyph` are the only ones there and light one at a time on `--capt` →
+  `--text`. They stroke a whole device pixel, as the system does, and the close
+  cross copies the mark the system paints over its own hovered button.
 - **Class names are public API.** Every component's root carries a stable
   `hs-*` class, with `data-variant` / `data-size` / `data-tone` / `data-state`
   hooks where an enum prop selects styling. Community themes target these

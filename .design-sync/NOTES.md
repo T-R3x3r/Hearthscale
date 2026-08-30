@@ -142,3 +142,42 @@ only the reusable vocabulary lives in the package.
 - **`IconButton` has no 32px size.** If the app is ever refactored onto this
   library, the 2px difference in the page header and modal close is the one
   place pixels move.
+
+## Re-sync 2026-08-30 — the shell's window frame and its prose
+
+One new component, `WinRestoreGlyph` — the second face of the middle caption
+button, shown while the window is maximized. Pinned in `componentSrcMap` and
+given an authored preview with both stories (rest/hover, and the pair the
+button swaps between).
+
+`shell-icons.tsx` gained `captionStroke()`, which every `Win*Glyph` now strokes
+with: a whole device pixel, as the system strokes its own. The close cross
+takes it at 1.3, runs corner to corner of its box, and is drawn unsmoothed —
+that copies the mark Electron paints over the hovered close button, and without
+the copy the mark visibly thickens under the pointer. The multiplier is matched
+to ink laid down, not to the width Electron asks for; its rasterizer puts down
+about a third more than the number suggests.
+
+`theme.css` changes worth knowing:
+
+- `--capt` (caption symbol ink) and `--scroll` / `--scrollhov` are new tokens
+  in both colorways. `--capt` is deliberately dimmer than `--mut`: it matches
+  the help/profile/settings icons, which the window buttons sit beside.
+- Scrollbars moved under `.hs-shell` so they outrank the legacy `.hs-app`
+  rules, lost their stepper arrows, and dropped `scrollbar-width` /
+  `scrollbar-color` entirely — setting either makes Chromium ignore every
+  `::-webkit-scrollbar` rule.
+- `.hs-md` is the markdown prose block for assistant replies (headings, lists
+  with their markers restored past Tailwind's preflight, code, tables, quotes).
+- `.hs-jump` fades and lifts instead of `display: none`; `.hs-stitle`'s fade is
+  always on and widens on hover.
+
+`conventions.md` gained the shell token table — the first time the `.hs-shell`
+scope is written down for the design agent, and the list a community theme
+overrides — plus four house rules: one kind of tooltip (never a `title`
+attribute), the constant small corner radii, scrollbars as furniture, and the
+caption symbols being the system's buttons with our marks.
+
+The shell surfaces (TitleBar, Shell, ChatView, RightPanel, Sidebar,
+SettingsModal) stay app-side composition, as before; only the vocabulary they
+use lives here.
