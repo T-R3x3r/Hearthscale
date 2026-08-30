@@ -35,7 +35,7 @@ import {
   TreeChevronGlyph,
   TuneGlyph,
 } from '@hearthscale/ui';
-import { useFileIcon } from '../fileIcons.tsx';
+import { SystemIcon, useFileIcon } from '../fileIcons.tsx';
 import { getPanelViews, subscribePanelViews, type PanelView } from '../plugins.tsx';
 
 export interface PanelTab {
@@ -46,6 +46,10 @@ export interface PanelTab {
   url?: string;
   /** The page's own favicon, once it reports one. */
   icon?: string;
+  /** The file a files tab has open, which is what names it and what the
+   *  strip draws its icon from. Anything that opens a file into the panel
+   *  — the tree, a turn's output, a plugin — sets this. */
+  path?: string;
 }
 
 export interface PanelState {
@@ -202,7 +206,12 @@ export function RightPanel({
       ) : (
         <GlobeGlyph size={13} />
       );
-    if (tab.kind === 'files') return <DocGlyph size={13} />;
+    if (tab.kind === 'files')
+      return tab.path ? (
+        <SystemIcon path={tab.path} isDir={false} size={14} fallback={<DocGlyph size={13} />} />
+      ) : (
+        <DocGlyph size={13} />
+      );
     const view = pluginViews.find((v) => v.id === tab.kind);
     return view ? (
       <span style={{ display: 'grid', placeItems: 'center', width: 13, height: 13 }}>{view.icon}</span>
@@ -388,7 +397,7 @@ export function RightPanel({
                   onNewTab={() => openTab({ id: newTabId(), kind: 'browser', title: 'New tab' })}
                 />
               ) : tab.kind === 'files' ? (
-                <FilesTab />
+                <FilesTab tab={tab} onPatch={(patch) => patchTab(tab.id, patch)} />
               ) : (
                 (() => {
                   const view = pluginViews.find((v) => v.id === tab.kind);
@@ -1012,6 +1021,11 @@ function joinPath(base: string, name: string): string {
   return `${base.replace(/[\\/]+$/, '')}${sep}${name}`;
 }
 
+/** The last segment of a path — the file's or folder's own name. */
+function baseName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
+
 /** The path broken into the pieces a breadcrumb can walk back through:
  *  the root, then each segment with the path that reaches it. */
 function crumbs(path: string, root: string): { label: string; path: string }[] {
@@ -1050,7 +1064,7 @@ function fileUrl(path: string): string {
 
 /** The Files view: the workspace tree on the right, a preview on the left,
  *  served by the harness's silent-read routes. */
-function FilesTab() {
+function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<PanelTab>) => void }) {
   const [listing, setListing] = useState<Listing | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
@@ -1071,13 +1085,21 @@ function FilesTab() {
   };
 
   useEffect(() => {
-    void load();
+    if (tab.path) {
+      void load(joinPath(tab.path, '..'));
+      void show(tab.path);
+    } else void load();
   }, []);
 
   const openFile = async (name: string) => {
     if (!listing) return;
     const path = joinPath(listing.path, name);
-    const ext = name.split('.').pop()?.toLowerCase() ?? '';
+    await show(path);
+  };
+
+  const show = async (path: string) => {
+    onPatch({ title: baseName(path), path });
+    const ext = path.split('.').pop()?.toLowerCase() ?? '';
     if (NATIVE_VIEW_EXTS.has(ext)) {
       setPreview({ path, native: true, size: 0 });
       return;
