@@ -55,14 +55,6 @@ const GREETINGS = [
   "What's on your mind?",
 ];
 
-/** Openers on the empty session screen, each naming a capability the
- *  harness actually has. */
-const SUGGESTIONS = [
-  'Summarize a file on this computer',
-  'Look something up on the web',
-  'Organize a messy folder',
-];
-
 /** Markdown reads as noise at preview size; the card wants the words. */
 function previewText(text: string): string {
   return text
@@ -756,45 +748,7 @@ export function ChatView(props: ChatViewProps) {
                 messages={props.messages}
                 contextTokens={props.contextTokens}
               />
-              {empty ? (
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 7,
-                    marginTop: 16,
-                  }}
-                >
-                  {SUGGESTIONS.map((text) => (
-                    <span
-                      key={text}
-                      className="hs-glassbtn"
-                      onClick={() => props.onDraftChange(text)}
-                      style={{
-                        // One width for every opener, cut wide enough that
-                        // the longest still sits clear of the corners.
-                        width: 282,
-                        height: 34,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        borderRadius: 10,
-                        backdropFilter: 'blur(14px) saturate(1.35)',
-                        WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-                        fontSize: 13.5,
-                        color: 'var(--mut)',
-                        cursor: 'pointer',
-                        userSelect: 'none',
-                      }}
-                    >
-                      {text}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <div style={{ height: 10, flex: 'none' }} />
-              )}
+              {!empty && <div style={{ height: 10, flex: 'none' }} />}
             </div>
           </div>
         </div>
