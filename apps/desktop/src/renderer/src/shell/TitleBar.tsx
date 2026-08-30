@@ -11,6 +11,7 @@ import {
   HelpGlyph,
   Lockup,
   PersonGlyph,
+  Tip,
   WinCloseGlyph,
   WinMaxGlyph,
   WinMinGlyph,
@@ -21,10 +22,12 @@ const drag = { WebkitAppRegion: 'drag' } as CSSProperties;
 const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties;
 
 function UtilityButton({
+  label,
   size,
   onClick,
   children,
 }: {
+  label: string;
   size: number;
   onClick?: () => void;
   children: ReactNode;
@@ -32,8 +35,9 @@ function UtilityButton({
   return (
     <span
       onClick={onClick}
-      className="hs-utilbtn"
+      className="hs-utilbtn hs-tipwrap"
       style={{
+        position: 'relative',
         display: 'grid',
         placeItems: 'center',
         width: 34,
@@ -44,6 +48,9 @@ function UtilityButton({
       }}
     >
       {children}
+      {/* Below the bar, over the inner window, whose header sits above the
+          tip's own layer. */}
+      <Tip style={{ top: 36, right: 0, zIndex: 30 }} title={label} />
     </span>
   );
 }
@@ -133,13 +140,13 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
         </div>
       )}
       <span style={{ flex: 1 }} />
-      <UtilityButton size={18}>
+      <UtilityButton label="Help" size={18}>
         <HelpGlyph size={18} />
       </UtilityButton>
-      <UtilityButton size={19}>
+      <UtilityButton label="Profile" size={19}>
         <PersonGlyph size={19} />
       </UtilityButton>
-      <UtilityButton size={18} onClick={onSettings}>
+      <UtilityButton label="Settings" size={18} onClick={onSettings}>
         <GearGlyph size={18} />
       </UtilityButton>
       {isMac ? (
