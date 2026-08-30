@@ -757,20 +757,32 @@ export function ChatView(props: ChatViewProps) {
                 contextTokens={props.contextTokens}
               />
               {empty ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 14 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 7,
+                    marginTop: 16,
+                  }}
+                >
                   {SUGGESTIONS.map((text) => (
                     <span
                       key={text}
-                      className="hs-hovbox-ink"
+                      className="hs-glassbtn"
                       onClick={() => props.onDraftChange(text)}
                       style={{
-                        height: 42,
+                        // One width for every opener, cut wide enough that
+                        // the longest still sits clear of the corners.
+                        width: 282,
+                        height: 34,
                         display: 'flex',
                         alignItems: 'center',
-                        padding: '0 15px',
+                        justifyContent: 'center',
                         borderRadius: 10,
-                        border: '1px solid var(--tipline)',
-                        fontSize: 14,
+                        backdropFilter: 'blur(14px) saturate(1.35)',
+                        WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+                        fontSize: 13.5,
                         color: 'var(--mut)',
                         cursor: 'pointer',
                         userSelect: 'none',
