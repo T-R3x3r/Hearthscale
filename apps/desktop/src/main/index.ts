@@ -41,6 +41,10 @@ async function resolveModels(
   };
 }
 
+/** The caption overlay paints nothing of its own, so the grab bar's glass
+ *  carries straight through beneath the system's buttons. */
+const TRANSPARENT = '#00000000';
+
 async function start(): Promise<void> {
   const platform = await loadPlatform();
   const dataDir = platform.dataDir();
@@ -134,14 +138,13 @@ async function start(): Promise<void> {
     return {
       bg: (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#0b0b0c' : '#eef0f2'),
       symbol: (theme && themeColor(theme.css, 'mut')) ?? (scheme === 'dark' ? '#9aa0ae' : '#4c5260'),
-      overlay: (theme && themeColor(theme.css, 'win')) ?? (scheme === 'dark' ? '#1d1d1f' : '#f9f9fa'),
       source: (theme?.base ?? (appearance.scheme === 'system' ? 'system' : appearance.scheme)) as
         | 'system'
         | 'light'
         | 'dark',
     };
   };
-  const { bg, symbol, overlay, source } = frameColors();
+  const { bg, symbol, source } = frameColors();
   // Chromium shades the caption buttons from its own colour provider, not from
   // the overlay colour, so its theme has to agree with the colourway or the
   // hover wash lands invisible on one of them.
@@ -160,7 +163,7 @@ async function start(): Promise<void> {
     titleBarStyle: 'hidden',
     ...(process.platform === 'darwin'
       ? {}
-      : { titleBarOverlay: { color: overlay, symbolColor: symbol, height: 42 } }),
+      : { titleBarOverlay: { color: TRANSPARENT, symbolColor: symbol, height: 42 } }),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.mjs'),
       additionalArguments: [`--harness-port=${server.port}`, `--harness-token=${token}`],
@@ -190,7 +193,7 @@ async function start(): Promise<void> {
     if (nativeTheme.themeSource !== next.source) nativeTheme.themeSource = next.source;
     win.setBackgroundColor(next.bg);
     if (process.platform !== 'darwin') {
-      win.setTitleBarOverlay({ color: next.overlay, symbolColor: next.symbol, height: 42 });
+      win.setTitleBarOverlay({ color: TRANSPARENT, symbolColor: next.symbol, height: 42 });
     }
   };
   nativeTheme.on('updated', recolorFrame);
