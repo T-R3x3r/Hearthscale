@@ -174,6 +174,10 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
    [`13-extension-platform.md`](docs/mvp/13-extension-platform.md).
    **Chat runtime** — [`14-chat-runtime.md`](docs/mvp/14-chat-runtime.md):
    assistant-ui (`@assistant-ui/react`), used headless.
+   **Files into context** —
+   [`15-files-into-context.md`](docs/mvp/15-files-into-context.md): a file
+   reaches the model as a path, and `read` is what opens it. PDF extraction is
+   decided but waits on whether a plugin may contribute a format handler.
 9. **Inference and action are separate concerns** —
    [`07-local-agent-rework.md`](docs/mvp/07-local-agent-rework.md). Providing a
    model must never make a device's filesystem, processes or credentials
