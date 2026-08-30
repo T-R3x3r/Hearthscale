@@ -181,11 +181,19 @@ export function GlobeGlyph({ size = 16, style }: GlyphProps) {
   );
 }
 
+/** The width the system strokes its caption symbols with: one whole
+ *  device pixel. The close cross asks for a tenth more, and the system
+ *  draws it without smoothing, which lands a quarter wider than asked. */
+function captionStroke(halo = 1): number {
+  const ratio = window.devicePixelRatio;
+  return (Math.round(ratio) * halo) / ratio;
+}
+
 /** Window minimize caption glyph (10-viewBox stroke, as Windows draws it). @category Icons */
 export function WinMinGlyph() {
   return (
     <svg width={10} height={10} viewBox="0 0 10 10">
-      <path d="M0 5h10" stroke="currentColor" strokeWidth={1.1} fill="none" />
+      <path d="M0 5h10" stroke="currentColor" strokeWidth={captionStroke()} fill="none" />
     </svg>
   );
 }
@@ -200,7 +208,7 @@ export function WinMaxGlyph() {
         height={8.4}
         fill="none"
         stroke="currentColor"
-        strokeWidth={1.1}
+        strokeWidth={captionStroke()}
       />
     </svg>
   );
@@ -209,23 +217,24 @@ export function WinMaxGlyph() {
 export function WinRestoreGlyph() {
   return (
     <svg width={10} height={10} viewBox="0 0 10 10">
-      <g fill="none" stroke="currentColor" strokeWidth={1.1}>
+      <g fill="none" stroke="currentColor" strokeWidth={captionStroke()}>
         <rect x={0.8} y={2.8} width={6.4} height={6.4} />
         <path d="M2.9 2.6V0.8h6.3v6.3H7.4" />
       </g>
     </svg>
   );
 }
-/** Window close caption glyph. It fills its box, because the system paints
- *  this one mark itself over the hovered button and the two must be the
- *  same size. @category Icons */
+/** Window close caption glyph. The system paints this same mark over the
+ *  hovered button, so this one copies it: corner to corner of the box and
+ *  clipped there, at the weight the system's own rasterizer lands on.
+ *  Anything else and the mark changes under the pointer. @category Icons */
 export function WinCloseGlyph() {
   return (
     <svg width={10} height={10} viewBox="0 0 10 10">
       <path
-        d="M0.55 0.55l8.9 8.9M9.45 0.55 0.55 9.45"
+        d="M0 0l10 10M10 0 0 10"
         stroke="currentColor"
-        strokeWidth={1.1}
+        strokeWidth={captionStroke(1.25)}
         fill="none"
       />
     </svg>
