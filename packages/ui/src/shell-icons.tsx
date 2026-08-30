@@ -182,8 +182,10 @@ export function GlobeGlyph({ size = 16, style }: GlyphProps) {
 }
 
 /** The width the system strokes its caption symbols with: one whole
- *  device pixel. The close cross asks for a tenth more, and the system
- *  draws it without smoothing, which lands a quarter wider than asked. */
+ *  device pixel. The close cross asks for a tenth more and is drawn
+ *  unsmoothed, which lays down about a third more ink than it asks for;
+ *  matching that mass is what keeps the mark from thickening when the
+ *  system paints its own cross over the hovered button. */
 function captionStroke(halo = 1): number {
   const ratio = window.devicePixelRatio;
   return (Math.round(ratio) * halo) / ratio;
@@ -234,8 +236,7 @@ export function WinCloseGlyph() {
       <path
         d="M0 0l10 10M10 0 0 10"
         stroke="currentColor"
-        strokeWidth={captionStroke(1.25)}
-        shapeRendering="crispEdges"
+        strokeWidth={captionStroke(1.3)}
         fill="none"
       />
     </svg>
