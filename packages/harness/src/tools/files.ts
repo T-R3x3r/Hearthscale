@@ -20,6 +20,9 @@ import type { Tool } from '../types.ts';
 const MAX_LINES = 2000;
 const MAX_BYTES = 50_000;
 
+/** A PDF's header, which readers accept anywhere in the first kilobyte. */
+const PDF_MAGIC = Buffer.from('%PDF-');
+
 export function resolvePath(cwd: string, path: string): string {
   if (path === '~' || path.startsWith('~/') || path.startsWith('~\\')) {
     return join(homedir(), path.slice(1));
@@ -50,7 +53,16 @@ function readTool(cwd: string): Tool {
     async execute(args) {
       const { path, offset, limit } = args as { path: string; offset?: number; limit?: number };
       const bytes = await readFile(resolvePath(cwd, path));
-      if (bytes.subarray(0, 8192).includes(0)) {
+      // A NUL anywhere marks the file as binary, not a NUL in the first few
+      // kilobytes: a document format can carry pages of ASCII before its
+      // first compressed stream, and emitting those as text hands the model
+      // a screenful of mojibake instead of an error. PDFs are the format
+      // that reaches this tool by name, and they can carry no NUL at all,
+      // so they answer for themselves first.
+      if (bytes.subarray(0, 1024).includes(PDF_MAGIC)) {
+        throw new Error(`${path} is a PDF; this tool reads text files`);
+      }
+      if (bytes.includes(0)) {
         throw new Error(`${path} is a binary file`);
       }
 
