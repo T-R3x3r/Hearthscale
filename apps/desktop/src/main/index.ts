@@ -137,7 +137,7 @@ async function start(): Promise<void> {
         : appearance.scheme);
     return {
       bg: (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#0b0b0c' : '#eef0f2'),
-      symbol: (theme && themeColor(theme.css, 'mut')) ?? (scheme === 'dark' ? '#9aa0ae' : '#4c5260'),
+      symbol: (theme && themeColor(theme.css, 'capt')) ?? (scheme === 'dark' ? '#46484e' : '#b0b5be'),
       source: (theme?.base ?? (appearance.scheme === 'system' ? 'system' : appearance.scheme)) as
         | 'system'
         | 'light'
