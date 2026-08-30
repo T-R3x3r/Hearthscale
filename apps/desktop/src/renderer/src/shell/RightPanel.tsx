@@ -8,6 +8,7 @@
  */
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -28,6 +29,8 @@ import {
   KebabGlyph,
   LockClosedGlyph,
   LockOpenGlyph,
+  MDivider,
+  MItem,
   PlusGlyph,
   ReloadGlyph,
   SearchGlyph,
@@ -35,8 +38,8 @@ import {
   TreeChevronGlyph,
   TuneGlyph,
 } from '@hearthscale/ui';
-import { primeIcons, SystemIcon, useFileIcon } from '../fileIcons.tsx';
-import { getPanelViews, subscribePanelViews, type PanelView } from '../plugins.tsx';
+import { primeIcons, SystemIcon } from '../fileIcons.tsx';
+import { getPanelViews, subscribePanelViews } from '../plugins.tsx';
 
 export interface PanelTab {
   id: string;
@@ -84,6 +87,35 @@ interface WebviewElement extends HTMLElement {
  *  rather than on powers of the zoom level. */
 const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
 
+/** The frosted plate both of the panel's popovers float on. The shared
+ *  .hs-menu class cannot carry it: packages/ui gives that class a different
+ *  surface for the shell's own menus. */
+const PANEL_MENU: CSSProperties = {
+  minWidth: 224,
+  display: 'flex',
+  flexDirection: 'column',
+  borderRadius: 12,
+  background: 'var(--tipbg)',
+  backdropFilter: 'blur(14px) saturate(1.35)',
+  WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+  border: '1px solid var(--tipline)',
+  boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
+};
+
+/** The bordered text field the panel types into: the browser's find bar
+ *  and the tree's path bar, which differ only in height and inset. */
+const PANEL_FIELD: CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  borderRadius: 6,
+  border: '1px solid var(--tipline)',
+  background: 'var(--hov)',
+  outline: 'none',
+  fontFamily: 'var(--font-app)',
+  fontSize: 12,
+  color: 'var(--text)',
+};
+
 function StripButton({
   onClick,
   children,
@@ -96,8 +128,9 @@ function StripButton({
   return (
     <span
       onClick={onClick}
-      className={`hs-hovbox-ink${boxed ? ' hs-boxsel' : ''}`}
+      className={`hs-hovbox-ink hs-tipwrap${boxed ? ' hs-boxsel' : ''}`}
       style={{
+        position: 'relative',
         display: 'grid',
         placeItems: 'center',
         width: 28,
@@ -418,10 +451,6 @@ export function RightPanel({
   );
 }
 
-function MenuRule() {
-  return <div style={{ height: 1, background: 'var(--tipline)', margin: '4px 6px' }} />;
-}
-
 function ZoomStep({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <span
@@ -441,32 +470,6 @@ function ZoomStep({ label, onClick }: { label: string; onClick: () => void }) {
     >
       {label}
     </span>
-  );
-}
-
-function BrowserMenuItem({ label, chip, onClick }: { label: string; chip?: string; onClick: () => void }) {
-  return (
-    <div
-      className="hs-hovbox-ink"
-      onClick={onClick}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 9,
-        padding: '7px 10px',
-        borderRadius: 6,
-        fontSize: 12,
-        color: 'var(--mut)',
-        cursor: 'pointer',
-      }}
-    >
-      <span style={{ flex: 1 }}>{label}</span>
-      {chip && (
-        <span style={{ padding: '2px 6px', borderRadius: 6, background: 'var(--hov)', fontSize: 10.5, color: 'var(--mut)', flex: 'none' }}>
-          {chip}
-        </span>
-      )}
-    </div>
   );
 }
 
@@ -608,8 +611,7 @@ function BrowserTab({
   };
   const stepZoom = (dir: 1 | -1) => {
     const at = ZOOM_STEPS.findIndex((f) => Math.abs(f - zoom) < 0.001);
-    const from = at === -1 ? ZOOM_STEPS.indexOf(1) : at;
-    applyZoom(ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, from + dir))]);
+    applyZoom(ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, at + dir))]);
   };
 
   // A search with no text is a stop: the page keeps a highlight otherwise.
@@ -715,22 +717,7 @@ function BrowserTab({
                   onClick={(e) => e.stopPropagation()}
                   style={{ position: 'absolute', left: -4, top: 24, zIndex: 40, paddingTop: 10 }}
                 >
-                  <div
-                    className="hs-menu"
-                    style={{
-                      minWidth: 224,
-                      padding: '11px 13px',
-                      borderRadius: 12,
-                      background: 'var(--tipbg)',
-                      backdropFilter: 'blur(14px) saturate(1.35)',
-                      WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-                      border: '1px solid var(--tipline)',
-                      boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 8,
-                    }}
-                  >
+                  <div className="hs-menu" style={{ ...PANEL_MENU, padding: '11px 13px', gap: 8 }}>
                     <span style={{ fontSize: 13, fontWeight: 620, color: 'var(--text)' }}>
                       {hostOf(tab.url ?? '')}
                     </span>
@@ -760,16 +747,6 @@ function BrowserTab({
                   setInput(tab.url ?? '');
                   setEditing(false);
                 }
-              }}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                border: 'none',
-                outline: 'none',
-                background: 'transparent',
-                fontFamily: 'var(--font-app)',
-                fontSize: 12,
-                color: 'var(--text)',
               }}
             />
           ) : (
@@ -826,31 +803,16 @@ function BrowserTab({
               onMouseLeave={() => setMenu(false)}
               style={{ position: 'absolute', right: 0, top: 32, zIndex: 40, padding: 10, margin: -10 }}
             >
-              <div
-                className="hs-menu"
-                style={{
-                  minWidth: 224,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 2,
-                  padding: 6,
-                  borderRadius: 12,
-                  background: 'var(--tipbg)',
-                  backdropFilter: 'blur(14px) saturate(1.35)',
-                  WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-                  border: '1px solid var(--tipline)',
-                  boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
-                }}
-              >
-                <BrowserMenuItem
+              <div className="hs-menu" style={{ ...PANEL_MENU, padding: 6, gap: 2 }}>
+                <MItem
                   label="Find in page"
                   onClick={() => {
                     setMenu(false);
                     setFinding(true);
                   }}
                 />
-                <BrowserMenuItem label="Print…" onClick={() => { setMenu(false); webviewRef.current?.print(); }} />
-                <MenuRule />
+                <MItem label="Print…" onClick={() => { setMenu(false); webviewRef.current?.print(); }} />
+                <MDivider />
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 10px', fontSize: 12, color: 'var(--mut)' }}>
                   <span style={{ flex: 1 }}>Zoom</span>
                   <ZoomStep label="−" onClick={() => stepZoom(-1)} />
@@ -866,15 +828,15 @@ function BrowserTab({
                     <ReloadGlyph size={12} />
                   </span>
                 </div>
-                <MenuRule />
-                <BrowserMenuItem
+                <MDivider />
+                <MItem
                   label="Open in your browser"
                   onClick={() => {
                     setMenu(false);
                     if (tab.url) void window.hearthscale.openExternal(tab.url);
                   }}
                 />
-                <BrowserMenuItem
+                <MItem
                   label="New tab"
                   chip="Ctrl+T"
                   onClick={() => {
@@ -908,19 +870,7 @@ function BrowserTab({
               if (e.key === 'Enter') step(!e.shiftKey);
               else if (e.key === 'Escape') closeFind();
             }}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              height: 26,
-              borderRadius: 6,
-              border: '1px solid var(--tipline)',
-              background: 'var(--hov)',
-              outline: 'none',
-              padding: '0 9px',
-              fontFamily: 'var(--font-app)',
-              fontSize: 12,
-              color: 'var(--text)',
-            }}
+            style={{ ...PANEL_FIELD, height: 26, padding: '0 9px' }}
           />
           <span style={{ fontSize: 11.5, color: 'var(--dim)', minWidth: 46, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
             {findText ? `${found.active}/${found.total}` : ''}
@@ -968,12 +918,10 @@ const FILE_COLORS: Record<string, string> = {
   svg: '#ff9d2e',
   css: '#8c6edc',
   html: '#d5573f',
-  gitignore: '#d5573f',
 };
 
 function fileColor(name: string): string {
-  const ext = name.replace(/^\./, '').split('.').pop()?.toLowerCase() ?? '';
-  return FILE_COLORS[ext] ?? '#8f96a3';
+  return FILE_COLORS[fileExt(name)] ?? '#8f96a3';
 }
 
 interface Listing {
@@ -996,17 +944,21 @@ function EntryRow({
   name: string;
   onClick: () => void;
 }) {
-  const icon = useFileIcon(joinPath(parent, name), dir);
   return (
     <TreeRow
       icon={
-        icon ? (
-          <img src={icon} alt="" width={15} height={15} style={{ flex: 'none' }} />
-        ) : dir ? (
-          <FolderGlyph size={13} style={{ color: 'var(--dim)' }} />
-        ) : (
-          <DocGlyph size={13} style={{ color: fileColor(name) }} />
-        )
+        <SystemIcon
+          path={joinPath(parent, name)}
+          isDir={dir}
+          size={15}
+          fallback={
+            dir ? (
+              <FolderGlyph size={13} style={{ color: 'var(--dim)' }} />
+            ) : (
+              <DocGlyph size={13} style={{ color: fileColor(name) }} />
+            )
+          }
+        />
       }
       name={name}
       onClick={onClick}
@@ -1108,6 +1060,42 @@ function fileUrl(path: string): string {
   );
 }
 
+/** Every row is this tall, which is what lets the tree show only the slice
+ *  on screen. A folder can hold thousands of entries and mounting one
+ *  component per entry is by far the slowest thing the panel does. */
+const ROW_H = 27;
+const ROW_MARGIN = 12;
+
+/** The span of rows worth mounting, with a margin either side so a scroll
+ *  lands on rows that already exist. Changing `at` returns to the top. */
+function useRowWindow(at: string) {
+  const box = useRef<HTMLDivElement>(null);
+  const [span, setSpan] = useState({ from: 0, to: 60 });
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    // A scroll fires far faster than the window moves, so an unchanged span
+    // hands back the same object and React drops the render.
+    const measure = () => {
+      const from = Math.max(0, Math.floor(el.scrollTop / ROW_H) - ROW_MARGIN);
+      const to = from + Math.ceil(el.clientHeight / ROW_H) + ROW_MARGIN * 2;
+      setSpan((span) => (span.from === from && span.to === to ? span : { from, to }));
+    };
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(el);
+    return () => {
+      el.removeEventListener('scroll', measure);
+      sizes.disconnect();
+    };
+  }, [at]);
+
+  return [box, span] as const;
+}
+
 /** The Files view: the workspace tree on the right, a preview on the left,
  *  served by the harness's silent-read routes. */
 function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<PanelTab>) => void }) {
@@ -1122,20 +1110,25 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
     size: number;
   } | null>(null);
 
+  // Nothing stops a second click while a read is in flight, and a big
+  // folder takes long enough that the answers can land out of order. Only
+  // the newest request of each kind is allowed to say what the panel shows.
+  const listingAsk = useRef(0);
+  const previewAsk = useRef(0);
+
   // The icons land before the listing does, so a folder opens fully drawn
   // instead of filling its rows in one by one. A search belongs to the
   // folder it was typed in and goes when that folder does.
   const load = async (path?: string) => {
+    const mine = ++listingAsk.current;
     const res = await fetch(
       `${window.hearthscale.harnessUrl}/fs/list${path ? `?path=${encodeURIComponent(path)}` : ''}`,
       { headers: { authorization: `Bearer ${window.hearthscale.token}` } },
     );
     if (!res.ok) return;
     const next = (await res.json()) as Listing;
-    await primeIcons([
-      ...next.dirs.map((name) => ({ path: joinPath(next.path, name), isDir: true })),
-      ...next.files.map((name) => ({ path: joinPath(next.path, name), isDir: false })),
-    ]);
+    await primeIcons(next.files.map((name) => joinPath(next.path, name)));
+    if (mine !== listingAsk.current) return;
     setFilter('');
     setListing(next);
   };
@@ -1147,13 +1140,8 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
     } else void load();
   }, []);
 
-  const openFile = async (name: string) => {
-    if (!listing) return;
-    const path = joinPath(listing.path, name);
-    await show(path);
-  };
-
   const show = async (path: string) => {
+    const mine = ++previewAsk.current;
     onPatch({ title: baseName(path), path });
     if (NATIVE_VIEW_EXTS.has(fileExt(path))) {
       setPreview({ path, native: true, size: 0 });
@@ -1162,20 +1150,23 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
     const res = await fetch(`${window.hearthscale.harnessUrl}/fs/read?path=${encodeURIComponent(path)}`, {
       headers: { authorization: `Bearer ${window.hearthscale.token}` },
     });
-    if (res.ok) setPreview((await res.json()) as typeof preview);
+    if (res.ok && mine === previewAsk.current) setPreview((await res.json()) as typeof preview);
   };
-
-  const enter = (dir: string) => {
-    if (!listing) return;
-    void load(joinPath(listing.path, dir));
-  };
-
-  const match = (name: string) => name.toLowerCase().includes(filter.toLowerCase());
 
   // The breadcrumb already knows the way back, so the row above the tree
   // names the folder it returns to. At the root there is nowhere to go.
   const trail = listing ? crumbs(listing.path, listing.root) : [];
   const parent = trail.length > 1 ? trail[trail.length - 2] : null;
+
+  const entries = useMemo(() => {
+    const match = (name: string) => name.toLowerCase().includes(filter.toLowerCase());
+    if (!listing) return [];
+    return [
+      ...listing.dirs.filter(match).map((name) => ({ name, dir: true })),
+      ...listing.files.filter(match).map((name) => ({ name, dir: false })),
+    ];
+  }, [listing, filter]);
+  const [treeBox, span] = useRowWindow(`${listing?.path ?? ''}\0${filter}`);
 
   return (
     <>
@@ -1203,19 +1194,7 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
                 setTyping(null);
               } else if (e.key === 'Escape') setTyping(null);
             }}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              height: 24,
-              borderRadius: 6,
-              border: '1px solid var(--tipline)',
-              background: 'var(--hov)',
-              outline: 'none',
-              padding: '0 8px',
-              fontFamily: 'var(--font-app)',
-              fontSize: 12,
-              color: 'var(--text)',
-            }}
+            style={{ ...PANEL_FIELD, height: 24, padding: '0 8px' }}
           />
         ) : (
           // Every segment walks back to itself; the gap after them opens
@@ -1225,8 +1204,7 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
             onClick={() => setTyping(listing?.path ?? '')}
             style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', overflow: 'hidden auto', cursor: 'text' }}
           >
-            {listing &&
-              crumbs(listing.path, listing.root).map((crumb, i) => (
+            {trail.map((crumb, i) => (
                 <span key={crumb.path} style={{ display: 'flex', alignItems: 'center', flex: 'none' }}>
                   {i > 0 && <span style={{ color: 'var(--dim)', fontSize: 11, padding: '0 1px' }}>›</span>}
                   <span
@@ -1254,24 +1232,10 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
         {preview && (
           // The same mark the address bar uses for handing a page outward,
           // in the column the expand button holds one row above.
-          <span
-            className="hs-hovbox-ink hs-tipwrap"
-            onClick={() => void window.hearthscale.openPath(preview.path)}
-            style={{
-              position: 'relative',
-              display: 'grid',
-              placeItems: 'center',
-              width: 28,
-              height: 28,
-              borderRadius: 6,
-              color: 'var(--dim)',
-              cursor: 'pointer',
-              flex: 'none',
-            }}
-          >
+          <StripButton onClick={() => void window.hearthscale.openPath(preview.path)}>
             <GoGlyph size={13} />
             <Tip style={{ top: 32, right: 0 }} title="Open with the system app" />
-          </span>
+          </StripButton>
         )}
       </div>
       <div className="hs-rview" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
@@ -1368,21 +1332,11 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
                 placeholder="Filter files…"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  border: 'none',
-                  outline: 'none',
-                  background: 'transparent',
-                  fontFamily: 'var(--font-app)',
-                  fontSize: 12,
-                  color: 'var(--text)',
-                }}
               />
               <span className="hs-urlph hs-ph-icon">Filter files…</span>
             </span>
           </div>
-          <div className="hs-scroll" style={{ flex: 1, minHeight: 0, overflow: 'hidden auto', padding: '2px 8px 10px', display: 'flex', flexDirection: 'column' }}>
+          <div ref={treeBox} className="hs-scroll" style={{ flex: 1, minHeight: 0, overflow: 'hidden auto', padding: '2px 8px 10px', display: 'flex', flexDirection: 'column' }}>
             {parent && (
               <TreeRow
                 icon={<TreeChevronGlyph size={11} style={{ color: 'var(--dim)', transform: 'rotate(180deg)' }} />}
@@ -1390,12 +1344,21 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
                 onClick={() => void load(parent.path)}
               />
             )}
-            {(listing?.dirs ?? []).filter(match).map((d) => (
-              <EntryRow key={d} dir parent={listing!.path} name={d} onClick={() => enter(d)} />
+            <div style={{ height: span.from * ROW_H, flex: 'none' }} />
+            {entries.slice(span.from, span.to).map((entry) => (
+              <EntryRow
+                key={entry.name}
+                dir={entry.dir}
+                parent={listing!.path}
+                name={entry.name}
+                onClick={() => {
+                  const path = joinPath(listing!.path, entry.name);
+                  if (entry.dir) void load(path);
+                  else void show(path);
+                }}
+              />
             ))}
-            {(listing?.files ?? []).filter(match).map((f) => (
-              <EntryRow key={f} dir={false} parent={listing!.path} name={f} onClick={() => void openFile(f)} />
-            ))}
+            <div style={{ height: Math.max(0, entries.length - span.to) * ROW_H, flex: 'none' }} />
           </div>
         </div>
       </div>
@@ -1427,5 +1390,3 @@ function TreeRow({ icon, name, onClick }: { icon: ReactNode; name: string; onCli
     </div>
   );
 }
-
-export type { PanelView };

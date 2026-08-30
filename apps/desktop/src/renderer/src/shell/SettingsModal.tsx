@@ -218,16 +218,6 @@ export function SettingsModal({
               <input
                 className="hs-in hs-urlin"
                 placeholder="Search"
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  border: 'none',
-                  outline: 'none',
-                  background: 'transparent',
-                  fontFamily: 'var(--font-app)',
-                  fontSize: 12,
-                  color: 'var(--text)',
-                }}
               />
               <span className="hs-urlph hs-ph-icon">Search</span>
             </span>

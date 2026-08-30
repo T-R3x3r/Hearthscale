@@ -1,21 +1,24 @@
 /**
- * The machine's own icons for files, shared by every surface that names
- * one — the panel's tree today, an attachment chip in the composer next.
+ * The machine's own icons for files, shared by every surface that names one.
  *
- * For a file the system's answer depends only on the extension, so the
- * cache is keyed by that and one lookup serves every `.pdf` the app will
- * ever show. Folders are keyed by their own path instead: every desktop
- * marks its special ones — Users, Downloads, the home folder — and a
- * shared key would hand all of them the plain folder. That per-path answer
- * is the slowest thing the system does here, so it is never waited on: the
- * plain face is on the row from the first paint and a marked folder simply
- * refines it.
+ * A file is keyed by its extension, so one lookup serves every `.pdf` the
+ * app will ever show. Folders are keyed by their own path instead: every
+ * desktop marks its special ones — Users, Downloads, the home folder — and
+ * a shared key would hand all of them the plain folder.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 
 const cache = new Map<string, string | null>();
 const inFlight = new Map<string, Promise<string | null>>();
-const listeners = new Set<() => void>();
+const watchers = new Map<string, Set<() => void>>();
+
+/** Wakes only the rows waiting on one key. A listing can hold thousands of
+ *  rows whose folders answer one at a time, so waking all of them for every
+ *  answer would re-render the whole tree once per folder. */
+function announce(key: string) {
+  const waiting = watchers.get(key);
+  if (waiting) for (const listener of waiting) listener();
+}
 
 /** What the system's answer actually varies on. */
 function iconKey(path: string, isDir: boolean): string {
@@ -29,7 +32,9 @@ async function fetchIcon(key: string, path: string, isDir: boolean): Promise<str
   const icon = await window.hearthscale.fileIcon(path, isDir).catch(() => null);
   cache.set(key, icon);
   inFlight.delete(key);
-  for (const listener of listeners) listener();
+  // Nothing to wake for an empty answer: a row draws the same thing whether
+  // the system has said "none" yet or not.
+  if (icon) announce(key);
   return icon;
 }
 
@@ -42,7 +47,7 @@ let askingFace: Promise<unknown> | null = null;
 function faceOfAFolder(): Promise<unknown> {
   askingFace ??= window.hearthscale.folderIcon().then((icon) => {
     folderFace = icon;
-    for (const listener of listeners) listener();
+    for (const key of watchers.keys()) if (key.startsWith('dir:')) announce(key);
   });
   return askingFace;
 }
@@ -58,36 +63,41 @@ function ask(path: string, isDir: boolean): Promise<string | null> {
   return asked;
 }
 
-/** Fills the cache for a whole listing, so its rows paint with their icons
- *  in hand rather than swapping one in a moment after. Only distinct keys
- *  cost anything, so a folder of five thousand files asks once per
- *  extension. A folder's own lookup runs but is not waited on: it is the
- *  system's slowest answer and only the few folders the shell marks come
- *  back with anything other than the face already on screen. */
-export async function primeIcons(entries: { path: string; isDir: boolean }[]): Promise<void> {
+/** Fills the cache for a listing's files, so its rows paint with their
+ *  icons in hand rather than swapping one in a moment after. Only distinct
+ *  keys cost anything, so a folder of five thousand files asks once per
+ *  extension. Folders are left out: their per-path answer is the system's
+ *  slowest and asking for a whole listing of them ties up the main process
+ *  long enough to stall the next folder the user opens. Each folder row
+ *  asks for its own mark once it is on screen. */
+export async function primeIcons(paths: string[]): Promise<void> {
   const waitFor: Promise<unknown>[] = [faceOfAFolder()];
-  for (const entry of entries) {
-    if (cache.has(iconKey(entry.path, entry.isDir))) continue;
-    const asked = ask(entry.path, entry.isDir);
-    if (!entry.isDir) waitFor.push(asked);
+  for (const path of paths) {
+    if (!cache.has(iconKey(path, false))) waitFor.push(ask(path, false));
   }
   await Promise.all(waitFor);
 }
 
-/** The system icon for a path: the machine's own for a file, and for a
- *  folder whatever marks it, falling back to the plain folder face. Null
- *  only until the first answer of either kind arrives. */
-export function useFileIcon(path: string, isDir: boolean): string | null {
+/** The system icon for a path: for a file the machine's own, for a folder
+ *  whatever marks it or else the plain folder face. Null while an answer is
+ *  outstanding, and for a file the system has nothing for. */
+function useFileIcon(path: string, isDir: boolean): string | null {
   const key = iconKey(path, isDir);
   const [, bump] = useState(0);
 
   useEffect(() => {
     const listener = () => bump((n) => n + 1);
-    listeners.add(listener);
+    let waiting = watchers.get(key);
+    if (!waiting) {
+      waiting = new Set();
+      watchers.set(key, waiting);
+    }
+    waiting.add(listener);
     if (isDir && folderFace === null) void faceOfAFolder();
     if (!cache.has(key)) void ask(path, isDir);
     return () => {
-      listeners.delete(listener);
+      waiting.delete(listener);
+      if (!waiting.size) watchers.delete(key);
     };
   }, [key, path, isDir]);
 

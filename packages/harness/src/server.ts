@@ -26,7 +26,7 @@
  */
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir, type FileHandle } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, parse, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -43,6 +43,13 @@ import { SessionStore, type SessionData } from './store.ts';
 import type { Harness, InferenceProvider, PermissionPolicy } from './types.ts';
 
 const execFileAsync = promisify(execFile);
+
+/** Built once: `localeCompare` builds a collator per call, and sorting five
+ *  thousand names calls it sixty thousand times. */
+const byName = new Intl.Collator(undefined, { sensitivity: 'base' }).compare;
+
+/** How much of a file the panel can show, and so how much of one is read. */
+const HEAD_BYTES = 262144;
 
 export interface ServerOptions {
   /** The built-in harnesses. The first entry is the default for new
@@ -269,28 +276,21 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
   // keeps the fact in a file attribute that Node does not surface at all —
   // its `mode` reads the same for a hidden entry as for a plain one. The
   // system's own tool is the only way to ask, so on Windows one call per
-  // listing asks it. A directory it cannot answer for simply hides nothing.
+  // listing asks it, and asks for the hidden names alone: made to name
+  // every entry instead, the same call costs eight times as much on a
+  // directory the size of System32.
+  //
+  // The directory travels as the child's working directory rather than on
+  // the command line, where cmd would expand a `%NAME%` inside it and a
+  // folder called `100%done` would quietly stop being filtered. `dir` also
+  // exits non-zero when nothing is hidden, which is an answer, not a fault.
   const hiddenIn = async (dir: string): Promise<Set<string>> => {
     if (process.platform !== 'win32') return new Set();
-    try {
-      const { stdout } = await execFileAsync('attrib', ['/D', join(dir, '*')], {
-        windowsHide: true,
-        maxBuffer: 8 << 20,
-      });
-      const names = new Set<string>();
-      for (const line of stdout.split(/\r?\n/)) {
-        // Everything left of the path is the flag block, one fixed column
-        // per attribute and nothing else, so a bare `H` there is the answer.
-        const at = line.indexOf(dir);
-        if (at < 1) continue;
-        if (!line.slice(0, at).includes('H')) continue;
-        const name = line.slice(at + dir.length).replace(/^[\\/]+/, '');
-        if (name) names.add(name);
-      }
-      return names;
-    } catch {
-      return new Set();
-    }
+    const { stdout } = await execFileAsync('cmd', ['/d', '/c', 'dir', '/a:h', '/b'], {
+      cwd: dir,
+      windowsHide: true,
+    }).catch(() => ({ stdout: '' }));
+    return new Set(stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
   };
   app.get('/fs/list', async (c) => {
     // Resolved, because a client that walks up from `C:\Users` arrives at
@@ -301,7 +301,6 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
       const entries = await readdir(path, { withFileTypes: true });
       const concealed = await hiddenIn(path);
       const shown = entries.filter((e) => !e.name.startsWith('.') && !concealed.has(e.name));
-      const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
       return c.json({
         path,
         root: parse(path).root,
@@ -316,14 +315,23 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
   app.get('/fs/read', async (c) => {
     const path = c.req.query('path');
     if (!path) return c.json({ error: 'path is required' }, 400);
+    // Only the head is ever shown, so only the head is read. The tree opens
+    // model weights and disc images as readily as source, and reading one
+    // whole would cost gigabytes of memory to render a card naming its kind.
+    let file: FileHandle | null = null;
     try {
-      const buffer = await readFile(path);
+      file = await open(path, 'r');
+      const buffer = Buffer.alloc(HEAD_BYTES);
+      const { bytesRead } = await file.read(buffer, 0, HEAD_BYTES, 0);
+      const { size } = await file.stat();
+      const head = buffer.subarray(0, bytesRead);
       // A NUL in the head marks binary; the panel shows a stub instead.
-      const head = buffer.subarray(0, 8000);
-      if (head.includes(0)) return c.json({ path, binary: true, size: buffer.length });
-      return c.json({ path, binary: false, size: buffer.length, text: buffer.subarray(0, 262144).toString('utf8') });
+      if (head.subarray(0, 8000).includes(0)) return c.json({ path, binary: true, size });
+      return c.json({ path, binary: false, size, text: head.toString('utf8') });
     } catch (e) {
       return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    } finally {
+      await file?.close();
     }
   });
 
