@@ -162,7 +162,11 @@
   --bubut: #f6f7f9;
   --buba: #f2efe9;
   --bubat: #23262e;
-  --tipbg: rgba(252, 252, 253, 0.28);
+  /* A popup's fill has to cover what it floats over, not merely tint it.
+     The dark colorway darkens whatever shows through, so its light ink
+     survives; here both the popup's ink and the page's are dark, and at a
+     tint they collide. */
+  --tipbg: rgba(252, 252, 253, 0.86);
   --tipline: rgba(20, 20, 30, 0.12);
   --btnhov: rgba(120, 127, 145, 0.2);
   --capt: #b0b5be;
