@@ -59,6 +59,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
    *  system offers none. */
   fileIcon: (path: string, isDir: boolean): Promise<string | null> =>
     ipcRenderer.invoke('hs:file-icon', path, isDir),
+  /** The face an unremarkable folder wears on this machine. */
+  folderIcon: (): Promise<string | null> => ipcRenderer.invoke('hs:folder-icon'),
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
   /** Which of the system's caption buttons the pointer is on, counting

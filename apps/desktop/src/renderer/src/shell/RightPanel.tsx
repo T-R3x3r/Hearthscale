@@ -35,7 +35,7 @@ import {
   TreeChevronGlyph,
   TuneGlyph,
 } from '@hearthscale/ui';
-import { SystemIcon, useFileIcon } from '../fileIcons.tsx';
+import { primeIcons, SystemIcon, useFileIcon } from '../fileIcons.tsx';
 import { getPanelViews, subscribePanelViews, type PanelView } from '../plugins.tsx';
 
 export interface PanelTab {
@@ -1039,6 +1039,52 @@ function crumbs(path: string, root: string): { label: string; path: string }[] {
   return out;
 }
 
+/** The extension alone, lowercased. A name that only starts with a dot has
+ *  none, and neither does one whose dots all sit in the folders above it. */
+function fileExt(path: string): string {
+  const name = baseName(path);
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+/** What a file is, in the words a person uses for it. Anything unlisted is
+ *  named by its own extension. */
+const FILE_KINDS: Record<string, string> = {
+  ppt: 'PowerPoint presentation', pptx: 'PowerPoint presentation', key: 'Keynote presentation',
+  doc: 'Word document', docx: 'Word document', rtf: 'Rich text document', odt: 'OpenDocument text',
+  xls: 'Excel workbook', xlsx: 'Excel workbook', ods: 'OpenDocument spreadsheet',
+  zip: 'ZIP archive', rar: 'RAR archive', '7z': '7-Zip archive', tar: 'TAR archive',
+  gz: 'Gzip archive', xz: 'XZ archive', bz2: 'Bzip2 archive',
+  exe: 'Application', msi: 'Windows installer', dll: 'Dynamic link library',
+  app: 'Application', deb: 'Debian package', rpm: 'RPM package', appimage: 'AppImage',
+  iso: 'Disc image', dmg: 'Disk image',
+  psd: 'Photoshop document', ai: 'Illustrator artwork', sketch: 'Sketch document',
+  xcf: 'GIMP image', tif: 'TIFF image', tiff: 'TIFF image', heic: 'HEIF image', raw: 'Camera raw image',
+  ttf: 'TrueType font', otf: 'OpenType font', woff: 'Web font', woff2: 'Web font',
+  db: 'Database', sqlite: 'SQLite database', sqlite3: 'SQLite database',
+  blend: 'Blender scene', obj: '3D model', fbx: '3D model', gltf: '3D model', glb: '3D model', stl: '3D model',
+  mkv: 'Matroska video', mov: 'QuickTime video', avi: 'AVI video', wmv: 'Windows Media video',
+  safetensors: 'Model weights', gguf: 'Model weights', onnx: 'Model weights', pt: 'Model weights',
+  bin: 'Binary', dat: 'Data file', pyc: 'Compiled Python', class: 'Compiled Java', wasm: 'WebAssembly module',
+};
+
+function fileKind(path: string): string {
+  const ext = fileExt(path);
+  return FILE_KINDS[ext] ?? (ext ? `${ext.toUpperCase()} file` : 'File');
+}
+
+/** A size at the largest unit that still leaves a number worth reading. */
+function fileSize(bytes: number): string {
+  const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+  let n = bytes;
+  let unit = 0;
+  while (n >= 1024 && unit < units.length - 1) {
+    n /= 1024;
+    unit += 1;
+  }
+  return `${unit === 0 ? n : n.toFixed(n < 10 ? 1 : 0)} ${units[unit]}`;
+}
+
 /** Formats Chromium renders natively when a webview navigates to the file:
  *  the built-in PDF viewer, the image viewer (incl. SVG), the media player
  *  and plain HTML. Everything else falls back to text or the system app. */
@@ -1076,12 +1122,22 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
     size: number;
   } | null>(null);
 
+  // The icons land before the listing does, so a folder opens fully drawn
+  // instead of filling its rows in one by one. A search belongs to the
+  // folder it was typed in and goes when that folder does.
   const load = async (path?: string) => {
     const res = await fetch(
       `${window.hearthscale.harnessUrl}/fs/list${path ? `?path=${encodeURIComponent(path)}` : ''}`,
       { headers: { authorization: `Bearer ${window.hearthscale.token}` } },
     );
-    if (res.ok) setListing((await res.json()) as Listing);
+    if (!res.ok) return;
+    const next = (await res.json()) as Listing;
+    await primeIcons([
+      ...next.dirs.map((name) => ({ path: joinPath(next.path, name), isDir: true })),
+      ...next.files.map((name) => ({ path: joinPath(next.path, name), isDir: false })),
+    ]);
+    setFilter('');
+    setListing(next);
   };
 
   useEffect(() => {
@@ -1099,8 +1155,7 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
 
   const show = async (path: string) => {
     onPatch({ title: baseName(path), path });
-    const ext = path.split('.').pop()?.toLowerCase() ?? '';
-    if (NATIVE_VIEW_EXTS.has(ext)) {
+    if (NATIVE_VIEW_EXTS.has(fileExt(path))) {
       setPreview({ path, native: true, size: 0 });
       return;
     }
@@ -1115,12 +1170,12 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
     void load(joinPath(listing.path, dir));
   };
 
-  const up = () => {
-    if (!listing || listing.path === listing.root) return;
-    void load(joinPath(listing.path, '..'));
-  };
-
   const match = (name: string) => name.toLowerCase().includes(filter.toLowerCase());
+
+  // The breadcrumb already knows the way back, so the row above the tree
+  // names the folder it returns to. At the root there is nowhere to go.
+  const trail = listing ? crumbs(listing.path, listing.root) : [];
+  const parent = trail.length > 1 ? trail[trail.length - 2] : null;
 
   return (
     <>
@@ -1235,14 +1290,17 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
               <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
                   <span style={{ fontSize: 12, color: 'var(--mut)' }}>
-                    Binary file · {(preview.size / 1024).toFixed(0)} KB
+                    {fileKind(preview.path)} · {fileSize(preview.size)}
                   </span>
                   <button
                     className="hs-glassbtn"
                     onClick={() => void window.hearthscale.openPath(preview.path)}
                     style={{
-                      height: 28,
-                      padding: '0 13px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      height: 30,
+                      padding: '0 13px 0 10px',
                       borderRadius: 8,
                       fontSize: 12,
                       fontFamily: 'var(--font-app)',
@@ -1250,6 +1308,12 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
                       cursor: 'pointer',
                     }}
                   >
+                    <SystemIcon
+                      path={preview.path}
+                      isDir={false}
+                      size={16}
+                      fallback={<DocGlyph size={13} style={{ color: fileColor(preview.path) }} />}
+                    />
                     Open with the system app
                   </button>
                 </div>
@@ -1319,11 +1383,11 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
             </span>
           </div>
           <div className="hs-scroll" style={{ flex: 1, minHeight: 0, overflow: 'hidden auto', padding: '2px 8px 10px', display: 'flex', flexDirection: 'column' }}>
-            {listing && listing.path !== listing.root && (
+            {parent && (
               <TreeRow
                 icon={<TreeChevronGlyph size={11} style={{ color: 'var(--dim)', transform: 'rotate(180deg)' }} />}
-                name=".."
-                onClick={up}
+                name={parent.label}
+                onClick={() => void load(parent.path)}
               />
             )}
             {(listing?.dirs ?? []).filter(match).map((d) => (
