@@ -42,8 +42,15 @@ import { toolChips } from '../plugins.tsx';
 
 export type AccessLevel = 'Supervised' | 'Auto-accept edits' | 'Full access';
 
-/** The height one mark occupies on the rail. */
+/** The pitch one mark occupies on the rail at rest, and the tightest it
+ *  compresses to before the marks stop reading as separate. Between them
+ *  the rail trades pitch for room, so a long session or a short window
+ *  narrows the spacing instead of running off the ends. */
 const RAIL_STEP = 9;
+const RAIL_STEP_MIN = 4;
+
+/** The rail's own padding, top and bottom. */
+const RAIL_PAD = 10;
 
 /** The empty screen's headline. One is drawn per session, so a new
  *  session rarely repeats the last one's words. */
@@ -87,10 +94,30 @@ function TurnRail({
   onJump: (id: string) => void;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  if (marks.length < 3) return null;
+  const [room, setRoom] = useState(0);
+  const railRef = useRef<HTMLDivElement>(null);
+  const shown = marks.length >= 3;
+
+  // The rail is centered in the transcript's box, so that box is the room
+  // it has to spend. It is remeasured as the window resizes.
+  useEffect(() => {
+    const box = railRef.current?.parentElement;
+    if (!box) return;
+    const measure = () => setRoom(box.clientHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [shown]);
+
+  if (!shown) return null;
+  const step = room
+    ? Math.max(RAIL_STEP_MIN, Math.min(RAIL_STEP, (room - RAIL_PAD * 2) / marks.length))
+    : RAIL_STEP;
   const active = hover === null ? null : marks[hover];
   return (
     <div
+      ref={railRef}
       onMouseLeave={() => setHover(null)}
       style={{
         position: 'absolute',
@@ -101,7 +128,7 @@ function TurnRail({
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'flex-start',
-        padding: '10px 8px',
+        padding: `${RAIL_PAD}px 8px`,
       }}
     >
       {marks.map((mark, i) => {
@@ -115,7 +142,7 @@ function TurnRail({
             onClick={() => onJump(mark.id)}
             style={{
               width: 46,
-              height: RAIL_STEP,
+              height: step,
               display: 'flex',
               alignItems: 'center',
               cursor: 'pointer',
@@ -142,7 +169,7 @@ function TurnRail({
           style={{
             position: 'absolute',
             left: 'calc(100% + 6px)',
-            top: (hover as number) * RAIL_STEP + 10 + RAIL_STEP / 2,
+            top: (hover as number) * step + RAIL_PAD + step / 2,
             transform: 'translateY(-50%)',
             width: 320,
             padding: '11px 13px',
