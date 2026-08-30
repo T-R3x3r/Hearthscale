@@ -680,20 +680,55 @@ function BrowserTab({
         >
           {loaded && !bare && (
             <span
-              className={`hs-hovbox-ink${siteInfo ? ' hs-boxsel' : ''}`}
-              onClick={() => setSiteInfo((open) => !open)}
-              style={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 24,
-                height: 24,
-                borderRadius: 6,
-                color: 'var(--mut)',
-                cursor: 'pointer',
-                flex: 'none',
-              }}
+              style={{ position: 'relative', flex: 'none', display: 'grid' }}
+              onMouseLeave={() => setSiteInfo(false)}
             >
-              <TuneGlyph size={15} />
+              <span
+                className={`hs-hovbox-ink${siteInfo ? ' hs-boxsel' : ''}`}
+                onClick={() => setSiteInfo((open) => !open)}
+                style={{
+                  display: 'grid',
+                  placeItems: 'center',
+                  width: 24,
+                  height: 24,
+                  borderRadius: 6,
+                  color: 'var(--mut)',
+                  cursor: 'pointer',
+                }}
+              >
+                <TuneGlyph size={15} />
+              </span>
+              {siteInfo && (
+                // The padding bridges the gap to the button, so crossing
+                // into the panel does not read as leaving it.
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ position: 'absolute', left: -4, top: 24, zIndex: 40, paddingTop: 10 }}
+                >
+                  <div
+                    className="hs-menu"
+                    style={{
+                      minWidth: 224,
+                      padding: '11px 13px',
+                      borderRadius: 12,
+                      background: 'var(--card)',
+                      border: '1px solid var(--cardb)',
+                      boxShadow: 'inset 0 1px 0 var(--glossline),0 8px 24px rgba(0,0,0,.28)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 620, color: 'var(--text)' }}>
+                      {hostOf(tab.url ?? '')}
+                    </span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: 'var(--mut)' }}>
+                      {secure ? <LockClosedGlyph size={13} /> : <LockOpenGlyph size={13} />}
+                      {secure ? 'The connection is encrypted' : 'The connection is not encrypted'}
+                    </span>
+                  </div>
+                </div>
+              )}
             </span>
           )}
           {editing || !loaded ? (
@@ -769,36 +804,6 @@ function BrowserTab({
               <Tip style={{ top: 30, right: 0 }} title="Open in your browser" />
             </span>
           )}
-          {siteInfo && (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                position: 'absolute',
-                top: 34,
-                left: 0,
-                zIndex: 40,
-                minWidth: 224,
-                padding: '11px 13px',
-                borderRadius: 12,
-                background: 'var(--tipbg)',
-                backdropFilter: 'blur(14px) saturate(1.35)',
-                WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-                border: '1px solid var(--tipline)',
-                boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-              }}
-            >
-              <span style={{ fontSize: 13, fontWeight: 620, color: 'var(--text)' }}>
-                {hostOf(tab.url ?? '')}
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: 'var(--mut)' }}>
-                {secure ? <LockClosedGlyph size={13} /> : <LockOpenGlyph size={13} />}
-                {secure ? 'The connection is encrypted' : 'The connection is not encrypted'}
-              </span>
-            </div>
-          )}
         </span>
         <span style={{ position: 'relative', flex: 'none' }}>
           <StripButton onClick={() => setMenu((open) => !open)} boxed={menu}>
@@ -818,11 +823,9 @@ function BrowserTab({
                   gap: 2,
                   padding: 6,
                   borderRadius: 12,
-                  background: 'var(--tipbg)',
-                  backdropFilter: 'blur(14px) saturate(1.35)',
-                  WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-                  border: '1px solid var(--tipline)',
-                  boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
+                  background: 'var(--card)',
+                  border: '1px solid var(--cardb)',
+                  boxShadow: 'inset 0 1px 0 var(--glossline),0 8px 24px rgba(0,0,0,.28)',
                 }}
               >
                 <BrowserMenuItem
