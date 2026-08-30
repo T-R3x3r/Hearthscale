@@ -134,9 +134,10 @@ async function start(): Promise<void> {
     return {
       bg: (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#0b0b0c' : '#eef0f2'),
       symbol: (theme && themeColor(theme.css, 'mut')) ?? (scheme === 'dark' ? '#9aa0ae' : '#4c5260'),
+      overlay: (theme && themeColor(theme.css, 'win')) ?? (scheme === 'dark' ? '#1d1d1f' : '#f9f9fa'),
     };
   };
-  const { bg, symbol } = frameColors();
+  const { bg, symbol, overlay } = frameColors();
 
   const win = new BrowserWindow({
     width: 1360,
@@ -151,7 +152,7 @@ async function start(): Promise<void> {
     titleBarStyle: 'hidden',
     ...(process.platform === 'darwin'
       ? {}
-      : { titleBarOverlay: { color: '#00000000', symbolColor: symbol, height: 42 } }),
+      : { titleBarOverlay: { color: overlay, symbolColor: symbol, height: 42 } }),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.mjs'),
       additionalArguments: [`--harness-port=${server.port}`, `--harness-token=${token}`],
@@ -180,7 +181,7 @@ async function start(): Promise<void> {
     const next = frameColors();
     win.setBackgroundColor(next.bg);
     if (process.platform !== 'darwin') {
-      win.setTitleBarOverlay({ color: '#00000000', symbolColor: next.symbol, height: 42 });
+      win.setTitleBarOverlay({ color: next.overlay, symbolColor: next.symbol, height: 42 });
     }
   };
   nativeTheme.on('updated', recolorFrame);

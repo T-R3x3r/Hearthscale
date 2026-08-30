@@ -86,7 +86,7 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
             width: 1,
             height: 34,
             background: 'var(--tipline)',
-            opacity: 0.35,
+            opacity: 0.22,
             margin: '0 8px 0 6px',
             alignSelf: 'center',
           }}
