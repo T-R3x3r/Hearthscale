@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
 import { join } from 'node:path';
-import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, screen, shell } from 'electron';
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, shell } from 'electron';
 import { loadTheme, readAppearance, themeColor } from '../shared/appearance.ts';
 import type { TierBundle } from '@hearthscale/contract';
 import {
@@ -44,9 +44,6 @@ async function resolveModels(
 /** The caption overlay paints nothing of its own, so the grab bar's glass
  *  carries straight through beneath the system's buttons. */
 const TRANSPARENT = '#00000000';
-
-/** The grab bar's height, which the overlay matches. */
-const CAPTION_HEIGHT = 42;
 
 async function start(): Promise<void> {
   const platform = await loadPlatform();
@@ -141,7 +138,6 @@ async function start(): Promise<void> {
     return {
       bg: (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#0b0b0c' : '#eef0f2'),
       symbol: (theme && themeColor(theme.css, 'capt')) ?? (scheme === 'dark' ? '#46484e' : '#b0b5be'),
-      lit: (theme && themeColor(theme.css, 'text')) ?? (scheme === 'dark' ? '#ebedf2' : '#15181f'),
       source: (theme?.base ?? (appearance.scheme === 'system' ? 'system' : appearance.scheme)) as
         | 'system'
         | 'light'
@@ -167,7 +163,7 @@ async function start(): Promise<void> {
     titleBarStyle: 'hidden',
     ...(process.platform === 'darwin'
       ? {}
-      : { titleBarOverlay: { color: TRANSPARENT, symbolColor: symbol, height: CAPTION_HEIGHT } }),
+      : { titleBarOverlay: { color: TRANSPARENT, symbolColor: symbol, height: 42 } }),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.mjs'),
       additionalArguments: [`--harness-port=${server.port}`, `--harness-token=${token}`],
@@ -188,79 +184,19 @@ async function start(): Promise<void> {
   // resolves to an empty string on success, an error message otherwise.
   ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));
 
-  // Where the grab bar stops and the system's buttons begin. Only the page
-  // is told this, so it reports it here and on every change.
-  let captionArea = 0;
-  ipcMain.on('hs:caption-area', (_event, width: number) => {
-    captionArea = width;
-  });
-
   // The window's backing color is main-process state: an appearance change
   // applies to the renderer by reload, but the first frame after a resize
   // paints this color. The OS scheme flipping under `system` arrives as a
   // nativeTheme event; a settings change as a write to an appearance file.
-  // Chromium gives the close button a hover symbol of its own and leaves
-  // the other two on the overlay's single color, so the pointer resting on
-  // minimize or maximize lifts the group to the reading ink instead.
-  let ink = frameColors();
-  let captionLit = false;
-  const applyOverlay = () => {
-    if (process.platform === 'darwin') return;
-    win.setTitleBarOverlay({
-      color: TRANSPARENT,
-      symbolColor: captionLit ? ink.lit : ink.symbol,
-      height: CAPTION_HEIGHT,
-    });
-  };
   const recolorFrame = () => {
-    ink = frameColors();
-    if (nativeTheme.themeSource !== ink.source) nativeTheme.themeSource = ink.source;
-    win.setBackgroundColor(ink.bg);
-    applyOverlay();
+    const next = frameColors();
+    if (nativeTheme.themeSource !== next.source) nativeTheme.themeSource = next.source;
+    win.setBackgroundColor(next.bg);
+    if (process.platform !== 'darwin') {
+      win.setTitleBarOverlay({ color: TRANSPARENT, symbolColor: next.symbol, height: 42 });
+    }
   };
   nativeTheme.on('updated', recolorFrame);
-  if (process.platform === 'win32') {
-    // The pointer over the system's buttons is invisible to us: they are
-    // painted outside the page, and only the maximize button is a
-    // non-client area, so no window message says where the pointer is.
-    // The cursor is read directly instead, for as long as it stays in the
-    // bar — the frame reports it entering from outside, the page reports
-    // it arriving from below.
-    const WM_NCMOUSEMOVE = 0x00a0;
-    let poll: ReturnType<typeof setInterval> | null = null;
-    const setLit = (lit: boolean) => {
-      if (lit === captionLit) return;
-      captionLit = lit;
-      applyOverlay();
-    };
-    const stop = () => {
-      if (poll) clearInterval(poll);
-      poll = null;
-      setLit(false);
-    };
-    const read = () => {
-      const bounds = win.getContentBounds();
-      const cursor = screen.getCursorScreenPoint();
-      const x = cursor.x - bounds.x;
-      const y = cursor.y - bounds.y;
-      if (y < 0 || y >= CAPTION_HEIGHT || x < 0 || x >= bounds.width) {
-        stop();
-        return;
-      }
-      // The strip holds minimize, maximize and close in equal parts; the
-      // close button carries a hover symbol of Chromium's own.
-      const button = (bounds.width - captionArea) / 3;
-      setLit(x >= captionArea && x < captionArea + button * 2);
-    };
-    const watch = () => {
-      if (!captionArea) return;
-      if (!poll) poll = setInterval(read, 60);
-      read();
-    };
-    win.hookWindowMessage(WM_NCMOUSEMOVE, watch);
-    ipcMain.on('hs:caption-near', watch);
-    win.on('blur', stop);
-  }
   // The settings surface says so the moment it writes; the watchers still
   // cover a change made by another app on the machine.
   ipcMain.on('hs:appearance', recolorFrame);
