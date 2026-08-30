@@ -48,9 +48,12 @@ function UtilityButton({
       }}
     >
       {children}
-      {/* Below the bar, over the inner window, whose header sits above the
-          tip's own layer. */}
-      <Tip style={{ top: 36, right: 0, zIndex: 30 }} title={label} />
+      {/* Centered under the icon, below the bar and over the inner
+          window, whose header sits above the tip's own layer. */}
+      <Tip
+        style={{ top: 36, left: '50%', transform: 'translateX(-50%)', zIndex: 30 }}
+        title={label}
+      />
     </span>
   );
 }
