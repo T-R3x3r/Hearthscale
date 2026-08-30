@@ -24,10 +24,12 @@
  *   GET  /fs/list?path=            directories and files at a path
  *   GET  /fs/read?path=            a text file's content (capped)
  */
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, parse, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { serve, type ServerType } from '@hono/node-server';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
@@ -39,6 +41,8 @@ import { runTurn } from './loop.ts';
 import type { PluginHost } from './plugins.ts';
 import { SessionStore, type SessionData } from './store.ts';
 import type { Harness, InferenceProvider, PermissionPolicy } from './types.ts';
+
+const execFileAsync = promisify(execFile);
 
 export interface ServerOptions {
   /** The built-in harnesses. The first entry is the default for new
@@ -260,6 +264,34 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
 
   // Reads are silent by policy; these serve the panel's file browser the
   // same way the read tool serves the model.
+  //
+  // A leading dot marks a hidden entry everywhere except Windows, which
+  // keeps the fact in a file attribute that Node does not surface at all —
+  // its `mode` reads the same for a hidden entry as for a plain one. The
+  // system's own tool is the only way to ask, so on Windows one call per
+  // listing asks it. A directory it cannot answer for simply hides nothing.
+  const hiddenIn = async (dir: string): Promise<Set<string>> => {
+    if (process.platform !== 'win32') return new Set();
+    try {
+      const { stdout } = await execFileAsync('attrib', ['/D', join(dir, '*')], {
+        windowsHide: true,
+        maxBuffer: 8 << 20,
+      });
+      const names = new Set<string>();
+      for (const line of stdout.split(/\r?\n/)) {
+        // Everything left of the path is the flag block, one fixed column
+        // per attribute and nothing else, so a bare `H` there is the answer.
+        const at = line.indexOf(dir);
+        if (at < 1) continue;
+        if (!line.slice(0, at).includes('H')) continue;
+        const name = line.slice(at + dir.length).replace(/^[\\/]+/, '');
+        if (name) names.add(name);
+      }
+      return names;
+    } catch {
+      return new Set();
+    }
+  };
   app.get('/fs/list', async (c) => {
     // Resolved, because a client that walks up from `C:\Users` arrives at
     // `C:` — which names the drive's working directory, not its root, and
@@ -267,12 +299,14 @@ export async function startServer(options: ServerOptions): Promise<HarnessServer
     const path = resolve(c.req.query('path') || parse(homedir()).root);
     try {
       const entries = await readdir(path, { withFileTypes: true });
+      const concealed = await hiddenIn(path);
+      const shown = entries.filter((e) => !e.name.startsWith('.') && !concealed.has(e.name));
       const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
       return c.json({
         path,
         root: parse(path).root,
-        dirs: entries.filter((e) => e.isDirectory()).map((e) => e.name).sort(byName),
-        files: entries.filter((e) => e.isFile()).map((e) => e.name).sort(byName),
+        dirs: shown.filter((e) => e.isDirectory()).map((e) => e.name).sort(byName),
+        files: shown.filter((e) => e.isFile()).map((e) => e.name).sort(byName),
       });
     } catch (e) {
       return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);

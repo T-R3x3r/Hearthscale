@@ -220,12 +220,26 @@ async function start(): Promise<void> {
   // whatever that empty lookup lands on. The shell's own image for the
   // item does answer, and honours the marks a desktop puts on its special
   // folders.
+  //
+  // The shell answers for a folder only when it has an image for that one
+  // in hand, and comes back empty for plenty of ordinary folders. Empty is
+  // not "no folder icon" though, so the plain folder stands in and only the
+  // folders the shell has something special to say about differ. It comes
+  // from the app's own data folder, which nothing marks, so what the shell
+  // hands back for it is the face every unremarkable folder wears.
+  const folderImage = async (path: string) => {
+    const image = await nativeImage
+      .createThumbnailFromPath(path, { width: 32, height: 32 })
+      .catch(() => null);
+    return image && !image.isEmpty() ? image.toDataURL() : null;
+  };
+  let plainFolder: string | null = null;
   ipcMain.handle('hs:file-icon', async (_event, path: string, isDir: boolean) => {
     if (isDir) {
-      const image = await nativeImage
-        .createThumbnailFromPath(path, { width: 32, height: 32 })
-        .catch(() => null);
-      return image && !image.isEmpty() ? image.toDataURL() : null;
+      const own = await folderImage(path);
+      if (own) return own;
+      plainFolder ??= await folderImage(dataDir);
+      return plainFolder;
     }
     const icon = await app.getFileIcon(path, { size: 'normal' });
     return icon.isEmpty() ? null : icon.toDataURL();
