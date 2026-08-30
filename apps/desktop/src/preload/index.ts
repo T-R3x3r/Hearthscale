@@ -47,5 +47,6 @@ contextBridge.exposeInMainWorld('hearthscale', {
    *  to apply it. `theme: null` selects the built-in look. */
   setAppearance: (next: { scheme: Scheme; theme: string | null }): void => {
     writeFileSync(join(sharedDir, 'appearance.json'), JSON.stringify(next, null, 2));
+    ipcRenderer.send('hs:appearance');
   },
 });

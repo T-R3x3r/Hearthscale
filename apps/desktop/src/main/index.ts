@@ -197,6 +197,9 @@ async function start(): Promise<void> {
     }
   };
   nativeTheme.on('updated', recolorFrame);
+  // The settings surface says so the moment it writes; the watchers still
+  // cover a change made by another app on the machine.
+  ipcMain.on('hs:appearance', recolorFrame);
   for (const file of [join(sharedDir, 'appearance.json'), join(dataDir, 'appearance.json')]) {
     watchFile(file, { interval: 500 }, recolorFrame);
   }
