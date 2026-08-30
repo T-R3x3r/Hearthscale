@@ -205,6 +205,18 @@ export function WinMaxGlyph() {
     </svg>
   );
 }
+/** Window restore caption glyph, shown while the window is maximized. @category Icons */
+export function WinRestoreGlyph() {
+  return (
+    <svg width={10} height={10} viewBox="0 0 10 10">
+      <g fill="none" stroke="currentColor" strokeWidth={1.1}>
+        <rect x={0.8} y={2.8} width={6.4} height={6.4} />
+        <path d="M2.9 2.6V0.8h6.3v6.3H7.4" />
+      </g>
+    </svg>
+  );
+}
+
 /** Window close caption glyph. @category Icons */
 export function WinCloseGlyph() {
   return (

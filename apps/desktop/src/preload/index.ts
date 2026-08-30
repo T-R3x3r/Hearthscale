@@ -24,6 +24,20 @@ contextBridge.exposeInMainWorld('hearthscale', {
   token: arg('harness-token'),
   /** The OS family, for the grab bar's per-OS layout. */
   platform: process.platform,
+  /** The shell's own caption buttons act through here. */
+  window: {
+    minimize: () => ipcRenderer.send('hs:window', 'minimize'),
+    maximize: () => ipcRenderer.send('hs:window', 'maximize'),
+    close: () => ipcRenderer.send('hs:window', 'close'),
+    isMaximized: (): Promise<boolean> => ipcRenderer.invoke('hs:is-maximized') as Promise<boolean>,
+    onMaximized: (listener: (maximized: boolean) => void): (() => void) => {
+      const forward = (_event: unknown, maximized: boolean) => listener(maximized);
+      ipcRenderer.on('hs:maximized', forward);
+      return () => {
+        ipcRenderer.off('hs:maximized', forward);
+      };
+    },
+  },
   /** Opens a file with the OS default application. Resolves to an empty
    *  string on success, an error message otherwise. */
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),

@@ -146,6 +146,7 @@
     "WinCloseGlyph": "src/shell-icons.tsx",
     "WinMaxGlyph": "src/shell-icons.tsx",
     "WinMinGlyph": "src/shell-icons.tsx",
+    "WinRestoreGlyph": "src/shell-icons.tsx",
     "WorkingStatus": "src/WorkingStatus.tsx"
   },
   "overrides": {
