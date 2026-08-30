@@ -23,8 +23,10 @@ interface OverlayGeometry {
   getTitlebarAreaRect: () => DOMRect;
   addEventListener: (type: 'geometrychange', listener: () => void) => void;
 }
-const overlay = (navigator as Navigator & { windowControlsOverlay?: OverlayGeometry })
-  .windowControlsOverlay;
+const overlay =
+  process.platform === 'win32'
+    ? (navigator as Navigator & { windowControlsOverlay?: OverlayGeometry }).windowControlsOverlay
+    : undefined;
 if (overlay) {
   // Where the page's half of the grab bar ends. The rect is empty until
   // the page has a layout, so the load is the first moment worth telling.
@@ -58,9 +60,11 @@ contextBridge.exposeInMainWorld('hearthscale', {
   onCaptionHover: (fn: (index: number) => void): void => {
     ipcRenderer.on('hs:caption-hover', (_event, index: number) => fn(index));
   },
-  /** Whether the window fills the screen, for the restore glyph. */
+  /** Whether the window fills the screen, for the restore glyph: the
+   *  standing answer first, then every change. */
   onMaximized: (fn: (maximized: boolean) => void): void => {
-    ipcRenderer.on('hs:maximized', (_event, maximized: boolean) => fn(maximized));
+    ipcRenderer.on('hs:maximized-changed', (_event, maximized: boolean) => fn(maximized));
+    void ipcRenderer.invoke('hs:maximized').then(fn);
   },
   appearance: {
     scheme: appearance.scheme,

@@ -41,19 +41,25 @@ async function resolveModels(
   };
 }
 
-/** The overlay paints neither plate nor glyph: the grab bar's glass carries
- *  straight through the system's buttons, and the page draws the symbols
- *  itself, which is the only way they can answer the pointer one at a
- *  time. What stays the system's is what matters — the hit testing that
- *  Snap Layouts needs, the hover plates, and the clicks. */
+/** No plate under the system's buttons, so the grab bar's glass carries
+ *  straight through them. */
 const TRANSPARENT = '#00000000';
 
 /** The grab bar's height, which the overlay matches. */
 const CAPTION_HEIGHT = 42;
 
-/** Minimize and maximize; the close button keeps a white symbol of
- *  Chromium's own on hover, painted over the page. */
-const CAPTION_OVERLAY = { color: TRANSPARENT, symbolColor: TRANSPARENT, height: CAPTION_HEIGHT };
+/** On Windows the overlay paints no symbols either: the page draws them,
+ *  which is the only way one button can answer the pointer on its own.
+ *  What stays the system's there is what matters — the hit testing Snap
+ *  Layouts reads, the hover plates, and the clicks. Elsewhere the system
+ *  draws its own, in the caption ink. */
+function captionOverlay(symbol: string) {
+  return {
+    color: TRANSPARENT,
+    symbolColor: process.platform === 'win32' ? TRANSPARENT : symbol,
+    height: CAPTION_HEIGHT,
+  };
+}
 
 async function start(): Promise<void> {
   const platform = await loadPlatform();
@@ -147,13 +153,14 @@ async function start(): Promise<void> {
         : appearance.scheme);
     return {
       bg: (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#0b0b0c' : '#eef0f2'),
+      symbol: (theme && themeColor(theme.css, 'capt')) ?? (scheme === 'dark' ? '#46484e' : '#b0b5be'),
       source: (theme?.base ?? (appearance.scheme === 'system' ? 'system' : appearance.scheme)) as
         | 'system'
         | 'light'
         | 'dark',
     };
   };
-  const { bg, source } = frameColors();
+  const { bg, symbol, source } = frameColors();
   // Chromium shades the hover plates from its own colour provider, so its
   // theme has to agree with the colourway or a plate lands invisible.
   nativeTheme.themeSource = source;
@@ -165,13 +172,14 @@ async function start(): Promise<void> {
     minHeight: 560,
     backgroundColor: bg,
     icon: join(import.meta.dirname, '../../resources/icon.png'),
-    // No OS title bar; the caption buttons are the system's, drawn into the
-    // grab bar as an overlay and recoloured with the colourway (macOS keeps
-    // its traffic lights, which `titleBarStyle: 'hidden'` provides there).
+    // No OS title bar. Windows and Linux get the system's caption buttons
+    // as an overlay on the right of the grab bar; macOS keeps its traffic
+    // lights on the left, which cannot be restyled, only placed — centered
+    // here in the bar's 42px.
     titleBarStyle: 'hidden',
     ...(process.platform === 'darwin'
-      ? {}
-      : { titleBarOverlay: CAPTION_OVERLAY }),
+      ? { trafficLightPosition: { x: 13, y: 15 } }
+      : { titleBarOverlay: captionOverlay(symbol) }),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.mjs'),
       additionalArguments: [`--harness-port=${server.port}`, `--harness-token=${token}`],
@@ -245,8 +253,12 @@ async function start(): Promise<void> {
     ipcMain.on('hs:caption-near', watch);
     win.hookWindowMessage(WM_NCMOUSEMOVE, watch);
     win.on('blur', stop);
+    win.on('close', stop);
 
-    const sendMaximized = () => win.webContents.send('hs:maximized', win.isMaximized());
+    // Which of the two middle symbols the page draws. It asks on mount,
+    // because a reload starts it over knowing nothing, and is told after.
+    ipcMain.handle('hs:maximized', () => win.isMaximized());
+    const sendMaximized = () => win.webContents.send('hs:maximized-changed', win.isMaximized());
     win.on('maximize', sendMaximized);
     win.on('unmaximize', sendMaximized);
   }
@@ -259,6 +271,8 @@ async function start(): Promise<void> {
     const next = frameColors();
     if (nativeTheme.themeSource !== next.source) nativeTheme.themeSource = next.source;
     win.setBackgroundColor(next.bg);
+    // Where the system draws the symbols, they follow the colourway too.
+    if (process.platform === 'linux') win.setTitleBarOverlay(captionOverlay(next.symbol));
   };
   nativeTheme.on('updated', recolorFrame);
   // The settings surface says so the moment it writes; the watchers still

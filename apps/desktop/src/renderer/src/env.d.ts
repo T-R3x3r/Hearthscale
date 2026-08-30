@@ -36,13 +36,3 @@ interface Window {
     }): void;
   };
 }
-
-/** The Window Controls Overlay geometry: where the page's half of the grab
- *  bar ends, and when that edge moves. */
-interface Navigator {
-  windowControlsOverlay?: {
-    getTitlebarAreaRect(): DOMRect;
-    addEventListener(type: 'geometrychange', listener: () => void): void;
-    removeEventListener(type: 'geometrychange', listener: () => void): void;
-  };
-}

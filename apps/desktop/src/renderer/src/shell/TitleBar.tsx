@@ -1,9 +1,11 @@
 /**
  * The 42px grab bar — part of the continuous glass sheet. The one
- * OS-specific place in the frame: Windows/Linux draw their own caption
- * buttons far right with the lockup top-left; macOS keeps native traffic
- * lights and centers the lockup. The whole bar drags the window; every
- * interactive element opts out.
+ * OS-specific place in the frame: Windows and Linux put the system's
+ * caption buttons far right with the lockup top-left, and on Windows the
+ * page draws the symbols on them; macOS keeps its traffic lights at the
+ * left and centers the lockup. The utility icons sit right of the lockup
+ * on every platform. The whole bar drags the window; every interactive
+ * element opts out.
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
@@ -59,10 +61,10 @@ function UtilityButton({
 }
 
 /**
- * The symbols on the system's caption buttons. The overlay draws none of
- * its own, so these are the only ones there — which is what lets a single
- * button answer the pointer. They never take a click: the system's buttons
- * lie over them and own every event, including the hit test Snap Layouts
+ * The symbols on the system's caption buttons, on Windows, where the
+ * overlay draws none of its own — which is what lets a single button
+ * answer the pointer. They never take a click: the system's buttons lie
+ * over them and own every event, including the hit test Snap Layouts
  * reads. The close button is the exception Chromium keeps for itself, a
  * white symbol over its red plate, painted above this one.
  */
@@ -118,6 +120,7 @@ function CaptionSymbols() {
 
 export function TitleBar({ onSettings }: { onSettings: () => void }) {
   const isMac = window.hearthscale.platform === 'darwin';
+  const isWindows = window.hearthscale.platform === 'win32';
   return (
     <div
       style={{
@@ -166,7 +169,7 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
           }}
         />
       )}
-      {!isMac && <CaptionSymbols />}
+      {isWindows && <CaptionSymbols />}
     </div>
   );
 }
