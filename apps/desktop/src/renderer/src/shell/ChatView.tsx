@@ -113,7 +113,6 @@ function TurnRail({
             key={mark.id}
             onMouseEnter={() => setHover(i)}
             onClick={() => onJump(mark.id)}
-            title=""
             style={{
               width: 46,
               height: RAIL_STEP,
@@ -709,7 +708,6 @@ export function ChatView(props: ChatViewProps) {
                 >
                   <ThreadPrimitive.ScrollToBottom
                     className="hs-jump hs-glassbtn"
-                    title="Scroll to latest"
                     onClick={(e) => {
                       e.preventDefault();
                       const vp = viewportRef.current;
@@ -846,7 +844,6 @@ function Composer({
       />
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 8px 8px' }}>
         <span
-          title="Attach"
           className="hs-hovink"
           style={{
             display: 'grid',
@@ -899,7 +896,6 @@ function Composer({
         </span>
         {running ? (
           <span
-            title="Stop"
             onClick={onStop}
             style={{
               display: 'grid',
@@ -921,7 +917,6 @@ function Composer({
           </span>
         ) : draft.trim() ? (
           <span
-            title="Send"
             onClick={onSend}
             style={{
               display: 'grid',
@@ -941,7 +936,6 @@ function Composer({
           </span>
         ) : (
           <span
-            title="Send"
             style={{
               display: 'grid',
               placeItems: 'center',
@@ -1016,7 +1010,6 @@ const UserBubble = memo(function UserBubble({ id, text }: { id: string; text: st
         style={{ display: 'flex', alignItems: 'center', gap: 2, paddingRight: 2, margin: '-3px 0 -5px' }}
       >
         <span
-          title="Copy"
           className="hs-hovink"
           onClick={() => void navigator.clipboard.writeText(text)}
           style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', cursor: 'pointer' }}
@@ -1128,7 +1121,6 @@ const AssistantTurn = memo(function AssistantTurn({
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '1px 0 2px -5px' }}>
               <div className="hs-abar" style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                 <span
-                  title="Copy"
                   className="hs-hovink"
                   onClick={() => void navigator.clipboard.writeText(turn.text)}
                   style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', cursor: 'pointer' }}
@@ -1136,7 +1128,6 @@ const AssistantTurn = memo(function AssistantTurn({
                   <CopyGlyph />
                 </span>
                 <span
-                  title="Retry"
                   className="hs-hovink"
                   style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', cursor: 'pointer' }}
                 >

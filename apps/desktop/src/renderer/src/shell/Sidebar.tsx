@@ -35,13 +35,11 @@ export interface SidebarProps {
 }
 
 function RowAction({
-  title,
   tight,
   open,
   onClick,
   children,
 }: {
-  title: string;
   tight?: boolean;
   open?: boolean;
   onClick: (e: ReactMouseEvent<HTMLElement>) => void;
@@ -55,7 +53,6 @@ function RowAction({
         e.stopPropagation();
         onClick(e);
       }}
-      title={title}
       style={{
         display: 'grid',
         placeItems: 'center',
@@ -134,7 +131,6 @@ export function Sidebar(props: SidebarProps) {
           })}
         </div>
         <span
-          title="Plugin Marketplace"
           className="hs-glassbtn"
           style={{
             display: 'grid',
@@ -220,12 +216,11 @@ export function Sidebar(props: SidebarProps) {
                 </span>
                 {p.name}
                 <span style={{ flex: 1 }} />
-                <RowAction title="Plugin menu" open={menuOpen} onClick={(e) => props.onPluginMenu(p.id, e)}>
+                <RowAction open={menuOpen} onClick={(e) => props.onPluginMenu(p.id, e)}>
                   <DotsGlyph size={16} />
                 </RowAction>
                 {p.hasSessions && (
                   <RowAction
-                    title="New session"
                     tight
                     onClick={() => props.onNewSession(p.id)}
                   >
@@ -306,7 +301,6 @@ export function Sidebar(props: SidebarProps) {
                                 <span
                                   className="hs-hovink"
                                   onClick={(e) => e.stopPropagation()}
-                                  title="Pin session"
                                   style={{
                                     display: 'grid',
                                     placeItems: 'center',
@@ -325,7 +319,6 @@ export function Sidebar(props: SidebarProps) {
                                     e.stopPropagation();
                                     props.onSessionMenu(s.id, e);
                                   }}
-                                  title="Session menu"
                                   style={{
                                     display: 'grid',
                                     placeItems: 'center',

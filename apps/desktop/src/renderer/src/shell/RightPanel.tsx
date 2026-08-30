@@ -64,12 +64,10 @@ interface WebviewElement extends HTMLElement {
 }
 
 function StripButton({
-  title,
   onClick,
   children,
   boxed,
 }: {
-  title: string;
   onClick: (e: ReactMouseEvent<HTMLElement>) => void;
   children: ReactNode;
   boxed?: boolean;
@@ -77,7 +75,6 @@ function StripButton({
   return (
     <span
       onClick={onClick}
-      title={title}
       className={`hs-hovbox-ink${boxed ? ' hs-boxsel' : ''}`}
       style={{
         display: 'grid',
@@ -209,7 +206,6 @@ export function RightPanel({
         >
           <span
             onMouseDown={startResize}
-            title="Drag to resize"
             style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 7, cursor: 'ew-resize', zIndex: 5 }}
           />
           <div
@@ -272,7 +268,6 @@ export function RightPanel({
                       e.stopPropagation();
                       closeTab(tab.id);
                     }}
-                    title="Close tab"
                     className="hs-hovbox-ink"
                     style={{
                       display: 'grid',
@@ -290,11 +285,11 @@ export function RightPanel({
                 </div>
               ))}
             </div>
-            <StripButton title="New tab" onClick={() => onChange({ active: null })}>
+            <StripButton onClick={() => onChange({ active: null })}>
               <PlusGlyph size={15} />
             </StripButton>
             <span style={{ flex: 1 }} />
-            <StripButton title="Expand panel" onClick={() => onChange({ full: !state.full })}>
+            <StripButton onClick={() => onChange({ full: !state.full })}>
               <ExpandGlyph size={14} />
             </StripButton>
           </div>
@@ -567,13 +562,13 @@ function BrowserTab({
           borderBottom: '1px solid var(--tipline)',
         }}
       >
-        <StripButton title="Back" onClick={() => webviewRef.current?.goBack()}>
+        <StripButton onClick={() => webviewRef.current?.goBack()}>
           <BackGlyph size={15} style={{ opacity: canBack ? 1 : 0.5 }} />
         </StripButton>
-        <StripButton title="Forward" onClick={() => webviewRef.current?.goForward()}>
+        <StripButton onClick={() => webviewRef.current?.goForward()}>
           <ForwardGlyph size={15} style={{ opacity: canForward ? 1 : 0.5 }} />
         </StripButton>
-        <StripButton title="Reload" onClick={() => webviewRef.current?.reload()}>
+        <StripButton onClick={() => webviewRef.current?.reload()}>
           <ReloadGlyph size={14} />
         </StripButton>
         <span
@@ -615,7 +610,7 @@ function BrowserTab({
             <GoGlyph size={12} />
           </span>
         </span>
-        <StripButton title="Browser menu" onClick={onKebab} boxed={menuOpen}>
+        <StripButton onClick={onKebab} boxed={menuOpen}>
           <KebabGlyph size={14} />
         </StripButton>
       </div>
@@ -755,7 +750,6 @@ function FilesTab() {
         {preview && (
           <button
             className="hs-glassbtn"
-            title="Open with the system app"
             onClick={() => void window.hearthscale.openPath(preview.path)}
             style={{
               flex: 'none',

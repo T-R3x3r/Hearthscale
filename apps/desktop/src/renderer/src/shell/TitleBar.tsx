@@ -21,19 +21,16 @@ const drag = { WebkitAppRegion: 'drag' } as CSSProperties;
 const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties;
 
 function UtilityButton({
-  title,
   size,
   onClick,
   children,
 }: {
-  title: string;
   size: number;
   onClick?: () => void;
   children: ReactNode;
 }) {
   return (
     <span
-      title={title}
       onClick={onClick}
       className="hs-utilbtn"
       style={{
@@ -136,13 +133,13 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
         </div>
       )}
       <span style={{ flex: 1 }} />
-      <UtilityButton title="Help" size={18}>
+      <UtilityButton size={18}>
         <HelpGlyph size={18} />
       </UtilityButton>
-      <UtilityButton title="Profile" size={19}>
+      <UtilityButton size={19}>
         <PersonGlyph size={19} />
       </UtilityButton>
-      <UtilityButton title="Settings" size={18} onClick={onSettings}>
+      <UtilityButton size={18} onClick={onSettings}>
         <GearGlyph size={18} />
       </UtilityButton>
       {isMac ? (

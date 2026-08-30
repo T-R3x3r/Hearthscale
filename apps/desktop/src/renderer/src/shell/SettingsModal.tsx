@@ -167,7 +167,6 @@ export function SettingsModal({
           <span style={{ flex: 1 }} />
           <span
             onClick={onClose}
-            title="Close"
             className="hs-hovbox-ink"
             style={{
               display: 'grid',
