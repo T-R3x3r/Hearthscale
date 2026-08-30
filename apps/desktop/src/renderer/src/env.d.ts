@@ -26,6 +26,7 @@ interface Window {
     };
     platform: string;
     openPath(path: string): Promise<string>;
+    openExternal(url: string): Promise<void>;
     onCaptionHover(fn: (index: number) => void): void;
     onMaximized(fn: (maximized: boolean) => void): void;
     loadTheme(name: string): { name: string; base: 'light' | 'dark'; css: string } | null;

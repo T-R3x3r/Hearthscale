@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** Opens a file with the OS default application. Resolves to an empty
    *  string on success, an error message otherwise. */
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),
+  /** Hands an http(s) page to the machine's default browser. */
+  openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
   /** Which of the system's caption buttons the pointer is on, counting
    *  from the left of the strip; -1 for none. */
   onCaptionHover: (fn: (index: number) => void): void => {

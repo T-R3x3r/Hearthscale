@@ -200,6 +200,14 @@ async function start(): Promise<void> {
   // resolves to an empty string on success, an error message otherwise.
   ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));
 
+  // The panel's browser hands a page to the machine's own browser. Only
+  // the web schemes travel, so a page cannot aim the shell at a file or a
+  // protocol handler.
+  ipcMain.handle('hs:open-external', (_event, url: string) => {
+    if (!/^https?:\/\//i.test(url)) return;
+    return shell.openExternal(url);
+  });
+
   // The page draws the caption symbols but never sees the pointer on them:
   // the system's buttons take those events. So the page says where its own
   // half of the bar ends and when the pointer has reached the bar, and the

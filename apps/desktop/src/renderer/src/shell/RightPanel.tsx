@@ -22,12 +22,16 @@ import {
   ExpandGlyph,
   FolderGlyph,
   ForwardGlyph,
+  GearGlyph,
   GlobeGlyph,
   GoGlyph,
   KebabGlyph,
+  LockClosedGlyph,
+  LockOpenGlyph,
   PlusGlyph,
   ReloadGlyph,
   SearchGlyph,
+  Tip,
   TreeChevronGlyph,
 } from '@hearthscale/ui';
 import { getPanelViews, subscribePanelViews, type PanelView } from '../plugins.tsx';
@@ -38,6 +42,8 @@ export interface PanelTab {
   kind: string;
   title: string;
   url?: string;
+  /** The page's own favicon, once it reports one. */
+  icon?: string;
 }
 
 export interface PanelState {
@@ -61,6 +67,7 @@ interface WebviewElement extends HTMLElement {
   canGoBack(): boolean;
   canGoForward(): boolean;
   getURL(): string;
+  getTitle(): string;
 }
 
 function StripButton({
@@ -104,6 +111,7 @@ export function RightPanel({
   const pluginViews = useSyncExternalStore(subscribePanelViews, getPanelViews);
   const [tabFade, setTabFade] = useState<'none' | 'l' | 'r' | 'lr'>('none');
   const [browserMenu, setBrowserMenu] = useState<{ left: number; top: number } | null>(null);
+  const [deadIcons, setDeadIcons] = useState<Set<string>>(new Set());
   const stripRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
@@ -161,7 +169,21 @@ export function RightPanel({
   };
 
   const tabIcon = (tab: PanelTab): ReactNode => {
-    if (tab.kind === 'browser') return <GlobeGlyph size={13} />;
+    if (tab.kind === 'browser')
+      return tab.icon && !deadIcons.has(tab.icon) ? (
+        // Plenty of pages name an icon they do not serve; the glyph takes
+        // the place of one that fails rather than a broken image.
+        <img
+          src={tab.icon}
+          alt=""
+          width={13}
+          height={13}
+          style={{ flex: 'none', borderRadius: 2 }}
+          onError={() => setDeadIcons((dead) => new Set(dead).add(tab.icon!))}
+        />
+      ) : (
+        <GlobeGlyph size={13} />
+      );
     if (tab.kind === 'files') return <DocGlyph size={13} />;
     const view = pluginViews.find((v) => v.id === tab.kind);
     return view ? (
@@ -485,6 +507,16 @@ function LauncherRow({
   );
 }
 
+/** The address as a page is known by: the host alone, which is what a
+ *  person reads an address bar for. */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+}
+
 /** One browser tab: Electron's Chromium in a <webview>, with the glass
  *  nav row above it. The webview stays mounted per tab so navigation
  *  history survives tab switches. */
@@ -507,6 +539,9 @@ function BrowserTab({
   const [input, setInput] = useState(tab.url ?? '');
   const [canBack, setCanBack] = useState(false);
   const [canForward, setCanForward] = useState(false);
+  const [reaching, setReaching] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [siteInfo, setSiteInfo] = useState(false);
 
   useEffect(() => {
     const el = webviewRef.current;
@@ -514,6 +549,10 @@ function BrowserTab({
     const onTitle = (e: Event) => {
       const title = (e as unknown as { title: string }).title;
       if (title) onPatch({ title });
+    };
+    const onFavicon = (e: Event) => {
+      const icons = (e as unknown as { favicons?: string[] }).favicons;
+      if (icons?.length) onPatch({ icon: icons[0] });
     };
     const onNavigate = () => {
       setCanBack(el.canGoBack());
@@ -524,15 +563,29 @@ function BrowserTab({
         onPatch({ url });
       }
     };
+    // A page announces its title as it parses, which can be before this
+    // listener exists; the settled load is asked directly.
+    const onSettled = () => {
+      const title = el.getTitle();
+      if (title) onPatch({ title });
+    };
     el.addEventListener('page-title-updated', onTitle);
+    el.addEventListener('page-favicon-updated', onFavicon);
+    el.addEventListener('did-stop-loading', onSettled);
     el.addEventListener('did-navigate', onNavigate);
     el.addEventListener('did-navigate-in-page', onNavigate);
     return () => {
       el.removeEventListener('page-title-updated', onTitle);
+      el.removeEventListener('page-favicon-updated', onFavicon);
+      el.removeEventListener('did-stop-loading', onSettled);
       el.removeEventListener('did-navigate', onNavigate);
       el.removeEventListener('did-navigate-in-page', onNavigate);
     };
   }, [tab.url === undefined]);
+
+  const loaded = !!tab.url;
+  const bare = loaded && !reaching && !editing && !siteInfo;
+  const secure = (tab.url ?? '').startsWith('https://');
 
   const go = () => {
     const raw = input.trim();
@@ -563,16 +616,21 @@ function BrowserTab({
         }}
       >
         <StripButton onClick={() => webviewRef.current?.goBack()}>
-          <BackGlyph size={15} style={{ opacity: canBack ? 1 : 0.5 }} />
+          <BackGlyph size={17} style={{ opacity: canBack ? 1 : 0.5 }} />
         </StripButton>
         <StripButton onClick={() => webviewRef.current?.goForward()}>
-          <ForwardGlyph size={15} style={{ opacity: canForward ? 1 : 0.5 }} />
+          <ForwardGlyph size={17} style={{ opacity: canForward ? 1 : 0.5 }} />
         </StripButton>
         <StripButton onClick={() => webviewRef.current?.reload()}>
-          <ReloadGlyph size={14} />
+          <ReloadGlyph size={16} />
         </StripButton>
+        {/* A page's address is furniture until it is reached for: it rests
+            bare and centered, and becomes a field with the site's own
+            controls only under the pointer. A blank tab is always a field. */}
         <span
-          className="hs-url"
+          onMouseEnter={() => setReaching(true)}
+          onMouseLeave={() => setReaching(false)}
+          className={bare ? undefined : 'hs-url'}
           style={{
             position: 'relative',
             flex: 1,
@@ -581,34 +639,132 @@ function BrowserTab({
             gap: 6,
             height: 30,
             borderRadius: 8,
-            border: '1px solid var(--tipline)',
-            padding: '0 5px 0 12px',
+            border: `1px solid ${bare ? 'transparent' : 'var(--tipline)'}`,
+            padding: loaded ? '0 4px' : '0 5px 0 12px',
             margin: '0 2px',
           }}
         >
-          <input
-            className="hs-in hs-urlin"
-            placeholder="Enter a URL"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') go();
-            }}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              border: 'none',
-              outline: 'none',
-              background: 'transparent',
-              fontFamily: 'var(--font-app)',
-              fontSize: 12,
-              color: 'var(--text)',
-            }}
-          />
-          <span className="hs-urlph">Enter a URL</span>
-          <span className="hs-urlgo" style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', flex: 'none' }}>
-            <GoGlyph size={12} />
-          </span>
+          {loaded && !bare && (
+            <span
+              className={`hs-hovbox-ink${siteInfo ? ' hs-boxsel' : ''}`}
+              onClick={() => setSiteInfo((open) => !open)}
+              style={{
+                display: 'grid',
+                placeItems: 'center',
+                width: 24,
+                height: 24,
+                borderRadius: 6,
+                color: 'var(--mut)',
+                cursor: 'pointer',
+                flex: 'none',
+              }}
+            >
+              <GearGlyph size={14} />
+            </span>
+          )}
+          {editing || !loaded ? (
+            <input
+              className="hs-in hs-urlin"
+              placeholder="Enter a URL"
+              value={input}
+              autoFocus={editing}
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={() => setEditing(false)}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  go();
+                  setEditing(false);
+                } else if (e.key === 'Escape') {
+                  setInput(tab.url ?? '');
+                  setEditing(false);
+                }
+              }}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                border: 'none',
+                outline: 'none',
+                background: 'transparent',
+                fontFamily: 'var(--font-app)',
+                fontSize: 12,
+                color: 'var(--text)',
+              }}
+            />
+          ) : (
+            <span
+              onClick={() => setEditing(true)}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                textAlign: 'center',
+                fontSize: 12,
+                color: 'var(--mut)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                cursor: 'text',
+              }}
+            >
+              {hostOf(tab.url ?? '')}
+            </span>
+          )}
+          {!loaded && <span className="hs-urlph">Enter a URL</span>}
+          {!loaded && (
+            <span className="hs-urlgo" style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', flex: 'none' }}>
+              <GoGlyph size={12} />
+            </span>
+          )}
+          {loaded && !bare && (
+            <span
+              className="hs-hovbox-ink hs-tipwrap"
+              onClick={() => void window.hearthscale.openExternal(tab.url ?? '')}
+              style={{
+                position: 'relative',
+                display: 'grid',
+                placeItems: 'center',
+                width: 24,
+                height: 24,
+                borderRadius: 6,
+                color: 'var(--mut)',
+                cursor: 'pointer',
+                flex: 'none',
+              }}
+            >
+              <GoGlyph size={13} />
+              <Tip style={{ top: 30, right: 0 }} title="Open in your browser" />
+            </span>
+          )}
+          {siteInfo && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'absolute',
+                top: 34,
+                left: 0,
+                zIndex: 40,
+                minWidth: 224,
+                padding: '11px 13px',
+                borderRadius: 12,
+                background: 'var(--tipbg)',
+                backdropFilter: 'blur(14px) saturate(1.35)',
+                WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+                border: '1px solid var(--tipline)',
+                boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <span style={{ fontSize: 13, fontWeight: 620, color: 'var(--text)' }}>
+                {hostOf(tab.url ?? '')}
+              </span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: 'var(--mut)' }}>
+                {secure ? <LockClosedGlyph size={13} /> : <LockOpenGlyph size={13} />}
+                {secure ? 'The connection is encrypted' : 'The connection is not encrypted'}
+              </span>
+            </div>
+          )}
         </span>
         <StripButton onClick={onKebab} boxed={menuOpen}>
           <KebabGlyph size={14} />
