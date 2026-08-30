@@ -144,6 +144,19 @@ export const PlugGlyph = glyph(
 /** File-tree twisty. @category Icons */
 export const TreeChevronGlyph = glyph('M7.1 4.6 12.5 10l-5.4 5.4-1.5-1.5L9.5 10 5.6 6.1l1.5-1.5Z');
 
+/** Site controls, as every browser marks them: two sliders with their
+ *  knobs. Drawn as separate shapes rather than one evenodd path, so a knob
+ *  sits on its bar instead of punching a hole in it. @category Icons */
+export function TuneGlyph({ size = 16, style }: GlyphProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" style={{ flex: 'none', ...style }}>
+      <path d="M2.4 6.3h15.2v1.6H2.4zM2.4 12.1h15.2v1.6H2.4z" fill="currentColor" />
+      <circle cx={13.3} cy={7.1} r={2.9} fill="currentColor" />
+      <circle cx={6.7} cy={12.9} r={2.9} fill="currentColor" />
+    </svg>
+  );
+}
+
 /** The user-message copy glyph — two solid sheets, no evenodd punch. @category Icons */
 export function CopyGlyph({ size = 13, style }: GlyphProps) {
   return (

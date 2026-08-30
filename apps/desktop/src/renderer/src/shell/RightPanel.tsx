@@ -17,12 +17,12 @@ import {
 } from 'react';
 import {
   BackGlyph,
+  ChevronDownGlyph,
   CloseGlyph,
   DocGlyph,
   ExpandGlyph,
   FolderGlyph,
   ForwardGlyph,
-  GearGlyph,
   GlobeGlyph,
   GoGlyph,
   KebabGlyph,
@@ -33,6 +33,7 @@ import {
   SearchGlyph,
   Tip,
   TreeChevronGlyph,
+  TuneGlyph,
 } from '@hearthscale/ui';
 import { getPanelViews, subscribePanelViews, type PanelView } from '../plugins.tsx';
 
@@ -68,7 +69,15 @@ interface WebviewElement extends HTMLElement {
   canGoForward(): boolean;
   getURL(): string;
   getTitle(): string;
+  print(): void;
+  setZoomFactor(factor: number): void;
+  findInPage(text: string, options?: { forward?: boolean; findNext?: boolean }): number;
+  stopFindInPage(action: 'clearSelection' | 'keepSelection' | 'activateSelection'): void;
 }
+
+/** The zoom ladder a browser offers, so the steps land on round numbers
+ *  rather than on powers of the zoom level. */
+const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
 
 function StripButton({
   onClick,
@@ -110,12 +119,20 @@ export function RightPanel({
 }) {
   const pluginViews = useSyncExternalStore(subscribePanelViews, getPanelViews);
   const [tabFade, setTabFade] = useState<'none' | 'l' | 'r' | 'lr'>('none');
-  const [browserMenu, setBrowserMenu] = useState<{ left: number; top: number } | null>(null);
   const [deadIcons, setDeadIcons] = useState<Set<string>>(new Set());
   const stripRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   const active = state.tabs.find((t) => t.id === state.active) ?? null;
+
+  // A page reports its title, address and icon from listeners that outlive
+  // the render they were attached in. Composing a patch on the tabs that
+  // render captured would undo whatever landed since — the title arriving
+  // after the address put the tab back to "New tab".
+  const tabsRef = useRef(state.tabs);
+  tabsRef.current = state.tabs;
+  const patchTab = (id: string, patch: Partial<PanelTab>) =>
+    onChange({ tabs: tabsRef.current.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
 
   const syncFade = () => {
     const el = stripRef.current;
@@ -366,20 +383,8 @@ export function RightPanel({
               {tab.kind === 'browser' ? (
                 <BrowserTab
                   tab={tab}
-                  onPatch={(patch) =>
-                    onChange({ tabs: state.tabs.map((t) => (t.id === tab.id ? { ...t, ...patch } : t)) })
-                  }
-                  menuOpen={browserMenu !== null && tab.id === state.active}
-                  onKebab={(e) => {
-                    e.stopPropagation();
-                    if (browserMenu) {
-                      setBrowserMenu(null);
-                      return;
-                    }
-                    const r = e.currentTarget.getBoundingClientRect();
-                    const host = panelRef.current!.getBoundingClientRect();
-                    setBrowserMenu({ left: Math.min(r.left - host.left, host.width - 230), top: r.bottom - host.top + 6 });
-                  }}
+                  onPatch={(patch) => patchTab(tab.id, patch)}
+                  onNewTab={() => openTab({ id: newTabId(), kind: 'browser', title: 'New tab' })}
                 />
               ) : tab.kind === 'files' ? (
                 <FilesTab />
@@ -397,44 +402,35 @@ export function RightPanel({
             </div>
           ))}
 
-          {browserMenu && (
-            <div
-              onMouseLeave={() => setBrowserMenu(null)}
-              onClick={(e) => e.stopPropagation()}
-              style={{ position: 'absolute', left: browserMenu.left, top: browserMenu.top, zIndex: 40, padding: 12, margin: -12 }}
-            >
-              <div
-                className="hs-menu"
-                style={{
-                  minWidth: 210,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 2,
-                  padding: 6,
-                  borderRadius: 12,
-                  background: 'var(--tipbg)',
-                  backdropFilter: 'blur(14px) saturate(1.35)',
-                  WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-                  border: '1px solid var(--tipline)',
-                  boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
-                }}
-              >
-                <BrowserMenuItem
-                  label="New tab"
-                  chip="Ctrl+T"
-                  onClick={() => {
-                    setBrowserMenu(null);
-                    openTab({ id: newTabId(), kind: 'browser', title: 'New tab' });
-                  }}
-                />
-                <BrowserMenuItem label="Find in page" chip="Ctrl+F" onClick={() => setBrowserMenu(null)} />
-                <BrowserMenuItem label="Print…" onClick={() => setBrowserMenu(null)} />
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </>
+  );
+}
+
+function MenuRule() {
+  return <div style={{ height: 1, background: 'var(--tipline)', margin: '4px 6px' }} />;
+}
+
+function ZoomStep({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <span
+      className="hs-hovbox-ink"
+      onClick={onClick}
+      style={{
+        display: 'grid',
+        placeItems: 'center',
+        width: 22,
+        height: 22,
+        borderRadius: 6,
+        fontSize: 13,
+        color: 'var(--text)',
+        cursor: 'pointer',
+        userSelect: 'none',
+      }}
+    >
+      {label}
+    </span>
   );
 }
 
@@ -523,13 +519,11 @@ function hostOf(url: string): string {
 function BrowserTab({
   tab,
   onPatch,
-  onKebab,
-  menuOpen,
+  onNewTab,
 }: {
   tab: PanelTab;
   onPatch: (patch: Partial<PanelTab>) => void;
-  onKebab: (e: ReactMouseEvent<HTMLElement>) => void;
-  menuOpen: boolean;
+  onNewTab: () => void;
 }) {
   const webviewRef = useRef<WebviewElement | null>(null);
   // The src attribute is written exactly once; every later navigation is
@@ -542,6 +536,11 @@ function BrowserTab({
   const [reaching, setReaching] = useState(false);
   const [editing, setEditing] = useState(false);
   const [siteInfo, setSiteInfo] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [finding, setFinding] = useState(false);
+  const [findText, setFindText] = useState('');
+  const [found, setFound] = useState({ active: 0, total: 0 });
 
   useEffect(() => {
     const el = webviewRef.current;
@@ -569,15 +568,21 @@ function BrowserTab({
       const title = el.getTitle();
       if (title) onPatch({ title });
     };
+    const onFound = (e: Event) => {
+      const result = (e as unknown as { result: { activeMatchOrdinal: number; matches: number } }).result;
+      setFound({ active: result.activeMatchOrdinal, total: result.matches });
+    };
     el.addEventListener('page-title-updated', onTitle);
     el.addEventListener('page-favicon-updated', onFavicon);
     el.addEventListener('did-stop-loading', onSettled);
+    el.addEventListener('found-in-page', onFound);
     el.addEventListener('did-navigate', onNavigate);
     el.addEventListener('did-navigate-in-page', onNavigate);
     return () => {
       el.removeEventListener('page-title-updated', onTitle);
       el.removeEventListener('page-favicon-updated', onFavicon);
       el.removeEventListener('did-stop-loading', onSettled);
+      el.removeEventListener('found-in-page', onFound);
       el.removeEventListener('did-navigate', onNavigate);
       el.removeEventListener('did-navigate-in-page', onNavigate);
     };
@@ -586,6 +591,35 @@ function BrowserTab({
   const loaded = !!tab.url;
   const bare = loaded && !reaching && !editing && !siteInfo;
   const secure = (tab.url ?? '').startsWith('https://');
+
+  const applyZoom = (factor: number) => {
+    webviewRef.current?.setZoomFactor(factor);
+    setZoom(factor);
+  };
+  const stepZoom = (dir: 1 | -1) => {
+    const at = ZOOM_STEPS.findIndex((f) => Math.abs(f - zoom) < 0.001);
+    const from = at === -1 ? ZOOM_STEPS.indexOf(1) : at;
+    applyZoom(ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, from + dir))]);
+  };
+
+  // A search with no text is a stop: the page keeps a highlight otherwise.
+  const find = (text: string) => {
+    setFindText(text);
+    if (text) webviewRef.current?.findInPage(text);
+    else {
+      webviewRef.current?.stopFindInPage('clearSelection');
+      setFound({ active: 0, total: 0 });
+    }
+  };
+  const step = (forward: boolean) => {
+    if (findText) webviewRef.current?.findInPage(findText, { forward, findNext: true });
+  };
+  const closeFind = () => {
+    webviewRef.current?.stopFindInPage('clearSelection');
+    setFinding(false);
+    setFindText('');
+    setFound({ active: 0, total: 0 });
+  };
 
   const go = () => {
     const raw = input.trim();
@@ -659,7 +693,7 @@ function BrowserTab({
                 flex: 'none',
               }}
             >
-              <GearGlyph size={14} />
+              <TuneGlyph size={15} />
             </span>
           )}
           {editing || !loaded ? (
@@ -766,10 +800,125 @@ function BrowserTab({
             </div>
           )}
         </span>
-        <StripButton onClick={onKebab} boxed={menuOpen}>
-          <KebabGlyph size={14} />
-        </StripButton>
+        <span style={{ position: 'relative', flex: 'none' }}>
+          <StripButton onClick={() => setMenu((open) => !open)} boxed={menu}>
+            <KebabGlyph size={14} />
+          </StripButton>
+          {menu && (
+            <div
+              onMouseLeave={() => setMenu(false)}
+              style={{ position: 'absolute', right: 0, top: 32, zIndex: 40, padding: 10, margin: -10 }}
+            >
+              <div
+                className="hs-menu"
+                style={{
+                  minWidth: 224,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 2,
+                  padding: 6,
+                  borderRadius: 12,
+                  background: 'var(--tipbg)',
+                  backdropFilter: 'blur(14px) saturate(1.35)',
+                  WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+                  border: '1px solid var(--tipline)',
+                  boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
+                }}
+              >
+                <BrowserMenuItem
+                  label="Find in page"
+                  onClick={() => {
+                    setMenu(false);
+                    setFinding(true);
+                  }}
+                />
+                <BrowserMenuItem label="Print…" onClick={() => { setMenu(false); webviewRef.current?.print(); }} />
+                <MenuRule />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 10px', fontSize: 12, color: 'var(--mut)' }}>
+                  <span style={{ flex: 1 }}>Zoom</span>
+                  <ZoomStep label="−" onClick={() => stepZoom(-1)} />
+                  <span style={{ minWidth: 40, textAlign: 'center', fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>
+                    {Math.round(zoom * 100)}%
+                  </span>
+                  <ZoomStep label="+" onClick={() => stepZoom(1)} />
+                  <span
+                    className="hs-hovbox-ink"
+                    onClick={() => applyZoom(1)}
+                    style={{ display: 'grid', placeItems: 'center', width: 22, height: 22, borderRadius: 6, cursor: 'pointer', color: 'var(--dim)' }}
+                  >
+                    <ReloadGlyph size={12} />
+                  </span>
+                </div>
+                <MenuRule />
+                <BrowserMenuItem
+                  label="Open in your browser"
+                  onClick={() => {
+                    setMenu(false);
+                    if (tab.url) void window.hearthscale.openExternal(tab.url);
+                  }}
+                />
+                <BrowserMenuItem
+                  label="New tab"
+                  chip="Ctrl+T"
+                  onClick={() => {
+                    setMenu(false);
+                    onNewTab();
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </span>
       </div>
+      {finding && (
+        <div
+          style={{
+            flex: 'none',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '6px 10px',
+            borderBottom: '1px solid var(--tipline)',
+          }}
+        >
+          <input
+            className="hs-in"
+            autoFocus
+            placeholder="Find in page"
+            value={findText}
+            onChange={(e) => find(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') step(!e.shiftKey);
+              else if (e.key === 'Escape') closeFind();
+            }}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              height: 26,
+              borderRadius: 6,
+              border: '1px solid var(--tipline)',
+              background: 'var(--hov)',
+              outline: 'none',
+              padding: '0 9px',
+              fontFamily: 'var(--font-app)',
+              fontSize: 12,
+              color: 'var(--text)',
+            }}
+          />
+          <span style={{ fontSize: 11.5, color: 'var(--dim)', minWidth: 46, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+            {findText ? `${found.active}/${found.total}` : ''}
+          </span>
+          <StripButton onClick={() => step(false)}>
+            <ChevronDownGlyph size={12} style={{ transform: 'rotate(180deg)' }} />
+          </StripButton>
+          <StripButton onClick={() => step(true)}>
+            <ChevronDownGlyph size={12} />
+          </StripButton>
+          <StripButton onClick={closeFind}>
+            <CloseGlyph size={10} />
+          </StripButton>
+        </div>
+      )}
       {srcRef.current ? (
         <webview
           ref={webviewRef as never}

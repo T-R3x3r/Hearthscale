@@ -139,6 +139,7 @@
     "ToolsIcon": "src/icons.tsx",
     "TrashGlyph": "src/shell-icons.tsx",
     "TreeChevronGlyph": "src/shell-icons.tsx",
+    "TuneGlyph": "src/shell-icons.tsx",
     "TurnMark": "src/shell-icons.tsx",
     "TypingDots": "src/Message.tsx",
     "UnpairIcon": "src/icons.tsx",

@@ -187,6 +187,7 @@ export {
   PackageGlyph,
   PlugGlyph,
   TreeChevronGlyph,
+  TuneGlyph,
   CopyGlyph,
   CloseGlyph,
   GlobeGlyph,
