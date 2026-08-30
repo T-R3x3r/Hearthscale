@@ -17,6 +17,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  AttachPlusGlyph,
   BackGlyph,
   ChevronDownGlyph,
   CloseGlyph,
@@ -38,7 +39,7 @@ import {
   TreeChevronGlyph,
   TuneGlyph,
 } from '@hearthscale/ui';
-import { primeIcons, SystemIcon } from '../fileIcons.tsx';
+import { baseName, primeIcons, SystemIcon } from '../fileIcons.tsx';
 import { getPanelViews, subscribePanelViews } from '../plugins.tsx';
 
 export interface PanelTab {
@@ -150,10 +151,17 @@ export function RightPanel({
   state,
   onChange,
   onResizing,
+  onAttach,
+  onFileMenu,
 }: {
   state: PanelState;
   onChange: (patch: Partial<PanelState>) => void;
   onResizing: (dragging: boolean) => void;
+  /** Hands a file to the composer as context for the next message. */
+  onAttach: (path: string) => void;
+  /** The shell roots the menu: its anchor is measured against the shell,
+   *  and this panel is positioned, so a menu drawn here would be offset. */
+  onFileMenu: (path: string, e: ReactMouseEvent<HTMLElement>) => void;
 }) {
   const pluginViews = useSyncExternalStore(subscribePanelViews, getPanelViews);
   const [tabFade, setTabFade] = useState<'none' | 'l' | 'r' | 'lr'>('none');
@@ -430,7 +438,12 @@ export function RightPanel({
                   onNewTab={() => openTab({ id: newTabId(), kind: 'browser', title: 'New tab' })}
                 />
               ) : tab.kind === 'files' ? (
-                <FilesTab tab={tab} onPatch={(patch) => patchTab(tab.id, patch)} />
+                <FilesTab
+                  tab={tab}
+                  onPatch={(patch) => patchTab(tab.id, patch)}
+                  onAttach={onAttach}
+                  onFileMenu={onFileMenu}
+                />
               ) : (
                 (() => {
                   const view = pluginViews.find((v) => v.id === tab.kind);
@@ -938,11 +951,13 @@ function EntryRow({
   parent,
   name,
   onClick,
+  onMenu,
 }: {
   dir: boolean;
   parent: string;
   name: string;
   onClick: () => void;
+  onMenu?: (e: ReactMouseEvent<HTMLElement>) => void;
 }) {
   return (
     <TreeRow
@@ -962,6 +977,7 @@ function EntryRow({
       }
       name={name}
       onClick={onClick}
+      onMenu={onMenu}
     />
   );
 }
@@ -971,11 +987,6 @@ function EntryRow({
 function joinPath(base: string, name: string): string {
   const sep = base.includes('\\') ? '\\' : '/';
   return `${base.replace(/[\\/]+$/, '')}${sep}${name}`;
-}
-
-/** The last segment of a path — the file's or folder's own name. */
-function baseName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
 /** The path broken into the pieces a breadcrumb can walk back through:
@@ -1098,7 +1109,17 @@ function useRowWindow(at: string) {
 
 /** The Files view: the workspace tree on the right, a preview on the left,
  *  served by the harness's silent-read routes. */
-function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<PanelTab>) => void }) {
+function FilesTab({
+  tab,
+  onPatch,
+  onAttach,
+  onFileMenu,
+}: {
+  tab: PanelTab;
+  onPatch: (patch: Partial<PanelTab>) => void;
+  onAttach: (path: string) => void;
+  onFileMenu: (path: string, e: ReactMouseEvent<HTMLElement>) => void;
+}) {
   const [listing, setListing] = useState<Listing | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
@@ -1232,6 +1253,12 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
         {preview && (
           // The same mark the address bar uses for handing a page outward,
           // in the column the expand button holds one row above.
+          <StripButton onClick={() => onAttach(preview.path)}>
+            <AttachPlusGlyph size={14} />
+            <Tip style={{ top: 32, right: 0 }} title="Add to chat" />
+          </StripButton>
+        )}
+        {preview && (
           <StripButton onClick={() => void window.hearthscale.openPath(preview.path)}>
             <GoGlyph size={13} />
             <Tip style={{ top: 32, right: 0 }} title="Open with the system app" />
@@ -1356,6 +1383,14 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
                   if (entry.dir) void load(path);
                   else void show(path);
                 }}
+                onMenu={
+                  entry.dir
+                    ? undefined
+                    : (e) => {
+                        e.preventDefault();
+                        onFileMenu(joinPath(listing!.path, entry.name), e);
+                      }
+                }
               />
             ))}
             <div style={{ height: Math.max(0, entries.length - span.to) * ROW_H, flex: 'none' }} />
@@ -1366,11 +1401,22 @@ function FilesTab({ tab, onPatch }: { tab: PanelTab; onPatch: (patch: Partial<Pa
   );
 }
 
-function TreeRow({ icon, name, onClick }: { icon: ReactNode; name: string; onClick: () => void }) {
+function TreeRow({
+  icon,
+  name,
+  onClick,
+  onMenu,
+}: {
+  icon: ReactNode;
+  name: string;
+  onClick: () => void;
+  onMenu?: (e: ReactMouseEvent<HTMLElement>) => void;
+}) {
   return (
     <div
       className="hs-hovbox-ink"
       onClick={onClick}
+      onContextMenu={onMenu}
       style={{
         display: 'flex',
         alignItems: 'center',

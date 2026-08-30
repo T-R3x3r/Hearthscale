@@ -18,6 +18,7 @@ import type { PluginEntry, SessionData, SessionEvent } from '@hearthscale/harnes
 import {
   anchorFrom,
   ArchiveGlyph,
+  AttachPlusGlyph,
   ChevronDownGlyph,
   CloudGlyph,
   GearGlyph,
@@ -53,6 +54,8 @@ const GRAIN =
 
 interface SessionMemory {
   draft?: string;
+  /** Files handed to the next message as context, by absolute path. */
+  attached?: string[];
   access?: AccessLevel;
   model?: string;
   panel?: PanelState;
@@ -71,6 +74,7 @@ export function Shell() {
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [menuSession, setMenuSession] = useState<string | null>(null);
   const [menuPlugin, setMenuPlugin] = useState<string | null>(null);
+  const [menuFile, setMenuFile] = useState<string | null>(null);
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
   const [ctxPct, setCtxPct] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -165,6 +169,7 @@ export function Shell() {
         setMenu(null);
         setMenuSession(null);
         setMenuPlugin(null);
+        setMenuFile(null);
       }, 140);
       return { ...m, closing: true };
     });
@@ -185,6 +190,14 @@ export function Shell() {
   const mem = memory[memKey] ?? {};
   const patchMem = (patch: SessionMemory) =>
     setMemory((m) => ({ ...m, [memKey]: { ...(m[memKey] ?? {}), ...patch } }));
+
+  const attachFile = (path: string) =>
+    setMemory((m) => {
+      const cur = m[memKey] ?? {};
+      const attached = cur.attached ?? [];
+      if (attached.includes(path)) return m;
+      return { ...m, [memKey]: { ...cur, attached: [...attached, path] } };
+    });
 
   const panel = mem.panel ?? PANEL_DEFAULT;
   const patchPanel = (patch: Partial<PanelState>) =>
@@ -544,6 +557,8 @@ export function Shell() {
                     messages={session?.messages ?? []}
                     draft={mem.draft ?? ''}
                     onDraftChange={(text) => patchMem({ draft: text })}
+                    attached={mem.attached ?? []}
+                    onAttachedChange={(paths) => patchMem({ attached: paths })}
                     ensureSession={ensureSession}
                     refreshSessions={refreshSessions}
                     subscribeTurn={subscribeTurn}
@@ -564,7 +579,18 @@ export function Shell() {
                   )
                 )}
               </div>
-              {showChat && <RightPanel state={panel} onChange={patchPanel} onResizing={setRdrag} />}
+              {showChat && (
+                <RightPanel
+                  state={panel}
+                  onChange={patchPanel}
+                  onResizing={setRdrag}
+                  onAttach={attachFile}
+                  onFileMenu={(path, e) => {
+                    setMenuFile(path);
+                    openMenu('file', e);
+                  }}
+                />
+              )}
             </div>
           </div>
         </div>
@@ -583,6 +609,19 @@ export function Shell() {
           />
           <MDivider />
           <MItem danger icon={<TrashGlyph size={14} />} label="Remove plugin" onClick={closeMenus} />
+        </MenuSurface>
+      )}
+
+      {menu?.key === 'file' && menuFile && (
+        <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
+          <MItem
+            icon={<AttachPlusGlyph size={14} />}
+            label="Add to chat"
+            onClick={() => {
+              attachFile(menuFile);
+              closeMenus();
+            }}
+          />
         </MenuSurface>
       )}
 

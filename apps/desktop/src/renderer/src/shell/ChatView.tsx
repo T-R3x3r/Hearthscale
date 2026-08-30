@@ -30,7 +30,9 @@ import {
   AttachPlusGlyph,
   ChevronDownGlyph,
   ChevronRightGlyph,
+  CloseGlyph,
   CopyGlyph,
+  DocGlyph,
   LockClosedGlyph,
   LockOpenGlyph,
   PencilGlyph,
@@ -38,6 +40,7 @@ import {
   SendGlyph,
 } from '@hearthscale/ui';
 import { answerConsent, abortTurn, sendMessage } from '../api.ts';
+import { baseName, SystemIcon } from '../fileIcons.tsx';
 import { toolChips } from '../plugins.tsx';
 
 export type AccessLevel = 'Supervised' | 'Auto-accept edits' | 'Full access';
@@ -281,11 +284,24 @@ interface LiveConsent {
   arguments: string;
 }
 
+/** An attached file rides in the message as its path, not its contents.
+ *  The read tool pages and caps what it returns and refuses binaries, the
+ *  stored transcript stays short enough to re-send every turn, and a path
+ *  still names the file's current state if it changes mid-conversation. */
+function withAttached(text: string, files: string[]): string {
+  if (!files.length) return text;
+  const list = files.map((f) => `- ${f}`).join('\n');
+  return `Attached files on this computer, to open with the read tool:\n${list}\n\n${text}`;
+}
+
 export interface ChatViewProps {
   sessionId: string | null;
   messages: ChatMessage[];
   draft: string;
   onDraftChange: (text: string) => void;
+  /** Files riding with the next message, by absolute path. */
+  attached: string[];
+  onAttachedChange: (paths: string[]) => void;
   /** Creates the session on first send and returns its id. */
   ensureSession: () => Promise<string>;
   refreshSessions: () => Promise<unknown>;
@@ -458,15 +474,17 @@ export function ChatView(props: ChatViewProps) {
   }, [historyChars, streamText, props.contextTokens]);
 
   const sendText = async (text: string) => {
-    if (!text.trim()) return;
+    if (!text.trim() && !props.attached.length) return;
+    const body = withAttached(text, props.attached);
     const id = props.sessionId ?? (await props.ensureSession());
     props.onDraftChange('');
-    setPendingUsers((list) => [...list, text]);
+    props.onAttachedChange([]);
+    setPendingUsers((list) => [...list, body]);
     setRunning(true);
     setTurnStart(Date.now());
     setTurnError(null);
     try {
-      await sendMessage(id, text, props.model);
+      await sendMessage(id, body, props.model);
     } catch (e) {
       resetTurn();
       setTurnError(e instanceof Error ? e.message : String(e));
@@ -761,6 +779,8 @@ export function ChatView(props: ChatViewProps) {
               <Composer
                 draft={props.draft}
                 onDraftChange={props.onDraftChange}
+                attached={props.attached}
+                onDetach={(path) => props.onAttachedChange(props.attached.filter((p) => p !== path))}
                 onSend={() => void sendText(props.draft)}
                 running={running}
                 onStop={() => {
@@ -796,6 +816,8 @@ export function ChatView(props: ChatViewProps) {
 function Composer({
   draft,
   onDraftChange,
+  attached,
+  onDetach,
   onSend,
   running,
   onStop,
@@ -808,6 +830,8 @@ function Composer({
 }: {
   draft: string;
   onDraftChange: (text: string) => void;
+  attached: string[];
+  onDetach: (path: string) => void;
   onSend: () => void;
   running: boolean;
   onStop: () => void;
@@ -845,6 +869,51 @@ function Composer({
           pointerEvents: 'none',
         }}
       />
+      {attached.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, padding: '10px 12px 0' }}>
+          {attached.map((path) => (
+            <span
+              key={path}
+              className="hs-mitem hs-ptab"
+              data-sel="false"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 7,
+                height: 28,
+                padding: '0 5px 0 9px',
+                borderRadius: 8,
+                fontSize: 12,
+                color: 'var(--mut)',
+                maxWidth: 240,
+                userSelect: 'none',
+                flex: 'none',
+              }}
+            >
+              <SystemIcon path={path} isDir={false} size={14} fallback={<DocGlyph size={13} />} />
+              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {baseName(path)}
+              </span>
+              <span
+                className="hs-hovbox-ink"
+                onClick={() => onDetach(path)}
+                style={{
+                  display: 'grid',
+                  placeItems: 'center',
+                  width: 20,
+                  height: 20,
+                  borderRadius: 6,
+                  color: 'var(--dim)',
+                  cursor: 'pointer',
+                  flex: 'none',
+                }}
+              >
+                <CloseGlyph size={9} />
+              </span>
+            </span>
+          ))}
+        </div>
+      )}
       <textarea
         className="hs-ta hs-scroll"
         value={draft}

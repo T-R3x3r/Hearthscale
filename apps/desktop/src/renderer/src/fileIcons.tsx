@@ -20,10 +20,17 @@ function announce(key: string) {
   if (waiting) for (const listener of waiting) listener();
 }
 
+/** The last segment of a path — the file's or folder's own name. Either
+ *  separator ends a segment: a path typed on one system is read on this
+ *  one, and Windows accepts both. */
+export function baseName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
+
 /** What the system's answer actually varies on. */
 function iconKey(path: string, isDir: boolean): string {
   if (isDir) return `dir:${path}`;
-  const name = path.split(/[\\/]/).pop() ?? '';
+  const name = baseName(path);
   const dot = name.lastIndexOf('.');
   return dot > 0 ? name.slice(dot).toLowerCase() : 'file';
 }
