@@ -5,17 +5,8 @@
  * lights and centers the lockup. The whole bar drags the window; every
  * interactive element opts out.
  */
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import {
-  GearGlyph,
-  HelpGlyph,
-  Lockup,
-  PersonGlyph,
-  WinCloseGlyph,
-  WinMaxGlyph,
-  WinMinGlyph,
-  WinRestoreGlyph,
-} from '@hearthscale/ui';
+import type { CSSProperties, ReactNode } from 'react';
+import { GearGlyph, HelpGlyph, Lockup, PersonGlyph } from '@hearthscale/ui';
 
 const drag = { WebkitAppRegion: 'drag' } as CSSProperties;
 const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties;
@@ -53,15 +44,21 @@ function UtilityButton({
 
 export function TitleBar({ onSettings }: { onSettings: () => void }) {
   const isMac = window.hearthscale.platform === 'darwin';
-  const [maximized, setMaximized] = useState(false);
-
-  useEffect(() => {
-    void window.hearthscale.window.isMaximized().then(setMaximized);
-    return window.hearthscale.window.onMaximized(setMaximized);
-  }, []);
-
   return (
-    <div style={{ position: 'relative', display: 'flex', alignItems: 'center', height: 42, flex: 'none', ...drag }}>
+    <div
+      style={{
+        position: 'relative',
+        display: 'flex',
+        alignItems: 'center',
+        height: 42,
+        flex: 'none',
+        // The system's caption buttons occupy the right of the bar; the
+        // environment reports the strip left over for us.
+        paddingRight: isMac ? undefined : 'calc(100% - env(titlebar-area-width, 100%))',
+        boxSizing: 'border-box',
+        ...drag,
+      }}
+    >
       {isMac ? (
         <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)' }}>
           <Lockup />
@@ -84,41 +81,16 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
       {isMac ? (
         <span style={{ width: 10 }} />
       ) : (
-        <>
-          <span
-            style={{
-              width: 1,
-              height: 34,
-              background: 'var(--tipline)',
-              opacity: 0.22,
-              margin: '0 8px 0 6px',
-              alignSelf: 'center',
-            }}
-          />
-          <div style={{ display: 'flex', flex: 'none', alignSelf: 'stretch', ...noDrag }}>
-            <span
-              className="hs-winbtn"
-              onClick={() => window.hearthscale.window.minimize()}
-              style={{ display: 'grid', placeItems: 'center', width: 42, cursor: 'pointer' }}
-            >
-              <WinMinGlyph />
-            </span>
-            <span
-              className="hs-winbtn"
-              onClick={() => window.hearthscale.window.maximize()}
-              style={{ display: 'grid', placeItems: 'center', width: 42, cursor: 'pointer' }}
-            >
-              {maximized ? <WinRestoreGlyph /> : <WinMaxGlyph />}
-            </span>
-            <span
-              className="hs-winbtn-close"
-              onClick={() => window.hearthscale.window.close()}
-              style={{ display: 'grid', placeItems: 'center', width: 42, cursor: 'pointer' }}
-            >
-              <WinCloseGlyph />
-            </span>
-          </div>
-        </>
+        <span
+          style={{
+            width: 1,
+            height: 34,
+            background: 'var(--tipline)',
+            opacity: 0.22,
+            margin: '0 8px 0 6px',
+            alignSelf: 'center',
+          }}
+        />
       )}
     </div>
   );

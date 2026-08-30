@@ -133,9 +133,19 @@ async function start(): Promise<void> {
         : appearance.scheme);
     return {
       bg: (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#0b0b0c' : '#eef0f2'),
+      symbol: (theme && themeColor(theme.css, 'mut')) ?? (scheme === 'dark' ? '#9aa0ae' : '#4c5260'),
+      overlay: (theme && themeColor(theme.css, 'win')) ?? (scheme === 'dark' ? '#1d1d1f' : '#f9f9fa'),
+      source: (theme?.base ?? (appearance.scheme === 'system' ? 'system' : appearance.scheme)) as
+        | 'system'
+        | 'light'
+        | 'dark',
     };
   };
-  const { bg } = frameColors();
+  const { bg, symbol, overlay, source } = frameColors();
+  // Chromium shades the caption buttons from its own colour provider, not from
+  // the overlay colour, so its theme has to agree with the colourway or the
+  // hover wash lands invisible on one of them.
+  nativeTheme.themeSource = source;
 
   const win = new BrowserWindow({
     width: 1360,
@@ -144,10 +154,13 @@ async function start(): Promise<void> {
     minHeight: 560,
     backgroundColor: bg,
     icon: join(import.meta.dirname, '../../resources/icon.png'),
-    // No OS title bar and no native caption overlay: the shell draws its
-    // own window controls inside the glass grab bar (macOS keeps native
-    // traffic lights, which `titleBarStyle: 'hidden'` provides there).
+    // No OS title bar; the caption buttons are the system's, drawn into the
+    // grab bar as an overlay and recoloured with the colourway (macOS keeps
+    // its traffic lights, which `titleBarStyle: 'hidden'` provides there).
     titleBarStyle: 'hidden',
+    ...(process.platform === 'darwin'
+      ? {}
+      : { titleBarOverlay: { color: overlay, symbolColor: symbol, height: 42 } }),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.mjs'),
       additionalArguments: [`--harness-port=${server.port}`, `--harness-token=${token}`],
@@ -164,21 +177,6 @@ async function start(): Promise<void> {
   Menu.setApplicationMenu(null);
   win.setMenuBarVisibility(false);
 
-  // The shell draws its own caption buttons; this channel is how they act.
-  // Window chrome is not product data — the session API stays untouched.
-  ipcMain.on('hs:window', (_event, action: string) => {
-    if (action === 'minimize') win.minimize();
-    else if (action === 'maximize') (win.isMaximized() ? win.unmaximize() : win.maximize());
-    else if (action === 'close') win.close();
-  });
-
-  // The caption's middle button draws maximize or restore, so the shell has
-  // to know which state the window is in.
-  ipcMain.handle('hs:is-maximized', () => win.isMaximized());
-  const sendMaximized = () => win.webContents.send('hs:maximized', win.isMaximized());
-  win.on('maximize', sendMaximized);
-  win.on('unmaximize', sendMaximized);
-
   // The Files view's "open with the system app" action. shell.openPath
   // resolves to an empty string on success, an error message otherwise.
   ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));
@@ -187,7 +185,14 @@ async function start(): Promise<void> {
   // applies to the renderer by reload, but the first frame after a resize
   // paints this color. The OS scheme flipping under `system` arrives as a
   // nativeTheme event; a settings change as a write to an appearance file.
-  const recolorFrame = () => win.setBackgroundColor(frameColors().bg);
+  const recolorFrame = () => {
+    const next = frameColors();
+    if (nativeTheme.themeSource !== next.source) nativeTheme.themeSource = next.source;
+    win.setBackgroundColor(next.bg);
+    if (process.platform !== 'darwin') {
+      win.setTitleBarOverlay({ color: next.overlay, symbolColor: next.symbol, height: 42 });
+    }
+  };
   nativeTheme.on('updated', recolorFrame);
   for (const file of [join(sharedDir, 'appearance.json'), join(dataDir, 'appearance.json')]) {
     watchFile(file, { interval: 500 }, recolorFrame);
