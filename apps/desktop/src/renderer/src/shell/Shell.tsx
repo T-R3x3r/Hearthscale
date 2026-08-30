@@ -261,11 +261,11 @@ export function Shell() {
     setSelSession(list.length ? list[0].id : null);
   };
 
-  const newSession = async (pluginId: string) => {
-    const s = await createSession(pluginId);
-    await refreshSessions();
+  // Starting a session is an intent, not a record: nothing is written
+  // until the first message, so an abandoned one leaves no trace.
+  const newSession = (pluginId: string) => {
     setSelPlugin(pluginId);
-    setSelSession(s.id);
+    setSelSession(null);
     setOpenLists((m) => ({ ...m, [pluginId]: true }));
   };
 
@@ -273,6 +273,9 @@ export function Shell() {
     if (selSession) return selSession;
     const s = await createSession(selPlugin);
     await refreshSessions();
+    // What the unsaved screen carried — model, access level, panel — is
+    // the new session's, so the send that creates it changes nothing.
+    setMemory((m) => ({ ...m, [s.id]: { ...(m[`new:${selPlugin}`] ?? {}), draft: '' } }));
     setSelSession(s.id);
     return s.id;
   };
@@ -351,7 +354,7 @@ export function Shell() {
             onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
             onOpenPlugin={openPlugin}
             onOpenSession={openSession}
-            onNewSession={(id) => void newSession(id)}
+            onNewSession={newSession}
             onPluginMenu={(id, e) => {
               setMenuPlugin(id);
               openMenu('plugin', e);
@@ -410,7 +413,7 @@ export function Shell() {
 
               <span
                 className={pluginHasSessions ? 'hs-tipwrap hs-hovbox' : undefined}
-                onClick={pluginHasSessions ? () => void newSession(selPlugin) : undefined}
+                onClick={pluginHasSessions ? () => newSession(selPlugin) : undefined}
                 style={{
                   position: 'relative',
                   display: 'flex',
@@ -539,7 +542,6 @@ export function Shell() {
                   <ChatView
                     sessionId={selSession}
                     messages={session?.messages ?? []}
-                    greeting="The hearth is lit."
                     draft={mem.draft ?? ''}
                     onDraftChange={(text) => patchMem({ draft: text })}
                     ensureSession={ensureSession}

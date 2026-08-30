@@ -46,6 +46,15 @@ export type AccessLevel = 'Supervised' | 'Auto-accept edits' | 'Full access';
 const RAIL_MARKS = 15;
 const RAIL_STEP = 9;
 
+/** The empty screen's headline. One is drawn per session, so a new
+ *  session rarely repeats the last one's words. */
+const GREETINGS = [
+  'Ready when you are.',
+  "What's on the agenda today?",
+  'What should we work on?',
+  "What's on your mind?",
+];
+
 /** Openers on the empty session screen, each naming a capability the
  *  harness actually has. */
 const SUGGESTIONS = [
@@ -257,7 +266,6 @@ interface LiveConsent {
 export interface ChatViewProps {
   sessionId: string | null;
   messages: ChatMessage[];
-  greeting: string;
   draft: string;
   onDraftChange: (text: string) => void;
   /** Creates the session on first send and returns its id. */
@@ -467,6 +475,9 @@ export function ChatView(props: ChatViewProps) {
   // A session with nothing in it yet trades the bottom-anchored composer
   // for the centered opening screen.
   const empty = turns.length === 0;
+  const greeting = useMemo(() => GREETINGS[Math.floor(Math.random() * GREETINGS.length)], [
+    props.sessionId,
+  ]);
 
   const marks = useMemo(() => {
     const list: TurnMarkEntry[] = [];
@@ -687,7 +698,7 @@ export function ChatView(props: ChatViewProps) {
                     color: 'var(--text)',
                   }}
                 >
-                  {props.greeting}
+                  {greeting}
                 </span>
               )}
               {!empty && (
@@ -746,28 +757,20 @@ export function ChatView(props: ChatViewProps) {
                 contextTokens={props.contextTokens}
               />
               {empty ? (
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    justifyContent: 'center',
-                    gap: 8,
-                    marginTop: 18,
-                  }}
-                >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 14 }}>
                   {SUGGESTIONS.map((text) => (
                     <span
                       key={text}
                       className="hs-hovbox-ink"
                       onClick={() => props.onDraftChange(text)}
                       style={{
-                        height: 28,
+                        height: 42,
                         display: 'flex',
                         alignItems: 'center',
-                        padding: '0 11px',
-                        borderRadius: 999,
+                        padding: '0 15px',
+                        borderRadius: 10,
                         border: '1px solid var(--tipline)',
-                        fontSize: 12.5,
+                        fontSize: 14,
                         color: 'var(--mut)',
                         cursor: 'pointer',
                         userSelect: 'none',
