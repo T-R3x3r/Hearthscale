@@ -33,7 +33,6 @@ import {
   CopyGlyph,
   LockClosedGlyph,
   LockOpenGlyph,
-  Mark,
   PencilGlyph,
   RetryGlyph,
   SendGlyph,
@@ -46,6 +45,14 @@ export type AccessLevel = 'Supervised' | 'Auto-accept edits' | 'Full access';
 /** How many user turns the rail keeps; older ones fall off the top. */
 const RAIL_MARKS = 15;
 const RAIL_STEP = 9;
+
+/** Openers on the empty session screen, each naming a capability the
+ *  harness actually has. */
+const SUGGESTIONS = [
+  'Summarize a file on this computer',
+  'Look something up on the web',
+  'Organize a messy folder',
+];
 
 /** Markdown reads as noise at preview size; the card wants the words. */
 function previewText(text: string): string {
@@ -457,6 +464,10 @@ export function ChatView(props: ChatViewProps) {
 
   const turnById = useMemo(() => new Map(turns.map((t) => [t.id, t])), [turns]);
 
+  // A session with nothing in it yet trades the bottom-anchored composer
+  // for the centered opening screen.
+  const empty = turns.length === 0;
+
   const marks = useMemo(() => {
     const list: TurnMarkEntry[] = [];
     turns.forEach((turn, i) => {
@@ -606,23 +617,6 @@ export function ChatView(props: ChatViewProps) {
               gap: 8,
             }}
           >
-            <ThreadPrimitive.Empty>
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 14,
-                  padding: '40px 0 80px',
-                }}
-              >
-                <Mark width={46} height={36} />
-                <span style={{ fontSize: 19, fontWeight: 640, color: 'var(--text)' }}>
-                  {props.greeting}
-                </span>
-              </div>
-            </ThreadPrimitive.Empty>
-
             <ThreadPrimitive.Messages>
               {({ message }) => renderTurn(message.id)}
             </ThreadPrimitive.Messages>
@@ -676,50 +670,66 @@ export function ChatView(props: ChatViewProps) {
                 position: 'absolute',
                 left: 29,
                 right: 29,
-                bottom: 6,
+                ...(empty ? { top: 0, bottom: 0, justifyContent: 'center' } : { bottom: 6 }),
                 display: 'flex',
                 flexDirection: 'column',
                 pointerEvents: 'auto',
               }}
             >
-              <div
-                style={{
-                  position: 'absolute',
-                  bottom: '100%',
-                  left: 0,
-                  right: 0,
-                  marginBottom: 12,
-                  display: 'flex',
-                  justifyContent: 'center',
-                  zIndex: 6,
-                  pointerEvents: 'none',
-                }}
-              >
-                <ThreadPrimitive.ScrollToBottom
-                  className="hs-jump hs-glassbtn"
-                  title="Scroll to latest"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    const vp = viewportRef.current;
-                    vp?.scrollTo({ top: vp.scrollHeight, behavior: 'smooth' });
-                  }}
+              {empty && (
+                <span
                   style={{
-                    pointerEvents: 'auto',
-                    display: 'grid',
-                    placeItems: 'center',
-                    width: 30,
-                    height: 30,
-                    borderRadius: '50%',
-                    backdropFilter: 'blur(14px) saturate(1.35)',
-                    WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+                    marginBottom: 24,
+                    textAlign: 'center',
+                    fontSize: 27,
+                    fontWeight: 640,
+                    letterSpacing: '-0.01em',
                     color: 'var(--text)',
-                    cursor: 'pointer',
-                    padding: 0,
                   }}
                 >
-                  <ChevronDownGlyph size={12} />
-                </ThreadPrimitive.ScrollToBottom>
-              </div>
+                  {props.greeting}
+                </span>
+              )}
+              {!empty && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    bottom: '100%',
+                    left: 0,
+                    right: 0,
+                    marginBottom: 12,
+                    display: 'flex',
+                    justifyContent: 'center',
+                    zIndex: 6,
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <ThreadPrimitive.ScrollToBottom
+                    className="hs-jump hs-glassbtn"
+                    title="Scroll to latest"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      const vp = viewportRef.current;
+                      vp?.scrollTo({ top: vp.scrollHeight, behavior: 'smooth' });
+                    }}
+                    style={{
+                      pointerEvents: 'auto',
+                      display: 'grid',
+                      placeItems: 'center',
+                      width: 30,
+                      height: 30,
+                      borderRadius: '50%',
+                      backdropFilter: 'blur(14px) saturate(1.35)',
+                      WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+                      color: 'var(--text)',
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  >
+                    <ChevronDownGlyph size={12} />
+                  </ThreadPrimitive.ScrollToBottom>
+                </div>
+              )}
               <Composer
                 draft={props.draft}
                 onDraftChange={props.onDraftChange}
@@ -735,7 +745,41 @@ export function ChatView(props: ChatViewProps) {
                 messages={props.messages}
                 contextTokens={props.contextTokens}
               />
-              <div style={{ height: 10, flex: 'none' }} />
+              {empty ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    justifyContent: 'center',
+                    gap: 8,
+                    marginTop: 18,
+                  }}
+                >
+                  {SUGGESTIONS.map((text) => (
+                    <span
+                      key={text}
+                      className="hs-hovbox-ink"
+                      onClick={() => props.onDraftChange(text)}
+                      style={{
+                        height: 28,
+                        display: 'flex',
+                        alignItems: 'center',
+                        padding: '0 11px',
+                        borderRadius: 999,
+                        border: '1px solid var(--tipline)',
+                        fontSize: 12.5,
+                        color: 'var(--mut)',
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                      }}
+                    >
+                      {text}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ height: 10, flex: 'none' }} />
+              )}
             </div>
           </div>
         </div>

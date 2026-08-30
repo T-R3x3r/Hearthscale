@@ -244,8 +244,10 @@ export function Shell() {
 
   const activeView = views.find((v) => v.id === selPlugin);
   const showChat = !activeView || selPlugin === 'chat';
-  const pluginName = shellPlugins.find((p) => p.id === selPlugin)?.name ?? selPlugin;
-  const pluginLogo = shellPlugins.find((p) => p.id === selPlugin)?.logo;
+  const shellPlugin = shellPlugins.find((p) => p.id === selPlugin);
+  const pluginName = shellPlugin?.name ?? selPlugin;
+  const pluginLogo = shellPlugin?.logo;
+  const pluginHasSessions = shellPlugin?.hasSessions ?? false;
 
   const openSession = (id: string) => {
     const s = sessions.find((x) => x.id === id);
@@ -407,20 +409,37 @@ export function Shell() {
               </span>
 
               <span
+                className={pluginHasSessions ? 'hs-tipwrap hs-hovbox' : undefined}
+                onClick={pluginHasSessions ? () => void newSession(selPlugin) : undefined}
                 style={{
-                  display: 'grid',
-                  placeItems: 'center',
-                  width: 22,
-                  height: 22,
-                  marginRight: -4,
-                  transform: 'translateY(-1px)',
-                  color: 'var(--text)',
+                  position: 'relative',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  height: 30,
+                  margin: '0 -6px',
+                  padding: '0 6px',
+                  borderRadius: 6,
+                  cursor: pluginHasSessions ? 'pointer' : undefined,
+                  userSelect: 'none',
                 }}
               >
-                {pluginLogo}
-              </span>
-              <span style={{ fontSize: 15.5, fontWeight: 620, color: 'var(--mut)', whiteSpace: 'nowrap' }}>
-                {pluginName}
+                <span
+                  style={{
+                    display: 'grid',
+                    placeItems: 'center',
+                    width: 22,
+                    height: 22,
+                    transform: 'translateY(-1px)',
+                    color: 'var(--text)',
+                  }}
+                >
+                  {pluginLogo}
+                </span>
+                <span style={{ fontSize: 15.5, fontWeight: 620, color: 'var(--mut)', whiteSpace: 'nowrap' }}>
+                  {pluginName}
+                </span>
+                {pluginHasSessions && <Tip style={{ top: 34, left: 0 }} title="New session" />}
               </span>
               {session && (
                 <>
