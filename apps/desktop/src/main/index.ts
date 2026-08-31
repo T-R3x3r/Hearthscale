@@ -311,13 +311,13 @@ async function start(): Promise<void> {
     win.on('unmaximize', sendMaximized);
   }
 
-  // A page inside the panel takes the pointer's own events, so the window
-  // never sees the side buttons pressed over one — the window's
-  // `app-command` does not fire at all, and the guest does not walk its own
-  // history either. The guest's input stream is where they surface, named
-  // `back` and `forward`, which the declared button union does not carry.
-  // Only the panel's visible tab can be under the pointer, so the page half
-  // says which way to go and the page decides whose history moves.
+  // A page inside the panel takes the pointer's own events, so a side
+  // button pressed over one reaches neither the document nor the window's
+  // `app-command`, and the page does not walk its own history either. The
+  // guest's input stream is the one place it surfaces, where the buttons
+  // are named rather than numbered — a name the declared button union does
+  // not carry. Only a visible tab can be under the pointer, so the way to
+  // go is all that travels; the page picks whose history moves.
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() !== 'webview') return;
     contents.on('input-event', (_event, input) => {

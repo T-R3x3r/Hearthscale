@@ -14,6 +14,7 @@ import * as UI from '@hearthscale/ui';
 import { LOOPBACK_PORT } from '@hearthscale/contract';
 import type { PluginEntry, SessionEvent } from '@hearthscale/harness';
 import { disablePlugin, enablePlugin, listPlugins, pluginFile, request, subscribeEvents } from './api.ts';
+import { usePanelHistory, type PanelHistory } from './panelHistory.ts';
 import { registerView, type WorkspaceView } from './workspace.tsx';
 
 /** What `require('hearthscale')` resolves to inside a plugin. */
@@ -26,6 +27,9 @@ export interface PluginApi {
   registerView(view: WorkspaceView): void;
   registerSettingsTab(tab: { title: string; component: ComponentType }): void;
   registerPanelView(view: { id: string; title: string; icon: ReactNode; component: ComponentType }): void;
+  /** Called from a panel view's own component: declares where the pointer's
+   *  back and forward buttons take it, the same way the built-in tabs do. */
+  usePanelHistory(history: PanelHistory): void;
   /** How the tool's transcript chip reads; `verb` decides how loud it is. */
   registerToolChip(tool: string, chip: { name: string; verb: string }): void;
   /** An authenticated request to the session API. */
@@ -185,6 +189,7 @@ function makeApi(entry: PluginEntry, record: RunningPlugin): PluginApi {
         for (const listener of panelListeners) listener();
       });
     },
+    usePanelHistory,
     registerToolChip(tool, chip) {
       toolChips.set(tool, chip);
       record.cleanups.push(() => toolChips.delete(tool));

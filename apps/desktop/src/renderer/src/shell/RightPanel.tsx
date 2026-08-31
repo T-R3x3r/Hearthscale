@@ -7,9 +7,7 @@
  * through <webview> — real pages, real navigation.
  */
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -43,6 +41,7 @@ import {
   TuneGlyph,
 } from '@hearthscale/ui';
 import { baseName, primeIcons, SystemIcon } from '../fileIcons.tsx';
+import { RegisterHistory, usePanelHistory, type PanelHistory } from '../panelHistory.ts';
 import { getPanelViews, subscribePanelViews } from '../plugins.tsx';
 
 export interface PanelTab {
@@ -120,30 +119,6 @@ const PANEL_FIELD: CSSProperties = {
   color: 'var(--text)',
 };
 
-/** How a panel tab moves through its own history. The pointer's side
- *  buttons drive whichever tab is on screen, so a browser walks its pages,
- *  the tree walks the folders it came through, and a plugin's view walks
- *  whatever it has — one gesture, whatever the tab happens to be. */
-export interface PanelHistory {
-  back?: () => void;
-  forward?: () => void;
-}
-
-const RegisterHistory = createContext<(history: PanelHistory | null) => void>(() => {});
-
-/** A panel body declares the way back and the way forward. Handlers are
- *  read when the press arrives, so they may close over anything. */
-export function usePanelHistory(history: PanelHistory): void {
-  const register = useContext(RegisterHistory);
-  const live = useRef(history);
-  live.current = history;
-
-  useEffect(() => {
-    register({ back: () => live.current.back?.(), forward: () => live.current.forward?.() });
-    return () => register(null);
-  }, [register]);
-}
-
 function StripButton({
   onClick,
   children,
@@ -205,6 +180,9 @@ export function RightPanel({
   const tabsRef = useRef(state.tabs);
   tabsRef.current = state.tabs;
 
+  const patchTab = (id: string, patch: Partial<PanelTab>) =>
+    onChange({ tabs: tabsRef.current.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
+
   // Each tab body registers under its own id; the press goes to whichever
   // tab is showing. The registrar is held per id so the body's effect sees
   // one identity for its whole life and registers once.
@@ -244,8 +222,6 @@ export function RightPanel({
     el.addEventListener('mousedown', onDown);
     return () => el.removeEventListener('mousedown', onDown);
   }, [step]);
-  const patchTab = (id: string, patch: Partial<PanelTab>) =>
-    onChange({ tabs: tabsRef.current.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
 
   const syncFade = () => {
     const el = stripRef.current;
@@ -267,6 +243,8 @@ export function RightPanel({
   };
 
   const closeTab = (id: string) => {
+    histories.current.delete(id);
+    registrars.current.delete(id);
     const tabs = state.tabs.filter((t) => t.id !== id);
     onChange({
       tabs,
