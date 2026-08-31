@@ -184,6 +184,12 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
    remotely controllable. Remote agency returns only under a grant created on
    the acting computer: **the wire can only narrow a grant, never widen one.**
 
+**Evidence, not canon.** [`16-session-store.md`](docs/mvp/16-session-store.md)
+records what the session store does today, the measured point at which one
+JSON file per session stops working, and a recommended shape. It decides
+nothing and amends nothing; it is input to the harness reorientation. Its
+"Findings 4 and 5" list live defects that hold whatever the store becomes.
+
 **Everything else is open and must not be assumed** — pricing and legal above
 all. The mockup contains placeholder copy and invented prices. If a task needs
 a choice in an open area, surface it for a human decision instead of guessing.
