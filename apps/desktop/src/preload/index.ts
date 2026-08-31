@@ -65,6 +65,16 @@ contextBridge.exposeInMainWorld('hearthscale', {
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
   /** Which of the system's caption buttons the pointer is on, counting
    *  from the left of the strip; -1 for none. */
+  /** Which way the pointer's side buttons ask the panel to step, for a
+   *  press that landed on a page the panel is showing and so never reached
+   *  the document. Returns the way to stop listening. */
+  onPanelStep: (fn: (direction: 'back' | 'forward') => void): (() => void) => {
+    const listener = (_event: unknown, direction: 'back' | 'forward') => fn(direction);
+    ipcRenderer.on('hs:panel-step', listener);
+    return () => {
+      ipcRenderer.off('hs:panel-step', listener);
+    };
+  },
   onCaptionHover: (fn: (index: number) => void): void => {
     ipcRenderer.on('hs:caption-hover', (_event, index: number) => fn(index));
   },

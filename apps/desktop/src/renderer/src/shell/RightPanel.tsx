@@ -7,6 +7,9 @@
  * through <webview> — real pages, real navigation.
  */
 import {
+  createContext,
+  useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -117,6 +120,30 @@ const PANEL_FIELD: CSSProperties = {
   color: 'var(--text)',
 };
 
+/** How a panel tab moves through its own history. The pointer's side
+ *  buttons drive whichever tab is on screen, so a browser walks its pages,
+ *  the tree walks the folders it came through, and a plugin's view walks
+ *  whatever it has — one gesture, whatever the tab happens to be. */
+export interface PanelHistory {
+  back?: () => void;
+  forward?: () => void;
+}
+
+const RegisterHistory = createContext<(history: PanelHistory | null) => void>(() => {});
+
+/** A panel body declares the way back and the way forward. Handlers are
+ *  read when the press arrives, so they may close over anything. */
+export function usePanelHistory(history: PanelHistory): void {
+  const register = useContext(RegisterHistory);
+  const live = useRef(history);
+  live.current = history;
+
+  useEffect(() => {
+    register({ back: () => live.current.back?.(), forward: () => live.current.forward?.() });
+    return () => register(null);
+  }, [register]);
+}
+
 function StripButton({
   onClick,
   children,
@@ -177,6 +204,46 @@ export function RightPanel({
   // after the address put the tab back to "New tab".
   const tabsRef = useRef(state.tabs);
   tabsRef.current = state.tabs;
+
+  // Each tab body registers under its own id; the press goes to whichever
+  // tab is showing. The registrar is held per id so the body's effect sees
+  // one identity for its whole life and registers once.
+  const histories = useRef(new Map<string, PanelHistory>());
+  const registrars = useRef(new Map<string, (history: PanelHistory | null) => void>());
+  const registrarFor = (id: string) => {
+    let register = registrars.current.get(id);
+    if (!register) {
+      register = (history) => {
+        if (history) histories.current.set(id, history);
+        else histories.current.delete(id);
+      };
+      registrars.current.set(id, register);
+    }
+    return register;
+  };
+
+  const activeRef = useRef(state.active);
+  activeRef.current = state.active;
+  const step = useCallback((direction: 'back' | 'forward') => {
+    const history = activeRef.current ? histories.current.get(activeRef.current) : undefined;
+    (direction === 'back' ? history?.back : history?.forward)?.();
+  }, []);
+
+  // Two ways in, because a press over a page never reaches this document:
+  // the panel's own elements answer here, and the main process forwards
+  // what the pages swallow.
+  useEffect(() => window.hearthscale.onPanelStep(step), [step]);
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    const onDown = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      e.preventDefault();
+      step(e.button === 3 ? 'back' : 'forward');
+    };
+    el.addEventListener('mousedown', onDown);
+    return () => el.removeEventListener('mousedown', onDown);
+  }, [step]);
   const patchTab = (id: string, patch: Partial<PanelTab>) =>
     onChange({ tabs: tabsRef.current.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
 
@@ -431,6 +498,7 @@ export function RightPanel({
                 flexDirection: 'column',
               }}
             >
+              <RegisterHistory.Provider value={registrarFor(tab.id)}>
               {tab.kind === 'browser' ? (
                 <BrowserTab
                   tab={tab}
@@ -455,6 +523,7 @@ export function RightPanel({
                   ) : null;
                 })()
               )}
+              </RegisterHistory.Provider>
             </div>
           ))}
 
@@ -559,6 +628,11 @@ function BrowserTab({
   const [input, setInput] = useState(tab.url ?? '');
   const [canBack, setCanBack] = useState(false);
   const [canForward, setCanForward] = useState(false);
+
+  usePanelHistory({
+    back: () => webviewRef.current?.goBack(),
+    forward: () => webviewRef.current?.goForward(),
+  });
   const [reaching, setReaching] = useState(false);
   const [editing, setEditing] = useState(false);
   const [siteInfo, setSiteInfo] = useState(false);
@@ -1137,10 +1211,16 @@ function FilesTab({
   const listingAsk = useRef(0);
   const previewAsk = useRef(0);
 
+  // The folders walked through, and where in them the tree is standing.
+  // Opening a folder from anywhere but a step drops whatever lay ahead,
+  // the way a browser drops the pages it had gone forward to.
+  const walked = useRef<string[]>([]);
+  const stood = useRef(-1);
+
   // The icons land before the listing does, so a folder opens fully drawn
   // instead of filling its rows in one by one. A search belongs to the
   // folder it was typed in and goes when that folder does.
-  const load = async (path?: string) => {
+  const load = async (path?: string, remember = true) => {
     const mine = ++listingAsk.current;
     const res = await fetch(
       `${window.hearthscale.harnessUrl}/fs/list${path ? `?path=${encodeURIComponent(path)}` : ''}`,
@@ -1150,9 +1230,22 @@ function FilesTab({
     const next = (await res.json()) as Listing;
     await primeIcons(next.files.map((name) => joinPath(next.path, name)));
     if (mine !== listingAsk.current) return;
+    if (remember && walked.current[stood.current] !== next.path) {
+      walked.current = [...walked.current.slice(0, stood.current + 1), next.path];
+      stood.current = walked.current.length - 1;
+    }
     setFilter('');
     setListing(next);
   };
+
+  const walk = (by: number) => {
+    const to = stood.current + by;
+    if (to < 0 || to >= walked.current.length) return;
+    stood.current = to;
+    void load(walked.current[to], false);
+  };
+
+  usePanelHistory({ back: () => walk(-1), forward: () => walk(1) });
 
   useEffect(() => {
     if (tab.path) {

@@ -29,6 +29,7 @@ interface Window {
     openExternal(url: string): Promise<void>;
     fileIcon(path: string, isDir: boolean): Promise<string | null>;
     folderIcon(): Promise<string | null>;
+    onPanelStep(fn: (direction: 'back' | 'forward') => void): () => void;
     onCaptionHover(fn: (index: number) => void): void;
     onMaximized(fn: (maximized: boolean) => void): void;
     loadTheme(name: string): { name: string; base: 'light' | 'dark'; css: string } | null;

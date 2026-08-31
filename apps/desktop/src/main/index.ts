@@ -311,6 +311,22 @@ async function start(): Promise<void> {
     win.on('unmaximize', sendMaximized);
   }
 
+  // A page inside the panel takes the pointer's own events, so the window
+  // never sees the side buttons pressed over one — the window's
+  // `app-command` does not fire at all, and the guest does not walk its own
+  // history either. The guest's input stream is where they surface, named
+  // `back` and `forward`, which the declared button union does not carry.
+  // Only the panel's visible tab can be under the pointer, so the page half
+  // says which way to go and the page decides whose history moves.
+  app.on('web-contents-created', (_event, contents) => {
+    if (contents.getType() !== 'webview') return;
+    contents.on('input-event', (_event, input) => {
+      if (input.type !== 'mouseDown') return;
+      const { button } = input as { button?: string };
+      if (button === 'back' || button === 'forward') win.webContents.send('hs:panel-step', button);
+    });
+  });
+
   // The window's backing color is main-process state: an appearance change
   // applies to the renderer by reload, but the first frame after a resize
   // paints this color. The OS scheme flipping under `system` arrives as a
