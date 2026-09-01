@@ -67,7 +67,13 @@ export interface PanelState {
   active: string | null;
 }
 
-export const PANEL_DEFAULT: PanelState = { open: false, w: 60, full: false, tabs: [], active: null };
+export const PANEL_DEFAULT: PanelState = {
+  open: false,
+  w: 60,
+  full: false,
+  tabs: [],
+  active: null,
+};
 
 export const newTabId = () => crypto.randomUUID().slice(0, 8);
 
@@ -88,7 +94,9 @@ interface WebviewElement extends HTMLElement {
 
 /** The zoom ladder a browser offers, so the steps land on round numbers
  *  rather than on powers of the zoom level. */
-const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+const ZOOM_STEPS = [
+  0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5,
+];
 
 /** The frosted plate both of the panel's popovers float on. The shared
  *  .hs-menu class cannot carry it: packages/ui gives that class a different
@@ -227,8 +235,8 @@ export function RightPanel({
     const el = stripRef.current;
     if (!el) return;
     const f =
-      ((el.scrollLeft > 2 ? 'l' : '') +
-        (el.scrollLeft < el.scrollWidth - el.clientWidth - 2 ? 'r' : '')) || 'none';
+      (el.scrollLeft > 2 ? 'l' : '') +
+        (el.scrollLeft < el.scrollWidth - el.clientWidth - 2 ? 'r' : '') || 'none';
     setTabFade(f as typeof tabFade);
   };
   useEffect(syncFade, [state.tabs.length]);
@@ -300,7 +308,9 @@ export function RightPanel({
       );
     const view = pluginViews.find((v) => v.id === tab.kind);
     return view ? (
-      <span style={{ display: 'grid', placeItems: 'center', width: 13, height: 13 }}>{view.icon}</span>
+      <span style={{ display: 'grid', placeItems: 'center', width: 13, height: 13 }}>
+        {view.icon}
+      </span>
     ) : (
       <DocGlyph size={13} />
     );
@@ -341,7 +351,15 @@ export function RightPanel({
         >
           <span
             onMouseDown={startResize}
-            style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 7, cursor: 'ew-resize', zIndex: 5 }}
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 7,
+              cursor: 'ew-resize',
+              zIndex: 5,
+            }}
           />
           <div
             style={{
@@ -458,7 +476,19 @@ export function RightPanel({
               {pluginViews.map((view) => (
                 <LauncherRow
                   key={view.id}
-                  icon={<span style={{ display: 'grid', placeItems: 'center', width: 16, height: 16, color: 'var(--mut)' }}>{view.icon}</span>}
+                  icon={
+                    <span
+                      style={{
+                        display: 'grid',
+                        placeItems: 'center',
+                        width: 16,
+                        height: 16,
+                        color: 'var(--mut)',
+                      }}
+                    >
+                      {view.icon}
+                    </span>
+                  }
                   label={view.title}
                   onClick={() => openTab({ id: newTabId(), kind: view.id, title: view.title })}
                 />
@@ -477,34 +507,36 @@ export function RightPanel({
               }}
             >
               <RegisterHistory.Provider value={registrarFor(tab.id)}>
-              {tab.kind === 'browser' ? (
-                <BrowserTab
-                  tab={tab}
-                  onPatch={(patch) => patchTab(tab.id, patch)}
-                  onNewTab={() => openTab({ id: newTabId(), kind: 'browser', title: 'New tab' })}
-                />
-              ) : tab.kind === 'files' ? (
-                <FilesTab
-                  tab={tab}
-                  onPatch={(patch) => patchTab(tab.id, patch)}
-                  onAttach={onAttach}
-                  onFileMenu={onFileMenu}
-                />
-              ) : (
-                (() => {
-                  const view = pluginViews.find((v) => v.id === tab.kind);
-                  const Body = view?.component;
-                  return Body ? (
-                    <div className="hs-rview" style={{ flex: 1, minHeight: 0, overflow: 'hidden auto' }}>
-                      <Body />
-                    </div>
-                  ) : null;
-                })()
-              )}
+                {tab.kind === 'browser' ? (
+                  <BrowserTab
+                    tab={tab}
+                    onPatch={(patch) => patchTab(tab.id, patch)}
+                    onNewTab={() => openTab({ id: newTabId(), kind: 'browser', title: 'New tab' })}
+                  />
+                ) : tab.kind === 'files' ? (
+                  <FilesTab
+                    tab={tab}
+                    onPatch={(patch) => patchTab(tab.id, patch)}
+                    onAttach={onAttach}
+                    onFileMenu={onFileMenu}
+                  />
+                ) : (
+                  (() => {
+                    const view = pluginViews.find((v) => v.id === tab.kind);
+                    const Body = view?.component;
+                    return Body ? (
+                      <div
+                        className="hs-rview"
+                        style={{ flex: 1, minHeight: 0, overflow: 'hidden auto' }}
+                      >
+                        <Body />
+                      </div>
+                    ) : null;
+                  })()
+                )}
               </RegisterHistory.Provider>
             </div>
           ))}
-
         </div>
       </div>
     </>
@@ -568,7 +600,16 @@ function LauncherRow({
       <span>{label}</span>
       <span style={{ flex: 1 }} />
       {chip && (
-        <span style={{ padding: '2px 7px', borderRadius: 6, background: 'var(--hov)', fontSize: 10.5, color: 'var(--mut)', flex: 'none' }}>
+        <span
+          style={{
+            padding: '2px 7px',
+            borderRadius: 6,
+            background: 'var(--hov)',
+            fontSize: 10.5,
+            color: 'var(--mut)',
+            flex: 'none',
+          }}
+        >
           {chip}
         </span>
       )}
@@ -647,7 +688,8 @@ function BrowserTab({
       if (title) onPatch({ title });
     };
     const onFound = (e: Event) => {
-      const result = (e as unknown as { result: { activeMatchOrdinal: number; matches: number } }).result;
+      const result = (e as unknown as { result: { activeMatchOrdinal: number; matches: number } })
+        .result;
       setFound({ active: result.activeMatchOrdinal, total: result.matches });
     };
     el.addEventListener('page-title-updated', onTitle);
@@ -786,7 +828,15 @@ function BrowserTab({
                     <span style={{ fontSize: 13, fontWeight: 620, color: 'var(--text)' }}>
                       {hostOf(tab.url ?? '')}
                     </span>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: 'var(--mut)' }}>
+                    <span
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        fontSize: 12,
+                        color: 'var(--mut)',
+                      }}
+                    >
                       {secure ? <LockClosedGlyph size={13} /> : <LockOpenGlyph size={13} />}
                       {secure ? 'The connection is encrypted' : 'The connection is not encrypted'}
                     </span>
@@ -834,7 +884,17 @@ function BrowserTab({
           )}
           {!loaded && <span className="hs-urlph">Enter a URL</span>}
           {!loaded && (
-            <span className="hs-urlgo" style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', flex: 'none' }}>
+            <span
+              className="hs-urlgo"
+              style={{
+                display: 'grid',
+                placeItems: 'center',
+                width: 24,
+                height: 24,
+                color: 'var(--dim)',
+                flex: 'none',
+              }}
+            >
               <GoGlyph size={12} />
             </span>
           )}
@@ -866,7 +926,14 @@ function BrowserTab({
           {menu && (
             <div
               onMouseLeave={() => setMenu(false)}
-              style={{ position: 'absolute', right: 0, top: 32, zIndex: 40, padding: 10, margin: -10 }}
+              style={{
+                position: 'absolute',
+                right: 0,
+                top: 32,
+                zIndex: 40,
+                padding: 10,
+                margin: -10,
+              }}
             >
               <div className="hs-menu" style={{ ...PANEL_MENU, padding: 6, gap: 2 }}>
                 <MItem
@@ -876,19 +943,49 @@ function BrowserTab({
                     setFinding(true);
                   }}
                 />
-                <MItem label="Print…" onClick={() => { setMenu(false); webviewRef.current?.print(); }} />
+                <MItem
+                  label="Print…"
+                  onClick={() => {
+                    setMenu(false);
+                    webviewRef.current?.print();
+                  }}
+                />
                 <MDivider />
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 10px', fontSize: 12, color: 'var(--mut)' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '5px 10px',
+                    fontSize: 12,
+                    color: 'var(--mut)',
+                  }}
+                >
                   <span style={{ flex: 1 }}>Zoom</span>
                   <ZoomStep label="−" onClick={() => stepZoom(-1)} />
-                  <span style={{ minWidth: 40, textAlign: 'center', fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>
+                  <span
+                    style={{
+                      minWidth: 40,
+                      textAlign: 'center',
+                      fontVariantNumeric: 'tabular-nums',
+                      color: 'var(--text)',
+                    }}
+                  >
                     {Math.round(zoom * 100)}%
                   </span>
                   <ZoomStep label="+" onClick={() => stepZoom(1)} />
                   <span
                     className="hs-hovbox-ink"
                     onClick={() => applyZoom(1)}
-                    style={{ display: 'grid', placeItems: 'center', width: 22, height: 22, borderRadius: 6, cursor: 'pointer', color: 'var(--dim)' }}
+                    style={{
+                      display: 'grid',
+                      placeItems: 'center',
+                      width: 22,
+                      height: 22,
+                      borderRadius: 6,
+                      cursor: 'pointer',
+                      color: 'var(--dim)',
+                    }}
                   >
                     <ReloadGlyph size={12} />
                   </span>
@@ -937,7 +1034,15 @@ function BrowserTab({
             }}
             style={{ ...PANEL_FIELD, height: 26, padding: '0 9px' }}
           />
-          <span style={{ fontSize: 11.5, color: 'var(--dim)', minWidth: 46, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+          <span
+            style={{
+              fontSize: 11.5,
+              color: 'var(--dim)',
+              minWidth: 46,
+              textAlign: 'right',
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
             {findText ? `${found.active}/${found.total}` : ''}
           </span>
           <StripButton onClick={() => step(false)}>
@@ -958,10 +1063,23 @@ function BrowserTab({
           style={{ flex: 1, minHeight: 0, background: '#fff' } as CSSProperties}
         />
       ) : (
-        <div className="hs-rview" style={{ flex: 1, minHeight: 0, display: 'grid', placeItems: 'center' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, transform: 'translateY(-24px)' }}>
+        <div
+          className="hs-rview"
+          style={{ flex: 1, minHeight: 0, display: 'grid', placeItems: 'center' }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 8,
+              transform: 'translateY(-24px)',
+            }}
+          >
             <GlobeGlyph size={40} style={{ color: 'var(--dim)' }} />
-            <span style={{ fontSize: 15, fontWeight: 620, color: 'var(--text)', marginTop: 4 }}>Start browsing</span>
+            <span style={{ fontSize: 15, fontWeight: 620, color: 'var(--text)', marginTop: 4 }}>
+              Start browsing
+            </span>
             <span style={{ fontSize: 12, color: 'var(--mut)' }}>Enter a URL to open a page</span>
           </div>
         </div>
@@ -1065,22 +1183,66 @@ function fileExt(path: string): string {
 /** What a file is, in the words a person uses for it. Anything unlisted is
  *  named by its own extension. */
 const FILE_KINDS: Record<string, string> = {
-  ppt: 'PowerPoint presentation', pptx: 'PowerPoint presentation', key: 'Keynote presentation',
-  doc: 'Word document', docx: 'Word document', rtf: 'Rich text document', odt: 'OpenDocument text',
-  xls: 'Excel workbook', xlsx: 'Excel workbook', ods: 'OpenDocument spreadsheet',
-  zip: 'ZIP archive', rar: 'RAR archive', '7z': '7-Zip archive', tar: 'TAR archive',
-  gz: 'Gzip archive', xz: 'XZ archive', bz2: 'Bzip2 archive',
-  exe: 'Application', msi: 'Windows installer', dll: 'Dynamic link library',
-  app: 'Application', deb: 'Debian package', rpm: 'RPM package', appimage: 'AppImage',
-  iso: 'Disc image', dmg: 'Disk image',
-  psd: 'Photoshop document', ai: 'Illustrator artwork', sketch: 'Sketch document',
-  xcf: 'GIMP image', tif: 'TIFF image', tiff: 'TIFF image', heic: 'HEIF image', raw: 'Camera raw image',
-  ttf: 'TrueType font', otf: 'OpenType font', woff: 'Web font', woff2: 'Web font',
-  db: 'Database', sqlite: 'SQLite database', sqlite3: 'SQLite database',
-  blend: 'Blender scene', obj: '3D model', fbx: '3D model', gltf: '3D model', glb: '3D model', stl: '3D model',
-  mkv: 'Matroska video', mov: 'QuickTime video', avi: 'AVI video', wmv: 'Windows Media video',
-  safetensors: 'Model weights', gguf: 'Model weights', onnx: 'Model weights', pt: 'Model weights',
-  bin: 'Binary', dat: 'Data file', pyc: 'Compiled Python', class: 'Compiled Java', wasm: 'WebAssembly module',
+  ppt: 'PowerPoint presentation',
+  pptx: 'PowerPoint presentation',
+  key: 'Keynote presentation',
+  doc: 'Word document',
+  docx: 'Word document',
+  rtf: 'Rich text document',
+  odt: 'OpenDocument text',
+  xls: 'Excel workbook',
+  xlsx: 'Excel workbook',
+  ods: 'OpenDocument spreadsheet',
+  zip: 'ZIP archive',
+  rar: 'RAR archive',
+  '7z': '7-Zip archive',
+  tar: 'TAR archive',
+  gz: 'Gzip archive',
+  xz: 'XZ archive',
+  bz2: 'Bzip2 archive',
+  exe: 'Application',
+  msi: 'Windows installer',
+  dll: 'Dynamic link library',
+  app: 'Application',
+  deb: 'Debian package',
+  rpm: 'RPM package',
+  appimage: 'AppImage',
+  iso: 'Disc image',
+  dmg: 'Disk image',
+  psd: 'Photoshop document',
+  ai: 'Illustrator artwork',
+  sketch: 'Sketch document',
+  xcf: 'GIMP image',
+  tif: 'TIFF image',
+  tiff: 'TIFF image',
+  heic: 'HEIF image',
+  raw: 'Camera raw image',
+  ttf: 'TrueType font',
+  otf: 'OpenType font',
+  woff: 'Web font',
+  woff2: 'Web font',
+  db: 'Database',
+  sqlite: 'SQLite database',
+  sqlite3: 'SQLite database',
+  blend: 'Blender scene',
+  obj: '3D model',
+  fbx: '3D model',
+  gltf: '3D model',
+  glb: '3D model',
+  stl: '3D model',
+  mkv: 'Matroska video',
+  mov: 'QuickTime video',
+  avi: 'AVI video',
+  wmv: 'Windows Media video',
+  safetensors: 'Model weights',
+  gguf: 'Model weights',
+  onnx: 'Model weights',
+  pt: 'Model weights',
+  bin: 'Binary',
+  dat: 'Data file',
+  pyc: 'Compiled Python',
+  class: 'Compiled Java',
+  wasm: 'WebAssembly module',
 };
 
 function fileKind(path: string): string {
@@ -1105,9 +1267,27 @@ function fileSize(bytes: number): string {
  *  and plain HTML. Everything else falls back to text or the system app. */
 const NATIVE_VIEW_EXTS = new Set([
   'pdf',
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg',
-  'mp4', 'webm', 'ogv', 'mp3', 'wav', 'flac', 'm4a', 'aac', 'ogg', 'opus',
-  'html', 'htm',
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'avif',
+  'bmp',
+  'ico',
+  'svg',
+  'mp4',
+  'webm',
+  'ogv',
+  'mp3',
+  'wav',
+  'flac',
+  'm4a',
+  'aac',
+  'ogg',
+  'opus',
+  'html',
+  'htm',
 ]);
 
 /** file:// URL for a local path, each segment percent-encoded. The drive
@@ -1239,9 +1419,12 @@ function FilesTab({
       setPreview({ path, native: true, size: 0 });
       return;
     }
-    const res = await fetch(`${window.hearthscale.harnessUrl}/fs/read?path=${encodeURIComponent(path)}`, {
-      headers: { authorization: `Bearer ${window.hearthscale.token}` },
-    });
+    const res = await fetch(
+      `${window.hearthscale.harnessUrl}/fs/read?path=${encodeURIComponent(path)}`,
+      {
+        headers: { authorization: `Bearer ${window.hearthscale.token}` },
+      },
+    );
     if (res.ok && mine === previewAsk.current) setPreview((await res.json()) as typeof preview);
   };
 
@@ -1294,30 +1477,42 @@ function FilesTab({
           <div
             className="hs-tabscroll"
             onClick={() => setTyping(listing?.path ?? '')}
-            style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', overflow: 'hidden auto', cursor: 'text' }}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              display: 'flex',
+              alignItems: 'center',
+              overflow: 'hidden auto',
+              cursor: 'text',
+            }}
           >
             {trail.map((crumb, i) => (
-                <span key={crumb.path} style={{ display: 'flex', alignItems: 'center', flex: 'none' }}>
-                  {i > 0 && <span style={{ color: 'var(--dim)', fontSize: 11, padding: '0 1px' }}>›</span>}
-                  <span
-                    className="hs-hovbox-ink"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void load(crumb.path);
-                    }}
-                    style={{
-                      padding: '3px 6px',
-                      borderRadius: 5,
-                      fontSize: 12,
-                      color: 'var(--mut)',
-                      whiteSpace: 'nowrap',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {crumb.label}
-                  </span>
+              <span
+                key={crumb.path}
+                style={{ display: 'flex', alignItems: 'center', flex: 'none' }}
+              >
+                {i > 0 && (
+                  <span style={{ color: 'var(--dim)', fontSize: 11, padding: '0 1px' }}>›</span>
+                )}
+                <span
+                  className="hs-hovbox-ink"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void load(crumb.path);
+                  }}
+                  style={{
+                    padding: '3px 6px',
+                    borderRadius: 5,
+                    fontSize: 12,
+                    color: 'var(--mut)',
+                    whiteSpace: 'nowrap',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {crumb.label}
                 </span>
-              ))}
+              </span>
+            ))}
             <span style={{ flex: 1, minWidth: 24, alignSelf: 'stretch' }} />
           </div>
         )}
@@ -1337,7 +1532,9 @@ function FilesTab({
         )}
       </div>
       <div className="hs-rview" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', borderRight: '1px solid var(--tipline)' }}>
+        <div
+          style={{ flex: 1, minWidth: 0, display: 'flex', borderRight: '1px solid var(--tipline)' }}
+        >
           {preview ? (
             preview.native ? (
               // Keyed by path so a new file mounts a fresh guest; a changed
@@ -1350,7 +1547,14 @@ function FilesTab({
               />
             ) : preview.binary ? (
               <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 12,
+                  }}
+                >
                   <span style={{ fontSize: 12, color: 'var(--mut)' }}>
                     {fileKind(preview.path)} · {fileSize(preview.size)}
                   </span>
@@ -1401,15 +1605,36 @@ function FilesTab({
             )
           ) : (
             <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, transform: 'translateY(-24px)' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 8,
+                  transform: 'translateY(-24px)',
+                }}
+              >
                 <FolderGlyph size={36} style={{ color: 'var(--dim)' }} />
-                <span style={{ fontSize: 15, fontWeight: 620, color: 'var(--text)', marginTop: 4 }}>Open file</span>
-                <span style={{ fontSize: 12, color: 'var(--mut)' }}>Select a file from the workspace tree</span>
+                <span style={{ fontSize: 15, fontWeight: 620, color: 'var(--text)', marginTop: 4 }}>
+                  Open file
+                </span>
+                <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+                  Select a file from the workspace tree
+                </span>
               </div>
             </div>
           )}
         </div>
-        <div style={{ width: '44%', minWidth: 190, maxWidth: 340, flex: 'none', display: 'flex', flexDirection: 'column' }}>
+        <div
+          style={{
+            width: '44%',
+            minWidth: 190,
+            maxWidth: 340,
+            flex: 'none',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
           <div style={{ flex: 'none', padding: '10px 10px 6px' }}>
             <span
               className="hs-url"
@@ -1434,10 +1659,26 @@ function FilesTab({
               <span className="hs-urlph hs-ph-icon">Filter files…</span>
             </span>
           </div>
-          <div ref={treeBox} className="hs-scroll" style={{ flex: 1, minHeight: 0, overflow: 'hidden auto', padding: '2px 8px 10px', display: 'flex', flexDirection: 'column' }}>
+          <div
+            ref={treeBox}
+            className="hs-scroll"
+            style={{
+              flex: 1,
+              minHeight: 0,
+              overflow: 'hidden auto',
+              padding: '2px 8px 10px',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
             {parent && (
               <TreeRow
-                icon={<TreeChevronGlyph size={11} style={{ color: 'var(--dim)', transform: 'rotate(180deg)' }} />}
+                icon={
+                  <TreeChevronGlyph
+                    size={11}
+                    style={{ color: 'var(--dim)', transform: 'rotate(180deg)' }}
+                  />
+                }
                 name={parent.label}
                 onClick={() => void load(parent.path)}
               />

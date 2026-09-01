@@ -32,11 +32,6 @@ directoryRouter.get('/directory/devices', async (req, res) => {
   const self = await resolveDevice(req.headers.authorization);
   if (!self) return res.status(401).json({ ok: false, error: 'Unknown device token' });
 
-  await db
-    .update(linkedDevice)
-    .set({ lastSeenAt: new Date() })
-    .where(eq(linkedDevice.id, self.id));
-
   const rows = await db
     .select()
     .from(linkedDevice)
@@ -48,7 +43,6 @@ directoryRouter.get('/directory/devices', async (req, res) => {
     devices: rows.map((row) => ({
       endpointId: row.endpointId,
       name: row.name,
-      lastSeenAt: row.lastSeenAt,
       self: row.id === self.id,
     })),
   });
@@ -59,9 +53,6 @@ directoryRouter.delete('/directory/device', async (req, res) => {
   if (!db) return res.status(503).json({ ok: false, error: 'Database not configured' });
   const self = await resolveDevice(req.headers.authorization);
   if (!self) return res.status(401).json({ ok: false, error: 'Unknown device token' });
-  await db
-    .update(linkedDevice)
-    .set({ revokedAt: new Date() })
-    .where(eq(linkedDevice.id, self.id));
+  await db.update(linkedDevice).set({ revokedAt: new Date() }).where(eq(linkedDevice.id, self.id));
   return res.status(204).end();
 });

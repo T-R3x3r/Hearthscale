@@ -14,7 +14,7 @@ import {
 } from 'react';
 import type { ModelInfo, TierBundle } from '@hearthscale/contract';
 import { LOOPBACK_PORT } from '@hearthscale/contract';
-import type { PluginEntry, SessionData, SessionEvent } from '@hearthscale/harness';
+import type { Ask, PlatformEvent, PluginEntry, SessionData } from '@hearthscale/contract';
 import {
   anchorFrom,
   ArchiveGlyph,
@@ -23,8 +23,6 @@ import {
   CloudGlyph,
   GearGlyph,
   LaptopGlyph,
-  LockClosedGlyph,
-  LockOpenGlyph,
   Mark,
   MDivider,
   MenuSurface,
@@ -41,9 +39,16 @@ import {
   TrashGlyph,
   type MenuAnchor,
 } from '@hearthscale/ui';
-import { createSession, deleteSession, listPlugins, listSessions, subscribeEvents } from '../api.ts';
+import {
+  answerAsk,
+  createSession,
+  deleteSession,
+  listPlugins,
+  listSessions,
+  subscribeEvents,
+} from '../api.ts';
 import { useViews } from '../workspace.tsx';
-import { ChatView, type AccessLevel } from './ChatView.tsx';
+import { ChatView } from './ChatView.tsx';
 import { PANEL_DEFAULT, RightPanel, newTabId, type PanelState } from './RightPanel.tsx';
 import { Sidebar, type ShellPlugin } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
@@ -56,7 +61,6 @@ interface SessionMemory {
   draft?: string;
   /** Files handed to the next message as context, by absolute path. */
   attached?: string[];
-  access?: AccessLevel;
   model?: string;
   panel?: PanelState;
 }
@@ -76,6 +80,7 @@ export function Shell() {
   const [menuPlugin, setMenuPlugin] = useState<string | null>(null);
   const [menuFile, setMenuFile] = useState<string | null>(null);
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
+  const [globalAsk, setGlobalAsk] = useState<Ask | null>(null);
   const [ctxPct, setCtxPct] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState<string | undefined>();
@@ -84,7 +89,7 @@ export function Shell() {
 
   const views = useViews();
   const menuTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const listeners = useRef(new Set<(event: SessionEvent) => void>());
+  const listeners = useRef(new Set<(event: PlatformEvent) => void>());
 
   const refreshSessions = useCallback(async () => {
     const list = await listSessions();
@@ -94,14 +99,20 @@ export function Shell() {
 
   // One subscription for the window's lifetime; the chat view listens
   // through the fan-out, and a finished turn anywhere refreshes the lists.
+  // Asks with no session — the files panel confirming a protected read —
+  // float over the shell instead of a transcript.
   useEffect(() => {
     return subscribeEvents((event) => {
       for (const listener of listeners.current) listener(event);
       if (event.type === 'finished') void refreshSessions();
+      if (event.type === 'ask/opened' && !event.ask.sessionId) setGlobalAsk(event.ask);
+      if (event.type === 'ask/closed') {
+        setGlobalAsk((current) => (current && current.id === event.askId ? null : current));
+      }
     });
   }, [refreshSessions]);
 
-  const subscribeTurn = useCallback((fn: (event: SessionEvent) => void) => {
+  const subscribeTurn = useCallback((fn: (event: PlatformEvent) => void) => {
     listeners.current.add(fn);
     return () => listeners.current.delete(fn);
   }, []);
@@ -145,7 +156,7 @@ export function Shell() {
 
   const shellPlugins: ShellPlugin[] = useMemo(() => {
     const fromCatalog = plugins
-      .filter((p) => p.enabled && p.manifest.surfaces.includes('desktop'))
+      .filter((p) => p.enabled)
       .map((p) => {
         const view = views.find((v) => v.id === p.manifest.id);
         return {
@@ -253,7 +264,6 @@ export function Shell() {
   );
   const modelIsCloud = modelInfo?.location === 'cloud';
   const contextTokens = (modelInfo?.contextLength || defaultModel?.contextLength) ?? 16384;
-  const access: AccessLevel = mem.access ?? 'Supervised';
 
   const activeView = views.find((v) => v.id === selPlugin);
   const showChat = !activeView || selPlugin === 'chat';
@@ -286,7 +296,7 @@ export function Shell() {
     if (selSession) return selSession;
     const s = await createSession(selPlugin);
     await refreshSessions();
-    // What the unsaved screen carried — model, access level, panel — is
+    // What the unsaved screen carried — model, panel — is
     // the new session's, so the send that creates it changes nothing.
     setMemory((m) => ({ ...m, [s.id]: { ...(m[`new:${selPlugin}`] ?? {}), draft: '' } }));
     setSelSession(s.id);
@@ -319,7 +329,14 @@ export function Shell() {
         overflow: 'hidden',
       }}
     >
-      <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', background: 'var(--fadeL)' }} />
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          background: 'var(--fadeL)',
+        }}
+      />
       <div
         style={{
           position: 'absolute',
@@ -354,7 +371,10 @@ export function Shell() {
       <TitleBar onSettings={() => setSettingsOpen(true)} />
 
       <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
-        <div className="hs-side" style={{ flex: 'none', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div
+          className="hs-side"
+          style={{ flex: 'none', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+        >
           <Sidebar
             collapsed={collapsed}
             plugins={shellPlugins}
@@ -452,7 +472,14 @@ export function Shell() {
                 >
                   {pluginLogo}
                 </span>
-                <span style={{ fontSize: 15.5, fontWeight: 620, color: 'var(--mut)', whiteSpace: 'nowrap' }}>
+                <span
+                  style={{
+                    fontSize: 15.5,
+                    fontWeight: 620,
+                    color: 'var(--mut)',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
                   {pluginName}
                 </span>
                 {pluginHasSessions && <Tip style={{ top: 34, left: 0 }} title="New session" />}
@@ -523,7 +550,11 @@ export function Shell() {
                     <Tip
                       style={{ top: 32, right: 0 }}
                       title={modelIsCloud ? 'Runs in the cloud' : 'Runs locally'}
-                      sub={modelIsCloud ? `via ${modelId?.split(':')[1]?.split('/')[0] ?? 'provider'}` : 'on this computer'}
+                      sub={
+                        modelIsCloud
+                          ? `via ${modelId?.split(':')[1]?.split('/')[0] ?? 'provider'}`
+                          : 'on this computer'
+                      }
                     />
                   )}
                 </span>
@@ -549,7 +580,16 @@ export function Shell() {
               )}
             </div>
 
-            <div className="hs-crow" style={{ position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex' }}>
+            <div
+              className="hs-crow"
+              style={{
+                position: 'relative',
+                flex: 1,
+                minHeight: 0,
+                overflow: 'hidden',
+                display: 'flex',
+              }}
+            >
               <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
                 {showChat ? (
                   <ChatView
@@ -564,9 +604,6 @@ export function Shell() {
                     subscribeTurn={subscribeTurn}
                     model={mem.model ?? session?.model}
                     contextTokens={contextTokens}
-                    access={access}
-                    onAccessClick={(e) => openMenu('access', e)}
-                    accessMenuOpen={menu?.key === 'access'}
                     onCtxClick={(e) => openMenu('ctx', e)}
                     ctxMenuOpen={menu?.key === 'ctx'}
                     onContextPct={setCtxPct}
@@ -608,7 +645,12 @@ export function Shell() {
             }}
           />
           <MDivider />
-          <MItem danger icon={<TrashGlyph size={14} />} label="Remove plugin" onClick={closeMenus} />
+          <MItem
+            danger
+            icon={<TrashGlyph size={14} />}
+            label="Remove plugin"
+            onClick={closeMenus}
+          />
         </MenuSurface>
       )}
 
@@ -682,47 +724,17 @@ export function Shell() {
         </MenuSurface>
       )}
 
-      {menu?.key === 'access' && (
-        <MenuSurface anchor={menu} dir="up" onDismiss={closeMenus} minWidth={216}>
-          <MItem
-            icon={<LockClosedGlyph size={14} />}
-            label="Supervised"
-            sub="Approves every action"
-            selected={access === 'Supervised'}
-            checked={access === 'Supervised'}
-            onClick={() => {
-              patchMem({ access: 'Supervised' });
-              closeMenus();
-            }}
-          />
-          <MItem
-            icon={<PencilGlyph size={14} />}
-            label="Auto-accept edits"
-            sub="Edits apply automatically"
-            selected={access === 'Auto-accept edits'}
-            checked={access === 'Auto-accept edits'}
-            onClick={() => {
-              patchMem({ access: 'Auto-accept edits' });
-              closeMenus();
-            }}
-          />
-          <MItem
-            icon={<LockOpenGlyph size={14} />}
-            label="Full access"
-            sub="No approval prompts"
-            selected={access === 'Full access'}
-            checked={access === 'Full access'}
-            onClick={() => {
-              patchMem({ access: 'Full access' });
-              closeMenus();
-            }}
-          />
-        </MenuSurface>
-      )}
-
       {menu?.key === 'ctx' && (
         <MenuSurface anchor={menu} align="right" dir="up" onDismiss={closeMenus} minWidth={0}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '3px 6px', whiteSpace: 'nowrap' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 2,
+              padding: '3px 6px',
+              whiteSpace: 'nowrap',
+            }}
+          >
             <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text)' }}>
               Context {ctxPct}% full
             </span>
@@ -731,6 +743,74 @@ export function Shell() {
             </span>
           </div>
         </MenuSurface>
+      )}
+
+      {globalAsk && (
+        <div
+          className="hs-menu"
+          style={{
+            position: 'absolute',
+            right: 20,
+            bottom: 20,
+            zIndex: 60,
+            width: 340,
+            padding: '13px 15px',
+            borderRadius: 12,
+            background: 'var(--tipbg)',
+            backdropFilter: 'blur(14px) saturate(1.35)',
+            WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+            border: '1px solid var(--tipline)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <span style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.6 }}>
+            Open{' '}
+            <span
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: 11.5,
+                padding: '1px 6px',
+                borderRadius: 6,
+                background: 'var(--hov)',
+                wordBreak: 'break-all',
+              }}
+            >
+              {globalAsk.facts.path}
+            </span>
+            ? This path holds credentials or another program's secrets.
+          </span>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <span
+              className="hs-glassbtn"
+              onClick={() => void answerAsk(globalAsk.id, { allow: false })}
+              style={{
+                padding: '5px 14px',
+                borderRadius: 8,
+                fontSize: 12.5,
+                cursor: 'pointer',
+                userSelect: 'none',
+              }}
+            >
+              Deny
+            </span>
+            <span
+              className="hs-glassbtn hs-hovink"
+              onClick={() => void answerAsk(globalAsk.id, { allow: true })}
+              style={{
+                padding: '5px 14px',
+                borderRadius: 8,
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+                userSelect: 'none',
+              }}
+            >
+              Open once
+            </span>
+          </div>
+        </div>
       )}
 
       {settingsOpen && (

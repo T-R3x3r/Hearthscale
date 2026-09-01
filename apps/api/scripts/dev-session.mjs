@@ -13,11 +13,9 @@
  * exchange; that is checked by hand against the deployed api.
  *
  *   pnpm dev:session                 # seed a session, print the cookie
- *   pnpm dev:session --device        # also seed a device for `fake-device`
  *
  * Refuses to run against a non-local database.
  */
-import { createHash } from 'node:crypto';
 import { makeSignature } from 'better-auth/crypto';
 import { createDatabase, createPool, migrateToLatest } from '@hearthscale/db';
 
@@ -27,16 +25,10 @@ const USER = {
   email: 'local-dev@hearthscale.test',
 };
 const SESSION = { id: 'local-dev-session', token: 'local-dev-session-token' };
-const DEVICE = {
-  id: '00000000-0000-4000-8000-0000000000aa',
-  token: 'tok_local_dev_fake_device_token',
-  name: 'Fake Mac mini',
-};
 const COOKIE_NAME = 'better-auth.session_token';
 
 const databaseUrl = process.env.DATABASE_URL ?? '';
 const secret = process.env.BETTER_AUTH_SECRET ?? '';
-const withDevice = process.argv.includes('--device');
 
 function fail(message) {
   console.error(`dev:session — ${message}`);
@@ -84,31 +76,12 @@ try {
     [SESSION.id, SESSION.token, USER.id],
   );
 
-  if (withDevice) {
-    await pool.query(
-      `insert into hearthscale.device (id, user_id, name, token_hash, online, models, created_at)
-       values ($1, $2, $3, $4, false, '[]'::jsonb, now())`,
-      [
-        DEVICE.id,
-        USER.id,
-        DEVICE.name,
-        createHash('sha256').update(DEVICE.token, 'utf8').digest('hex'),
-      ],
-    );
-  }
-
   const value = `${SESSION.token}.${await makeSignature(SESSION.token, secret)}`;
   const publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:5173';
 
   console.log(`Seeded ${USER.email} — session valid for 30 days.\n`);
   console.log('Paste this into the browser console at %s, then reload:\n', publicUrl);
   console.log(`  document.cookie = '${COOKIE_NAME}=${value}; path=/'\n`);
-  if (withDevice) {
-    console.log('Bring its device online (pairing already done for you):\n');
-    console.log(
-      `  node packages/fake-device/dist/cli.js --broker ${process.env.BROKER_URL ?? 'http://127.0.0.1:8080'} --token ${DEVICE.token} --name "${DEVICE.name}" --tps 4\n`,
-    );
-  }
   if (!process.env.GOOGLE_CLIENT_ID) {
     console.log(
       'Note: GOOGLE_CLIENT_ID is empty, so the API mounts no auth routes at all and\n' +

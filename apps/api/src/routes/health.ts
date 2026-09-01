@@ -6,7 +6,7 @@
  * run with no database at all, so a missing one is information, not an error.
  */
 import { Router } from 'express';
-import { hasAuth, hasBrokerCredentials, hasDatabase } from '../config.js';
+import { hasAuth, hasDatabase } from '../config.js';
 
 export const healthRouter: Router = Router();
 
@@ -16,7 +16,6 @@ healthRouter.get('/health', (_req, res) => {
     service: 'hearthscale-api',
     db: hasDatabase() ? 'configured' : 'not-configured',
     auth: hasAuth() ? 'configured' : 'not-configured',
-    broker: hasBrokerCredentials() ? 'configured' : 'not-configured',
     time: new Date().toISOString(),
   });
 });

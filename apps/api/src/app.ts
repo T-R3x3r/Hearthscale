@@ -10,8 +10,6 @@ import { toNodeHandler } from 'better-auth/node';
 import { auth } from './auth/auth.js';
 import { config } from './config.js';
 import { healthRouter } from './routes/health.js';
-import { runtimeRouter } from './routes/runtime.js';
-import { devicesRouter } from './routes/devices.js';
 import { downloadsRouter } from './routes/downloads.js';
 import { waitlistRouter } from './routes/waitlist.js';
 import { adminRouter } from './routes/admin.js';
@@ -48,14 +46,9 @@ export function createApp(): Express {
 
   // JSON body parsing for the product routes. Mounted here rather than
   // globally so the static-site path stays untouched.
-  // Stream checkpoints send the full accumulated assistant message. One
-  // Unicode character can occupy four UTF-8 bytes, so this byte ceiling sits
-  // above the route's explicit 200k-character limit.
-  app.use('/api', express.json({ limit: '1mb' }));
+  app.use('/api', express.json({ limit: '64kb' }));
 
   app.use('/api', healthRouter);
-  app.use('/api', runtimeRouter);
-  app.use('/api', devicesRouter);
   app.use('/api', downloadsRouter);
   app.use('/api', waitlistRouter);
   app.use('/api', adminRouter);

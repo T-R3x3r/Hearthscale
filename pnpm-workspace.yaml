@@ -1,8 +1,9 @@
 # Hearthscale monorepo. apps/* are the programs (desktop = the Electron
 # client, inference = the Rust inference client, api = the device directory,
 # landing = the site); packages/* are the shared libraries (ui = the design
-# system, contract = the inference contract, harness = the agent runtime, db =
-# the Postgres layer). The plan for what this becomes is docs/PLATFORM.md.
+# system, contract = the shared contracts, agent = the engine, platform =
+# identity/consent/the session API, app-sdk = the app contract's types, db =
+# the Postgres layer). The plan is docs/PLATFORM.md.
 #
 # `apps/inference` is a separate Cargo workspace; pnpm's only business inside
 # it is `shell/ui`, the Tauri shell's webview frontend, which consumes the

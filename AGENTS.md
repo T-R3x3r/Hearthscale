@@ -93,8 +93,9 @@ which slice each move happens.
 
 ```
 apps/
-  desktop/     The Electron client. Today it also hosts the harness in its main
-               process; the harness moves out into the hearthp daemon (Slice 1-3).
+  desktop/     The Electron client. It attaches to a running platform through
+               the discovery file, otherwise starts it in-process; the
+               standalone hearthp daemon arrives in Slice 6.
   inference/   The Rust inference client — its own Cargo workspace.
     hearthd/     The daemon: engine supervision, models, iroh, the contract.
     shell/       The Tauri shell (tray, dashboard); shell/ui is the one pnpm member inside.
@@ -102,9 +103,16 @@ apps/
   landing/     hearthscale.com — the marketing site.
 packages/
   ui/          @hearthscale/ui — the design system: theme + components.
-  contract/    The inference contract: generation, control, extension types.
-  harness/     The TypeScript agent runtime; splits into packages/agent and
-               packages/platform in Slice 1.
+  contract/    The shared contracts: inference (generation, control), the
+               session-API vocabulary (PLATFORM_API, principals, grants, asks,
+               events), and the plugin manifest.
+  agent/       @hearthscale/agent — the engine: the loop, the session store,
+               compaction, the core tools. No listener, no consent decisions.
+  platform/    @hearthscale/platform — identity, grants, the consent broker,
+               the session API, the plugin host, the boot sequence (lock,
+               keychain token, discovery file).
+  app-sdk/     @hearthscale/app — the app contract's published types (§7);
+               the implementation lands in Slice 3.
   db/          The Drizzle/Postgres layer behind apps/api.
 examples/
   plugin-example/, provider-example/, theme-example/
@@ -124,7 +132,7 @@ command builds or tests.
 pnpm install
 pnpm typecheck · pnpm lint · pnpm build · pnpm format
 pnpm --filter @hearthscale/desktop dev      # the Electron app
-pnpm --filter @hearthscale/harness serve    # the harness dev runner
+pnpm --filter @hearthscale/platform serve   # the platform dev runner (scratch root, token `dev`)
 ```
 
 For the Rust side, **always redirect the Cargo target directory** — the repo
@@ -142,10 +150,7 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
   list does not yet cover.
 - `apps/landing` still links to `app.hearthscale.com`, the deleted web app;
   the link is dead until the landing's own pass.
-- `apps/api` still carries the relay-era routes and tables (`devices.ts`, the
-  admin activity views, `device`, `pairing_code`, `conversation`, `message`)
-  that Slice 1 prunes, and its static-dist path looks for a folder that no
-  longer exists.
+- `apps/api`'s static-dist path looks for a folder that no longer exists.
 - `pnpm typecheck` and `cargo check --workspace` are clean.
 
 ## What is decided

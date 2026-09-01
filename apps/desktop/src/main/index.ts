@@ -1,10 +1,10 @@
 /**
- * Electron main process: the harness host. It boots the session server on
- * an ephemeral loopback port with a per-run token, hands both to the
- * renderer through the preload script, and opens the window. The renderer
- * is a client of the session API — no product data crosses Electron IPC.
+ * Electron main process: the client's window host, and the platform's
+ * supervisor. It attaches to a running `hearthp` through the discovery
+ * file, otherwise starts the platform in-process; the renderer reaches the
+ * session API with the keychain token, handed over IPC — never on the
+ * command line, never in the bundle.
  */
-import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
 import { join } from 'node:path';
@@ -20,34 +20,47 @@ import {
   shell,
 } from 'electron';
 import { loadTheme, readAppearance, themeColor } from '../shared/appearance.ts';
-import type { TierBundle } from '@hearthscale/contract';
+import { PLATFORM_API, type PlatformHello } from '@hearthscale/contract';
 import {
-  FolderGrants,
-  LoopbackProvider,
-  PluginHost,
-  connectMcpServers,
-  filePolicy,
-  startServer,
-  type McpConnections,
-} from '@hearthscale/harness';
-import { chatHarness } from './chat.ts';
+  KeychainSecretStore,
+  platformDataRoot,
+  readDiscovery,
+  startPlatform,
+} from '@hearthscale/platform';
 import { loadPlatform } from './platform/platform.ts';
 
-/** The bundle's chat model is the harness's model — there is no model
- *  menu — and its utility model, where one exists, folds summaries. */
-async function resolveModels(
-  provider: LoopbackProvider,
-): Promise<{ model: string; summaryModel: string; contextTokens: number }> {
-  const res = await fetch(`${provider.baseUrl}/control/bundle`);
-  if (!res.ok) throw new Error(`bundle: HTTP ${res.status}`);
-  const bundle = (await res.json()) as TierBundle;
-  const chat = bundle.models.find((m) => m.role === 'chat');
-  if (!chat) throw new Error('the installed bundle has no chat model');
-  const utility = bundle.models.find((m) => m.role === 'utility');
+interface PlatformConnection {
+  url: string;
+  token: string;
+  /** Stops the platform when this process owns it; attaching owns nothing. */
+  close(): Promise<void>;
+}
+
+/** Attaches to a live daemon or starts one. A daemon found through the
+ *  discovery file is verified by `instanceId` before its port is trusted,
+ *  so a stale file naming a port another process now owns fails with a
+ *  named error instead of connecting. */
+async function connectPlatform(): Promise<PlatformConnection> {
+  const dataRoot = platformDataRoot();
+  const secrets = new KeychainSecretStore(dataRoot);
+  const discovery = await readDiscovery(dataRoot);
+  if (discovery) {
+    const url = `http://127.0.0.1:${discovery.port}`;
+    try {
+      const hello = (await (await fetch(`${url}/hello`)).json()) as PlatformHello;
+      if (hello.instanceId === discovery.instanceId && hello.api === PLATFORM_API) {
+        const token = await secrets.get('token');
+        if (token) return { url, token, close: async () => {} };
+      }
+    } catch {
+      // The port answered nothing; the file is stale and a start decides.
+    }
+  }
+  const platform = await startPlatform({ secrets });
   return {
-    model: chat.id,
-    summaryModel: (utility ?? chat).id,
-    contextTokens: chat.contextLength,
+    url: `http://127.0.0.1:${platform.port}`,
+    token: platform.token,
+    close: platform.close,
   };
 }
 
@@ -74,71 +87,40 @@ function captionOverlay(symbol: string) {
 async function start(): Promise<void> {
   const platform = await loadPlatform();
   const dataDir = platform.dataDir();
-  await mkdir(dataDir, { recursive: true });
 
-  // Themes and plugins install once for every Hearthscale app on the
-  // machine; `shared` sits beside each app's own data directory.
+  // The client's own files (appearance, community themes) stay under the
+  // client data directory; the platform owns its own data root.
   const sharedDir = join(dataDir, '..', 'shared');
+  await mkdir(dataDir, { recursive: true });
   await mkdir(join(sharedDir, 'themes'), { recursive: true });
-  await mkdir(join(sharedDir, 'plugins'), { recursive: true });
 
-  const provider = new LoopbackProvider();
-  let models: { model: string; summaryModel: string; contextTokens: number };
+  let conn: PlatformConnection;
   try {
-    await provider.hello();
-    models = await resolveModels(provider);
+    conn = await connectPlatform();
   } catch (e) {
     dialog.showErrorBox(
       'Hearthscale',
-      `The Hearthscale inference client is not reachable on this computer.\n\n${
-        e instanceof Error ? e.message : String(e)
-      }`,
+      `The Hearthscale platform could not start.\n\n${e instanceof Error ? e.message : String(e)}`,
     );
     app.quit();
     return;
   }
+  console.log(`session server on ${conn.url}`);
 
-  const grants = new FolderGrants(join(dataDir, 'grants.json'));
-  await grants.load();
-
-  // A broken MCP config or a server that will not start must not keep the
-  // app from opening; it is reported and the session runs without it.
-  let mcp: McpConnections = { tools: [], close: async () => {} };
-  try {
-    mcp = await connectMcpServers(join(dataDir, 'mcp.json'));
-    if (mcp.tools.length) console.log(`mcp: ${mcp.tools.map((t) => t.definition.name).join(', ')}`);
-  } catch (e) {
-    console.warn(`mcp: ${e instanceof Error ? e.message : e}`);
-  }
-
-  const harness = chatHarness(provider, dataDir);
-  harness.tools.push(...mcp.tools);
-
-  const plugins = new PluginHost(sharedDir, { provider, controlUrl: provider.baseUrl });
-  await plugins.init();
-
-  const token = randomUUID();
-  const server = await startServer({
-    harnesses: [harness],
-    plugins,
-    provider,
-    policy: filePolicy(grants),
-    grants,
-    ...models,
-    dataDir,
-    port: 0,
-    token,
+  // The renderer asks for the connection over IPC: the token never rides
+  // the command line, where any code in the renderer could read it from
+  // process.argv.
+  ipcMain.on('hs:conn', (event) => {
+    event.returnValue = { url: conn.url, token: conn.token };
   });
-  console.log(`harness server on http://127.0.0.1:${server.port}`);
 
-  // Quit waits briefly for the server and MCP children so running turns
-  // settle and persist; a hung close must still not trap the user in a
-  // zombie process.
+  // Quit waits briefly for the platform so running turns settle and
+  // persist; a hung close must still not trap the user in a zombie
+  // process.
   app.on('window-all-closed', () => {
-    void Promise.race([
-      Promise.all([server.close(), mcp.close()]),
-      new Promise((resolve) => setTimeout(resolve, 2000)),
-    ]).finally(() => app.quit());
+    void Promise.race([conn.close(), new Promise((resolve) => setTimeout(resolve, 2000))]).finally(
+      () => app.quit(),
+    );
   });
 
   // The preload script re-reads appearance from these paths. They travel as
@@ -163,11 +145,10 @@ async function start(): Promise<void> {
         : appearance.scheme);
     return {
       bg: (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#0b0b0c' : '#eef0f2'),
-      symbol: (theme && themeColor(theme.css, 'capt')) ?? (scheme === 'dark' ? '#46484e' : '#b0b5be'),
+      symbol:
+        (theme && themeColor(theme.css, 'capt')) ?? (scheme === 'dark' ? '#46484e' : '#b0b5be'),
       source: (theme?.base ?? (appearance.scheme === 'system' ? 'system' : appearance.scheme)) as
-        | 'system'
-        | 'light'
-        | 'dark',
+        'system' | 'light' | 'dark',
     };
   };
   const { bg, symbol, source } = frameColors();
@@ -192,7 +173,6 @@ async function start(): Promise<void> {
       : { titleBarOverlay: captionOverlay(symbol) }),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.mjs'),
-      additionalArguments: [`--harness-port=${server.port}`, `--harness-token=${token}`],
       // The right panel's browser view renders through <webview>.
       webviewTag: true,
       // ESM preloads need the sandbox off; context isolation stays on and
@@ -356,7 +336,7 @@ async function start(): Promise<void> {
   // few seconds and print the API token, so a build can be checked and
   // driven without eyes on the screen. Dev-run only, off unless set.
   if (process.env.HEARTHSCALE_SHOT) {
-    console.log(`verification token: ${token}`);
+    console.log(`verification token: ${conn.token}`);
     win.webContents.on('console-message', (event) => {
       console.log(`[renderer:${event.level}] ${event.message}`);
     });

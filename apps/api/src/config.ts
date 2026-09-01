@@ -7,15 +7,6 @@ const port = Number(process.env.PORT ?? 3001);
 const nodeEnv = process.env.NODE_ENV ?? 'development';
 const publicUrl = (process.env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
 const siteDomain = (process.env.SITE_DOMAIN ?? '').replace(/^\./, '').trim();
-const configuredBrowserBrokerUrl = (process.env.PUBLIC_BROKER_URL ?? '').trim();
-const browserBrokerCandidate =
-  configuredBrowserBrokerUrl ||
-  (siteDomain
-    ? `wss://broker.${siteDomain}`
-    : nodeEnv === 'production'
-      ? ''
-      : 'ws://127.0.0.1:8080');
-const browserBrokerUrl = normaliseWebSocketOrigin(browserBrokerCandidate);
 
 export const config = {
   port,
@@ -39,23 +30,9 @@ export const config = {
   /** Postgres. Unset ⇒ the site still boots; product routes answer 503. */
   databaseUrl: process.env.DATABASE_URL ?? '',
 
-  /** Broker base URL for server-to-server calls (pairing confirm, disconnect). */
-  brokerUrl: process.env.BROKER_URL ?? 'http://127.0.0.1:8080',
-  /**
-   * Public WebSocket origin returned to the SPA. This is deliberately separate
-   * from `brokerUrl`: the API may reach `http://broker:8080` inside a container
-   * network while a browser must use `wss://broker.<site-domain>`.
-   *
-   * An unconfigured production site keeps serving the marketing surface and
-   * reports chat as unavailable instead of pointing a browser at localhost.
-   */
-  browserBrokerUrl,
-  /** Shared secret for the broker's `/internal/*` endpoints. */
-  internalApiSecret: process.env.INTERNAL_API_SECRET ?? '',
-
   /** Canonical origin Better Auth uses to construct Google's callback URL. */
   publicUrl,
-  /** Apex domain used to share the session with `broker.<domain>`. */
+  /** Apex domain the session cookie is scoped to. */
   siteDomain,
   // Trimmed: these three are pasted by hand into secret stores, and a stray
   // leading space in GOOGLE_CLIENT_ID reaches Google as a different client
@@ -79,22 +56,15 @@ export const config = {
 
   /**
    * Every public surface may initiate auth and receive its final redirect.
-   *
-   * `admin.` is here because the operator console signs in on its own host:
    * Better Auth validates the browser's Origin and the `callbackURL` against
-   * this list. Google is unaffected — the OAuth redirect URI comes from
-   * `baseURL` (the app host) whichever surface started the flow.
+   * this list; the OAuth redirect URI itself comes from `baseURL`.
    */
-  trustedOrigins: [
-    publicUrl,
-    ...(siteDomain
-      ? [`https://${siteDomain}`, `https://app.${siteDomain}`, `https://admin.${siteDomain}`]
-      : []),
-  ].filter((origin, index, all) => all.indexOf(origin) === index),
+  trustedOrigins: [publicUrl, ...(siteDomain ? [`https://${siteDomain}`] : [])].filter(
+    (origin, index, all) => all.indexOf(origin) === index,
+  ),
 } as const;
 
 export const hasDatabase = (): boolean => config.databaseUrl !== '';
-export const hasBrokerCredentials = (): boolean => config.internalApiSecret !== '';
 
 /** Better Auth is all-or-nothing; the marketing site remains available otherwise. */
 export const hasAuth = (): boolean =>
@@ -102,15 +72,3 @@ export const hasAuth = (): boolean =>
   config.auth.secret.length >= 32 &&
   config.auth.googleClientId !== '' &&
   config.auth.googleClientSecret !== '';
-
-function normaliseWebSocketOrigin(value: string): string {
-  if (value === '') return '';
-  try {
-    const url = new URL(value);
-    if ((url.protocol !== 'ws:' && url.protocol !== 'wss:') || url.pathname !== '/') return '';
-    return url.toString().replace(/\/+$/, '');
-  } catch {
-    // Invalid deployment config must not take down the marketing site.
-    return '';
-  }
-}

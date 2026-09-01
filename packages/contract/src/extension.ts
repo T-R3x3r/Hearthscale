@@ -1,22 +1,21 @@
 /**
- * The extension platform's shared shapes (`docs/PLATFORM.md` §7).
+ * The plugin platform's shared shapes (`docs/PLATFORM.md` §7 replaces this
+ * with the app contract in Slice 3).
  *
  * A plugin is a folder under the machine-shared data directory,
  * `<shared>/plugins/<id>/`, with fixed file names:
  *   manifest.json   this schema
- *   renderer.js     CommonJS; loaded into the renderer of each surface the
- *                   manifest names, resolved through the host `require`
- *   harness.js      CommonJS; loaded into the desktop main process, exports
+ *   renderer.js     CommonJS; loaded into the desktop renderer, resolved
+ *                   through the host `require`
+ *   harness.js      CommonJS; loaded by the platform, exports
  *                   `activate(ctx)` returning `{ harnesses?: [...] }` and an
  *                   optional `deactivate()`
- *   styles.css      injected after the active theme on those surfaces
+ *   styles.css      injected after the active theme
  *
  * Themes are the simpler sibling (`<shared>/themes/<name>/` with
  * `manifest.json` + `theme.css`) and stay outside this schema: they carry
  * no code and no capabilities, so nothing here needs to describe them.
  */
-
-export type PluginSurface = 'desktop' | 'inference';
 
 /** What the enable-time consent card shows. Every entry is a human-readable
  *  statement of the endpoint or path and why the plugin needs it. */
@@ -60,12 +59,6 @@ export interface PluginManifest {
   name: string;
   /** Semver; a release's tag must match. */
   version: string;
-  /** Major of CONTRACT_VERSION the plugin was built against. A mismatch is
-   *  reported loudly and the plugin is not loaded. */
-  minContract: string;
-  surfaces: PluginSurface[];
-  /** The entitlement checked at every harness launch. */
-  entitlement: 'free' | 'licensed' | 'subscription';
   description?: string;
   author?: string;
   disclosures?: PluginDisclosures;
@@ -73,26 +66,26 @@ export interface PluginManifest {
   providers?: PluginProvider[];
 }
 
+/** One plugin as `GET /plugins` serves it. */
+export interface PluginEntry {
+  manifest: PluginManifest;
+  enabled: boolean;
+  /** Which optional files the folder actually ships. */
+  hasRenderer: boolean;
+  hasHarness: boolean;
+  hasStyles: boolean;
+}
+
 /** Parses and validates a manifest object; throws with a human-readable
  *  reason on the first violation. */
 export function parsePluginManifest(value: unknown): PluginManifest {
   const m = value as Record<string, unknown>;
   if (typeof m !== 'object' || m === null) throw new Error('manifest.json is not an object');
-  for (const field of ['id', 'name', 'version', 'minContract'] as const) {
+  for (const field of ['id', 'name', 'version'] as const) {
     if (typeof m[field] !== 'string' || !m[field]) throw new Error(`"${field}" must be a string`);
   }
   if (!/^[a-z0-9][a-z0-9-]*$/.test(m.id as string)) {
     throw new Error('"id" must be lowercase kebab-case');
-  }
-  if (
-    !Array.isArray(m.surfaces) ||
-    m.surfaces.length === 0 ||
-    !m.surfaces.every((s) => s === 'desktop' || s === 'inference')
-  ) {
-    throw new Error('"surfaces" must name "desktop" and/or "inference"');
-  }
-  if (m.entitlement !== 'free' && m.entitlement !== 'licensed' && m.entitlement !== 'subscription') {
-    throw new Error('"entitlement" must be "free" | "licensed" | "subscription"');
   }
   return m as unknown as PluginManifest;
 }

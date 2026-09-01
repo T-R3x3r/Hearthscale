@@ -10,10 +10,10 @@ import { join } from 'node:path';
 import { contextBridge, ipcRenderer } from 'electron';
 import { loadTheme, readAppearance, type Scheme } from '../shared/appearance.ts';
 
-function arg(name: string): string {
-  const prefix = `--${name}=`;
-  return process.argv.find((a) => a.startsWith(prefix))?.slice(prefix.length) ?? '';
-}
+// Where the session server listens and the keychain token that speaks to
+// it, from the main process — never from the command line, which any code
+// in the renderer could read through process.argv.
+const conn = ipcRenderer.sendSync('hs:conn') as { url: string; token: string };
 
 const sharedDir = process.env.HEARTHSCALE_SHARED_DIR ?? '';
 const dataDir = process.env.HEARTHSCALE_DATA_DIR ?? '';
@@ -30,8 +30,7 @@ const overlay =
 if (overlay) {
   // Where the page's half of the grab bar ends. The rect is empty until
   // the page has a layout, so the load is the first moment worth telling.
-  const report = () =>
-    ipcRenderer.send('hs:caption-area', overlay.getTitlebarAreaRect().width);
+  const report = () => ipcRenderer.send('hs:caption-area', overlay.getTitlebarAreaRect().width);
   overlay.addEventListener('geometrychange', report);
   window.addEventListener('load', report);
 
@@ -48,8 +47,8 @@ if (overlay) {
 }
 
 contextBridge.exposeInMainWorld('hearthscale', {
-  harnessUrl: `http://127.0.0.1:${arg('harness-port')}`,
-  token: arg('harness-token'),
+  harnessUrl: conn.url,
+  token: conn.token,
   /** The OS family, for the grab bar's per-OS layout. */
   platform: process.platform,
   /** Opens a file with the OS default application. Resolves to an empty

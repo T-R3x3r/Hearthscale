@@ -1,0 +1,19 @@
+/**
+ * The platform: identity, grants, consent, the session API and the boot
+ * sequence, over the engine in `@hearthscale/agent`.
+ */
+export * from './paths.ts';
+export * from './secrets.ts';
+export * from './lock.ts';
+export * from './authority.ts';
+export * from './surfaces.ts';
+export * from './grants.ts';
+export * from './trust.ts';
+export * from './deny-read.ts';
+export * from './consent.ts';
+export * from './inference.ts';
+export * from './mcp.ts';
+export * from './plugins.ts';
+export * from './chat.ts';
+export * from './server.ts';
+export * from './boot.ts';

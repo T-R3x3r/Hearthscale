@@ -10,12 +10,13 @@ This is the `feat/greenfield` branch: a solo rebuild that does not merge to
 deferred ideas are in [`docs/SOMEDAY.md`](docs/SOMEDAY.md); how to work here
 is in [`AGENTS.md`](AGENTS.md).
 
-What runs today: the Electron desktop app with the agent harness in its main
-process (chat, tools, consent, MCP servers from a config file, a plugin host,
-the in-app browser and file tree), the Rust inference client `hearthd` (a
-llama.cpp supervisor serving the inference contract over loopback and iroh,
-with a Tauri tray shell), the device directory in `apps/api`, and the marketing
-site.
+What runs today: the Electron desktop app over the platform
+(`@hearthscale/platform` hosted in its main process — identity, grants,
+consent asks, the session API, chat with tools, MCP servers from a config
+file, a plugin host — plus the in-app browser and file tree), the Rust
+inference client `hearthd` (a llama.cpp supervisor serving the inference
+contract over loopback and iroh, with a Tauri tray shell), the device
+directory in `apps/api`, and the marketing site.
 
 What it becomes: three programs — the desktop client, the `hearthp` platform
 daemon that hosts apps and keeps every conversation, and `hearthd` — in two
@@ -29,8 +30,10 @@ apps/inference    the Rust inference client (its own Cargo workspace)
 apps/api          the device directory
 apps/landing      hearthscale.com
 packages/ui       the design system
-packages/contract the inference contract
-packages/harness  the agent runtime
+packages/contract the shared contracts: inference and the session API
+packages/agent    the engine: loop, session store, compaction, core tools
+packages/platform identity, consent, the session API, the boot sequence
+packages/app-sdk  the app contract's published types
 packages/db       the Postgres layer behind apps/api
 examples/         reference plugins and theme
 web/brand         brand assets
@@ -42,7 +45,7 @@ web/brand         brand assets
 pnpm install
 pnpm typecheck · pnpm lint · pnpm build · pnpm format
 pnpm --filter @hearthscale/desktop dev
-pnpm --filter @hearthscale/harness serve
+pnpm --filter @hearthscale/platform serve
 
 cd apps/inference
 CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace

@@ -3,19 +3,29 @@
  * frost is the separation. A nav column (core pages, then one page per
  * plugin) beside full-width content rows. Clicking outside dismisses.
  */
-import { useState, type ReactNode } from 'react';
-import type { TierBundle } from '@hearthscale/contract';
-import type { PluginEntry } from '@hearthscale/harness';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { Grant, GrantCapability, TierBundle, TrustState } from '@hearthscale/contract';
+import type { PluginEntry } from '@hearthscale/contract';
 import {
   CloseGlyph,
   GearGlyph,
   KeyboardGlyph,
+  LockClosedGlyph,
   Mark,
   PackageGlyph,
   PaletteGlyph,
   PlugGlyph,
   SearchGlyph,
 } from '@hearthscale/ui';
+import {
+  addGrant,
+  getTrust,
+  listGrants,
+  listHarnesses,
+  request,
+  revokeGrant,
+  setTrust,
+} from '../api.ts';
 import { applyAppearance, useAppearance } from '../appearance.tsx';
 import { getSettingsTabs, setPluginEnabled } from '../plugins.tsx';
 
@@ -24,6 +34,7 @@ type PageId = string;
 const CORE_PAGES: { id: PageId; name: string; icon: ReactNode }[] = [
   { id: 'general', name: 'General', icon: <GearGlyph size={14} /> },
   { id: 'appearance', name: 'Appearance', icon: <PaletteGlyph size={14} /> },
+  { id: 'permissions', name: 'Permissions', icon: <LockClosedGlyph size={14} /> },
   { id: 'keys', name: 'Keybindings', icon: <KeyboardGlyph size={14} /> },
   { id: 'providers', name: 'Providers', icon: <PackageGlyph size={14} /> },
   { id: 'integrations', name: 'Integrations', icon: <PlugGlyph size={14} /> },
@@ -50,7 +61,6 @@ const TOG_DEFAULTS: Record<string, boolean> = {
   launch: false,
   minimized: false,
   updates: true,
-  telemetry: false,
 };
 
 export function SettingsModal({
@@ -100,7 +110,9 @@ export function SettingsModal({
   const localCount = (bundle?.models ?? []).filter((m) => !m.location).length;
 
   const plugin = plugins.find((p) => `p-${p.manifest.id}` === page) ?? null;
-  const pluginTabs = plugin ? getSettingsTabs().filter((t) => t.pluginId === plugin.manifest.id) : [];
+  const pluginTabs = plugin
+    ? getSettingsTabs().filter((t) => t.pluginId === plugin.manifest.id)
+    : [];
 
   return (
     <div
@@ -160,7 +172,15 @@ export function SettingsModal({
             borderBottom: '1px solid var(--tipline)',
           }}
         >
-          <span style={{ display: 'grid', placeItems: 'center', width: 20, height: 20, color: 'var(--text)' }}>
+          <span
+            style={{
+              display: 'grid',
+              placeItems: 'center',
+              width: 20,
+              height: 20,
+              color: 'var(--text)',
+            }}
+          >
             <GearGlyph size={17} />
           </span>
           <span style={{ fontSize: 14.5, fontWeight: 620, color: 'var(--text)' }}>Settings</span>
@@ -212,22 +232,44 @@ export function SettingsModal({
                 boxSizing: 'border-box',
               }}
             >
-              <span className="hs-urlgo" style={{ display: 'grid', placeItems: 'center', width: 12, height: 12, color: 'var(--dim)', flex: 'none' }}>
+              <span
+                className="hs-urlgo"
+                style={{
+                  display: 'grid',
+                  placeItems: 'center',
+                  width: 12,
+                  height: 12,
+                  color: 'var(--dim)',
+                  flex: 'none',
+                }}
+              >
                 <SearchGlyph size={12} />
               </span>
-              <input
-                className="hs-in hs-urlin"
-                placeholder="Search"
-              />
+              <input className="hs-in hs-urlin" placeholder="Search" />
               <span className="hs-urlph hs-ph-icon">Search</span>
             </span>
-            <span style={{ padding: '0 10px 5px', fontSize: 12, fontWeight: 620, color: 'var(--text)' }}>
+            <span
+              style={{ padding: '0 10px 5px', fontSize: 12, fontWeight: 620, color: 'var(--text)' }}
+            >
               Settings
             </span>
             {CORE_PAGES.map((p) => (
-              <NavRow key={p.id} icon={p.icon} name={p.name} selected={page === p.id} onClick={() => setPage(p.id)} />
+              <NavRow
+                key={p.id}
+                icon={p.icon}
+                name={p.name}
+                selected={page === p.id}
+                onClick={() => setPage(p.id)}
+              />
             ))}
-            <span style={{ padding: '10px 10px 5px', fontSize: 12, fontWeight: 620, color: 'var(--text)' }}>
+            <span
+              style={{
+                padding: '10px 10px 5px',
+                fontSize: 12,
+                fontWeight: 620,
+                color: 'var(--text)',
+              }}
+            >
               Plugins
             </span>
             <NavRow
@@ -247,17 +289,36 @@ export function SettingsModal({
             ))}
           </div>
 
-          <div className="hs-scroll" style={{ flex: 1, minWidth: 0, overflow: 'hidden auto', padding: '30px 40px 36px' }}>
+          <div
+            className="hs-scroll"
+            style={{ flex: 1, minWidth: 0, overflow: 'hidden auto', padding: '30px 40px 36px' }}
+          >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {page === 'general' && (
                 <>
                   <PageTitle title="General" sub="Behavior of the desktop client." />
-                  <ToggleRow n="Launch at startup" d="Start Hearthscale when you log in" on={togs.launch ?? TOG_DEFAULTS.launch} onFlip={() => flip('launch')} />
-                  <ToggleRow n="Start minimized" d="Open in the tray without a window" on={togs.minimized ?? TOG_DEFAULTS.minimized} onFlip={() => flip('minimized')} />
-                  <ToggleRow n="Automatic updates" d="Install updates in the background" on={togs.updates ?? TOG_DEFAULTS.updates} onFlip={() => flip('updates')} />
-                  <ToggleRow n="Share anonymous usage data" d="Never includes chat content" on={togs.telemetry ?? TOG_DEFAULTS.telemetry} onFlip={() => flip('telemetry')} />
+                  <ToggleRow
+                    n="Launch at startup"
+                    d="Start Hearthscale when you log in"
+                    on={togs.launch ?? TOG_DEFAULTS.launch}
+                    onFlip={() => flip('launch')}
+                  />
+                  <ToggleRow
+                    n="Start minimized"
+                    d="Open in the tray without a window"
+                    on={togs.minimized ?? TOG_DEFAULTS.minimized}
+                    onFlip={() => flip('minimized')}
+                  />
+                  <ToggleRow
+                    n="Automatic updates"
+                    d="Install updates in the background"
+                    on={togs.updates ?? TOG_DEFAULTS.updates}
+                    onFlip={() => flip('updates')}
+                  />
                 </>
               )}
+
+              {page === 'permissions' && <PermissionsPage />}
 
               {page === 'appearance' && (
                 <>
@@ -265,16 +326,47 @@ export function SettingsModal({
                     title="Appearance"
                     sub="Mode and theme plugins — a theme restyles the whole shell by swapping token values."
                   />
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 2px', borderBottom: '1px solid var(--tipline)' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 14,
+                      padding: '13px 2px',
+                      borderBottom: '1px solid var(--tipline)',
+                    }}
+                  >
                     <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Mode</span>
                     <div style={{ display: 'flex', gap: 8 }}>
-                      <ModeChip label="Dark" selected={!isLight} onClick={() => applyAppearance('dark', appearance.theme?.name ?? null)} />
-                      <ModeChip label="Light" selected={isLight} onClick={() => applyAppearance('light', appearance.theme?.name ?? null)} />
+                      <ModeChip
+                        label="Dark"
+                        selected={!isLight}
+                        onClick={() => applyAppearance('dark', appearance.theme?.name ?? null)}
+                      />
+                      <ModeChip
+                        label="Light"
+                        selected={isLight}
+                        onClick={() => applyAppearance('light', appearance.theme?.name ?? null)}
+                      />
                     </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 2px', borderBottom: '1px solid var(--tipline)' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 14,
+                      padding: '13px 2px',
+                      borderBottom: '1px solid var(--tipline)',
+                    }}
+                  >
                     <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Theme</span>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                        justifyContent: 'flex-end',
+                      }}
+                    >
                       <ModeChip
                         label="Hearthscale"
                         selected={!appearance.theme}
@@ -307,11 +399,32 @@ export function SettingsModal({
 
               {page === 'keys' && (
                 <>
-                  <PageTitle title="Keybindings" sub="Shortcuts across the shell. Plugins can register their own." />
+                  <PageTitle
+                    title="Keybindings"
+                    sub="Shortcuts across the shell. Plugins can register their own."
+                  />
                   {KEY_ROWS.map((k) => (
-                    <div key={k.a} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 2px', borderBottom: '1px solid var(--tipline)' }}>
+                    <div
+                      key={k.a}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 14,
+                        padding: '12px 2px',
+                        borderBottom: '1px solid var(--tipline)',
+                      }}
+                    >
                       <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>{k.a}</span>
-                      <span style={{ padding: '2px 7px', borderRadius: 6, background: 'var(--hov)', fontSize: 11.5, color: 'var(--mut)', flex: 'none' }}>
+                      <span
+                        style={{
+                          padding: '2px 7px',
+                          borderRadius: 6,
+                          background: 'var(--hov)',
+                          fontSize: 11.5,
+                          color: 'var(--mut)',
+                          flex: 'none',
+                        }}
+                      >
                         {k.k}
                       </span>
                     </div>
@@ -321,11 +434,18 @@ export function SettingsModal({
 
               {page === 'providers' && (
                 <>
-                  <PageTitle title="Providers" sub="Where models come from — local runtime and installed provider plugins." />
+                  <PageTitle
+                    title="Providers"
+                    sub="Where models come from — local runtime and installed provider plugins."
+                  />
                   <InfoRow
                     n="This device"
                     d="Local runtime — models run on your hardware"
-                    s={bundle ? `${localCount} model${localCount === 1 ? '' : 's'} installed` : 'Not reachable'}
+                    s={
+                      bundle
+                        ? `${localCount} model${localCount === 1 ? '' : 's'} installed`
+                        : 'Not reachable'
+                    }
                   />
                   {cloudProviders.map((p) => (
                     <InfoRow key={p} n={p} d="Cloud models in the picker" s="Connected" />
@@ -351,7 +471,10 @@ export function SettingsModal({
 
               {plugin && (
                 <>
-                  <PageTitle title={plugin.manifest.name} sub={plugin.manifest.description ?? 'Settings this plugin exposes.'} />
+                  <PageTitle
+                    title={plugin.manifest.name}
+                    sub={plugin.manifest.description ?? 'Settings this plugin exposes.'}
+                  />
                   <ToggleRow
                     n="Enabled"
                     d={`Version ${plugin.manifest.version}`}
@@ -359,7 +482,10 @@ export function SettingsModal({
                     onFlip={() => void toggle(plugin, !plugin.enabled)}
                   />
                   {pluginTabs.map((tab) => (
-                    <div key={tab.title} style={{ padding: '13px 2px', borderBottom: '1px solid var(--tipline)' }}>
+                    <div
+                      key={tab.title}
+                      style={{ padding: '13px 2px', borderBottom: '1px solid var(--tipline)' }}
+                    >
                       <tab.component />
                     </div>
                   ))}
@@ -399,7 +525,17 @@ export function SettingsModal({
               Enable {consentFor.manifest.name}?
             </span>
             <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>This plugin declares:</span>
-            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <ul
+              style={{
+                margin: 0,
+                paddingLeft: 18,
+                fontSize: 12.5,
+                color: 'var(--text)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+              }}
+            >
               {disclosureLines(consentFor).map((line) => (
                 <li key={line}>{line}</li>
               ))}
@@ -408,7 +544,14 @@ export function SettingsModal({
               <span
                 className="hs-glassbtn"
                 onClick={() => setConsentFor(null)}
-                style={{ padding: '5px 14px', borderRadius: 8, fontSize: 12.5, color: 'var(--text)', cursor: 'pointer', userSelect: 'none' }}
+                style={{
+                  padding: '5px 14px',
+                  borderRadius: 8,
+                  fontSize: 12.5,
+                  color: 'var(--text)',
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                }}
               >
                 Cancel
               </span>
@@ -453,6 +596,326 @@ function disclosureLines(entry: PluginEntry): string[] {
   ];
 }
 
+/** The skip and the durable grants: what runs without asking, and for
+ *  whom. The picker browses the platform machine's filesystem through
+ *  `/fs/list`, so it works unchanged against a remote platform. */
+function PermissionsPage() {
+  const [trust, setTrustState] = useState<TrustState | null>(null);
+  const [grants, setGrants] = useState<Grant[]>([]);
+  const [apps, setApps] = useState<string[]>([]);
+  const [picking, setPicking] = useState(false);
+
+  const refresh = () => {
+    void getTrust().then(setTrustState);
+    void listGrants().then(setGrants);
+    void listHarnesses().then((hs) => setApps(hs.map((h) => h.id)));
+  };
+  useEffect(refresh, []);
+
+  const flipGlobal = async () => {
+    if (!trust) return;
+    setTrustState(await setTrust({ ...trust, global: !trust.global }));
+  };
+  const flipApp = async (id: string) => {
+    if (!trust) return;
+    const apps = trust.apps.includes(id) ? trust.apps.filter((a) => a !== id) : [...trust.apps, id];
+    setTrustState(await setTrust({ ...trust, apps }));
+  };
+
+  return (
+    <>
+      <PageTitle
+        title="Permissions"
+        sub="What runs without asking. Every silent call is still recorded."
+      />
+      <ToggleRow
+        n="Skip approvals for every app"
+        d="Every mutating and outbound action runs without asking — including shell commands"
+        on={trust?.global ?? false}
+        onFlip={() => void flipGlobal()}
+      />
+      {apps.map((id) => (
+        <ToggleRow
+          key={id}
+          n={`Skip approvals for ${id}`}
+          d={`Every action of ${id} runs without asking`}
+          on={trust?.global || (trust?.apps.includes(id) ?? false)}
+          onFlip={() => void flipApp(id)}
+        />
+      ))}
+
+      <span style={{ fontSize: 15, fontWeight: 620, color: 'var(--text)', margin: '22px 0 2px' }}>
+        Folders and files
+      </span>
+      <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 6 }}>
+        Durable grants you created. A grant covers the path and everything under it.
+      </span>
+      {grants.length === 0 && (
+        <span style={{ fontSize: 13, color: 'var(--mut)', padding: '10px 2px' }}>
+          Nothing granted yet.
+        </span>
+      )}
+      {grants.map((g) => (
+        <div
+          key={`${JSON.stringify(g.principal)}|${g.capability}|${g.subject}`}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+            padding: '11px 2px',
+            borderBottom: '1px solid var(--tipline)',
+          }}
+        >
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+            <span
+              style={{
+                fontSize: 13,
+                color: 'var(--text)',
+                fontFamily: 'var(--font-mono)',
+                wordBreak: 'break-all',
+              }}
+            >
+              {g.subject}
+            </span>
+            <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+              {g.capability === 'fs.write' ? 'read and write' : 'read'} ·{' '}
+              {g.principal.kind === 'app' ? g.principal.id : g.principal.kind}
+            </span>
+          </span>
+          <span
+            className="hs-glassbtn"
+            onClick={() => void revokeGrant(g).then(refresh)}
+            style={{
+              padding: '4px 12px',
+              borderRadius: 8,
+              fontSize: 12,
+              color: 'var(--text)',
+              cursor: 'pointer',
+              userSelect: 'none',
+              flex: 'none',
+            }}
+          >
+            Revoke
+          </span>
+        </div>
+      ))}
+      <div style={{ padding: '12px 2px' }}>
+        {picking ? (
+          <FolderPicker
+            apps={apps}
+            onDone={() => {
+              setPicking(false);
+              refresh();
+            }}
+            onCancel={() => setPicking(false)}
+          />
+        ) : (
+          <span
+            className="hs-glassbtn hs-hovink"
+            onClick={() => setPicking(true)}
+            style={{
+              padding: '6px 14px',
+              borderRadius: 8,
+              fontSize: 12.5,
+              color: 'var(--text)',
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            Grant a folder…
+          </span>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** Browses the platform machine's own disk; the chosen path is validated
+ *  there, never on this machine. */
+function FolderPicker({
+  apps,
+  onDone,
+  onCancel,
+}: {
+  apps: string[];
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const [listing, setListing] = useState<{ path: string; root: string; dirs: string[] } | null>(
+    null,
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [app, setApp] = useState(apps[0] ?? 'chat');
+
+  const load = (path?: string) => {
+    void request(`/fs/list${path ? `?path=${encodeURIComponent(path)}` : ''}`)
+      .then(async (res) => {
+        const body = (await res.json()) as {
+          path: string;
+          root: string;
+          dirs: string[];
+          error?: string;
+        };
+        if (!res.ok) setError(body.error ?? 'could not list');
+        else {
+          setError(null);
+          setListing(body);
+        }
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  };
+  useEffect(() => load(), []);
+
+  const up = () => {
+    if (!listing) return;
+    const parent = listing.path.replace(/[\\/][^\\/]+[\\/]?$/, '');
+    load(parent.length < listing.root.length ? listing.root : parent);
+  };
+
+  const grant = async (capability: GrantCapability) => {
+    if (!listing) return;
+    await addGrant(listing.path, capability, app);
+    onDone();
+  };
+
+  return (
+    <div
+      style={{
+        border: '1px solid var(--tipline)',
+        borderRadius: 10,
+        padding: '10px 12px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span
+          className="hs-glassbtn"
+          onClick={up}
+          style={{
+            padding: '3px 10px',
+            borderRadius: 6,
+            fontSize: 12,
+            cursor: 'pointer',
+            userSelect: 'none',
+            flex: 'none',
+          }}
+        >
+          Up
+        </span>
+        <span
+          style={{
+            fontSize: 12,
+            fontFamily: 'var(--font-mono)',
+            color: 'var(--text)',
+            wordBreak: 'break-all',
+          }}
+        >
+          {listing?.path ?? '…'}
+        </span>
+      </div>
+      {error && <span style={{ fontSize: 12, color: 'var(--bad)' }}>{error}</span>}
+      <div
+        className="hs-scroll"
+        style={{
+          maxHeight: 180,
+          overflow: 'hidden auto',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        {(listing?.dirs ?? []).map((d) => (
+          <span
+            key={d}
+            className="hs-hovbox-ink"
+            onClick={() =>
+              listing &&
+              load(
+                `${listing.path.replace(/[\\/]$/, '')}${listing.path.includes('\\') ? '\\' : '/'}${d}`,
+              )
+            }
+            style={{
+              padding: '4px 8px',
+              borderRadius: 6,
+              fontSize: 12.5,
+              color: 'var(--mut)',
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            {d}
+          </span>
+        ))}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {apps.length > 1 && (
+          <select
+            className="hs-in"
+            value={app}
+            onChange={(e) => setApp(e.target.value)}
+            style={{
+              fontSize: 12,
+              background: 'var(--hov)',
+              border: '1px solid var(--tipline)',
+              borderRadius: 6,
+              color: 'var(--text)',
+              padding: '3px 6px',
+            }}
+          >
+            {apps.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+        )}
+        <span style={{ flex: 1 }} />
+        <span
+          className="hs-glassbtn"
+          onClick={onCancel}
+          style={{
+            padding: '4px 12px',
+            borderRadius: 8,
+            fontSize: 12,
+            cursor: 'pointer',
+            userSelect: 'none',
+          }}
+        >
+          Cancel
+        </span>
+        <span
+          className="hs-glassbtn"
+          onClick={() => void grant('fs.read')}
+          style={{
+            padding: '4px 12px',
+            borderRadius: 8,
+            fontSize: 12,
+            cursor: 'pointer',
+            userSelect: 'none',
+          }}
+        >
+          Allow read
+        </span>
+        <span
+          className="hs-glassbtn hs-hovink"
+          onClick={() => void grant('fs.write')}
+          style={{
+            padding: '4px 12px',
+            borderRadius: 8,
+            fontSize: 12,
+            fontWeight: 600,
+            cursor: 'pointer',
+            userSelect: 'none',
+          }}
+        >
+          Allow read &amp; write
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function NavRow({
   icon,
   name,
@@ -483,7 +946,9 @@ function NavRow({
         flex: 'none',
       }}
     >
-      <span style={{ display: 'grid', placeItems: 'center', width: 14, height: 14, flex: 'none' }}>{icon}</span>
+      <span style={{ display: 'grid', placeItems: 'center', width: 14, height: 14, flex: 'none' }}>
+        {icon}
+      </span>
       {name}
     </div>
   );
@@ -498,9 +963,27 @@ function PageTitle({ title, sub }: { title: string; sub: string }) {
   );
 }
 
-function ToggleRow({ n, d, on, onFlip }: { n: string; d: string; on: boolean; onFlip: () => void }) {
+function ToggleRow({
+  n,
+  d,
+  on,
+  onFlip,
+}: {
+  n: string;
+  d: string;
+  on: boolean;
+  onFlip: () => void;
+}) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 2px', borderBottom: '1px solid var(--tipline)' }}>
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 14,
+        padding: '13px 2px',
+        borderBottom: '1px solid var(--tipline)',
+      }}
+    >
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
         <span style={{ fontSize: 13.5, color: 'var(--text)' }}>{n}</span>
         <span style={{ fontSize: 12, color: 'var(--mut)' }}>{d}</span>
@@ -512,7 +995,15 @@ function ToggleRow({ n, d, on, onFlip }: { n: string; d: string; on: boolean; on
   );
 }
 
-function ModeChip({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
+function ModeChip({
+  label,
+  selected,
+  onClick,
+}: {
+  label: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
   return (
     <span
       onClick={onClick}
@@ -535,7 +1026,15 @@ function ModeChip({ label, selected, onClick }: { label: string; selected: boole
 
 function InfoRow({ n, d, s }: { n: string; d: string; s: string }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 2px', borderBottom: '1px solid var(--tipline)' }}>
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 14,
+        padding: '13px 2px',
+        borderBottom: '1px solid var(--tipline)',
+      }}
+    >
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
         <span style={{ fontSize: 13.5, color: 'var(--text)' }}>{n}</span>
         <span style={{ fontSize: 12, color: 'var(--mut)' }}>{d}</span>

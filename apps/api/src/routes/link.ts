@@ -1,4 +1,10 @@
-import { createHash, randomBytes, timingSafeEqual, verify as edVerify, createPublicKey } from 'node:crypto';
+import {
+  createHash,
+  randomBytes,
+  timingSafeEqual,
+  verify as edVerify,
+  createPublicKey,
+} from 'node:crypto';
 import { Router } from 'express';
 import { eq } from 'drizzle-orm';
 import { linkedDevice } from '@hearthscale/db';
@@ -70,8 +76,7 @@ linkRouter.post('/link/start', (req, res) => {
     return res.status(429).json({ ok: false, error: 'Too many attempts; wait a minute' });
   }
   const body = req.body as
-    | { endpointId?: unknown; name?: unknown; codeChallenge?: unknown }
-    | undefined;
+    { endpointId?: unknown; name?: unknown; codeChallenge?: unknown } | undefined;
   const endpointId = typeof body?.endpointId === 'string' ? body.endpointId.toLowerCase() : '';
   const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 64) : '';
   const codeChallenge = typeof body?.codeChallenge === 'string' ? body.codeChallenge : '';
@@ -98,7 +103,14 @@ linkRouter.get('/link/:id', async (req, res) => {
   sweep();
   const link = pending.get(req.params.id);
   if (!link) {
-    return res.status(410).send(page('Link expired', 'This link is no longer valid. Start again from the Hearthscale app on your device.'));
+    return res
+      .status(410)
+      .send(
+        page(
+          'Link expired',
+          'This link is no longer valid. Start again from the Hearthscale app on your device.',
+        ),
+      );
   }
   const userId = await resolveUserId(req);
   if (!userId) {
@@ -140,8 +152,7 @@ linkRouter.post('/link/complete', async (req, res) => {
   if (!db) return res.status(503).json({ ok: false, error: 'Database not configured' });
 
   const body = req.body as
-    | { linkId?: unknown; codeVerifier?: unknown; signature?: unknown }
-    | undefined;
+    { linkId?: unknown; codeVerifier?: unknown; signature?: unknown } | undefined;
   const linkId = typeof body?.linkId === 'string' ? body.linkId : '';
   const codeVerifier = typeof body?.codeVerifier === 'string' ? body.codeVerifier : '';
   const signature = typeof body?.signature === 'string' ? body.signature : '';
@@ -166,7 +177,6 @@ linkRouter.post('/link/complete', async (req, res) => {
   pending.delete(linkId);
 
   const deviceToken = randomBytes(32).toString('base64url');
-  const now = new Date();
   const [existing] = await db
     .select({ id: linkedDevice.id })
     .from(linkedDevice)
@@ -179,7 +189,6 @@ linkRouter.post('/link/complete', async (req, res) => {
         userId: link.approvedBy,
         name: link.name,
         tokenHash: sha256(deviceToken),
-        lastSeenAt: now,
         revokedAt: null,
       })
       .where(eq(linkedDevice.id, existing.id));
@@ -190,7 +199,6 @@ linkRouter.post('/link/complete', async (req, res) => {
       endpointId: link.endpointId,
       name: link.name,
       tokenHash: sha256(deviceToken),
-      lastSeenAt: now,
     });
   }
   return res.json({ ok: true, status: 'linked', deviceToken });

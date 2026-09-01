@@ -1,0 +1,29 @@
+/**
+ * The append-only authority log: one line per act that creates or removes
+ * authority, with the label the user saw. The state files (`grants.json`,
+ * `surfaces.json`, `trust.json`) are state; this is history — the answer
+ * to "what did I allow, and when".
+ */
+import { appendFile } from 'node:fs/promises';
+
+export type AuthorityEvent =
+  | 'surface.paired'
+  | 'surface.unpaired'
+  | 'grant.added'
+  | 'grant.revoked'
+  | 'skip.changed'
+  | 'plugin.enabled'
+  | 'plugin.disabled';
+
+export class AuthorityLog {
+  constructor(private readonly file: string) {}
+
+  async append(
+    event: AuthorityEvent,
+    label: string,
+    fields?: Record<string, unknown>,
+  ): Promise<void> {
+    const line = JSON.stringify({ at: new Date().toISOString(), event, label, ...fields });
+    await appendFile(this.file, line + '\n');
+  }
+}

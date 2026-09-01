@@ -1,9 +1,18 @@
 /**
- * The renderer's client for the harness session API. The renderer is one
+ * The renderer's client for the platform session API. The renderer is one
  * surface among equals: the same calls a paired remote surface makes, spoken
  * over localhost.
  */
-import type { PluginEntry, SessionData, SessionEvent } from '@hearthscale/harness';
+import type {
+  Ask,
+  AskAnswer,
+  Grant,
+  GrantCapability,
+  PlatformEvent,
+  PluginEntry,
+  SessionData,
+  TrustState,
+} from '@hearthscale/contract';
 
 const { harnessUrl, token } = window.hearthscale;
 
@@ -39,8 +48,30 @@ export const abortTurn = (id: string) => api(`/session/${id}/abort`, { method: '
 
 export const deleteSession = (id: string) => api(`/session/${id}`, { method: 'DELETE' });
 
-export const answerConsent = (id: string, allow: boolean, grantFolder?: string) =>
-  api(`/consent/${id}`, { method: 'POST', body: JSON.stringify({ allow, grantFolder }) });
+export const listAsks = () => api<Ask[]>('/ask');
+
+export const answerAsk = (id: string, answer: AskAnswer) =>
+  api(`/ask/${id}`, { method: 'POST', body: JSON.stringify(answer) });
+
+export const listGrants = () => api<Grant[]>('/grant');
+
+export const addGrant = (path: string, capability: GrantCapability, app?: string) =>
+  api<Grant>('/grant', { method: 'POST', body: JSON.stringify({ path, capability, app }) });
+
+export const revokeGrant = (grant: Grant) =>
+  api('/grant/revoke', {
+    method: 'POST',
+    body: JSON.stringify({
+      principal: grant.principal,
+      capability: grant.capability,
+      subject: grant.subject,
+    }),
+  });
+
+export const getTrust = () => api<TrustState>('/trust');
+
+export const setTrust = (next: TrustState) =>
+  api<TrustState>('/trust', { method: 'PUT', body: JSON.stringify(next) });
 
 export const listPlugins = () => api<PluginEntry[]>('/plugins');
 
@@ -58,7 +89,7 @@ export const pluginFile = async (id: string, name: 'renderer.js' | 'styles.css')
 
 /** Reads the SSE event stream; returns the unsubscribe. Implemented over
  *  fetch because EventSource cannot carry the Authorization header. */
-export function subscribeEvents(onEvent: (event: SessionEvent) => void): () => void {
+export function subscribeEvents(onEvent: (event: PlatformEvent) => void): () => void {
   const controller = new AbortController();
   void (async () => {
     const res = await fetch(`${harnessUrl}/event`, {
@@ -77,7 +108,7 @@ export function subscribeEvents(onEvent: (event: SessionEvent) => void): () => v
         const lines = buffer.slice(0, cut).split('\n');
         buffer = buffer.slice(cut + 2);
         for (const line of lines) {
-          if (line.startsWith('data: ')) onEvent(JSON.parse(line.slice(6)) as SessionEvent);
+          if (line.startsWith('data: ')) onEvent(JSON.parse(line.slice(6)) as PlatformEvent);
         }
       }
     }

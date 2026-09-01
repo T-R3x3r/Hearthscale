@@ -34,9 +34,6 @@ interface Window {
     onMaximized(fn: (maximized: boolean) => void): void;
     loadTheme(name: string): { name: string; base: 'light' | 'dark'; css: string } | null;
     listThemes(): string[];
-    setAppearance(next: {
-      scheme: 'system' | 'light' | 'dark';
-      theme: string | null;
-    }): void;
+    setAppearance(next: { scheme: 'system' | 'light' | 'dark'; theme: string | null }): void;
   };
 }

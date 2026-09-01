@@ -5,7 +5,7 @@
  * Rows never navigate — only sessions do; rail icons navigate directly.
  */
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
-import type { SessionData } from '@hearthscale/harness';
+import type { SessionData } from '@hearthscale/contract';
 import { DotsGlyph, MarketGlyph, PinGlyph, PlusGlyph } from '@hearthscale/ui';
 
 export interface ShellPlugin {
@@ -101,7 +101,8 @@ export function Sidebar(props: SidebarProps) {
             paddingBottom: 64,
             WebkitMaskImage:
               'linear-gradient(180deg,#000 calc(100% - 64px),transparent calc(100% - 12px))',
-            maskImage: 'linear-gradient(180deg,#000 calc(100% - 64px),transparent calc(100% - 12px))',
+            maskImage:
+              'linear-gradient(180deg,#000 calc(100% - 64px),transparent calc(100% - 12px))',
           }}
         >
           {props.plugins.map((p) => {
@@ -123,7 +124,9 @@ export function Sidebar(props: SidebarProps) {
                   flex: 'none',
                 }}
               >
-                <span style={{ display: 'grid', placeItems: 'center', transform: 'translateY(-1px)' }}>
+                <span
+                  style={{ display: 'grid', placeItems: 'center', transform: 'translateY(-1px)' }}
+                >
                   {p.logo}
                 </span>
               </span>
@@ -184,7 +187,9 @@ export function Sidebar(props: SidebarProps) {
             <div key={p.id} style={{ display: 'contents' }}>
               <div
                 className={`hs-plugrow hs-hovbox${menuOpen ? ' hs-boxsel' : ''}`}
-                onClick={() => (p.hasSessions ? props.onToggleList(p.id) : props.onOpenPlugin(p.id))}
+                onClick={() =>
+                  p.hasSessions ? props.onToggleList(p.id) : props.onOpenPlugin(p.id)
+                }
                 style={{
                   position: 'relative',
                   display: 'flex',
@@ -220,10 +225,7 @@ export function Sidebar(props: SidebarProps) {
                   <DotsGlyph size={16} />
                 </RowAction>
                 {p.hasSessions && (
-                  <RowAction
-                    tight
-                    onClick={() => props.onNewSession(p.id)}
-                  >
+                  <RowAction tight onClick={() => props.onNewSession(p.id)}>
                     <span style={{ marginRight: -6, display: 'grid', placeItems: 'center' }}>
                       <PlusGlyph size={16} />
                     </span>
@@ -345,7 +347,9 @@ export function Sidebar(props: SidebarProps) {
           );
         })}
       </div>
-      <div style={{ flex: 'none', display: 'flex', flexDirection: 'column', gap: 2, paddingRight: 4 }}>
+      <div
+        style={{ flex: 'none', display: 'flex', flexDirection: 'column', gap: 2, paddingRight: 4 }}
+      >
         <div
           className="hs-glassbtn"
           style={{
@@ -366,7 +370,13 @@ export function Sidebar(props: SidebarProps) {
           }}
         >
           <span
-            style={{ display: 'grid', placeItems: 'center', width: 20, height: 20, marginRight: -4 }}
+            style={{
+              display: 'grid',
+              placeItems: 'center',
+              width: 20,
+              height: 20,
+              marginRight: -4,
+            }}
           >
             <MarketGlyph size={18} />
           </span>

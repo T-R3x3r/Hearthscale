@@ -1,0 +1,193 @@
+/**
+ * The consent broker: the decision of `docs/PLATFORM.md` §4.4, and the
+ * asks it raises. An ask is a durable, addressed event every paired
+ * surface receives; first answer wins; at the deadline the call fails
+ * with `consent.unattended` instead of waiting forever.
+ */
+import { randomUUID } from 'node:crypto';
+import type {
+  Ask,
+  AskAnswer,
+  AskKind,
+  GrantCapability,
+  PlatformEvent,
+  Principal,
+} from '@hearthscale/contract';
+import { resolvePath, type Tool, type ToolGate } from '@hearthscale/agent';
+import type { AuthorityLog } from './authority.ts';
+import type { GrantStore } from './grants.ts';
+import { isInsideAny } from './paths.ts';
+import type { TrustStore } from './trust.ts';
+
+/** How long an open ask waits before it refuses. */
+const ASK_DEADLINE_MS = 10 * 60_000;
+
+/** The tools whose file writes a durable folder grant may cover. Shell
+ *  commands and connector calls never gain one. */
+const WRITE_GRANTABLE = new Set(['write', 'edit']);
+
+export interface ConsentBrokerOptions {
+  grants: GrantStore;
+  trust: TrustStore;
+  authority: AuthorityLog;
+  /** The deny-read set (§4.4): reading inside always asks. */
+  denyRead: string[];
+  /** Paths no tool may write into, whatever the skip says: the platform
+   *  data root and the plugins folder. */
+  denyWrite: string[];
+  emit: (event: PlatformEvent) => void;
+}
+
+interface OpenAsk {
+  ask: Ask;
+  timer: NodeJS.Timeout;
+  resolve: (answer: AskAnswer | null) => void;
+}
+
+export class ConsentBroker {
+  private readonly open = new Map<string, OpenAsk>();
+  /** Deny-read paths a surface approved through an ask; cleared at
+   *  restart with the asks themselves. */
+  readonly approvedReads = new Set<string>();
+
+  constructor(private readonly options: ConsentBrokerOptions) {}
+
+  list(): Ask[] {
+    return [...this.open.values()].map((o) => o.ask);
+  }
+
+  /** Opens an ask and parks the caller on the answer; `null` means the
+   *  deadline passed or the turn was aborted. */
+  ask(
+    kind: AskKind,
+    principal: Principal,
+    facts: Ask['facts'],
+    sessionId?: string,
+    signal?: AbortSignal,
+  ): Promise<AskAnswer | null> {
+    const now = Date.now();
+    const ask: Ask = {
+      id: randomUUID(),
+      kind,
+      principal,
+      ...(sessionId && { sessionId }),
+      facts,
+      createdAt: new Date(now).toISOString(),
+      deadline: new Date(now + ASK_DEADLINE_MS).toISOString(),
+    };
+    return new Promise<AskAnswer | null>((resolve) => {
+      const timer = setTimeout(() => this.close(ask.id, null), ASK_DEADLINE_MS);
+      this.open.set(ask.id, { ask, timer, resolve });
+      signal?.addEventListener('abort', () => this.close(ask.id, null), { once: true });
+      this.options.emit({ type: 'ask/opened', ask });
+    });
+  }
+
+  /** A surface's answer; false when no such ask is open. A grant riding
+   *  the answer is recorded before the parked call resumes. */
+  async answer(id: string, answer: AskAnswer, answeredBy: string): Promise<boolean> {
+    const entry = this.open.get(id);
+    if (!entry) return false;
+    if (answer.allow && answer.grant) {
+      await this.recordGrant(entry.ask, answer.grant);
+    }
+    if (answer.allow && entry.ask.facts.denyRead && entry.ask.facts.path) {
+      this.approvedReads.add(entry.ask.facts.path);
+    }
+    this.close(id, answer, answeredBy);
+    return true;
+  }
+
+  private async recordGrant(
+    ask: Ask,
+    grant: { path: string; capability: GrantCapability },
+  ): Promise<void> {
+    const label = `${grant.capability === 'fs.write' ? 'read and write' : 'read'} ${grant.path}`;
+    const added = await this.options.grants.add({
+      principal: ask.principal,
+      capability: grant.capability,
+      subject: grant.path,
+      label,
+      createdAt: new Date().toISOString(),
+    });
+    if (added) {
+      await this.options.authority.append('grant.added', label, { principal: ask.principal });
+      this.options.emit({ type: 'grant/changed' });
+    }
+  }
+
+  private close(id: string, answer: AskAnswer | null, answeredBy?: string): void {
+    const entry = this.open.get(id);
+    if (!entry) return;
+    this.open.delete(id);
+    clearTimeout(entry.timer);
+    this.options.emit({
+      type: 'ask/closed',
+      askId: id,
+      allow: answer?.allow === true,
+      ...(answeredBy && { answeredBy }),
+      outcome: answer ? 'answered' : 'expired',
+    });
+    entry.resolve(answer);
+  }
+
+  /** The gate one session's turns run under: the decision ladder, with
+   *  the ask as its last step. */
+  gateFor(appId: string, sessionId: string, cwd: string, signal: AbortSignal): ToolGate {
+    const principal: Principal = { kind: 'app', id: appId };
+    return async ({ tool, args, argumentsText }) => {
+      const path = pathOf(tool, args, cwd);
+
+      // 1. The deny list holds regardless of the skip.
+      if (tool.mutating && path && isInsideAny(path, this.options.denyWrite)) {
+        return { run: false, error: `refused: ${path} is inside the Hearthscale data root` };
+      }
+
+      // 2. A read inside the deny-read set asks, whatever the tool is.
+      const denyRead = path !== undefined && isInsideAny(path, this.options.denyRead);
+      if (!denyRead) {
+        // 3. A tool that changes nothing and sends nothing runs silently.
+        if (!tool.mutating && !tool.outbound) return { run: true, by: 'silent' };
+        // 5. A durable grant the user created covers it.
+        if (
+          path &&
+          !tool.outbound &&
+          WRITE_GRANTABLE.has(tool.definition.name) &&
+          this.options.grants.covers(principal, 'fs.write', path)
+        ) {
+          return { run: true, by: 'grant' };
+        }
+        // 6. The skip, per app and then globally.
+        if (this.options.trust.skipCovers(appId)) return { run: true, by: 'skip' };
+      }
+
+      // 7. Ask.
+      const facts: Ask['facts'] = {
+        tool: tool.definition.name,
+        argumentsText,
+        ...(path && { path }),
+        ...(tool.definition.name === 'bash' && {
+          command: (args as { command?: string }).command,
+        }),
+        ...(denyRead && { denyRead: true }),
+      };
+      const answer = await this.ask('tool', principal, facts, sessionId, signal);
+      if (answer === null) {
+        return { run: false, error: 'nobody was available to approve this call' };
+      }
+      if (!answer.allow) {
+        return { run: false, error: 'The user did not consent to this call.' };
+      }
+      return { run: true, by: 'user' };
+    };
+  }
+}
+
+/** The resolved absolute path a call would touch, for the tools that
+ *  carry one. */
+function pathOf(tool: Tool, args: unknown, cwd: string): string | undefined {
+  const name = tool.definition.name;
+  if (name !== 'read' && name !== 'write' && name !== 'edit') return undefined;
+  const { path } = args as { path?: unknown };
+  return typeof path === 'string' ? resolvePath(cwd, path) : undefined;
+}

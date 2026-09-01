@@ -11,11 +11,10 @@ guarantees this one can neither read nor drop a co-tenant's data.
 `schemaFilter` in `drizzle.config.ts` enforces the same boundary for
 migrations — without it `drizzle-kit` would offer to drop their tables.
 
-| Table                                               | Owner       | Notes                                                                            |
-| --------------------------------------------------- | ----------- | -------------------------------------------------------------------------------- |
-| `user`, `session`, `account`, `verification`        | Better Auth | Google-only sign-in                                                              |
-| `linked_device`                                     | api         | one row per iroh device linked to an account; `token_hash` only, never the token |
-| `device`, `pairing_code`, `conversation`, `message` | relay era   | pruned in Slice 1; nothing on this branch reads them                             |
+| Table                                        | Owner       | Notes                                                                            |
+| -------------------------------------------- | ----------- | -------------------------------------------------------------------------------- |
+| `user`, `session`, `account`, `verification` | Better Auth | Google-only sign-in                                                              |
+| `linked_device`                              | api         | one row per iroh device linked to an account; `token_hash` only, never the token |
 
 ## Migrations
 

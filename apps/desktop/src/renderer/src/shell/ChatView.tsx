@@ -23,9 +23,8 @@ import {
 } from '@assistant-ui/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { IMAGE_MARKER } from '@hearthscale/harness/src/events.ts';
-import type { ChatMessage } from '@hearthscale/contract';
-import type { SessionEvent } from '@hearthscale/harness';
+import { IMAGE_MARKER } from '@hearthscale/contract';
+import type { Ask, ChatMessage, PlatformEvent } from '@hearthscale/contract';
 import {
   AttachPlusGlyph,
   ChevronDownGlyph,
@@ -34,16 +33,12 @@ import {
   CopyGlyph,
   DocGlyph,
   LockClosedGlyph,
-  LockOpenGlyph,
-  PencilGlyph,
   RetryGlyph,
   SendGlyph,
 } from '@hearthscale/ui';
-import { answerConsent, abortTurn, sendMessage } from '../api.ts';
+import { answerAsk, abortTurn, listAsks, sendMessage } from '../api.ts';
 import { baseName, SystemIcon } from '../fileIcons.tsx';
 import { toolChips } from '../plugins.tsx';
-
-export type AccessLevel = 'Supervised' | 'Auto-accept edits' | 'Full access';
 
 /** The pitch one mark occupies on the rail at rest, and the tightest it
  *  compresses to before the marks stop reading as separate. Between them
@@ -227,8 +222,7 @@ function TurnRail({
  *  take precedence over the built-in map. */
 function toolLabel(name: string, args: string): string {
   const plugin = toolChips.get(name);
-  const chip =
-    plugin ??
+  const chip = plugin ??
     (
       {
         read: { name: 'files', verb: 'read' },
@@ -278,12 +272,6 @@ interface ShellMsg {
   running: boolean;
 }
 
-interface LiveConsent {
-  consentId: string;
-  name: string;
-  arguments: string;
-}
-
 /** An attached file rides in the message as its path, not its contents.
  *  The read tool pages and caps what it returns and refuses binaries, the
  *  stored transcript stays short enough to re-send every turn, and a path
@@ -305,12 +293,9 @@ export interface ChatViewProps {
   /** Creates the session on first send and returns its id. */
   ensureSession: () => Promise<string>;
   refreshSessions: () => Promise<unknown>;
-  subscribeTurn: (fn: (event: SessionEvent) => void) => () => void;
+  subscribeTurn: (fn: (event: PlatformEvent) => void) => () => void;
   model?: string;
   contextTokens: number;
-  access: AccessLevel;
-  onAccessClick: (e: ReactMouseEvent<HTMLElement>) => void;
-  accessMenuOpen: boolean;
   onCtxClick: (e: ReactMouseEvent<HTMLElement>) => void;
   ctxMenuOpen: boolean;
   onContextPct: (pct: number) => void;
@@ -353,7 +338,7 @@ export function ChatView(props: ChatViewProps) {
   const [pendingUsers, setPendingUsers] = useState<string[]>([]);
   const [streamText, setStreamText] = useState('');
   const [liveTools, setLiveTools] = useState<ToolItem[]>([]);
-  const [consent, setConsent] = useState<LiveConsent | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
   const [turnError, setTurnError] = useState<string | null>(null);
   const [openWorked, setOpenWorked] = useState<Record<string, boolean>>({});
   const [openCall, setOpenCall] = useState<Record<string, boolean>>({});
@@ -365,8 +350,6 @@ export function ChatView(props: ChatViewProps) {
   const streamFrame = useRef<number | null>(null);
   const sessionRef = useRef(props.sessionId);
   sessionRef.current = props.sessionId;
-  const accessRef = useRef(props.access);
-  accessRef.current = props.access;
 
   const resetTurn = useCallback(() => {
     if (streamFrame.current !== null) cancelAnimationFrame(streamFrame.current);
@@ -377,7 +360,7 @@ export function ChatView(props: ChatViewProps) {
     setPendingUsers([]);
     setStreamText('');
     setLiveTools([]);
-    setConsent(null);
+    setAsk(null);
   }, []);
 
   // The session switch is a clean cut: turn state belongs to the session.
@@ -386,10 +369,32 @@ export function ChatView(props: ChatViewProps) {
     setTurnError(null);
     setOpenWorked({});
     setOpenCall({});
+    // An ask parked before this window opened, or before the session
+    // switch, is still waiting on the server.
+    if (props.sessionId) {
+      void listAsks()
+        .then((asks) =>
+          setAsk(asks.find((a) => a.kind === 'tool' && a.sessionId === props.sessionId) ?? null),
+        )
+        .catch(() => {});
+    }
   }, [props.sessionId, resetTurn]);
 
   useEffect(() => {
     return props.subscribeTurn((event) => {
+      // Asks are addressed events: a tool ask belonging to this session
+      // parks the turn on the card below the transcript.
+      if (event.type === 'ask/opened') {
+        if (event.ask.kind === 'tool' && event.ask.sessionId === sessionRef.current) {
+          setAsk(event.ask);
+        }
+        return;
+      }
+      if (event.type === 'ask/closed') {
+        setAsk((current) => (current && current.id === event.askId ? null : current));
+        return;
+      }
+      if (event.type === 'grant/changed') return;
       if (event.sessionId !== sessionRef.current) return;
       if (event.type !== 'finished') {
         setRunning(true);
@@ -440,21 +445,6 @@ export function ChatView(props: ChatViewProps) {
             ),
           );
           break;
-        case 'consentRequested': {
-          const auto =
-            accessRef.current === 'Full access' ||
-            (accessRef.current === 'Auto-accept edits' &&
-              (event.name === 'write' || event.name === 'edit'));
-          if (auto) {
-            void answerConsent(event.consentId, true);
-          } else {
-            setConsent({ consentId: event.consentId, name: event.name, arguments: event.arguments });
-          }
-          break;
-        }
-        case 'consentAnswered':
-          setConsent(null);
-          break;
         case 'finished':
           setTurnError(event.reason === 'error' ? (event.error ?? 'the turn failed') : null);
           void props.refreshSessions().then(resetTurn);
@@ -501,7 +491,13 @@ export function ChatView(props: ChatViewProps) {
       list.push({ id: `p${i}`, role: 'user', text, tools: [], running: false }),
     );
     if (running || streamText || liveTools.length) {
-      list.push({ id: 'live', role: 'assistant', text: streamText, tools: liveTools, running: true });
+      list.push({
+        id: 'live',
+        role: 'assistant',
+        text: streamText,
+        tools: liveTools,
+        running: true,
+      });
     }
     return list;
   }, [historyTurns, pendingUsers, streamText, liveTools, running]);
@@ -511,9 +507,10 @@ export function ChatView(props: ChatViewProps) {
   // A session with nothing in it yet trades the bottom-anchored composer
   // for the centered opening screen.
   const empty = turns.length === 0;
-  const greeting = useMemo(() => GREETINGS[Math.floor(Math.random() * GREETINGS.length)], [
-    props.sessionId,
-  ]);
+  const greeting = useMemo(
+    () => GREETINGS[Math.floor(Math.random() * GREETINGS.length)],
+    [props.sessionId],
+  );
 
   const marks = useMemo(() => {
     const list: TurnMarkEntry[] = [];
@@ -604,10 +601,13 @@ export function ChatView(props: ChatViewProps) {
     }),
   });
 
-  const answer = async (allow: boolean, grantFolder?: string) => {
-    if (!consent) return;
-    await answerConsent(consent.consentId, allow, grantFolder);
-    setConsent(null);
+  const answer = async (allow: boolean, grantPath?: string) => {
+    if (!ask) return;
+    await answerAsk(ask.id, {
+      allow,
+      ...(grantPath && { grant: { path: grantPath, capability: 'fs.write' as const } }),
+    });
+    setAsk(null);
   };
 
   const elapsed = turnStart ? ((Date.now() - turnStart) / 1000).toFixed(1) : null;
@@ -668,16 +668,16 @@ export function ChatView(props: ChatViewProps) {
               {({ message }) => renderTurn(message.id)}
             </ThreadPrimitive.Messages>
 
-            {consent && (
+            {ask && (
               <PermissionAsk
-                consent={consent}
+                ask={ask}
                 onAllow={() => void answer(true)}
                 onDeny={() => void answer(false)}
                 onAlways={(folder) => void answer(true, folder)}
               />
             )}
 
-            {running && !streamText && !consent && (
+            {running && !streamText && !ask && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0 2px' }}>
                 <span
                   style={{
@@ -780,15 +780,14 @@ export function ChatView(props: ChatViewProps) {
                 draft={props.draft}
                 onDraftChange={props.onDraftChange}
                 attached={props.attached}
-                onDetach={(path) => props.onAttachedChange(props.attached.filter((p) => p !== path))}
+                onDetach={(path) =>
+                  props.onAttachedChange(props.attached.filter((p) => p !== path))
+                }
                 onSend={() => void sendText(props.draft)}
                 running={running}
                 onStop={() => {
                   if (props.sessionId) void abortTurn(props.sessionId);
                 }}
-                access={props.access}
-                onAccessClick={props.onAccessClick}
-                accessMenuOpen={props.accessMenuOpen}
                 onCtxClick={props.onCtxClick}
                 messages={props.messages}
                 contextTokens={props.contextTokens}
@@ -821,9 +820,6 @@ function Composer({
   onSend,
   running,
   onStop,
-  access,
-  onAccessClick,
-  accessMenuOpen,
   onCtxClick,
   messages,
   contextTokens,
@@ -835,9 +831,6 @@ function Composer({
   onSend: () => void;
   running: boolean;
   onStop: () => void;
-  access: AccessLevel;
-  onAccessClick: (e: ReactMouseEvent<HTMLElement>) => void;
-  accessMenuOpen: boolean;
   onCtxClick: (e: ReactMouseEvent<HTMLElement>) => void;
   messages: ChatMessage[];
   contextTokens: number;
@@ -953,28 +946,6 @@ function Composer({
         >
           <AttachPlusGlyph size={16} />
         </span>
-        <span
-          className={`hs-hovbox-ink${accessMenuOpen ? ' hs-boxsel' : ''}`}
-          onClick={onAccessClick}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            height: 28,
-            padding: '0 9px',
-            borderRadius: 8,
-            fontSize: 12,
-            color: 'var(--mut)',
-            cursor: 'pointer',
-            userSelect: 'none',
-          }}
-        >
-          {access === 'Supervised' && <LockClosedGlyph size={14} />}
-          {access === 'Auto-accept edits' && <PencilGlyph size={14} />}
-          {access === 'Full access' && <LockOpenGlyph size={14} />}
-          <span>{access}</span>
-          <ChevronDownGlyph size={10} style={{ color: 'var(--dim)' }} />
-        </span>
         <span style={{ flex: 1 }} />
         <span
           onClick={onCtxClick}
@@ -1043,7 +1014,8 @@ function Composer({
               color: '#3a2812',
               cursor: 'default',
               opacity: 0.6,
-              boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.18),inset 0 1.5px 0 rgba(255,255,255,.45)',
+              boxShadow:
+                'inset 0 0 0 1px rgba(255,255,255,.18),inset 0 1.5px 0 rgba(255,255,255,.45)',
             }}
           >
             <SendGlyph size={18} />
@@ -1085,7 +1057,13 @@ const UserBubble = memo(function UserBubble({ id, text }: { id: string; text: st
     <div
       className="hs-turn"
       data-turn={id}
-      style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 5, margin: '12px 0 2px' }}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-end',
+        gap: 5,
+        margin: '12px 0 2px',
+      }}
     >
       <span
         style={{
@@ -1103,12 +1081,25 @@ const UserBubble = memo(function UserBubble({ id, text }: { id: string; text: st
       </span>
       <div
         className="hs-abar"
-        style={{ display: 'flex', alignItems: 'center', gap: 2, paddingRight: 2, margin: '-3px 0 -5px' }}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 2,
+          paddingRight: 2,
+          margin: '-3px 0 -5px',
+        }}
       >
         <span
           className="hs-hovink"
           onClick={() => void navigator.clipboard.writeText(text)}
-          style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', cursor: 'pointer' }}
+          style={{
+            display: 'grid',
+            placeItems: 'center',
+            width: 24,
+            height: 24,
+            color: 'var(--dim)',
+            cursor: 'pointer',
+          }}
         >
           <CopyGlyph />
         </span>
@@ -1214,18 +1205,34 @@ const AssistantTurn = memo(function AssistantTurn({
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{turn.text}</ReactMarkdown>
           </div>
           {!turn.running && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '1px 0 2px -5px' }}>
+            <div
+              style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '1px 0 2px -5px' }}
+            >
               <div className="hs-abar" style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                 <span
                   className="hs-hovink"
                   onClick={() => void navigator.clipboard.writeText(turn.text)}
-                  style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', cursor: 'pointer' }}
+                  style={{
+                    display: 'grid',
+                    placeItems: 'center',
+                    width: 24,
+                    height: 24,
+                    color: 'var(--dim)',
+                    cursor: 'pointer',
+                  }}
                 >
                   <CopyGlyph />
                 </span>
                 <span
                   className="hs-hovink"
-                  style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, color: 'var(--dim)', cursor: 'pointer' }}
+                  style={{
+                    display: 'grid',
+                    placeItems: 'center',
+                    width: 24,
+                    height: 24,
+                    color: 'var(--dim)',
+                    cursor: 'pointer',
+                  }}
                 >
                   <RetryGlyph />
                 </span>
@@ -1298,8 +1305,18 @@ function ToolLine({
         style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
       >
         {tool.isError ? (
-          <svg width={10} height={10} viewBox="0 0 10 10" style={{ color: 'var(--bad)', flex: 'none' }}>
-            <path d="M0.8 0.8l8.4 8.4M9.2 0.8 0.8 9.2" stroke="currentColor" strokeWidth={1.4} fill="none" />
+          <svg
+            width={10}
+            height={10}
+            viewBox="0 0 10 10"
+            style={{ color: 'var(--bad)', flex: 'none' }}
+          >
+            <path
+              d="M0.8 0.8l8.4 8.4M9.2 0.8 0.8 9.2"
+              stroke="currentColor"
+              strokeWidth={1.4}
+              fill="none"
+            />
           </svg>
         ) : (
           <ChevronRightGlyph
@@ -1417,26 +1434,32 @@ function SessionImage({ id }: { id: string }) {
   );
 }
 
-/** The permission ask: dashed border, no fill — nothing has happened yet. */
+/** The permission ask: dashed border, no fill — nothing has happened yet.
+ *  The card states what will happen from core-computed facts: the resolved
+ *  path, the command, the tool name. A grant is never offered on a
+ *  deny-read path, whose ladder step outranks every grant. */
 function PermissionAsk({
-  consent,
+  ask,
   onAllow,
   onDeny,
   onAlways,
 }: {
-  consent: LiveConsent;
+  ask: Ask;
   onAllow: () => void;
   onDeny: () => void;
   onAlways: (folder: string) => void;
 }) {
-  const path = pathOf(consent.arguments);
-  const grantable = (consent.name === 'write' || consent.name === 'edit') && path;
-  const label =
-    consent.name === 'write' || consent.name === 'edit'
+  const tool = ask.facts.tool ?? '';
+  const path = ask.facts.path ?? null;
+  const detail = ask.facts.command ?? path;
+  const grantable = (tool === 'write' || tool === 'edit') && path && !ask.facts.denyRead;
+  const label = ask.facts.denyRead
+    ? 'PERMISSION · PROTECTED PATH'
+    : tool === 'write' || tool === 'edit'
       ? 'PERMISSION · FILE WRITE'
-      : consent.name === 'bash'
+      : tool === 'bash'
         ? 'PERMISSION · RUN COMMAND'
-        : `PERMISSION · ${consent.name.toUpperCase()}`;
+        : `PERMISSION · ${tool.toUpperCase()}`;
   return (
     <div
       style={{
@@ -1463,8 +1486,8 @@ function PermissionAsk({
         </span>
       </div>
       <span style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.6 }}>
-        The agent wants to {consent.name === 'bash' ? 'run' : consent.name}{' '}
-        {path && (
+        The agent wants to {tool === 'bash' ? 'run' : tool}{' '}
+        {detail && (
           <span
             style={{
               fontFamily: 'var(--font-mono)',
@@ -1475,16 +1498,19 @@ function PermissionAsk({
               wordBreak: 'break-all',
             }}
           >
-            {path}
+            {detail}
           </span>
         )}
-        {!path && consent.name}.
+        {!detail && tool}.
+        {ask.facts.denyRead && (
+          <> This path holds credentials or another program's secrets, so even a read asks.</>
+        )}
       </span>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         {grantable ? (
           <span
             className="hs-glassbtn hs-hovink"
-            onClick={() => onAlways(folderOf(path))}
+            onClick={() => onAlways(folderOf(path as string))}
             style={{
               padding: '5px 12px',
               borderRadius: 8,
@@ -1554,8 +1580,18 @@ function ErrorCard({ error }: { error: string }) {
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <svg width={11} height={11} viewBox="0 0 10 10" style={{ color: 'var(--bad)', flex: 'none' }}>
-          <path d="M0.8 0.8l8.4 8.4M9.2 0.8 0.8 9.2" stroke="currentColor" strokeWidth={1.4} fill="none" />
+        <svg
+          width={11}
+          height={11}
+          viewBox="0 0 10 10"
+          style={{ color: 'var(--bad)', flex: 'none' }}
+        >
+          <path
+            d="M0.8 0.8l8.4 8.4M9.2 0.8 0.8 9.2"
+            stroke="currentColor"
+            strokeWidth={1.4}
+            fill="none"
+          />
         </svg>
         <span
           style={{

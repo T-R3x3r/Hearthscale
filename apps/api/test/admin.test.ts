@@ -1,19 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { makeSignature } from 'better-auth/crypto';
 import { eq } from 'drizzle-orm';
-import {
-  conversation,
-  createDatabase,
-  createPool,
-  device,
-  message,
-  migrateToLatest,
-  session,
-  user,
-} from '@hearthscale/db';
+import { createDatabase, createPool, migrateToLatest, session, user } from '@hearthscale/db';
 import type { Database, DbPool } from '@hearthscale/db';
 
 const DATABASE_URL =
@@ -77,7 +67,7 @@ describe('admin routes', () => {
 
   beforeEach(async () => {
     await pool.query(
-      'truncate table hearthscale."user", hearthscale.device, hearthscale.conversation, hearthscale.message, hearthscale.session restart identity cascade',
+      'truncate table hearthscale."user", hearthscale.session restart identity cascade',
     );
     await db.insert(user).values([
       { id: 'admin-1', name: 'Admin One', email: ADMIN_EMAIL, role: 'admin' },
@@ -95,42 +85,8 @@ describe('admin routes', () => {
   const get = (path: string, cookie = ADMIN_COOKIE) =>
     fetch(`${baseUrl}${path}`, { headers: { cookie } });
 
-  const seedChat = async (userId: string, content: string) => {
-    const deviceId = randomUUID();
-    const conversationId = randomUUID();
-    await db.insert(device).values({
-      id: deviceId,
-      userId,
-      name: 'Studio',
-      tokenHash: `hash-${deviceId}`,
-      online: true,
-      lastSeenAt: new Date(),
-    });
-    await db.insert(conversation).values({
-      id: conversationId,
-      userId,
-      deviceId,
-      model: 'llama-3.1-8b',
-      title: 'A very private conversation title',
-      nextSequence: 1,
-    });
-    await db.insert(message).values({
-      id: randomUUID(),
-      conversationId,
-      role: 'user',
-      content,
-      sequence: 0,
-    });
-    return { deviceId, conversationId };
-  };
-
   describe('the gate', () => {
-    const ADMIN_PATHS = [
-      '/api/admin/overview',
-      '/api/admin/users',
-      '/api/admin/devices',
-      '/api/admin/activity',
-    ];
+    const ADMIN_PATHS = ['/api/admin/overview', '/api/admin/users'];
 
     it('answers 401 without a session', async () => {
       for (const path of ADMIN_PATHS) {
@@ -180,63 +136,14 @@ describe('admin routes', () => {
   });
 
   describe('what it reports', () => {
-    it('counts users, devices, conversations and messages', async () => {
-      await seedChat('plain-1', 'hello');
-
+    it('counts accounts and sessions', async () => {
       const body = (await (await get('/api/admin/overview')).json()) as {
         totals: Record<string, number>;
         lastSevenDays: Record<string, number>;
-        daily: { day: string; messages: number }[];
       };
 
-      expect(body.totals).toMatchObject({
-        users: 3,
-        admins: 1,
-        devices: 1,
-        devicesOnline: 1,
-        devicesRevoked: 0,
-        conversations: 1,
-        messages: 1,
-        activeSessions: 3,
-      });
-      expect(body.lastSevenDays).toMatchObject({ users: 3, conversations: 1, messages: 1 });
-    });
-
-    // A gap-free calendar is the point of the generate_series: a chart that
-    // skips quiet days draws a slope where there was a flat line.
-    it('returns a dense 30-day series ending today', async () => {
-      await seedChat('plain-1', 'hello');
-      const body = (await (await get('/api/admin/overview')).json()) as {
-        daily: { day: string; users: number; conversations: number; messages: number }[];
-      };
-
-      expect(body.daily).toHaveLength(30);
-      const days = body.daily.map((entry) => entry.day);
-      expect([...days].sort()).toEqual(days);
-      expect(days.at(-1)).toBe(new Date().toISOString().slice(0, 10));
-      expect(body.daily.at(-1)).toMatchObject({ conversations: 1, messages: 1 });
-      expect(body.daily[0]).toMatchObject({ users: 0, conversations: 0, messages: 0 });
-    });
-
-    it('summarises each account without joining its counts together', async () => {
-      await seedChat('plain-1', 'one');
-      await seedChat('plain-1', 'two');
-
-      const body = (await (await get('/api/admin/users')).json()) as {
-        users: {
-          id: string;
-          email: string;
-          devices: number;
-          conversations: number;
-          messages: number;
-        }[];
-      };
-
-      const plain = body.users.find((row) => row.id === 'plain-1');
-      // Two devices × two conversations × two messages is exactly the shape a
-      // three-way join would inflate; these must stay 2, 2, 2.
-      expect(plain).toMatchObject({ devices: 2, conversations: 2, messages: 2 });
-      expect(body.users).toHaveLength(3);
+      expect(body.totals).toMatchObject({ users: 3, admins: 1, activeSessions: 3 });
+      expect(body.lastSevenDays).toMatchObject({ users: 3 });
     });
 
     it('filters users by email or name, case-insensitively', async () => {
@@ -249,39 +156,6 @@ describe('admin routes', () => {
         users: { id: string }[];
       };
       expect(byName.users.map((row) => row.id)).toEqual(['boot-1']);
-    });
-
-    it('lists devices with their owner, and never their token hash', async () => {
-      await seedChat('plain-1', 'hello');
-      const response = await get('/api/admin/devices');
-      const text = await response.text();
-
-      expect(text).not.toContain('tokenHash');
-      expect(text).not.toContain('hash-');
-      const body = JSON.parse(text) as { devices: { userEmail: string; online: boolean }[] };
-      expect(body.devices).toHaveLength(1);
-      expect(body.devices[0]).toMatchObject({ userEmail: PLAIN_EMAIL, online: true });
-    });
-
-    // The line this whole surface is built around: an operator sees that a
-    // conversation happened and how big it was, never what was in it.
-    it('never returns message content or conversation titles', async () => {
-      await seedChat('plain-1', 'the secret contents of a private chat');
-
-      for (const path of ['/api/admin/overview', '/api/admin/users', '/api/admin/activity']) {
-        const text = await (await get(path)).text();
-        expect(text).not.toContain('the secret contents');
-        expect(text).not.toContain('A very private conversation title');
-      }
-
-      const body = (await (await get('/api/admin/activity')).json()) as {
-        conversations: { userEmail: string; messages: number; model: string }[];
-      };
-      expect(body.conversations[0]).toMatchObject({
-        userEmail: PLAIN_EMAIL,
-        messages: 1,
-        model: 'llama-3.1-8b',
-      });
     });
 
     it('clamps an absurd or unparseable limit instead of rejecting it', async () => {

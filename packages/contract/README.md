@@ -1,11 +1,8 @@
-# @hearthscale/contract — the inference contract
+# @hearthscale/contract — the shared contracts
 
-The one boundary the inference client (`apps/inference`, Rust) and every
-requester (`apps/desktop` today, the `hearthp` platform daemon as
-`docs/PLATFORM.md` builds it) share. Both sides implement against this package
-and nothing else.
-
-Two halves:
+The shapes every program implements against and nothing else: the inference
+contract between `hearthd` (Rust) and its requesters, and the session API's
+wire vocabulary between the platform and every surface.
 
 - **Generation** (`src/generation.ts`) — OpenAI-compatible routes: chat
   completions with streaming and tool-call output, plus the embeddings, image
@@ -14,9 +11,12 @@ Two halves:
   shape cannot say: installed tier bundle and versions, model download and
   progress, load state and residency, per-model capability metadata, health,
   usage, cancellation.
-
-`src/extension.ts` holds the plugin manifest schema the harness and `hearthd`
-both read.
+- **Platform** (`src/platform.ts`) — the session API's vocabulary:
+  `PLATFORM_API`, principals, grants, the skip, asks and their answers, the
+  turn and platform events, the session shape, the `GET /hello` payload.
+  Node-free, so browser renderers import it directly.
+- **Extension** (`src/extension.ts`) — the plugin manifest schema the platform
+  reads; the app contract of `docs/PLATFORM.md` §7 replaces it in Slice 3.
 
 One protocol, two transports: loopback HTTP on one machine, the identical
 protocol over an iroh stream between paired devices. Requesters must not know
