@@ -14,8 +14,7 @@ export interface ConnectOptions {
 /**
  * Build a pool pinned to the `hearthscale` schema.
  *
- * Two details are load-bearing for PlanetScale, which is where this runs
- * (`docs/ARCHITECTURE.md` §5):
+ * Two details are load-bearing for PlanetScale, which is where this runs:
  *
  * - `search_path` is pinned so unqualified queries can only ever see our
  *   schema, matching the isolation the schema itself provides.

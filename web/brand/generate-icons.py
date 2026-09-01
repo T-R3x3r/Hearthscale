@@ -3,8 +3,8 @@
 
 The constants below mirror `icon.svg` exactly — viewBox 0 0 64 64, tile corner
 radius 14, five round-capped bars at stroke-width 5.5. If you change the mark or
-the palette, change `docs/BRAND.md` first, then `icon.svg`, then the constants
-here, then re-run:
+the palette, change the tokens in `.design-sync/conventions.md` first, then
+`icon.svg`, then the constants here, then re-run:
 
     python web/brand/generate-icons.py
 
@@ -27,7 +27,7 @@ BARS = [(18, 33), (25, 27), (32, 21), (39, 27), (46, 33)]   # (x, top)
 BASE = 46                                                   # bar bottom
 G_Y0, G_Y1 = 21, 46                                         # gradient span
 
-# --- palette (docs/BRAND.md §2) ---
+# --- palette (the accent tokens in .design-sync/conventions.md) ---
 NAVY = (12, 22, 43)         # #0c162b  tile background
 GOLD_TOP = (255, 208, 116)  # #ffd074  gradient top
 GOLD_BOT = (255, 157, 46)   # #ff9d2e  gradient base

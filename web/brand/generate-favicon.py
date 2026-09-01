@@ -4,9 +4,9 @@ transparent background, scaled to the FULL WIDTH of the square canvas (bars touc
 the left/right edges), centred vertically. No tile.
 
 This is distinct from the app-icon set (generate-icons.py) which keeps the navy
-rounded tile. See docs/BRAND.md §4.
+rounded tile.
 
-Outputs favicon-16/32/48.png + favicon.ico into apps/web/public. favicon.svg is
+Outputs favicon-16/32/48.png + favicon.ico into apps/landing/public. favicon.svg is
 hand-authored (vector) alongside. Pillow only.
 """
 from PIL import Image, ImageDraw
@@ -14,7 +14,7 @@ import pathlib
 
 OUT = pathlib.Path(__file__).resolve().parents[2] / "apps" / "web" / "public"
 
-# --- mark geometry (the standalone mark, docs/BRAND.md §1) ---
+# --- mark geometry (the standalone mark, web/brand/mark.svg) ---
 BARS = [(14, 31), (23, 24), (32, 19), (41, 24), (50, 31)]  # (x, top)
 BASE = 46
 SW = 6

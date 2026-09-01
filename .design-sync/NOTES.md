@@ -22,11 +22,10 @@ One intentional drift: the app's header and modal-close buttons are 32px and
 28px; `IconButton` normalises to 30px (`size="md"`). Everything else is
 pixel-identical.
 
-**Consumption status (2026-08-15):** `apps/web` was split into `apps/landing`
-and `apps/webapp` on `feat/greenfield`; both import `@hearthscale/ui` (via the
-deep `src/theme.css` import, SHORTCUTS §6.18). The greenfield rule
-(`docs/mvp/09-repo-structure.md`) makes `packages/ui` the sole source of UI
-components for every future surface, `apps/desktop` first.
+**Consumption status (2026-09-01):** `apps/landing` and `apps/desktop` import
+`@hearthscale/ui`; the old web app is deleted. `packages/ui` is the sole source
+of UI components for every surface (`docs/PLATFORM.md` §2, rule 13), and this
+folder is the source of truth for the design vocabulary the package implements.
 
 ## Repo-specific gotchas
 
@@ -124,9 +123,9 @@ only the reusable vocabulary lives in the package.
 
 ## Re-sync risks
 
-- **Drift between the apps and `packages/ui`** remains until the greenfield
-  rule is enforced by code review: `apps/webapp` still renders its own copies
-  of several patterns. `apps/desktop` must never grow that habit.
+- **Drift between the apps and `packages/ui`** is prevented only by code
+  review: `apps/desktop` must never render its own copies of a pattern the
+  package holds.
 - **`componentSrcMap` rots.** It names all 83 components explicitly. A rename in
   `packages/ui/src` that isn't mirrored there drops the component to `general`
   with no doc; a deletion leaves a dead entry. Add an entry AND an `@category`

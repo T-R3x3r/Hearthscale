@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 42" fill="none" role="img" aria-label="Hearthscale">
   <title>Hearthscale</title>
   <!-- Standalone mark, no tile: bars fill the full width, centred vertically,
-       transparent background. See docs/BRAND.md §4 (favicon vs app icon). -->
+       transparent background; the app icon (web/brand/icon.svg) keeps its tile. -->
   <g transform="translate(-11 -11.5)" stroke="url(#hs)" stroke-width="6" stroke-linecap="round">
     <path d="M14 46V31"/>
     <path d="M23 46V24"/>

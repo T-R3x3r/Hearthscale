@@ -1,6 +1,6 @@
 /**
  * The inference contract: the single shared boundary between the inference
- * client (Rust/Tauri) and every requester (desktop, webapp, mobile).
+ * client (Rust/Tauri) and every requester (the desktop app, the platform daemon).
  *
  * Versioned, and versioned loudly: a peer speaking an older major version is
  * told so in the handshake response; it must never fail as if it had never

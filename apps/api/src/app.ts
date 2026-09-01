@@ -19,9 +19,9 @@ import { linkRouter } from './routes/link.js';
 import { directoryRouter } from './routes/directory.js';
 
 function resolveFrontendDist(): string | null {
-  // Container: FRONTEND_DIST is set explicitly by the Dockerfile.
+  // FRONTEND_DIST names the built site when one is deployed beside the api.
   if (config.frontendDist && fs.existsSync(config.frontendDist)) return config.frontendDist;
-  // Fallback: sibling build (useful if run outside the container).
+  // A sibling build, when the site is built next to the api.
   const sibling = path.resolve(process.cwd(), '../web/dist');
   if (fs.existsSync(sibling)) return sibling;
   return null;

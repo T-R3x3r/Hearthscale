@@ -1,0 +1,203 @@
+# Someday
+
+Ideas the product should eventually have, and decisions deferred on purpose.
+**Nothing in this file is a commitment or a roadmap.** An entry means "do not
+lose this"; it never means "build this next". Each entry records what the
+thing is and why it fits this product. Where a trigger is known it is named;
+an entry with no trigger waits on a decision, not on an event. When an entry
+graduates it becomes a dated section in [`PLATFORM.md`](PLATFORM.md) and is
+struck here with a pointer.
+
+## Platform
+
+**A shared secrets vault, and filling a password the model never sees.**
+Secrets are app-private today (`PLATFORM.md` §7.3): every app that needs the
+same key holds its own copy. The vault is one store of the user's keys,
+entered once, read by an app through a one-time permission that becomes a
+standing, revocable grant — expressed the way account-wide memory is, as a
+first-party app that publishes a connector, so the grant path already exists.
+Its companion is a browser tool `fill(field, secretRef)` that resolves the
+reference on the client and types it, returning only "filled", so a login
+never enters the model's context or the transcript; a 1Password connector is
+then ordinary connector work. _Trigger:_ the second app that asks the user for
+a key another app already holds.
+
+**An automatic approval classifier.** Approvals are two-state with one skip
+(`PLATFORM.md` §4.4), because people who are asked too often approve
+everything. A classifier model that decides on the user's behalf — with the
+skip's authority and a record of every decision — is the way to make the
+middle ground safe. _Trigger:_ a local model small enough to run beside the
+chat model and good enough to be trusted with it.
+
+**Cookie import from other browsers.** The in-app browser keeps one persistent
+profile; the user signs in there once. Importing cookies from Chrome or Edge is
+blocked by their app-bound encryption and breaks on updates; Firefox is
+technically readable, and reading it is the same act `PLATFORM.md` §1 rules
+out for other products' on-disk tokens. _Trigger:_ a supported, documented
+export from the user's main browser.
+
+**Deep links (`hearthscale://`).** Any link on the machine opens the client at
+a session, a settings section or an app view; apps register routes for their
+own views. The notification click of `PLATFORM.md` Slice 7 opens a session
+through the client directly and needs no scheme. _Trigger:_ a second emitter
+outside the client — the website's feedback button, or an app that registers a
+route.
+
+**File watchers and webhooks as trigger types.** The scheduler fires on time
+today; a watched folder or an inbound webhook are the same trigger shape with
+a different source. _Trigger:_ an app that needs one.
+
+**Deferred tool loading.** A runtime-provided `find_tools` tool with
+`alwaysLoad` per tool, so a large connector fits a small context. _Trigger:_ a
+curated local model that searches for tools well; a 7–14B model does not
+today.
+
+**Storage reclamation.** Abandoned branches and old logs are never reclaimed
+(`PLATFORM.md` §5.7); logs grow. The measured floor from the deleted
+whole-file store was 98 GB a year at agentic use, which the log removes; the
+remaining growth is unmeasured. _Trigger:_ a measured corpus of one year.
+
+**Backup, export and delete-everything.** `hearthp` holds every pairing key,
+connector token, grant and transcript, and the data root may not live in a
+synced folder. An export and import of a data root plus a printed pairing
+recovery is the answer; history sync between the user's own machines is a
+stated limit (one writer, no replication), not an open question. _Trigger:_
+the first install by someone outside the project.
+
+**Sandbox memory and CPU limits.** Job Objects on Windows, cgroups on Linux,
+`ulimit` on macOS, behind the same provider seam; the `SandboxPolicy.limits`
+field gains `memoryMb` and `cpuPercent` when this graduates. _Trigger:_ an app
+that misbehaves.
+
+**Office document readers** (`.docx`, `.xlsx`, `.pptx`) behind `read`, a later
+reader with no contract change. **OCR** for scanned PDFs: tesseract.js, one
+WASM path on all three platforms, behind an explicit user action, never
+automatic inside `read`. **A script runtime for writing documents** (Python
+with openpyxl, python-docx, python-pptx through the shell) and **programmatic
+tool calling**: both measured out of the earlier plans and both still
+unbuilt.
+
+**The inward MCP tier.** An app whose backend is an MCP server instead of a
+TypeScript module. MCP cannot carry sessions, memory, skills or a UI
+contract, so it cannot be the app contract; it can be a second, tools-only
+tier. _Trigger:_ the first app whose author cannot write TypeScript.
+
+**Apps callable over MCP — the inbound server.** Any MCP-capable agent — an
+external coding CLI, another app's agent — operates the platform through
+tools: call an app's tools, spawn an app session, browse and install apps
+behind consent. It is the symmetric half of the connector client. An external
+agent is one more principal with one more pairing; every mutating call still
+raises a card. _Constraint carried now:_ every inbound call names a session,
+so a tool's `run` context is always complete; an app tool may assume a session
+and may not assume the internal loop is its only caller. _Trigger:_ the store,
+and a stability decision, because an exposed tool name becomes public API the
+moment an outside agent depends on it.
+
+**Feedback through the agent.** The product's own feedback channel is the chat:
+a first-party MCP server on the website with _submit feedback_, _add a roadmap
+wish_, _report a bug_; a public roadmap and bug list; the website's button is a
+deep link that opens a new chat with a prefilled prompt. The channel is the
+gate: feedback arrives only from inside a running agent. _Needs:_ the server,
+the public list, the deep link, a default connector entry that ships
+**disabled** in the editable defaults file, and a moderation answer.
+
+**WebMCP in the in-app browser.** A web page registers typed tools through
+`navigator.modelContext` and the agent calls them locally, from the user's own
+IP and session. Page-declared tools are third-party tools under ordinary
+consent; a page's self-description never sets its own trust. Two blockers: the
+hook belongs to the host-drawn browser surface, not the browser app; and the
+connector rule that a new tool name waits on a card would raise one per
+navigation. _Trigger:_ the standard leaving the flag stage in stable Chromium.
+
+**Themes.** Obsidian-level: a theme is a folder with `manifest.json` and one
+`theme.css`, no code; ~150 tokens for a credible rebrand (Hearthscale has 55
+today; Obsidian documents 639 and its most-installed theme sets 409); light
+and dark on `data-theme`; documented `hs-*` class names as versioned API (the
+top maintenance cost in Obsidian is undocumented class names that move); an
+explicit `@layer` cascade (base → components → theme → snippets) and no
+`!important` in themes; a snippets folder; hot reload of `theme.css`; theme
+settings declared in the manifest and rendered by the shell; vendored fonts
+(`theme.css` still imports JetBrains Mono from Google Fonts). Themes are
+client-local files; only the selection follows the user; the shell pushes the
+theme string into every app realm. What a theme cannot change, even in
+Obsidian: the app icon, the app name, native menus. Frontend work entirely.
+_Trigger:_ the app contract shipping — the class names must be documented
+before it (`PLATFORM.md` §13, Slice 3); the rest when the frontend plan says.
+
+**Avatar presets and colorways** as theme content, spec JSON only; the rig is
+vendored and never patched.
+
+## Product
+
+**Compute sharing across people.** A friend's GPU, a household member's, any
+marketplace. The unsolved part is disclosure, not permissions: the inference
+host sees every file the agent reads. Three candidate answers, none chosen:
+route file-touching turns to local inference only; redact or summarise before
+the remote call; require the provider to be same-owner for any turn that reads
+local state. _Constraint carried now:_ no copy describes it as a capability.
+
+**Enterprise and a multi-user edition.** Roles, SSO, shared billing, policy
+administration for local integrations. The platform is single-user by
+construction — one person, one data root, one writer — so this is a redesign,
+not a feature.
+
+**Further first-party apps.** Writing assist anywhere you type (the first
+second app, proving the contract); tab autocomplete everywhere (the largest
+per-OS effort); a music-studio UI over a local song model; persona documents (a
+`soul.md` per hearth avatar) as prompt layers. Examples, not commitments.
+
+**A first-party cloud model offering** inside the bundle for tasks local
+models cannot do: strictly opt-in and visibly separate if it ever exists,
+because it strays from the core promise. User-configured cloud access through
+app-declared providers already exists; this would be ours.
+
+**Importing non-credential data from other AI apps** — chat exports, memory
+files, MCP configs — is legal and unplanned. Credentials are never imported.
+
+**The store.** A public catalog, submission by pull request, automated checks
+(a code scan, an OSV check on `npx` packages) plus human review, an in-app
+community tab, developer policies (no telemetry, no obfuscation, disclosed
+network use, removal on violation), governance decided against real
+submissions. Publishing the SDK is a separate, deliberate act. North star, not
+roadmap: revenue share on paid apps and a "Hearthscale One" bundle
+subscription. _Trigger:_ the platform ambition leaving the internal list.
+
+**The landing site's outstanding work.** Real marketing copy (the mockup text
+is placeholder), self-hosted fonts, the `www` redirect, and the removal of the
+link to the deleted web app. Frontend work, when the landing gets its pass.
+
+**A native phone client.** A remote surface for the platform over iroh, with
+the same authority as any paired surface. Native Swift is the preferred
+direction, React Native the fallback. A native client cannot run app UI bundles
+until a declarative UI tier exists. _Trigger:_ the platform having something
+worth controlling from a phone.
+
+## Inference
+
+Owned by the inference project when it resumes; recorded here so the options
+and their triggers are not lost.
+
+**Datacenter engines** (vLLM, SGLang) for the enterprise GPU-server shape
+only; **MLX** on Apple Silicon if it measurably beats llama.cpp's Metal
+backend on the mid tier's reference machine; a **1–4B thin-laptop tier** if
+demand shows up; **detecting and tunneling existing runtimes** (Ollama, LM
+Studio) rather than shipping our own engine.
+
+## Release engineering
+
+CI for build, packaging and signing only (not tests); "should this run" and
+"did it pass" are two jobs, never one trigger filter. The family installer's
+design pass. Payload hosting. The signing purchases are in `PLATFORM.md` §14
+under "blocked on a human".
+
+## Record
+
+Voice and image generation were once a second person's workstream (2026-08).
+The build has been solo since 2026-08-16.
+
+The 2026-07-23 domain survey — about 550 candidates checked against Verisign
+RDAP, sixteen unregistered, `.io`, `.co` and `.sh` free for the chosen name at
+about $11 a year — is in git history at `docs/NAMING.md`. Availability needs
+re-checking before any rename, and a rename would now also touch an npm scope,
+a CLI on a user's PATH, two service names, a lock file, a log path, an ALPN
+string and a URL scheme.

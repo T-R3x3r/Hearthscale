@@ -4,9 +4,8 @@ import { createBrowserRouter, Navigate, RouterProvider, type RouteObject } from 
 import './app/app.css';
 
 /**
- * The marketing site: hearthscale.com only. The product lives in
- * `apps/webapp` and is linked, never routed, from here — `appHomeHref()`
- * in `surface.ts` builds the cross-origin link.
+ * The marketing site: hearthscale.com only. It links to the product download
+ * and never routes to a product page.
  */
 const routes: RouteObject[] = [
   {

@@ -6,7 +6,7 @@ import { getDb } from '../db/client.js';
 import { resolveUserId } from '../auth/session.js';
 
 /**
- * Device linking (`docs/mvp/11-device-linking.md`): binds an iroh device key
+ * Device linking (`docs/PLATFORM.md` §11): binds an iroh device key
  * to the signed-in account and hands the device a directory token. The link
  * id in the URL proves nothing — completion needs the code verifier and an
  * ed25519 signature by the device key, so a leaked URL binds nothing.
@@ -92,8 +92,8 @@ linkRouter.post('/link/start', (req, res) => {
   return res.json({ ok: true, linkId, nonce, expiresInSeconds: LINK_TTL_MS / 1000 });
 });
 
-/** The approval page. Interim api-served HTML in brand colors; the rewired
- *  webapp replaces it with a design-system page. */
+/** The approval page: api-served HTML in brand colors, the one Hearthscale
+ *  page that renders outside the design system. */
 linkRouter.get('/link/:id', async (req, res) => {
   sweep();
   const link = pending.get(req.params.id);

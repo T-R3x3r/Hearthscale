@@ -2,7 +2,8 @@
 
 The design system every Hearthscale surface is built from — and nothing
 else: apps compose these components and add no visual elements of their own
-(`docs/mvp/09-repo-structure.md`, decision 5).
+(`docs/PLATFORM.md` §2, rule 13). The vocabulary it implements is defined in
+`.design-sync/`.
 
 Everything renders inside a single `<ThemeRoot>`, which provides the
 `.hs-app` scope that all tokens live on:
@@ -21,7 +22,7 @@ import '@hearthscale/ui/ui.css';
 Community themes restyle every surface through two frozen contracts: the
 token variables and the stable class names below. Both are public API the
 moment a theme exists — renames and removals are breaking changes and need a
-deliberate, dated decision (`docs/mvp/13-extension-platform.md`).
+deliberate, dated decision (the theme workstream in `docs/SOMEDAY.md`).
 
 ### A theme is a folder
 
@@ -34,7 +35,7 @@ deliberate, dated decision (`docs/mvp/13-extension-platform.md`).
 `base` names the built-in palette the stylesheet extends; it pins
 `data-theme` on `.hs-app` while the theme is active. The host injects
 `theme.css` after this package's own stylesheet, inside the `<ThemeRoot>`.
-The reference theme lives at `docs/design/theme-example/`.
+The reference theme lives at `examples/theme-example/`.
 
 **Selector rule:** token overrides go on `.hs-app[data-theme]`, not bare
 `.hs-app`. The built-in palettes define their values on
@@ -119,5 +120,5 @@ patching the rig.
 
 `ui.css` is compiled from `src/theme.css`, whose `@source './**/*.tsx'`
 scan is what puts this library's Tailwind utilities into a consumer's
-build — see the comment in that file and `docs/DESIGN.md` §7.1 before
+build — see the comment in that file and `.design-sync/conventions.md` before
 touching it.

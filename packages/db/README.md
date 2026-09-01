@@ -1,38 +1,35 @@
 # `@hearthscale/db`
 
-The Postgres schema for the whole system, plus the pool factory and migrator.
-Shared by `apps/api` (which owns the product data) and `apps/broker` (which
-reads and writes the device, pairing and presence rows).
-
-It lives in a package rather than inside `apps/api` — where
-[`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §5 originally put it — because
-the broker needs the same tables and one app must not import another.
+The Postgres schema behind `apps/api` — the device directory (`docs/PLATFORM.md`
+§11) — plus the pool factory and the migrator.
 
 ## Tables
 
-Everything is in a dedicated `hearthscale` Postgres schema. That is not
-cosmetic: the database is shared with another project, so schema-qualifying
-every table is what guarantees this one can neither read nor drop a co-tenant's
-data. `schemaFilter` in `drizzle.config.ts` enforces the same boundary for
-migrations — without it `drizzle-kit` would happily offer to drop their tables.
+Everything is in a dedicated `hearthscale` Postgres schema. The database is
+shared with another project, so schema-qualifying every table is what
+guarantees this one can neither read nor drop a co-tenant's data.
+`schemaFilter` in `drizzle.config.ts` enforces the same boundary for
+migrations — without it `drizzle-kit` would offer to drop their tables.
 
-| Table                                        | Owner        | Notes                                                                 |
-| -------------------------------------------- | ------------ | --------------------------------------------------------------------- |
-| `user`, `session`, `account`, `verification` | Better Auth  | the broker only ever **reads** `session`                              |
-| `device`                                     | api + broker | `token_hash` only, never the token; `revoked_at` gates `device.hello` |
-| `pairing_code`                               | broker       | single-use, 10-minute TTL                                             |
+| Table                                               | Owner       | Notes                                                                            |
+| --------------------------------------------------- | ----------- | -------------------------------------------------------------------------------- |
+| `user`, `session`, `account`, `verification`        | Better Auth | Google-only sign-in                                                              |
+| `linked_device`                                     | api         | one row per iroh device linked to an account; `token_hash` only, never the token |
+| `device`, `pairing_code`, `conversation`, `message` | relay era   | pruned in Slice 1; nothing on this branch reads them                             |
 
 ## Migrations
 
+Generated SQL is committed and **forward-only** — regenerate, never edit a
+shipped migration. `migrateToLatest()` is idempotent and runs on startup in
+`apps/api`.
+
 ```sh
-docker compose up -d postgres          # from the repo root
 pnpm --filter @hearthscale/db db:generate
 ```
 
-Generated SQL is committed and **forward-only** — regenerate, never edit a
-shipped migration. `migrateToLatest()` is idempotent and runs on startup in both
-`apps/api` and `apps/broker`, so whichever process boots first brings the schema
-up.
+A local Postgres for development is not provided by this repository; point
+`DATABASE_URL` at one. Port 5432 is often taken by another project's Postgres,
+and silently talking to the wrong database is worse than failing to connect.
 
 One deliberate exception to "never edit": migration `0000`'s `CREATE SCHEMA` is
 hand-edited to `IF NOT EXISTS`, because Drizzle's migrator creates that schema

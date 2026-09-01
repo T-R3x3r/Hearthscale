@@ -1,27 +1,41 @@
 # Hearthscale inference client
 
-**Owner: T-R3x3r for the greenfield trial** (solo build decided 2026-08-16,
-`docs/mvp/10-inference-plane.md`, which also specifies the engine strategy
-and the supervisor architecture). The inference plane as its own installable
-app, fresh start (decided 2026-08-15, `docs/mvp/09-repo-structure.md`).
+The inference plane as its own program, in Rust. It is a separate project from
+the platform daemon and the desktop client (`docs/PLATFORM.md` §1) and is
+shelved while the platform is rebuilt; only its contract matters to the
+platform. It ships in the **server app** download together with its own
+dashboard UI, and in the default download beside the desktop app.
 
-- **Rust core** — model catalog, download and lifecycle, hardware/backend
-  selection, inference and streaming, residency/eviction for the tier
-  bundles. The previous implementation (`client/core`, removed on this
-  branch) is recoverable from git history as reference; its agent layer is
-  not carried over (`docs/mvp/07-local-agent-rework.md`).
-- **Tauri shell** — the small UI this app owns: tray/task-menu presence,
-  onboarding, model/tier status. Tauri fits here because the backend really
-  is Rust; the desktop app (`apps/desktop`) is Electron for the opposite
-  reason.
-- **Its own installer**, separate from the desktop app's.
+- **`hearthd`** — the daemon: model catalog, checksummed resumable downloads,
+  hardware and backend probe, one `llama-server` child process per resident
+  model, LRU eviction against a VRAM budget, `stable-diffusion.cpp` per image
+  request, the inference contract over loopback HTTP and over iroh with peer
+  grants and a consent knock, plugin-declared models and cloud providers,
+  account linking against the device directory.
+- **`shell`** — the Tauri shell: tray, consent dialogs, a dashboard with the
+  model states, the account card, and a plugin panel runtime. The UI stack of
+  the server app is open (`docs/PLATFORM.md` §14).
 
-It serves requesters exclusively through `packages/contract`: OpenAI-
-compatible generation routes plus the first-party control API, over loopback
-HTTP on the same machine or an iroh stream from a paired device. Same-machine
-discovery uses a well-known local port/socket — never the directory service —
-and no online sign-in gates local use (the offline guarantee,
-`docs/mvp/08-product-vision.md`).
+It serves requesters exclusively through `packages/contract`. Same-machine
+discovery uses the well-known loopback port, never the directory service, and
+no online sign-in gates local use. It never executes tools: a model emitting
+tool-call syntax is output format, not authority.
 
-It never executes tools. A model emitting tool-call syntax is output format,
-not authority.
+## Build
+
+This is its own Cargo workspace. Always redirect the target directory — the
+repo lives in Dropbox, whose file locks break builds in place:
+
+```
+CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
+```
+
+`shell/ui` is the one pnpm member inside this folder.
+
+## Verified on real hardware
+
+Streamed chat and image generation on loopback with multi-model residency; a
+laptop with only `hearthd.exe` dialing the desktop's GPU over iroh, approved
+through the shell's consent dialog, on one Wi-Fi and across networks; grant
+revocation closing the connection; the linking flow against a local api and
+Postgres. Not yet verified: offline LAN with mDNS only; the macOS build.

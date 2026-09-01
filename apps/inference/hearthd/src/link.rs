@@ -1,5 +1,5 @@
 //! Account linking against the directory service
-//! (`docs/mvp/11-device-linking.md`). Optional by design: nothing local ever
+//! (`docs/PLATFORM.md` §11). Optional by design: nothing local ever
 //! requires it. The device proves key possession by signing the link nonce;
 //! the resulting token is directory-scoped and lives beside the device key.
 

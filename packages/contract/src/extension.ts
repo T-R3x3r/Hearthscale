@@ -1,5 +1,5 @@
 /**
- * The extension platform's shared shapes (docs/mvp/13-extension-platform.md).
+ * The extension platform's shared shapes (`docs/PLATFORM.md` §7).
  *
  * A plugin is a folder under the machine-shared data directory,
  * `<shared>/plugins/<id>/`, with fixed file names:

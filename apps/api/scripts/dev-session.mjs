@@ -6,12 +6,11 @@
  * OAuth round trip, then prints the signed cookie value. Nothing is bypassed:
  * the API still verifies that cookie through Better Auth, still checks expiry
  * and revocation in Postgres, and product routes still answer 401 without it.
- * This is the Playwright fixture's trick (`apps/web/e2e/global-setup.ts`),
- * hoisted into something a human can run — and, like that fixture, it adds no
- * code to the production path.
+ * It is a development script a human runs, and it adds no code to the
+ * production path.
  *
  * The one thing it cannot fake is Google's external callback and token
- * exchange; that stays in `docs/DEPLOY.md`'s manual checklist.
+ * exchange; that is checked by hand against the deployed api.
  *
  *   pnpm dev:session                 # seed a session, print the cookie
  *   pnpm dev:session --device        # also seed a device for `fake-device`

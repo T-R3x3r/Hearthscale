@@ -6,7 +6,7 @@
  * the catalog and the renderer halves.
  *
  * File anatomy and manifest schema: `PluginManifest` in
- * `@hearthscale/contract` (docs/mvp/13-extension-platform.md).
+ * `@hearthscale/contract` (`docs/PLATFORM.md` §7).
  */
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';

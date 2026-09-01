@@ -14,7 +14,7 @@ const INTERNAL_KEY_HEADER = 'x-hearthscale-internal-key';
  *
  * Every route answers 503 without a database and 401 without a session, rather
  * than throwing — the same process serves the marketing site, and a missing
- * database must never take that down (`docs/ARCHITECTURE.md` §4).
+ * database must never take that down.
  */
 devicesRouter.get('/devices', async (req, res) => {
   const db = getDb();

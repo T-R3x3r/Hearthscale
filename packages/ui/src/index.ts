@@ -70,8 +70,7 @@ export {
 } from './Composer.js';
 
 /* The agent surface: the timeline of what the agent did, the cards it puts in
-   the user's way, and the task panel's rows. See `docs/mvp/06-agent-harness.md`
-   and the agent-surface design handoff. */
+   the user's way, and the task panel's rows. */
 export {
   TimelineEntry,
   TimelineStub,

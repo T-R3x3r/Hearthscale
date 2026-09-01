@@ -12,8 +12,7 @@ const MIGRATION_LOCK_KEY = 'hearthscale.migrations';
 
 /**
  * Apply every outstanding migration. Idempotent, so it is safe to call on every
- * container start — which is how it runs in production
- * (`docs/ARCHITECTURE.md` §5).
+ * container start — which is how it runs in production.
  *
  * Both the API and the broker call this at boot, and a deploy starts them at
  * the same time. Drizzle's migrator takes no lock of its own: two processes

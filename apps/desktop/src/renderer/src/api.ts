@@ -1,7 +1,7 @@
 /**
  * The renderer's client for the harness session API. The renderer is one
- * surface among equals: the same calls the phone and the webapp will make,
- * spoken over localhost.
+ * surface among equals: the same calls a paired remote surface makes, spoken
+ * over localhost.
  */
 import type { PluginEntry, SessionData, SessionEvent } from '@hearthscale/harness';
 

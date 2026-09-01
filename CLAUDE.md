@@ -1,8 +1,8 @@
 # CLAUDE.md
 
-See [`AGENTS.md`](AGENTS.md) for the full guide: the layout, the commands, the
-decided canon, and which documents are out of date. The rules below are the
-ones that must never be missed.
+See [`AGENTS.md`](AGENTS.md) for the full guide: the layout, the commands and
+the decided canon. The plan is [`docs/PLATFORM.md`](docs/PLATFORM.md). The
+rules below are the ones that must never be missed.
 
 ## Code principles
 
@@ -47,12 +47,14 @@ command touches — use `cargo` there, and always set
 `CARGO_TARGET_DIR` outside the repo, because Dropbox's file locks break builds
 in place.
 
-`web/` at the repo root is brand assets and the original mockup, not a shipped
-site. The shipped site is `apps/landing`; the frozen demo chat is `apps/webapp`.
+`web/brand/` holds the brand assets; the shipped site is `apps/landing`. The
+design vocabulary's source of truth is `.design-sync/`; `packages/ui`
+implements it and is the only source of UI components.
 
-**`README.md` and `docs/ARCHITECTURE.md` are out of date on this branch** —
-`AGENTS.md` lists every stale document.
+**Two documents are canon**: `docs/PLATFORM.md` (the backend plan, dated
+decisions, the build order, what is open) and `docs/SOMEDAY.md` (deferred
+ideas with their triggers). Nothing else in `docs/` exists. A decision that is
+not in `PLATFORM.md` is not decided.
 
-**Pricing and legal are the open areas** and must not be assumed; the mockup's
-numbers are invented placeholders. Everything else listed under "What is
-decided" in `AGENTS.md` is settled — follow it rather than re-deciding.
+**Pricing and legal are the open areas** and must not be assumed. Everything
+`PLATFORM.md` decides is settled — follow it rather than re-deciding.

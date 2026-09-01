@@ -14,8 +14,8 @@ import {
 /**
  * Everything lives in a dedicated `hearthscale` Postgres schema.
  *
- * This is not cosmetic: the database is shared with another project
- * (see `docs/ARCHITECTURE.md` §5), so schema-qualifying every table is what
+ * This is not cosmetic: the database is shared with another project, so
+ * schema-qualifying every table is what
  * guarantees this project can neither read nor drop a co-tenant's tables. The
  * `schemaFilter` in `drizzle.config.ts` enforces the same boundary for
  * migrations.
@@ -148,10 +148,10 @@ export const device = hs.table(
 
 /**
  * The directory service: one row per iroh device linked to an account
- * (`docs/mvp/11-device-linking.md`). Discovery only — a listing here grants
+ * (`docs/PLATFORM.md` §11). Discovery only — a listing here grants
  * nothing; the device-side grant check and consent card still gate every
- * connection. Successor to the relay-era `device` table, which dies in the
- * webapp-rewiring prune.
+ * connection. Successor to the relay-era `device` table, which is pruned with
+ * the other relay-era tables.
  */
 export const linkedDevice = hs.table(
   'linked_device',
@@ -215,7 +215,7 @@ export const conversation = hs.table(
      */
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     /**
-     * Compaction watermark (`docs/mvp/06-agent-harness.md` §7.6): messages at
+     * Compaction watermark: messages at
      * or below this sequence are covered by a summary and are no longer sent
      * to the model. They are **not deleted** — the transcript still renders
      * every one of them. Compaction changes what the model is asked to read,

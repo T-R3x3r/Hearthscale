@@ -1,15 +1,14 @@
 /*
  * The Hearthscale product theme — the single stylesheet every surface built
- * with this library needs. It is the same theme app.hearthscale.com ships
- * (`apps/web/src/app/app.css`), minus the app-only sidebar-collapse rules.
+ * with this library needs.
  *
  * Everything is scoped under `.hs-app`, which `<ThemeRoot>` renders. Nothing
  * here leaks into a page that does not opt in, and `data-theme` on that root
  * chooses the palette.
  */
-/* The mono family is served at runtime, exactly as apps/web/index.html loads
- * it — the product ships no font files of its own. The UI face is the native
- * system stack, so this is the only family that needs fetching. */
+/* The mono family is fetched at runtime — the product ships no font files of
+ * its own. The UI face is the native system stack, so this is the only family
+ * that needs fetching. */
 @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 
@@ -87,7 +86,7 @@
 }
 
 /* ---------------------------------------------------------------------------
- * The shell — the desktop app's glass frame (docs/design/shell-mockup/).
+ * The shell — the desktop app's glass frame (`.design-sync/conventions.md`, the shell scope).
  * Every value is a token on `.hs-shell`; a theme plugin restyles the whole
  * frame by overriding this set at `.hs-shell[data-theme]` specificity.
  * ------------------------------------------------------------------------- */
@@ -337,7 +336,7 @@
 }
 
 /* The streaming caret: a gold hairline glued to the end of the flowing text,
- * 1px as `docs/DESIGN.md` §5 specifies.
+ * 1px wide.
  *
  * The negative right margin cancels the caret's own advance, so it can never be
  * the thing that triggers a line wrap — it moves only when the *text* wraps, and

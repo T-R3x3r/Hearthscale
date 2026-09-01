@@ -5,7 +5,7 @@
  * supplies every token, the components come from `@hearthscale/ui`, and the
  * assistant character is the `<hearth-face>` rig that package registers. In
  * copy, "Hearth" names only the avatar and the agent it fronts; the product is
- * always "Hearthscale" or "the Hearthscale client" (`docs/NAMING.md`).
+ * always "Hearthscale" or "the Hearthscale client" (`docs/PLATFORM.md` §12).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode, Ref } from 'react';

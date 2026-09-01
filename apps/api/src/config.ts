@@ -22,7 +22,7 @@ export const config = {
   nodeEnv,
   production: nodeEnv === 'production',
 
-  /** Where the built SPA lives at runtime. The Dockerfile sets this; in dev it's
+  /** Where the built site lives at runtime, when deployed beside the api; in dev it is
    *  unset and Vite serves the frontend instead. */
   frontendDist: process.env.FRONTEND_DIST ?? '',
 

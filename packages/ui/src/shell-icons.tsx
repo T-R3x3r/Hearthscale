@@ -1,7 +1,7 @@
 /**
  * The solid-mark icon set: stamp-like geometric fills with punched
  * counters, viewBox 20, currentColor, evenodd. Paths are verbatim from the
- * shell design (docs/design/shell-mockup/Shell.dc.html). This set is the
+ * shell design in `.design-sync/`. This set is the
  * shell's icon vocabulary; the stroked set in `icons.tsx` belongs to the
  * pre-shell surfaces. The globe is Bootstrap Icons'
  * globe-europe-africa-fill (MIT), scaled 1.25× into the 20-viewBox.

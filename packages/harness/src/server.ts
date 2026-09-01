@@ -1,7 +1,7 @@
 /**
  * The session server: the harness as a headless local HTTP service. Every
- * surface — the desktop renderer over localhost, later the phone and the
- * webapp over iroh — is a client of this one API.
+ * surface — the desktop renderer over localhost, a paired remote surface over
+ * iroh — is a client of this one API.
  *
  * Routes (all under the bearer token):
  *   GET  /harness               the hosted harnesses: identities and tool names

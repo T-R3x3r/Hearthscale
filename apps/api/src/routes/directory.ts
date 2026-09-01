@@ -5,7 +5,7 @@ import { linkedDevice } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 
 /**
- * The directory, read with a device token (`docs/mvp/11-device-linking.md`).
+ * The directory, read with a device token (`docs/PLATFORM.md` §11).
  * Discovery only: the listing carries public keys and names, never authority
  * — connecting to a listed device still passes its grant check and consent.
  */
