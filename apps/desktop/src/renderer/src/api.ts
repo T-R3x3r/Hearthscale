@@ -1,7 +1,9 @@
 /**
  * The renderer's client for the platform session API. The renderer is one
  * surface among equals: the same calls a paired remote surface makes, spoken
- * over localhost.
+ * over localhost. The event stream owns a reconnect state machine — a
+ * dropped connection resumes from the last durable seq and replays what it
+ * missed, so the transcript completes itself after a network drop.
  */
 import type {
   Ask,
@@ -10,7 +12,8 @@ import type {
   GrantCapability,
   PlatformEvent,
   PluginEntry,
-  SessionData,
+  SessionEntry,
+  SessionSummary,
   TrustState,
 } from '@hearthscale/contract';
 
@@ -34,15 +37,30 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-export const listSessions = () => api<SessionData[]>('/session');
+export const listSessions = () => api<SessionSummary[]>('/session');
+
+export const getSession = (id: string) => api<SessionSummary>(`/session/${id}`);
 
 export const listHarnesses = () => api<{ id: string; tools: string[] }[]>('/harness');
 
 export const createSession = (harness?: string) =>
-  api<SessionData>('/session', { method: 'POST', body: JSON.stringify({ harness }) });
+  api<SessionSummary>('/session', { method: 'POST', body: JSON.stringify({ harness }) });
 
-export const sendMessage = (id: string, text: string, model?: string) =>
-  api(`/session/${id}/message`, { method: 'POST', body: JSON.stringify({ text, model }) });
+/** The current branch's transcript, streamed as NDJSON. */
+export async function getLeafEntries(id: string): Promise<SessionEntry[]> {
+  const res = await request(`/session/${id}/entries?path=leaf`);
+  if (!res.ok) throw new Error(`entries: HTTP ${res.status}`);
+  const text = await res.text();
+  return text
+    .split('\n')
+    .filter((line) => line.length > 0)
+    .map((line) => JSON.parse(line) as SessionEntry);
+}
+
+export const sendMessage = (
+  id: string,
+  body: { text: string; attach?: string[]; model?: string },
+) => api(`/session/${id}/message`, { method: 'POST', body: JSON.stringify(body) });
 
 export const abortTurn = (id: string) => api(`/session/${id}/abort`, { method: 'POST' });
 
@@ -87,33 +105,77 @@ export const pluginFile = async (id: string, name: 'renderer.js' | 'styles.css')
   return res.text();
 };
 
-/** Reads the SSE event stream; returns the unsubscribe. Implemented over
- *  fetch because EventSource cannot carry the Authorization header. */
-export function subscribeEvents(onEvent: (event: PlatformEvent) => void): () => void {
-  const controller = new AbortController();
+export interface EventSubscription {
+  onEvent: (event: PlatformEvent) => void;
+  /** The stream came back after a drop; server-scope state (session list,
+   *  grants) may have changed while it was away. */
+  onReconnect?: () => void;
+}
+
+/**
+ * Reads the SSE event stream; returns the unsubscribe. Implemented over
+ * fetch because EventSource cannot carry the Authorization header.
+ *
+ * The state machine: track the last durable seq, reconnect with jittered
+ * exponential backoff (0.5 s to 30 s), resume with `after=<seq>` so missed
+ * entries replay. A `resync` frame means the queue overflowed or the
+ * cursor named a different data root; the durable cursor stands and the
+ * caller refetches server-scope state.
+ */
+export function subscribeEvents(subscription: EventSubscription): () => void {
+  let stopped = false;
+  let controller: AbortController | null = null;
+  let lastSeq: number | null = null;
+  let attempt = 0;
+
   void (async () => {
-    const res = await fetch(`${harnessUrl}/event`, {
-      headers: { authorization: `Bearer ${token}` },
-      signal: controller.signal,
-    });
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let cut;
-      while ((cut = buffer.indexOf('\n\n')) !== -1) {
-        const lines = buffer.slice(0, cut).split('\n');
-        buffer = buffer.slice(cut + 2);
-        for (const line of lines) {
-          if (line.startsWith('data: ')) onEvent(JSON.parse(line.slice(6)) as PlatformEvent);
+    while (!stopped) {
+      controller = new AbortController();
+      try {
+        const suffix = lastSeq !== null ? `?after=${lastSeq}` : '';
+        const res = await fetch(`${harnessUrl}/event${suffix}`, {
+          headers: { authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        if (!res.ok || !res.body) throw new Error(`event: HTTP ${res.status}`);
+        if (attempt > 0) subscription.onReconnect?.();
+        attempt = 0;
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let cut;
+          while ((cut = buffer.indexOf('\n\n')) !== -1) {
+            const lines = buffer.slice(0, cut).split('\n');
+            buffer = buffer.slice(cut + 2);
+            for (const line of lines) {
+              if (!line.startsWith('data: ')) continue;
+              const event = JSON.parse(line.slice(6)) as PlatformEvent;
+              if (event.type === 'entry') lastSeq = Math.max(lastSeq ?? 0, event.seq);
+              if (event.type === 'resync') {
+                subscription.onReconnect?.();
+                continue;
+              }
+              subscription.onEvent(event);
+            }
+          }
         }
+      } catch {
+        // The drop is the normal path; the backoff below is the answer.
       }
+      if (stopped) return;
+      const delay = Math.min(30_000, 500 * 2 ** attempt) * (0.5 + Math.random());
+      attempt = Math.min(attempt + 1, 7);
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, delay));
     }
-  })().catch(() => {
-    // The stream dies with the window or the server; nothing to recover.
-  });
-  return () => controller.abort();
+  })();
+
+  return () => {
+    stopped = true;
+    controller?.abort();
+  };
 }

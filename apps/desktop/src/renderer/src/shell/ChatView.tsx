@@ -24,7 +24,7 @@ import {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { IMAGE_MARKER } from '@hearthscale/contract';
-import type { Ask, ChatMessage, PlatformEvent } from '@hearthscale/contract';
+import type { Ask, ChatMessage, PlatformEvent, SessionEntry } from '@hearthscale/contract';
 import {
   AttachPlusGlyph,
   ChevronDownGlyph,
@@ -36,7 +36,7 @@ import {
   RetryGlyph,
   SendGlyph,
 } from '@hearthscale/ui';
-import { answerAsk, abortTurn, listAsks, sendMessage } from '../api.ts';
+import { answerAsk, abortTurn, getLeafEntries, listAsks, sendMessage } from '../api.ts';
 import { baseName, SystemIcon } from '../fileIcons.tsx';
 import { toolChips } from '../plugins.tsx';
 
@@ -272,19 +272,43 @@ interface ShellMsg {
   running: boolean;
 }
 
-/** An attached file rides in the message as its path, not its contents.
- *  The read tool pages and caps what it returns and refuses binaries, the
- *  stored transcript stays short enough to re-send every turn, and a path
- *  still names the file's current state if it changes mid-conversation. */
-function withAttached(text: string, files: string[]): string {
-  if (!files.length) return text;
-  const list = files.map((f) => `- ${f}`).join('\n');
-  return `Attached files on this computer, to open with the read tool:\n${list}\n\n${text}`;
+/** The transcript entries of the current branch, folded into the chat
+ *  shapes the thread renders. Entries with no visible role — consent
+ *  records, parts, out-of-tree state — stay in the log and out of the
+ *  view. */
+function entriesToMessages(entries: SessionEntry[]): ChatMessage[] {
+  const messages: ChatMessage[] = [];
+  for (const entry of entries) {
+    switch (entry.type) {
+      case 'user': {
+        const lines: string[] = [];
+        for (const p of entry.parts) {
+          if (p.kind === 'file') lines.push(`Attached: ${p.name}`);
+        }
+        for (const p of entry.parts) if (p.kind === 'text') lines.push(p.text);
+        messages.push({ role: 'user', content: lines.join('\n') });
+        break;
+      }
+      case 'assistant': {
+        const text = entry.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('');
+        if (!text && !entry.toolCalls?.length) break;
+        messages.push({
+          role: 'assistant',
+          content: text,
+          ...(entry.toolCalls?.length && { toolCalls: entry.toolCalls }),
+        });
+        break;
+      }
+      case 'tool_result':
+        messages.push({ role: 'tool', content: entry.result, toolCallId: entry.callId });
+        break;
+    }
+  }
+  return messages;
 }
 
 export interface ChatViewProps {
   sessionId: string | null;
-  messages: ChatMessage[];
   draft: string;
   onDraftChange: (text: string) => void;
   /** Files riding with the next message, by absolute path. */
@@ -333,6 +357,7 @@ function turnsFromHistory(messages: ChatMessage[]): ShellMsg[] {
 }
 
 export function ChatView(props: ChatViewProps) {
+  const [entries, setEntries] = useState<SessionEntry[]>([]);
   const [running, setRunning] = useState(false);
   const [turnStart, setTurnStart] = useState<number | null>(null);
   const [pendingUsers, setPendingUsers] = useState<string[]>([]);
@@ -348,8 +373,36 @@ export function ChatView(props: ChatViewProps) {
   // change, so they land in a buffer that flushes once per frame.
   const streamBuffer = useRef('');
   const streamFrame = useRef<number | null>(null);
+  // Entries streamed during a running turn wait here and merge into the
+  // transcript when the turn settles, so the live view and the settled
+  // view never draw the same call twice.
+  const stash = useRef<SessionEntry[]>([]);
   const sessionRef = useRef(props.sessionId);
   sessionRef.current = props.sessionId;
+  const runningRef = useRef(running);
+  runningRef.current = running;
+
+  const mergeStash = useCallback(() => {
+    const pending = stash.current.splice(0);
+    if (!pending.length) return;
+    setEntries((current) => {
+      const known = new Set(current.map((e) => e.id));
+      return [...current, ...pending.filter((e) => !known.has(e.id))];
+    });
+  }, []);
+
+  const loadEntries = useCallback((id: string | null) => {
+    stash.current = [];
+    if (!id) {
+      setEntries([]);
+      return;
+    }
+    void getLeafEntries(id)
+      .then((loaded) => {
+        if (sessionRef.current === id) setEntries(loaded);
+      })
+      .catch(() => setEntries([]));
+  }, []);
 
   const resetTurn = useCallback(() => {
     if (streamFrame.current !== null) cancelAnimationFrame(streamFrame.current);
@@ -369,6 +422,7 @@ export function ChatView(props: ChatViewProps) {
     setTurnError(null);
     setOpenWorked({});
     setOpenCall({});
+    loadEntries(props.sessionId);
     // An ask parked before this window opened, or before the session
     // switch, is still waiting on the server.
     if (props.sessionId) {
@@ -378,7 +432,7 @@ export function ChatView(props: ChatViewProps) {
         )
         .catch(() => {});
     }
-  }, [props.sessionId, resetTurn]);
+  }, [props.sessionId, resetTurn, loadEntries]);
 
   useEffect(() => {
     return props.subscribeTurn((event) => {
@@ -395,14 +449,21 @@ export function ChatView(props: ChatViewProps) {
         return;
       }
       if (event.type === 'grant/changed') return;
-      if (event.sessionId !== sessionRef.current) return;
-      if (event.type !== 'finished') {
-        setRunning(true);
-        setTurnStart((t) => t ?? Date.now());
+      // The stream came back after a drop; whatever streamed while it was
+      // away is in the log, so the branch refetches itself.
+      if (event.type === 'resync') {
+        loadEntries(sessionRef.current);
+        return;
       }
+      if (!('sessionId' in event) || event.sessionId !== sessionRef.current) return;
       switch (event.type) {
-        case 'delta':
-          streamBuffer.current += event.text;
+        case 'turn/started':
+          setRunning(true);
+          setTurnStart((t) => t ?? Date.now());
+          break;
+        case 'chunk':
+          setRunning(true);
+          streamBuffer.current += event.delta;
           if (streamFrame.current === null) {
             streamFrame.current = requestAnimationFrame(() => {
               streamFrame.current = null;
@@ -412,51 +473,75 @@ export function ChatView(props: ChatViewProps) {
             });
           }
           break;
-        case 'toolStarted':
-          setLiveTools((tools) => [
-            ...tools,
-            {
-              callId: event.callId,
-              name: event.name,
-              arguments: event.arguments,
-              ms: Date.now(),
-              done: false,
-              isError: false,
-            },
-          ]);
-          break;
-        case 'toolUpdated':
+        case 'run/output':
           setLiveTools((tools) =>
-            tools.map((t) => (t.callId === event.callId ? { ...t, output: event.output } : t)),
+            tools.map((t) => (t.callId === event.runId ? { ...t, output: event.output } : t)),
           );
           break;
-        case 'toolFinished':
-          setLiveTools((tools) =>
-            tools.map((t) =>
-              t.callId === event.callId
-                ? {
-                    ...t,
-                    done: true,
-                    isError: event.isError,
-                    result: event.result,
-                    ms: Date.now() - (t.ms ?? Date.now()),
-                  }
-                : t,
-            ),
-          );
+        case 'entry': {
+          const entry = event.entry;
+          if (entry.type === 'part') break;
+          if (entry.type === 'assistant') {
+            // A reply that carries calls opens live rows; a settling reply
+            // clears the stream the entry now holds durably.
+            if (entry.toolCalls?.length) {
+              setLiveTools((tools) => [
+                ...tools,
+                ...entry.toolCalls!.map((call) => ({
+                  callId: call.id,
+                  name: call.name,
+                  arguments: call.arguments,
+                  ms: Date.now(),
+                  done: false,
+                  isError: false,
+                })),
+              ]);
+            }
+            setTurnError(entry.stop === 'error' ? (entry.error ?? 'the turn failed') : null);
+          }
+          if (entry.type === 'tool_result') {
+            setLiveTools((tools) =>
+              tools.map((t) =>
+                t.callId === entry.callId
+                  ? {
+                      ...t,
+                      done: true,
+                      isError: entry.isError,
+                      result: entry.result,
+                      ms: Date.now() - (t.ms ?? Date.now()),
+                    }
+                  : t,
+              ),
+            );
+          }
+          // A user entry replaces the optimistic bubble at once; the stash
+          // holds a running turn's other entries until it settles, so the
+          // live view and the settled view never draw the same call twice.
+          if (entry.type === 'user') {
+            setPendingUsers([]);
+            setEntries((current) =>
+              current.some((e) => e.id === entry.id) ? current : [...current, entry],
+            );
+          } else {
+            stash.current.push(entry);
+            if (!runningRef.current) mergeStash();
+          }
           break;
-        case 'finished':
-          setTurnError(event.reason === 'error' ? (event.error ?? 'the turn failed') : null);
-          void props.refreshSessions().then(resetTurn);
+        }
+        case 'turn/finished':
+          mergeStash();
+          resetTurn();
           break;
       }
     });
-  }, [props.subscribeTurn, props.refreshSessions, resetTurn]);
+  }, [props.subscribeTurn, resetTurn, loadEntries, mergeStash]);
+
+  const chatMessages = useMemo(() => entriesToMessages(entries), [entries]);
 
   // Rough context estimate against the chat model, for the composer ring.
   // The history's character count is settled between turns; only the live
   // stream length moves per token.
-  const historyChars = useMemo(() => JSON.stringify(props.messages).length, [props.messages]);
+  const historyChars = useMemo(() => JSON.stringify(chatMessages).length, [chatMessages]);
   useEffect(() => {
     const chars = historyChars + streamText.length;
     const pct = Math.min(100, Math.round(((chars / 4) * 100) / Math.max(1, props.contextTokens)));
@@ -465,16 +550,19 @@ export function ChatView(props: ChatViewProps) {
 
   const sendText = async (text: string) => {
     if (!text.trim() && !props.attached.length) return;
-    const body = withAttached(text, props.attached);
+    const attach = props.attached;
     const id = props.sessionId ?? (await props.ensureSession());
     props.onDraftChange('');
     props.onAttachedChange([]);
-    setPendingUsers((list) => [...list, body]);
+    const shown = [...attach.map((p) => `Attached: ${baseName(p)}`), text]
+      .filter(Boolean)
+      .join('\n');
+    setPendingUsers((list) => [...list, shown]);
     setRunning(true);
     setTurnStart(Date.now());
     setTurnError(null);
     try {
-      await sendMessage(id, body, props.model);
+      await sendMessage(id, { text, ...(attach.length && { attach }), model: props.model });
     } catch (e) {
       resetTurn();
       setTurnError(e instanceof Error ? e.message : String(e));
@@ -484,7 +572,7 @@ export function ChatView(props: ChatViewProps) {
   // Settled turns keep their object identities across streaming updates,
   // so the runtime's per-message conversion cache holds and each token
   // re-renders only the live turn.
-  const historyTurns = useMemo(() => turnsFromHistory(props.messages), [props.messages]);
+  const historyTurns = useMemo(() => turnsFromHistory(chatMessages), [chatMessages]);
   const turns = useMemo(() => {
     const list = [...historyTurns];
     pendingUsers.forEach((text, i) =>
@@ -628,6 +716,7 @@ export function ChatView(props: ChatViewProps) {
     return (
       <AssistantTurn
         turn={turn}
+        sessionId={props.sessionId ?? ''}
         workedOpen={openWorked[turn.id] ?? false}
         onToggleWorked={toggleWorked}
         openCall={openCall}
@@ -789,7 +878,7 @@ export function ChatView(props: ChatViewProps) {
                   if (props.sessionId) void abortTurn(props.sessionId);
                 }}
                 onCtxClick={props.onCtxClick}
-                messages={props.messages}
+                messages={chatMessages}
                 contextTokens={props.contextTokens}
               />
               {!empty && <div style={{ height: 10, flex: 'none' }} />}
@@ -1113,12 +1202,14 @@ const UserBubble = memo(function UserBubble({ id, text }: { id: string; text: st
  *  turns keep stable props, so streaming re-renders only the live turn. */
 const AssistantTurn = memo(function AssistantTurn({
   turn,
+  sessionId,
   workedOpen,
   onToggleWorked,
   openCall,
   onToggleCall,
 }: {
   turn: ShellMsg;
+  sessionId: string;
   workedOpen: boolean;
   onToggleWorked: (id: string) => void;
   openCall: Record<string, boolean>;
@@ -1133,6 +1224,7 @@ const AssistantTurn = memo(function AssistantTurn({
             <ToolLine
               key={tool.callId}
               tool={tool}
+              sessionId={sessionId}
               open={openCall[tool.callId] ?? false}
               onToggle={() => onToggleCall(tool.callId)}
             />
@@ -1179,6 +1271,7 @@ const AssistantTurn = memo(function AssistantTurn({
                 <ToolLine
                   key={tool.callId}
                   tool={tool}
+                  sessionId={sessionId}
                   open={openCall[tool.callId] ?? false}
                   onToggle={() => onToggleCall(tool.callId)}
                 />
@@ -1187,7 +1280,9 @@ const AssistantTurn = memo(function AssistantTurn({
           )}
           {tools.map((tool) => {
             const marker = tool.result ? IMAGE_MARKER.exec(tool.result) : null;
-            return marker ? <SessionImage key={tool.callId} id={marker[1]} /> : null;
+            return marker ? (
+              <SessionImage key={tool.callId} sessionId={sessionId} name={marker[1]} />
+            ) : null;
           })}
         </div>
       )}
@@ -1247,10 +1342,12 @@ const AssistantTurn = memo(function AssistantTurn({
 
 function ToolLine({
   tool,
+  sessionId,
   open,
   onToggle,
 }: {
   tool: ToolItem;
+  sessionId: string;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -1356,7 +1453,7 @@ function ToolLine({
           {tool.result && !marker && <MonoBlock label="RESULT" text={tool.result} />}
         </div>
       )}
-      {marker && <SessionImage id={marker[1]} />}
+      {marker && <SessionImage sessionId={sessionId} name={marker[1]} />}
     </div>
   );
 }
@@ -1400,11 +1497,11 @@ function MonoBlock({ label, text }: { label: string; text: string }) {
 
 /** An image the specialist produced, fetched with the bearer token (an
  *  <img src> cannot carry it) and shown from an object URL. */
-function SessionImage({ id }: { id: string }) {
+function SessionImage({ sessionId, name }: { sessionId: string; name: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let revoked: string | null = null;
-    void fetch(`${window.hearthscale.harnessUrl}/image/${id}`, {
+    void fetch(`${window.hearthscale.harnessUrl}/session/${sessionId}/file/${name}`, {
       headers: { authorization: `Bearer ${window.hearthscale.token}` },
     })
       .then((res) => (res.ok ? res.blob() : null))
@@ -1417,7 +1514,7 @@ function SessionImage({ id }: { id: string }) {
     return () => {
       if (revoked) URL.revokeObjectURL(revoked);
     };
-  }, [id]);
+  }, [sessionId, name]);
   if (!url) return null;
   return (
     <img

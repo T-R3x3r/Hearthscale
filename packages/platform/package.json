@@ -7,7 +7,8 @@
   "types": "src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "serve": "tsx dev/serve.ts"
+    "serve": "tsx dev/serve.ts",
+    "fsck": "tsx dev/fsck.ts"
   },
   "dependencies": {
     "@hearthscale/agent": "workspace:*",

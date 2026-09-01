@@ -13,7 +13,7 @@ import type {
   PlatformEvent,
   Principal,
 } from '@hearthscale/contract';
-import { resolvePath, type Tool, type ToolGate } from '@hearthscale/agent';
+import { FILE_TOKEN, resolvePath, type Tool, type ToolGate } from '@hearthscale/agent';
 import type { AuthorityLog } from './authority.ts';
 import type { GrantStore } from './grants.ts';
 import { isInsideAny } from './paths.ts';
@@ -38,10 +38,16 @@ export interface ConsentBrokerOptions {
   emit: (event: PlatformEvent) => void;
 }
 
+interface AskResolution {
+  answer: AskAnswer;
+  answeredBy?: string;
+  grantAdded?: boolean;
+}
+
 interface OpenAsk {
   ask: Ask;
   timer: NodeJS.Timeout;
-  resolve: (answer: AskAnswer | null) => void;
+  resolve: (resolution: AskResolution | null) => void;
 }
 
 export class ConsentBroker {
@@ -64,7 +70,7 @@ export class ConsentBroker {
     facts: Ask['facts'],
     sessionId?: string,
     signal?: AbortSignal,
-  ): Promise<AskAnswer | null> {
+  ): Promise<AskResolution | null> {
     const now = Date.now();
     const ask: Ask = {
       id: randomUUID(),
@@ -75,7 +81,7 @@ export class ConsentBroker {
       createdAt: new Date(now).toISOString(),
       deadline: new Date(now + ASK_DEADLINE_MS).toISOString(),
     };
-    return new Promise<AskAnswer | null>((resolve) => {
+    return new Promise<AskResolution | null>((resolve) => {
       const timer = setTimeout(() => this.close(ask.id, null), ASK_DEADLINE_MS);
       this.open.set(ask.id, { ask, timer, resolve });
       signal?.addEventListener('abort', () => this.close(ask.id, null), { once: true });
@@ -88,20 +94,21 @@ export class ConsentBroker {
   async answer(id: string, answer: AskAnswer, answeredBy: string): Promise<boolean> {
     const entry = this.open.get(id);
     if (!entry) return false;
+    let grantAdded = false;
     if (answer.allow && answer.grant) {
-      await this.recordGrant(entry.ask, answer.grant);
+      grantAdded = await this.recordGrant(entry.ask, answer.grant);
     }
     if (answer.allow && entry.ask.facts.denyRead && entry.ask.facts.path) {
       this.approvedReads.add(entry.ask.facts.path);
     }
-    this.close(id, answer, answeredBy);
+    this.close(id, { answer, answeredBy, grantAdded }, answeredBy);
     return true;
   }
 
   private async recordGrant(
     ask: Ask,
     grant: { path: string; capability: GrantCapability },
-  ): Promise<void> {
+  ): Promise<boolean> {
     const label = `${grant.capability === 'fs.write' ? 'read and write' : 'read'} ${grant.path}`;
     const added = await this.options.grants.add({
       principal: ask.principal,
@@ -114,9 +121,10 @@ export class ConsentBroker {
       await this.options.authority.append('grant.added', label, { principal: ask.principal });
       this.options.emit({ type: 'grant/changed' });
     }
+    return added;
   }
 
-  private close(id: string, answer: AskAnswer | null, answeredBy?: string): void {
+  private close(id: string, resolution: AskResolution | null, answeredBy?: string): void {
     const entry = this.open.get(id);
     if (!entry) return;
     this.open.delete(id);
@@ -124,11 +132,11 @@ export class ConsentBroker {
     this.options.emit({
       type: 'ask/closed',
       askId: id,
-      allow: answer?.allow === true,
+      allow: resolution?.answer.allow === true,
       ...(answeredBy && { answeredBy }),
-      outcome: answer ? 'answered' : 'expired',
+      outcome: resolution ? 'answered' : 'expired',
     });
-    entry.resolve(answer);
+    entry.resolve(resolution);
   }
 
   /** The gate one session's turns run under: the decision ladder, with
@@ -171,23 +179,39 @@ export class ConsentBroker {
         }),
         ...(denyRead && { denyRead: true }),
       };
-      const answer = await this.ask('tool', principal, facts, sessionId, signal);
-      if (answer === null) {
-        return { run: false, error: 'nobody was available to approve this call' };
+      const resolution = await this.ask('tool', principal, facts, sessionId, signal);
+      if (resolution === null) {
+        return {
+          run: false,
+          error: 'nobody was available to approve this call',
+          record: { decision: 'unattended' },
+        };
       }
-      if (!answer.allow) {
-        return { run: false, error: 'The user did not consent to this call.' };
+      if (!resolution.answer.allow) {
+        return {
+          run: false,
+          error: 'The user did not consent to this call.',
+          record: { decision: 'refused', answeredBy: resolution.answeredBy },
+        };
       }
-      return { run: true, by: 'user' };
+      return {
+        run: true,
+        by: 'user',
+        answeredBy: resolution.answeredBy,
+        ...(resolution.grantAdded && { grantAdded: true }),
+      };
     };
   }
 }
 
 /** The resolved absolute path a call would touch, for the tools that
- *  carry one. */
+ *  carry one. An attachment token is not a path: attaching minted its
+ *  read grant, so the read runs like any silent read. */
 function pathOf(tool: Tool, args: unknown, cwd: string): string | undefined {
   const name = tool.definition.name;
   if (name !== 'read' && name !== 'write' && name !== 'edit') return undefined;
   const { path } = args as { path?: unknown };
-  return typeof path === 'string' ? resolvePath(cwd, path) : undefined;
+  if (typeof path !== 'string') return undefined;
+  if (FILE_TOKEN.test(path.trim())) return undefined;
+  return resolvePath(cwd, path);
 }

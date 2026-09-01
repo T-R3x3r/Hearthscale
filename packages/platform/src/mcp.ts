@@ -68,11 +68,11 @@ export async function connectMcpServers(configPath: string): Promise<McpConnecti
         // and none runs silently.
         mutating: t.annotations?.readOnlyHint !== true,
         outbound: true,
-        async execute(args, signal) {
+        async execute(args, run) {
           const result = await client.callTool(
             { name: t.name, arguments: (args ?? {}) as Record<string, unknown> },
             undefined,
-            { signal },
+            { signal: run.signal },
           );
           const content = (result.content ?? []) as { type: string; text?: string }[];
           let text = content

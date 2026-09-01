@@ -7,7 +7,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { SessionStore } from '@hearthscale/agent';
+import { PLATFORM_API } from '@hearthscale/contract';
+import { SessionLogStore } from '@hearthscale/agent';
 import { AuthorityLog } from './authority.ts';
 import { chatHarness } from './chat.ts';
 import { ConsentBroker } from './consent.ts';
@@ -19,6 +20,7 @@ import { connectMcpServers, type McpConnections } from './mcp.ts';
 import { platformDataRoot } from './paths.ts';
 import { PluginHost } from './plugins.ts';
 import type { SecretStore } from './secrets.ts';
+import { freeBytes } from './storage.ts';
 import { EventBus, startServer } from './server.ts';
 import { SurfaceStore } from './surfaces.ts';
 import { TrustStore } from './trust.ts';
@@ -94,10 +96,17 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       await authority.append('surface.paired', 'This computer', { surface: 'local' });
     }
 
-    const imagesDir = join(dataRoot, 'images');
-    await mkdir(imagesDir, { recursive: true });
-    const store = new SessionStore(join(dataRoot, 'sessions'));
+    const store = new SessionLogStore(
+      join(dataRoot, 'sessions'),
+      join(dataRoot, 'index.db'),
+      join(dataRoot, 'seq'),
+      PLATFORM_API,
+    );
     await store.init();
+
+    if ((await freeBytes(dataRoot)) < 500 * 1024 * 1024) {
+      console.warn(`data root ${dataRoot} is below the 500 MB free-space floor; new turns refuse`);
+    }
 
     const inference = new InferencePlane();
     await inference.probe();
@@ -121,7 +130,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       console.warn(`mcp: ${e instanceof Error ? e.message : e}`);
     }
 
-    const chat = chatHarness(inference.provider, imagesDir);
+    const chat = chatHarness(inference.provider);
     chat.tools.push(...mcp.tools);
 
     const bus = new EventBus();
@@ -146,7 +155,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       authority,
       bus,
       store,
-      imagesDir,
+      dataRoot,
       denyRead,
       instanceId,
       port: options.port ?? 0,
@@ -168,6 +177,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
         closed = true;
         await server.close();
         await mcp.close();
+        store.close();
         await rm(discoveryPath, { force: true });
         lock.release();
       },

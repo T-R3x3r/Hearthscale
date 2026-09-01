@@ -491,6 +491,7 @@ Header: `{"type":"session","v":1,"id":"<uuidv7>","createdAt":"…","app":"chat",
 | `app`                       | yes  | `app`, `kind`, `data`, `context?` — with `context` the loop feeds it to the model; without, it is display and state only                                                                                      |
 | `repair`                    | yes  | `truncatedBytes`, `reason` — written when a torn tail is cut                                                                                                                                                  |
 | `title`, `leaf`, `settings` | no   | out of tree, latest wins                                                                                                                                                                                      |
+| `part`                      | no   | `partId`, `kind`, `status`, `text` — the durable streamed-text snapshot of §5.7; out of tree, latest wins per `partId`                                                                                        |
 
 - **`parts` is reserved now**, with only `text` and `file` implemented, so
   voice, images and sourced answers never force a format flag day.

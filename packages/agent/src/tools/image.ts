@@ -2,15 +2,12 @@
  * The image specialist as a tool: the router shape in v0, where the chat
  * model's tool call IS the specialist dispatch (the contract carries
  * specialist calls as tool-call output). Generation is local and writes
- * only into the platform's own data — a silent read-class action.
+ * only into the session's own artifacts — a silent read-class action.
  */
-import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { imageMarker } from '@hearthscale/contract';
 import type { ImageProvider, Tool } from '../types.ts';
 
-export function imageTool(provider: ImageProvider, imagesDir: string): Tool {
+export function imageTool(provider: ImageProvider): Tool {
   return {
     definition: {
       name: 'create_image',
@@ -26,14 +23,13 @@ export function imageTool(provider: ImageProvider, imagesDir: string): Tool {
     },
     mutating: false,
     outbound: false,
-    async execute(args, signal) {
+    async execute(args, run) {
       const { prompt } = args as { prompt: string };
-      const response = await provider.generateImage({ prompt }, signal);
+      const response = await provider.generateImage({ prompt }, run.signal);
       const image = response.data[0];
       if (!image) throw new Error('the image model returned no image');
-      const id = randomUUID();
-      await writeFile(join(imagesDir, `${id}.png`), Buffer.from(image.b64Json, 'base64'));
-      return imageMarker(id);
+      const saved = await run.file(Buffer.from(image.b64Json, 'base64'), 'png');
+      return imageMarker(saved.name);
     },
   };
 }

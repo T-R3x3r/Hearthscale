@@ -7,7 +7,7 @@
  * This file is surface-facing protocol and must stay free of Node imports —
  * browser renderers import it directly.
  */
-import type { ChatMessage } from './generation.ts';
+import type { ToolCall } from './generation.ts';
 
 /** The session API major. A peer on another major is told so and fails
  *  visibly; `GET /hello` answers it before authentication. */
@@ -95,30 +95,227 @@ export interface AskAnswer {
   grant?: { path: string; capability: GrantCapability };
 }
 
-/** Marker an image tool result uses to hand surfaces an image id; the
- *  image itself is served on `GET /image/:id`. */
-export const IMAGE_MARKER = /^\[image:([0-9a-f-]+)\]$/;
+/** Marker an image tool result uses to hand surfaces an artifact name;
+ *  the image is served on `GET /session/:id/file/:name`. */
+export const IMAGE_MARKER = /^\[image:([a-z0-9]+\.[a-z0-9]{1,8})\]$/;
 
-export function imageMarker(id: string): string {
-  return `[image:${id}]`;
+export function imageMarker(name: string): string {
+  return `[image:${name}]`;
 }
 
-/** Events one turn of the agent loop emits, in order. */
-export type TurnEvent =
-  /** A fragment of streamed assistant text. */
-  | { type: 'delta'; text: string }
-  /** The model proposed a tool call; the consent gate runs next. */
-  | { type: 'toolStarted'; callId: string; name: string; arguments: string }
-  /** A running tool's output so far — a full snapshot, not a delta. */
-  | { type: 'toolUpdated'; callId: string; output: string }
-  /** The tool call's result, as fed back to the model. */
-  | { type: 'toolFinished'; callId: string; result: string; isError: boolean }
-  /** The turn is over; no further events follow. */
-  | { type: 'finished'; reason: 'stop' | 'length' | 'cancelled' | 'error'; error?: string };
+// ---------- The session log (docs/PLATFORM.md §5) ----------
 
-/** Everything the one event stream carries. */
+/** One piece of a message. `parts` is reserved wider than what is
+ *  implemented — image, audio and citation come later — so new content
+ *  never forces a format flag day. A reader skips kinds it does not know. */
+export type EntryPart =
+  | { kind: 'text'; text: string }
+  | {
+      kind: 'file';
+      /** The opaque handle the core resolves; the model sees the token
+       *  `file:<handle>` beside the name. */
+      handle: string;
+      name: string;
+      /** The absolute path of an attached file outside the session's
+       *  `files/`; an artifact carries none — its handle is its basename.
+       *  Resolved and read by the core alone. */
+      path?: string;
+    };
+
+/** What started a user entry. */
+export type UserOrigin = 'user' | 'steer' | 'scheduler' | 'heartbeat' | { agent: string };
+
+export type AssistantStop =
+  | 'stop'
+  | 'length'
+  | 'tool_calls'
+  | 'cancelled'
+  | 'interrupted'
+  | 'error'
+  | 'tool-limit'
+  | 'refused'
+  | 'app-disabled';
+
+interface EntryBase {
+  /** 8 hex characters, unique inside the session. */
+  id: string;
+  /** ISO timestamp. */
+  at: string;
+  /** The global sequence; the event stream replays by it. */
+  seq: number;
+}
+
+/** Entries that hang in the conversation tree. */
+interface TreeEntryBase extends EntryBase {
+  /** The parent tree entry; null at the root. */
+  parentId: string | null;
+}
+
+export interface UserEntry extends TreeEntryBase {
+  type: 'user';
+  parts: EntryPart[];
+  origin: UserOrigin;
+  by: Principal;
+}
+
+export interface AssistantEntry extends TreeEntryBase {
+  type: 'assistant';
+  parts: EntryPart[];
+  toolCalls?: ToolCall[];
+  model: string;
+  /** The resolved provider id — the per-turn disclosure of where
+   *  inference ran, made durable. */
+  inference: string;
+  /** What fenced the turn's tool calls. */
+  sandbox: 'core' | 'none' | `app:${string}`;
+  stop: AssistantStop;
+  error?: string;
+  /** The surface that aborted, on `stop: 'cancelled'`. */
+  abortedBy?: string;
+}
+
+export interface ConsentEntry extends TreeEntryBase {
+  type: 'consent';
+  callId: string;
+  name: string;
+  app: string;
+  decision: 'allowed' | 'refused' | 'unattended';
+  by: 'user' | 'grant' | 'skip' | 'manifest';
+  answeredBy?: string;
+  grantAdded?: boolean;
+}
+
+export interface ToolResultEntry extends TreeEntryBase {
+  type: 'tool_result';
+  callId: string;
+  name: string;
+  /** Capped; exactly what the model saw. */
+  result: string;
+  isError: boolean;
+  display?: string;
+  /** An artifact in the session's `files/` holding the uncapped output. */
+  spill?: string;
+  /** Artifacts in `files/` this call produced. */
+  files?: string[];
+}
+
+export interface CompactionEntry extends TreeEntryBase {
+  type: 'compaction';
+  /** Model-written, marked derived and untrusted in the prompt. */
+  summary: string;
+  /** The entry the kept tail starts at; the compaction applies only when
+   *  this is an ancestor of the current leaf. */
+  tailStart: string;
+  tokensBefore: number;
+  model: string;
+}
+
+export interface AppEntryRecord extends TreeEntryBase {
+  type: 'app';
+  app: string;
+  kind: string;
+  data: unknown;
+  /** With `context` the loop feeds the entry to the model; without, it is
+   *  display and state only. Never skippable in a transcript. */
+  context?: string;
+}
+
+export interface RepairEntry extends TreeEntryBase {
+  type: 'repair';
+  truncatedBytes: number;
+  reason: string;
+}
+
+/** Out of tree; latest wins. */
+export interface TitleEntry extends EntryBase {
+  type: 'title';
+  title: string;
+}
+
+/** Out of tree; latest wins. Rewind appends one; the next user entry
+ *  parents to its `leaf`. */
+export interface LeafEntry extends EntryBase {
+  type: 'leaf';
+  leaf: string;
+}
+
+/** Out of tree; latest wins. */
+export interface SettingsEntry extends EntryBase {
+  type: 'settings';
+  settings: Record<string, unknown>;
+}
+
+/** Out of tree; latest wins per `partId`. The durable snapshot of streamed
+ *  text, written every 2 seconds or 512 characters and finalised into the
+ *  assistant entry at the end of the turn — reconnect is plain replay and a
+ *  crash mid-turn keeps the partial reply. */
+export interface PartEntry extends EntryBase {
+  type: 'part';
+  partId: string;
+  kind: 'text';
+  status: 'streaming' | 'final';
+  text: string;
+}
+
+export type SessionEntry =
+  | UserEntry
+  | AssistantEntry
+  | ConsentEntry
+  | ToolResultEntry
+  | CompactionEntry
+  | AppEntryRecord
+  | RepairEntry
+  | TitleEntry
+  | LeafEntry
+  | SettingsEntry
+  | PartEntry;
+
+/** Line 1 of every session file. A different `v` is refused with a visible
+ *  error and the file left untouched — the one loud break. */
+export interface SessionHeader {
+  type: 'session';
+  v: 1;
+  id: string;
+  createdAt: string;
+  app: string;
+  api: number;
+  forkedFrom?: { session: string; leaf: string };
+}
+
+/** One session as `GET /session` lists it, served from the index. */
+export interface SessionSummary {
+  id: string;
+  app: string;
+  title: string;
+  /** The first user text, clipped for the list. */
+  preview: string;
+  model?: string;
+  createdAt: string;
+  updatedAt: string;
+  entries: number;
+  bytes: number;
+  leaf: string | null;
+  forkedFrom?: string;
+}
+
+// ---------- Events ----------
+
+/** Everything the one event stream carries. Durable frames are `entry`
+ *  frames — the log and the stream are the same object, and
+ *  `GET /event?after=<seq>` replays them. Everything else is transient:
+ *  a reconnecting client refetches state instead. */
 export type PlatformEvent =
-  | ({ sessionId: string } & TurnEvent)
+  | { type: 'entry'; sessionId: string; seq: number; entry: SessionEntry }
+  | { type: 'turn/started'; sessionId: string }
+  | { type: 'turn/finished'; sessionId: string }
+  /** A transient hint that never reduces into state; the part's durable
+   *  snapshot arrives as a `part` entry. */
+  | { type: 'chunk'; sessionId: string; partId: string; delta: string }
+  /** A long call's live output — a full snapshot, not a delta. */
+  | { type: 'run/output'; sessionId: string; runId: string; output: string }
+  | { type: 'session/created'; sessionId: string }
+  | { type: 'session/updated'; sessionId: string }
+  | { type: 'session/deleted'; sessionId: string }
   | { type: 'ask/opened'; ask: Ask }
   | {
       type: 'ask/closed';
@@ -128,27 +325,11 @@ export type PlatformEvent =
       answeredBy?: string;
       outcome: 'answered' | 'expired';
     }
-  | { type: 'grant/changed' };
-
-/** One session as the store keeps it and `GET /session/:id` serves it. */
-export interface SessionData {
-  id: string;
-  /** Shown in session lists; derived from the first user message. */
-  title: string;
-  /** The app this session belongs to. */
-  harness?: string;
-  /** The model this session's turns request; absent means the server's
-   *  default chat model. Cloud-provider ids pass through unchanged. */
-  model?: string;
-  createdAt: string;
-  updatedAt: string;
-  /** The full transcript, never truncated — surfaces render all of it. */
-  messages: ChatMessage[];
-  /** Set once the conversation outgrows the model's context: the model
-   *  sees this summary plus `messages` from `tailStart` on, while the
-   *  stored transcript above stays complete. */
-  compaction?: { summary: string; tailStart: number };
-}
+  | { type: 'grant/changed' }
+  /** The stream's send queue overflowed or the cursor is ahead of the
+   *  writer: refetch `/hello`, the catalogs and the visible session, then
+   *  resume from the last durable seq. */
+  | { type: 'resync' };
 
 /** What `GET /hello` answers. Before authentication only `api` and
  *  `instanceId` — enough to detect a stale discovery file, naming nothing
@@ -159,8 +340,13 @@ export interface PlatformHello {
    *  file before it trusts the port. */
   instanceId: string;
   identity?: Principal;
-  build?: string;
   node?: string;
   /** Whether the inference client answered its handshake. */
   inference?: 'ok' | 'unreachable';
+  /** The highest allocated global sequence. */
+  seq?: number;
+  /** Increases on any server-scope change (apps, grants, connectors). */
+  catalogSeq?: number;
+  /** The disposable index's state while it rebuilds. */
+  index?: { state: 'ready' | 'rebuilding'; done: number; total: number };
 }

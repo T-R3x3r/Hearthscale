@@ -14,7 +14,7 @@ import {
   stripBom,
   type Edit,
 } from './edit-match.ts';
-import type { Tool } from '../types.ts';
+import type { Tool, ToolRun } from '../types.ts';
 
 /** Caps on what one read returns; the output says how to continue. */
 const MAX_LINES = 2000;
@@ -30,6 +30,18 @@ export function resolvePath(cwd: string, path: string): string {
   return isAbsolute(path) ? resolve(path) : resolve(cwd, path);
 }
 
+/** An attachment token names a file through its handle; anything else is
+ *  a path. */
+export const FILE_TOKEN = /^file:([0-9a-f]{8})$/;
+
+async function resolveTarget(cwd: string, path: string, run: ToolRun): Promise<string> {
+  const token = FILE_TOKEN.exec(path.trim());
+  if (!token) return resolvePath(cwd, path);
+  const resolved = await run.resolve(token[1]);
+  if (!resolved) throw new Error(`no attached file ${path.trim()}`);
+  return resolved;
+}
+
 export function fileTools(cwd: string): Tool[] {
   return [readTool(cwd), writeTool(cwd), editTool(cwd)];
 }
@@ -38,11 +50,15 @@ function readTool(cwd: string): Tool {
   return {
     definition: {
       name: 'read',
-      description: `Read the contents of a text file. Output is truncated to ${MAX_LINES} lines or ${MAX_BYTES / 1000}KB, whichever is hit first; use offset and limit for large files and continue with offset until complete.`,
+      description: `Read the contents of a text file. Output is truncated to ${MAX_LINES} lines or ${MAX_BYTES / 1000}KB, whichever is hit first; use offset and limit for large files and continue with offset until complete. Accepts an attachment token like file:1a2b3c4d in place of a path.`,
       parameters: {
         type: 'object',
         properties: {
-          path: { type: 'string', description: 'Path to the file to read (relative or absolute)' },
+          path: {
+            type: 'string',
+            description:
+              'Path to the file to read (relative or absolute), or an attachment token (file:<id>)',
+          },
           offset: { type: 'number', description: 'Line number to start reading from (1-indexed)' },
           limit: { type: 'number', description: 'Maximum number of lines to read' },
         },
@@ -51,9 +67,9 @@ function readTool(cwd: string): Tool {
     },
     mutating: false,
     outbound: false,
-    async execute(args) {
+    async execute(args, run: ToolRun) {
       const { path, offset, limit } = args as { path: string; offset?: number; limit?: number };
-      const bytes = await readFile(resolvePath(cwd, path));
+      const bytes = await readFile(await resolveTarget(cwd, path, run));
       // A NUL anywhere marks the file as binary, not a NUL in the first few
       // kilobytes: a document format can carry pages of ASCII before its
       // first compressed stream, and emitting those as text hands the model

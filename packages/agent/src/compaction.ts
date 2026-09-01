@@ -1,27 +1,17 @@
 /**
- * Compaction: folds outgrown history into a summary. The stored transcript
- * is untouched; only the model's view shrinks.
+ * Compaction: an entry, not a rewrite. Once the leaf path outgrows the
+ * window, the outgrown stretch is folded into a summary the model sees in
+ * place of it; the stored transcript stays complete and only the model's
+ * view shrinks.
  */
-import type { ChatMessage, SessionData } from '@hearthscale/contract';
+import type { ChatMessage, SessionEntry } from '@hearthscale/contract';
+import { SessionLogStore } from './session/store.ts';
 import type { Harness, InferenceProvider } from './types.ts';
 
 /** Rough token count of what a request carries; chars/4 is close enough
  *  for a trigger threshold. */
 function estimateTokens(messages: ChatMessage[], harness: Harness): number {
   return Math.ceil((JSON.stringify(messages).length + harness.systemPrompt.length) / 4);
-}
-
-/** What the model sees: the summary (once one exists) plus the tail of
- *  the full transcript. */
-export function contextMessages(session: SessionData): ChatMessage[] {
-  if (!session.compaction) return [...session.messages];
-  return [
-    {
-      role: 'user',
-      content: `Summary of the conversation so far:\n${session.compaction.summary}`,
-    },
-    ...session.messages.slice(session.compaction.tailStart),
-  ];
 }
 
 export interface CompactionOptions {
@@ -31,39 +21,55 @@ export interface CompactionOptions {
   summaryModel: string;
   /** The chat model's context length; compaction triggers against it. */
   contextTokens: number;
+  /** The turn's own signal: an aborted turn aborts its compaction too. */
+  signal: AbortSignal;
+  force?: boolean;
 }
 
-/** Updates `session.compaction` in place when the context has outgrown
- *  the window; the caller owns persistence. */
+/** Appends a compaction entry when the context has outgrown the window;
+ *  answers the appended entry, or null when nothing was folded. */
 export async function maybeCompact(
-  session: SessionData,
+  store: SessionLogStore,
+  sessionId: string,
   harness: Harness,
   options: CompactionOptions,
-): Promise<boolean> {
-  if (estimateTokens(contextMessages(session), harness) <= options.contextTokens * 0.7) {
-    return false;
-  }
+): Promise<SessionEntry | null> {
+  const view = await store.modelView(sessionId);
+  const tokensBefore = estimateTokens(view.messages, harness);
+  if (!options.force && tokensBefore <= options.contextTokens * 0.7) return null;
 
-  // Keep the freshest quarter-budget of messages, starting on a user
-  // message so the tail reads as a complete exchange.
-  const tailStart = session.compaction?.tailStart ?? 0;
-  let keep = session.messages.length;
+  const path = await store.leafPath(sessionId);
+  let tailStart: string | null = null;
+  for (const entry of path) {
+    if (entry.type === 'compaction') tailStart = entry.tailStart;
+  }
+  const from = tailStart ? path.findIndex((e) => e.id === tailStart) : 0;
+  const candidates = path.slice(Math.max(0, from));
+
+  // Keep the freshest quarter-budget, starting on a user entry so the
+  // tail reads as a complete exchange.
+  let keep = candidates.length;
   let size = 0;
-  while (keep > tailStart) {
-    size += Math.ceil(JSON.stringify(session.messages[keep - 1]).length / 4);
+  while (keep > 0) {
+    size += Math.ceil(JSON.stringify(candidates[keep - 1]).length / 4);
     if (size > options.contextTokens * 0.25) break;
     keep--;
   }
-  while (keep < session.messages.length && session.messages[keep].role !== 'user') keep++;
-  if (keep <= tailStart || keep >= session.messages.length) return false;
+  while (keep < candidates.length && candidates[keep].type !== 'user') keep++;
+  if (keep <= 0 || keep >= candidates.length) return null;
 
-  const folded = session.messages
-    .slice(tailStart, keep)
-    .map((m) => `${m.role}: ${m.content}`.slice(0, 800))
+  const folded = candidates
+    .slice(0, keep)
+    .map(describeEntry)
+    .filter(Boolean)
     .join('\n')
     .slice(-24_000);
+  let previous: Extract<SessionEntry, { type: 'compaction' }> | null = null;
+  for (const entry of path) {
+    if (entry.type === 'compaction') previous = entry;
+  }
   const prompt = [
-    session.compaction ? `Current summary:\n${session.compaction.summary}\n` : '',
+    previous ? `Current summary:\n${previous.summary}\n` : '',
     'Fold the following conversation into one compact summary. Keep facts, decisions, file paths, tool outcomes and open tasks. Answer with only the summary.',
     folded,
   ].join('\n');
@@ -71,10 +77,37 @@ export async function maybeCompact(
   let summary = '';
   for await (const chunk of options.provider.complete(
     { model: options.summaryModel, messages: [{ role: 'user', content: prompt }] },
-    new AbortController().signal,
+    options.signal,
   )) {
     if (chunk.delta.content) summary += chunk.delta.content;
   }
-  session.compaction = { summary: summary.trim(), tailStart: keep };
-  return true;
+
+  const leaf = await store.leaf(sessionId);
+  return store.append(sessionId, {
+    type: 'compaction',
+    parentId: leaf,
+    summary: summary.trim(),
+    tailStart: candidates[keep].id,
+    tokensBefore,
+    model: options.summaryModel,
+  } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+}
+
+function describeEntry(entry: SessionEntry): string {
+  switch (entry.type) {
+    case 'user':
+      return `user: ${entry.parts.map((p) => (p.kind === 'text' ? p.text : `[file ${p.name}]`)).join(' ')}`.slice(
+        0,
+        800,
+      );
+    case 'assistant':
+      return `assistant: ${entry.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('')}`.slice(
+        0,
+        800,
+      );
+    case 'tool_result':
+      return `tool ${entry.name}: ${entry.result}`.slice(0, 800);
+    default:
+      return '';
+  }
 }

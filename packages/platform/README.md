@@ -22,7 +22,9 @@ process hosts it in-process, and `dev/serve.ts` runs it headless.
 | `src/plugins.ts`   | the in-process plugin host (replaced by one forked host per app in Slice 3)                                                             |
 | `src/mcp.ts`       | local MCP servers from `mcp.json`, all tools outbound (replaced by the connector supervisor in Slice 4)                                 |
 | `src/chat.ts`      | the built-in chat agent (becomes `bundled/chat` in Slice 3)                                                                             |
+| `src/storage.ts`   | the free-space floor: below 500 MB new turns refuse while reads keep working                                                            |
 | `dev/serve.ts`     | the dev runner: a scratch data root under the OS temp path, port 7301, token `dev`                                                      |
+| `dev/fsck.ts`      | `pnpm fsck`: read-only checks over every log and the index; becomes `hearthscale fsck` with the CLI (Slice 6)                           |
 
 ## Traps
 

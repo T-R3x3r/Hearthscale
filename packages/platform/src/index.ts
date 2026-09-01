@@ -10,6 +10,7 @@ export * from './surfaces.ts';
 export * from './grants.ts';
 export * from './trust.ts';
 export * from './deny-read.ts';
+export * from './storage.ts';
 export * from './consent.ts';
 export * from './inference.ts';
 export * from './mcp.ts';

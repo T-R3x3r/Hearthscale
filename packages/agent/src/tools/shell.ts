@@ -7,10 +7,7 @@
  * never used.
  */
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Tool } from '../types.ts';
 
@@ -94,8 +91,9 @@ export function bashTool(cwd: string): Tool {
     },
     mutating: true,
     outbound: false,
-    execute(args, signal, onUpdate) {
+    execute(args, run) {
       const { command, timeout } = args as { command: string; timeout?: number };
+      const { signal, onUpdate } = run;
       const shell = findBash();
       return new Promise((resolvePromise, reject) => {
         const child = spawn(shell, ['-c', command], {
@@ -156,10 +154,9 @@ export function bashTool(cwd: string): Tool {
             let output = clip.text;
             if (clip.clipped) {
               // The clipped remainder is still readable: spill the capture
-              // to a temp file the read tool can page through.
-              const spill = join(tmpdir(), `hearthscale-bash-${randomUUID()}.txt`);
-              await writeFile(spill, raw);
-              output += `\n[Full output: ${spill}]`;
+              // into the session's files, where the read tool pages it.
+              const spill = await run.file(Buffer.from(raw), 'txt');
+              output += `\n[Full output: ${spill.token}]`;
             }
             const withStatus = (status: string) => (output ? `${output}\n\n${status}` : status);
             if (signal.aborted) reject(new Error(withStatus('Command aborted')));

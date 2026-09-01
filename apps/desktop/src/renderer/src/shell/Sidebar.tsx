@@ -4,8 +4,8 @@
  * rail 60px; the shell root's data-collapsed drives the width transition.
  * Rows never navigate — only sessions do; rail icons navigate directly.
  */
-import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
-import type { SessionData } from '@hearthscale/contract';
+import { useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import type { SessionSummary } from '@hearthscale/contract';
 import { DotsGlyph, MarketGlyph, PinGlyph, PlusGlyph } from '@hearthscale/ui';
 
 export interface ShellPlugin {
@@ -20,7 +20,7 @@ export interface ShellPlugin {
 export interface SidebarProps {
   collapsed: boolean;
   plugins: ShellPlugin[];
-  sessions: SessionData[];
+  sessions: SessionSummary[];
   selectedSession: string | null;
   selectedPlugin: string | null;
   openLists: Record<string, boolean>;
@@ -70,8 +70,37 @@ function RowAction({
 }
 
 export function Sidebar(props: SidebarProps) {
-  const sessionsOf = (pluginId: string) =>
-    props.sessions.filter((s) => (s.harness ?? 'chat') === pluginId);
+  const sessionsOf = (pluginId: string) => props.sessions.filter((s) => s.app === pluginId);
+
+  // The DOM is the first thing to break at about 5,000 rows, so long
+  // session lists render only the window the scroll position shows, with
+  // spacers holding the scrollbar honest.
+  const ROW = 29;
+  const OVERSCAN = 15;
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const blockRefs = useRef(new Map<string, HTMLDivElement>());
+  const [scrollY, setScrollY] = useState(0);
+  const scrollFrame = useRef<number | null>(null);
+  const onListScroll = () => {
+    if (scrollFrame.current !== null) return;
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = null;
+      setScrollY(scrollRef.current?.scrollTop ?? 0);
+    });
+  };
+  const windowOf = (pluginId: string, length: number): { start: number; end: number } => {
+    const container = scrollRef.current;
+    const block = blockRefs.current.get(pluginId);
+    if (!container || !block || length <= 60) return { start: 0, end: length };
+    const offset =
+      block.getBoundingClientRect().top - container.getBoundingClientRect().top + scrollY;
+    const start = Math.max(0, Math.floor((scrollY - offset) / ROW) - OVERSCAN);
+    const end = Math.min(
+      length,
+      Math.ceil((scrollY + container.clientHeight - offset) / ROW) + OVERSCAN,
+    );
+    return { start, end };
+  };
 
   if (props.collapsed) {
     return (
@@ -164,6 +193,8 @@ export function Sidebar(props: SidebarProps) {
       }}
     >
       <div
+        ref={scrollRef}
+        onScroll={onListScroll}
         className="hs-scroll"
         style={{
           flex: 1,
@@ -236,6 +267,10 @@ export function Sidebar(props: SidebarProps) {
                 <div className="hs-sess" data-open={open ? 'true' : 'false'}>
                   <div style={{ minHeight: 0, overflow: 'hidden' }}>
                     <div
+                      ref={(el) => {
+                        if (el) blockRefs.current.set(p.id, el);
+                        else blockRefs.current.delete(p.id);
+                      }}
                       style={{
                         position: 'relative',
                         display: 'flex',
@@ -255,90 +290,101 @@ export function Sidebar(props: SidebarProps) {
                           background: 'var(--sline)',
                         }}
                       />
-                      {list.map((s) => {
-                        const selected = props.selectedSession === s.id;
-                        const sMenuOpen = props.menuSession === s.id;
+                      {(() => {
+                        const { start, end } = windowOf(p.id, list.length);
                         return (
-                          <div key={s.id} style={{ display: 'flex' }}>
-                            <div
-                              className={`hs-sessrow hs-hovbox-ink${selected || sMenuOpen ? ' hs-boxsel' : ''}`}
-                              onClick={() => props.onOpenSession(s.id)}
-                              style={{
-                                position: 'relative',
-                                flex: 1,
-                                height: 28,
-                                display: 'flex',
-                                alignItems: 'center',
-                                borderRadius: 6,
-                                fontSize: 12,
-                                color: 'var(--mut)',
-                                cursor: 'pointer',
-                                userSelect: 'none',
-                                minWidth: 0,
-                              }}
-                            >
-                              <span
-                                className="hs-stitle"
-                                style={{
-                                  flex: 1,
-                                  padding: '0 8px',
-                                  whiteSpace: 'nowrap',
-                                  overflow: 'hidden',
-                                }}
-                              >
-                                {s.title}
-                              </span>
-                              <span
-                                className="hs-rowact"
-                                data-open={sMenuOpen ? 'true' : 'false'}
-                                style={{
-                                  position: 'absolute',
-                                  right: 4,
-                                  top: '50%',
-                                  transform: 'translateY(-50%)',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                }}
-                              >
-                                <span
-                                  className="hs-hovink"
-                                  onClick={(e) => e.stopPropagation()}
-                                  style={{
-                                    display: 'grid',
-                                    placeItems: 'center',
-                                    width: 24,
-                                    height: 26,
-                                    color: 'var(--mut)',
-                                    cursor: 'pointer',
-                                    flex: 'none',
-                                  }}
-                                >
-                                  <PinGlyph size={15} />
-                                </span>
-                                <span
-                                  className="hs-hovink"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    props.onSessionMenu(s.id, e);
-                                  }}
-                                  style={{
-                                    display: 'grid',
-                                    placeItems: 'center',
-                                    width: 24,
-                                    height: 26,
-                                    color: 'var(--mut)',
-                                    cursor: 'pointer',
-                                    flex: 'none',
-                                    marginLeft: -8,
-                                  }}
-                                >
-                                  <DotsGlyph size={16} />
-                                </span>
-                              </span>
-                            </div>
-                          </div>
+                          <>
+                            {start > 0 && <div style={{ height: start * ROW, flex: 'none' }} />}
+                            {list.slice(start, end).map((s) => {
+                              const selected = props.selectedSession === s.id;
+                              const sMenuOpen = props.menuSession === s.id;
+                              return (
+                                <div key={s.id} style={{ display: 'flex' }}>
+                                  <div
+                                    className={`hs-sessrow hs-hovbox-ink${selected || sMenuOpen ? ' hs-boxsel' : ''}`}
+                                    onClick={() => props.onOpenSession(s.id)}
+                                    style={{
+                                      position: 'relative',
+                                      flex: 1,
+                                      height: 28,
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      borderRadius: 6,
+                                      fontSize: 12,
+                                      color: 'var(--mut)',
+                                      cursor: 'pointer',
+                                      userSelect: 'none',
+                                      minWidth: 0,
+                                    }}
+                                  >
+                                    <span
+                                      className="hs-stitle"
+                                      style={{
+                                        flex: 1,
+                                        padding: '0 8px',
+                                        whiteSpace: 'nowrap',
+                                        overflow: 'hidden',
+                                      }}
+                                    >
+                                      {s.title}
+                                    </span>
+                                    <span
+                                      className="hs-rowact"
+                                      data-open={sMenuOpen ? 'true' : 'false'}
+                                      style={{
+                                        position: 'absolute',
+                                        right: 4,
+                                        top: '50%',
+                                        transform: 'translateY(-50%)',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                      }}
+                                    >
+                                      <span
+                                        className="hs-hovink"
+                                        onClick={(e) => e.stopPropagation()}
+                                        style={{
+                                          display: 'grid',
+                                          placeItems: 'center',
+                                          width: 24,
+                                          height: 26,
+                                          color: 'var(--mut)',
+                                          cursor: 'pointer',
+                                          flex: 'none',
+                                        }}
+                                      >
+                                        <PinGlyph size={15} />
+                                      </span>
+                                      <span
+                                        className="hs-hovink"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          props.onSessionMenu(s.id, e);
+                                        }}
+                                        style={{
+                                          display: 'grid',
+                                          placeItems: 'center',
+                                          width: 24,
+                                          height: 26,
+                                          color: 'var(--mut)',
+                                          cursor: 'pointer',
+                                          flex: 'none',
+                                          marginLeft: -8,
+                                        }}
+                                      >
+                                        <DotsGlyph size={16} />
+                                      </span>
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                            {end < list.length && (
+                              <div style={{ height: (list.length - end) * ROW, flex: 'none' }} />
+                            )}
+                          </>
                         );
-                      })}
+                      })()}
                     </div>
                   </div>
                 </div>

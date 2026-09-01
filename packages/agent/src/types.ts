@@ -27,6 +27,20 @@ export interface ImageProvider {
   ): Promise<ImageGenerationResponse>;
 }
 
+/** What a running tool body reaches beyond its arguments. */
+export interface ToolRun {
+  signal: AbortSignal;
+  /** Called with a full snapshot of the output so far; long-running tools
+   *  use it to stream progress to the surfaces. */
+  onUpdate?: (output: string) => void;
+  /** Writes one artifact into the session's `files/`; `token` is what the
+   *  model sees and what the read tool accepts. A tool never names a path
+   *  for its output. */
+  file(data: Uint8Array, ext: string): Promise<{ name: string; token: string }>;
+  /** Resolves a `file:<handle>` token to an absolute path the core owns. */
+  resolve(handle: string): Promise<string | null>;
+}
+
 /** A tool the loop may offer the model. Execution always passes the gate. */
 export interface Tool {
   definition: ToolDefinition;
@@ -35,15 +49,24 @@ export interface Tool {
   /** True when the tool sends anything off the machine. An outbound call
    *  is consented like a mutating one, whatever `mutating` says. */
   outbound: boolean;
-  /** `onUpdate` may be called with a full snapshot of the output so far;
-   *  long-running tools use it to stream progress to the surfaces. */
-  execute(args: unknown, signal: AbortSignal, onUpdate?: (output: string) => void): Promise<string>;
+  execute(args: unknown, run: ToolRun): Promise<string>;
 }
 
 /** What the gate decided for one proposed call. A refused call becomes a
- *  tool error the model is told about in words. */
+ *  tool error the model is told about in words; `record` carries the
+ *  consent-entry material for a refusal the user made or missed. */
 export type GateResult =
-  { run: true; by: 'silent' | 'grant' | 'skip' | 'user' } | { run: false; error: string };
+  | {
+      run: true;
+      by: 'silent' | 'grant' | 'skip' | 'user';
+      answeredBy?: string;
+      grantAdded?: boolean;
+    }
+  | {
+      run: false;
+      error: string;
+      record?: { decision: 'refused' | 'unattended'; answeredBy?: string };
+    };
 
 /**
  * The consent seam: decides one tool call before its body runs, asking a

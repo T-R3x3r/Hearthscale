@@ -208,7 +208,7 @@ function makeApi(entry: PluginEntry, record: RunningPlugin): PluginApi {
     },
     request,
     onEvent(listener) {
-      record.cleanups.push(subscribeEvents(listener));
+      record.cleanups.push(subscribeEvents({ onEvent: listener }));
     },
     storage: {
       get<T>(key: string): T | null {

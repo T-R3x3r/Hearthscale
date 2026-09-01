@@ -14,7 +14,7 @@ import {
 } from 'react';
 import type { ModelInfo, TierBundle } from '@hearthscale/contract';
 import { LOOPBACK_PORT } from '@hearthscale/contract';
-import type { Ask, PlatformEvent, PluginEntry, SessionData } from '@hearthscale/contract';
+import type { Ask, PlatformEvent, PluginEntry, SessionSummary } from '@hearthscale/contract';
 import {
   anchorFrom,
   ArchiveGlyph,
@@ -43,6 +43,7 @@ import {
   answerAsk,
   createSession,
   deleteSession,
+  getSession,
   listPlugins,
   listSessions,
   subscribeEvents,
@@ -67,7 +68,7 @@ interface SessionMemory {
 
 export function Shell() {
   const [plugins, setPlugins] = useState<PluginEntry[]>([]);
-  const [sessions, setSessions] = useState<SessionData[]>([]);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [bundle, setBundle] = useState<TierBundle | null>(null);
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem('shell:collapsed') === 'true',
@@ -98,17 +99,37 @@ export function Shell() {
   }, []);
 
   // One subscription for the window's lifetime; the chat view listens
-  // through the fan-out, and a finished turn anywhere refreshes the lists.
+  // through the fan-out. Session rows update from the stream's own
+  // events — the refetch-everything-after-every-turn loop is gone, and a
+  // reconnect refetches once, then resumes at the last durable seq.
   // Asks with no session — the files panel confirming a protected read —
   // float over the shell instead of a transcript.
   useEffect(() => {
-    return subscribeEvents((event) => {
-      for (const listener of listeners.current) listener(event);
-      if (event.type === 'finished') void refreshSessions();
-      if (event.type === 'ask/opened' && !event.ask.sessionId) setGlobalAsk(event.ask);
-      if (event.type === 'ask/closed') {
-        setGlobalAsk((current) => (current && current.id === event.askId ? null : current));
-      }
+    return subscribeEvents({
+      onEvent: (event) => {
+        for (const listener of listeners.current) listener(event);
+        if (event.type === 'session/created' || event.type === 'session/updated') {
+          void getSession(event.sessionId)
+            .then((summary) =>
+              setSessions((rows) => {
+                const rest = rows.filter((r) => r.id !== summary.id);
+                return [summary, ...rest].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+              }),
+            )
+            .catch(() => {});
+        }
+        if (event.type === 'session/deleted') {
+          setSessions((rows) => rows.filter((r) => r.id !== event.sessionId));
+        }
+        if (event.type === 'ask/opened' && !event.ask.sessionId) setGlobalAsk(event.ask);
+        if (event.type === 'ask/closed') {
+          setGlobalAsk((current) => (current && current.id === event.askId ? null : current));
+        }
+      },
+      onReconnect: () => {
+        void refreshSessions();
+        for (const listener of listeners.current) listener({ type: 'resync' });
+      },
     });
   }, [refreshSessions]);
 
@@ -125,7 +146,7 @@ export function Shell() {
         try {
           const list = await refreshSessions();
           setPlugins(await listPlugins());
-          const chatSessions = list.filter((s) => (s.harness ?? 'chat') === 'chat');
+          const chatSessions = list.filter((s) => s.app === 'chat');
           if (chatSessions.length) setSelSession(chatSessions[0].id);
           break;
         } catch {
@@ -275,12 +296,12 @@ export function Shell() {
   const openSession = (id: string) => {
     const s = sessions.find((x) => x.id === id);
     setSelSession(id);
-    if (s) setSelPlugin(s.harness ?? 'chat');
+    if (s) setSelPlugin(s.app);
   };
 
   const openPlugin = (pluginId: string) => {
     setSelPlugin(pluginId);
-    const list = sessions.filter((s) => (s.harness ?? 'chat') === pluginId);
+    const list = sessions.filter((s) => s.app === pluginId);
     setSelSession(list.length ? list[0].id : null);
   };
 
@@ -307,7 +328,7 @@ export function Shell() {
     await deleteSession(id);
     const list = await refreshSessions();
     if (selSession === id) {
-      const remaining = list.filter((s) => (s.harness ?? 'chat') === selPlugin);
+      const remaining = list.filter((s) => s.app === selPlugin);
       setSelSession(remaining.length ? remaining[0].id : null);
     }
   };
@@ -594,7 +615,6 @@ export function Shell() {
                 {showChat ? (
                   <ChatView
                     sessionId={selSession}
-                    messages={session?.messages ?? []}
                     draft={mem.draft ?? ''}
                     onDraftChange={(text) => patchMem({ draft: text })}
                     attached={mem.attached ?? []}

@@ -123,6 +123,9 @@ export interface ResolvedModels {
  *  daemon starts whether or not the inference client is up. */
 export class InferencePlane {
   readonly provider: LoopbackProvider;
+  /** The resolved provider id every turn discloses (`docs/PLATFORM.md`
+   *  §5.2); one loopback `hearthd` is the only provider today. */
+  readonly providerId = 'hearthd:loopback';
   private models: ResolvedModels | null = null;
 
   constructor(provider = new LoopbackProvider()) {

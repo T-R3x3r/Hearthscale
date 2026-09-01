@@ -12,7 +12,7 @@ import {
   type ImageProvider,
 } from '@hearthscale/agent';
 
-export function chatHarness(provider: ImageProvider, imagesDir: string): Harness {
+export function chatHarness(provider: ImageProvider): Harness {
   return {
     id: 'chat',
     systemPrompt: [
@@ -20,6 +20,6 @@ export function chatHarness(provider: ImageProvider, imagesDir: string): Harness
       "You may read the user's files silently; every mutating action asks the user first.",
       'Use the tools when they help. Be concise and direct.',
     ].join(' '),
-    tools: [...fileTools(homedir()), bashTool(homedir()), imageTool(provider, imagesDir)],
+    tools: [...fileTools(homedir()), bashTool(homedir()), imageTool(provider)],
   };
 }
