@@ -9,10 +9,12 @@
  * `GET /event?after=<seq>` replays from the index. Everything else on the
  * stream is transient; a reconnecting client refetches state instead.
  *
- * Routes (all under the bearer token except the pre-auth `GET /hello`):
+ * Routes (all under the bearer token except the pre-auth GETs `/hello`,
+ * `/realm/:id`, `/app/:id/ui/*` and `/ui/*` — the last three load into an
+ * app's WebContentsView, which sends no header):
  *   GET  /hello                    { api, instanceId }; the full payload with auth
- *   GET  /harness                  the hosted agents: identities and tool names
- *   POST /session                  { harness? } — create a session
+ *   GET  /app                      the app catalog; enable, disable, revoke, dev-link
+ *   POST /session                  { app? } — create a session
  *   GET  /session?app&updatedAfter summaries from the index, newest first
  *   GET  /session/:id              one summary
  *   GET  /session/:id/entries      NDJSON; ?after=<seq>, ?path=leaf
@@ -28,11 +30,13 @@
  *   GET  /ask · POST /ask/:id      open asks; first answer wins
  *   GET/POST /grant · POST /grant/revoke · GET/PUT /trust · GET /surface
  *   GET  /event?after=             SSE: replay, then live
- *   GET  /plugins …                the plugin catalog and bundles
+ *   GET  /app/:id/ui/*             an app's client half, hash-tagged
+ *   POST /app/:id/call             the typed pipe to an app's backend
  *   GET  /fs/list · /fs/read       the panel's file browser; deny-read asks
  */
 import { execFile } from 'node:child_process';
-import { open as openFile, readdir, realpath } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { open as openFile, readFile, readdir, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, parse, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
@@ -50,13 +54,13 @@ import {
   type Principal,
   type SessionEntry,
 } from '@hearthscale/contract';
-import { maybeCompact, runTurn, shortId, type Harness } from '@hearthscale/agent';
+import { maybeCompact, runTurn, shortId, type AgentInstance } from '@hearthscale/agent';
 import type { AuthorityLog } from './authority.ts';
 import type { ConsentBroker } from './consent.ts';
 import type { GrantStore } from './grants.ts';
 import type { InferencePlane } from './inference.ts';
 import { isInsideAny } from './paths.ts';
-import type { PluginHost } from './plugins.ts';
+import type { AppSupervisor } from './apps.ts';
 import { freeBytes } from './storage.ts';
 import type { SessionLogStore } from '@hearthscale/agent';
 import type { SurfaceStore } from './surfaces.ts';
@@ -102,8 +106,7 @@ export class EventBus {
 }
 
 export interface ServerOptions {
-  chat: Harness;
-  plugins: PluginHost;
+  apps: AppSupervisor;
   inference: InferencePlane;
   broker: ConsentBroker;
   grants: GrantStore;
@@ -120,6 +123,8 @@ export interface ServerOptions {
   port: number;
   /** Bearer token the local surface presents; read from the keychain. */
   token: string;
+  /** The design-system build, served publicly at `GET /ui/*` for realms. */
+  uiDir: string;
 }
 
 export interface PlatformServer {
@@ -131,6 +136,9 @@ interface ActiveTurn {
   controller: AbortController;
   queue: { text: string; attach?: string[] }[];
   abortedBy?: string;
+  /** The stop reason an administrative abort writes instead of
+   *  `cancelled` — disabling an app mid-turn names itself. */
+  stopAs?: 'app-disabled';
 }
 
 export async function startServer(options: ServerOptions): Promise<PlatformServer> {
@@ -153,11 +161,21 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   // listener answers no CORS headers.
   app.use('*', cors({ origin: '*', allowHeaders: ['authorization', 'content-type'] }));
 
-  // `GET /hello` answers `{ api, instanceId }` before authentication —
-  // enough to detect a stale discovery file, naming nothing else.
+  // A few GETs answer before authentication: `/hello` names `{ api,
+  // instanceId }` so a stale discovery file is detectable, and the realm
+  // document, an app's client-half files and the design-system build load
+  // into a WebContentsView, which sends no authorization header. All are
+  // already publicly readable content; every call a realm makes afterwards
+  // carries the token the embedder stamped on.
+  const preAuth = (method: string, path: string): boolean =>
+    method === 'GET' &&
+    (path === '/hello' ||
+      path.startsWith('/ui/') ||
+      /^\/realm\/[^/]+$/.test(path) ||
+      /^\/app\/[^/]+\/ui\//.test(path));
   app.use('*', async (c, next) => {
     const authorized = c.req.header('authorization') === `Bearer ${options.token}`;
-    if (!authorized && !(c.req.method === 'GET' && c.req.path === '/hello')) {
+    if (!authorized && !preAuth(c.req.method, c.req.path)) {
       return c.json({ error: 'unauthorized' }, 401);
     }
     if (authorized) c.set('principal', { kind: 'surface', id: 'local' });
@@ -179,20 +197,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     });
   });
 
-  /** The built-in chat agent plus whatever enabled plugins contribute. */
-  const allHarnesses = () => [options.chat, ...options.plugins.harnesses()];
-
-  const harnessFor = (appId: string): Harness | null =>
-    allHarnesses().find((h) => h.id === appId) ?? null;
-
-  app.get('/harness', (c) =>
-    c.json(
-      allHarnesses().map((h) => ({
-        id: h.id,
-        tools: h.tools.map((t) => t.definition.name),
-      })),
-    ),
-  );
+  const apps = options.apps;
 
   // Session ids are minted here as UUIDs; anything else in `:id` never
   // reaches the store, where it would join into a path.
@@ -209,11 +214,12 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   app.use('/session/:id/*', validId);
 
   app.post('/session', async (c) => {
-    const { harness } = (await c.req.json().catch(() => ({}))) as { harness?: string };
-    if (harness && !harnessFor(harness)) {
-      return c.json({ error: `no harness "${harness}"` }, 400);
+    const body = (await c.req.json().catch(() => ({}))) as { app?: string };
+    const appId = body.app ?? 'chat';
+    if (!apps.record(appId)) {
+      return c.json({ error: `no app "${appId}"` }, 400);
     }
-    const id = await store.create(harness ?? options.chat.id);
+    const id = await store.create(appId);
     bus.emit({ type: 'session/created', sessionId: id });
     return c.json(store.summary(id), 201);
   });
@@ -283,8 +289,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
     const summary = store.summary(id);
     if (!summary) return c.json({ error: 'no such session' }, 404);
-    const harness = harnessFor(summary.app);
-    if (!harness) return c.json({ error: 'app-disabled', app: summary.app }, 409);
+    const agent = await apps.agent(summary.app).catch(() => null);
+    if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
 
     if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) {
       return c.json({ error: 'storage.full' }, 409);
@@ -307,11 +313,11 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       emitEntry(id, entry);
     }
 
-    await appendUserEntry(id, harness.id, text, attach, 'user', c.get('principal'));
+    await appendUserEntry(id, agent.id, text, attach, 'user', c.get('principal'));
 
     const turn: ActiveTurn = { controller: new AbortController(), queue: [] };
     active.set(id, turn);
-    void runSessionTurn(id, harness, turn);
+    void runSessionTurn(id, agent, turn);
     return c.json({ started: true }, 202);
   });
 
@@ -364,11 +370,11 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (active.has(id)) return c.json({ error: 'turn-running' }, 409);
     const summary = store.summary(id);
     if (!summary) return c.json({ error: 'no such session' }, 404);
-    const harness = harnessFor(summary.app);
-    if (!harness) return c.json({ error: 'app-disabled', app: summary.app }, 409);
+    const agent = await apps.agent(summary.app).catch(() => null);
+    if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
     const models = await options.inference.ensure().catch(() => null);
     if (!models) return c.json({ error: 'inference-unreachable' }, 503);
-    const entry = await maybeCompact(store, id, harness, {
+    const entry = await maybeCompact(store, id, await agent.prompt(id), {
       provider: options.inference.provider,
       summaryModel: models.summaryModel,
       contextTokens: models.contextTokens,
@@ -474,7 +480,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       return c.json({ error: 'capability must be fs.read or fs.write' }, 400);
     }
     const path = resolve(body.path);
-    const appId = body.app ?? options.chat.id;
+    const appId = body.app ?? 'chat';
     const label = `${body.capability === 'fs.write' ? 'read and write' : 'read'} ${path}`;
     const grant = {
       principal: { kind: 'app', id: appId } as Principal,
@@ -532,44 +538,235 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   app.get('/surface', (c) => c.json(options.surfaces.list()));
 
-  app.get('/plugins', (c) => c.json(options.plugins.list()));
+  app.get('/app', (c) => c.json(apps.catalog()));
 
-  app.post('/plugins/:id/enable', async (c) => {
+  app.post('/app/:id/enable', async (c) => {
     try {
-      const entry = await options.plugins.enable(c.req.param('id'));
-      await options.authority.append('plugin.enabled', entry.manifest.name, {
-        plugin: entry.manifest.id,
-      });
+      await apps.enable(c.req.param('id'));
       bumpCatalog();
-      return c.json(entry);
+      return c.json(apps.catalog().find((a) => a.manifest.id === c.req.param('id')));
     } catch (e) {
-      return c.json({ error: e instanceof Error ? e.message : String(e) }, 404);
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
     }
   });
 
-  app.post('/plugins/:id/disable', async (c) => {
+  app.post('/app/:id/disable', async (c) => {
+    const id = c.req.param('id');
+    // Running turns of the app abort first, and their stop names why.
+    for (const summary of store.list({ app: id })) {
+      const turn = active.get(summary.id);
+      if (turn) {
+        turn.stopAs = 'app-disabled';
+        turn.controller.abort();
+      }
+    }
     try {
-      const entry = await options.plugins.disable(c.req.param('id'));
-      await options.authority.append('plugin.disabled', entry.manifest.name, {
-        plugin: entry.manifest.id,
-      });
+      await apps.disable(id);
       bumpCatalog();
-      return c.json(entry);
+      return c.json(apps.catalog().find((a) => a.manifest.id === id));
     } catch (e) {
-      return c.json({ error: e instanceof Error ? e.message : String(e) }, 404);
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
     }
   });
 
-  app.get('/plugins/:id/renderer.js', (c) => {
-    const code = options.plugins.file(c.req.param('id'), 'renderer.js');
-    if (code === null) return c.json({ error: 'no such file' }, 404);
-    return c.text(code, 200, { 'content-type': 'text/javascript' });
+  app.post('/app/:id/revoke', async (c) => {
+    try {
+      await apps.revoke(c.req.param('id'));
+      bumpCatalog();
+      return c.json({ revoked: true });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
   });
 
-  app.get('/plugins/:id/styles.css', (c) => {
-    const css = options.plugins.file(c.req.param('id'), 'styles.css');
-    if (css === null) return c.json({ error: 'no such file' }, 404);
-    return c.text(css, 200, { 'content-type': 'text/css' });
+  // Dev-linking runs code, so a card names the resolved path before any
+  // of it loads; the route is refused unless the daemon runs with --dev.
+  // A dev path answered once stays approved while this daemon runs, so
+  // the watch loop's re-links raise no second card.
+  const approvedDevPaths = new Set<string>();
+  app.post('/app/dev', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { path?: string };
+    if (typeof body.path !== 'string' || !body.path) {
+      return c.json({ error: 'path is required' }, 400);
+    }
+    const path = resolve(body.path);
+    const principal = c.get('principal');
+    if (!approvedDevPaths.has(path)) {
+      const resolution = await broker.ask('app.dev', principal, { path });
+      if (!resolution?.answer.allow) return c.json({ error: 'consent.refused' }, 403);
+      approvedDevPaths.add(path);
+    }
+    try {
+      const id = await apps.devLink(path);
+      bumpCatalog();
+      return c.json({ app: id }, 201);
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  // The client half, served by hash: a bundle crosses the wire once per
+  // version. Only the fixed names leave the folder, resolved and confined.
+  app.get('/app/:id/ui/*', async (c) => {
+    const id = c.req.param('id');
+    const record = apps.record(id);
+    if (!record) return c.json({ error: 'no such app' }, 404);
+    const rest = c.req.path.split('/ui/')[1] ?? '';
+    const name = decodeURIComponent(rest);
+    const allowed =
+      name === 'ui.js' || name === 'ui.css' || name === 'icon.svg' || name.startsWith('assets/');
+    if (!allowed || name.includes('..')) return c.json({ error: 'no such file' }, 404);
+    const dir = apps.appDir(id);
+    if (!dir) return c.json({ error: 'no such app' }, 404);
+    try {
+      const target = await realpath(join(dir, name));
+      const root = await realpath(dir);
+      if (target !== root && !target.startsWith(root + sep)) {
+        return c.json({ error: 'no such file' }, 404);
+      }
+      const bytes = await readFile(target);
+      const type = name.endsWith('.js')
+        ? 'text/javascript'
+        : name.endsWith('.css')
+          ? 'text/css'
+          : name.endsWith('.svg')
+            ? 'image/svg+xml'
+            : 'application/octet-stream';
+      const etag = record.ui?.hash ? '"' + record.ui.hash + '"' : undefined;
+      if (etag && c.req.header('if-none-match') === etag) {
+        return c.body(null, 304);
+      }
+      return c.body(new Uint8Array(bytes), 200, {
+        'content-type': type,
+        ...(etag && { etag }),
+      });
+    } catch {
+      return c.json({ error: 'no such file' }, 404);
+    }
+  });
+
+  // The one design-system build, into every app realm: the stylesheet
+  // with the tokens and the hs-* classes, and the vendored fonts it names.
+  app.get('/ui/*', async (c) => {
+    const name = decodeURIComponent(c.req.path.slice('/ui/'.length));
+    if (!(name.endsWith('.css') || name.endsWith('.woff2')) || name.includes('..')) {
+      return c.json({ error: 'no such file' }, 404);
+    }
+    try {
+      const root = await realpath(options.uiDir);
+      const target = await realpath(join(root, name));
+      if (!target.startsWith(root + sep)) return c.json({ error: 'no such file' }, 404);
+      const bytes = await readFile(target);
+      return c.body(new Uint8Array(bytes), 200, {
+        'content-type': name.endsWith('.css') ? 'text/css' : 'font/woff2',
+        'cache-control': 'max-age=300',
+      });
+    } catch {
+      return c.json({ error: 'no such file' }, 404);
+    }
+  });
+
+  // The realm document an app's client half runs in: its own page, its
+  // own CSP built from the manifest's network disclosures, the design
+  // system, the app's stylesheet, and nothing of the shell. The preload in
+  // the hosting view supplies the AppClient; the token never enters this
+  // document.
+  app.get('/realm/:id', (c) => {
+    const id = c.req.param('id');
+    const record = apps.record(id);
+    if (!record || !record.ui) return c.json({ error: 'no such app' }, 404);
+    const boot = `
+  const root = document.getElementById('root');
+  let dispose = null;
+  const renderers = { view: null, panels: new Map() };
+  const bridge = window.hearthscale;
+  const client = {
+    app: bridge.app,
+    view(c) { renderers.view = c; return () => { if (renderers.view === c) renderers.view = null; }; },
+    panel(pid, c) { renderers.panels.set(pid, c); return () => renderers.panels.delete(pid); },
+    settings(c) { renderers.settings = c; return () => {}; },
+    statusItem() { return () => {}; },
+    toolView() { return () => {}; },
+    part() { return () => {}; },
+    command() { return () => {}; },
+    call: bridge.call,
+    events: bridge.events,
+    session: bridge.session,
+    storage: bridge.storage,
+    open: bridge.open,
+  };
+  bridge.onSlot((slot) => {
+    if (dispose) { try { dispose(); } catch {} dispose = null; }
+    root.replaceChildren();
+    const renderer = slot.kind === 'main' ? renderers.view : renderers.panels.get(slot.id);
+    if (renderer) dispose = renderer(root) ?? null;
+  });
+  const mod = await import('/app/${id}/ui/ui.js');
+  if (typeof mod.default === 'function') mod.default(client);
+  bridge.ready();
+`;
+    // The boot script is inline, so the CSP names its exact hash; every
+    // other script must be a served file of this app.
+    const bootHash = createHash('sha256').update(boot).digest('base64');
+    const connect = ["'self'", ...record.manifest.disclosures.network].join(' ');
+    const csp = [
+      "default-src 'none'",
+      `script-src 'self' 'sha256-${bootHash}'`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data:",
+      "font-src 'self'",
+      `connect-src ${connect}`,
+    ].join('; ');
+    const styles = record.ui.styles ? `<link rel="stylesheet" href="/app/${id}/ui/ui.css">` : '';
+    const html = `<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<link rel="stylesheet" href="/ui/ui.css">
+${styles}
+<style>html,body{margin:0;height:100%;background:transparent}#root{height:100%;background:transparent}</style>
+</head><body><div id="root" class="hs-shell"></div>
+<script type="module">${boot}</script></body></html>`;
+    return c.html(html);
+  });
+
+  app.post('/app/:id/call', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { name?: string; body?: unknown };
+    if (typeof body.name !== 'string') return c.json({ error: 'name is required' }, 400);
+    try {
+      const value = await apps.call(
+        c.req.param('id'),
+        body.name,
+        body.body ?? null,
+        c.get('principal'),
+      );
+      return c.json({ value });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  app.post('/app/:id/command', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { id?: string };
+    if (typeof body.id !== 'string') return c.json({ error: 'id is required' }, 400);
+    try {
+      await apps.command(c.req.param('id'), body.id);
+      return c.json({ ran: true });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  // `storage.remote`, `ctx.store` and this route are one store and one
+  // key namespace: app-data/<id>/store.json.
+  app.get('/app/:id/store/:key', async (c) => {
+    const value = await apps.storeGet(c.req.param('id'), c.req.param('key'));
+    return c.json({ value });
+  });
+
+  app.put('/app/:id/store/:key', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { value?: unknown };
+    await apps.storeSet(c.req.param('id'), c.req.param('key'), body.value ?? null);
+    return c.json({ ok: true });
   });
 
   // The panel's file browser. Reads change nothing, but the deny-read set
@@ -803,7 +1000,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
    *  become the next turn. */
   async function runSessionTurn(
     sessionId: string,
-    harness: Harness,
+    agent: AgentInstance,
     turn: ActiveTurn,
   ): Promise<void> {
     const signal = turn.controller.signal;
@@ -827,7 +1024,9 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       if (!models) return;
 
       for (;;) {
-        const compacted = await maybeCompact(store, sessionId, harness, {
+        const systemPrompt = await agent.prompt(sessionId);
+        const agentTools = await agent.tools(sessionId);
+        const compacted = await maybeCompact(store, sessionId, systemPrompt, {
           provider: options.inference.provider,
           summaryModel: models.summaryModel,
           contextTokens: models.contextTokens,
@@ -873,15 +1072,20 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
         };
 
         const steps = runTurn({
-          harness,
+          sessionId,
+          systemPrompt,
+          tools: agentTools,
           provider: options.inference.provider,
-          gate: broker.gateFor(harness.id, sessionId, homedir(), signal),
+          gate: broker.gateFor(agent.id, sessionId, homedir(), signal),
           artifacts: {
             save: async (data, ext) => {
               const saved = await store.saveArtifact(sessionId, data, ext);
               return { name: saved.name, token: `file:${saved.handle}` };
             },
-            resolve: (handle) => store.resolveHandle(sessionId, handle),
+            // Skill handles resolve for every session; a skill's body is
+            // core-served content, not a session artifact.
+            resolve: async (handle) =>
+              (await store.resolveHandle(sessionId, handle)) ?? apps.resolveSkillHandle(handle),
           },
           steer: async () => {
             const drained = turn.queue.splice(0);
@@ -889,7 +1093,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
             for (const item of drained) {
               const entry = await appendUserEntry(
                 sessionId,
-                harness.id,
+                agent.id,
                 item.text,
                 item.attach ?? [],
                 'steer',
@@ -933,7 +1137,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
                 type: 'consent',
                 callId: step.callId,
                 name: step.name,
-                app: harness.id,
+                app: agent.id,
                 decision: step.decision,
                 by: step.by,
                 ...(step.answeredBy && { answeredBy: step.answeredBy }),
@@ -966,7 +1170,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
                   model: view.model ?? models.model,
                   inference: options.inference.providerId,
                   sandbox: 'none',
-                  stop: step.reason,
+                  stop: step.reason === 'cancelled' && turn.stopAs ? turn.stopAs : step.reason,
                   ...(step.error && { error: step.error }),
                   ...(step.reason === 'cancelled' &&
                     turn.abortedBy && { abortedBy: turn.abortedBy }),
@@ -979,7 +1183,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
         const followUps = turn.queue.splice(0);
         if (signal.aborted || followUps.length === 0) break;
         for (const item of followUps) {
-          await appendUserEntry(sessionId, harness.id, item.text, item.attach ?? [], 'user', {
+          await appendUserEntry(sessionId, agent.id, item.text, item.attach ?? [], 'user', {
             kind: 'surface',
             id: 'local',
           });

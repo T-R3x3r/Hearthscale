@@ -48,14 +48,14 @@ block loses. Component restyles combine that scope with a stable class:
 
 Defined on `.hs-app` in `src/theme.css`:
 
-| Group | Variables |
-| --- | --- |
-| Surfaces | `--bg` `--side` `--panel` `--panel2` `--line` `--line2` `--hover` `--bubble` |
-| Text | `--fg` `--fg2` `--fg3` |
-| Accent | `--gold` `--gold2` `--goldink` `--grad` `--danger` `--danger-soft` |
-| Depth and shape | `--shadow` `--r` `--r-lg` `--r-sm` |
-| Chat typography | `--fs-chat` `--lh-chat` |
-| Fonts | `--font-app` `--font-mono` |
+| Group           | Variables                                                                    |
+| --------------- | ---------------------------------------------------------------------------- |
+| Surfaces        | `--bg` `--side` `--panel` `--panel2` `--line` `--line2` `--hover` `--bubble` |
+| Text            | `--fg` `--fg2` `--fg3`                                                       |
+| Accent          | `--gold` `--gold2` `--goldink` `--grad` `--danger` `--danger-soft`           |
+| Depth and shape | `--shadow` `--r` `--r-lg` `--r-sm`                                           |
+| Chat typography | `--fs-chat` `--lh-chat`                                                      |
+| Fonts           | `--font-app` `--font-mono`                                                   |
 
 The set grows as components move hard-coded values onto variables; it never
 shrinks.
@@ -65,44 +65,44 @@ shrinks.
 Every exported component carries its class on the root element. Components
 whose styling branches on an enum prop mirror it as a `data-*` attribute.
 
-| Component | Class | Variant hooks |
-| --- | --- | --- |
-| ThemeRoot | `hs-app` | `data-theme="light" \| "dark"` |
-| Mark / Lockup / StackedLockup | `hs-mark` / `hs-lockup` / `hs-stacked-lockup` | |
-| Button | `hs-button` | `data-variant`, `data-size` |
-| IconButton | `hs-icon-button` | `data-variant`, `data-size` |
-| DownloadButton | `hs-download-button` | |
-| Notice / GoldLink / GoldActionButton | `hs-notice` / `hs-gold-link` / `hs-gold-action-button` | |
-| Card | `hs-card` | `data-tone` |
-| ListRow | `hs-list-row` | |
-| MonoLabel / SectionLabel / PageTitle / Avatar | `hs-mono-label` / `hs-section-label` / `hs-page-title` / `hs-avatar` | |
-| TextField | `hs-text-field` | `data-variant` |
-| SegmentedControl | `hs-segmented-control` | |
-| Toggle | `hs-toggle` | |
-| SettingRow | `hs-setting-row` | |
-| Modal | `hs-modal`, backdrop `hs-modal-backdrop` | |
-| Sheet | `hs-sheet`, backdrop `hs-sheet-backdrop` | |
-| Menu / MenuItem / MenuSeparator | `hs-menu` / `hs-menu-item` / `hs-menu-separator` | |
-| PageHeader | `hs-page-header` | |
-| RelayIndicator | `hs-relay-indicator` | `data-state` |
-| SidebarItem | `hs-sidebar-item` | |
-| ConversationRow | `hs-conversation-row` | |
-| Composer | `hs-composer` | |
-| TimelineEntry | `hs-timeline-entry` | `data-tone` |
-| TimelineStub / TimelineCollapse / TimelineCollapseStrip | `hs-timeline-stub` / `hs-timeline-collapse` / `hs-timeline-collapse-strip` | |
-| ToolChip | `hs-tool-chip` | |
-| PermissionCard | `hs-permission-card` | |
-| DecisionsCard | `hs-decisions-card` | |
-| AgentErrorCard | `hs-agent-error-card` | |
-| QuestionCard / OptionNumber | `hs-question-card` / `hs-option-number` | |
-| PlanRow | `hs-plan-row` | `data-state` |
-| WorkingStatus | `hs-working-status` | |
-| WebSearchCard | `hs-web-search-card` | |
-| CodeBlock | `hs-code-block` | |
-| ChatBubble / SystemMessage | `hs-chat-bubble` / `hs-system-message` | |
-| TypingDots / StreamingIndicator | `hs-typing-dots` / `hs-streaming-indicator` | |
-| HearthPulse | `hs-hearth-pulse` | `data-variant`, `data-state` |
-| HearthAvatar | `hs-hearth-avatar` | `data-state` |
+| Component                                               | Class                                                                      | Variant hooks                  |
+| ------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------ |
+| ThemeRoot                                               | `hs-app`                                                                   | `data-theme="light" \| "dark"` |
+| Mark / Lockup / StackedLockup                           | `hs-mark` / `hs-lockup` / `hs-stacked-lockup`                              |                                |
+| Button                                                  | `hs-button`                                                                | `data-variant`, `data-size`    |
+| IconButton                                              | `hs-icon-button`                                                           | `data-variant`, `data-size`    |
+| DownloadButton                                          | `hs-download-button`                                                       |                                |
+| Notice / GoldLink / GoldActionButton                    | `hs-notice` / `hs-gold-link` / `hs-gold-action-button`                     |                                |
+| Card                                                    | `hs-card`                                                                  | `data-tone`                    |
+| ListRow                                                 | `hs-list-row`                                                              |                                |
+| MonoLabel / SectionLabel / PageTitle / Avatar           | `hs-mono-label` / `hs-section-label` / `hs-page-title` / `hs-avatar`       |                                |
+| TextField                                               | `hs-text-field`                                                            | `data-variant`                 |
+| SegmentedControl                                        | `hs-segmented-control`                                                     |                                |
+| Toggle                                                  | `hs-toggle`                                                                |                                |
+| SettingRow                                              | `hs-setting-row`                                                           |                                |
+| Modal                                                   | `hs-modal`, backdrop `hs-modal-backdrop`                                   |                                |
+| Sheet                                                   | `hs-sheet`, backdrop `hs-sheet-backdrop`                                   |                                |
+| Menu / MenuItem / MenuSeparator                         | `hs-menu` / `hs-menu-item` / `hs-menu-separator`                           |                                |
+| PageHeader                                              | `hs-page-header`                                                           |                                |
+| RelayIndicator                                          | `hs-relay-indicator`                                                       | `data-state`                   |
+| SidebarItem                                             | `hs-sidebar-item`                                                          |                                |
+| ConversationRow                                         | `hs-conversation-row`                                                      |                                |
+| Composer                                                | `hs-composer`                                                              |                                |
+| TimelineEntry                                           | `hs-timeline-entry`                                                        | `data-tone`                    |
+| TimelineStub / TimelineCollapse / TimelineCollapseStrip | `hs-timeline-stub` / `hs-timeline-collapse` / `hs-timeline-collapse-strip` |                                |
+| ToolChip                                                | `hs-tool-chip`                                                             |                                |
+| PermissionCard                                          | `hs-permission-card`                                                       |                                |
+| DecisionsCard                                           | `hs-decisions-card`                                                        |                                |
+| AgentErrorCard                                          | `hs-agent-error-card`                                                      |                                |
+| QuestionCard / OptionNumber                             | `hs-question-card` / `hs-option-number`                                    |                                |
+| PlanRow                                                 | `hs-plan-row`                                                              | `data-state`                   |
+| WorkingStatus                                           | `hs-working-status`                                                        |                                |
+| WebSearchCard                                           | `hs-web-search-card`                                                       |                                |
+| CodeBlock                                               | `hs-code-block`                                                            |                                |
+| ChatBubble / SystemMessage                              | `hs-chat-bubble` / `hs-system-message`                                     |                                |
+| TypingDots / StreamingIndicator                         | `hs-typing-dots` / `hs-streaming-indicator`                                |                                |
+| HearthPulse                                             | `hs-hearth-pulse`                                                          | `data-variant`, `data-state`   |
+| HearthAvatar                                            | `hs-hearth-avatar`                                                         | `data-state`                   |
 
 Boolean styling flags are deliberately not mirrored; where they matter to a
 theme, ARIA states (`aria-checked`, `aria-disabled`, `disabled`) already
@@ -112,7 +112,7 @@ carry them.
 
 `src/hearth-face.js` is vendored byte-for-byte from the design tool and is
 never hand-edited; updates arrive as a fresh copy through
-`scripts/vendor-rig.mjs`. Themes and plugins reach the avatar only through
+`scripts/vendor-rig.mjs`. Themes and apps reach the avatar only through
 `HearthAvatar` props (`spec`, `preset`, `colorway`, `--hs-eye`) — never by
 patching the rig.
 

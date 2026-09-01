@@ -15,9 +15,7 @@ interface Appearance {
  *  defaults, exactly like a machine with no preference set. */
 async function appearance(): Promise<Appearance> {
   try {
-    return (await (
-      await fetch('http://127.0.0.1:7283/local/appearance')
-    ).json()) as Appearance;
+    return (await (await fetch('http://127.0.0.1:7283/local/appearance')).json()) as Appearance;
   } catch {
     return { scheme: 'system', theme: null };
   }

@@ -22,7 +22,10 @@ export interface WorkingStatusProps {
  */
 export function WorkingStatus({ label, meta, thinking = true }: WorkingStatusProps) {
   return (
-    <div role="status" className="hs-working-status -ml-1.5 flex items-center gap-3.5 pt-0.5 pb-2.5">
+    <div
+      role="status"
+      className="hs-working-status -ml-1.5 flex items-center gap-3.5 pt-0.5 pb-2.5"
+    >
       <HearthPulse size={44} state={thinking ? 'thinking' : 'idle'} variant="medley" />
       {/* The pulse's box is taller than its bars, which sit on its floor; the
           nudge puts the text against the bars rather than the empty air. */}

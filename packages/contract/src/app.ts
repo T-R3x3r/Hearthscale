@@ -1,0 +1,269 @@
+/**
+ * The app contract's shared shapes (`docs/PLATFORM.md` §7). An app is a
+ * folder under `<data>/apps/<id>/` with fixed file names — `app.json`
+ * (this schema), an optional CommonJS `backend.js`, an optional ES-module
+ * `ui.js` with `ui.css`, `skills/`, `prompt/`, `assets/`, `icon.svg`.
+ * The presence of a file declares the half; there are no configurable
+ * entry points.
+ *
+ * The manifest declares every id a client must draw; code only binds an
+ * implementation to a declared id. `mutating` and `outbound` on a tool are
+ * consented facts: the user saw them on the enable card, they are believed
+ * (rule 7), and registration cannot lower them.
+ */
+
+/** Core tool names an app tool may never take. */
+export const CORE_TOOL_NAMES = new Set(['read', 'write', 'edit', 'find', 'bash', 'create_image']);
+
+export const APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
+export const APP_TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+
+/** What the enable-time card shows, machine-checked afterwards: `network`
+ *  becomes the app realm's `connect-src` and the sandbox network policy; a
+ *  root request outside `pathsOutsideDataRoot` is refused before a card is
+ *  drawn. */
+export interface AppDisclosures {
+  network: string[];
+  pathsOutsideDataRoot: string[];
+}
+
+export interface AppToolDecl {
+  name: string;
+  title: string;
+  description: string;
+  mutating: boolean;
+  outbound: boolean;
+  timeoutMs?: number;
+  /** Names the argument the core compares against an existing grant. */
+  grantable?: { capability: string; subjectFrom: string };
+}
+
+export interface AppContributes {
+  /** The inner-window view. `core-session` means the client draws the
+   *  transcript, composer, tool chips and consent cards from the design
+   *  system; `markdown` draws text the backend returns; `immersive`
+   *  suppresses the rail and panel chrome (never the caption bar or core
+   *  consent cards). */
+  main?: {
+    title: string;
+    icon?: string;
+    kind: 'own' | 'core-session' | 'markdown';
+    immersive?: boolean;
+  };
+  /** Right-panel tab kinds the app owns; `offersTo` names the apps a user
+   *  may place this panel into. */
+  panels?: {
+    id: string;
+    title: string;
+    icon?: string;
+    kind?: 'own' | 'markdown';
+    offersTo?: '*' | string[];
+  }[];
+  /** Core panels the app places; host-drawn. */
+  corePanels?: ('browser' | 'files' | 'preview')[];
+  statusItems?: { id: string; title: string }[];
+  settings?: { title: string; fields?: unknown[] };
+  /** Display only; `tool` is an own tool name or `slot:<slot>/<glob>`. */
+  toolViews?: { tool: string; kind?: 'chip' | 'card' }[];
+  /** Transcript part kinds the app writes and renders. */
+  partKinds?: string[];
+  /** App-defined asks, declared as data and drawn by the client. */
+  askKinds?: { kind: string; title: string; fields?: unknown[]; choices?: unknown[] }[];
+  commands?: { id: string; title: string; when?: 'session' | 'always' }[];
+  /** Standing rhythms disclosed at enable; the core owns the timer. */
+  schedules?: {
+    id: string;
+    spec: string;
+    timezone?: string;
+    prompt: string;
+    session?: 'new' | 'named';
+    catchUp?: 'skip' | 'once';
+  }[];
+  /** One recurring prompt per session of this app, idle-only, missed
+   *  ticks coalesced. */
+  heartbeat?: { every: string; prompt: string };
+}
+
+export type AppCapability =
+  | 'sessions'
+  | 'sessions.spawn'
+  | 'memory.session'
+  | 'secrets'
+  | 'scheduler'
+  | 'heartbeat'
+  | 'notifications'
+  | 'readers'
+  | 'roots'
+  | 'exec'
+  | 'addons'
+  | 'worker'
+  | 'tools.file'
+  | 'tools.shell'
+  | 'tools.image';
+
+/** A model the app needs the inference client to download and serve.
+ *  Served namespaced as `app:<appId>/<id>`; never a router target. */
+export interface AppModel {
+  id: string;
+  url: string;
+  sha256: string;
+  bytes: number;
+  engine: string;
+  contextLength: number;
+  vramBytes: number;
+  name?: string;
+  toolCallFormat?: 'native' | 'generic' | 'none';
+}
+
+/** An OpenAI-compatible cloud upstream the app declares. The key is never
+ *  in the manifest: the user enters it and it lives in the inference
+ *  machine's keychain under `keyRef`. */
+export interface AppProvider {
+  id: string;
+  baseUrl: string;
+  keyRef: string;
+  models: string[];
+}
+
+export interface AppManifest {
+  /** Immutable; equals the folder name; namespaces every contributed id. */
+  id: string;
+  name: string;
+  /** Semver, shown and never interpreted. */
+  version: string;
+  /** The one session-API major the app was built against. */
+  api: number;
+  description?: string;
+  author?: string;
+  homepage?: string;
+  icon?: string;
+  license?: string;
+  disclosures: AppDisclosures;
+  /** One app, one agent; present when the app runs sessions. */
+  agent?: { name: string; description?: string };
+  tools?: AppToolDecl[];
+  contributes?: AppContributes;
+  uses?: AppCapability[];
+  /** Connector needs by app-chosen slot; the app never names a connector
+   *  id. `slot` matches `^[a-z][a-z0-9]*$` so it cannot collide with an
+   *  app tool name. */
+  connectors?: {
+    slot: string;
+    label: string;
+    purpose: string;
+    tools: string[] | '*';
+    required: boolean;
+  }[];
+  /** File-format readers the app contributes behind the core `read`. */
+  formats?: { id: string; title: string; extensions?: string[]; magic?: string }[];
+  /** `'own'` implies `uses: 'exec'` and makes every tool that runs in it
+   *  ask. */
+  sandbox?: 'core' | 'own';
+  models?: AppModel[];
+  providers?: AppProvider[];
+  /** Read only when dev-linked. */
+  dev?: { watch?: string[] };
+}
+
+/** One app as `GET /app` lists it. */
+export interface AppCatalogEntry {
+  manifest: AppManifest;
+  /** `found` needs an enable card; `needs-review` names manifest additions
+   *  awaiting acceptance; `quarantined` follows three crashes in five
+   *  minutes and waits for a click. */
+  state: 'found' | 'enabled' | 'needs-review' | 'quarantined';
+  /** The consented-facts lines a review card shows, one per addition. */
+  review?: string[];
+  /** The client half, when the folder ships one. */
+  ui: { entry: string; styles: boolean; hash: string } | null;
+  /** The last failure, verbatim in the settings row and the log. */
+  error?: string;
+}
+
+/** Parses and validates a manifest object; throws with a human-readable
+ *  reason on the first violation. */
+export function parseAppManifest(value: unknown): AppManifest {
+  const m = value as Record<string, unknown>;
+  if (typeof m !== 'object' || m === null) throw new Error('app.json is not an object');
+  for (const field of ['id', 'name', 'version'] as const) {
+    if (typeof m[field] !== 'string' || !m[field]) throw new Error(`"${field}" must be a string`);
+  }
+  if (!APP_ID_PATTERN.test(m.id as string)) {
+    throw new Error('"id" must be lowercase kebab-case');
+  }
+  if (typeof m.api !== 'number' || !Number.isInteger(m.api)) {
+    throw new Error('"api" must be an integer');
+  }
+  const disclosures = m.disclosures as AppDisclosures | undefined;
+  if (
+    !disclosures ||
+    !Array.isArray(disclosures.network) ||
+    !Array.isArray(disclosures.pathsOutsideDataRoot)
+  ) {
+    throw new Error('"disclosures" must carry "network" and "pathsOutsideDataRoot" arrays');
+  }
+  if (m.tools !== undefined) {
+    if (!Array.isArray(m.tools)) throw new Error('"tools" must be an array');
+    const seen = new Set<string>();
+    for (const tool of m.tools as AppToolDecl[]) {
+      if (typeof tool.name !== 'string' || !APP_TOOL_NAME_PATTERN.test(tool.name)) {
+        throw new Error(`tool name "${String(tool.name)}" is invalid`);
+      }
+      if (CORE_TOOL_NAMES.has(tool.name)) {
+        throw new Error(`tool name "${tool.name}" is a core tool name`);
+      }
+      if (seen.has(tool.name)) throw new Error(`tool name "${tool.name}" is declared twice`);
+      seen.add(tool.name);
+      if (typeof tool.mutating !== 'boolean' || typeof tool.outbound !== 'boolean') {
+        throw new Error(`tool "${tool.name}" must declare "mutating" and "outbound"`);
+      }
+    }
+  }
+  for (const need of (m.connectors as { slot?: unknown }[] | undefined) ?? []) {
+    if (typeof need.slot !== 'string' || !/^[a-z][a-z0-9]*$/.test(need.slot)) {
+      throw new Error(`connector slot "${String(need.slot)}" is invalid`);
+    }
+  }
+  if (m.sandbox !== undefined && m.sandbox !== 'core' && m.sandbox !== 'own') {
+    throw new Error(`"sandbox" must be "core" or "own"`);
+  }
+  if (m.sandbox === 'own' && !(m.uses as string[] | undefined)?.includes('exec')) {
+    throw new Error(`"sandbox": "own" requires "uses" to include "exec"`);
+  }
+  return m as unknown as AppManifest;
+}
+
+/**
+ * The consented facts a changed manifest re-asks about: `uses`,
+ * `connectors`, `disclosures`, `formats`, `sandbox`, schedules, the
+ * heartbeat, and each tool's `mutating`, `outbound` and `grantable`. A
+ * strict subset applies at once; any addition puts the app in
+ * `needs-review`.
+ */
+export function consentedFacts(manifest: AppManifest): string[] {
+  const facts: string[] = [];
+  for (const u of manifest.uses ?? []) facts.push(`uses:${u}`);
+  for (const c of manifest.connectors ?? []) {
+    facts.push(`connector:${c.slot}:${JSON.stringify(c.tools)}${c.required ? ':required' : ''}`);
+  }
+  for (const n of manifest.disclosures.network) facts.push(`network:${n}`);
+  for (const p of manifest.disclosures.pathsOutsideDataRoot) facts.push(`path:${p}`);
+  for (const f of manifest.formats ?? []) {
+    facts.push(`format:${f.id}:${(f.extensions ?? []).join(',')}`);
+  }
+  if (manifest.sandbox === 'own') facts.push('sandbox:own');
+  for (const s of manifest.contributes?.schedules ?? []) {
+    facts.push(`schedule:${s.id}:${s.spec}`);
+  }
+  if (manifest.contributes?.heartbeat) {
+    facts.push(`heartbeat:${manifest.contributes.heartbeat.every}`);
+  }
+  for (const t of manifest.tools ?? []) {
+    facts.push(
+      `tool:${t.name}:${t.mutating ? 'mutating' : ''}:${t.outbound ? 'outbound' : ''}:${
+        t.grantable ? `grantable=${t.grantable.capability}` : ''
+      }`,
+    );
+  }
+  return facts.sort();
+}

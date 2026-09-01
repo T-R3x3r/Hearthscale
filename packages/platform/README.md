@@ -6,25 +6,26 @@ process hosts it in-process, and `dev/serve.ts` runs it headless.
 
 ## What it holds
 
-| File               | Holds                                                                                                                                   |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/boot.ts`      | the §3.2 start sequence: data root, lock, keychain token, stores, self-pairing, listener, `hearthp.json`; `readDiscovery` for clients   |
-| `src/server.ts`    | the Hono session API on loopback: pre-auth `/hello`, sessions, asks, grants, trust, surfaces, plugins, confined `/fs/*`, the SSE stream |
-| `src/consent.ts`   | the consent broker: the §4.4 decision ladder, asks with deadlines, the per-session `ToolGate`                                           |
-| `src/grants.ts`    | durable grants (`grants.json`), scoped to the holding principal                                                                         |
-| `src/trust.ts`     | the skip (`trust.json`), per app and global                                                                                             |
-| `src/surfaces.ts`  | paired surfaces (`surfaces.json`); the local desktop self-pairs at first start                                                          |
-| `src/authority.ts` | the append-only authority log (`authority.jsonl`)                                                                                       |
-| `src/deny-read.ts` | the enumerated deny-read set: credentials, key stores, browser profiles, the data root                                                  |
-| `src/lock.ts`      | the data-root lock: an exclusive SQLite handle the OS releases on death — never a pid in a file                                         |
-| `src/secrets.ts`   | the `SecretStore` seam: the OS keychain (`@napi-rs/keyring`), and a fixed-token store for the dev runner                                |
-| `src/inference.ts` | `LoopbackProvider` and `InferencePlane`: models resolved lazily, so an unreachable `hearthd` is a state, not a boot failure             |
-| `src/plugins.ts`   | the in-process plugin host (replaced by one forked host per app in Slice 3)                                                             |
-| `src/mcp.ts`       | local MCP servers from `mcp.json`, all tools outbound (replaced by the connector supervisor in Slice 4)                                 |
-| `src/chat.ts`      | the built-in chat agent (becomes `bundled/chat` in Slice 3)                                                                             |
-| `src/storage.ts`   | the free-space floor: below 500 MB new turns refuse while reads keep working                                                            |
-| `dev/serve.ts`     | the dev runner: a scratch data root under the OS temp path, port 7301, token `dev`                                                      |
-| `dev/fsck.ts`      | `pnpm fsck`: read-only checks over every log and the index; becomes `hearthscale fsck` with the CLI (Slice 6)                           |
+| File                | Holds                                                                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/boot.ts`       | the §3.2 start sequence: data root, lock, keychain token, stores, self-pairing, listener, `hearthp.json`; `readDiscovery` for clients                               |
+| `src/server.ts`     | the Hono session API on loopback: the pre-auth GETs (`/hello`, realm and ui files), sessions, asks, grants, trust, surfaces, apps, confined `/fs/*`, the SSE stream |
+| `src/consent.ts`    | the consent broker: the §4.4 decision ladder, asks with deadlines, the per-session `ToolGate`                                                                       |
+| `src/grants.ts`     | durable grants (`grants.json`), scoped to the holding principal                                                                                                     |
+| `src/trust.ts`      | the skip (`trust.json`), per app and global                                                                                                                         |
+| `src/surfaces.ts`   | paired surfaces (`surfaces.json`); the local desktop self-pairs at first start                                                                                      |
+| `src/authority.ts`  | the append-only authority log (`authority.jsonl`)                                                                                                                   |
+| `src/deny-read.ts`  | the enumerated deny-read set: credentials, key stores, browser profiles, the data root                                                                              |
+| `src/lock.ts`       | the data-root lock: an exclusive SQLite handle the OS releases on death — never a pid in a file                                                                     |
+| `src/secrets.ts`    | the `SecretStore` seam: the OS keychain (`@napi-rs/keyring`), and a fixed-token store for the dev runner                                                            |
+| `src/inference.ts`  | `LoopbackProvider` and `InferencePlane`: models resolved lazily, so an unreachable `hearthd` is a state, not a boot failure                                         |
+| `src/apps.ts`       | the app supervisor: the folder scan, enable/disable with consented facts, needs-review on a changed manifest, quarantine, dev-link                                  |
+| `src/host-rpc.ts`   | the JSON-RPC pipe to a forked app host, with per-call timeouts                                                                                                      |
+| `host/app-host.cjs` | the forked host an app's backend runs in, behind the Node permission fence, with the SDK served by a require shim                                                   |
+| `src/logs.ts`       | the daemon's local log, `logs/YYYY-MM/YYYY-MM-DD.log`, tailed by `hearthscale logs`                                                                                 |
+| `src/mcp.ts`        | local MCP servers from `mcp.json`, all tools outbound (replaced by the connector supervisor in Slice 4)                                                             |
+| `src/storage.ts`    | the free-space floor: below 500 MB new turns refuse while reads keep working                                                                                        |
+| `dev/serve.ts`      | the dev runner: a scratch data root under the OS temp path, port 7301, token `dev`                                                                                  |
 
 ## Traps
 

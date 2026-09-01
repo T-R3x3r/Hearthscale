@@ -1,0 +1,78 @@
+# The `hs-*` class names — versioned API
+
+Every class below is public API from the moment the first app renders
+against it: themes select on these names, and the top maintenance cost in
+comparable ecosystems is undocumented class names that move. Renaming or
+removing one is a break under the policy of `docs/PLATFORM.md` §7.5 — one
+major per release train, named in the release notes. Adding a name is free.
+
+Scopes:
+
+- **`.hs-app`** is the product theme root (`<ThemeRoot>`); `data-theme`
+  selects the palette. Nothing leaks into a page that does not opt in.
+- **`.hs-shell`** is the desktop client's glass frame; its palette is the
+  token set on `.hs-shell` / `.hs-shell[data-theme='light']`.
+
+## Shell frame
+
+| Class                                              | Marks                                                       |
+| -------------------------------------------------- | ----------------------------------------------------------- |
+| `hs-shell`                                         | the frame root carrying the shell token set                 |
+| `hs-side`                                          | the sidebar column                                          |
+| `hs-plugrow`                                       | one app row in the sidebar                                  |
+| `hs-sess`, `hs-sessrow`, `hs-stitle`               | a session list, one session row, its title                  |
+| `hs-rowact`                                        | the actions that appear on a hovered row                    |
+| `hs-utilbtn`                                       | a title-bar utility button (help, profile, settings)        |
+| `hs-rpanel`, `hs-rview`, `hs-ptab`, `hs-tabscroll` | the right panel, a panel view, a panel tab, the tab strip   |
+| `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`       | the panel browser's address field and its parts             |
+| `hs-scroll`                                        | a scroll container with the shell's scrollbar               |
+| `hs-menu`, `hs-mitem`                              | a floating menu surface and one item                        |
+| `hs-tip`, `hs-tipwrap`                             | a tooltip and the element that anchors one                  |
+| `hs-tog`                                           | a toggle switch                                             |
+| `hs-in`, `hs-ta`, `hs-ph-icon`                     | a text input, a textarea, a placeholder with a leading icon |
+
+## Shell interaction states
+
+| Class                        | Marks                                                |
+| ---------------------------- | ---------------------------------------------------- |
+| `hs-hovbox`, `hs-hovbox-ink` | hover plate; hover plate that also brightens the ink |
+| `hs-hovink`, `hs-hovmut`     | hover that brightens ink only / mutes                |
+| `hs-boxact`, `hs-boxsel`     | the active plate, the selected plate                 |
+| `hs-glassbtn`                | a glass button                                       |
+
+## Transcript
+
+| Class                                       | Marks                                                     |
+| ------------------------------------------- | --------------------------------------------------------- |
+| `hs-turn`                                   | one assistant turn                                        |
+| `hs-md`                                     | rendered markdown body text                               |
+| `hs-work`                                   | a tool disclosure line ("Worked · n steps")               |
+| `hs-abar`                                   | the per-turn action bar (copy, retry)                     |
+| `hs-jump`, `hs-stream-tail`, `hs-caret`     | scroll-to-latest, the streaming tail, the streaming caret |
+| `hs-chat-bubble`, `hs-system-message`       | a user bubble, a system note                              |
+| `hs-typing-dots`, `hs-think-dot`, `hs-work` | activity indicators                                       |
+
+## Product components (`packages/ui/src`)
+
+One class per component, named after it: `hs-button`, `hs-card`,
+`hs-code-block`, `hs-composer`, `hs-conversation-row`, `hs-decisions-card`,
+`hs-download-button`, `hs-agent-error-card`, `hs-hearth-avatar`,
+`hs-hearth-pulse`, `hs-icon-button`, `hs-list-row`, `hs-lockup`,
+`hs-stacked-lockup`, `hs-mark`, `hs-menu-item`, `hs-menu-separator`,
+`hs-modal`, `hs-modal-backdrop`, `hs-mono-label`, `hs-notice`,
+`hs-option-number`, `hs-page-header`, `hs-page-title`, `hs-permission-card`,
+`hs-plan-row`, `hs-pulse`, `hs-question-card`, `hs-section-label`,
+`hs-segmented-control`, `hs-setting-row`, `hs-sheet`, `hs-sheet-backdrop`,
+`hs-sidebar-item`, `hs-streaming-indicator`, `hs-text-field`,
+`hs-timeline-entry`, `hs-timeline-stub`, `hs-timeline-collapse`,
+`hs-timeline-collapse-strip`, `hs-toggle`, `hs-tool-chip`,
+`hs-web-search-card`, `hs-working-status`, `hs-gold-text`, `hs-gold-link`,
+`hs-gold-action-button`, `hs-relay-indicator`, `hs-avatar`, `hs-eye`,
+`hs-blink`.
+
+## Rules
+
+- A theme overrides token values and selects on these names; it never
+  depends on DOM structure between them.
+- New UI lands with an `hs-*` name when a theme could reasonably want it.
+- Removing a class, or moving what it marks, is recorded as a break.

@@ -32,14 +32,19 @@ export class KeychainSecretStore implements SecretStore {
   }
 }
 
-/** A store that answers one fixed token, for `pnpm serve` and driving the
- *  API by hand. */
+/** A store for `pnpm serve`: the API token is fixed for driving by hand,
+ *  and every other account lives in memory for the process lifetime. */
 export class FixedSecretStore implements SecretStore {
+  private readonly rest = new Map<string, string>();
+
   constructor(private readonly token: string) {}
 
-  async get(): Promise<string> {
-    return this.token;
+  async get(account: string): Promise<string | null> {
+    if (account === 'token') return this.token;
+    return this.rest.get(account) ?? null;
   }
 
-  async set(): Promise<void> {}
+  async set(account: string, value: string): Promise<void> {
+    if (account !== 'token') this.rest.set(account, value);
+  }
 }

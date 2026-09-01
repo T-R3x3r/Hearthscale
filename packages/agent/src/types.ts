@@ -29,6 +29,8 @@ export interface ImageProvider {
 
 /** What a running tool body reaches beyond its arguments. */
 export interface ToolRun {
+  /** The session the call runs in. */
+  sessionId: string;
   signal: AbortSignal;
   /** Called with a full snapshot of the output so far; long-running tools
    *  use it to stream progress to the surfaces. */
@@ -44,6 +46,9 @@ export interface ToolRun {
 /** A tool the loop may offer the model. Execution always passes the gate. */
 export interface Tool {
   definition: ToolDefinition;
+  /** Who vouches for the flags: the core’s own kit, an app’s believed
+   *  manifest, or a connector whose claims are hints. */
+  origin?: 'core' | 'app' | 'connector';
   /** True when the tool changes state on the machine. */
   mutating: boolean;
   /** True when the tool sends anything off the machine. An outbound call
@@ -58,7 +63,7 @@ export interface Tool {
 export type GateResult =
   | {
       run: true;
-      by: 'silent' | 'grant' | 'skip' | 'user';
+      by: 'silent' | 'grant' | 'skip' | 'user' | 'manifest';
       answeredBy?: string;
       grantAdded?: boolean;
     }
@@ -79,14 +84,12 @@ export interface ToolGate {
 }
 
 /**
- * A harness: one agent definition over the shared runtime — a system
- * prompt and a tool set. The chat app is its first consumer; a capability
- * it cannot reach through here is a defect in this interface, not cause
- * for a bypass.
+ * One app’s agent as the runtime runs it. Prompt and tool set are
+ * resolved at the turn boundary and never mid-stream, so a capability
+ * granted mid-session needs no reload.
  */
-export interface Harness {
+export interface AgentInstance {
   id: string;
-  /** The system prompt every session under this harness starts from. */
-  systemPrompt: string;
-  tools: Tool[];
+  prompt(sessionId: string): Promise<string>;
+  tools(sessionId: string): Promise<Tool[]>;
 }

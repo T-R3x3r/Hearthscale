@@ -27,7 +27,9 @@ import {
   readDiscovery,
   startPlatform,
 } from '@hearthscale/platform';
+import appHostPath from '@hearthscale/platform/host/app-host.cjs?asset';
 import { loadPlatform } from './platform/platform.ts';
+import { RealmManager } from './realms.ts';
 
 interface PlatformConnection {
   url: string;
@@ -56,7 +58,13 @@ async function connectPlatform(): Promise<PlatformConnection> {
       // The port answered nothing; the file is stale and a start decides.
     }
   }
-  const platform = await startPlatform({ secrets });
+  const platform = await startPlatform({
+    secrets,
+    appHostPath,
+    bundledAppsDir: join(import.meta.dirname, '..', '..', '..', '..', 'bundled'),
+    uiDir: join(import.meta.dirname, '..', '..', '..', '..', 'packages', 'ui', 'dist'),
+    dev: Boolean(process.env.ELECTRON_RENDERER_URL),
+  });
   return {
     url: `http://127.0.0.1:${platform.port}`,
     token: platform.token,
@@ -149,6 +157,7 @@ async function start(): Promise<void> {
         (theme && themeColor(theme.css, 'capt')) ?? (scheme === 'dark' ? '#46484e' : '#b0b5be'),
       source: (theme?.base ?? (appearance.scheme === 'system' ? 'system' : appearance.scheme)) as
         'system' | 'light' | 'dark',
+      scheme: scheme as 'dark' | 'light',
     };
   };
   const { bg, symbol, source } = frameColors();
@@ -180,6 +189,12 @@ async function start(): Promise<void> {
       sandbox: false,
     },
   });
+  const realms = new RealmManager(
+    win,
+    { url: conn.url, token: conn.token },
+    () => frameColors().scheme,
+  );
+
   // The default application menu was invisible under the hidden title bar
   // but still alive — accelerators registered, structures resident. The
   // shell owns every shortcut, so no menu exists at all.
@@ -317,6 +332,7 @@ async function start(): Promise<void> {
     win.setBackgroundColor(next.bg);
     // Where the system draws the symbols, they follow the colourway too.
     if (process.platform === 'linux') win.setTitleBarOverlay(captionOverlay(next.symbol));
+    realms.applyTheme();
   };
   nativeTheme.on('updated', recolorFrame);
   // The settings surface says so the moment it writes; the watchers still
@@ -340,9 +356,14 @@ async function start(): Promise<void> {
     win.webContents.on('console-message', (event) => {
       console.log(`[renderer:${event.level}] ${event.message}`);
     });
+    // A realm's WebContentsView paints outside the window capture, so each
+    // attached one lands in its own file beside the window shot.
     setInterval(async () => {
       const image = await win.capturePage();
       await writeFile(process.env.HEARTHSCALE_SHOT!, image.toPNG());
+      for (const [appId, shot] of await realms.captureAttached()) {
+        await writeFile(`${process.env.HEARTHSCALE_SHOT!}.${appId}.png`, shot.toPNG());
+      }
     }, 2500);
   }
 

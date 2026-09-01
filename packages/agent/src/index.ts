@@ -4,6 +4,9 @@
  * @hearthscale/platform, behind the ToolGate seam.
  */
 export * from './types.ts';
+export * from './paths.ts';
+export * from './prompt.ts';
+export * from './skills.ts';
 export * from './loop.ts';
 export * from './compaction.ts';
 export * from './session/ids.ts';

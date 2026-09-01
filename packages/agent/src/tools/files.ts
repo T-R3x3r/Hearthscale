@@ -14,6 +14,7 @@ import {
   stripBom,
   type Edit,
 } from './edit-match.ts';
+import { isInside } from '../paths.ts';
 import type { Tool, ToolRun } from '../types.ts';
 
 /** Caps on what one read returns; the output says how to continue. */
@@ -34,19 +35,31 @@ export function resolvePath(cwd: string, path: string): string {
  *  a path. */
 export const FILE_TOKEN = /^file:([0-9a-f]{8})$/;
 
-async function resolveTarget(cwd: string, path: string, run: ToolRun): Promise<string> {
+async function resolveTarget(root: string, path: string, run: ToolRun): Promise<string> {
   const token = FILE_TOKEN.exec(path.trim());
-  if (!token) return resolvePath(cwd, path);
+  if (!token) return confine(root, path);
   const resolved = await run.resolve(token[1]);
   if (!resolved) throw new Error(`no attached file ${path.trim()}`);
   return resolved;
 }
 
-export function fileTools(cwd: string): Tool[] {
-  return [readTool(cwd), writeTool(cwd), editTool(cwd)];
+/** The file tool kit over one granted root: paths resolve against it and
+ *  a path outside it is refused before the gate ever sees the call. A
+ *  broad root (the home folder the chat app disclosed at enable) makes
+ *  the kit as wide as the grant, never wider. */
+export function fileTools(root: string): Tool[] {
+  return [readTool(root), writeTool(root), editTool(root)];
 }
 
-function readTool(cwd: string): Tool {
+function confine(root: string, path: string): string {
+  const resolved = resolvePath(root, path);
+  if (!isInside(resolved, root)) {
+    throw new Error(`${path} is outside the granted root ${root}`);
+  }
+  return resolved;
+}
+
+function readTool(root: string): Tool {
   return {
     definition: {
       name: 'read',
@@ -69,7 +82,7 @@ function readTool(cwd: string): Tool {
     outbound: false,
     async execute(args, run: ToolRun) {
       const { path, offset, limit } = args as { path: string; offset?: number; limit?: number };
-      const bytes = await readFile(await resolveTarget(cwd, path, run));
+      const bytes = await readFile(await resolveTarget(root, path, run));
       // A NUL anywhere marks the file as binary, not a NUL in the first few
       // kilobytes: a document format can carry pages of ASCII before its
       // first compressed stream, and emitting those as text hands the model
@@ -115,7 +128,7 @@ function readTool(cwd: string): Tool {
   };
 }
 
-function writeTool(cwd: string): Tool {
+function writeTool(root: string): Tool {
   return {
     definition: {
       name: 'write',
@@ -134,7 +147,7 @@ function writeTool(cwd: string): Tool {
     outbound: false,
     async execute(args) {
       const { path, content } = args as { path: string; content: string };
-      const target = resolvePath(cwd, path);
+      const target = confine(root, path);
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, content);
       return `Wrote ${Buffer.byteLength(content)} bytes to ${target}`;
@@ -142,7 +155,7 @@ function writeTool(cwd: string): Tool {
   };
 }
 
-function editTool(cwd: string): Tool {
+function editTool(root: string): Tool {
   return {
     definition: {
       name: 'edit',
@@ -172,7 +185,7 @@ function editTool(cwd: string): Tool {
     outbound: false,
     async execute(args) {
       const { path, edits } = args as { path: string; edits: Edit[] };
-      const target = resolvePath(cwd, path);
+      const target = confine(root, path);
       const { bom, text } = stripBom(await readFile(target, 'utf8'));
       const ending = detectLineEnding(text);
       const edited = applyEdits(normalizeToLF(text), edits, path);

@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "$id": "https://hearthscale.com/app.schema.json",
+  "title": "Hearthscale app manifest (app.json)",
+  "type": "object",
+  "required": ["id", "name", "version", "api", "disclosures"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "description": "Immutable; equals the folder name; namespaces every contributed id."
+    },
+    "name": { "type": "string" },
+    "version": { "type": "string", "description": "Semver, shown and never interpreted." },
+    "api": {
+      "type": "integer",
+      "description": "The one session-API major the app was built against."
+    },
+    "description": { "type": "string" },
+    "author": { "type": "string" },
+    "homepage": { "type": "string" },
+    "icon": { "type": "string" },
+    "license": { "type": "string" },
+    "disclosures": {
+      "type": "object",
+      "required": ["network", "pathsOutsideDataRoot"],
+      "additionalProperties": false,
+      "properties": {
+        "network": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Remote endpoints; becomes the app realm's connect-src and the sandbox network policy."
+        },
+        "pathsOutsideDataRoot": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Paths outside the data root the app touches; a root request outside them is refused."
+        },
+        "models": { "type": "array" }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "required": ["name"],
+      "properties": { "name": { "type": "string" }, "description": { "type": "string" } }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "title", "description", "mutating", "outbound"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,64}$" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "mutating": {
+            "type": "boolean",
+            "description": "A consented fact; registration cannot lower it."
+          },
+          "outbound": {
+            "type": "boolean",
+            "description": "A consented fact; registration cannot lower it."
+          },
+          "timeoutMs": { "type": "number" },
+          "grantable": {
+            "type": "object",
+            "required": ["capability", "subjectFrom"],
+            "properties": {
+              "capability": { "type": "string" },
+              "subjectFrom": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "contributes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "main": {
+          "type": "object",
+          "required": ["title", "kind"],
+          "properties": {
+            "title": { "type": "string" },
+            "icon": { "type": "string" },
+            "kind": { "enum": ["own", "core-session", "markdown"] },
+            "immersive": { "type": "boolean" }
+          }
+        },
+        "panels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "title"],
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "icon": { "type": "string" },
+              "kind": { "enum": ["own", "markdown"] },
+              "offersTo": {
+                "oneOf": [{ "const": "*" }, { "type": "array", "items": { "type": "string" } }]
+              }
+            }
+          }
+        },
+        "corePanels": {
+          "type": "array",
+          "items": { "enum": ["browser", "files", "preview"] }
+        },
+        "statusItems": { "type": "array" },
+        "settings": { "type": "object" },
+        "toolViews": { "type": "array" },
+        "partKinds": { "type": "array", "items": { "type": "string" } },
+        "askKinds": { "type": "array" },
+        "commands": { "type": "array" },
+        "schedules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "spec", "prompt"],
+            "properties": {
+              "id": { "type": "string" },
+              "spec": { "type": "string" },
+              "timezone": { "type": "string" },
+              "prompt": { "type": "string" },
+              "session": { "enum": ["new", "named"] },
+              "catchUp": { "enum": ["skip", "once"] }
+            }
+          }
+        },
+        "heartbeat": {
+          "type": "object",
+          "required": ["every", "prompt"],
+          "properties": { "every": { "type": "string" }, "prompt": { "type": "string" } }
+        }
+      }
+    },
+    "uses": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "sessions",
+          "sessions.spawn",
+          "memory.session",
+          "secrets",
+          "scheduler",
+          "heartbeat",
+          "notifications",
+          "readers",
+          "roots",
+          "exec",
+          "addons",
+          "worker",
+          "tools.file",
+          "tools.shell",
+          "tools.image"
+        ]
+      }
+    },
+    "connectors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slot", "label", "purpose", "tools", "required"],
+        "properties": {
+          "slot": { "type": "string", "pattern": "^[a-z][a-z0-9]*$" },
+          "label": { "type": "string" },
+          "purpose": { "type": "string" },
+          "tools": {
+            "oneOf": [{ "const": "*" }, { "type": "array", "items": { "type": "string" } }]
+          },
+          "required": { "type": "boolean" }
+        }
+      }
+    },
+    "formats": { "type": "array" },
+    "sandbox": { "enum": ["core", "own"] },
+    "models": { "type": "array" },
+    "providers": { "type": "array" },
+    "dev": {
+      "type": "object",
+      "properties": { "watch": { "type": "array", "items": { "type": "string" } } }
+    }
+  }
+}

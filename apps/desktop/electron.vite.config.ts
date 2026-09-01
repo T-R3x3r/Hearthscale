@@ -12,7 +12,16 @@ import { defineConfig } from 'electron-vite';
  */
 export default defineConfig({
   main: {},
-  preload: {},
+  preload: {
+    build: {
+      rollupOptions: {
+        input: {
+          index: join(import.meta.dirname, 'src/preload/index.ts'),
+          realm: join(import.meta.dirname, 'src/preload/realm.ts'),
+        },
+      },
+    },
+  },
   renderer: {
     cacheDir: join(process.env.LOCALAPPDATA ?? '.', 'hearthscale-vite'),
     plugins: [react()],

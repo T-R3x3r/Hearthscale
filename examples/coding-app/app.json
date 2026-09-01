@@ -1,0 +1,33 @@
+{
+  "id": "coding",
+  "name": "Coding",
+  "version": "0.1.0",
+  "api": 1,
+  "description": "The reference third-party app: its own tools, its own memory, a diff panel.",
+  "disclosures": {
+    "network": [],
+    "pathsOutsideDataRoot": ["~"]
+  },
+  "agent": { "name": "Coder" },
+  "uses": ["tools.file", "exec", "roots", "sessions", "memory.session"],
+  "tools": [
+    {
+      "name": "note_progress",
+      "title": "Note progress",
+      "description": "Records a short progress note in the app's own per-session memory.",
+      "mutating": false,
+      "outbound": false
+    },
+    {
+      "name": "slow_echo",
+      "title": "Slow echo",
+      "description": "Echoes text back after a delay, reporting progress while it waits.",
+      "mutating": false,
+      "outbound": false
+    }
+  ],
+  "contributes": {
+    "main": { "title": "Coding", "kind": "core-session" },
+    "panels": [{ "id": "diff", "title": "Diff", "offersTo": "*" }]
+  }
+}

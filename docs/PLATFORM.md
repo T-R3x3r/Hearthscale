@@ -682,6 +682,11 @@ surface needs.
   naming no app and no connector. The full payload after authentication:
   `{ build, node, sqlite, identity, apps, connectors, models, catalogSeq, seq,
 index }`.
+- Three more GETs answer before authentication, because they load into an
+  app's realm view, which sends no header: `GET /realm/:id`, `GET
+/app/:id/ui/*` and `GET /ui/*` — all content an enabled app already
+  published. Every call a realm makes afterwards carries the token its
+  embedder stamped on.
 - `catalogSeq` increases on any server-scope change; `GET
 /session?updatedAfter=` returns only changed rows.
 - The SSE stream begins with a `hello` frame carrying the same payload plus
@@ -695,7 +700,7 @@ index }`.
 | Sessions          | `GET /session?app&limit&before&updatedAfter&q`, `POST /session`, `GET /session/:id`, `GET /session/:id/entries?after&path`, `POST /session/:id/message` (202), `POST /session/:id/abort`, `POST /session/:id/leaf`, `POST /session/:id/fork`, `POST /session/:id/compact`, `PATCH /session/:id`, `DELETE /session/:id`, `DELETE /session?app=`, `GET /session/:id/file/:name` |
 | Asks              | `GET /ask`, `POST /ask/:id`                                                                                                                                                                                                                                                                                                                                                   |
 | Authority         | `GET /grant`, `POST /grant`, `POST /grant/revoke`, `GET /trust`, `PUT /trust`, `GET /surface`, `POST /surface/pair/start`, `POST /surface/pair/confirm`, `DELETE /surface/:id`                                                                                                                                                                                                |
-| Apps              | `GET /app`, `POST /app/:id/enable`, `POST /app/:id/disable`, `POST /app/:id/revoke`, `POST /app/dev`, `GET /app/:id/ui/*`, `POST /app/:id/call`, `GET/PUT /app/:id/store/:key`                                                                                                                                                                                                |
+| Apps              | `GET /app`, `POST /app/:id/enable`, `POST /app/:id/disable`, `POST /app/:id/revoke`, `POST /app/dev`, `GET /app/:id/ui/*`, `GET /realm/:id`, `GET /ui/*`, `POST /app/:id/call`, `GET/PUT /app/:id/store/:key`                                                                                                                                                                 |
 | Connectors        | `GET /connector`, `POST /connector`, `DELETE /connector/:id`, `POST /connector/:id/login`, `POST /connector/login/:loginId/callback`, `POST /connector/:id/{reconnect,disconnect,logout}`                                                                                                                                                                                     |
 | Inference         | `GET /inference/health`, `GET /inference/models`, `GET /inference/usage` (relayed from `hearthd`, §10)                                                                                                                                                                                                                                                                        |
 | Account           | `GET /account`, `POST /account/link`, `POST /account/unlink`, `GET /account/directory` (§11)                                                                                                                                                                                                                                                                                  |
@@ -1091,10 +1096,13 @@ backend's side:
    Today the renderer holds the token and evaluates plugin bundles in its own
    realm, so a bundle can read it, patch `fetch`, answer a consent request and
    grant itself a folder.
-4. **The design system is served into the realm.** The platform serves React
-   and `@hearthscale/ui` as modules the app realm imports. `ui.css` loads only
-   inside that realm; the shell's regions are in another document and cannot
-   be addressed.
+4. **The design system is served into the realm.** The platform serves the
+   design-system build at the public `GET /ui/*`: today the stylesheet with
+   the tokens, the `hs-*` classes and the vendored fonts, linked by every
+   realm document, whose root carries `class="hs-shell"` and the shell's
+   colourway as `data-theme`; React and `@hearthscale/ui` as importable
+   modules join on the same route. `ui.css` loads only inside that realm; the
+   shell's regions are in another document and cannot be addressed.
 5. **Network is confined per realm.** The realm's `connect-src` is built from
    `disclosures.network` plus the platform origin.
 6. **Core consent cards are drawn by the client outside every app realm.**
@@ -1190,10 +1198,13 @@ cd my-app && npm run dev          # runs `hearthscale dev .`
 scratch one under the OS temp path keyed by the project path (never inside the
 project folder); registers the folder through `POST /app/dev { path }`, which
 is refused unless the daemon was started with `--dev` and raises a card naming
-the resolved path before any code runs; bundles `backend.ts` and `ui.tsx` with
-the SDK's esbuild preset; watches; on change rebuilds, restarts that one host,
-re-hashes the bundle and streams the app's logs, RPC errors and asks into the
-terminal. A dev-linked app is exempt from quarantine. `hearthscale pack`
+the resolved path before any code runs. The terminal is the surface that
+answers that card: the CLI shows the resolved path, asks once, and answers the
+ask; a path answered once stays approved while that daemon runs, so the watch
+loop's re-links raise no second card. The CLI bundles `backend.ts` and
+`ui.tsx` with the SDK's esbuild preset; watches; on change rebuilds, restarts
+that one host, re-hashes the bundle and streams the app's logs, RPC errors and
+asks into the terminal. A dev-linked app is exempt from quarantine. `hearthscale pack`
 produces the distributable folder plus a `sha256` manifest and the import
 list. `hearthscale doctor` prints the API major, the resolved capabilities,
 the tool-definition budget per agent and every declared id with its status.

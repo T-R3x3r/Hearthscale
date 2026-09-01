@@ -110,5 +110,7 @@ export function MenuItem({
 
 /** The hairline that fences a destructive action off from the rest. @category Overlays */
 export function MenuSeparator() {
-  return <div className="hs-menu-separator mx-1 my-[5px] h-px" style={{ background: 'var(--line)' }} />;
+  return (
+    <div className="hs-menu-separator mx-1 my-[5px] h-px" style={{ background: 'var(--line)' }} />
+  );
 }

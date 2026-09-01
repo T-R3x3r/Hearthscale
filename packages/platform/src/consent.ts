@@ -155,7 +155,13 @@ export class ConsentBroker {
       const denyRead = path !== undefined && isInsideAny(path, this.options.denyRead);
       if (!denyRead) {
         // 3. A tool that changes nothing and sends nothing runs silently.
-        if (!tool.mutating && !tool.outbound) return { run: true, by: 'silent' };
+        // An app tool’s flags are its manifest’s consented facts, and the
+        // silence they buy is recorded as the manifest’s doing.
+        if (!tool.mutating && !tool.outbound) {
+          return tool.origin === 'app'
+            ? { run: true, by: 'manifest' }
+            : { run: true, by: 'silent' };
+        }
         // 5. A durable grant the user created covers it.
         if (
           path &&

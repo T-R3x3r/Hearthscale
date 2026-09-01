@@ -1,11 +1,8 @@
 /**
  * How a panel tab moves through its own history, so the pointer's back and
  * forward buttons mean the same thing whatever tab is on screen: a page
- * walks its pages, the tree walks the folders it came through, a view a
- * plugin brings walks whatever it has.
- *
- * It lives apart from the panel because the plugin runtime hands the hook
- * to plugins and the panel imports the runtime back.
+ * walks its pages, the tree walks the folders it came through, a view an
+ * app brings walks whatever it has.
  */
 import { createContext, useContext, useEffect, useRef } from 'react';
 

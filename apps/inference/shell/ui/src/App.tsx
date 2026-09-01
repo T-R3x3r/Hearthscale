@@ -122,7 +122,9 @@ export function App() {
     return (
       <Center>
         <Lockup />
-        <p style={{ color: 'var(--fg2)' }}>The inference server was stopped. You can close this window.</p>
+        <p style={{ color: 'var(--fg2)' }}>
+          The inference server was stopped. You can close this window.
+        </p>
       </Center>
     );
   }
@@ -198,8 +200,8 @@ function Onboarding({
           Setting up your local AI
         </h2>
         <p style={{ margin: 0, color: 'var(--fg2)', fontSize: 12 }}>
-          Hearthscale downloads its models once. Everything after this runs on
-          your {host.backend === 'Cuda' ? 'GPU' : 'computer'}, fully private.
+          Hearthscale downloads its models once. Everything after this runs on your{' '}
+          {host.backend === 'Cuda' ? 'GPU' : 'computer'}, fully private.
         </p>
       </div>
       <div style={{ width: 380, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -319,12 +321,20 @@ function Dashboard({
                   {info(m.id)?.role === 'image' ? 'on demand' : stateLabel(m.state)}
                 </span>
                 {m.state === 'resident' && (
-                  <Button size="sm" variant="ghost" onClick={() => post('/control/evict', { id: m.id })}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => post('/control/evict', { id: m.id })}
+                  >
                     Stop
                   </Button>
                 )}
                 {m.state === 'cold' && info(m.id)?.role !== 'image' && (
-                  <Button size="sm" variant="ghost" onClick={() => post('/control/load', { id: m.id })}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => post('/control/load', { id: m.id })}
+                  >
                     Start
                   </Button>
                 )}
@@ -450,8 +460,7 @@ function Dashboard({
             }}
           >
             <p style={{ margin: 0 }}>
-              Your models run on this computer and serve other apps. Nothing leaves your
-              devices.
+              Your models run on this computer and serve other apps. Nothing leaves your devices.
             </p>
             <div>
               <div style={{ color: 'var(--fg)', fontWeight: 600, marginBottom: 4 }}>
@@ -459,8 +468,8 @@ function Dashboard({
               </div>
               <p style={{ margin: 0 }}>
                 Any OpenAI-compatible tool works at{' '}
-                <MonoLabel size={11}>http://127.0.0.1:7283/v1</MonoLabel> — chat, images,
-                model list. No key, no account, no internet.
+                <MonoLabel size={11}>http://127.0.0.1:7283/v1</MonoLabel> — chat, images, model
+                list. No key, no account, no internet.
               </p>
             </div>
             <div>
@@ -468,14 +477,14 @@ function Dashboard({
                 From your other devices
               </div>
               <p style={{ margin: 0 }}>
-                The endpoint id is this device's address and key in one. Enter it in a
-                Hearthscale app elsewhere to use these models over an encrypted connection.
-                New devices need your approval here; revoke them under Access grants.
+                The endpoint id is this device's address and key in one. Enter it in a Hearthscale
+                app elsewhere to use these models over an encrypted connection. New devices need
+                your approval here; revoke them under Access grants.
               </p>
             </div>
             <p style={{ margin: 0 }}>
-              A Hearthscale account will pair your devices automatically — everything here
-              works without one.
+              A Hearthscale account will pair your devices automatically — everything here works
+              without one.
             </p>
           </div>
         </Modal>
@@ -504,8 +513,8 @@ function AccountSection({ account }: { account: Account }) {
         {!account.linked && !account.linking && (
           <ListRow>
             <span style={{ fontSize: 13, color: 'var(--fg3)', flex: 1 }}>
-              Link this device to your Hearthscale account to see it from your other devices
-              without having to manually enter the endpoint id.
+              Link this device to your Hearthscale account to see it from your other devices without
+              having to manually enter the endpoint id.
             </span>
             <Button size="sm" variant="outline" onClick={() => post('/local/link')}>
               Sign in & link

@@ -1,12 +1,10 @@
 /**
- * `@hearthscale/app` — the app contract's published types
- * (`docs/PLATFORM.md` §7). The one package with a stability promise: the
- * implementation stays inside the closed programs, apps import only this.
- *
- * Types only until Slice 3 forks the first app host; `defineApp` and the
- * runtime sugar land with it. Everything here is wire-shaped: every method
- * is asynchronous, every value is JSON, handles are ids, and no callable
- * travels between the core and an app host.
+ * `@hearthscale/app` — the app contract's published surface
+ * (`docs/PLATFORM.md` §7). The one package with a stability promise; the
+ * running implementation lives inside the app host, which serves this
+ * import so an app bundles nothing of the platform. Everything here is
+ * wire-shaped: every method is asynchronous, every value is JSON, handles
+ * are ids, and no callable travels between the core and an app host.
  */
 
 export type JsonValue =
@@ -233,3 +231,53 @@ export interface AppDefinition {
   activate(ctx: AppContext): Promise<void> | void;
   deactivate?(): Promise<void> | void;
 }
+
+/** What `backend.js` default-exports; identity at authoring time — the
+ *  host consumes the shape. */
+export function defineApp(definition: AppDefinition): AppDefinition {
+  return definition;
+}
+
+export interface ToolWithBody extends ToolDecl {
+  execute(args: never, run: ToolRunContext): Promise<string> | string;
+}
+
+/** What a tool body reaches while it runs. */
+export interface ToolRunContext {
+  sessionId: string;
+  callId: string;
+  signal: AbortSignal;
+  progress(output: string): void;
+  file(data: Uint8Array, ext: string): Promise<{ name: string; token: string }>;
+}
+
+/** Pairs a declared tool with its body for `ctx.tools.register`. */
+export function tool(declaration: ToolWithBody): ToolWithBody {
+  return declaration;
+}
+
+/** Schema sugar: plain JSON Schema, nothing else. */
+export const p = {
+  string: (description?: string) => ({
+    type: 'string' as const,
+    ...(description && { description }),
+  }),
+  number: (description?: string) => ({
+    type: 'number' as const,
+    ...(description && { description }),
+  }),
+  boolean: (description?: string) => ({
+    type: 'boolean' as const,
+    ...(description && { description }),
+  }),
+  array: (items: Record<string, unknown>, description?: string) => ({
+    type: 'array' as const,
+    items,
+    ...(description && { description }),
+  }),
+  object: (properties: Record<string, unknown>, required?: string[]) => ({
+    type: 'object' as const,
+    properties,
+    ...(required && { required }),
+  }),
+};

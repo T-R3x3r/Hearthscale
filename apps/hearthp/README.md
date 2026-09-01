@@ -1,0 +1,26 @@
+# hearthp — the `hearthscale` CLI
+
+The developer loop and the person-run checks of `docs/PLATFORM.md` §7.6. It
+finds the running daemon through the discovery file and the keychain token;
+`dev` starts a scratch daemon under the OS temp path when none runs.
+
+```
+hearthscale dev [dir]     dev-link an app folder; rebuild and re-link on change
+hearthscale pack [dir]    the distributable folder, its sha256 manifest, the import list
+hearthscale doctor        the catalog: states, majors, capabilities, budgets
+hearthscale logs [app]    tail the daemon's local log, optionally one app's lines
+hearthscale fsck          check every session log and the index; repairs nothing
+```
+
+In the workspace: `pnpm --filter hearthp cli <command>`, or
+`node apps/hearthp/bin/hearthscale.mjs <command>` from any directory. The
+TypeScript source runs through tsx until Slice 6 packages the daemon and the
+CLI as one binary.
+
+## Traps
+
+- `hearthscale dev` raises the daemon's dev-link card and answers it from the
+  terminal; the daemon must run with `--dev` (the dev runner and the scratch
+  daemon do).
+- Builds land under the OS temp path, keyed by the project path — never
+  inside the project folder.

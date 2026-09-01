@@ -3,10 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ThemeRoot } from '@hearthscale/ui';
 import '@hearthscale/ui/ui.css';
 import { useAppearance } from './appearance.tsx';
-import { bootPlugins } from './plugins.tsx';
 import { Shell } from './shell/Shell.tsx';
-
-void bootPlugins();
 
 function App() {
   const appearance = useAppearance();

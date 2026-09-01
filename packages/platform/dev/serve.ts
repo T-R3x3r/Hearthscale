@@ -9,11 +9,18 @@
  */
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { FixedSecretStore } from '../src/secrets.ts';
 import { startPlatform } from '../src/boot.ts';
 
+const packageRoot = fileURLToPath(new URL('..', import.meta.url));
+
 const platform = await startPlatform({
   secrets: new FixedSecretStore('dev'),
+  appHostPath: join(packageRoot, 'host', 'app-host.cjs'),
+  bundledAppsDir: join(packageRoot, '..', '..', 'bundled'),
+  uiDir: join(packageRoot, '..', 'ui', 'dist'),
+  dev: true,
   dataRoot: process.env.HEARTHSCALE_DATA_ROOT ?? join(tmpdir(), 'hearthscale-dev'),
   port: 7301,
 });

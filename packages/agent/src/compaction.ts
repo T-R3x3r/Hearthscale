@@ -6,12 +6,12 @@
  */
 import type { ChatMessage, SessionEntry } from '@hearthscale/contract';
 import { SessionLogStore } from './session/store.ts';
-import type { Harness, InferenceProvider } from './types.ts';
+import type { InferenceProvider } from './types.ts';
 
 /** Rough token count of what a request carries; chars/4 is close enough
  *  for a trigger threshold. */
-function estimateTokens(messages: ChatMessage[], harness: Harness): number {
-  return Math.ceil((JSON.stringify(messages).length + harness.systemPrompt.length) / 4);
+function estimateTokens(messages: ChatMessage[], systemPrompt: string): number {
+  return Math.ceil((JSON.stringify(messages).length + systemPrompt.length) / 4);
 }
 
 export interface CompactionOptions {
@@ -31,11 +31,11 @@ export interface CompactionOptions {
 export async function maybeCompact(
   store: SessionLogStore,
   sessionId: string,
-  harness: Harness,
+  systemPrompt: string,
   options: CompactionOptions,
 ): Promise<SessionEntry | null> {
   const view = await store.modelView(sessionId);
-  const tokensBefore = estimateTokens(view.messages, harness);
+  const tokensBefore = estimateTokens(view.messages, systemPrompt);
   if (!options.force && tokensBefore <= options.contextTokens * 0.7) return null;
 
   const path = await store.leafPath(sessionId);

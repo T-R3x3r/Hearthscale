@@ -35,10 +35,10 @@ import {
   LockClosedGlyph,
   RetryGlyph,
   SendGlyph,
+  UnknownPart,
 } from '@hearthscale/ui';
 import { answerAsk, abortTurn, getLeafEntries, listAsks, sendMessage } from '../api.ts';
 import { baseName, SystemIcon } from '../fileIcons.tsx';
-import { toolChips } from '../plugins.tsx';
 
 /** The pitch one mark occupies on the rail at rest, and the tightest it
  *  compresses to before the marks stop reading as separate. Between them
@@ -218,20 +218,18 @@ function TurnRail({
   );
 }
 
-/** How a tool call reads in a disclosure line. Plugin-registered chips
- *  take precedence over the built-in map. */
+/** How a tool call reads in a disclosure line; an app tool reads by its
+ *  own name. */
 function toolLabel(name: string, args: string): string {
-  const plugin = toolChips.get(name);
-  const chip = plugin ??
-    (
-      {
-        read: { name: 'files', verb: 'read' },
-        write: { name: 'files', verb: 'write' },
-        edit: { name: 'files', verb: 'edit' },
-        bash: { name: 'shell', verb: 'run' },
-        create_image: { name: 'image', verb: 'create' },
-      } as Record<string, { name: string; verb: string }>
-    )[name] ?? { name, verb: 'run' };
+  const chip = (
+    {
+      read: { name: 'files', verb: 'read' },
+      write: { name: 'files', verb: 'write' },
+      edit: { name: 'files', verb: 'edit' },
+      bash: { name: 'shell', verb: 'run' },
+      create_image: { name: 'image', verb: 'create' },
+    } as Record<string, { name: string; verb: string }>
+  )[name] ?? { name, verb: 'run' };
   const path = pathOf(args);
   const base = `${chip.verb} ${chip.name}`;
   return path ? `${base} — ${path}` : base;
@@ -270,6 +268,8 @@ interface ShellMsg {
   text: string;
   tools: ToolItem[];
   running: boolean;
+  /** Set when the row is an app-written entry the host renders. */
+  appEntry?: { kind: string; app: string; data: unknown; context?: string };
 }
 
 /** The transcript entries of the current branch, folded into the chat
@@ -325,34 +325,49 @@ export interface ChatViewProps {
   onContextPct: (pct: number) => void;
 }
 
-/** The stored transcript folded into turns: an assistant turn absorbs the
- *  tool results that answer its calls. */
-function turnsFromHistory(messages: ChatMessage[]): ShellMsg[] {
+/** The branch's entries folded into turns: an assistant turn absorbs the
+ *  tool results that answer its calls, and an app-written entry becomes a
+ *  host-rendered row — never skipped when it carries model context. */
+function turnsFromEntries(entries: SessionEntry[]): ShellMsg[] {
   const turns: ShellMsg[] = [];
-  const results = new Map<string, string>();
-  for (const m of messages) {
-    if (m.role === 'tool' && m.toolCallId) results.set(m.toolCallId, m.content);
+  const results = new Map<string, { result: string; isError: boolean }>();
+  for (const e of entries) {
+    if (e.type === 'tool_result') results.set(e.callId, { result: e.result, isError: e.isError });
   }
-  messages.forEach((m, i) => {
-    if (m.role === 'user') {
-      turns.push({ id: `h${i}`, role: 'user', text: m.content, tools: [], running: false });
-    } else if (m.role === 'assistant') {
+  for (const e of entries) {
+    if (e.type === 'user') {
+      const lines: string[] = [];
+      for (const p of e.parts) if (p.kind === 'file') lines.push(`Attached: ${p.name}`);
+      for (const p of e.parts) if (p.kind === 'text') lines.push(p.text);
+      turns.push({ id: e.id, role: 'user', text: lines.join('\n'), tools: [], running: false });
+    } else if (e.type === 'assistant') {
+      const text = e.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('');
+      if (!text && !e.toolCalls?.length) continue;
       turns.push({
-        id: `h${i}`,
+        id: e.id,
         role: 'assistant',
-        text: m.content,
+        text,
         running: false,
-        tools: (m.toolCalls ?? []).map((call) => ({
+        tools: (e.toolCalls ?? []).map((call) => ({
           callId: call.id,
           name: call.name,
           arguments: call.arguments,
           done: true,
-          isError: false,
-          result: results.get(call.id),
+          isError: results.get(call.id)?.isError ?? false,
+          result: results.get(call.id)?.result,
         })),
       });
+    } else if (e.type === 'app') {
+      turns.push({
+        id: e.id,
+        role: 'assistant',
+        text: '',
+        tools: [],
+        running: false,
+        appEntry: { kind: e.kind, app: e.app, data: e.data, context: e.context },
+      });
     }
-  });
+  }
   return turns;
 }
 
@@ -572,7 +587,7 @@ export function ChatView(props: ChatViewProps) {
   // Settled turns keep their object identities across streaming updates,
   // so the runtime's per-message conversion cache holds and each token
   // re-renders only the live turn.
-  const historyTurns = useMemo(() => turnsFromHistory(chatMessages), [chatMessages]);
+  const historyTurns = useMemo(() => turnsFromEntries(entries), [entries]);
   const turns = useMemo(() => {
     const list = [...historyTurns];
     pendingUsers.forEach((text, i) =>
@@ -712,6 +727,16 @@ export function ChatView(props: ChatViewProps) {
   const renderTurn = (id: string) => {
     const turn = turnById.get(id);
     if (!turn) return null;
+    if (turn.appEntry) {
+      return (
+        <UnknownPart
+          kind={turn.appEntry.kind}
+          app={turn.appEntry.app}
+          data={turn.appEntry.data}
+          context={turn.appEntry.context}
+        />
+      );
+    }
     if (turn.role === 'user') return <UserBubble id={turn.id} text={turn.text} />;
     return (
       <AssistantTurn

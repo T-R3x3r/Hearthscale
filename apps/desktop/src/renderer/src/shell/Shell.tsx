@@ -1,7 +1,7 @@
 /**
  * The shell: one continuous frosted-glass sheet (grab bar + sidebar) over
  * the color-blob layer, with the solid inner window floating on it. Owns
- * the app-level state — plugins, sessions, selection, menus, per-session
+ * the app-level state — apps, sessions, selection, menus, per-session
  * memory — and the one session-event subscription every part feeds from.
  */
 import {
@@ -14,7 +14,7 @@ import {
 } from 'react';
 import type { ModelInfo, TierBundle } from '@hearthscale/contract';
 import { LOOPBACK_PORT } from '@hearthscale/contract';
-import type { Ask, PlatformEvent, PluginEntry, SessionSummary } from '@hearthscale/contract';
+import type { AppCatalogEntry, Ask, PlatformEvent, SessionSummary } from '@hearthscale/contract';
 import {
   anchorFrom,
   ArchiveGlyph,
@@ -44,14 +44,14 @@ import {
   createSession,
   deleteSession,
   getSession,
-  listPlugins,
+  listApps,
   listSessions,
   subscribeEvents,
 } from '../api.ts';
-import { useViews } from '../workspace.tsx';
+import { AppMainView } from './AppMainView.tsx';
 import { ChatView } from './ChatView.tsx';
 import { PANEL_DEFAULT, RightPanel, newTabId, type PanelState } from './RightPanel.tsx';
-import { Sidebar, type ShellPlugin } from './Sidebar.tsx';
+import { Sidebar, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
 import { SettingsModal } from './SettingsModal.tsx';
 
@@ -67,18 +67,18 @@ interface SessionMemory {
 }
 
 export function Shell() {
-  const [plugins, setPlugins] = useState<PluginEntry[]>([]);
+  const [apps, setApps] = useState<AppCatalogEntry[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [bundle, setBundle] = useState<TierBundle | null>(null);
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem('shell:collapsed') === 'true',
   );
   const [openLists, setOpenLists] = useState<Record<string, boolean>>({ chat: true });
-  const [selPlugin, setSelPlugin] = useState('chat');
+  const [selAppId, setSelAppId] = useState('chat');
   const [selSession, setSelSession] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [menuSession, setMenuSession] = useState<string | null>(null);
-  const [menuPlugin, setMenuPlugin] = useState<string | null>(null);
+  const [menuApp, setMenuApp] = useState<string | null>(null);
   const [menuFile, setMenuFile] = useState<string | null>(null);
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
   const [globalAsk, setGlobalAsk] = useState<Ask | null>(null);
@@ -88,7 +88,6 @@ export function Shell() {
   const [rdrag, setRdrag] = useState(false);
   const [vswitch, setVswitch] = useState(false);
 
-  const views = useViews();
   const menuTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const listeners = useRef(new Set<(event: PlatformEvent) => void>());
 
@@ -121,6 +120,15 @@ export function Shell() {
         if (event.type === 'session/deleted') {
           setSessions((rows) => rows.filter((r) => r.id !== event.sessionId));
         }
+        if (
+          event.type === 'app/enabled' ||
+          event.type === 'app/disabled' ||
+          event.type === 'app/changed'
+        ) {
+          void listApps()
+            .then(setApps)
+            .catch(() => {});
+        }
         if (event.type === 'ask/opened' && !event.ask.sessionId) setGlobalAsk(event.ask);
         if (event.type === 'ask/closed') {
           setGlobalAsk((current) => (current && current.id === event.askId ? null : current));
@@ -138,14 +146,14 @@ export function Shell() {
     return () => listeners.current.delete(fn);
   }, []);
 
-  // Boot: sessions, the plugin catalog, and the model bundle. Brief
+  // Boot: sessions, the app catalog, and the model bundle. Brief
   // retries cover the harness server still binding.
   useEffect(() => {
     void (async () => {
       for (let attempt = 0; ; attempt++) {
         try {
           const list = await refreshSessions();
-          setPlugins(await listPlugins());
+          setApps(await listApps());
           const chatSessions = list.filter((s) => s.app === 'chat');
           if (chatSessions.length) setSelSession(chatSessions[0].id);
           break;
@@ -175,23 +183,20 @@ export function Shell() {
     return () => clearTimeout(t);
   }, [selSession]);
 
-  const shellPlugins: ShellPlugin[] = useMemo(() => {
-    const fromCatalog = plugins
-      .filter((p) => p.enabled)
-      .map((p) => {
-        const view = views.find((v) => v.id === p.manifest.id);
-        return {
-          id: p.manifest.id,
-          name: p.manifest.name,
-          logo: view?.icon ?? <PlugGlyph size={18} />,
-          hasSessions: p.hasHarness,
-        };
-      });
-    return [
-      { id: 'chat', name: 'Chat', logo: <Mark width={18} height={14} />, hasSessions: true },
-      ...fromCatalog,
-    ];
-  }, [plugins, views]);
+  // The sidebar draws from the catalog alone, before any bundle arrives.
+  const shellApps: ShellApp[] = useMemo(
+    () =>
+      apps
+        .filter((a) => a.state === 'enabled' && a.manifest.contributes?.main)
+        .map((a) => ({
+          id: a.manifest.id,
+          name: a.manifest.contributes?.main?.title ?? a.manifest.name,
+          logo:
+            a.manifest.id === 'chat' ? <Mark width={18} height={14} /> : <PlugGlyph size={18} />,
+          hasSessions: Boolean(a.manifest.agent),
+        })),
+    [apps],
+  );
 
   const closeMenus = useCallback(() => {
     setMenu((m) => {
@@ -200,7 +205,7 @@ export function Shell() {
       menuTimer.current = setTimeout(() => {
         setMenu(null);
         setMenuSession(null);
-        setMenuPlugin(null);
+        setMenuApp(null);
         setMenuFile(null);
       }, 140);
       return { ...m, closing: true };
@@ -218,7 +223,7 @@ export function Shell() {
   };
 
   const session = sessions.find((s) => s.id === selSession) ?? null;
-  const memKey = selSession ?? `new:${selPlugin}`;
+  const memKey = selSession ?? `new:${selAppId}`;
   const mem = memory[memKey] ?? {};
   const patchMem = (patch: SessionMemory) =>
     setMemory((m) => ({ ...m, [memKey]: { ...(m[memKey] ?? {}), ...patch } }));
@@ -286,40 +291,41 @@ export function Shell() {
   const modelIsCloud = modelInfo?.location === 'cloud';
   const contextTokens = (modelInfo?.contextLength || defaultModel?.contextLength) ?? 16384;
 
-  const activeView = views.find((v) => v.id === selPlugin);
-  const showChat = !activeView || selPlugin === 'chat';
-  const shellPlugin = shellPlugins.find((p) => p.id === selPlugin);
-  const pluginName = shellPlugin?.name ?? selPlugin;
-  const pluginLogo = shellPlugin?.logo;
-  const pluginHasSessions = shellPlugin?.hasSessions ?? false;
+  const selApp = apps.find((a) => a.manifest.id === selAppId) ?? null;
+  const mainKind = selApp?.manifest.contributes?.main?.kind ?? 'core-session';
+  const showChat = mainKind === 'core-session';
+  const shellApp = shellApps.find((p) => p.id === selAppId);
+  const appName = shellApp?.name ?? selAppId;
+  const appLogo = shellApp?.logo;
+  const appHasSessions = shellApp?.hasSessions ?? false;
 
   const openSession = (id: string) => {
     const s = sessions.find((x) => x.id === id);
     setSelSession(id);
-    if (s) setSelPlugin(s.app);
+    if (s) setSelAppId(s.app);
   };
 
-  const openPlugin = (pluginId: string) => {
-    setSelPlugin(pluginId);
-    const list = sessions.filter((s) => s.app === pluginId);
+  const openApp = (appId: string) => {
+    setSelAppId(appId);
+    const list = sessions.filter((s) => s.app === appId);
     setSelSession(list.length ? list[0].id : null);
   };
 
   // Starting a session is an intent, not a record: nothing is written
   // until the first message, so an abandoned one leaves no trace.
-  const newSession = (pluginId: string) => {
-    setSelPlugin(pluginId);
+  const newSession = (appId: string) => {
+    setSelAppId(appId);
     setSelSession(null);
-    setOpenLists((m) => ({ ...m, [pluginId]: true }));
+    setOpenLists((m) => ({ ...m, [appId]: true }));
   };
 
   const ensureSession = async () => {
     if (selSession) return selSession;
-    const s = await createSession(selPlugin);
+    const s = await createSession(selAppId);
     await refreshSessions();
     // What the unsaved screen carried — model, panel — is
     // the new session's, so the send that creates it changes nothing.
-    setMemory((m) => ({ ...m, [s.id]: { ...(m[`new:${selPlugin}`] ?? {}), draft: '' } }));
+    setMemory((m) => ({ ...m, [s.id]: { ...(m[`new:${selAppId}`] ?? {}), draft: '' } }));
     setSelSession(s.id);
     return s.id;
   };
@@ -328,12 +334,10 @@ export function Shell() {
     await deleteSession(id);
     const list = await refreshSessions();
     if (selSession === id) {
-      const remaining = list.filter((s) => s.app === selPlugin);
+      const remaining = list.filter((s) => s.app === selAppId);
       setSelSession(remaining.length ? remaining[0].id : null);
     }
   };
-
-  const ViewBody = activeView?.component;
 
   return (
     <div
@@ -398,20 +402,20 @@ export function Shell() {
         >
           <Sidebar
             collapsed={collapsed}
-            plugins={shellPlugins}
+            apps={shellApps}
             sessions={sessions}
             selectedSession={selSession}
-            selectedPlugin={selPlugin}
+            selectedApp={selAppId}
             openLists={openLists}
-            menuPlugin={menuPlugin}
+            menuApp={menuApp}
             menuSession={menuSession}
             onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
-            onOpenPlugin={openPlugin}
+            onOpenApp={openApp}
             onOpenSession={openSession}
             onNewSession={newSession}
-            onPluginMenu={(id, e) => {
-              setMenuPlugin(id);
-              openMenu('plugin', e);
+            onAppMenu={(id, e) => {
+              setMenuApp(id);
+              openMenu('app-row', e);
             }}
             onSessionMenu={(id, e) => {
               setMenuSession(id);
@@ -466,8 +470,8 @@ export function Shell() {
               </span>
 
               <span
-                className={pluginHasSessions ? 'hs-tipwrap hs-hovbox' : undefined}
-                onClick={pluginHasSessions ? () => newSession(selPlugin) : undefined}
+                className={appHasSessions ? 'hs-tipwrap hs-hovbox' : undefined}
+                onClick={appHasSessions ? () => newSession(selAppId) : undefined}
                 style={{
                   position: 'relative',
                   display: 'flex',
@@ -477,7 +481,7 @@ export function Shell() {
                   margin: '0 -6px',
                   padding: '0 6px',
                   borderRadius: 6,
-                  cursor: pluginHasSessions ? 'pointer' : undefined,
+                  cursor: appHasSessions ? 'pointer' : undefined,
                   userSelect: 'none',
                 }}
               >
@@ -491,7 +495,7 @@ export function Shell() {
                     color: 'var(--text)',
                   }}
                 >
-                  {pluginLogo}
+                  {appLogo}
                 </span>
                 <span
                   style={{
@@ -501,9 +505,9 @@ export function Shell() {
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {pluginName}
+                  {appName}
                 </span>
-                {pluginHasSessions && <Tip style={{ top: 34, left: 0 }} title="New session" />}
+                {appHasSessions && <Tip style={{ top: 34, left: 0 }} title="New session" />}
               </span>
               {session && (
                 <>
@@ -629,16 +633,17 @@ export function Shell() {
                     onContextPct={setCtxPct}
                   />
                 ) : (
-                  ViewBody && (
-                    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden auto' }}>
-                      <ViewBody />
-                    </div>
-                  )
+                  <AppMainView app={selAppId} kind={mainKind} />
                 )}
               </div>
               {showChat && (
                 <RightPanel
                   state={panel}
+                  appPanels={(selApp?.manifest.contributes?.panels ?? []).map((p) => ({
+                    app: selApp!.manifest.id,
+                    id: p.id,
+                    title: p.title,
+                  }))}
                   onChange={patchPanel}
                   onResizing={setRdrag}
                   onAttach={attachFile}
@@ -653,24 +658,19 @@ export function Shell() {
         </div>
       </div>
 
-      {menu?.key === 'plugin' && menuPlugin && (
+      {menu?.key === 'app-row' && menuApp && (
         <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
           <MItem
             icon={<GearGlyph size={14} />}
-            label="Plugin settings"
+            label="App settings"
             onClick={() => {
-              setSettingsPage(`p-${menuPlugin}`);
+              setSettingsPage(`p-${menuApp}`);
               setSettingsOpen(true);
               closeMenus();
             }}
           />
           <MDivider />
-          <MItem
-            danger
-            icon={<TrashGlyph size={14} />}
-            label="Remove plugin"
-            onClick={closeMenus}
-          />
+          <MItem danger icon={<TrashGlyph size={14} />} label="Remove app" onClick={closeMenus} />
         </MenuSurface>
       )}
 
@@ -835,14 +835,14 @@ export function Shell() {
 
       {settingsOpen && (
         <SettingsModal
-          plugins={plugins}
+          apps={apps}
           bundle={bundle}
           initialPage={settingsPage}
           onClose={() => {
             setSettingsOpen(false);
             setSettingsPage(undefined);
           }}
-          onPluginsChanged={() => void listPlugins().then(setPlugins)}
+          onAppsChanged={() => void listApps().then(setApps)}
         />
       )}
     </div>

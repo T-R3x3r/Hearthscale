@@ -6,12 +6,12 @@
  * missed, so the transcript completes itself after a network drop.
  */
 import type {
+  AppCatalogEntry,
   Ask,
   AskAnswer,
   Grant,
   GrantCapability,
   PlatformEvent,
-  PluginEntry,
   SessionEntry,
   SessionSummary,
   TrustState,
@@ -20,7 +20,7 @@ import type {
 const { harnessUrl, token } = window.hearthscale;
 
 /** An authenticated request to the session server; the raw Response, for
- *  callers (plugins included) that want more than JSON. */
+ *  callers that want more than JSON. */
 export function request(path: string, init?: RequestInit): Promise<Response> {
   return fetch(`${harnessUrl}${path}`, {
     ...init,
@@ -41,10 +41,22 @@ export const listSessions = () => api<SessionSummary[]>('/session');
 
 export const getSession = (id: string) => api<SessionSummary>(`/session/${id}`);
 
-export const listHarnesses = () => api<{ id: string; tools: string[] }[]>('/harness');
+export const listApps = () => api<AppCatalogEntry[]>('/app');
 
-export const createSession = (harness?: string) =>
-  api<SessionSummary>('/session', { method: 'POST', body: JSON.stringify({ harness }) });
+export const enableApp = (id: string) =>
+  api<AppCatalogEntry>(`/app/${id}/enable`, { method: 'POST' });
+
+export const disableApp = (id: string) =>
+  api<AppCatalogEntry>(`/app/${id}/disable`, { method: 'POST' });
+
+export const callApp = (id: string, name: string, body?: unknown) =>
+  api<{ value: unknown }>(`/app/${id}/call`, {
+    method: 'POST',
+    body: JSON.stringify({ name, body: body ?? null }),
+  });
+
+export const createSession = (app?: string) =>
+  api<SessionSummary>('/session', { method: 'POST', body: JSON.stringify({ app }) });
 
 /** The current branch's transcript, streamed as NDJSON. */
 export async function getLeafEntries(id: string): Promise<SessionEntry[]> {
@@ -90,20 +102,6 @@ export const getTrust = () => api<TrustState>('/trust');
 
 export const setTrust = (next: TrustState) =>
   api<TrustState>('/trust', { method: 'PUT', body: JSON.stringify(next) });
-
-export const listPlugins = () => api<PluginEntry[]>('/plugins');
-
-export const enablePlugin = (id: string) =>
-  api<PluginEntry>(`/plugins/${id}/enable`, { method: 'POST' });
-
-export const disablePlugin = (id: string) =>
-  api<PluginEntry>(`/plugins/${id}/disable`, { method: 'POST' });
-
-export const pluginFile = async (id: string, name: 'renderer.js' | 'styles.css') => {
-  const res = await request(`/plugins/${id}/${name}`);
-  if (!res.ok) throw new Error(`plugin ${id} ${name}: HTTP ${res.status}`);
-  return res.text();
-};
 
 export interface EventSubscription {
   onEvent: (event: PlatformEvent) => void;

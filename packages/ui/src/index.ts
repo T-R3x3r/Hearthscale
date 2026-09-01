@@ -206,3 +206,4 @@ export {
   anchorFrom,
   type MenuAnchor,
 } from './ShellMenu.js';
+export * from './UnknownPart.js';

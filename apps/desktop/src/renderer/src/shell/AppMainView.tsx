@@ -1,0 +1,76 @@
+/**
+ * The inner-window body for an app whose main view is not the core chat
+ * surface. `markdown` draws text the backend returns; `own` reserves the
+ * region and the main process docks the app's realm over it.
+ */
+import { useEffect, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { callApp } from '../api.ts';
+
+export function AppMainView({
+  app,
+  kind,
+}: {
+  app: string;
+  kind: 'markdown' | 'own' | 'core-session';
+}) {
+  if (kind === 'markdown') return <MarkdownMain app={app} />;
+  return <RealmSlot app={app} slot={{ kind: 'main' }} />;
+}
+
+function MarkdownMain({ app }: { app: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setText(null);
+    setError(null);
+    void callApp(app, 'main.markdown')
+      .then((r) => setText(typeof r.value === 'string' ? r.value : ''))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  }, [app]);
+  return (
+    <div
+      className="hs-scroll hs-md"
+      style={{ position: 'absolute', inset: 0, overflow: 'hidden auto', padding: 32 }}
+    >
+      {error && <span style={{ color: 'var(--bad)', fontSize: 13 }}>{error}</span>}
+      {text !== null && <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>}
+    </div>
+  );
+}
+
+/** Reserves a region for the app's realm: the shell reports the bounds,
+ *  the main process docks the `WebContentsView`, and unmounting hides it. */
+export function RealmSlot({
+  app,
+  slot,
+}: {
+  app: string;
+  slot: { kind: 'main' | 'panel'; id?: string };
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const report = () => {
+      const rect = element.getBoundingClientRect();
+      window.hearthscale.realmShow(app, slot, {
+        x: Math.round(rect.x),
+        y: Math.round(rect.y),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      });
+    };
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(element);
+    window.addEventListener('resize', report);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', report);
+      window.hearthscale.realmHide(app);
+    };
+  }, [app, slot.kind, slot.id]);
+  return <div ref={ref} style={{ position: 'absolute', inset: 0 }} />;
+}

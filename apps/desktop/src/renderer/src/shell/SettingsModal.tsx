@@ -1,11 +1,16 @@
 /**
  * Settings: a large glass modal over the whole app — no scrim, the sheet's
  * frost is the separation. A nav column (core pages, then one page per
- * plugin) beside full-width content rows. Clicking outside dismisses.
+ * app) beside full-width content rows. Clicking outside dismisses.
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import type { Grant, GrantCapability, TierBundle, TrustState } from '@hearthscale/contract';
-import type { PluginEntry } from '@hearthscale/contract';
+import type {
+  AppCatalogEntry,
+  Grant,
+  GrantCapability,
+  TierBundle,
+  TrustState,
+} from '@hearthscale/contract';
 import {
   CloseGlyph,
   GearGlyph,
@@ -19,15 +24,16 @@ import {
 } from '@hearthscale/ui';
 import {
   addGrant,
+  disableApp,
+  enableApp,
   getTrust,
+  listApps,
   listGrants,
-  listHarnesses,
   request,
   revokeGrant,
   setTrust,
 } from '../api.ts';
 import { applyAppearance, useAppearance } from '../appearance.tsx';
-import { getSettingsTabs, setPluginEnabled } from '../plugins.tsx';
 
 type PageId = string;
 
@@ -64,22 +70,22 @@ const TOG_DEFAULTS: Record<string, boolean> = {
 };
 
 export function SettingsModal({
-  plugins,
+  apps,
   bundle,
   initialPage,
   onClose,
-  onPluginsChanged,
+  onAppsChanged,
 }: {
-  plugins: PluginEntry[];
+  apps: AppCatalogEntry[];
   bundle: TierBundle | null;
-  /** The page the modal opens on; the plugin menu names a plugin's own. */
+  /** The page the modal opens on; an app row names its own. */
   initialPage?: PageId;
   onClose: () => void;
-  onPluginsChanged: () => void;
+  onAppsChanged: () => void;
 }) {
   const [page, setPage] = useState<PageId>(initialPage ?? 'general');
   const [togs, setTogs] = useState<Record<string, boolean>>(readTogs);
-  const [consentFor, setConsentFor] = useState<PluginEntry | null>(null);
+  const [consentFor, setConsentFor] = useState<AppCatalogEntry | null>(null);
 
   const flip = (k: string) => {
     const next = { ...togs, [k]: !(togs[k] ?? TOG_DEFAULTS[k] ?? false) };
@@ -91,13 +97,14 @@ export function SettingsModal({
   const themes = window.hearthscale.listThemes();
   const isLight = (appearance.theme?.base ?? appearance.scheme) === 'light';
 
-  const toggle = async (entry: PluginEntry, enabled: boolean) => {
-    if (enabled && disclosureLines(entry).length > 0) {
+  const toggle = async (entry: AppCatalogEntry, enabled: boolean) => {
+    if (enabled) {
+      // The enable card is the consent: every capability line, then one act.
       setConsentFor(entry);
       return;
     }
-    await setPluginEnabled(entry.manifest.id, enabled);
-    onPluginsChanged();
+    await disableApp(entry.manifest.id);
+    onAppsChanged();
   };
 
   const cloudProviders = [
@@ -109,10 +116,7 @@ export function SettingsModal({
   ];
   const localCount = (bundle?.models ?? []).filter((m) => !m.location).length;
 
-  const plugin = plugins.find((p) => `p-${p.manifest.id}` === page) ?? null;
-  const pluginTabs = plugin
-    ? getSettingsTabs().filter((t) => t.pluginId === plugin.manifest.id)
-    : [];
+  const app = apps.find((a) => `p-${a.manifest.id}` === page) ?? null;
 
   return (
     <div
@@ -270,21 +274,21 @@ export function SettingsModal({
                 color: 'var(--text)',
               }}
             >
-              Plugins
+              Apps
             </span>
-            <NavRow
-              icon={<Mark width={14} height={11} />}
-              name="Chat"
-              selected={page === 'p-chat'}
-              onClick={() => setPage('p-chat')}
-            />
-            {plugins.map((p) => (
+            {apps.map((a) => (
               <NavRow
-                key={p.manifest.id}
-                icon={<PlugGlyph size={14} />}
-                name={p.manifest.name}
-                selected={page === `p-${p.manifest.id}`}
-                onClick={() => setPage(`p-${p.manifest.id}`)}
+                key={a.manifest.id}
+                icon={
+                  a.manifest.id === 'chat' ? (
+                    <Mark width={14} height={11} />
+                  ) : (
+                    <PlugGlyph size={14} />
+                  )
+                }
+                name={a.manifest.name}
+                selected={page === `p-${a.manifest.id}`}
+                onClick={() => setPage(`p-${a.manifest.id}`)}
               />
             ))}
           </div>
@@ -324,7 +328,7 @@ export function SettingsModal({
                 <>
                   <PageTitle
                     title="Appearance"
-                    sub="Mode and theme plugins — a theme restyles the whole shell by swapping token values."
+                    sub="Mode and themes — a theme restyles the whole shell by swapping token values."
                   />
                   <div
                     style={{
@@ -401,7 +405,7 @@ export function SettingsModal({
                 <>
                   <PageTitle
                     title="Keybindings"
-                    sub="Shortcuts across the shell. Plugins can register their own."
+                    sub="Shortcuts across the shell. Apps can register their own."
                   />
                   {KEY_ROWS.map((k) => (
                     <div
@@ -436,7 +440,7 @@ export function SettingsModal({
                 <>
                   <PageTitle
                     title="Providers"
-                    sub="Where models come from — local runtime and installed provider plugins."
+                    sub="Where models come from — local runtime and installed providers."
                   />
                   <InfoRow
                     n="This device"
@@ -455,40 +459,68 @@ export function SettingsModal({
 
               {page === 'integrations' && (
                 <>
-                  <PageTitle title="Integrations" sub="Accounts and services plugins can use." />
+                  <PageTitle title="Integrations" sub="Accounts and services apps can use." />
                   <p style={{ fontSize: 13, color: 'var(--mut)' }}>
-                    Nothing here yet — integrations arrive with the plugins that use them.
+                    Nothing here yet — integrations arrive with the apps that use them.
                   </p>
                 </>
               )}
 
-              {page === 'p-chat' && (
-                <>
-                  <PageTitle title="Chat" sub="The built-in chat plugin." />
-                  <p style={{ fontSize: 13, color: 'var(--mut)' }}>Chat exposes no settings yet.</p>
-                </>
-              )}
-
-              {plugin && (
+              {app && (
                 <>
                   <PageTitle
-                    title={plugin.manifest.name}
-                    sub={plugin.manifest.description ?? 'Settings this plugin exposes.'}
+                    title={app.manifest.name}
+                    sub={app.manifest.description ?? 'An installed app.'}
                   />
+                  {app.state === 'needs-review' && (
+                    <div
+                      style={{
+                        margin: '4px 0 10px',
+                        padding: '12px 14px',
+                        borderRadius: 10,
+                        border: '1px dashed var(--cardb)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                      }}
+                    >
+                      <span style={{ fontSize: 13, color: 'var(--text)' }}>
+                        This app asks for more than you approved:
+                      </span>
+                      <ul
+                        style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text)' }}
+                      >
+                        {(app.review ?? []).map((line) => (
+                          <li key={line}>{line}</li>
+                        ))}
+                      </ul>
+                      <span
+                        className="hs-glassbtn hs-hovink"
+                        onClick={() => void enableApp(app.manifest.id).then(onAppsChanged)}
+                        style={{
+                          alignSelf: 'flex-start',
+                          padding: '5px 12px',
+                          borderRadius: 8,
+                          fontSize: 12,
+                          cursor: 'pointer',
+                          userSelect: 'none',
+                        }}
+                      >
+                        Accept and enable
+                      </span>
+                    </div>
+                  )}
+                  {app.error && (
+                    <span style={{ fontSize: 12.5, color: 'var(--bad)', margin: '2px 0 8px' }}>
+                      {app.error}
+                    </span>
+                  )}
                   <ToggleRow
                     n="Enabled"
-                    d={`Version ${plugin.manifest.version}`}
-                    on={plugin.enabled}
-                    onFlip={() => void toggle(plugin, !plugin.enabled)}
+                    d={`Version ${app.manifest.version}`}
+                    on={app.state === 'enabled'}
+                    onFlip={() => void toggle(app, app.state !== 'enabled')}
                   />
-                  {pluginTabs.map((tab) => (
-                    <div
-                      key={tab.title}
-                      style={{ padding: '13px 2px', borderBottom: '1px solid var(--tipline)' }}
-                    >
-                      <tab.component />
-                    </div>
-                  ))}
                 </>
               )}
             </div>
@@ -524,7 +556,7 @@ export function SettingsModal({
             <span style={{ fontSize: 14, fontWeight: 620, color: 'var(--text)' }}>
               Enable {consentFor.manifest.name}?
             </span>
-            <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>This plugin declares:</span>
+            <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>This app asks for:</span>
             <ul
               style={{
                 margin: 0,
@@ -559,7 +591,7 @@ export function SettingsModal({
                 onClick={() => {
                   const entry = consentFor;
                   setConsentFor(null);
-                  void setPluginEnabled(entry.manifest.id, true).then(onPluginsChanged);
+                  void enableApp(entry.manifest.id).then(onAppsChanged);
                 }}
                 style={{
                   padding: '5px 16px',
@@ -585,14 +617,41 @@ export function SettingsModal({
   );
 }
 
-function disclosureLines(entry: PluginEntry): string[] {
+/** The enable card's capability lines: every consented fact in words the
+ *  card cannot suppress. */
+function disclosureLines(entry: AppCatalogEntry): string[] {
   const m = entry.manifest;
   const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
+  const capability: Record<string, string> = {
+    exec: 'Runs programs on this computer',
+    addons: 'Loads native code',
+    worker: 'Runs worker threads',
+    secrets: 'Keeps its own secrets in the system keychain',
+    sessions: 'Reads and continues its own sessions',
+    'sessions.spawn': 'Starts sessions in another app',
+    scheduler: 'Runs on a schedule',
+    heartbeat: 'Checks in on idle sessions',
+    notifications: 'Sends notifications',
+    readers: 'Reads file formats for other apps',
+  };
   return [
-    ...(m.disclosures?.network ?? []).map((n) => `Talks to the network: ${n}`),
-    ...(m.disclosures?.filesOutsideDataRoot ?? []).map((f) => `Touches files: ${f}`),
+    ...(m.disclosures.network ?? []).map((n) => `Talks to the network: ${n}`),
+    ...(m.disclosures.pathsOutsideDataRoot ?? []).map((f) => `Reads files under: ${f}`),
+    ...(m.uses ?? []).flatMap((u) => (capability[u] ? [capability[u]] : [])),
+    ...(m.tools ?? [])
+      .filter((t) => t.mutating || t.outbound)
+      .map(
+        (t) =>
+          `Tool "${t.name}" ${[t.mutating && 'changes things', t.outbound && 'sends data out']
+            .filter(Boolean)
+            .join(' and ')}`,
+      ),
+    ...(m.contributes?.schedules ?? []).map((s) => `Runs on a schedule: ${s.spec}`),
     ...(m.models ?? []).map((model) => `Downloads a model: ${model.id} (${gb(model.bytes)})`),
     ...(m.providers ?? []).map((p) => `Offers a cloud model provider: ${p.baseUrl}`),
+    ...(entry.ui
+      ? ['Runs code in the app window', "Can draw windows that look like Hearthscale's"]
+      : []),
   ];
 }
 
@@ -608,7 +667,9 @@ function PermissionsPage() {
   const refresh = () => {
     void getTrust().then(setTrustState);
     void listGrants().then(setGrants);
-    void listHarnesses().then((hs) => setApps(hs.map((h) => h.id)));
+    void listApps().then((catalog) =>
+      setApps(catalog.filter((a) => a.state === 'enabled').map((a) => a.manifest.id)),
+    );
   };
   useEffect(refresh, []);
 

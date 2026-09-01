@@ -1,0 +1,1097 @@
+/**
+ * The app supervisor (`docs/PLATFORM.md` §7): finds app folders, holds the
+ * catalog, forks one host per running app behind the Node permission
+ * fence, believes each manifest's consented facts, and answers the
+ * runtime capabilities an app's `ctx` reaches over the fork channel.
+ *
+ * A folder that appears is found, not installed: it needs an enable card.
+ * A changed manifest is a changed consent: additions to the consented
+ * facts park the app in `needs-review` until the user accepts the diff.
+ */
+import { createHash } from 'node:crypto';
+import { fork, type ChildProcess } from 'node:child_process';
+import { existsSync, watch } from 'node:fs';
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import {
+  consentedFacts,
+  parseAppManifest,
+  type AppCatalogEntry,
+  type AppManifest,
+  type PlatformEvent,
+  type Principal,
+  type SessionEntry,
+} from '@hearthscale/contract';
+import {
+  bashTool,
+  composePrompt,
+  fileTools,
+  imageTool,
+  isInside,
+  loadSkills,
+  SessionLogStore,
+  type AgentInstance,
+  type PromptLayer,
+  type SkillIndexEntry,
+  type Tool,
+  type ToolRun,
+} from '@hearthscale/agent';
+import type { AuthorityLog } from './authority.ts';
+import type { ConsentBroker } from './consent.ts';
+import type { GrantStore } from './grants.ts';
+import type { InferencePlane } from './inference.ts';
+import { LocalLog } from './logs.ts';
+import { HostRpc, type RpcHandler } from './host-rpc.ts';
+import type { SecretStore } from './secrets.ts';
+
+/** Three crashes inside this window quarantine an app. */
+const CRASH_WINDOW_MS = 5 * 60_000;
+const CRASH_LIMIT = 3;
+
+const ACTIVATE_TIMEOUT_MS = 5_000;
+const TOOL_TIMEOUT_MS = 120_000;
+
+interface AgentSpec {
+  layers: {
+    name: string;
+    volatility: 'static' | 'session' | 'turn';
+    dynamic?: boolean;
+    text?: string;
+  }[];
+  skillDirs: string[];
+  use: string[];
+  add: string[];
+  connectors: { slot: string; include?: string[]; max?: number }[];
+  defaultPanel: string | null;
+  compactionKeep: number | null;
+}
+
+interface HostHandle {
+  child: ChildProcess;
+  rpc: HostRpc;
+  activated: Promise<void>;
+  spec: AgentSpec | null;
+  /** Registered app tools: declaration plus parameter schema, bound by
+   *  name to a body in the app process. */
+  registered: Map<
+    string,
+    {
+      title: string;
+      description: string;
+      mutating: boolean;
+      outbound: boolean;
+      parameters: Record<string, unknown>;
+      timeoutMs?: number;
+    }
+  >;
+  /** Core-kit tools handed out over root grants, by tool name. */
+  coreTools: Map<string, Tool>;
+  skills: Map<string, SkillIndexEntry>;
+}
+
+interface AppRecord {
+  dir: string;
+  manifest: AppManifest;
+  ui: { entry: string; styles: boolean; hash: string } | null;
+  enabled: boolean;
+  /** The consented facts the user accepted, verbatim. */
+  facts: string[] | null;
+  review: string[] | null;
+  quarantined: boolean;
+  error?: string;
+  devLinked: boolean;
+  host: HostHandle | null;
+  crashes: number[];
+}
+
+interface PersistedState {
+  [id: string]: { enabled: boolean; facts: string[] };
+}
+
+export interface AppSupervisorOptions {
+  appsDir: string;
+  appDataDir: string;
+  userSkillsDir: string;
+  userPromptDir: string;
+  stateFile: string;
+  hostPath: string;
+  api: number;
+  dev: boolean;
+  grants: GrantStore;
+  authority: AuthorityLog;
+  broker: ConsentBroker;
+  secrets: SecretStore;
+  store: SessionLogStore;
+  inference: InferencePlane;
+  log: LocalLog;
+  emit: (event: PlatformEvent) => void;
+  /** Joined into the chat app's agent until the connector supervisor
+   *  replaces `mcp.json` in Slice 4. */
+  mcpTools: Tool[];
+}
+
+export class AppSupervisor {
+  private readonly records = new Map<string, AppRecord>();
+  private userLayers: PromptLayer[] = [];
+  private readonly userSkills = new Map<string, SkillIndexEntry>();
+  /** Skill handles across every app, for the read tool's `file:` tokens. */
+  private readonly skillHandles = new Map<string, string>();
+  private state: PersistedState = {};
+
+  constructor(private readonly options: AppSupervisorOptions) {}
+
+  async init(): Promise<void> {
+    await mkdir(this.options.appsDir, { recursive: true });
+    await mkdir(this.options.appDataDir, { recursive: true });
+    try {
+      this.state = JSON.parse(await readFile(this.options.stateFile, 'utf8')) as PersistedState;
+    } catch {
+      this.state = {};
+    }
+    await this.loadUserLayers();
+    await loadSkills(this.options.userSkillsDir, this.userSkills);
+    for (const skill of this.userSkills.values()) this.skillHandles.set(skill.handle, skill.path);
+    await this.scanAll();
+    this.watchAppsDir();
+  }
+
+  private async loadUserLayers(): Promise<void> {
+    this.userLayers = [];
+    let names: string[] = [];
+    try {
+      names = (await readdir(this.options.userPromptDir)).filter((n) => n.endsWith('.md'));
+    } catch {
+      return;
+    }
+    for (const name of names.sort()) {
+      try {
+        const text = await readFile(join(this.options.userPromptDir, name), 'utf8');
+        this.userLayers.push({ name: `user:${name}`, volatility: 'session', text: text.trim() });
+      } catch {
+        // An unreadable layer is skipped, not fatal.
+      }
+    }
+  }
+
+  // ---- Catalog ----------------------------------------------------------
+
+  private async scanAll(): Promise<void> {
+    let folders: string[] = [];
+    try {
+      folders = (await readdir(this.options.appsDir, { withFileTypes: true }))
+        .filter((f) => f.isDirectory())
+        .map((f) => f.name);
+    } catch {
+      return;
+    }
+    for (const folder of folders) await this.scanOne(folder);
+    for (const id of [...this.records.keys()]) {
+      if (!folders.includes(id)) {
+        await this.stopHost(id, 'the folder is gone');
+        this.records.delete(id);
+        this.options.emit({ type: 'app/changed', app: id });
+      }
+    }
+  }
+
+  private async scanOne(folder: string): Promise<void> {
+    const dir = join(this.options.appsDir, folder);
+    const previous = this.records.get(folder);
+    try {
+      const manifest = parseAppManifest(
+        JSON.parse(stripBom(await readFile(join(dir, 'app.json'), 'utf8'))),
+      );
+      if (manifest.id !== folder) {
+        throw new Error(`folder "${folder}" does not match manifest id "${manifest.id}"`);
+      }
+      const record: AppRecord = {
+        dir,
+        manifest,
+        ui: await this.detectUi(dir),
+        enabled: this.state[folder]?.enabled ?? false,
+        facts: this.state[folder]?.facts ?? null,
+        review: null,
+        quarantined: previous?.quarantined ?? false,
+        devLinked: previous?.devLinked ?? false,
+        host: previous?.host ?? null,
+        crashes: previous?.crashes ?? [],
+      };
+      // A changed manifest is a changed consent: a strict subset applies
+      // at once; any addition parks the app until the user accepts.
+      if (record.enabled && record.facts) {
+        const now = consentedFacts(manifest);
+        const accepted = new Set(record.facts);
+        const additions = now.filter((f) => !accepted.has(f));
+        if (additions.length > 0) {
+          record.review = additions;
+          await this.stopHost(folder, 'manifest.changed');
+        } else if (now.length !== record.facts.length) {
+          record.facts = now;
+          this.state[folder] = { enabled: true, facts: now };
+          await this.persist();
+        }
+      }
+      this.records.set(folder, record);
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      if (previous) {
+        previous.error = error;
+      } else {
+        this.records.set(folder, {
+          dir,
+          manifest: {
+            id: folder,
+            name: folder,
+            version: '0.0.0',
+            api: this.options.api,
+            disclosures: { network: [], pathsOutsideDataRoot: [] },
+          },
+          ui: null,
+          enabled: false,
+          facts: null,
+          review: null,
+          quarantined: false,
+          error,
+          devLinked: false,
+          host: null,
+          crashes: [],
+        });
+      }
+      await this.options.log.write(`app:${folder}`, 'error', error);
+    }
+  }
+
+  private async detectUi(dir: string): Promise<AppRecord['ui']> {
+    const entry = join(dir, 'ui.js');
+    if (!existsSync(entry)) return null;
+    const bytes = await readFile(entry);
+    return {
+      entry: 'ui.js',
+      styles: existsSync(join(dir, 'ui.css')),
+      hash: createHash('sha256').update(bytes).digest('hex'),
+    };
+  }
+
+  /** One `fs.watch`; a folder is parsed only when its size and newest
+   *  mtime hold still across two 300 ms windows, and a failed parse
+   *  retries on the next event. */
+  private watchAppsDir(): void {
+    const pendingFolders = new Map<string, NodeJS.Timeout>();
+    let watcher;
+    try {
+      // Recursive, because the change that matters most — an edited
+      // app.json — happens inside a subfolder.
+      watcher = watch(this.options.appsDir, { recursive: true }, (_event, name) => {
+        if (!name) return;
+        const folder = String(name).split(/[\\/]/)[0];
+        if (!folder || folder.endsWith('.deleting')) return;
+        clearTimeout(pendingFolders.get(folder));
+        pendingFolders.set(
+          folder,
+          setTimeout(() => void this.settleAndScan(folder, pendingFolders), 300),
+        );
+      });
+    } catch {
+      return;
+    }
+    watcher.unref?.();
+  }
+
+  private async settleAndScan(
+    folder: string,
+    pendingFolders: Map<string, NodeJS.Timeout>,
+  ): Promise<void> {
+    const dir = join(this.options.appsDir, folder);
+    const snapshot = await folderSignature(dir);
+    setTimeout(() => {
+      void (async () => {
+        const now = await folderSignature(dir);
+        if (snapshot !== now) {
+          clearTimeout(pendingFolders.get(folder));
+          pendingFolders.set(
+            folder,
+            setTimeout(() => void this.settleAndScan(folder, pendingFolders), 300),
+          );
+          return;
+        }
+        pendingFolders.delete(folder);
+        if (now === null) {
+          await this.stopHost(folder, 'the folder is gone');
+          this.records.delete(folder);
+        } else {
+          await this.scanOne(folder);
+        }
+        this.options.emit({ type: 'app/changed', app: folder });
+      })();
+    }, 300);
+  }
+
+  catalog(): AppCatalogEntry[] {
+    return [...this.records.values()].map((record) => ({
+      manifest: record.manifest,
+      state: record.quarantined
+        ? 'quarantined'
+        : record.review
+          ? 'needs-review'
+          : record.enabled
+            ? 'enabled'
+            : 'found',
+      ...(record.review && { review: record.review }),
+      ui: record.ui,
+      ...(record.error && { error: record.error }),
+    }));
+  }
+
+  record(id: string): AppRecord | null {
+    return this.records.get(id) ?? null;
+  }
+
+  appDir(id: string): string | null {
+    return this.records.get(id)?.dir ?? null;
+  }
+
+  enabledIds(): string[] {
+    return [...this.records.values()]
+      .filter((r) => r.enabled && !r.review && !r.quarantined)
+      .map((r) => r.manifest.id);
+  }
+
+  // ---- Enable / disable -------------------------------------------------
+
+  /** Enabling accepts the consented facts as shown on the card, and mints
+   *  the read grants the disclosures named. Accepting a review is the same
+   *  act over the additions. */
+  async enable(id: string): Promise<void> {
+    const record = this.records.get(id);
+    if (!record) throw new Error(`no app "${id}"`);
+    if (record.error && !record.enabled) throw new Error(record.error);
+    const facts = consentedFacts(record.manifest);
+    record.enabled = true;
+    record.facts = facts;
+    record.review = null;
+    record.quarantined = false;
+    record.crashes = [];
+    this.state[id] = { enabled: true, facts };
+    await this.persist();
+    await this.mintDisclosureGrants(record);
+    await this.options.authority.append('app.enabled', record.manifest.name, { app: id });
+    this.options.emit({ type: 'app/enabled', app: id });
+  }
+
+  private async mintDisclosureGrants(record: AppRecord): Promise<void> {
+    const principal: Principal = { kind: 'app', id: record.manifest.id };
+    for (const disclosed of record.manifest.disclosures.pathsOutsideDataRoot) {
+      const subject = resolveDisclosed(disclosed);
+      if (!subject) continue;
+      const label = `read ${disclosed} (disclosed on the enable card)`;
+      const added = await this.options.grants.add({
+        principal,
+        capability: 'fs.read',
+        subject,
+        label,
+        createdAt: new Date().toISOString(),
+      });
+      if (added) {
+        await this.options.authority.append('grant.added', label, { principal });
+        this.options.emit({ type: 'grant/changed' });
+      }
+    }
+  }
+
+  async disable(id: string): Promise<void> {
+    const record = this.records.get(id);
+    if (!record) throw new Error(`no app "${id}"`);
+    record.enabled = false;
+    this.state[id] = { enabled: false, facts: record.facts ?? [] };
+    await this.persist();
+    await this.stopHost(id, 'disabled');
+    await this.options.authority.append('app.disabled', record.manifest.name, { app: id });
+    this.options.emit({ type: 'app/disabled', app: id });
+  }
+
+  /** Drops every grant of the app while keeping it enabled. */
+  async revoke(id: string): Promise<void> {
+    const principal: Principal = { kind: 'app', id };
+    for (const grant of this.options.grants.list()) {
+      if (grant.principal.kind === 'app' && grant.principal.id === id) {
+        await this.options.grants.revoke(principal, grant.capability, grant.subject);
+      }
+    }
+    await this.options.authority.append('grant.revoked', `every grant of ${id}`, { principal });
+    this.options.emit({ type: 'grant/changed' });
+  }
+
+  async devLink(rawPath: string): Promise<string> {
+    if (!this.options.dev) throw new Error('the daemon was not started with --dev');
+    const dir = resolve(rawPath);
+    const manifest = parseAppManifest(
+      JSON.parse(stripBom(await readFile(join(dir, 'app.json'), 'utf8'))),
+    );
+    const record: AppRecord = {
+      dir,
+      manifest,
+      ui: await this.detectUi(dir),
+      enabled: true,
+      facts: consentedFacts(manifest),
+      review: null,
+      quarantined: false,
+      devLinked: true,
+      host: null,
+      crashes: [],
+    };
+    this.records.set(manifest.id, record);
+    await this.mintDisclosureGrants(record);
+    await this.options.authority.append('app.dev-linked', `${manifest.name} (${dir})`, {
+      app: manifest.id,
+    });
+    this.options.emit({ type: 'app/enabled', app: manifest.id });
+    return manifest.id;
+  }
+
+  private async persist(): Promise<void> {
+    await writeFile(this.options.stateFile, JSON.stringify(this.state, null, 2));
+  }
+
+  async closeAll(): Promise<void> {
+    for (const id of [...this.records.keys()]) await this.stopHost(id, 'shutdown');
+  }
+
+  // ---- Hosts ------------------------------------------------------------
+
+  private async stopHost(id: string, reason: string): Promise<void> {
+    const record = this.records.get(id);
+    const host = record?.host;
+    if (!record || !host) return;
+    record.host = null;
+    host.rpc.fail(`the app stopped: ${reason}`);
+    await host.rpc.call('dispose', {}, 2_000).catch(() => {});
+    host.child.kill();
+  }
+
+  /** The running host, forked lazily behind the permission fence. */
+  private async ensureHost(record: AppRecord): Promise<HostHandle> {
+    if (record.host) {
+      await record.host.activated;
+      return record.host;
+    }
+    const id = record.manifest.id;
+    const dataDir = join(this.options.appDataDir, id);
+    await mkdir(dataDir, { recursive: true });
+
+    const roots = this.options.grants
+      .list()
+      .filter((g) => g.principal.kind === 'app' && g.principal.id === id)
+      .map((g) => g.subject);
+    // One flag per path: the flag's value is one path, never a list.
+    const execArgv = [
+      '--permission',
+      ...[this.options.hostPath, record.dir, dataDir, ...roots].map(
+        (path) => `--allow-fs-read=${path}`,
+      ),
+      `--allow-fs-write=${dataDir}`,
+    ];
+    const uses = record.manifest.uses ?? [];
+    if (uses.includes('exec')) execArgv.push('--allow-child-process');
+    if (uses.includes('addons')) execArgv.push('--allow-addons');
+    if (uses.includes('worker')) execArgv.push('--allow-worker');
+
+    const env: Record<string, string> = { HEARTHSCALE_APP_ID: id };
+    for (const key of ['PATH', 'HOME', 'USERPROFILE', 'SYSTEMROOT', 'SystemRoot', 'TEMP', 'TMP']) {
+      if (process.env[key] !== undefined) env[key] = process.env[key];
+    }
+
+    const child = fork(this.options.hostPath, [], { execArgv, env, stdio: 'pipe' });
+    child.stdout?.on('data', (chunk: Buffer) => {
+      void this.options.log.write(`app:${id}`, 'info', chunk.toString().trimEnd());
+    });
+    child.stderr?.on('data', (chunk: Buffer) => {
+      void this.options.log.write(`app:${id}`, 'error', chunk.toString().trimEnd());
+    });
+
+    const host: HostHandle = {
+      child,
+      rpc: null as unknown as HostRpc,
+      activated: Promise.resolve(),
+      spec: null,
+      registered: new Map(),
+      coreTools: new Map(),
+      skills: new Map(),
+    };
+    host.rpc = new HostRpc(child, this.serviceHandlers(record, host));
+    record.host = host;
+
+    child.on('exit', (code) => {
+      if (record.host !== host) return;
+      record.host = null;
+      host.rpc.fail(`backend.crashed (exit ${code})`);
+      const now = Date.now();
+      record.crashes = [...record.crashes.filter((t) => now - t < CRASH_WINDOW_MS), now];
+      // A dev-linked app is exempt from quarantine.
+      if (record.crashes.length >= CRASH_LIMIT && !record.devLinked) {
+        record.quarantined = true;
+        record.error = `quarantined after ${CRASH_LIMIT} crashes in five minutes`;
+        this.options.emit({ type: 'app/changed', app: id });
+      }
+      void this.options.log.write(`app:${id}`, 'error', `host exited with code ${code}`);
+    });
+
+    host.activated = host.rpc.call(
+      'activate',
+      {
+        appId: id,
+        version: record.manifest.version,
+        appDir: record.dir,
+        dataDir,
+        api: this.options.api,
+        capabilities: uses,
+      },
+      ACTIVATE_TIMEOUT_MS,
+    ) as Promise<void>;
+    try {
+      await host.activated;
+      record.error = undefined;
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      record.error = `failed to start: ${error}`;
+      await this.stopHost(id, 'activate failed');
+      throw new Error(record.error);
+    }
+
+    // Skills load once per host: the app's declared folders plus the
+    // user's own, indexed together for this app's prompt.
+    for (const dir of host.spec?.skillDirs ?? []) {
+      if (!isInside(dir, record.dir)) continue;
+      await loadSkills(dir, host.skills);
+    }
+    const skillsFolder = join(record.dir, 'skills');
+    if (existsSync(skillsFolder) && !(host.spec?.skillDirs ?? []).includes(skillsFolder)) {
+      await loadSkills(skillsFolder, host.skills);
+    }
+    for (const skill of host.skills.values()) this.skillHandles.set(skill.handle, skill.path);
+    return host;
+  }
+
+  resolveSkillHandle(handle: string): string | null {
+    return this.skillHandles.get(handle) ?? null;
+  }
+
+  // ---- The agent --------------------------------------------------------
+
+  /** The app's agent, with the host running; null when the app is not
+   *  enabled, has no agent, or cannot start. */
+  async agent(id: string): Promise<AgentInstance | null> {
+    const record = this.records.get(id);
+    if (!record || !record.enabled || record.review || record.quarantined) return null;
+    const host = await this.ensureHost(record);
+    if (!host.spec && !record.manifest.agent) return null;
+    const spec: AgentSpec = host.spec ?? {
+      layers: [],
+      skillDirs: [],
+      use: [],
+      add: [],
+      connectors: [],
+      defaultPanel: null,
+      compactionKeep: null,
+    };
+
+    return {
+      id,
+      prompt: async (sessionId: string) => {
+        const layers: PromptLayer[] = [];
+        for (const layer of spec.layers) {
+          let text = layer.text ?? '';
+          if (layer.dynamic) {
+            const evaluated = await host.rpc
+              .call<{ text: string }>('prompt.evaluate', { name: layer.name, sessionId })
+              .catch(() => ({ text: '' }));
+            text = evaluated.text;
+          }
+          layers.push({ name: layer.name, volatility: layer.volatility, text });
+        }
+        layers.push(...this.userLayers);
+        const skills = [...host.skills.values(), ...this.userSkills.values()];
+        const contextTokens = await this.options.inference
+          .ensure()
+          .then((m) => m.contextTokens)
+          .catch(() => 16_384);
+        return composePrompt(layers, skills, contextTokens);
+      },
+      tools: async () => {
+        const list: Tool[] = [];
+        const wanted = [...spec.use, ...spec.add];
+        for (const name of wanted) {
+          const core = host.coreTools.get(name);
+          if (core) {
+            list.push(core);
+            continue;
+          }
+          const declared = host.registered.get(name);
+          if (declared) list.push(this.wrapAppTool(record, host, name, declared));
+        }
+        // Registered tools an agent spec never named still run: the
+        // manifest declared them and registration bound them.
+        for (const [name, declared] of host.registered) {
+          if (!wanted.includes(name)) list.push(this.wrapAppTool(record, host, name, declared));
+        }
+        if (id === 'chat') list.push(...this.options.mcpTools);
+        return list;
+      },
+    };
+  }
+
+  /** An app tool as the loop sees it: the manifest's consented flags, the
+   *  registered schema, and a body called by name over the channel. */
+  private wrapAppTool(
+    record: AppRecord,
+    host: HostHandle,
+    name: string,
+    declared: {
+      title: string;
+      description: string;
+      mutating: boolean;
+      outbound: boolean;
+      parameters: Record<string, unknown>;
+      timeoutMs?: number;
+    },
+  ): Tool {
+    const manifestDecl = record.manifest.tools?.find((t) => t.name === name);
+    const runs = this.runningAppCalls;
+    return {
+      definition: {
+        name,
+        description: declared.description,
+        parameters: declared.parameters,
+      },
+      // The manifest's flags are the consented facts; registration cannot
+      // lower them.
+      mutating: manifestDecl?.mutating ?? declared.mutating,
+      outbound: manifestDecl?.outbound ?? declared.outbound,
+      origin: 'app',
+      execute: async (args: unknown, run: ToolRun) => {
+        const callId = `${record.manifest.id}:${Math.random().toString(16).slice(2, 10)}`;
+        runs.set(callId, run);
+        const onAbort = () => void host.rpc.call('tool.cancel', { callId }, 5_000).catch(() => {});
+        run.signal.addEventListener('abort', onAbort, { once: true });
+        try {
+          const outcome = await host.rpc.call<{ result: string }>(
+            'tool.execute',
+            { name, callId, args, sessionId: run.sessionId },
+            declared.timeoutMs ?? manifestDecl?.timeoutMs ?? TOOL_TIMEOUT_MS,
+          );
+          return outcome.result;
+        } finally {
+          run.signal.removeEventListener('abort', onAbort);
+          runs.delete(callId);
+        }
+      },
+    };
+  }
+
+  private readonly runningAppCalls = new Map<string, ToolRun>();
+
+  // ---- The ctx services -------------------------------------------------
+
+  private serviceHandlers(record: AppRecord, host: HostHandle): Map<string, RpcHandler> {
+    const id = record.manifest.id;
+    const principal: Principal = { kind: 'app', id };
+    const uses = new Set(record.manifest.uses ?? []);
+    const dataDir = join(this.options.appDataDir, id);
+    const handlers = new Map<string, RpcHandler>();
+    const on = (method: string, handler: RpcHandler) => handlers.set(method, handler);
+
+    on('log', async (params: { level: string; message: string }) => {
+      await this.options.log.write(`app:${id}`, params.level, params.message);
+    });
+
+    on('agent', (spec: AgentSpec) => {
+      host.spec = spec;
+    });
+
+    on('prompt.layer', (layer: AgentSpec['layers'][number]) => {
+      host.spec ??= {
+        layers: [],
+        skillDirs: [],
+        use: [],
+        add: [],
+        connectors: [],
+        defaultPanel: null,
+        compactionKeep: null,
+      };
+      host.spec.layers.push(layer);
+    });
+
+    on('prompt.skills', (params: { dir: string }) => {
+      host.spec ??= {
+        layers: [],
+        skillDirs: [],
+        use: [],
+        add: [],
+        connectors: [],
+        defaultPanel: null,
+        compactionKeep: null,
+      };
+      host.spec.skillDirs.push(params.dir);
+    });
+
+    on('tools.register', (params: { decl: Record<string, unknown> }) => {
+      const decl = params.decl as {
+        name: string;
+        title?: string;
+        description?: string;
+        mutating?: boolean;
+        outbound?: boolean;
+        parameters?: Record<string, unknown>;
+        timeoutMs?: number;
+      };
+      const declared = record.manifest.tools?.find((t) => t.name === decl.name);
+      if (!declared) {
+        throw new Error(`tool "${decl.name}" is not declared in app.json`);
+      }
+      host.registered.set(decl.name, {
+        title: decl.title ?? declared.title,
+        description: decl.description ?? declared.description,
+        mutating: declared.mutating,
+        outbound: declared.outbound,
+        parameters: decl.parameters ?? { type: 'object', properties: {} },
+        timeoutMs: decl.timeoutMs,
+      });
+    });
+
+    on('tools.file', (params: { root: string }) => {
+      if (!uses.has('tools.file')) throw new Error('capability.denied: tools.file');
+      const subject = this.rootSubject(principal, params.root);
+      for (const tool of fileTools(subject)) host.coreTools.set(tool.definition.name, tool);
+      return ['read', 'write', 'edit'].map((name) => ({ name }));
+    });
+
+    on('tools.shell', (params: { root: string }) => {
+      if (!uses.has('exec')) throw new Error('capability.denied: exec');
+      const subject = this.rootSubject(principal, params.root);
+      host.coreTools.set('bash', bashTool(subject));
+      return { name: 'bash' };
+    });
+
+    on('tools.image', () => {
+      if (!uses.has('tools.image')) throw new Error('capability.denied: tools.image');
+      host.coreTools.set('create_image', imageTool(this.options.inference.provider));
+      return { name: 'create_image' };
+    });
+
+    on('roots.list', () => {
+      if (!uses.has('roots') && !uses.has('tools.file') && !uses.has('exec')) {
+        throw new Error('capability.denied: roots');
+      }
+      return this.options.grants
+        .list()
+        .filter(
+          (g) =>
+            g.principal.kind === 'app' &&
+            g.principal.id === id &&
+            (g.capability === 'fs.read' || g.capability === 'fs.write'),
+        )
+        .map((g) => ({ id: rootIdOf(g.subject), label: g.label, capability: g.capability }));
+    });
+
+    on(
+      'roots.request',
+      async (params: {
+        label: string;
+        purpose: string;
+        want: 'read' | 'write';
+        shape: 'folder' | 'file';
+      }) => {
+        if (!uses.has('roots')) throw new Error('capability.denied: roots');
+        const want = params.want === 'write' ? 'fs.write' : 'fs.read';
+        const resolution = await this.options.broker.ask('root', principal, {
+          shape: params.shape,
+          want,
+        });
+        if (!resolution || !resolution.answer.allow || !resolution.answer.grant) return null;
+        const picked = resolution.answer.grant.path;
+        const disclosed = record.manifest.disclosures.pathsOutsideDataRoot.map(resolveDisclosed);
+        const allowed =
+          isInside(picked, dataDir) || disclosed.some((d) => d !== null && isInside(picked, d));
+        if (!allowed) {
+          await this.options.log.write(
+            `app:${id}`,
+            'warn',
+            `root ${picked} is outside the disclosed paths and was refused`,
+          );
+          return null;
+        }
+        return rootIdOf(picked);
+      },
+    );
+
+    on('store.get', async (params: { key: string }) => {
+      const data = await readJson(join(dataDir, 'store.json'));
+      return data[params.key] ?? null;
+    });
+    on('store.set', async (params: { key: string; value: unknown }) => {
+      const file = join(dataDir, 'store.json');
+      const data = await readJson(file);
+      data[params.key] = params.value;
+      await writeFile(file, JSON.stringify(data, null, 2));
+    });
+    on('store.delete', async (params: { key: string }) => {
+      const file = join(dataDir, 'store.json');
+      const data = await readJson(file);
+      delete data[params.key];
+      await writeFile(file, JSON.stringify(data, null, 2));
+    });
+
+    const sessionOwned = (sessionId: string) => {
+      const summary = this.options.store.summary(sessionId);
+      if (!summary || summary.app !== id)
+        throw new Error('capability.denied: not this app’s session');
+      return summary;
+    };
+
+    on('store.sessionGet', async (params: { sessionId: string; key: string }) => {
+      if (!uses.has('memory.session')) throw new Error('capability.denied: memory.session');
+      sessionOwned(params.sessionId);
+      const data = await readJson(join(dataDir, 'sessions', params.sessionId, 'store.json'));
+      return data[params.key] ?? null;
+    });
+    on('store.sessionSet', async (params: { sessionId: string; key: string; value: unknown }) => {
+      if (!uses.has('memory.session')) throw new Error('capability.denied: memory.session');
+      sessionOwned(params.sessionId);
+      const dir = join(dataDir, 'sessions', params.sessionId);
+      await mkdir(dir, { recursive: true });
+      const file = join(dir, 'store.json');
+      const data = await readJson(file);
+      data[params.key] = params.value;
+      await writeFile(file, JSON.stringify(data, null, 2));
+    });
+
+    on('sessions.list', () => {
+      if (!uses.has('sessions')) throw new Error('capability.denied: sessions');
+      return this.options.store.list({ app: id }).map((s) => ({
+        id: s.id,
+        title: s.title,
+        createdAt: s.createdAt,
+        updatedAt: s.updatedAt,
+      }));
+    });
+    on('sessions.open', async (params: { id: string }) => {
+      if (!uses.has('sessions')) throw new Error('capability.denied: sessions');
+      const summary = sessionOwned(params.id);
+      const entries = await this.options.store.entries(params.id);
+      return { ...summary, entries };
+    });
+    on(
+      'sessions.append',
+      async (params: { id: string; kind: string; data: unknown; context?: string }) => {
+        if (!uses.has('sessions')) throw new Error('capability.denied: sessions');
+        sessionOwned(params.id);
+        const leaf = await this.options.store.leaf(params.id);
+        const entry = await this.options.store.append(params.id, {
+          type: 'app',
+          parentId: leaf,
+          app: id,
+          kind: `app:${id}/${params.kind}`,
+          data: params.data,
+          ...(params.context !== undefined && { context: params.context }),
+        } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+        this.options.emit({ type: 'entry', sessionId: params.id, seq: entry.seq, entry });
+      },
+    );
+
+    on('ask', async (params: { kind: string; facts: Record<string, unknown> }) => {
+      const declared = record.manifest.contributes?.askKinds?.some((k) => k.kind === params.kind);
+      if (!declared) throw new Error(`ask kind "${params.kind}" is not declared in app.json`);
+      const resolution = await this.options.broker.ask(
+        `app:${id}/${params.kind}`,
+        principal,
+        params.facts as never,
+      );
+      return { allow: resolution?.answer.allow === true };
+    });
+
+    on(
+      'events.emit',
+      async (params: { session?: string; type: string; data: unknown; durable: boolean }) => {
+        if (params.session) sessionOwned(params.session);
+        if (params.durable && params.session) {
+          const leaf = await this.options.store.leaf(params.session);
+          const entry = await this.options.store.append(params.session, {
+            type: 'app',
+            parentId: leaf,
+            app: id,
+            kind: `app:${id}/${params.type}`,
+            data: params.data,
+          } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+          this.options.emit({ type: 'entry', sessionId: params.session, seq: entry.seq, entry });
+        } else {
+          this.options.emit({
+            type: 'app/event',
+            app: id,
+            name: `app:${id}/${params.type}`,
+            ...(params.session && { sessionId: params.session }),
+            data: params.data,
+          });
+        }
+      },
+    );
+
+    on('files.read', async (params: { handle: string }) => {
+      const path =
+        this.resolveSkillHandle(params.handle) ?? (await this.resolveAppHandle(id, params.handle));
+      if (!path) throw new Error(`no file for handle ${params.handle}`);
+      const raw = await readFile(path);
+      if (raw.includes(0)) return { text: '', unreadable: 'binary content' };
+      const text = raw.toString('utf8');
+      return { text: text.length > 50_000 ? text.slice(0, 50_000) : text };
+    });
+
+    on('secrets.get', async (params: { name: string }) => {
+      if (!uses.has('secrets')) throw new Error('capability.denied: secrets');
+      return this.options.secrets.get(`app:${id}/${params.name}`);
+    });
+    on('secrets.set', async (params: { name: string; value: string }) => {
+      if (!uses.has('secrets')) throw new Error('capability.denied: secrets');
+      await this.options.secrets.set(`app:${id}/${params.name}`, params.value);
+    });
+
+    on('notify', (params: { title: string; body: string; session?: string }) => {
+      if (!uses.has('notifications')) throw new Error('capability.denied: notifications');
+      this.options.emit({
+        type: 'notify',
+        title: params.title,
+        body: params.body,
+        ...(params.session && { sessionId: params.session }),
+      });
+    });
+
+    on('tool.output', (params: { callId: string; output: string }) => {
+      this.runningAppCalls.get(params.callId)?.onUpdate?.(params.output);
+    });
+
+    on('run.file', async (params: { callId: string; dataBase64: string; ext: string }) => {
+      const run = this.runningAppCalls.get(params.callId);
+      if (!run) throw new Error('no running call for this artifact');
+      return run.file(Buffer.from(params.dataBase64, 'base64'), params.ext);
+    });
+
+    on('run.resolve', async (params: { callId: string; handle: string }) => {
+      const run = this.runningAppCalls.get(params.callId);
+      if (!run) throw new Error('no running call');
+      return run.resolve(params.handle);
+    });
+
+    return handlers;
+  }
+
+  private rootSubject(principal: Principal, rootId: string): string {
+    const grant = this.options.grants
+      .list()
+      .find(
+        (g) =>
+          g.principal.kind === principal.kind &&
+          (g.principal.kind === 'core' ||
+            (principal.kind !== 'core' && g.principal.id === principal.id)) &&
+          rootIdOf(g.subject) === rootId,
+      );
+    if (!grant) throw new Error(`no root ${rootId} is granted to this app`);
+    return grant.subject;
+  }
+
+  private async resolveAppHandle(appId: string, handle: string): Promise<string | null> {
+    for (const summary of this.options.store.list({ app: appId })) {
+      const path = await this.options.store.resolveHandle(summary.id, handle);
+      if (path) return path;
+    }
+    return null;
+  }
+
+  /** The one core-owned per-app store, shared with `ctx.store` and the
+   *  client's `storage.remote`. */
+  async storeGet(id: string, key: string): Promise<unknown> {
+    const file = join(this.options.appDataDir, id, 'store.json');
+    try {
+      const data = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
+      return data[key] ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  async storeSet(id: string, key: string, value: unknown): Promise<void> {
+    const dir = join(this.options.appDataDir, id);
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, 'store.json');
+    let data: Record<string, unknown> = {};
+    try {
+      data = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
+    } catch {
+      data = {};
+    }
+    data[key] = value;
+    await writeFile(file, JSON.stringify(data, null, 2));
+  }
+
+  /** The one client-half call pipe. */
+  async call(id: string, name: string, body: unknown, caller: Principal): Promise<unknown> {
+    const record = this.records.get(id);
+    if (!record || !record.enabled) throw new Error('app-disabled');
+    const host = await this.ensureHost(record);
+    const outcome = await host.rpc.call<{ value: unknown }>('call', { name, body, caller });
+    return outcome.value;
+  }
+
+  async command(id: string, commandId: string): Promise<void> {
+    const record = this.records.get(id);
+    if (!record || !record.enabled) throw new Error('app-disabled');
+    const declared = record.manifest.contributes?.commands?.some((c) => c.id === commandId);
+    if (!declared) throw new Error(`command "${commandId}" is not declared in app.json`);
+    const host = await this.ensureHost(record);
+    await host.rpc.call('command', { id: commandId });
+  }
+}
+
+/** A stable root id from its subject path: opaque to the app, never a
+ *  path. */
+function rootIdOf(subject: string): string {
+  return createHash('sha256').update(subject.toLowerCase()).digest('hex').slice(0, 12);
+}
+
+function resolveDisclosed(disclosed: string): string | null {
+  if (disclosed === '~') return homedir();
+  if (disclosed.startsWith('~/') || disclosed.startsWith('~\\')) {
+    return join(homedir(), disclosed.slice(2));
+  }
+  return resolve(disclosed);
+}
+
+async function readJson(file: string): Promise<Record<string, unknown>> {
+  try {
+    return JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+async function folderSignature(dir: string): Promise<string | null> {
+  try {
+    const names = await readdir(dir);
+    let size = 0;
+    let newest = 0;
+    for (const name of names) {
+      try {
+        const s = await stat(join(dir, name));
+        size += s.size;
+        newest = Math.max(newest, s.mtimeMs);
+      } catch {
+        // A file vanishing mid-scan re-signs on the next window.
+      }
+    }
+    return `${names.length}:${size}:${newest}`;
+  } catch {
+    return null;
+  }
+}
+
+function stripBom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}

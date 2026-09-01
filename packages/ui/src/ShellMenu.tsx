@@ -146,7 +146,10 @@ export function MItem({
       )}
       {checked && (
         <svg width={13} height={13} viewBox="0 0 20 20" style={{ flex: 'none' }}>
-          <path d="M8.2 14.4 4.2 10.4l1.5-1.5 2.5 2.5 6.1-6.1 1.5 1.5-7.6 7.6Z" fill="currentColor" />
+          <path
+            d="M8.2 14.4 4.2 10.4l1.5-1.5 2.5 2.5 6.1-6.1 1.5 1.5-7.6 7.6Z"
+            fill="currentColor"
+          />
         </svg>
       )}
     </div>

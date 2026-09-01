@@ -106,7 +106,9 @@ export const SearchGlyph = glyph(
 /** Go to address. @category Icons */
 export const GoGlyph = glyph('M7 4.8h8.2V13h-2.2V8.6l-6.4 6.4-1.6-1.6 6.4-6.4H7V4.8Z');
 /** Composer send. @category Icons */
-export const SendGlyph = glyph('M10 4.2 15.2 9.4l-1.4 1.4-2.8-2.8v7.8H9V8l-2.8 2.8L4.8 9.4 10 4.2Z');
+export const SendGlyph = glyph(
+  'M10 4.2 15.2 9.4l-1.4 1.4-2.8-2.8v7.8H9V8l-2.8 2.8L4.8 9.4 10 4.2Z',
+);
 /** Regenerate a turn. @category Icons */
 export const RetryGlyph = glyph(
   'M10 4.6V1.9l4.2 3.4L10 8.7V6.4a3.8 3.8 0 1 0 3.8 4.1h1.8A5.6 5.6 0 1 1 10 4.6Z',

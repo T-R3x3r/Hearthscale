@@ -5,7 +5,7 @@
  * and stream events; the caller owns persistence.
  */
 import type { ChatCompletionRequest, ChatMessage, ToolCall } from '@hearthscale/contract';
-import type { Harness, InferenceProvider, ToolGate, ToolRun } from './types.ts';
+import type { InferenceProvider, Tool, ToolGate, ToolRun } from './types.ts';
 
 /** What one turn yields, in order. `assistant` closes each model call;
  *  `finished` closes the turn. */
@@ -22,7 +22,7 @@ export type TurnStep =
       callId: string;
       name: string;
       decision: 'allowed' | 'refused' | 'unattended';
-      by: 'user' | 'grant' | 'skip';
+      by: 'user' | 'grant' | 'skip' | 'manifest';
       answeredBy?: string;
       grantAdded?: boolean;
     }
@@ -51,7 +51,9 @@ export interface TurnArtifacts {
 }
 
 export interface TurnOptions {
-  harness: Harness;
+  sessionId: string;
+  systemPrompt: string;
+  tools: Tool[];
   provider: InferenceProvider;
   /** Decides every proposed call before its body runs; may park the turn
    *  on a surface's answer. */
@@ -70,14 +72,25 @@ export interface TurnOptions {
 
 /** Runs one turn, yielding steps as they happen. */
 export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnStep> {
-  const { harness, provider, gate, artifacts, steer, model, messages, signal } = opts;
-  const definitions = harness.tools.map((t) => t.definition);
+  const {
+    sessionId,
+    systemPrompt,
+    tools,
+    provider,
+    gate,
+    artifacts,
+    steer,
+    model,
+    messages,
+    signal,
+  } = opts;
+  const definitions = tools.map((t) => t.definition);
 
   for (;;) {
     messages.push(...((await steer?.()) ?? []));
     const request: ChatCompletionRequest = {
       model,
-      messages: [{ role: 'system', content: harness.systemPrompt }, ...messages],
+      messages: [{ role: 'system', content: systemPrompt }, ...messages],
       ...(definitions.length && { tools: definitions }),
     };
 
@@ -133,7 +146,7 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnStep> {
     }
 
     for (const call of calls) {
-      const tool = harness.tools.find((t) => t.definition.name === call.name);
+      const tool = tools.find((t) => t.definition.name === call.name);
 
       let outcome: { result: string; isError: boolean; files?: string[] };
       const args = parseArguments(call);
@@ -155,7 +168,7 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnStep> {
               ...(decision.grantAdded && { grantAdded: true }),
             };
           }
-          outcome = yield* execute(tool, args, call, artifacts, signal);
+          outcome = yield* execute(tool, args, call, sessionId, artifacts, signal);
         } else {
           if (decision.record) {
             yield {
@@ -190,6 +203,7 @@ async function* execute(
   tool: { execute(args: unknown, run: ToolRun): Promise<string> },
   args: unknown,
   call: ToolCall,
+  sessionId: string,
   artifacts: TurnArtifacts,
   signal: AbortSignal,
 ): AsyncGenerator<TurnStep, { result: string; isError: boolean; files?: string[] }> {
@@ -198,6 +212,7 @@ async function* execute(
   let wake: (() => void) | null = null;
   let settled = false;
   const run: ToolRun = {
+    sessionId,
     signal,
     onUpdate: (output) => {
       update = output;

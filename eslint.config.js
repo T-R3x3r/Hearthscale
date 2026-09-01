@@ -14,6 +14,8 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/target/**',
+      // electron-vite's build output.
+      'apps/desktop/out/**',
       '**/*.timestamp-*.mjs',
       '.ds-sync/**',
       '.design-sync/**',
@@ -52,6 +54,37 @@ export default tseslint.config(
   {
     // Node build scripts inside the Cargo workspace (icon generation).
     files: ['client/app/scripts/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: { ...globals.node },
+    },
+  },
+  {
+    // App backend halves and the forked app host: plain CommonJS that Node
+    // loads directly — no bundler, no TypeScript.
+    files: ['bundled/*/backend.js', 'examples/*/backend.js', 'packages/platform/host/*.cjs'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'commonjs',
+      globals: { ...globals.node },
+    },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
+  {
+    // App client halves: ES modules a realm document imports.
+    files: ['bundled/*/ui.js', 'examples/*/ui.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: { ...globals.browser },
+    },
+  },
+  {
+    // The CLI's bin wrapper and the scaffolder: plain Node ES modules.
+    files: ['apps/*/bin/*.mjs', 'tools/*/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',

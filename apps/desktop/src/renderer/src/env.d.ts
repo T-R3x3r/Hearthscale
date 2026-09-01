@@ -27,6 +27,12 @@ interface Window {
     platform: string;
     openPath(path: string): Promise<string>;
     openExternal(url: string): Promise<void>;
+    realmShow(
+      app: string,
+      slot: { kind: 'main' | 'panel'; id?: string },
+      bounds: { x: number; y: number; width: number; height: number },
+    ): void;
+    realmHide(app: string): void;
     fileIcon(path: string, isDir: boolean): Promise<string | null>;
     folderIcon(): Promise<string | null>;
     onPanelStep(fn: (direction: 'back' | 'forward') => void): () => void;

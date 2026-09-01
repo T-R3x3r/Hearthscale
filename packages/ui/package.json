@@ -16,7 +16,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node scripts/vendor-rig.mjs && tailwindcss -i src/theme.css -o dist/ui.css",
+    "build": "tsc -p tsconfig.build.json && node scripts/vendor-rig.mjs && tailwindcss -i src/theme.css -o dist/ui.css && node scripts/vendor-fonts.mjs",
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {

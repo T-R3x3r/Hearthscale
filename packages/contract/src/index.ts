@@ -17,5 +17,5 @@ export const IROH_ALPN = 'hearthscale/contract/0';
 
 export * from './generation.ts';
 export * from './control.ts';
-export * from './extension.ts';
+export * from './app.ts';
 export * from './platform.ts';

@@ -5,20 +5,20 @@
  * The iroh listener waits for Slice 6 and a written threat model.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PLATFORM_API } from '@hearthscale/contract';
 import { SessionLogStore } from '@hearthscale/agent';
+import { AppSupervisor } from './apps.ts';
 import { AuthorityLog } from './authority.ts';
-import { chatHarness } from './chat.ts';
 import { ConsentBroker } from './consent.ts';
 import { denyReadRoots } from './deny-read.ts';
 import { GrantStore } from './grants.ts';
 import { InferencePlane } from './inference.ts';
 import { acquireDataRootLock } from './lock.ts';
+import { LocalLog } from './logs.ts';
 import { connectMcpServers, type McpConnections } from './mcp.ts';
 import { platformDataRoot } from './paths.ts';
-import { PluginHost } from './plugins.ts';
 import type { SecretStore } from './secrets.ts';
 import { freeBytes } from './storage.ts';
 import { EventBus, startServer } from './server.ts';
@@ -35,6 +35,17 @@ export interface DiscoveryFile {
 
 export interface PlatformOptions {
   secrets: SecretStore;
+  /** The forked app-host entry (`packages/platform/host/app-host.cjs`),
+   *  resolved by the embedder because bundlers move files. */
+  appHostPath: string;
+  /** Where the shipped first-party app folders live; `bundled/chat` is
+   *  installed into `<data>/apps/chat` from here. */
+  bundledAppsDir?: string;
+  /** The design-system build (`packages/ui/dist`), served publicly at
+   *  `GET /ui/*` so every app realm draws from the one stylesheet. */
+  uiDir: string;
+  /** Allows `POST /app/dev`; never set in a build a user runs. */
+  dev?: boolean;
   /** Defaults to the per-OS platform data root. */
   dataRoot?: string;
   /** Defaults to an ephemeral port. */
@@ -111,16 +122,6 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     const inference = new InferencePlane();
     await inference.probe();
 
-    // Themes and plugins install once for every Hearthscale program on the
-    // machine; `shared` sits beside the per-program data roots.
-    const sharedDir = join(dataRoot, '..', 'shared');
-    await mkdir(join(sharedDir, 'plugins'), { recursive: true });
-    const plugins = new PluginHost(sharedDir, {
-      provider: inference.provider,
-      controlUrl: inference.provider.baseUrl,
-    });
-    await plugins.init();
-
     // A broken MCP config or a server that will not start must not keep
     // the daemon from serving; it is reported and turns run without it.
     let mcp: McpConnections = { tools: [], close: async () => {} };
@@ -130,9 +131,6 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       console.warn(`mcp: ${e instanceof Error ? e.message : e}`);
     }
 
-    const chat = chatHarness(inference.provider);
-    chat.tools.push(...mcp.tools);
-
     const bus = new EventBus();
     const denyRead = denyReadRoots(dataRoot);
     const broker = new ConsentBroker({
@@ -140,13 +138,45 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       trust,
       authority,
       denyRead,
-      denyWrite: [dataRoot, join(sharedDir, 'plugins')],
+      denyWrite: [dataRoot],
       emit: (event) => bus.emit(event),
     });
 
+    const localLog = new LocalLog(join(dataRoot, 'logs'));
+    const apps = new AppSupervisor({
+      appsDir: join(dataRoot, 'apps'),
+      appDataDir: join(dataRoot, 'app-data'),
+      userSkillsDir: join(dataRoot, 'skills'),
+      userPromptDir: join(dataRoot, 'prompt'),
+      stateFile: join(dataRoot, 'apps.json'),
+      hostPath: options.appHostPath,
+      api: PLATFORM_API,
+      dev: options.dev === true,
+      grants,
+      authority,
+      broker,
+      secrets: options.secrets,
+      store,
+      inference,
+      log: localLog,
+      emit: (event) => bus.emit(event),
+      mcpTools: mcp.tools,
+    });
+    if (options.bundledAppsDir) {
+      await installBundledApps(options.bundledAppsDir, join(dataRoot, 'apps'));
+    }
+    await apps.init();
+    // The chat app ships enabled: its enable card belongs to onboarding,
+    // and installing the product is the consent that covers it.
+    if (apps.record('chat') && !apps.enabledIds().includes('chat')) {
+      const state = JSON.parse(
+        await readFile(join(dataRoot, 'apps.json'), 'utf8').catch(() => '{}'),
+      ) as Record<string, unknown>;
+      if (!('chat' in state)) await apps.enable('chat');
+    }
+
     const server = await startServer({
-      chat,
-      plugins,
+      apps,
       inference,
       broker,
       grants,
@@ -160,6 +190,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       instanceId,
       port: options.port ?? 0,
       token,
+      uiDir: options.uiDir,
     });
 
     const discoveryPath = join(dataRoot, 'hearthp.json');
@@ -176,6 +207,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
         if (closed) return;
         closed = true;
         await server.close();
+        await apps.closeAll();
         await mcp.close();
         store.close();
         await rm(discoveryPath, { force: true });
@@ -185,6 +217,41 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
   } catch (e) {
     lock.release();
     throw e;
+  }
+}
+
+/** Installs (or refreshes, on a version change) the shipped first-party
+ *  app folders. Installation is the only writer of the apps tree. */
+async function installBundledApps(bundledDir: string, appsDir: string): Promise<void> {
+  let folders: string[] = [];
+  try {
+    folders = (await readdir(bundledDir, { withFileTypes: true }))
+      .filter((f) => f.isDirectory())
+      .map((f) => f.name);
+  } catch {
+    return;
+  }
+  for (const folder of folders) {
+    const source = join(bundledDir, folder);
+    const target = join(appsDir, folder);
+    try {
+      const shipped = JSON.parse(await readFile(join(source, 'app.json'), 'utf8')) as {
+        version?: string;
+      };
+      let installedVersion: string | undefined;
+      try {
+        installedVersion = (
+          JSON.parse(await readFile(join(target, 'app.json'), 'utf8')) as { version?: string }
+        ).version;
+      } catch {
+        installedVersion = undefined;
+      }
+      if (installedVersion === shipped.version) continue;
+      await rm(target, { recursive: true, force: true });
+      await cp(source, target, { recursive: true });
+    } catch (e) {
+      console.warn(`bundled app ${folder}: ${e instanceof Error ? e.message : e}`);
+    }
   }
 }
 

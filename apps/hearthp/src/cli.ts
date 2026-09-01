@@ -1,0 +1,329 @@
+/**
+ * The `hearthscale` CLI (`docs/PLATFORM.md` §7.6): the developer loop and
+ * the person-run checks. It finds the running daemon through the
+ * discovery file and the keychain token; `dev` starts a scratch daemon
+ * when none runs.
+ *
+ *   hearthscale dev [dir]     dev-link an app folder, rebuild and re-link on change
+ *   hearthscale pack [dir]    the distributable folder, its sha256 manifest, the import list
+ *   hearthscale doctor        the catalog: states, majors, capabilities, budgets
+ *   hearthscale logs [app]    tail the daemon's local log, optionally one app's lines
+ *   hearthscale fsck          check every session log and the index; repairs nothing
+ */
+import { createHash } from 'node:crypto';
+import { existsSync, watch } from 'node:fs';
+import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import { fileURLToPath } from 'node:url';
+import {
+  KeychainSecretStore,
+  platformDataRoot,
+  readDiscovery,
+  startPlatform,
+  FixedSecretStore,
+} from '@hearthscale/platform';
+import { parseAppManifest } from '@hearthscale/contract';
+
+const [, , command, ...args] = process.argv;
+
+interface Daemon {
+  url: string;
+  token: string;
+  dataRoot: string;
+}
+
+async function findDaemon(): Promise<Daemon | null> {
+  for (const dataRoot of [platformDataRoot(), join(tmpdir(), 'hearthscale-dev')]) {
+    const discovery = await readDiscovery(dataRoot);
+    if (!discovery) continue;
+    const url = `http://127.0.0.1:${discovery.port}`;
+    try {
+      const hello = (await (await fetch(`${url}/hello`)).json()) as { instanceId?: string };
+      if (hello.instanceId !== discovery.instanceId) continue;
+    } catch {
+      continue;
+    }
+    const token =
+      dataRoot === platformDataRoot()
+        ? await new KeychainSecretStore(dataRoot).get('token')
+        : 'dev';
+    if (token) return { url, token, dataRoot };
+  }
+  return null;
+}
+
+async function api(daemon: Daemon, path: string, init?: RequestInit): Promise<Response> {
+  return fetch(`${daemon.url}${path}`, {
+    ...init,
+    headers: {
+      authorization: `Bearer ${daemon.token}`,
+      ...(init?.body ? { 'content-type': 'application/json' } : {}),
+    },
+  });
+}
+
+/** Bundles `backend.ts` / `ui.tsx` when present; otherwise mirrors the
+ *  plain files. The build lands outside the project folder, always. */
+async function buildApp(source: string, out: string): Promise<void> {
+  await rm(out, { recursive: true, force: true });
+  await mkdir(out, { recursive: true });
+  // Parsed for its errors only: a broken manifest stops the build here,
+  // before the daemon sees the folder.
+  parseAppManifest(JSON.parse(await readFile(join(source, 'app.json'), 'utf8')));
+  await cp(join(source, 'app.json'), join(out, 'app.json'));
+  for (const extra of ['skills', 'prompt', 'assets']) {
+    if (existsSync(join(source, extra))) {
+      await cp(join(source, extra), join(out, extra), { recursive: true });
+    }
+  }
+  if (existsSync(join(source, 'icon.svg'))) {
+    await cp(join(source, 'icon.svg'), join(out, 'icon.svg'));
+  }
+  if (existsSync(join(source, 'ui.css'))) {
+    await cp(join(source, 'ui.css'), join(out, 'ui.css'));
+  }
+
+  const esbuild = await import('esbuild');
+  if (existsSync(join(source, 'backend.ts'))) {
+    await esbuild.build({
+      entryPoints: [join(source, 'backend.ts')],
+      outfile: join(out, 'backend.js'),
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      external: ['@hearthscale/app'],
+    });
+  } else if (existsSync(join(source, 'backend.js'))) {
+    await cp(join(source, 'backend.js'), join(out, 'backend.js'));
+  }
+  if (existsSync(join(source, 'ui.tsx')) || existsSync(join(source, 'ui.ts'))) {
+    const entry = existsSync(join(source, 'ui.tsx')) ? 'ui.tsx' : 'ui.ts';
+    await esbuild.build({
+      entryPoints: [join(source, entry)],
+      outfile: join(out, 'ui.js'),
+      bundle: true,
+      platform: 'browser',
+      format: 'esm',
+    });
+  } else if (existsSync(join(source, 'ui.js'))) {
+    await cp(join(source, 'ui.js'), join(out, 'ui.js'));
+  }
+}
+
+async function dev(): Promise<void> {
+  const source = resolve(args[0] ?? '.');
+  let daemon = await findDaemon();
+  if (!daemon) {
+    // A scratch daemon under the OS temp path, keyed by the project path
+    // so two projects never fight for one root — and never inside the
+    // project folder.
+    const key = createHash('sha256').update(source.toLowerCase()).digest('hex').slice(0, 8);
+    const dataRoot = join(tmpdir(), `hearthscale-dev-${key}`);
+    const platform = await startPlatform({
+      secrets: new FixedSecretStore('dev'),
+      appHostPath: fileURLToPath(
+        new URL('../../../packages/platform/host/app-host.cjs', import.meta.url),
+      ),
+      uiDir: fileURLToPath(new URL('../../../packages/ui/dist', import.meta.url)),
+      dev: true,
+      dataRoot,
+    });
+    daemon = { url: `http://127.0.0.1:${platform.port}`, token: platform.token, dataRoot };
+    console.log(`scratch daemon on ${daemon.url} (data in ${dataRoot})`);
+  }
+
+  const key = createHash('sha256').update(source.toLowerCase()).digest('hex').slice(0, 8);
+  const built = join(tmpdir(), `hearthscale-build-${key}`);
+
+  // The daemon raises a card naming the resolved path before any code
+  // runs; this terminal is the surface that answers it. One approval
+  // covers the whole watch loop.
+  let approved = false;
+  const link = async () => {
+    await buildApp(source, built);
+    if (!approved) {
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      const answer = await rl.question(`link ${built}\ninto ${daemon.url}? [y/N] `);
+      rl.close();
+      if (!/^y(es)?$/i.test(answer.trim())) {
+        console.log('not linked');
+        process.exit(1);
+      }
+    }
+    const posted = api(daemon, '/app/dev', {
+      method: 'POST',
+      body: JSON.stringify({ path: built }),
+    });
+    if (!approved) {
+      await answerDevAsk(daemon, built);
+      approved = true;
+    }
+    const res = await posted;
+    const body = (await res.json()) as { app?: string; error?: string };
+    if (!res.ok) {
+      console.error(`dev-link refused: ${body.error}`);
+      return;
+    }
+    console.log(`linked ${body.app} from ${source}`);
+  };
+  await link();
+
+  console.log('watching for changes — Ctrl+C stops');
+  let timer: NodeJS.Timeout | null = null;
+  watch(source, { recursive: true }, (_event, name) => {
+    if (name && /node_modules|\.git/.test(String(name))) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      console.log(`rebuilding (${String(name)})`);
+      void link();
+    }, 300);
+  });
+  await new Promise(() => {});
+}
+
+/** Answers the daemon's dev-link card for one already-confirmed path.
+ *  Gives up quietly when another surface answered first. */
+async function answerDevAsk(daemon: Daemon, path: string): Promise<void> {
+  for (let i = 0; i < 40; i++) {
+    const asks = (await (await api(daemon, '/ask')).json()) as {
+      id: string;
+      kind: string;
+      facts: { path?: string };
+    }[];
+    const ask = asks.find((a) => a.kind === 'app.dev' && a.facts.path === path);
+    if (ask) {
+      await api(daemon, `/ask/${ask.id}`, {
+        method: 'POST',
+        body: JSON.stringify({ allow: true }),
+      });
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+async function pack(): Promise<void> {
+  const source = resolve(args[0] ?? '.');
+  const out = join(source, '..', `${basename(source)}-dist`);
+  await buildApp(source, out);
+  const files: Record<string, string> = {};
+  const walk = async (dir: string, prefix: string): Promise<void> => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) await walk(path, rel);
+      else
+        files[rel] = createHash('sha256')
+          .update(await readFile(path))
+          .digest('hex');
+    }
+  };
+  await walk(out, '');
+  await writeFile(join(out, 'sha256.json'), JSON.stringify(files, null, 2));
+  const backend = join(out, 'backend.js');
+  if (existsSync(backend)) {
+    const code = await readFile(backend, 'utf8');
+    const imports = [...code.matchAll(/require\(["']([^"']+)["']\)/g)]
+      .map((m) => m[1])
+      .filter((name) => !name.startsWith('.'));
+    console.log('imports:', [...new Set(imports)].join(', ') || '(none)');
+  }
+  console.log(`packed into ${out}`);
+}
+
+async function doctor(): Promise<void> {
+  const daemon = await findDaemon();
+  if (!daemon) {
+    console.error('no running daemon was found');
+    process.exitCode = 1;
+    return;
+  }
+  const hello = (await (await api(daemon, '/hello')).json()) as Record<string, unknown>;
+  console.log(
+    `daemon ${daemon.url} · api ${String(hello.api)} · inference ${String(hello.inference)} · seq ${String(hello.seq)}`,
+  );
+  if (isInsideSynced(daemon.dataRoot)) {
+    console.log(`PROBLEM the data root ${daemon.dataRoot} sits inside a synced folder`);
+    process.exitCode = 1;
+  }
+  const catalog = (await (await api(daemon, '/app')).json()) as {
+    manifest: {
+      id: string;
+      version: string;
+      api: number;
+      uses?: string[];
+      tools?: { name: string; description: string }[];
+    };
+    state: string;
+    error?: string;
+  }[];
+  for (const entry of catalog) {
+    const m = entry.manifest;
+    const toolBudget = (m.tools ?? []).reduce((sum, t) => sum + t.description.length / 4 + 20, 0);
+    console.log(
+      `${m.id}@${m.version} · api ${m.api} · ${entry.state}` +
+        (m.uses?.length ? ` · uses ${m.uses.join(',')}` : '') +
+        (m.tools?.length ? ` · ~${Math.round(toolBudget)} tokens of own tool definitions` : '') +
+        (entry.error ? ` · ERROR ${entry.error}` : ''),
+    );
+  }
+}
+
+/** The folders whose sync clients corrupt an append-only log and a WAL. */
+function isInsideSynced(path: string): boolean {
+  return /dropbox|onedrive|google drive|icloud/i.test(path);
+}
+
+async function logs(): Promise<void> {
+  const daemon = await findDaemon();
+  if (!daemon) {
+    console.error('no running daemon was found');
+    process.exitCode = 1;
+    return;
+  }
+  const appFilter = args[0];
+  const month = new Date().toISOString().slice(0, 7);
+  const day = new Date().toISOString().slice(0, 10);
+  const file = join(daemon.dataRoot, 'logs', month, `${day}.log`);
+  let offset = 0;
+  const drain = async () => {
+    try {
+      const size = (await stat(file)).size;
+      if (size <= offset) return;
+      const text = (await readFile(file, 'utf8')).slice(offset);
+      offset = size;
+      for (const line of text.split('\n')) {
+        if (!line) continue;
+        if (!appFilter || line.includes(`[app:${appFilter}]`)) console.log(line);
+      }
+    } catch {
+      // The day's file appears with its first line.
+    }
+  };
+  await drain();
+  setInterval(() => void drain(), 1000);
+  await new Promise(() => {});
+}
+
+switch (command) {
+  case 'dev':
+    await dev();
+    break;
+  case 'pack':
+    await pack();
+    break;
+  case 'doctor':
+    await doctor();
+    break;
+  case 'logs':
+    await logs();
+    break;
+  case 'fsck':
+    await import('./fsck.ts');
+    break;
+  default:
+    console.log('usage: hearthscale <dev [dir] | pack [dir] | doctor | logs [app] | fsck>');
+    process.exitCode = command ? 1 : 0;
+}

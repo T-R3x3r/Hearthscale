@@ -55,7 +55,9 @@ export interface SurfaceRecord {
   createdAt: string;
 }
 
-export type AskKind = 'tool' | 'root';
+/** Core kinds, plus app-defined kinds namespaced app:<id>/<kind> and
+ *  declared as data in the manifest. */
+export type AskKind = 'tool' | 'root' | (string & {});
 
 /**
  * A consent question addressed to every paired surface. Durable while
@@ -325,6 +327,11 @@ export type PlatformEvent =
       answeredBy?: string;
       outcome: 'answered' | 'expired';
     }
+  | { type: 'app/event'; app: string; name: string; sessionId?: string; data: unknown }
+  | { type: 'notify'; title: string; body: string; sessionId?: string }
+  | { type: 'app/enabled'; app: string }
+  | { type: 'app/disabled'; app: string }
+  | { type: 'app/changed'; app: string }
   | { type: 'grant/changed' }
   /** The stream's send queue overflowed or the cursor is ahead of the
    *  writer: refetch `/hello`, the catalogs and the visible session, then

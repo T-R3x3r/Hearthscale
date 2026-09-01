@@ -2,7 +2,7 @@
  * The right panel: an in-window overlay dock, per-session. A spacer of the
  * same width pushes the chat aside while the frosted overlay sits above
  * it, so expanding to full width never moves the chat column. Tabs mix
- * browser pages, file views and plugin-docked views in one strip; the
+ * browser pages, file views and app panels in one strip; the
  * launcher is the empty state. The browser is Electron's own Chromium
  * through <webview> — real pages, real navigation.
  */
@@ -12,7 +12,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -42,11 +41,11 @@ import {
 } from '@hearthscale/ui';
 import { baseName, primeIcons, SystemIcon } from '../fileIcons.tsx';
 import { RegisterHistory, usePanelHistory, type PanelHistory } from '../panelHistory.ts';
-import { getPanelViews, subscribePanelViews } from '../plugins.tsx';
+import { RealmSlot } from './AppMainView.tsx';
 
 export interface PanelTab {
   id: string;
-  /** 'browser' | 'files' | a plugin panel-view id. */
+  /** 'browser' | 'files' | an app panel tab id. */
   kind: string;
   title: string;
   url?: string;
@@ -54,7 +53,7 @@ export interface PanelTab {
   icon?: string;
   /** The file a files tab has open, which is what names it and what the
    *  strip draws its icon from. Anything that opens a file into the panel
-   *  — the tree, a turn's output, a plugin — sets this. */
+   *  — the tree, a turn's output, an app — sets this. */
   path?: string;
 }
 
@@ -163,6 +162,7 @@ export function RightPanel({
   onResizing,
   onAttach,
   onFileMenu,
+  appPanels,
 }: {
   state: PanelState;
   onChange: (patch: Partial<PanelState>) => void;
@@ -172,8 +172,10 @@ export function RightPanel({
   /** The shell roots the menu: its anchor is measured against the shell,
    *  and this panel is positioned, so a menu drawn here would be offset. */
   onFileMenu: (path: string, e: ReactMouseEvent<HTMLElement>) => void;
+  /** Panels the selected app contributes, drawn as tabs whose bodies run
+   *  in the app's own realm. */
+  appPanels: { app: string; id: string; title: string }[];
 }) {
-  const pluginViews = useSyncExternalStore(subscribePanelViews, getPanelViews);
   const [tabFade, setTabFade] = useState<'none' | 'l' | 'r' | 'lr'>('none');
   const [deadIcons, setDeadIcons] = useState<Set<string>>(new Set());
   const stripRef = useRef<HTMLDivElement | null>(null);
@@ -306,14 +308,7 @@ export function RightPanel({
       ) : (
         <DocGlyph size={13} />
       );
-    const view = pluginViews.find((v) => v.id === tab.kind);
-    return view ? (
-      <span style={{ display: 'grid', placeItems: 'center', width: 13, height: 13 }}>
-        {view.icon}
-      </span>
-    ) : (
-      <DocGlyph size={13} />
-    );
+    return <DocGlyph size={13} />;
   };
 
   const width = state.open ? (state.full ? 100 : state.w) : 0;
@@ -473,24 +468,18 @@ export function RightPanel({
                 chip="Ctrl+P"
                 onClick={() => openTab({ id: newTabId(), kind: 'files', title: 'Files' })}
               />
-              {pluginViews.map((view) => (
+              {appPanels.map((panel) => (
                 <LauncherRow
-                  key={view.id}
-                  icon={
-                    <span
-                      style={{
-                        display: 'grid',
-                        placeItems: 'center',
-                        width: 16,
-                        height: 16,
-                        color: 'var(--mut)',
-                      }}
-                    >
-                      {view.icon}
-                    </span>
+                  key={`${panel.app}/${panel.id}`}
+                  icon={<DocGlyph size={15} style={{ color: 'var(--mut)' }} />}
+                  label={panel.title}
+                  onClick={() =>
+                    openTab({
+                      id: newTabId(),
+                      kind: `app:${panel.app}/${panel.id}`,
+                      title: panel.title,
+                    })
                   }
-                  label={view.title}
-                  onClick={() => openTab({ id: newTabId(), kind: view.id, title: view.title })}
                 />
               ))}
             </div>
@@ -522,16 +511,16 @@ export function RightPanel({
                   />
                 ) : (
                   (() => {
-                    const view = pluginViews.find((v) => v.id === tab.kind);
-                    const Body = view?.component;
-                    return Body ? (
+                    const match = /^app:([a-z0-9-]+)\/(.+)$/.exec(tab.kind);
+                    if (!match) return null;
+                    return (
                       <div
                         className="hs-rview"
-                        style={{ flex: 1, minHeight: 0, overflow: 'hidden auto' }}
+                        style={{ flex: 1, minHeight: 0, position: 'relative' }}
                       >
-                        <Body />
+                        <RealmSlot app={match[1]} slot={{ kind: 'panel', id: match[2] }} />
                       </div>
-                    ) : null;
+                    );
                   })()
                 )}
               </RegisterHistory.Provider>

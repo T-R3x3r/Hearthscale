@@ -4,15 +4,14 @@
  * `parentId` resolves, that every `assistant.toolCalls` id has a
  * `tool_result`, that every named artifact exists, and compares each index
  * row with its file. Read-only: it repairs nothing and modifies nothing.
- * It becomes `hearthscale fsck` when the CLI lands (Slice 6).
  *
- * Run from the package: pnpm fsck   (HEARTHSCALE_DATA_ROOT overrides the root)
+ * Run: hearthscale fsck   (HEARTHSCALE_DATA_ROOT overrides the root)
  */
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { platformDataRoot } from '../src/paths.ts';
+import { platformDataRoot } from '@hearthscale/platform';
 
 const root = platformDataRoot();
 const sessionsDir = join(root, 'sessions');

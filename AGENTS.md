@@ -95,44 +95,56 @@ which slice each move happens.
 apps/
   desktop/     The Electron client. It attaches to a running platform through
                the discovery file, otherwise starts it in-process; the
-               standalone hearthp daemon arrives in Slice 6.
+               standalone hearthp daemon arrives in Slice 6. One realm
+               (WebContentsView) per app draws that app's UI.
+  hearthp/     The `hearthscale` CLI: dev, pack, doctor, logs, fsck.
   inference/   The Rust inference client — its own Cargo workspace.
     hearthd/     The daemon: engine supervision, models, iroh, the contract.
     shell/       The Tauri shell (tray, dashboard); shell/ui is the one pnpm member inside.
   api/         Express — accounts and the device directory (PLATFORM.md §11).
   landing/     hearthscale.com — the marketing site.
 packages/
-  ui/          @hearthscale/ui — the design system: theme + components.
+  ui/          @hearthscale/ui — the design system: theme + components. The
+               platform serves its build into every app realm at GET /ui/*.
   contract/    The shared contracts: inference (generation, control), the
                session-API vocabulary (PLATFORM_API, principals, grants, asks,
-               events), and the plugin manifest.
+               events), and the app manifest (§7.2).
   agent/       @hearthscale/agent — the engine: the loop, the session store,
                compaction, the core tools. No listener, no consent decisions.
   platform/    @hearthscale/platform — identity, grants, the consent broker,
-               the session API, the plugin host, the boot sequence (lock,
-               keychain token, discovery file).
-  app-sdk/     @hearthscale/app — the app contract's published types (§7);
-               the implementation lands in Slice 3.
+               the session API, the app supervisor and its forked host
+               (host/app-host.cjs), the boot sequence (lock, keychain token,
+               discovery file).
+  app-sdk/     @hearthscale/app — the app contract: the published types (§7)
+               plus the runtime the host serves (defineApp, tool, p) and
+               app.schema.json.
   db/          The Drizzle/Postgres layer behind apps/api.
+bundled/
+  chat/        The default chat app, installed into <data>/apps at boot.
 examples/
-  plugin-example/, provider-example/, theme-example/
-               Reference plugins and theme for today's plugin host; rewritten as
-               apps in Slice 3.
+  coding-app/  The reference third-party app: own tools, per-session memory,
+               a diff panel drawn in its own realm.
+  theme-example/
+               The reference community theme (packages/ui README).
+tools/
+  create-hearthscale-app/
+               The scaffolder: the smallest app that runs.
 docs/          PLATFORM.md and SOMEDAY.md. Nothing else.
 web/brand/     Brand assets: the mark, the icon set, and the scripts that regenerate them.
 infra/caddy/   The public router container for the site and the api.
 .design-sync/  The design system's vocabulary and conventions — the source of truth.
 ```
 
-**Two workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`, and
-`packages/*`. `apps/inference` is a **separate Cargo workspace** that no pnpm
-command builds or tests.
+**Two workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
+`packages/*` and `tools/*`. `apps/inference` is a **separate Cargo workspace**
+that no pnpm command builds or tests.
 
 ```
 pnpm install
 pnpm typecheck · pnpm lint · pnpm build · pnpm format
 pnpm --filter @hearthscale/desktop dev      # the Electron app
 pnpm --filter @hearthscale/platform serve   # the platform dev runner (scratch root, token `dev`)
+pnpm --filter hearthp cli doctor            # the `hearthscale` CLI against the running daemon
 ```
 
 For the Rust side, **always redirect the Cargo target directory** — the repo
@@ -145,13 +157,11 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
 
 ### What is currently red
 
-- `pnpm lint` and `pnpm format:check` both fail. The bulk of the lint output
-  is Electron build output under `apps/desktop/out/`, which the eslint ignore
-  list does not yet cover.
 - `apps/landing` still links to `app.hearthscale.com`, the deleted web app;
   the link is dead until the landing's own pass.
 - `apps/api`'s static-dist path looks for a folder that no longer exists.
-- `pnpm typecheck` and `cargo check --workspace` are clean.
+- `pnpm typecheck`, `pnpm lint`, `pnpm format:check` and
+  `cargo check --workspace` are clean.
 
 ## What is decided
 

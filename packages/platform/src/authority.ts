@@ -12,8 +12,9 @@ export type AuthorityEvent =
   | 'grant.added'
   | 'grant.revoked'
   | 'skip.changed'
-  | 'plugin.enabled'
-  | 'plugin.disabled';
+  | 'app.enabled'
+  | 'app.disabled'
+  | 'app.dev-linked';
 
 export class AuthorityLog {
   constructor(private readonly file: string) {}

@@ -62,6 +62,14 @@ contextBridge.exposeInMainWorld('hearthscale', {
   folderIcon: (): Promise<string | null> => ipcRenderer.invoke('hs:folder-icon'),
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
+  /** Docks an app's realm view over the given shell region; the main
+   *  process owns the view, the shell only names the spot. */
+  realmShow: (
+    app: string,
+    slot: { kind: 'main' | 'panel'; id?: string },
+    bounds: { x: number; y: number; width: number; height: number },
+  ): void => ipcRenderer.send('hs:realm:show', app, slot, bounds),
+  realmHide: (app: string): void => ipcRenderer.send('hs:realm:hide', app),
   /** Which of the system's caption buttons the pointer is on, counting
    *  from the left of the strip; -1 for none. */
   /** Which way the pointer's side buttons ask the panel to step, for a

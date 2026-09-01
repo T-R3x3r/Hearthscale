@@ -58,7 +58,10 @@ function normalizeForFuzzyMatch(text: string): string {
       .replace(/[“”„‟]/g, '"')
       // Hyphens, dashes and the minus sign.
       .replace(/[‐‑‒–—―−]/g, '-')
-      // Non-breaking and typographic spaces.
+      // Non-breaking and typographic spaces; the class is spelled with the
+      // literal characters it folds, so the irregular-whitespace rule is
+      // off for this line.
+      // eslint-disable-next-line no-irregular-whitespace
       .replace(/[  -   　]/g, ' ')
   );
 }

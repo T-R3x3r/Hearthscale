@@ -1,36 +1,36 @@
 /**
- * The sidebar: a flat list of installed plugins (Chat first), each row
+ * The sidebar: a flat list of enabled apps (Chat first), each row
  * expanding its session list behind one rounded guide line. Wide 236px ↔
  * rail 60px; the shell root's data-collapsed drives the width transition.
  * Rows never navigate — only sessions do; rail icons navigate directly.
  */
 import { useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { SessionSummary } from '@hearthscale/contract';
-import { DotsGlyph, MarketGlyph, PinGlyph, PlusGlyph } from '@hearthscale/ui';
+import { DotsGlyph, PinGlyph, PlusGlyph } from '@hearthscale/ui';
 
-export interface ShellPlugin {
+export interface ShellApp {
   id: string;
   name: string;
   logo: ReactNode;
-  /** Sessions group under the plugin's harness id; view-only plugins
-   *  navigate directly instead. */
+  /** Sessions group under the app; a view-only app navigates directly
+   *  instead. */
   hasSessions: boolean;
 }
 
 export interface SidebarProps {
   collapsed: boolean;
-  plugins: ShellPlugin[];
+  apps: ShellApp[];
   sessions: SessionSummary[];
   selectedSession: string | null;
-  selectedPlugin: string | null;
+  selectedApp: string | null;
   openLists: Record<string, boolean>;
-  menuPlugin: string | null;
+  menuApp: string | null;
   menuSession: string | null;
-  onToggleList: (pluginId: string) => void;
-  onOpenPlugin: (pluginId: string) => void;
+  onToggleList: (appId: string) => void;
+  onOpenApp: (appId: string) => void;
   onOpenSession: (id: string) => void;
-  onNewSession: (pluginId: string) => void;
-  onPluginMenu: (pluginId: string, e: ReactMouseEvent<HTMLElement>) => void;
+  onNewSession: (appId: string) => void;
+  onAppMenu: (appId: string, e: ReactMouseEvent<HTMLElement>) => void;
   onSessionMenu: (id: string, e: ReactMouseEvent<HTMLElement>) => void;
 }
 
@@ -70,7 +70,7 @@ function RowAction({
 }
 
 export function Sidebar(props: SidebarProps) {
-  const sessionsOf = (pluginId: string) => props.sessions.filter((s) => s.app === pluginId);
+  const sessionsOf = (appId: string) => props.sessions.filter((s) => s.app === appId);
 
   // The DOM is the first thing to break at about 5,000 rows, so long
   // session lists render only the window the scroll position shows, with
@@ -88,9 +88,9 @@ export function Sidebar(props: SidebarProps) {
       setScrollY(scrollRef.current?.scrollTop ?? 0);
     });
   };
-  const windowOf = (pluginId: string, length: number): { start: number; end: number } => {
+  const windowOf = (appId: string, length: number): { start: number; end: number } => {
     const container = scrollRef.current;
-    const block = blockRefs.current.get(pluginId);
+    const block = blockRefs.current.get(appId);
     if (!container || !block || length <= 60) return { start: 0, end: length };
     const offset =
       block.getBoundingClientRect().top - container.getBoundingClientRect().top + scrollY;
@@ -134,13 +134,13 @@ export function Sidebar(props: SidebarProps) {
               'linear-gradient(180deg,#000 calc(100% - 64px),transparent calc(100% - 12px))',
           }}
         >
-          {props.plugins.map((p) => {
-            const active = props.selectedPlugin === p.id;
+          {props.apps.map((p) => {
+            const active = props.selectedApp === p.id;
             return (
               <span
                 key={p.id}
                 title={p.name}
-                onClick={() => props.onOpenPlugin(p.id)}
+                onClick={() => props.onOpenApp(p.id)}
                 className={active ? 'hs-boxact' : 'hs-hovbox'}
                 style={{
                   display: 'grid',
@@ -162,21 +162,6 @@ export function Sidebar(props: SidebarProps) {
             );
           })}
         </div>
-        <span
-          className="hs-glassbtn"
-          style={{
-            display: 'grid',
-            placeItems: 'center',
-            width: 44,
-            height: 40,
-            borderRadius: 8,
-            color: 'var(--text)',
-            cursor: 'pointer',
-            marginTop: 4,
-          }}
-        >
-          <MarketGlyph size={18} />
-        </span>
       </div>
     );
   }
@@ -210,17 +195,15 @@ export function Sidebar(props: SidebarProps) {
           maskImage: 'linear-gradient(180deg,#000 calc(100% - 76px),transparent calc(100% - 14px))',
         }}
       >
-        {props.plugins.map((p) => {
+        {props.apps.map((p) => {
           const list = p.hasSessions ? sessionsOf(p.id) : [];
           const open = props.openLists[p.id] ?? false;
-          const menuOpen = props.menuPlugin === p.id;
+          const menuOpen = props.menuApp === p.id;
           return (
             <div key={p.id} style={{ display: 'contents' }}>
               <div
                 className={`hs-plugrow hs-hovbox${menuOpen ? ' hs-boxsel' : ''}`}
-                onClick={() =>
-                  p.hasSessions ? props.onToggleList(p.id) : props.onOpenPlugin(p.id)
-                }
+                onClick={() => (p.hasSessions ? props.onToggleList(p.id) : props.onOpenApp(p.id))}
                 style={{
                   position: 'relative',
                   display: 'flex',
@@ -252,7 +235,7 @@ export function Sidebar(props: SidebarProps) {
                 </span>
                 {p.name}
                 <span style={{ flex: 1 }} />
-                <RowAction open={menuOpen} onClick={(e) => props.onPluginMenu(p.id, e)}>
+                <RowAction open={menuOpen} onClick={(e) => props.onAppMenu(p.id, e)}>
                   <DotsGlyph size={16} />
                 </RowAction>
                 {p.hasSessions && (
@@ -392,42 +375,6 @@ export function Sidebar(props: SidebarProps) {
             </div>
           );
         })}
-      </div>
-      <div
-        style={{ flex: 'none', display: 'flex', flexDirection: 'column', gap: 2, paddingRight: 4 }}
-      >
-        <div
-          className="hs-glassbtn"
-          style={{
-            position: 'relative',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 10,
-            height: 40,
-            padding: '0 10px',
-            borderRadius: 8,
-            fontSize: 12.5,
-            fontWeight: 600,
-            color: 'var(--text)',
-            cursor: 'pointer',
-            userSelect: 'none',
-            marginTop: 2,
-          }}
-        >
-          <span
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 20,
-              height: 20,
-              marginRight: -4,
-            }}
-          >
-            <MarketGlyph size={18} />
-          </span>
-          Plugin Marketplace
-        </div>
       </div>
     </div>
   );
