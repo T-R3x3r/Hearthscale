@@ -23,7 +23,8 @@ process hosts it in-process, and `dev/serve.ts` runs it headless.
 | `src/host-rpc.ts`   | the JSON-RPC pipe to a forked app host, with per-call timeouts                                                                                                      |
 | `host/app-host.cjs` | the forked host an app's backend runs in, behind the Node permission fence, with the SDK served by a require shim                                                   |
 | `src/logs.ts`       | the daemon's local log, `logs/YYYY-MM/YYYY-MM-DD.log`, tailed by `hearthscale logs`                                                                                 |
-| `src/mcp.ts`        | local MCP servers from `mcp.json`, all tools outbound (replaced by the connector supervisor in Slice 4)                                                             |
+| `src/connectors.ts` | the connector supervisor (§8): the registry, states with backoff, slot bindings, the pinned tool set and its pending cards, the tool wrapping                       |
+| `src/oauth.ts`      | the validated OAuth relay: discovery, client identity, PKCE, the single-use `loginId`, keychain tokens refreshed at half-life, `safeFetch` host checks              |
 | `src/storage.ts`    | the free-space floor: below 500 MB new turns refuse while reads keep working                                                                                        |
 | `dev/serve.ts`      | the dev runner: a scratch data root under the OS temp path, port 7301, token `dev`                                                                                  |
 

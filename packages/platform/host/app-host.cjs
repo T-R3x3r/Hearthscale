@@ -227,6 +227,12 @@ function buildContext(params) {
 
     ask: (a) => rpc('ask', a),
 
+    connectors: {
+      tools: (slot) => rpc('connectors.tools', { slot }),
+      request: (slot, purpose) => rpc('connectors.request', { slot, purpose }),
+      onChange: (fn) => hook('connector.changed', fn),
+    },
+
     events: {
       emit: (e) => rpc('events.emit', e),
     },

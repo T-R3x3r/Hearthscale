@@ -17,7 +17,7 @@ import { GrantStore } from './grants.ts';
 import { InferencePlane } from './inference.ts';
 import { acquireDataRootLock } from './lock.ts';
 import { LocalLog } from './logs.ts';
-import { connectMcpServers, type McpConnections } from './mcp.ts';
+import { ConnectorSupervisor } from './connectors.ts';
 import { platformDataRoot } from './paths.ts';
 import type { SecretStore } from './secrets.ts';
 import { freeBytes } from './storage.ts';
@@ -122,15 +122,6 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     const inference = new InferencePlane();
     await inference.probe();
 
-    // A broken MCP config or a server that will not start must not keep
-    // the daemon from serving; it is reported and turns run without it.
-    let mcp: McpConnections = { tools: [], close: async () => {} };
-    try {
-      mcp = await connectMcpServers(join(dataRoot, 'mcp.json'));
-    } catch (e) {
-      console.warn(`mcp: ${e instanceof Error ? e.message : e}`);
-    }
-
     const bus = new EventBus();
     const denyRead = denyReadRoots(dataRoot);
     const broker = new ConsentBroker({
@@ -143,6 +134,16 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     });
 
     const localLog = new LocalLog(join(dataRoot, 'logs'));
+    const connectors = new ConnectorSupervisor({
+      dataRoot,
+      secrets: options.secrets,
+      broker,
+      authority,
+      log: localLog,
+      emit: (event) => bus.emit(event),
+    });
+    await connectors.init();
+
     const apps = new AppSupervisor({
       appsDir: join(dataRoot, 'apps'),
       appDataDir: join(dataRoot, 'app-data'),
@@ -160,7 +161,15 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       inference,
       log: localLog,
       emit: (event) => bus.emit(event),
-      mcpTools: mcp.tools,
+      connectors,
+    });
+    // A connector's state change reaches every app bound to it, so a
+    // `ctx.connectors.onChange` hook fires without polling.
+    bus.subscribe((event) => {
+      if (event.type !== 'connector/status') return;
+      for (const binding of connectors.bindingsOf(event.connector)) {
+        apps.noticeConnectorChanged(binding.app, binding.slot);
+      }
     });
     if (options.bundledAppsDir) {
       await installBundledApps(options.bundledAppsDir, join(dataRoot, 'apps'));
@@ -191,6 +200,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       port: options.port ?? 0,
       token,
       uiDir: options.uiDir,
+      connectors,
     });
 
     const discoveryPath = join(dataRoot, 'hearthp.json');
@@ -208,7 +218,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
         closed = true;
         await server.close();
         await apps.closeAll();
-        await mcp.close();
+        await connectors.closeAll();
         store.close();
         await rm(discoveryPath, { force: true });
         lock.release();

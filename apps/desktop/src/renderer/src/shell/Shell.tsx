@@ -10,11 +10,18 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import type { ModelInfo, TierBundle } from '@hearthscale/contract';
 import { LOOPBACK_PORT } from '@hearthscale/contract';
-import type { AppCatalogEntry, Ask, PlatformEvent, SessionSummary } from '@hearthscale/contract';
+import type {
+  AppCatalogEntry,
+  Ask,
+  AskAnswer,
+  PlatformEvent,
+  SessionSummary,
+} from '@hearthscale/contract';
 import {
   anchorFrom,
   ArchiveGlyph,
@@ -785,51 +792,14 @@ export function Shell() {
             gap: 10,
           }}
         >
-          <span style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.6 }}>
-            Open{' '}
-            <span
-              style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: 11.5,
-                padding: '1px 6px',
-                borderRadius: 6,
-                background: 'var(--hov)',
-                wordBreak: 'break-all',
-              }}
-            >
-              {globalAsk.facts.path}
-            </span>
-            ? This path holds credentials or another program's secrets.
-          </span>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <span
-              className="hs-glassbtn"
-              onClick={() => void answerAsk(globalAsk.id, { allow: false })}
-              style={{
-                padding: '5px 14px',
-                borderRadius: 8,
-                fontSize: 12.5,
-                cursor: 'pointer',
-                userSelect: 'none',
-              }}
-            >
-              Deny
-            </span>
-            <span
-              className="hs-glassbtn hs-hovink"
-              onClick={() => void answerAsk(globalAsk.id, { allow: true })}
-              style={{
-                padding: '5px 14px',
-                borderRadius: 8,
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: 'pointer',
-                userSelect: 'none',
-              }}
-            >
-              Open once
-            </span>
-          </div>
+          <GlobalAskBody
+            ask={globalAsk}
+            onAnswer={(answer) => void answerAsk(globalAsk.id, answer)}
+            onInstall={() => {
+              setSettingsPage('connectors');
+              setSettingsOpen(true);
+            }}
+          />
         </div>
       )}
 
@@ -846,5 +816,168 @@ export function Shell() {
         />
       )}
     </div>
+  );
+}
+
+/** A small button in the global ask card's action row. */
+function AskButton({
+  label,
+  strong,
+  onClick,
+}: {
+  label: string;
+  strong?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <span
+      className={strong ? 'hs-glassbtn hs-hovink' : 'hs-glassbtn'}
+      onClick={onClick}
+      style={{
+        padding: '5px 14px',
+        borderRadius: 8,
+        fontSize: 12.5,
+        fontWeight: strong ? 600 : undefined,
+        cursor: 'pointer',
+        userSelect: 'none',
+      }}
+    >
+      {label}
+    </span>
+  );
+}
+
+/** The server-scope cards: a protected read, a connector bind with its
+ *  choices and token costs, tools awaiting acceptance, a login naming its
+ *  issuer and port. Core-drawn, outside every app realm. */
+function GlobalAskBody({
+  ask,
+  onAnswer,
+  onInstall,
+}: {
+  ask: Ask;
+  onAnswer: (answer: AskAnswer) => void;
+  onInstall: () => void;
+}) {
+  const mono: CSSProperties = {
+    fontFamily: 'var(--font-mono)',
+    fontSize: 11.5,
+    padding: '1px 6px',
+    borderRadius: 6,
+    background: 'var(--hov)',
+    wordBreak: 'break-all',
+  };
+  const row: CSSProperties = { display: 'flex', justifyContent: 'flex-end', gap: 8 };
+  const text: CSSProperties = { fontSize: 13, color: 'var(--text)', lineHeight: 1.6 };
+
+  if (ask.kind === 'connector.bind') {
+    const app = ask.principal.kind === 'app' ? ask.principal.id : 'An app';
+    return (
+      <>
+        <span style={text}>
+          <b>{app}</b> asks for a connector for its <span style={mono}>{ask.facts.slot}</span> slot.{' '}
+          {ask.facts.purpose}
+        </span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {(ask.facts.choices ?? []).map((choice) => (
+            <span
+              key={choice.connector}
+              className="hs-glassbtn hs-hovink"
+              onClick={() => onAnswer({ allow: true, connector: choice.connector })}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                padding: '7px 12px',
+                borderRadius: 8,
+                fontSize: 12.5,
+                cursor: 'pointer',
+                userSelect: 'none',
+              }}
+            >
+              <b>{choice.connector}</b>
+              <span style={{ color: 'var(--mut)' }}>~{choice.tokenCost} tokens</span>
+            </span>
+          ))}
+        </div>
+        <div style={row}>
+          <AskButton label="Not now" onClick={() => onAnswer({ allow: false })} />
+          <AskButton label="Install one…" onClick={onInstall} />
+        </div>
+      </>
+    );
+  }
+
+  if (ask.kind === 'connector.tools') {
+    return (
+      <>
+        <span style={text}>
+          <b>{ask.facts.connector}</b> offers tools you have not seen:
+        </span>
+        <div
+          className="hs-scroll"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+            maxHeight: 180,
+            overflow: 'hidden auto',
+          }}
+        >
+          {(ask.facts.tools ?? []).map((tool) => (
+            <span key={tool.name} style={{ fontSize: 12, lineHeight: 1.5 }}>
+              <span style={mono}>{tool.name}</span>{' '}
+              <span style={{ color: 'var(--mut)' }}>{tool.description}</span>
+            </span>
+          ))}
+        </div>
+        <div style={row}>
+          <AskButton label="Not now" onClick={() => onAnswer({ allow: false })} />
+          <AskButton strong label="Accept all" onClick={() => onAnswer({ allow: true })} />
+        </div>
+      </>
+    );
+  }
+
+  if (ask.kind === 'connector.login') {
+    return (
+      <>
+        <span style={text}>
+          Sign <b>{ask.facts.connector}</b> in at <span style={mono}>{ask.facts.issuer}</span>? The
+          browser returns to this machine on port {ask.facts.port}.
+        </span>
+        <div style={row}>
+          <AskButton label="Deny" onClick={() => onAnswer({ allow: false })} />
+          <AskButton strong label="Sign in" onClick={() => onAnswer({ allow: true })} />
+        </div>
+      </>
+    );
+  }
+
+  if (ask.kind === 'app.dev') {
+    return (
+      <>
+        <span style={text}>
+          Link the app folder <span style={mono}>{ask.facts.path}</span> into this daemon? Its code
+          runs on the next turn.
+        </span>
+        <div style={row}>
+          <AskButton label="Deny" onClick={() => onAnswer({ allow: false })} />
+          <AskButton strong label="Link it" onClick={() => onAnswer({ allow: true })} />
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <span style={text}>
+        Open <span style={mono}>{ask.facts.path}</span>? This path holds credentials or another
+        program's secrets.
+      </span>
+      <div style={row}>
+        <AskButton label="Deny" onClick={() => onAnswer({ allow: false })} />
+        <AskButton strong label="Open once" onClick={() => onAnswer({ allow: true })} />
+      </div>
+    </>
   );
 }

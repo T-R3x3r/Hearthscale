@@ -1460,7 +1460,9 @@ connector, tools }`. Tools reach the app as `<slot>_<tool>`, so prompts
   names the client and its redirect URIs. Its hash is pinned in the shipped
   build and a mismatch is refused; the domain carries a registry lock. It is
   fetched by authorization servers, not by users, and it is not on the hot
-  path.
+  path. Until the document is deployed (2026-09-02), the identity ladder runs
+  pre-registered `clientId` → dynamic registration → `needs_client_registration`;
+  the hosted step slots between the first two when the document ships.
 - **The scheduler checks connector health before it fires**: a trigger whose
   required slot is `needs_auth` is deferred, written as one `app` entry and
   raised as one notification, never retried in a loop.

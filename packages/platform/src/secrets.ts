@@ -8,6 +8,7 @@ import { Entry } from '@napi-rs/keyring';
 export interface SecretStore {
   get(account: string): Promise<string | null>;
   set(account: string, value: string): Promise<void>;
+  delete(account: string): Promise<void>;
 }
 
 /** The keychain, namespaced by data root so a scratch daemon and a real
@@ -30,6 +31,14 @@ export class KeychainSecretStore implements SecretStore {
   async set(account: string, value: string): Promise<void> {
     new Entry(this.service, account).setPassword(value);
   }
+
+  async delete(account: string): Promise<void> {
+    try {
+      new Entry(this.service, account).deletePassword();
+    } catch {
+      // A secret that never existed deletes to the same end state.
+    }
+  }
 }
 
 /** A store for `pnpm serve`: the API token is fixed for driving by hand,
@@ -46,5 +55,9 @@ export class FixedSecretStore implements SecretStore {
 
   async set(account: string, value: string): Promise<void> {
     if (account !== 'token') this.rest.set(account, value);
+  }
+
+  async delete(account: string): Promise<void> {
+    this.rest.delete(account);
   }
 }

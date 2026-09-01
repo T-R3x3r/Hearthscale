@@ -9,6 +9,7 @@ hearthscale dev [dir]     dev-link an app folder; rebuild and re-link on change
 hearthscale pack [dir]    the distributable folder, its sha256 manifest, the import list
 hearthscale doctor        the catalog: states, majors, capabilities, budgets
 hearthscale logs [app]    tail the daemon's local log, optionally one app's lines
+hearthscale connector login <id>   host the OAuth loopback listener on this machine
 hearthscale fsck          check every session log and the index; repairs nothing
 ```
 

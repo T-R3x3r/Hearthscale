@@ -38,6 +38,7 @@ import {
   type ToolRun,
 } from '@hearthscale/agent';
 import type { AuthorityLog } from './authority.ts';
+import type { ConnectorSupervisor } from './connectors.ts';
 import type { ConsentBroker } from './consent.ts';
 import type { GrantStore } from './grants.ts';
 import type { InferencePlane } from './inference.ts';
@@ -126,9 +127,7 @@ export interface AppSupervisorOptions {
   inference: InferencePlane;
   log: LocalLog;
   emit: (event: PlatformEvent) => void;
-  /** Joined into the chat app's agent until the connector supervisor
-   *  replaces `mcp.json` in Slice 4. */
-  mcpTools: Tool[];
+  connectors: ConnectorSupervisor;
 }
 
 export class AppSupervisor {
@@ -634,7 +633,12 @@ export class AppSupervisor {
         for (const [name, declared] of host.registered) {
           if (!wanted.includes(name)) list.push(this.wrapAppTool(record, host, name, declared));
         }
-        if (id === 'chat') list.push(...this.options.mcpTools);
+        // Slots the builder narrowed compose as narrowed; an agent that
+        // never ran a builder gets every declared, bound slot whole.
+        const slots = host.spec
+          ? spec.connectors
+          : (record.manifest.connectors ?? []).map((c) => ({ slot: c.slot }));
+        list.push(...this.options.connectors.toolsFor(id, slots));
         return list;
       },
     };
@@ -689,6 +693,16 @@ export class AppSupervisor {
   }
 
   private readonly runningAppCalls = new Map<string, ToolRun>();
+
+  /** Fires the app's `ctx.connectors.onChange` hooks; a stopped host has
+   *  nothing to hear and needs nothing. */
+  noticeConnectorChanged(app: string, slot: string): void {
+    const host = this.records.get(app)?.host;
+    if (!host) return;
+    void host.rpc
+      .call('notice', { kind: 'connector.changed', args: [slot] }, 5_000)
+      .catch(() => {});
+  }
 
   // ---- The ctx services -------------------------------------------------
 
@@ -756,6 +770,28 @@ export class AppSupervisor {
         parameters: decl.parameters ?? { type: 'object', properties: {} },
         timeoutMs: decl.timeoutMs,
       });
+    });
+
+    on('connectors.tools', (params: { slot: string }) => {
+      if (!(record.manifest.connectors ?? []).some((c) => c.slot === params.slot)) {
+        throw new Error(`capability.denied: connector slot ${params.slot} is not declared`);
+      }
+      return this.options.connectors
+        .toolsFor(id, [{ slot: params.slot }])
+        .map((t) => ({ name: t.definition.name }));
+    });
+
+    on('connectors.request', async (params: { slot: string; purpose?: string }) => {
+      const need = (record.manifest.connectors ?? []).find((c) => c.slot === params.slot);
+      if (!need) {
+        throw new Error(`capability.denied: connector slot ${params.slot} is not declared`);
+      }
+      return this.options.connectors.requestBind(
+        id,
+        need.slot,
+        params.purpose ?? need.purpose,
+        need.tools,
+      );
     });
 
     on('tools.file', (params: { root: string }) => {

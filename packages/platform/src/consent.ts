@@ -154,6 +154,10 @@ export class ConsentBroker {
       // 2. A read inside the deny-read set asks, whatever the tool is.
       const denyRead = path !== undefined && isInsideAny(path, this.options.denyRead);
       if (!denyRead) {
+        // 4. A connector tool only reaches an agent through the slot
+        // binding the user made and the pinned tool set they accepted;
+        // that binding is the per-connector durable grant (§8).
+        if (tool.origin === 'connector') return { run: true, by: 'grant' };
         // 3. A tool that changes nothing and sends nothing runs silently.
         // An app tool’s flags are its manifest’s consented facts, and the
         // silence they buy is recorded as the manifest’s doing.

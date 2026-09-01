@@ -14,7 +14,12 @@ export type AuthorityEvent =
   | 'skip.changed'
   | 'app.enabled'
   | 'app.disabled'
-  | 'app.dev-linked';
+  | 'app.dev-linked'
+  | 'connector.installed'
+  | 'connector.removed'
+  | 'connector.bound'
+  | 'connector.tools-accepted'
+  | 'connector.logout';
 
 export class AuthorityLog {
   constructor(private readonly file: string) {}

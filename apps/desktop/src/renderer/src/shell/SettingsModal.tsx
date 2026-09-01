@@ -3,9 +3,10 @@
  * frost is the separation. A nav column (core pages, then one page per
  * app) beside full-width content rows. Clicking outside dismisses.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type {
   AppCatalogEntry,
+  ConnectorInfo,
   Grant,
   GrantCapability,
   TierBundle,
@@ -24,14 +25,18 @@ import {
 } from '@hearthscale/ui';
 import {
   addGrant,
+  connectorAction,
   disableApp,
   enableApp,
   getTrust,
   listApps,
+  listConnectors,
   listGrants,
+  removeConnector,
   request,
   revokeGrant,
   setTrust,
+  upsertConnector,
 } from '../api.ts';
 import { applyAppearance, useAppearance } from '../appearance.tsx';
 
@@ -43,7 +48,7 @@ const CORE_PAGES: { id: PageId; name: string; icon: ReactNode }[] = [
   { id: 'permissions', name: 'Permissions', icon: <LockClosedGlyph size={14} /> },
   { id: 'keys', name: 'Keybindings', icon: <KeyboardGlyph size={14} /> },
   { id: 'providers', name: 'Providers', icon: <PackageGlyph size={14} /> },
-  { id: 'integrations', name: 'Integrations', icon: <PlugGlyph size={14} /> },
+  { id: 'connectors', name: 'Connectors', icon: <PlugGlyph size={14} /> },
 ];
 
 const KEY_ROWS = [
@@ -457,14 +462,7 @@ export function SettingsModal({
                 </>
               )}
 
-              {page === 'integrations' && (
-                <>
-                  <PageTitle title="Integrations" sub="Accounts and services apps can use." />
-                  <p style={{ fontSize: 13, color: 'var(--mut)' }}>
-                    Nothing here yet — integrations arrive with the apps that use them.
-                  </p>
-                </>
-              )}
+              {page === 'connectors' && <ConnectorsPage />}
 
               {app && (
                 <>
@@ -1102,5 +1100,288 @@ function InfoRow({ n, d, s }: { n: string; d: string; s: string }) {
       </span>
       <span style={{ fontSize: 12, color: 'var(--mut)' }}>{s}</span>
     </div>
+  );
+}
+
+/** The connector registry: install once here, grant per app on the bind
+ *  card. States, pending tools, the login relay and the add form. */
+function ConnectorsPage() {
+  const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [draft, setDraft] = useState({
+    id: '',
+    kind: 'stdio' as 'stdio' | 'http',
+    command: '',
+    url: '',
+    secretVar: '',
+    secretValue: '',
+  });
+
+  const refresh = () =>
+    void listConnectors()
+      .then(setConnectors)
+      .catch(() => {});
+  useEffect(() => {
+    refresh();
+    const timer = setInterval(refresh, 2000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const act = async (id: string, run: () => Promise<unknown>) => {
+    setBusy(id);
+    setNotice(null);
+    try {
+      await run();
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : String(e));
+    }
+    setBusy(null);
+    refresh();
+  };
+
+  const add = () =>
+    act('add', async () => {
+      const id = draft.id.trim();
+      const transport =
+        draft.kind === 'stdio'
+          ? {
+              kind: 'stdio' as const,
+              command: draft.command.trim().split(/\s+/)[0],
+              args: draft.command.trim().split(/\s+/).slice(1),
+            }
+          : { kind: 'http' as const, url: draft.url.trim() };
+      const secretRef = draft.secretVar.trim() ? `connector:${id}/${draft.secretVar.trim()}` : null;
+      await upsertConnector(
+        {
+          id,
+          transport,
+          enabled: true,
+          ...(secretRef && { envSecrets: { [draft.secretVar.trim()]: secretRef } }),
+        },
+        secretRef ? { [secretRef]: draft.secretValue } : undefined,
+      );
+      setDraft({ id: '', kind: 'stdio', command: '', url: '', secretVar: '', secretValue: '' });
+    });
+
+  const field: CSSProperties = {
+    padding: '6px 10px',
+    borderRadius: 8,
+    border: '1px solid var(--cardb)',
+    background: 'var(--hov)',
+    color: 'var(--text)',
+    fontSize: 12.5,
+    outline: 'none',
+  };
+  const chip = (label: string, onClick: () => void, strong = false) => (
+    <span
+      key={label}
+      className={strong ? 'hs-glassbtn hs-hovink' : 'hs-glassbtn'}
+      onClick={onClick}
+      style={{
+        padding: '4px 11px',
+        borderRadius: 8,
+        fontSize: 12,
+        fontWeight: strong ? 600 : undefined,
+        cursor: 'pointer',
+        userSelect: 'none',
+      }}
+    >
+      {label}
+    </span>
+  );
+
+  const stateColor: Record<string, string> = {
+    connected: 'var(--ok, #3fb950)',
+    connecting: 'var(--mut)',
+    disabled: 'var(--mut)',
+    needs_auth: 'var(--warn, #d29922)',
+    needs_client_registration: 'var(--warn, #d29922)',
+    failed: 'var(--bad)',
+  };
+
+  return (
+    <>
+      <PageTitle
+        title="Connectors"
+        sub="Servers installed once and granted per app; an app only ever names a slot."
+      />
+      {notice && <span style={{ fontSize: 12.5, color: 'var(--bad)' }}>{notice}</span>}
+      {connectors.length === 0 && (
+        <p style={{ fontSize: 13, color: 'var(--mut)' }}>Nothing installed yet.</p>
+      )}
+      {connectors.map((c) => {
+        const pending = c.tools.filter((t) => !t.pinned);
+        const isHttp = c.config.transport.kind === 'http';
+        return (
+          <div
+            key={c.config.id}
+            style={{
+              padding: '12px 14px',
+              borderRadius: 10,
+              border: '1px solid var(--cardb)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+              marginBottom: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+              <span style={{ fontSize: 13.5, fontWeight: 620, color: 'var(--text)' }}>
+                {c.config.id}
+              </span>
+              <span style={{ fontSize: 12, color: stateColor[c.state] ?? 'var(--mut)' }}>
+                {c.state.replace(/_/g, ' ')}
+              </span>
+              <span style={{ flex: 1 }} />
+              <span style={{ fontSize: 11.5, color: 'var(--mut)' }}>
+                {c.tools.filter((t) => t.pinned).length} tools · ~{c.tokenCost} tokens when bound
+              </span>
+            </div>
+            <span
+              style={{
+                fontSize: 11.5,
+                fontFamily: 'var(--font-mono)',
+                color: 'var(--mut)',
+                wordBreak: 'break-all',
+              }}
+            >
+              {c.config.transport.kind === 'stdio'
+                ? `${c.config.transport.command} ${(c.config.transport.args ?? []).join(' ')}`
+                : c.config.transport.url}
+            </span>
+            {c.error && <span style={{ fontSize: 12, color: 'var(--bad)' }}>{c.error}</span>}
+            {pending.length > 0 && (
+              <span style={{ fontSize: 12, color: 'var(--text)' }}>
+                {pending.length} tool{pending.length === 1 ? '' : 's'} waiting on your card:{' '}
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>
+                  {pending.map((t) => t.name).join(', ')}
+                </span>
+              </span>
+            )}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {c.state === 'disabled' &&
+                chip(
+                  'Connect',
+                  () => void act(c.config.id, () => connectorAction(c.config.id, 'reconnect')),
+                  true,
+                )}
+              {c.state === 'failed' &&
+                chip(
+                  'Reconnect',
+                  () => void act(c.config.id, () => connectorAction(c.config.id, 'reconnect')),
+                  true,
+                )}
+              {pending.length > 0 &&
+                chip(
+                  'Review new tools',
+                  () => void act(c.config.id, () => connectorAction(c.config.id, 'reconnect')),
+                )}
+              {isHttp &&
+                c.state === 'needs_auth' &&
+                chip(
+                  'Sign in',
+                  () =>
+                    void act(c.config.id, async () => {
+                      const outcome = await window.hearthscale.connectorLogin(c.config.id);
+                      if (outcome.error) throw new Error(outcome.error);
+                    }),
+                  true,
+                )}
+              {isHttp &&
+                c.state === 'connected' &&
+                chip(
+                  'Log out',
+                  () => void act(c.config.id, () => connectorAction(c.config.id, 'logout')),
+                )}
+              {c.state !== 'disabled' &&
+                chip(
+                  'Disconnect',
+                  () => void act(c.config.id, () => connectorAction(c.config.id, 'disconnect')),
+                )}
+              {chip('Remove', () => void act(c.config.id, () => removeConnector(c.config.id)))}
+              {busy === c.config.id && <span style={{ fontSize: 12, color: 'var(--mut)' }}>…</span>}
+            </div>
+          </div>
+        );
+      })}
+
+      <div
+        style={{
+          padding: '12px 14px',
+          borderRadius: 10,
+          border: '1px dashed var(--cardb)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+        }}
+      >
+        <span style={{ fontSize: 13, fontWeight: 620, color: 'var(--text)' }}>
+          Install a connector
+        </span>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input
+            style={{ ...field, width: 140 }}
+            placeholder="id (e.g. gmail)"
+            value={draft.id}
+            onChange={(e) => setDraft({ ...draft, id: e.target.value })}
+          />
+          <select
+            style={field}
+            value={draft.kind}
+            onChange={(e) => setDraft({ ...draft, kind: e.target.value as 'stdio' | 'http' })}
+          >
+            <option value="stdio">command (stdio)</option>
+            <option value="http">url (http)</option>
+          </select>
+          {draft.kind === 'stdio' ? (
+            <input
+              style={{ ...field, flex: 1 }}
+              placeholder="npx some-mcp-server --flag"
+              value={draft.command}
+              onChange={(e) => setDraft({ ...draft, command: e.target.value })}
+            />
+          ) : (
+            <input
+              style={{ ...field, flex: 1 }}
+              placeholder="https://mcp.example.com/mcp"
+              value={draft.url}
+              onChange={(e) => setDraft({ ...draft, url: e.target.value })}
+            />
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <input
+            style={{ ...field, width: 140 }}
+            placeholder="secret env (optional)"
+            value={draft.secretVar}
+            onChange={(e) => setDraft({ ...draft, secretVar: e.target.value })}
+          />
+          <input
+            type="password"
+            style={{ ...field, flex: 1 }}
+            placeholder="secret value — goes to the OS keychain, never a file"
+            value={draft.secretValue}
+            onChange={(e) => setDraft({ ...draft, secretValue: e.target.value })}
+          />
+          <span
+            className="hs-glassbtn hs-hovink"
+            onClick={() => {
+              if (draft.id.trim() && (draft.command.trim() || draft.url.trim())) void add();
+            }}
+            style={{
+              padding: '6px 16px',
+              borderRadius: 8,
+              fontSize: 12.5,
+              fontWeight: 600,
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            Install
+          </span>
+        </div>
+      </div>
+    </>
   );
 }

@@ -243,6 +243,68 @@ async function start(): Promise<void> {
     return shell.openExternal(url);
   });
 
+  // The surface's half of the connector OAuth relay (§8): this process
+  // owns the loopback listener and the browser; the daemon owns
+  // discovery, the verifier and the redemption.
+  ipcMain.handle('hs:connector-login', async (_event, id: string) => {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(String(id))) return { error: 'bad connector id' };
+    const { createServer } = await import('node:http');
+    const listener = createServer();
+    const port = await new Promise<number>((resolvePort) => {
+      listener.listen(0, '127.0.0.1', () => {
+        resolvePort((listener.address() as { port: number }).port);
+      });
+    });
+    const redirectUri = `http://127.0.0.1:${port}/callback`;
+    try {
+      const started = await fetch(`${conn.url}/connector/${id}/login`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${conn.token}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ redirectUri }),
+      });
+      const body = (await started.json()) as {
+        loginId?: string;
+        authorizationUrl?: string;
+        error?: string;
+      };
+      if (!started.ok || !body.loginId || !body.authorizationUrl) {
+        return { error: body.error ?? `login answered ${started.status}` };
+      }
+      const callback = await new Promise<{ code?: string; state?: string; iss?: string } | null>(
+        (resolveCallback) => {
+          const deadline = setTimeout(() => resolveCallback(null), 10 * 60_000);
+          listener.on('request', (req, resp) => {
+            const url = new URL(req.url ?? '/', redirectUri);
+            resp.end('Signed in. You can return to Hearthscale.');
+            clearTimeout(deadline);
+            resolveCallback({
+              code: url.searchParams.get('code') ?? undefined,
+              state: url.searchParams.get('state') ?? undefined,
+              iss: url.searchParams.get('iss') ?? undefined,
+            });
+          });
+          void shell.openExternal(body.authorizationUrl!);
+        },
+      );
+      if (!callback) return { error: 'the browser never came back' };
+      const finished = await fetch(`${conn.url}/connector/login/${body.loginId}/callback`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${conn.token}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(callback),
+      });
+      const outcome = (await finished.json()) as { connector?: string; error?: string };
+      return finished.ok ? { connector: outcome.connector } : { error: outcome.error };
+    } finally {
+      listener.close();
+    }
+  });
+
   // The page draws the caption symbols but never sees the pointer on them:
   // the system's buttons take those events. So the page says where its own
   // half of the bar ends and when the pointer has reached the bar, and the

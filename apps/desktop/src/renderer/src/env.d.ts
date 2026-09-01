@@ -27,6 +27,7 @@ interface Window {
     platform: string;
     openPath(path: string): Promise<string>;
     openExternal(url: string): Promise<void>;
+    connectorLogin(id: string): Promise<{ connector?: string; error?: string }>;
     realmShow(
       app: string,
       slot: { kind: 'main' | 'panel'; id?: string },

@@ -29,6 +29,8 @@
  *   GET  /session/:id/file/:name   one artifact from the session's files/
  *   GET  /ask · POST /ask/:id      open asks; first answer wins
  *   GET/POST /grant · POST /grant/revoke · GET/PUT /trust · GET /surface
+ *   GET/POST /connector · DELETE /connector/:id · POST /connector/:id/{login,reconnect,disconnect,logout}
+ *   POST /connector/login/:loginId/callback   the surface posts the browser's return
  *   GET  /event?after=             SSE: replay, then live
  *   GET  /app/:id/ui/*             an app's client half, hash-tagged
  *   POST /app/:id/call             the typed pipe to an app's backend
@@ -48,14 +50,22 @@ import {
   PLATFORM_API,
   type AskAnswer,
   type ChatMessage,
+  type ConnectorConfig,
   type EntryPart,
   type GrantCapability,
   type PlatformEvent,
   type Principal,
   type SessionEntry,
 } from '@hearthscale/contract';
-import { maybeCompact, runTurn, shortId, type AgentInstance } from '@hearthscale/agent';
+import {
+  maybeCompact,
+  runTurn,
+  shortId,
+  type AgentInstance,
+  type Tool as AgentTool,
+} from '@hearthscale/agent';
 import type { AuthorityLog } from './authority.ts';
+import type { ConnectorSupervisor } from './connectors.ts';
 import type { ConsentBroker } from './consent.ts';
 import type { GrantStore } from './grants.ts';
 import type { InferencePlane } from './inference.ts';
@@ -125,6 +135,7 @@ export interface ServerOptions {
   token: string;
   /** The design-system build, served publicly at `GET /ui/*` for realms. */
   uiDir: string;
+  connectors: ConnectorSupervisor;
 }
 
 export interface PlatformServer {
@@ -455,6 +466,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
         (body.grant.capability === 'fs.read' || body.grant.capability === 'fs.write') && {
           grant: { path: resolve(body.grant.path), capability: body.grant.capability },
         }),
+      ...(typeof body.connector === 'string' && { connector: body.connector }),
     };
     const principal = c.get('principal');
     const answered = await broker.answer(
@@ -537,6 +549,108 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   });
 
   app.get('/surface', (c) => c.json(options.surfaces.list()));
+
+  // ---- Connectors (§8): the registry, the states, the login relay ------
+
+  app.get('/connector', (c) => c.json(options.connectors.list()));
+
+  app.post('/connector', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      config?: ConnectorConfig;
+      /** Secret values by keychain reference; they land in the keychain
+       *  and never in the registry file. */
+      secrets?: Record<string, string>;
+    };
+    const config = body.config;
+    if (!config || typeof config.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(config.id)) {
+      return c.json({ error: 'a lowercase kebab-case "config.id" is required' }, 400);
+    }
+    const t = config.transport;
+    const validTransport =
+      (t?.kind === 'stdio' && typeof t.command === 'string' && t.command.length > 0) ||
+      (t?.kind === 'http' && typeof t.url === 'string' && /^https?:\/\//.test(t.url));
+    if (!validTransport) {
+      return c.json({ error: 'transport must be a stdio command or an http(s) url' }, 400);
+    }
+    try {
+      await options.connectors.upsert(config, body.secrets);
+      bumpCatalog();
+      return c.json(
+        options.connectors.list().find((i) => i.config.id === config.id),
+        201,
+      );
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  app.delete('/connector/:id', async (c) => {
+    const id = c.req.param('id');
+    if (!options.connectors.configOf(id)) return c.json({ error: 'no such connector' }, 404);
+    await options.connectors.remove(id);
+    bumpCatalog();
+    return c.json({ removed: true });
+  });
+
+  app.post('/connector/:id/login', async (c) => {
+    const id = c.req.param('id');
+    const config = options.connectors.configOf(id);
+    if (!config) return c.json({ error: 'no such connector' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { redirectUri?: string };
+    if (typeof body.redirectUri !== 'string') {
+      return c.json({ error: 'redirectUri is required' }, 400);
+    }
+    try {
+      const started = await options.connectors.oauth.startLogin(
+        config,
+        body.redirectUri,
+        c.get('principal'),
+      );
+      return c.json(started);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (message === 'needs_client_registration') {
+        options.connectors.markNeedsClientRegistration(id);
+        return c.json({ error: message }, 409);
+      }
+      return c.json({ error: message }, message === 'consent.refused' ? 403 : 400);
+    }
+  });
+
+  app.post('/connector/login/:loginId/callback', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      code?: string;
+      state?: string;
+      iss?: string;
+    };
+    try {
+      const connector = await options.connectors.oauth.finishLogin(c.req.param('loginId'), body);
+      return c.json({ connector });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  app.post('/connector/:id/reconnect', async (c) => {
+    const id = c.req.param('id');
+    if (!options.connectors.configOf(id)) return c.json({ error: 'no such connector' }, 404);
+    await options.connectors.reconnect(id);
+    return c.json({ ok: true });
+  });
+
+  app.post('/connector/:id/disconnect', async (c) => {
+    const id = c.req.param('id');
+    if (!options.connectors.configOf(id)) return c.json({ error: 'no such connector' }, 404);
+    await options.connectors.disconnect(id);
+    return c.json({ ok: true });
+  });
+
+  app.post('/connector/:id/logout', async (c) => {
+    const id = c.req.param('id');
+    if (!options.connectors.configOf(id)) return c.json({ error: 'no such connector' }, 404);
+    await options.connectors.logout(id);
+    return c.json({ ok: true });
+  });
 
   app.get('/app', (c) => c.json(apps.catalog()));
 
@@ -1026,6 +1140,33 @@ ${styles}
       for (;;) {
         const systemPrompt = await agent.prompt(sessionId);
         const agentTools = await agent.tools(sessionId);
+
+        // The tool-definition budget (§8): the app narrowed first at
+        // composition; refusal is last and names per-connector counts, so
+        // a scheduled turn fails visibly instead of thrashing the window.
+        const refusal = toolBudgetRefusal(agentTools, models.contextTokens);
+        if (refusal) {
+          const leaf = await store.leaf(sessionId);
+          const entry = await store.append(sessionId, {
+            type: 'assistant',
+            parentId: leaf,
+            parts: [],
+            model: '',
+            inference: '',
+            sandbox: 'none',
+            stop: 'refused',
+            error: refusal,
+          } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+          emitEntry(sessionId, entry);
+          bus.emit({
+            type: 'notify',
+            title: 'Too many tools for this model',
+            body: refusal,
+            sessionId,
+          });
+          return;
+        }
+
         const compacted = await maybeCompact(store, sessionId, systemPrompt, {
           provider: options.inference.provider,
           summaryModel: models.summaryModel,
@@ -1218,6 +1359,41 @@ ${styles}
 
 /** The model-facing rendering of one freshly appended user entry, for
  *  steering mid-run. */
+/** The §8 budget: every definition rides every request, so the whole set
+ *  must fit a fixed fraction of the context window. The mandatory block —
+ *  the core tools plus the app's own — must clear the floor by itself;
+ *  what remains is the connector budget. */
+const TOOL_BUDGET_FRACTION = 0.25;
+
+function toolBudgetRefusal(tools: AgentTool[], contextTokens: number): string | null {
+  const cost = (t: AgentTool) => Math.ceil(JSON.stringify(t.definition).length / 4);
+  const budget = Math.floor(contextTokens * TOOL_BUDGET_FRACTION);
+  const total = tools.reduce((sum, t) => sum + cost(t), 0);
+  if (total <= budget) return null;
+  const bySlot = new Map<string, { count: number; tokens: number }>();
+  let mandatory = 0;
+  for (const t of tools) {
+    if (t.origin !== 'connector') {
+      mandatory += cost(t);
+      continue;
+    }
+    const slot = t.definition.name.split('_')[0];
+    const entry = bySlot.get(slot) ?? { count: 0, tokens: 0 };
+    entry.count += 1;
+    entry.tokens += cost(t);
+    bySlot.set(slot, entry);
+  }
+  const perSlot = [...bySlot.entries()]
+    .map(([slot, s]) => `${slot}: ${s.count} tools (~${s.tokens} tokens)`)
+    .join(', ');
+  return (
+    `The tool definitions need ~${total} tokens but only ${budget} of the model's ` +
+    `${contextTokens}-token context are budgeted for them. The core and app tools take ` +
+    `~${mandatory}; the rest came from connectors — ${perSlot || 'none'}. ` +
+    `Narrow with a.tools.connector(slot, { include, max }), or bind fewer tools.`
+  );
+}
+
 function entryToMessage(entry: SessionEntry): ChatMessage | null {
   if (entry.type !== 'user') return null;
   const lines: string[] = [];

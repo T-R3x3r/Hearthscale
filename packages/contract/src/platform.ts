@@ -85,6 +85,21 @@ export interface Ask {
     /** What a `root` ask requests: the shape and the wanted capability. */
     shape?: 'folder' | 'file';
     want?: GrantCapability;
+    /** A `connector.bind` ask: the slot, its declared purpose, and the
+     *  installed connectors the card offers, each with the measured
+     *  prompt cost of its pinned tools. */
+    slot?: string;
+    purpose?: string;
+    choices?: { connector: string; tokenCost: number }[];
+    /** The connector a `connector.tools` or `connector.login` ask names. */
+    connector?: string;
+    /** A `connector.tools` ask: the tool names awaiting acceptance, with
+     *  the descriptions the user has never seen. */
+    tools?: { name: string; description: string }[];
+    /** A `connector.login` ask names the issuer and the loopback port
+     *  before any authorization URL is issued. */
+    issuer?: string;
+    port?: number;
   };
   createdAt: string;
   deadline: string;
@@ -95,6 +110,8 @@ export interface Ask {
 export interface AskAnswer {
   allow: boolean;
   grant?: { path: string; capability: GrantCapability };
+  /** A `connector.bind` answer: the installed connector the user chose. */
+  connector?: string;
 }
 
 /** Marker an image tool result uses to hand surfaces an artifact name;
@@ -333,10 +350,61 @@ export type PlatformEvent =
   | { type: 'app/disabled'; app: string }
   | { type: 'app/changed'; app: string }
   | { type: 'grant/changed' }
+  | { type: 'connector/status'; connector: string; state: ConnectorState; error?: string }
   /** The stream's send queue overflowed or the cursor is ahead of the
    *  writer: refetch `/hello`, the catalogs and the visible session, then
    *  resume from the last durable seq. */
   | { type: 'resync' };
+
+// ---------- Connectors (docs/PLATFORM.md §8) ----------
+
+export type ConnectorState =
+  'disabled' | 'connecting' | 'connected' | 'needs_auth' | 'needs_client_registration' | 'failed';
+
+/** One configured MCP server, owned by the daemon for the whole install.
+ *  `<data>/connectors.json` holds these, keyed by the immutable id; a
+ *  rename is a new connector. Secret values are never in the file. */
+export interface ConnectorConfig {
+  id: string;
+  transport: { kind: 'stdio'; command: string; args?: string[] } | { kind: 'http'; url: string };
+  enabled: boolean;
+  timeouts?: { connectMs?: number; callMs?: number };
+  /** Environment variable → keychain reference; the reference must match
+   *  `connector:<own id>/…`. */
+  envSecrets?: Record<string, string>;
+  /** A pre-registered OAuth client id, when the server issued one. */
+  clientId?: string;
+}
+
+/** One tool as the connector's settings page and the bind card list it.
+ *  `pinned` means the user accepted this name with this description; an
+ *  unpinned tool is pending and reaches no agent. */
+export interface ConnectorTool {
+  name: string;
+  description: string;
+  pinned: boolean;
+}
+
+/** One connector as `GET /connector` lists it. */
+export interface ConnectorInfo {
+  config: ConnectorConfig;
+  state: ConnectorState;
+  error?: string;
+  tools: ConnectorTool[];
+  /** The measured prompt cost of the pinned tool definitions, in tokens;
+   *  the bind card shows it. */
+  tokenCost: number;
+}
+
+/** One slot bound to one installed connector; the durable record in
+ *  `<data>/connector-grants.json`. `tools: '*'` binds to the set pinned
+ *  at grant time and every later addition waits on a card. */
+export interface ConnectorBinding {
+  app: string;
+  slot: string;
+  connector: string;
+  tools: string[] | '*';
+}
 
 /** What `GET /hello` answers. Before authentication only `api` and
  *  `instanceId` — enough to detect a stale discovery file, naming nothing

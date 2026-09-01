@@ -9,6 +9,8 @@ import type {
   AppCatalogEntry,
   Ask,
   AskAnswer,
+  ConnectorConfig,
+  ConnectorInfo,
   Grant,
   GrantCapability,
   PlatformEvent,
@@ -97,6 +99,16 @@ export const revokeGrant = (grant: Grant) =>
       subject: grant.subject,
     }),
   });
+
+export const listConnectors = () => api<ConnectorInfo[]>('/connector');
+
+export const upsertConnector = (config: ConnectorConfig, secrets?: Record<string, string>) =>
+  api<ConnectorInfo>('/connector', { method: 'POST', body: JSON.stringify({ config, secrets }) });
+
+export const removeConnector = (id: string) => api(`/connector/${id}`, { method: 'DELETE' });
+
+export const connectorAction = (id: string, action: 'reconnect' | 'disconnect' | 'logout') =>
+  api(`/connector/${id}/${action}`, { method: 'POST' });
 
 export const getTrust = () => api<TrustState>('/trust');
 

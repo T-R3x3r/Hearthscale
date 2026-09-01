@@ -4,11 +4,12 @@
  * discovery file and the keychain token; `dev` starts a scratch daemon
  * when none runs.
  *
- *   hearthscale dev [dir]     dev-link an app folder, rebuild and re-link on change
- *   hearthscale pack [dir]    the distributable folder, its sha256 manifest, the import list
- *   hearthscale doctor        the catalog: states, majors, capabilities, budgets
- *   hearthscale logs [app]    tail the daemon's local log, optionally one app's lines
- *   hearthscale fsck          check every session log and the index; repairs nothing
+ *   hearthscale dev [dir]              dev-link an app folder, rebuild and re-link on change
+ *   hearthscale pack [dir]             the distributable folder, its sha256 manifest, the import list
+ *   hearthscale doctor                 the catalog: states, majors, capabilities, budgets
+ *   hearthscale logs [app]             tail the daemon's local log, optionally one app's lines
+ *   hearthscale connector login <id>   host the OAuth loopback listener on this machine
+ *   hearthscale fsck                   check every session log and the index; repairs nothing
  */
 import { createHash } from 'node:crypto';
 import { existsSync, watch } from 'node:fs';
@@ -269,11 +270,118 @@ async function doctor(): Promise<void> {
         (entry.error ? ` · ERROR ${entry.error}` : ''),
     );
   }
+  const connectors = (await (await api(daemon, '/connector')).json()) as {
+    config: { id: string };
+    state: string;
+    error?: string;
+    tools: { pinned: boolean }[];
+    tokenCost: number;
+  }[];
+  for (const c of connectors) {
+    const pending = c.tools.filter((t) => !t.pinned).length;
+    console.log(
+      `connector ${c.config.id} · ${c.state} · ${c.tools.length} tools` +
+        ` · ~${c.tokenCost} tokens when bound` +
+        (pending ? ` · ${pending} pending acceptance` : '') +
+        (c.error ? ` · ERROR ${c.error}` : ''),
+    );
+  }
 }
 
 /** The folders whose sync clients corrupt an append-only log and a WAL. */
 function isInsideSynced(path: string): boolean {
   return /dropbox|onedrive|google drive|icloud/i.test(path);
+}
+
+/** `hearthscale connector login <id>`: hosts the loopback listener on
+ *  the platform machine for an install where no surface attaches. The
+ *  terminal answers the daemon's login card, like `dev` answers its
+ *  dev-link card. */
+async function connectorLogin(id: string): Promise<void> {
+  const daemon = await findDaemon();
+  if (!daemon) {
+    console.error('no running daemon was found');
+    process.exitCode = 1;
+    return;
+  }
+  const { createServer } = await import('node:http');
+  const server = createServer();
+  const port = await new Promise<number>((resolvePort) => {
+    server.listen(0, '127.0.0.1', () => {
+      resolvePort((server.address() as { port: number }).port);
+    });
+  });
+  const redirectUri = `http://127.0.0.1:${port}/callback`;
+
+  const posted = api(daemon, `/connector/${id}/login`, {
+    method: 'POST',
+    body: JSON.stringify({ redirectUri }),
+  });
+  await answerLoginAsk(daemon, id);
+  const res = await posted;
+  const body = (await res.json()) as {
+    loginId?: string;
+    authorizationUrl?: string;
+    error?: string;
+  };
+  if (!res.ok || !body.loginId || !body.authorizationUrl) {
+    console.error(`login refused: ${body.error ?? res.status}`);
+    server.close();
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`open this URL in a browser on this machine:\n\n  ${body.authorizationUrl}\n`);
+
+  const callback = await new Promise<{ code?: string; state?: string; iss?: string }>(
+    (resolveCallback) => {
+      server.on('request', (req, resp) => {
+        const url = new URL(req.url ?? '/', redirectUri);
+        resp.end('Signed in. You can close this window.');
+        resolveCallback({
+          code: url.searchParams.get('code') ?? undefined,
+          state: url.searchParams.get('state') ?? undefined,
+          iss: url.searchParams.get('iss') ?? undefined,
+        });
+      });
+    },
+  );
+  server.close();
+  const finished = await api(daemon, `/connector/login/${body.loginId}/callback`, {
+    method: 'POST',
+    body: JSON.stringify(callback),
+  });
+  const outcome = (await finished.json()) as { connector?: string; error?: string };
+  if (!finished.ok) {
+    console.error(`login failed: ${outcome.error}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`connected: ${outcome.connector}`);
+}
+
+/** Prints the daemon's login card in the terminal and answers it. */
+async function answerLoginAsk(daemon: Daemon, connector: string): Promise<void> {
+  for (let i = 0; i < 40; i++) {
+    const asks = (await (await api(daemon, '/ask')).json()) as {
+      id: string;
+      kind: string;
+      facts: { connector?: string; issuer?: string; port?: number };
+    }[];
+    const ask = asks.find((a) => a.kind === 'connector.login' && a.facts.connector === connector);
+    if (ask) {
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      const answer = await rl.question(
+        `log ${connector} in at ${ask.facts.issuer} (redirect on port ${ask.facts.port})? [y/N] `,
+      );
+      rl.close();
+      await api(daemon, `/ask/${ask.id}`, {
+        method: 'POST',
+        body: JSON.stringify({ allow: /^y(es)?$/i.test(answer.trim()) }),
+      });
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
 }
 
 async function logs(): Promise<void> {
@@ -323,7 +431,17 @@ switch (command) {
   case 'fsck':
     await import('./fsck.ts');
     break;
+  case 'connector':
+    if (args[0] === 'login' && args[1]) {
+      await connectorLogin(args[1]);
+    } else {
+      console.log('usage: hearthscale connector login <id>');
+      process.exitCode = 1;
+    }
+    break;
   default:
-    console.log('usage: hearthscale <dev [dir] | pack [dir] | doctor | logs [app] | fsck>');
+    console.log(
+      'usage: hearthscale <dev [dir] | pack [dir] | doctor | logs [app] | connector login <id> | fsck>',
+    );
     process.exitCode = command ? 1 : 0;
 }
