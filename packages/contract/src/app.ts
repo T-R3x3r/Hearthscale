@@ -184,6 +184,16 @@ export interface AppCatalogEntry {
   error?: string;
 }
 
+/** Whether a manifest is a plugin rather than an app: it publishes a
+ *  connector for other apps to use, but has no agent and no main view, so
+ *  the user never opens it directly. A plugin is absent from the sidebar
+ *  and lives in its own settings section. An app that publishes a
+ *  connector but is also interactive (an agent or a main view) stays an
+ *  app. */
+export function isPlugin(manifest: AppManifest): boolean {
+  return Boolean(manifest.publishes) && !manifest.agent && !manifest.contributes?.main;
+}
+
 /** Parses and validates a manifest object; throws with a human-readable
  *  reason on the first violation. */
 export function parseAppManifest(value: unknown): AppManifest {

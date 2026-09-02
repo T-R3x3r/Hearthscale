@@ -4,6 +4,7 @@
  * app) beside full-width content rows. Clicking outside dismisses.
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { isPlugin } from '@hearthscale/contract';
 import type {
   AppCatalogEntry,
   ConnectorInfo,
@@ -280,31 +281,40 @@ export function SettingsModal({
                 onClick={() => setPage(p.id)}
               />
             ))}
-            <span
-              style={{
-                padding: '10px 10px 5px',
-                fontSize: 12,
-                fontWeight: 620,
-                color: 'var(--text)',
-              }}
-            >
-              Apps
-            </span>
-            {apps.map((a) => (
-              <NavRow
-                key={a.manifest.id}
-                icon={
-                  a.manifest.id === 'chat' ? (
-                    <Mark width={14} height={11} />
-                  ) : (
-                    <PlugGlyph size={14} />
-                  )
-                }
-                name={a.manifest.name}
-                selected={page === `p-${a.manifest.id}`}
-                onClick={() => setPage(`p-${a.manifest.id}`)}
-              />
-            ))}
+            <NavHeader>Apps</NavHeader>
+            {apps
+              .filter((a) => !isPlugin(a.manifest))
+              .map((a) => (
+                <NavRow
+                  key={a.manifest.id}
+                  icon={
+                    a.manifest.id === 'chat' ? (
+                      <Mark width={14} height={11} />
+                    ) : (
+                      <PackageGlyph size={14} />
+                    )
+                  }
+                  name={a.manifest.name}
+                  selected={page === `p-${a.manifest.id}`}
+                  onClick={() => setPage(`p-${a.manifest.id}`)}
+                />
+              ))}
+            {apps.some((a) => isPlugin(a.manifest)) && (
+              <>
+                <NavHeader>Plugins</NavHeader>
+                {apps
+                  .filter((a) => isPlugin(a.manifest))
+                  .map((a) => (
+                    <NavRow
+                      key={a.manifest.id}
+                      icon={<PlugGlyph size={14} />}
+                      name={a.manifest.name}
+                      selected={page === `p-${a.manifest.id}`}
+                      onClick={() => setPage(`p-${a.manifest.id}`)}
+                    />
+                  ))}
+              </>
+            )}
           </div>
 
           <div
@@ -478,8 +488,22 @@ export function SettingsModal({
                 <>
                   <PageTitle
                     title={app.manifest.name}
-                    sub={app.manifest.description ?? 'An installed app.'}
+                    sub={
+                      app.manifest.description ??
+                      (isPlugin(app.manifest)
+                        ? 'A plugin other apps can use.'
+                        : 'An installed app.')
+                    }
                   />
+                  {isPlugin(app.manifest) && app.manifest.publishes && (
+                    <span style={{ fontSize: 12.5, color: 'var(--mut)', margin: '0 0 8px' }}>
+                      A plugin: no window of its own. It publishes the{' '}
+                      <span style={{ fontFamily: 'var(--font-mono)' }}>
+                        {app.manifest.publishes.connector}
+                      </span>{' '}
+                      connector that your apps bind to.
+                    </span>
+                  )}
                   {app.state === 'needs-review' && (
                     <div
                       style={{
@@ -1196,6 +1220,15 @@ function FolderPicker({
         </span>
       </div>
     </div>
+  );
+}
+
+/** A section label in the settings nav column. */
+function NavHeader({ children }: { children: ReactNode }) {
+  return (
+    <span style={{ padding: '10px 10px 5px', fontSize: 12, fontWeight: 620, color: 'var(--text)' }}>
+      {children}
+    </span>
   );
 }
 

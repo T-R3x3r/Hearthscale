@@ -1469,6 +1469,14 @@ it works unchanged when the tab and the tools are on different machines.
   providing app's enablement is the connector's lifecycle, tool calls ride the
   existing app-host channel, and the slot, bind card, per-connector grants and
   tool pinning apply unchanged. No MCP process, no new auth path.
+- **A publisher with no agent and no main view is a plugin, not an app**
+  (decided 2026-09-02, `isPlugin` in `contract/src/app.ts`). An _app_ is
+  something the user opens — it has an agent or a main view and appears in the
+  sidebar. A _plugin_ only publishes a connector for other apps to bind; it
+  has no window of its own, never appears in the sidebar, and lives in a
+  separate **Plugins** section of settings. The browser is a plugin. An app
+  that publishes a connector but is also interactive stays an app. The
+  distinction is derived from the manifest, not a declared field.
 - The client never fetches chrome from a third party: favicons, fonts and
   icons are vendored or proxied by the daemon. `packages/ui/src/theme.css`
   still imports JetBrains Mono from Google Fonts; Slice 3 vendors it.
