@@ -1,7 +1,7 @@
 {
   "id": "browser",
   "name": "Browser",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": 1,
   "description": "The shell's own Chromium as tools: the agent browses in front of the user, signed in as the user, and hands the tab over at a login wall.",
   "disclosures": {

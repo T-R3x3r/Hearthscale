@@ -62,6 +62,7 @@ module.exports = defineApp({
       if (typeof out.title === 'string' && CHALLENGE.test(out.title)) {
         const answer = await ctx.ask({
           kind: 'handoff',
+          session: sessionId,
           facts: {
             argumentsText: `"${out.title}" at ${out.url} looks like a check only you can pass. Take the browser tab, solve it, then approve to continue.`,
           },

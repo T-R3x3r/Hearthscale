@@ -444,11 +444,7 @@ export function ChatView(props: ChatViewProps) {
       void listAsks()
         .then((asks) =>
           setAsk(
-            asks.find(
-              (a) =>
-                (a.kind === 'tool' || a.kind === 'sandbox.violation') &&
-                a.sessionId === props.sessionId,
-            ) ?? null,
+            asks.find((a) => sessionCardKind(a.kind) && a.sessionId === props.sessionId) ?? null,
           ),
         )
         .catch(() => {});
@@ -460,10 +456,7 @@ export function ChatView(props: ChatViewProps) {
       // Asks are addressed events: a tool ask belonging to this session
       // parks the turn on the card below the transcript.
       if (event.type === 'ask/opened') {
-        if (
-          (event.ask.kind === 'tool' || event.ask.kind === 'sandbox.violation') &&
-          event.ask.sessionId === sessionRef.current
-        ) {
+        if (sessionCardKind(event.ask.kind) && event.ask.sessionId === sessionRef.current) {
           setAsk(event.ask);
         }
         return;
@@ -1565,6 +1558,18 @@ function SessionImage({ sessionId, name }: { sessionId: string; name: string }) 
   );
 }
 
+/** The ask kinds that park a card below this session's transcript: the
+ *  tool and sandbox gates, the signed-in origin gate (§7.11), and any
+ *  app-declared kind (`app:<id>/<kind>`) such as the browser handoff. */
+function sessionCardKind(kind: string): boolean {
+  return (
+    kind === 'tool' ||
+    kind === 'sandbox.violation' ||
+    kind === 'origin.read' ||
+    kind.startsWith('app:')
+  );
+}
+
 /** The permission ask: dashed border, no fill — nothing has happened yet.
  *  The card states what will happen from core-computed facts: the resolved
  *  path, the command, the tool name. A grant is never offered on a
@@ -1585,20 +1590,28 @@ function PermissionAsk({
   const detail = ask.facts.command ?? path;
   const grantable = (tool === 'write' || tool === 'edit') && path && !ask.facts.denyRead;
   const violation = ask.kind === 'sandbox.violation';
+  const origin = ask.kind === 'origin.read' ? (ask.facts.origin ?? '') : null;
+  /** An app-declared ask (`app:<id>/<kind>`): the app that raised it. */
+  const appAsk = ask.kind.startsWith('app:') ? ask.kind.slice(4).split('/')[0] : null;
   const denied = [...(ask.facts.paths ?? []), ...(ask.facts.hosts ?? [])];
-  const label = violation
-    ? ask.facts.notPreChecked
-      ? 'PERMISSION · NOT PRE-CHECKED'
-      : 'PERMISSION · SANDBOX'
-    : ask.facts.denyRead
-      ? 'PERMISSION · PROTECTED PATH'
-      : tool === 'write' || tool === 'edit'
-        ? 'PERMISSION · FILE WRITE'
-        : tool === 'bash'
-          ? ask.facts.unsandboxed
-            ? 'PERMISSION · RUN COMMAND (UNSANDBOXED)'
-            : 'PERMISSION · RUN COMMAND'
-          : `PERMISSION · ${tool.toUpperCase()}`;
+  const label =
+    origin !== null
+      ? 'PERMISSION · SIGNED-IN ORIGIN'
+      : appAsk
+        ? `THE ${appAsk.toUpperCase()} APP ASKS`
+        : violation
+          ? ask.facts.notPreChecked
+            ? 'PERMISSION · NOT PRE-CHECKED'
+            : 'PERMISSION · SANDBOX'
+          : ask.facts.denyRead
+            ? 'PERMISSION · PROTECTED PATH'
+            : tool === 'write' || tool === 'edit'
+              ? 'PERMISSION · FILE WRITE'
+              : tool === 'bash'
+                ? ask.facts.unsandboxed
+                  ? 'PERMISSION · RUN COMMAND (UNSANDBOXED)'
+                  : 'PERMISSION · RUN COMMAND'
+                : `PERMISSION · ${tool.toUpperCase()}`;
   return (
     <div
       style={{
@@ -1625,8 +1638,28 @@ function PermissionAsk({
         </span>
       </div>
       <span style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.6 }}>
-        The agent wants to {tool === 'bash' ? 'run' : tool}{' '}
-        {detail && (
+        {origin !== null && (
+          <>
+            {ask.principal.kind === 'app' ? ask.principal.id : 'The agent'} wants to read{' '}
+            <span
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: 11.5,
+                padding: '1px 6px',
+                borderRadius: 6,
+                background: 'var(--hov)',
+                wordBreak: 'break-all',
+              }}
+            >
+              {origin}
+            </span>{' '}
+            — a site you are signed in to, so it reads what your account can see. Allowing covers
+            this origin from now on.
+          </>
+        )}
+        {appAsk && <>{ask.facts.argumentsText ?? 'The app asks for your go-ahead.'}</>}
+        {origin === null && !appAsk && <>The agent wants to {tool === 'bash' ? 'run' : tool} </>}
+        {origin === null && !appAsk && detail && (
           <span
             style={{
               fontFamily: 'var(--font-mono)',
@@ -1640,7 +1673,7 @@ function PermissionAsk({
             {detail}
           </span>
         )}
-        {!detail && tool}.
+        {origin === null && !appAsk && <>{!detail && tool}.</>}
         {ask.facts.denyRead && (
           <> This path holds credentials or another program's secrets, so even a read asks.</>
         )}

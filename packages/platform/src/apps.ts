@@ -1038,16 +1038,24 @@ export class AppSupervisor {
       },
     );
 
-    on('ask', async (params: { kind: string; facts: Record<string, unknown> }) => {
-      const declared = record.manifest.contributes?.askKinds?.some((k) => k.kind === params.kind);
-      if (!declared) throw new Error(`ask kind "${params.kind}" is not declared in app.json`);
-      const resolution = await this.options.broker.ask(
-        `app:${id}/${params.kind}`,
-        principal,
-        params.facts as never,
-      );
-      return { allow: resolution?.answer.allow === true };
-    });
+    on(
+      'ask',
+      async (params: { kind: string; facts: Record<string, unknown>; session?: string }) => {
+        const declared = record.manifest.contributes?.askKinds?.some((k) => k.kind === params.kind);
+        if (!declared) throw new Error(`ask kind "${params.kind}" is not declared in app.json`);
+        // A session names where the card renders — below that transcript,
+        // beside the tab the app is driving. A publishing app may name a
+        // session it does not own (the browser drives another app's tab),
+        // so the ask carries the session without an ownership check.
+        const resolution = await this.options.broker.ask(
+          `app:${id}/${params.kind}`,
+          principal,
+          params.facts as never,
+          typeof params.session === 'string' ? params.session : undefined,
+        );
+        return { allow: resolution?.answer.allow === true };
+      },
+    );
 
     on(
       'events.emit',
