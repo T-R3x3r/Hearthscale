@@ -89,19 +89,23 @@ else. Tools a person runs (`hearthscale fsck`, the release script in
 ## Layout
 
 What exists today. `PLATFORM.md` §12 is the layout this becomes; §13 says in
-which slice each move happens.
+which slice each move happens, and its **Build status** subsection lists which
+slices are built and verified, what is deferred (accounts, remote surfaces),
+and what is declared but not yet implemented (`sessions.spawn`, `/account/*`).
 
 ```
 apps/
   desktop/     The Electron client. It attaches to a running platform through
-               the discovery file, otherwise starts it in-process; the
-               standalone hearthp daemon arrives in Slice 6. One realm
+               the discovery file, otherwise starts it in-process. One realm
                (WebContentsView) per app draws that app's UI.
   hearthp/     The `hearthscale` CLI: dev, pack, doctor, logs, fsck.
   inference/   The Rust inference client — its own Cargo workspace.
     hearthd/     The daemon: engine supervision, models, iroh, the contract.
     shell/       The Tauri shell (tray, dashboard); shell/ui is the one pnpm member inside.
-  api/         Express — accounts and the device directory (PLATFORM.md §11).
+  api/         Express — the §11 accounts and device-directory cloud service.
+               It deploys from `main`; this branch does not merge, so the
+               platform's `/account/*` routes and the Account card are unbuilt
+               and it has never run against this rebuild (PLATFORM.md §13).
   landing/     hearthscale.com — the marketing site.
 packages/
   ui/          @hearthscale/ui — the design system: theme + components. The
@@ -121,6 +125,8 @@ packages/
   db/          The Drizzle/Postgres layer behind apps/api.
 bundled/
   chat/        The default chat app, installed into <data>/apps at boot.
+  browser/     The first-party browser app (Slice 8): publishes the `browser`
+               connector other apps bind; its tools drive the shell's Chromium.
 examples/
   coding-app/  The reference third-party app: own tools, per-session memory,
                a diff panel drawn in its own realm.

@@ -770,7 +770,9 @@ index }`.
 
 About 55 routes. Growth happens under `/app/<id>/…`, never in the core table.
 `POST /app/:id/revoke` drops every grant, root and connector binding of an app
-while keeping the app enabled (§5.5).
+while keeping the app enabled (§5.5). This table is the target; `GET /health`,
+`GET /fs/bytes` and the `/account/*` group are not built yet, and `GET /session`
+parses only `app` and `updatedAfter` today — §13 Build status is the ledger.
 
 - **`/fs/*` resolves against a root set, never an ambient path**: the union of
   the caller's granted roots, the open session's cwd, and paths the user chose
@@ -1880,6 +1882,81 @@ log; Slice 5 before connector processes are fenced, because the fence is the
 sandbox provider. Each slice names the **minimal client wiring** it needs;
 there is no other frontend work in this plan. Each slice also states what the
 user can do at its end, because engineering gates are not a product.
+
+### Build status (2026-09-02)
+
+Slices 1 to 8 are committed on `feat/greenfield` and verified by hand through
+the real client. The slice prose below is the design and reads in the future
+tense; this subsection is the truth of what stands today, so the two do not
+have to be reconciled by reading code.
+
+**Built and verified.**
+
+- **Slices 1 to 3** — the cleaned ground with a principal on every call, the
+  append-only log with the event stream and `fsck`, and apps as forked
+  processes each in its own realm with the SDK. The daily-driver foundation.
+- **Slice 4** — connectors: installed once, authorized per app through the
+  bind card, tools pinned by name and description, OAuth for HTTP servers.
+- **Slice 5** — the sandbox, **Windows only**. Enforcement is real (a
+  dedicated account, filesystem ACLs, a WFP network fence); the macOS and
+  Linux providers report `none` and are unbuilt (§9). A machine without
+  enforcement asks for every shell command instead.
+- **Slice 6** — remote reach: the iroh transport, pairing by ticket and
+  confirmed fingerprint, the desktop's loopback proxy, and the inference
+  relay, built and verified over loopback and against a real `hearthd`. See
+  the deferred list for what still needs a second machine.
+- **Slice 7** — the core PDF reader and app-contributed readers with
+  promotion, the scheduler and heartbeat, and notifications; verified end to
+  end (a 1,000-page PDF answers its first page in ~20 ms; a heartbeat fires
+  headless with one notification).
+- **Slice 8** — the browser as a first-party app publishing the `browser`
+  connector; verified live in the desktop, including sign-in persistence
+  across a restart, the login-wall handoff, the per-origin read grant asked
+  once per app, and the headless hidden-window drive.
+
+**Deferred — the code is written or partway, the verification needs
+infrastructure that is not here yet.**
+
+- **The §11 directory service and accounts.** The cloud half exists
+  (`apps/api` directory and link routes, `packages/db`'s `linkedDevice`
+  table), but the platform's `/account/*` routes and the desktop Account card
+  are not built, the RFC 8628 device-code flow named in §11 is not yet coded
+  (auth today is device-token-hash only), and none of it has run against the
+  deployed api, because the api deploys from `main` and this branch does not
+  merge. This blocks the account-wide memory app.
+- **iroh remote surfaces are turned off.** The transport and boot wiring are
+  complete, but every entry point that launches the platform — the desktop,
+  `hearthp` and the dev runner — passes `iroh: false`, pending the desktop
+  pair-by-ticket UI and the platform picker. The remote surface is dormant.
+- **The §10 remote engine.** `boot.ts` reads `<data>/inference.json` and dials
+  a remote `hearthd` over iroh when it names one, but nothing writes that
+  file; exercising it needs a second machine or GPU box.
+
+**Declared but not implemented — a name in the contract that no runtime path
+reaches yet.**
+
+- **`sessions.spawn`** (and the SDK's `continue`/`wait`): present in the
+  capability union and the SDK types, with no handler and no child-grant
+  narrowing. The router app is what builds it.
+- **`addons` and `worker`**: these only relax the Node permission fence; there
+  is no `ctx` surface behind them.
+- **`heartbeat` as a `uses` capability is inert** — the heartbeat runs from the
+  manifest's `contributes.heartbeat`, folded by the scheduler, not from the
+  capability flag.
+- **Routes in §6.3 with no platform implementation yet**: `GET /health`,
+  `GET /fs/bytes` (ranged reads exist only as the internal `files.bytes` RPC an
+  app reader uses), and the entire `/account/*` group. `GET /session` parses
+  only `app` and `updatedAfter`, not the `limit`, `before` and `q` the table
+  advertises.
+
+**Not started (planned next; neither is a numbered slice).**
+
+- **The router app** — task classification and specialist delegation, which
+  drives out `sessions.spawn` and child grants; the plan's completeness test
+  (§10). Buildable now; nothing external blocks it.
+- **The account-wide memory app** — waits on accounts above.
+- **The standing release script** below has not been assembled into a runnable
+  by-hand checklist.
 
 **Slice 1 — clean the ground, give the wire a caller.**
 _At the end:_ the same product as today, minus its live defects, with a
