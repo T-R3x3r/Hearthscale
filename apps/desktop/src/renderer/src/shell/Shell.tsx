@@ -61,7 +61,9 @@ import { ChatView } from './ChatView.tsx';
 import { PANEL_DEFAULT, RightPanel, newTabId, type PanelState } from './RightPanel.tsx';
 import { Sidebar, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
-import { SettingsModal } from './SettingsModal.tsx';
+import { SettingsNav } from './settings/SettingsNav.tsx';
+import { SettingsView } from './settings/SettingsView.tsx';
+import { searchSettings, useSettingsIndex } from './settings/search.ts';
 
 const GRAIN =
   'url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E)';
@@ -91,8 +93,8 @@ export function Shell() {
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
   const [globalAsk, setGlobalAsk] = useState<Ask | null>(null);
   const [ctxPct, setCtxPct] = useState(0);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsPage, setSettingsPage] = useState<string | undefined>();
+  const [settings, setSettings] = useState<{ page: string; query: string } | null>(null);
+  const lastSettingsPage = useRef('general');
   const [rdrag, setRdrag] = useState(false);
   const [vswitch, setVswitch] = useState(false);
 
@@ -271,6 +273,24 @@ export function Shell() {
     setMenu(anchorFrom(key, e));
   };
 
+  // Settings is a mode of the window: the sidebar becomes its nav and the
+  // body its pages. The gear reopens the page last visited.
+  const openSettings = (page?: string) => {
+    if (page) lastSettingsPage.current = page;
+    setSettings({ page: lastSettingsPage.current, query: '' });
+  };
+  const closeSettings = () => setSettings(null);
+  const setSettingsPage = (page: string) => {
+    lastSettingsPage.current = page;
+    setSettings({ page, query: '' });
+  };
+  const setSettingsQuery = (query: string) => setSettings((s) => (s ? { ...s, query } : s));
+  const settingsIndex = useSettingsIndex(apps, settings !== null);
+  const settingsHits = settings?.query.trim()
+    ? searchSettings(settingsIndex, settings.query)
+    : null;
+  const settingsPages = settingsHits ? new Set(settingsHits.map((h) => h.page)) : null;
+
   const session = sessions.find((s) => s.id === selSession) ?? null;
   const memKey = selSession ?? `new:${selAppId}`;
   const mem = memory[memKey] ?? {};
@@ -330,7 +350,10 @@ export function Shell() {
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.shiftKey || e.altKey) return;
       const key = e.key.toLowerCase();
-      if (key === 'b') {
+      if (key === ',') {
+        e.preventDefault();
+        openSettings();
+      } else if (key === 'b') {
         e.preventDefault();
         setCollapsed((c) => !c);
       } else if (key === '.') {
@@ -356,7 +379,7 @@ export function Shell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, [panel, memKey]);
 
   const localModels = useMemo(
     () => (bundle?.models ?? []).filter((m) => m.role === 'chat' && !m.location),
@@ -476,35 +499,51 @@ export function Shell() {
         }}
       />
 
-      <TitleBar onSettings={() => setSettingsOpen(true)} />
+      <TitleBar
+        settingsOpen={settings !== null}
+        onSettings={() => (settings ? closeSettings() : openSettings())}
+      />
 
       <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
         <div
           className="hs-side"
           style={{ flex: 'none', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
         >
-          <Sidebar
-            collapsed={collapsed}
-            apps={shellApps}
-            sessions={sessions}
-            selectedSession={selSession}
-            selectedApp={selAppId}
-            openLists={openLists}
-            menuApp={menuApp}
-            menuSession={menuSession}
-            onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
-            onOpenApp={openApp}
-            onOpenSession={openSession}
-            onNewSession={newSession}
-            onAppMenu={(id, e) => {
-              setMenuApp(id);
-              openMenu('app-row', e);
-            }}
-            onSessionMenu={(id, e) => {
-              setMenuSession(id);
-              openMenu('session', e);
-            }}
-          />
+          {settings ? (
+            <SettingsNav
+              collapsed={collapsed}
+              apps={apps}
+              page={settings.page}
+              query={settings.query}
+              visiblePages={settingsPages}
+              onPage={setSettingsPage}
+              onQuery={setSettingsQuery}
+              onBack={closeSettings}
+            />
+          ) : (
+            <Sidebar
+              collapsed={collapsed}
+              apps={shellApps}
+              sessions={sessions}
+              selectedSession={selSession}
+              selectedApp={selAppId}
+              openLists={openLists}
+              menuApp={menuApp}
+              menuSession={menuSession}
+              onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
+              onOpenApp={openApp}
+              onOpenSession={openSession}
+              onNewSession={newSession}
+              onAppMenu={(id, e) => {
+                setMenuApp(id);
+                openMenu('app-row', e);
+              }}
+              onSessionMenu={(id, e) => {
+                setMenuSession(id);
+                openMenu('session', e);
+              }}
+            />
+          )}
         </div>
 
         <div style={{ position: 'relative', flex: 1, minWidth: 0, padding: '0 6px 6px 4px' }}>
@@ -521,234 +560,249 @@ export function Shell() {
               flexDirection: 'column',
             }}
           >
-            <div
-              style={{
-                position: 'relative',
-                zIndex: 20,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                height: 46,
-                flex: 'none',
-                padding: '0 12px 0 8px',
-                borderBottom: '1px solid var(--line)',
-              }}
-            >
-              <span
-                className="hs-tipwrap hs-hovmut"
-                onClick={() => setCollapsed((c) => !c)}
-                style={{
-                  position: 'relative',
-                  display: 'grid',
-                  placeItems: 'center',
-                  width: 30,
-                  height: 30,
-                  borderRadius: 6,
-                  color: 'var(--dim)',
-                  cursor: 'pointer',
-                }}
-              >
-                {collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
-                <Tip style={{ top: 34, left: 0 }} title="Toggle sidebar" chip="Ctrl+B" />
-              </span>
-
-              <span
-                className={appHasSessions ? 'hs-tipwrap hs-hovbox' : undefined}
-                onClick={appHasSessions ? () => newSession(selAppId) : undefined}
-                style={{
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  height: 30,
-                  margin: '0 -6px',
-                  padding: '0 6px',
-                  borderRadius: 6,
-                  cursor: appHasSessions ? 'pointer' : undefined,
-                  userSelect: 'none',
-                }}
-              >
-                <span
-                  style={{
-                    display: 'grid',
-                    placeItems: 'center',
-                    width: 22,
-                    height: 22,
-                    transform: 'translateY(-1px)',
-                    color: 'var(--text)',
-                  }}
-                >
-                  {appLogo}
-                </span>
-                <span
-                  style={{
-                    fontSize: 15.5,
-                    fontWeight: 620,
-                    color: 'var(--mut)',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {appName}
-                </span>
-                {appHasSessions && <Tip style={{ top: 34, left: 0 }} title="New session" />}
-              </span>
-              {session && (
-                <>
-                  <span
-                    style={{
-                      fontSize: 18.5,
-                      fontWeight: 620,
-                      color: 'var(--dim)',
-                      transform: 'scaleY(1.12)',
-                    }}
-                  >
-                    /
-                  </span>
-                  <span
-                    style={{
-                      fontSize: 15.5,
-                      fontWeight: 620,
-                      color: 'var(--text)',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      minWidth: 0,
-                    }}
-                  >
-                    {session.title}
-                  </span>
-                </>
-              )}
-
-              <span style={{ flex: 1 }} />
-              {showChat && modelInfo && (
-                <span
-                  className={`hs-tipwrap hs-hovbox${menu?.key === 'model' ? ' hs-boxsel' : ''}`}
-                  onClick={(e) => openMenu('model', e)}
+            {settings ? (
+              <SettingsView
+                page={settings.page}
+                query={settings.query}
+                hits={settingsHits}
+                apps={apps}
+                bundle={bundle}
+                collapsed={collapsed}
+                onToggleCollapsed={() => setCollapsed((c) => !c)}
+                onPage={setSettingsPage}
+                onQuery={setSettingsQuery}
+                onClose={closeSettings}
+                onAppsChanged={() => void listApps().then(setApps)}
+              />
+            ) : (
+              <>
+                <div
                   style={{
                     position: 'relative',
+                    zIndex: 20,
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 6,
-                    height: 26,
-                    padding: '0 8px',
-                    borderRadius: 6,
-                    cursor: 'pointer',
-                    userSelect: 'none',
+                    gap: 10,
+                    height: 46,
+                    flex: 'none',
+                    padding: '0 12px 0 8px',
+                    borderBottom: '1px solid var(--line)',
                   }}
                 >
-                  {modelIsCloud ? (
-                    <CloudGlyph size={16} style={{ color: 'var(--mut)' }} />
-                  ) : (
-                    <LaptopGlyph size={16} style={{ color: 'var(--mut)' }} />
-                  )}
                   <span
+                    className="hs-tipwrap hs-hovmut"
+                    onClick={() => setCollapsed((c) => !c)}
                     style={{
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: 11,
-                      letterSpacing: '0.1em',
-                      color: 'var(--mut)',
-                      textTransform: 'uppercase',
+                      position: 'relative',
+                      display: 'grid',
+                      placeItems: 'center',
+                      width: 30,
+                      height: 30,
+                      borderRadius: 6,
+                      color: 'var(--dim)',
+                      cursor: 'pointer',
                     }}
                   >
-                    {modelInfo.name}
+                    {collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
+                    <Tip style={{ top: 34, left: 0 }} title="Toggle sidebar" chip="Ctrl+B" />
                   </span>
-                  <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />
-                  {menu?.key !== 'model' && (
-                    <Tip
-                      style={{ top: 32, right: 0 }}
-                      title={modelIsCloud ? 'Runs in the cloud' : 'Runs locally'}
-                      sub={
-                        modelIsCloud
-                          ? `via ${modelId?.split(':')[1]?.split('/')[0] ?? 'provider'}`
-                          : 'on this computer'
-                      }
-                    />
+
+                  <span
+                    className={appHasSessions ? 'hs-tipwrap hs-hovbox' : undefined}
+                    onClick={appHasSessions ? () => newSession(selAppId) : undefined}
+                    style={{
+                      position: 'relative',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      height: 30,
+                      margin: '0 -6px',
+                      padding: '0 6px',
+                      borderRadius: 6,
+                      cursor: appHasSessions ? 'pointer' : undefined,
+                      userSelect: 'none',
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'grid',
+                        placeItems: 'center',
+                        width: 22,
+                        height: 22,
+                        transform: 'translateY(-1px)',
+                        color: 'var(--text)',
+                      }}
+                    >
+                      {appLogo}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 15.5,
+                        fontWeight: 620,
+                        color: 'var(--mut)',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {appName}
+                    </span>
+                    {appHasSessions && <Tip style={{ top: 34, left: 0 }} title="New session" />}
+                  </span>
+                  {session && (
+                    <>
+                      <span
+                        style={{
+                          fontSize: 18.5,
+                          fontWeight: 620,
+                          color: 'var(--dim)',
+                          transform: 'scaleY(1.12)',
+                        }}
+                      >
+                        /
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 15.5,
+                          fontWeight: 620,
+                          color: 'var(--text)',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          minWidth: 0,
+                        }}
+                      >
+                        {session.title}
+                      </span>
+                    </>
                   )}
-                </span>
-              )}
-              {showChat && (
-                <span
-                  className="hs-tipwrap hs-hovmut"
-                  onClick={togglePanel}
+
+                  <span style={{ flex: 1 }} />
+                  {showChat && modelInfo && (
+                    <span
+                      className={`hs-tipwrap hs-hovbox${menu?.key === 'model' ? ' hs-boxsel' : ''}`}
+                      onClick={(e) => openMenu('model', e)}
+                      style={{
+                        position: 'relative',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        height: 26,
+                        padding: '0 8px',
+                        borderRadius: 6,
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                      }}
+                    >
+                      {modelIsCloud ? (
+                        <CloudGlyph size={16} style={{ color: 'var(--mut)' }} />
+                      ) : (
+                        <LaptopGlyph size={16} style={{ color: 'var(--mut)' }} />
+                      )}
+                      <span
+                        style={{
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: 11,
+                          letterSpacing: '0.1em',
+                          color: 'var(--mut)',
+                          textTransform: 'uppercase',
+                        }}
+                      >
+                        {modelInfo.name}
+                      </span>
+                      <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />
+                      {menu?.key !== 'model' && (
+                        <Tip
+                          style={{ top: 32, right: 0 }}
+                          title={modelIsCloud ? 'Runs in the cloud' : 'Runs locally'}
+                          sub={
+                            modelIsCloud
+                              ? `via ${modelId?.split(':')[1]?.split('/')[0] ?? 'provider'}`
+                              : 'on this computer'
+                          }
+                        />
+                      )}
+                    </span>
+                  )}
+                  {showChat && (
+                    <span
+                      className="hs-tipwrap hs-hovmut"
+                      onClick={togglePanel}
+                      style={{
+                        position: 'relative',
+                        display: 'grid',
+                        placeItems: 'center',
+                        width: 30,
+                        height: 30,
+                        borderRadius: 6,
+                        color: 'var(--dim)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {panel.open ? <PanelOpenGlyph size={16} /> : <PanelClosedGlyph size={16} />}
+                      <Tip style={{ top: 34, right: 0 }} title="Toggle panel" chip="Ctrl+." />
+                    </span>
+                  )}
+                </div>
+
+                <div
+                  className="hs-crow"
                   style={{
                     position: 'relative',
-                    display: 'grid',
-                    placeItems: 'center',
-                    width: 30,
-                    height: 30,
-                    borderRadius: 6,
-                    color: 'var(--dim)',
-                    cursor: 'pointer',
+                    flex: 1,
+                    minHeight: 0,
+                    overflow: 'hidden',
+                    display: 'flex',
                   }}
                 >
-                  {panel.open ? <PanelOpenGlyph size={16} /> : <PanelClosedGlyph size={16} />}
-                  <Tip style={{ top: 34, right: 0 }} title="Toggle panel" chip="Ctrl+." />
-                </span>
-              )}
-            </div>
-
-            <div
-              className="hs-crow"
-              style={{
-                position: 'relative',
-                flex: 1,
-                minHeight: 0,
-                overflow: 'hidden',
-                display: 'flex',
-              }}
-            >
-              <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-                {showChat ? (
-                  <ChatView
-                    sessionId={selSession}
-                    draft={mem.draft ?? ''}
-                    onDraftChange={(text) => patchMem({ draft: text })}
-                    attached={mem.attached ?? []}
-                    onAttachedChange={(paths) => patchMem({ attached: paths })}
-                    ensureSession={ensureSession}
-                    refreshSessions={refreshSessions}
-                    subscribeTurn={subscribeTurn}
-                    model={mem.model ?? session?.model}
-                    contextTokens={contextTokens}
-                    onCtxClick={(e) => openMenu('ctx', e)}
-                    ctxMenuOpen={menu?.key === 'ctx'}
-                    onContextPct={setCtxPct}
-                    serverAsk={
-                      globalAsk ? (
-                        <GlobalAskBody
-                          ask={globalAsk}
-                          onAnswer={(answer) => void answerAsk(globalAsk.id, answer)}
-                          onInstall={() => {
-                            setSettingsPage('connectors');
-                            setSettingsOpen(true);
-                          }}
-                        />
-                      ) : null
-                    }
-                  />
-                ) : (
-                  <AppMainView app={selAppId} kind={mainKind} />
-                )}
-              </div>
-              {showChat && (
-                <RightPanel
-                  state={panel}
-                  appPanels={(selApp?.manifest.contributes?.panels ?? []).map((p) => ({
-                    app: selApp!.manifest.id,
-                    id: p.id,
-                    title: p.title,
-                  }))}
-                  onChange={patchPanel}
-                  onResizing={setRdrag}
-                  onAttach={attachFile}
-                  onFileMenu={(path, e) => {
-                    setMenuFile(path);
-                    openMenu('file', e);
-                  }}
-                />
-              )}
-            </div>
+                  <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+                    {showChat ? (
+                      <ChatView
+                        sessionId={selSession}
+                        draft={mem.draft ?? ''}
+                        onDraftChange={(text) => patchMem({ draft: text })}
+                        attached={mem.attached ?? []}
+                        onAttachedChange={(paths) => patchMem({ attached: paths })}
+                        ensureSession={ensureSession}
+                        refreshSessions={refreshSessions}
+                        subscribeTurn={subscribeTurn}
+                        model={mem.model ?? session?.model}
+                        contextTokens={contextTokens}
+                        onCtxClick={(e) => openMenu('ctx', e)}
+                        ctxMenuOpen={menu?.key === 'ctx'}
+                        onContextPct={setCtxPct}
+                        serverAsk={
+                          globalAsk ? (
+                            <GlobalAskBody
+                              ask={globalAsk}
+                              onAnswer={(answer) => void answerAsk(globalAsk.id, answer)}
+                              onInstall={() => openSettings('connectors')}
+                            />
+                          ) : null
+                        }
+                      />
+                    ) : (
+                      <AppMainView app={selAppId} kind={mainKind} />
+                    )}
+                  </div>
+                  {showChat && (
+                    <RightPanel
+                      state={panel}
+                      appPanels={(selApp?.manifest.contributes?.panels ?? []).map((p) => ({
+                        app: selApp!.manifest.id,
+                        id: p.id,
+                        title: p.title,
+                      }))}
+                      onChange={patchPanel}
+                      onResizing={setRdrag}
+                      onAttach={attachFile}
+                      onFileMenu={(path, e) => {
+                        setMenuFile(path);
+                        openMenu('file', e);
+                      }}
+                    />
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -759,8 +813,7 @@ export function Shell() {
             icon={<GearGlyph size={14} />}
             label="App settings"
             onClick={() => {
-              setSettingsPage(`p-${menuApp}`);
-              setSettingsOpen(true);
+              openSettings(`p-${menuApp}`);
               closeMenus();
             }}
           />
@@ -860,18 +913,6 @@ export function Shell() {
         </MenuSurface>
       )}
 
-      {settingsOpen && (
-        <SettingsModal
-          apps={apps}
-          bundle={bundle}
-          initialPage={settingsPage}
-          onClose={() => {
-            setSettingsOpen(false);
-            setSettingsPage(undefined);
-          }}
-          onAppsChanged={() => void listApps().then(setApps)}
-        />
-      )}
       {drivenPool}
     </div>
   );

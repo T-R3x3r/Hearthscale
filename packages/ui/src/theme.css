@@ -469,6 +469,19 @@
   color: var(--text) !important;
   box-shadow: inset 0 1px 0 var(--glossline);
 }
+/* A settings row a search hit landed on. */
+.hs-flash {
+  animation: hsFlash 1.2s ease-out;
+}
+@keyframes hsFlash {
+  0%,
+  30% {
+    background: var(--hov);
+  }
+  100% {
+    background: transparent;
+  }
+}
 .hs-tipwrap:hover > .hs-tip {
   opacity: 1 !important;
 }

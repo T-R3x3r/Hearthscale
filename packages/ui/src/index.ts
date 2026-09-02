@@ -198,6 +198,17 @@ export {
   TurnMark,
   type GlyphProps,
 } from './shell-icons.js';
+
+export {
+  NavHeader,
+  NavRow,
+  SettingsTitle,
+  SectionTitle,
+  ToggleRow,
+  InfoRow,
+  ModeChip,
+  SettingsButton,
+} from './settings.js';
 export {
   MenuSurface,
   MItem,

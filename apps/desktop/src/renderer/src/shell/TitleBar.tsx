@@ -26,11 +26,14 @@ const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties;
 function UtilityButton({
   label,
   size,
+  active,
   onClick,
   children,
 }: {
   label: string;
   size: number;
+  /** Lit while the surface the button opens is showing. */
+  active?: boolean;
   onClick?: () => void;
   children: ReactNode;
 }) {
@@ -46,6 +49,7 @@ function UtilityButton({
         height: 34,
         cursor: 'pointer',
         fontSize: size,
+        color: active ? 'var(--text)' : undefined,
         ...noDrag,
       }}
     >
@@ -118,7 +122,13 @@ function CaptionSymbols() {
   );
 }
 
-export function TitleBar({ onSettings }: { onSettings: () => void }) {
+export function TitleBar({
+  settingsOpen,
+  onSettings,
+}: {
+  settingsOpen: boolean;
+  onSettings: () => void;
+}) {
   const isMac = window.hearthscale.platform === 'darwin';
   const isWindows = window.hearthscale.platform === 'win32';
   return (
@@ -159,7 +169,7 @@ export function TitleBar({ onSettings }: { onSettings: () => void }) {
       <UtilityButton label="Profile" size={19}>
         <PersonGlyph size={19} />
       </UtilityButton>
-      <UtilityButton label="Settings" size={18} onClick={onSettings}>
+      <UtilityButton label="Settings" size={18} active={settingsOpen} onClick={onSettings}>
         <GearGlyph size={18} />
       </UtilityButton>
       {isMac ? (

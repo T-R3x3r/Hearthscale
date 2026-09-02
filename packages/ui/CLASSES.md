@@ -30,6 +30,8 @@ Scopes:
 | `hs-tip`, `hs-tipwrap`                             | a tooltip and the element that anchors one                  |
 | `hs-tog`                                           | a toggle switch                                             |
 | `hs-in`, `hs-ta`, `hs-ph-icon`                     | a text input, a textarea, a placeholder with a leading icon |
+| `hs-navhead`, `hs-setrow`, `hs-chip`               | a settings nav section label, a settings row, a choice chip |
+| `hs-flash`                                         | the row a settings search hit landed on                     |
 
 ## Shell interaction states
 

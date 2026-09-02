@@ -1,0 +1,172 @@
+/**
+ * The settings search index: one hit per page and per named row, the fixed
+ * rows written here and the rest generated from the apps, themes,
+ * connectors, grants and schedules already loaded. A hit names the row it
+ * lands on through `data-row`.
+ */
+import { useEffect, useMemo, useState } from 'react';
+import type { AppCatalogEntry, ConnectorInfo, Grant } from '@hearthscale/contract';
+import { listConnectors, listGrants, listSchedules, type ScheduleRow } from '../../api.ts';
+import { CORE_PAGES } from './corePages.tsx';
+import { KEY_ROWS } from './pages/Keybindings.tsx';
+
+export interface SettingsHit {
+  /** The `data-row` of the row the hit lands on; `page` for the page itself. */
+  id: string;
+  page: string;
+  title: string;
+  sub?: string;
+  keywords?: string;
+}
+
+const FIXED: SettingsHit[] = [
+  {
+    id: 'launch',
+    page: 'general',
+    title: 'Launch at startup',
+    sub: 'Start Hearthscale when you log in',
+  },
+  {
+    id: 'minimized',
+    page: 'general',
+    title: 'Start minimized',
+    sub: 'Open in the tray without a window',
+  },
+  {
+    id: 'updates',
+    page: 'general',
+    title: 'Automatic updates',
+    sub: 'Install updates in the background',
+  },
+  {
+    id: 'mode',
+    page: 'appearance',
+    title: 'Mode',
+    sub: 'Dark or light',
+    keywords: 'scheme colour color',
+  },
+  {
+    id: 'theme',
+    page: 'appearance',
+    title: 'Theme',
+    sub: 'The built-in look or a community theme',
+  },
+  {
+    id: 'device',
+    page: 'providers',
+    title: 'This device',
+    sub: 'Local runtime — models run on your hardware',
+  },
+  {
+    id: 'install',
+    page: 'connectors',
+    title: 'Install a connector',
+    sub: 'A command or a URL, granted per app',
+    keywords: 'mcp server',
+  },
+  {
+    id: 'sandbox',
+    page: 'permissions',
+    title: 'The sandbox',
+    sub: 'Reads, writes, network and processes',
+  },
+  {
+    id: 'skip',
+    page: 'permissions',
+    title: 'Skip approvals for every app',
+    sub: 'Every mutating and outbound action runs without asking',
+    keywords: 'trust approve',
+  },
+  {
+    id: 'folders',
+    page: 'permissions',
+    title: 'Folders and files',
+    sub: 'Durable grants you created',
+    keywords: 'grant path root',
+  },
+  {
+    id: 'readers',
+    page: 'permissions',
+    title: 'File readers',
+    sub: 'Which app reads a file format for every app',
+  },
+  {
+    id: 'grant',
+    page: 'permissions',
+    title: 'Grant a folder',
+    sub: 'Pick a folder on the platform machine',
+  },
+  ...KEY_ROWS.map((k) => ({
+    id: k.id,
+    page: 'keys',
+    title: k.action,
+    sub: k.keys,
+    keywords: 'shortcut key',
+  })),
+];
+
+export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): SettingsHit[] {
+  const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
+  const [grants, setGrants] = useState<Grant[]>([]);
+  const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    void listConnectors()
+      .then(setConnectors)
+      .catch(() => {});
+    void listGrants()
+      .then(setGrants)
+      .catch(() => {});
+    void listSchedules()
+      .then(setSchedules)
+      .catch(() => {});
+  }, [open]);
+
+  return useMemo(() => {
+    const themes = open ? window.hearthscale.listThemes() : [];
+    return [
+      ...CORE_PAGES.map((p) => ({ id: 'page', page: p.id, title: p.name })),
+      ...apps.map((a) => ({
+        id: 'page',
+        page: `p-${a.manifest.id}`,
+        title: a.manifest.name,
+        sub: a.manifest.description,
+      })),
+      ...FIXED,
+      ...themes.map((t) => ({ id: 'theme', page: 'appearance', title: t, sub: 'Community theme' })),
+      ...connectors.map((c) => ({
+        id: `c-${c.config.id}`,
+        page: 'connectors',
+        title: c.config.id,
+        sub: c.state.replace(/_/g, ' '),
+        keywords: 'connector',
+      })),
+      ...grants.map((g) => ({
+        id: grantRowId(g),
+        page: 'permissions',
+        title: g.subject,
+        sub: g.principal.kind === 'app' ? g.principal.id : g.principal.kind,
+        keywords: 'grant folder',
+      })),
+      ...schedules.map((s) => ({
+        id: `s-${s.id}`,
+        page: 'schedules',
+        title: s.app,
+        sub: s.prompt,
+        keywords: 'schedule heartbeat',
+      })),
+    ];
+  }, [apps, connectors, grants, schedules, open]);
+}
+
+export function grantRowId(g: Grant): string {
+  return `g-${JSON.stringify(g.principal)}|${g.capability}|${g.subject}`;
+}
+
+export function searchSettings(index: SettingsHit[], query: string): SettingsHit[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  return index.filter((h) =>
+    `${h.title} ${h.sub ?? ''} ${h.keywords ?? ''}`.toLowerCase().includes(q),
+  );
+}
