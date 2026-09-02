@@ -172,6 +172,10 @@ interface ActiveTurn {
   /** The stop reason an administrative abort writes instead of
    *  `cancelled` — disabling an app mid-turn names itself. */
   stopAs?: 'app-disabled';
+  /** Resolves when the turn has fully stopped writing. Deleting a session
+   *  aborts the turn and awaits this before removing the log, so a delete
+   *  never races an in-flight append into the store. */
+  done?: Promise<void>;
 }
 
 export async function startServer(options: ServerOptions): Promise<PlatformServer> {
@@ -180,6 +184,15 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   const active = new Map<string, ActiveTurn>();
   let catalogSeq = 1;
   const bumpCatalog = () => catalogSeq++;
+
+  /** Aborts a session's running turn and waits for it to stop writing, so
+   *  a delete that follows never races an append into the store. */
+  const stopTurn = async (id: string): Promise<void> => {
+    const turn = active.get(id);
+    if (!turn) return;
+    turn.controller.abort();
+    await turn.done?.catch(() => {});
+  };
 
   const sandboxCaps = await options.sandbox.probe();
   /** What fenced a turn's tool calls, recorded on every assistant entry. */
@@ -322,7 +335,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (!appId) return c.json({ error: 'app is required' }, 400);
     const doomed = store.list({ app: appId });
     for (const row of doomed) {
-      active.get(row.id)?.controller.abort();
+      await stopTurn(row.id);
       await store.delete(row.id);
       bus.emit({ type: 'session/deleted', sessionId: row.id });
     }
@@ -404,7 +417,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
     const turn: ActiveTurn = { controller: new AbortController(), queue: [] };
     active.set(id, turn);
-    void runSessionTurn(id, agent, turn);
+    turn.done = runSessionTurn(id, agent, turn);
     return c.json({ started: true }, 202);
   });
 
@@ -493,7 +506,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   app.delete('/session/:id', async (c) => {
     const id = c.req.param('id');
-    active.get(id)?.controller.abort();
+    await stopTurn(id);
     await store.delete(id);
     bus.emit({ type: 'session/deleted', sessionId: id });
     return c.json({ deleted: true });
@@ -1531,7 +1544,8 @@ ${styles}
     );
     const turn: ActiveTurn = { controller: new AbortController(), queue: [] };
     active.set(sessionId, turn);
-    await runSessionTurn(sessionId, agent, turn);
+    turn.done = runSessionTurn(sessionId, agent, turn);
+    await turn.done;
     // Nobody is viewing a woken session, so the assistant's arrival is a
     // notification, its click opening that session.
     bus.emit({
