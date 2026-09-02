@@ -8,6 +8,8 @@
  *   hearthscale pack [dir]             the distributable folder, its sha256 manifest, the import list
  *   hearthscale doctor                 the catalog: states, majors, capabilities, budgets
  *   hearthscale logs [app]             tail the daemon's local log, optionally one app's lines
+ *   hearthscale pair [label]           open a pairing ticket and confirm the dialing fingerprint
+ *   hearthscale unpair <id>            close a paired surface's authority
  *   hearthscale connector login <id>   host the OAuth loopback listener on this machine
  *   hearthscale sandbox status|setup   the provider's capabilities; the one elevated step
  *   hearthscale fsck                   check every session log and the index; repairs nothing
@@ -386,6 +388,76 @@ async function answerLoginAsk(daemon: Daemon, connector: string): Promise<void> 
   }
 }
 
+/** `hearthscale pair`: opens a pairing window on the running daemon,
+ *  prints the ticket for another device to dial, then shows each
+ *  fingerprint that dials and confirms it from this machine. */
+async function pair(): Promise<void> {
+  const daemon = await findDaemon();
+  if (!daemon) {
+    console.error('no running daemon was found');
+    process.exitCode = 1;
+    return;
+  }
+  const started = (await (
+    await api(daemon, '/surface/pair/start', {
+      method: 'POST',
+      body: JSON.stringify({ label: args[0] ?? 'A paired device' }),
+    })
+  ).json()) as { pairingId?: string; ticket?: string; error?: string };
+  if (!started.pairingId || !started.ticket) {
+    console.error(`pairing could not start: ${started.error ?? 'the remote listener is off'}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`ticket (dial this from the other device):\n\n  ${started.ticket}\n`);
+  console.log('waiting for the device to dial…');
+  for (let i = 0; i < 240; i++) {
+    const pending = (await (await api(daemon, '/surface/pair')).json()) as {
+      pairingId: string;
+      label: string;
+      fingerprint: string | null;
+    }[];
+    const match = pending.find((p) => p.pairingId === started.pairingId);
+    if (match) {
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      const answer = await rl.question(
+        `a device is dialing with fingerprint ${match.fingerprint}. Does it match the other screen? [y/N] `,
+      );
+      rl.close();
+      await api(daemon, '/surface/pair/confirm', {
+        method: 'POST',
+        body: JSON.stringify({
+          pairingId: started.pairingId,
+          accept: /^y(es)?$/i.test(answer.trim()),
+        }),
+      });
+      console.log(/^y(es)?$/i.test(answer.trim()) ? 'paired.' : 'refused.');
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  console.error('no device dialed in time');
+  process.exitCode = 1;
+}
+
+/** `hearthscale unpair <id>`: closes a surface's authority. */
+async function unpair(id: string): Promise<void> {
+  const daemon = await findDaemon();
+  if (!daemon) {
+    console.error('no running daemon was found');
+    process.exitCode = 1;
+    return;
+  }
+  const res = await api(daemon, `/surface/${id}`, { method: 'DELETE' });
+  const body = (await res.json()) as { unpaired?: boolean; error?: string };
+  if (!res.ok) {
+    console.error(`unpair refused: ${body.error}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`unpaired ${id}`);
+}
+
 async function logs(): Promise<void> {
   const daemon = await findDaemon();
   if (!daemon) {
@@ -430,6 +502,17 @@ switch (command) {
   case 'logs':
     await logs();
     break;
+  case 'pair':
+    await pair();
+    break;
+  case 'unpair':
+    if (args[0]) {
+      await unpair(args[0]);
+    } else {
+      console.log('usage: hearthscale unpair <id>');
+      process.exitCode = 1;
+    }
+    break;
   case 'fsck':
     await import('./fsck.ts');
     break;
@@ -470,7 +553,7 @@ switch (command) {
   }
   default:
     console.log(
-      'usage: hearthscale <dev [dir] | pack [dir] | doctor | logs [app] | connector login <id> | sandbox status|setup | fsck>',
+      'usage: hearthscale <dev [dir] | pack [dir] | doctor | logs [app] | pair [label] | unpair <id> | connector login <id> | sandbox status|setup | fsck>',
     );
     process.exitCode = command ? 1 : 0;
 }

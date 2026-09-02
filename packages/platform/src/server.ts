@@ -35,6 +35,8 @@
  *   GET  /app/:id/ui/*             an app's client half, hash-tagged
  *   POST /app/:id/call             the typed pipe to an app's backend
  *   GET  /fs/list · /fs/read       the panel's file browser; deny-read asks
+ *   GET  /inference/{health,models,usage}   relayed from the engine (§10)
+ *   GET  /v1/models · POST /v1/chat/completions   the OpenAI-compatible relay
  */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -244,6 +246,46 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   };
   app.use('/session/:id', validId);
   app.use('/session/:id/*', validId);
+
+  // The inference relay (§6.3, §10): a paired surface reaches the
+  // machine's models through the one authenticated boundary, so a remote
+  // client never opens a second connection to `hearthd`. `/inference/*`
+  // maps to the engine's control routes; `/v1/*` is the OpenAI-compatible
+  // endpoint any program can speak — it runs no tools and creates no
+  // session, it only relays.
+  const engine = options.inference.provider.baseUrl;
+  const relay = async (path: string, init?: RequestInit): Promise<Response> => {
+    try {
+      const up = await fetch(`${engine}${path}`, init);
+      const headers: Record<string, string> = {};
+      const type = up.headers.get('content-type');
+      if (type) headers['content-type'] = type;
+      return new Response(up.body, { status: up.status, headers });
+    } catch {
+      return new Response(JSON.stringify({ error: 'inference-unreachable' }), {
+        status: 503,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+  };
+  const inferenceRoute: Record<string, string> = {
+    health: '/control/health',
+    models: '/control/bundle',
+    usage: '/control/usage',
+  };
+  app.get('/inference/:what', (c) => {
+    const upstream = inferenceRoute[c.req.param('what')];
+    if (!upstream) return c.json({ error: 'no such inference route' }, 404);
+    return relay(upstream);
+  });
+  app.get('/v1/models', () => relay('/v1/models'));
+  app.post('/v1/chat/completions', async (c) =>
+    relay('/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: await c.req.text(),
+    }),
+  );
 
   app.post('/session', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { app?: string };
