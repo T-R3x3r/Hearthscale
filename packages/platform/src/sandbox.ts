@@ -185,7 +185,12 @@ export class CoreSandbox {
   }
 
   private async ensureSession(cwd?: string): Promise<void> {
-    if (cwd) this.grantCwd(cwd);
+    // The working tree must exist before its ACLs are stamped; a narrow
+    // shell workspace is created on first use.
+    if (cwd) {
+      await mkdir(cwd, { recursive: true }).catch(() => {});
+      this.grantCwd(cwd);
+    }
     const next = this.ensureChain.then(async () => {
       if (this.initialized && !this.dirty) return;
       await mkdir(this.tempDir, { recursive: true });

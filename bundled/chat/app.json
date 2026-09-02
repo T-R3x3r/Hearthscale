@@ -1,12 +1,12 @@
 {
   "id": "chat",
   "name": "Chat",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": 1,
   "description": "The Hearthscale assistant: knowledge work over your own computer, in one chat.",
   "disclosures": {
     "network": [],
-    "pathsOutsideDataRoot": ["~"]
+    "pathsOutsideDataRoot": ["~", "~/Hearthscale"]
   },
   "agent": { "name": "Hearthscale" },
   "uses": ["tools.file", "tools.image", "exec", "roots"],
