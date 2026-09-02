@@ -46,6 +46,12 @@ const BACKOFF_MIN_MS = 1_000;
 const BACKOFF_MAX_MS = 60_000;
 const BACKOFF_TRIES = 10;
 
+/** A connector that has never connected gets a short, fixed-delay budget
+ *  instead of the exponential drop-recovery one: a bad command or config
+ *  fails in seconds, not seventeen minutes. */
+const FIRST_CONNECT_TRIES = 3;
+const FIRST_CONNECT_DELAY_MS = 2_000;
+
 const CONNECT_TIMEOUT_MS = 30_000;
 const CALL_TIMEOUT_MS = 120_000;
 
@@ -84,6 +90,11 @@ interface Runtime {
   askOpen: boolean;
   /** Increases on every (re)connect so a stale attempt cannot write. */
   epoch: number;
+  /** True once the connector has connected at least once. A connector that
+   *  has never connected fails fast — a bad command or config does not fix
+   *  itself — while one that connected and dropped gets the full reconnect
+   *  budget. */
+  everConnected: boolean;
 }
 
 export interface ConnectorSupervisorOptions {
@@ -168,6 +179,7 @@ export class ConnectorSupervisor {
       retryTimer: null,
       askOpen: false,
       epoch: 0,
+      everConnected: false,
     };
   }
 
@@ -320,7 +332,10 @@ export class ConnectorSupervisor {
           ]),
         );
         await this.adoptPins(id);
-        if (epoch === r.epoch) this.setState(id, 'connected');
+        if (epoch === r.epoch) {
+          r.everConnected = true;
+          this.setState(id, 'connected');
+        }
       } catch (e) {
         if (epoch !== r.epoch) return;
         this.setState(id, 'failed', e instanceof Error ? e.message : String(e));
@@ -339,6 +354,7 @@ export class ConnectorSupervisor {
       }
       r.client = client;
       r.retries = 0;
+      r.everConnected = true;
       client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
         void this.refreshTools(id);
       });
@@ -433,11 +449,24 @@ export class ConnectorSupervisor {
   private scheduleReconnect(id: string, error?: string): void {
     const r = this.runtimes.get(id);
     if (!r) return;
-    if (r.retries >= BACKOFF_TRIES) {
-      this.setState(id, 'failed', error ?? 'the connection was lost and ten reconnects failed');
+    // A connector that has never connected is almost always a bad command
+    // or config; it fails fast instead of thrashing the exponential budget.
+    const firstConnect = !r.everConnected;
+    const budget = firstConnect ? FIRST_CONNECT_TRIES : BACKOFF_TRIES;
+    if (r.retries >= budget) {
+      this.setState(
+        id,
+        'failed',
+        error ??
+          (firstConnect
+            ? 'the connector did not start — check its command and arguments'
+            : 'the connection was lost and ten reconnects failed'),
+      );
       return;
     }
-    const delay = Math.min(BACKOFF_MAX_MS, BACKOFF_MIN_MS * 2 ** r.retries);
+    const delay = firstConnect
+      ? FIRST_CONNECT_DELAY_MS
+      : Math.min(BACKOFF_MAX_MS, BACKOFF_MIN_MS * 2 ** r.retries);
     r.retries += 1;
     this.setState(id, 'connecting', error);
     r.retryTimer = setTimeout(() => void this.connect(id), delay);
