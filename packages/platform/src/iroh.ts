@@ -35,11 +35,18 @@ export interface IrohAddr {
 type WorkerUp =
   | { t: 'ready'; endpointId: string; addr: IrohAddr }
   | { t: 'conn'; connId: number; peerKey: string }
+  | { t: 'pair'; pairId: number; peerKey: string; pairingId?: string; label?: string }
   | { t: 'open'; connId: number; streamId: number }
   | { t: 'data'; streamId: number; chunk: Buffer }
   | { t: 'end'; streamId: number }
   | { t: 'closed'; streamId: number }
   | { t: 'fatal'; message: string };
+
+/** What a completed pairing hands back to the dialing surface. */
+export interface PairVerdict {
+  ok: boolean;
+  surfaceId?: string;
+}
 
 export interface IrohListenerOptions {
   /** The http.Server accepted iroh streams are injected into. */
@@ -48,6 +55,9 @@ export interface IrohListenerOptions {
   secretKey: string;
   /** Resolves a dialing peer key to the surface it belongs to, or null. */
   surfaceFor: (peerKey: string) => Principal | null;
+  /** Answers a pairing dial: matches the pairing id, confirms the
+   *  fingerprint with the platform machine, and returns the verdict. */
+  onPair?: (req: { peerKey: string; pairingId?: string; label?: string }) => Promise<PairVerdict>;
   /** The forked worker entry; the embedder resolves it because bundlers
    *  move the file. Defaults to the co-located `host/iroh-endpoint.cjs`. */
   workerPath?: string;
@@ -103,6 +113,16 @@ export class IrohListener {
         const principal = this.options.surfaceFor(msg.peerKey);
         if (principal) this.connPrincipals.set(msg.connId, principal);
         this.worker.postMessage({ t: 'allow', connId: msg.connId, ok: Boolean(principal) });
+        return;
+      }
+      case 'pair': {
+        const onPair = this.options.onPair;
+        const handler = onPair
+          ? onPair({ peerKey: msg.peerKey, pairingId: msg.pairingId, label: msg.label })
+          : Promise.resolve({ ok: false });
+        void handler.then((verdict) =>
+          this.worker.postMessage({ t: 'pair-result', pairId: msg.pairId, verdict }),
+        );
         return;
       }
       case 'open': {

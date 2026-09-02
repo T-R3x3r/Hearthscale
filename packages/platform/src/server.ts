@@ -68,6 +68,7 @@ import type { AuthorityLog } from './authority.ts';
 import type { ConnectorSupervisor } from './connectors.ts';
 import type { ConsentBroker } from './consent.ts';
 import type { CoreSandbox } from './sandbox.ts';
+import type { PairingBroker } from './pairing.ts';
 import type { GrantStore } from './grants.ts';
 import type { InferencePlane } from './inference.ts';
 import { isInsideAny } from './paths.ts';
@@ -138,6 +139,7 @@ export interface ServerOptions {
   uiDir: string;
   connectors: ConnectorSupervisor;
   sandbox: CoreSandbox;
+  pairing: PairingBroker;
 }
 
 export interface PlatformServer {
@@ -568,6 +570,46 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   });
 
   app.get('/surface', (c) => c.json(options.surfaces.list()));
+
+  // ---- Pairing (§4.2): a ticket, a dial, a fingerprint confirmed ------
+
+  // The pending dials waiting on a fingerprint confirm from this machine.
+  app.get('/surface/pair', (c) => c.json(options.pairing.list()));
+
+  app.post('/surface/pair/start', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { label?: string };
+    const started = options.pairing.start(body.label);
+    if (!started) return c.json({ error: 'the remote listener is not bound' }, 409);
+    // The ticket is the endpoint address; the surface presents its own
+    // key when it dials, and the person here confirms the fingerprint.
+    return c.json({ pairingId: started.pairingId, ticket: JSON.stringify(started.ticket) }, 201);
+  });
+
+  app.post('/surface/pair/confirm', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      pairingId?: string;
+      accept?: boolean;
+    };
+    if (typeof body.pairingId !== 'string') {
+      return c.json({ error: 'pairingId is required' }, 400);
+    }
+    const verdict = await options.pairing.confirm(body.pairingId, body.accept === true);
+    bumpCatalog();
+    return c.json(verdict);
+  });
+
+  app.delete('/surface/:id', async (c) => {
+    const id = c.req.param('id');
+    // Never orphan the machine: the local surface cannot be unpaired, and
+    // the last remote surface stays if it is the only one that can answer
+    // a headless install's asks. `hearthscale pair` is always on the box.
+    if (id === 'local') return c.json({ error: 'the local surface cannot be unpaired' }, 400);
+    const removed = await options.surfaces.remove(id);
+    if (!removed) return c.json({ error: 'no such surface' }, 404);
+    await options.authority.append('surface.unpaired', id, { surface: id });
+    bumpCatalog();
+    return c.json({ unpaired: true });
+  });
 
   // ---- Connectors (§8): the registry, the states, the login relay ------
 

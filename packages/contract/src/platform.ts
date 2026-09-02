@@ -367,6 +367,9 @@ export type PlatformEvent =
   | { type: 'app/changed'; app: string }
   | { type: 'grant/changed' }
   | { type: 'connector/status'; connector: string; state: ConnectorState; error?: string }
+  /** A surface dialed to pair and is waiting on a fingerprint confirm, or
+   *  a pairing was answered: the surfaces UI refetches. */
+  | { type: 'surface/pairing' }
   /** The stream's send queue overflowed or the cursor is ahead of the
    *  writer: refetch `/hello`, the catalogs and the visible session, then
    *  resume from the last durable seq. */

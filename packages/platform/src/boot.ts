@@ -20,6 +20,7 @@ import { LocalLog } from './logs.ts';
 import { ConnectorSupervisor } from './connectors.ts';
 import { CoreSandbox } from './sandbox.ts';
 import { IrohListener, type IrohAddr } from './iroh.ts';
+import { PairingBroker } from './pairing.ts';
 import { platformDataRoot } from './paths.ts';
 import type { SecretStore } from './secrets.ts';
 import { freeBytes } from './storage.ts';
@@ -215,6 +216,18 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       if (!('chat' in state)) await apps.enable('chat');
     }
 
+    // The pairing broker owns the ticket window and the fingerprint
+    // confirm; its ticket is the endpoint address, filled in once the
+    // listener binds. It is created before the server so the pairing
+    // routes can reach it, and before the listener so `onPair` can.
+    let irohAddr: IrohAddr | null = null;
+    const pairing = new PairingBroker({
+      surfaces,
+      authority,
+      emit: (event) => bus.emit(event),
+      addr: () => irohAddr,
+    });
+
     const server = await startServer({
       apps,
       inference,
@@ -233,6 +246,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       uiDir: options.uiDir,
       connectors,
       sandbox,
+      pairing,
     });
 
     // The iroh listener: the machine's remote surface (§6.5), gated by
@@ -240,7 +254,6 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     // rule 14). The endpoint key is the machine's stable identity, minted
     // once and kept in the keychain beside the token.
     let iroh: IrohListener | null = null;
-    let irohAddr: IrohAddr | null = null;
     if (options.iroh !== false) {
       let secretKey = await options.secrets.get('iroh-secret');
       if (!secretKey) {
@@ -255,6 +268,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
           const surface = surfaces.byPeerKey(peerKey);
           return surface ? { kind: 'surface', id: surface.id } : null;
         },
+        onPair: (r) => pairing.present(r),
       });
       irohAddr = await iroh.address().catch((e) => {
         console.warn(`iroh listener did not bind: ${e instanceof Error ? e.message : e}`);

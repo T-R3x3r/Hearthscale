@@ -27,7 +27,12 @@ const req = createRequire(workerData.irohFrom);
 const iroh = req('@number0/iroh');
 
 const ALPN = Array.from(Buffer.from('hearthscale/1'));
+/** The pairing ALPN is ungated: an unpaired surface dials it once to
+ *  present its key, and the platform confirms the fingerprint by hand. */
+const PAIR_ALPN = Array.from(Buffer.from('hearthscale-pair/1'));
 const FRAME = 64 * 1024;
+
+const sameAlpn = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 let endpoint = null;
 let nextConn = 1;
@@ -43,7 +48,7 @@ async function main() {
   const builder = iroh.Endpoint.builder();
   iroh.presetN0(builder);
   builder.secretKey(Array.from(Buffer.from(workerData.secretKey, 'hex')));
-  builder.alpns([ALPN]);
+  builder.alpns([ALPN, PAIR_ALPN]);
   endpoint = await builder.bind();
   await endpoint.online().catch(() => {});
   const addr = endpoint.addr();
@@ -69,13 +74,19 @@ async function main() {
 
 async function handleIncoming(incoming) {
   let connection;
+  let alpn;
   try {
     const accepting = await incoming.accept();
+    alpn = await accepting.alpn();
     connection = await accepting.connect();
   } catch {
     return;
   }
   const peerKey = connection.remoteId().toString();
+  if (sameAlpn(alpn, PAIR_ALPN)) {
+    await handlePairing(connection, peerKey);
+    return;
+  }
   const connId = nextConn++;
   const ok = await new Promise((resolve) => {
     pendingConns.set(connId, resolve);
@@ -97,6 +108,33 @@ async function handleIncoming(incoming) {
     post({ t: 'open', connId, streamId });
     void pump(streamId, bi.recv);
   }
+}
+
+/** One pairing exchange over the ungated pairing ALPN: the surface sends
+ *  a JSON line naming the pairing id it was handed; the platform confirms
+ *  the peer-key fingerprint by hand and writes back the verdict. */
+async function handlePairing(connection, peerKey) {
+  let bi;
+  try {
+    bi = await connection.acceptBi();
+  } catch {
+    return;
+  }
+  const raw = await bi.recv.readToEnd(4096).catch(() => null);
+  let request = {};
+  try {
+    request = JSON.parse(Buffer.from(raw ?? []).toString('utf8'));
+  } catch {
+    request = {};
+  }
+  const verdict = await new Promise((resolve) => {
+    const pairId = nextConn++;
+    pendingConns.set(pairId, resolve);
+    post({ t: 'pair', pairId, peerKey, pairingId: request.pairingId, label: request.label });
+  });
+  await bi.send.writeAll(Array.from(Buffer.from(JSON.stringify(verdict)))).catch(() => {});
+  await bi.send.finish().catch(() => {});
+  setTimeout(() => connection.close(0n, []), 500);
 }
 
 /** Reads a bi-stream to its end, forwarding 64 KB frames. */
@@ -122,6 +160,11 @@ async function onMessage(msg) {
   if (msg.t === 'allow') {
     pendingConns.get(msg.connId)?.(msg.ok);
     pendingConns.delete(msg.connId);
+    return;
+  }
+  if (msg.t === 'pair-result') {
+    pendingConns.get(msg.pairId)?.(msg.verdict);
+    pendingConns.delete(msg.pairId);
     return;
   }
   if (msg.t === 'send') {

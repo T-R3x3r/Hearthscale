@@ -17,6 +17,7 @@ export * from './inference.ts';
 export * from './connectors.ts';
 export * from './oauth.ts';
 export * from './iroh.ts';
+export * from './pairing.ts';
 export * from './logs.ts';
 export * from './host-rpc.ts';
 export * from './apps.ts';
