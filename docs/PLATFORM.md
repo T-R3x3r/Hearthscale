@@ -551,6 +551,7 @@ Header: `{"type":"session","v":1,"id":"<uuidv7>","createdAt":"…","app":"chat",
 | `repair`                    | yes  | `truncatedBytes`, `reason` — written when a torn tail is cut                                                                                                                                                  |
 | `title`, `leaf`, `settings` | no   | out of tree, latest wins                                                                                                                                                                                      |
 | `part`                      | no   | `partId`, `kind`, `status`, `text` — the durable streamed-text snapshot of §5.7; out of tree, latest wins per `partId`                                                                                        |
+| `filing`                    | no   | `project`, `pinned`, `archived`, `rank` — out of tree, latest wins; `DESKTOP.md` D2 and D3                                                                                                              |
 
 - **`parts` is reserved now**, with only `text` and `file` implemented, so
   voice, images and sourced answers never force a format flag day.
@@ -584,6 +585,7 @@ rebuilds it; there is **no `ALTER TABLE` path, ever**. WAL, `synchronous =
 NORMAL`, `STRICT` tables.
 
 - `session(id, app, title, preview, model, created_at, updated_at, entries, bytes, last_seq, leaf, forked_from)` with indexes on `(app, updated_at)` and `(updated_at)`.
+- The filing columns `project`, `pinned`, `archived`, `rank`, `FORMAT` 2 and the default order (pinned, then rank) are `DESKTOP.md` D2 and D3.
 - `entry(seq INTEGER PRIMARY KEY, session TEXT, offset INTEGER, bytes INTEGER)`, written in the same transaction as the append, so `GET /event?after=<seq>` is one indexed range scan followed by byte-range reads. Without it a global cursor would mean parsing every log; 5,000 synthetic 80 KB logs measured 3.6 s.
 - **The sequence has a durable home.** `<data>/seq` holds the highest
   allocated value and is fsynced once per 1,000 ids; boot starts after the last
@@ -773,6 +775,9 @@ About 55 routes. Growth happens under `/app/<id>/…`, never in the core table.
 while keeping the app enabled (§5.5). This table is the target; `GET /health`,
 `GET /fs/bytes` and the `/account/*` group are not built yet, and `GET /session`
 parses only `app` and `updatedAfter` today — §13 Build status is the ledger.
+`DESKTOP.md` adds the `/project` group, `PATCH` and `DELETE /connector/binding/:app/:slot`,
+`archived` on `GET /session`, the filing fields on `PATCH /session/:id`, a fork
+target, and `running` on `GET /hello` (D2, D4, D8, D10, D11).
 
 - **`/fs/*` resolves against a root set, never an ambient path**: the union of
   the caller's granted roots, the open session's cwd, and paths the user chose
@@ -924,6 +929,7 @@ errors before the app runs.
 | `contributes.corePanels`                               | `('browser' \| 'files' \| 'preview')[]`                                                     | no       | Core panels the app places; host-drawn                                                                                                                                                                                                     |
 | `contributes.statusItems`                              | `{ id, title }[]`                                                                           | no       | One host-drawn row with app-supplied content                                                                                                                                                                                               |
 | `contributes.settings`                                 | `{ title, fields?: … }`                                                                     | no       | One settings tab; declared typed fields the client renders without app code                                                                                                                                                                |
+| `sessions`, `projects`                                 | `'many' | 'one'`, boolean                                                                     | no       | Whether the app has a session list or one session, and whether it gets projects and a workspace folder; `DESKTOP.md` D5 and D6                                                                                                |
 | `contributes.toolViews`                                | `{ tool, kind?: 'chip' \| 'card' }[]`                                                       | no       | `tool` is an own tool name or `slot:<slot>/<glob>`; display only                                                                                                                                                                           |
 | `contributes.partKinds`                                | string[]                                                                                    | no       | Transcript part kinds the app writes and renders                                                                                                                                                                                           |
 | `contributes.askKinds`                                 | `{ kind, title, fields, choices }[]`                                                        | no       | App-defined asks, declared as data and drawn by the client                                                                                                                                                                                 |
@@ -1539,8 +1545,8 @@ connected | needs_auth | needs_client_registration | failed(error)`. Connect
   to one installed connector at enable time or through a `connector.bind` ask,
   whose two host-owned actions are "choose an installed connector" and
   "install one". The record is `connector-grants.json`: `{ app, slot,
-connector, tools }`. Tools reach the app as `<slot>_<tool>`, so prompts
-  survive a rebind. The app never receives the client, the transport, the
+connector, tools, enabled }`. Tools reach the app as `<slot>_<tool>`, so prompts
+  survive a rebind; a disabled binding contributes no tools (`DESKTOP.md` D11). The app never receives the client, the transport, the
   token or the connector list; the chat app declares slots like any other.
 - **Every connector tool is treated as outbound** (§4.4). Silence comes from a
   per-connector durable grant or the skip. Two cards survive the skip, because
@@ -1926,7 +1932,9 @@ a principal; Slice 2 before Slice 3, because the sessions capability needs a
 log; Slice 5 before connector processes are fenced, because the fence is the
 sandbox provider. Each slice names the **minimal client wiring** it needs;
 there is no other frontend work in this plan. Each slice also states what the
-user can do at its end, because engineering gates are not a product.
+user can do at its end, because engineering gates are not a product. The
+desktop client's own batch — the settings mode, sidebar filing and projects,
+the transcript — is `DESKTOP.md` §2 and is not repeated here.
 
 ### Build status (2026-09-02)
 

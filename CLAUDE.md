@@ -51,10 +51,12 @@ in place.
 design vocabulary's source of truth is `.design-sync/`; `packages/ui`
 implements it and is the only source of UI components.
 
-**Two documents are canon**: `docs/PLATFORM.md` (the backend plan, dated
-decisions, the build order, what is open) and `docs/SOMEDAY.md` (deferred
-ideas with their triggers). Nothing else in `docs/` exists. A decision that is
-not in `PLATFORM.md` is not decided.
+**Three documents are canon**: `docs/PLATFORM.md` (the platform plan, dated
+decisions, the build order, what is open), `docs/DESKTOP.md` (the desktop
+client plan: the shell, its settings, sidebar and transcript, and the platform
+pieces those need) and `docs/SOMEDAY.md` (deferred ideas with their triggers).
+Nothing else in `docs/` exists. A decision that is in neither plan is not
+decided.
 
 **Pricing and legal are the open areas** and must not be assumed. Everything
 `PLATFORM.md` decides is settled — follow it rather than re-deciding.
