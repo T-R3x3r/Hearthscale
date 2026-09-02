@@ -573,10 +573,7 @@ function applyEntry(state: Loaded, entry: SessionEntry): void {
           .map((p) => p.text)
           .join(' ')
           .trim();
-        if (text) {
-          state.preview = text.slice(0, 200);
-          if (state.title === 'New session') state.title = text.slice(0, 80);
-        }
+        if (text) state.preview = text.slice(0, 200);
       }
       break;
     }

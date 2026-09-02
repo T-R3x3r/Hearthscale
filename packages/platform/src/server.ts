@@ -1355,6 +1355,95 @@ ${styles}
   /** Drives one turn to completion, mapping loop steps onto log entries
    *  and stream events. Messages queued too late to steer into a run
    *  become the next turn. */
+  // A generated title, once per session: after a turn, while no title
+  // entry exists, one short completion on the summary model names the
+  // session from its first exchange. It runs detached from the turn so a
+  // slow or unreachable plane never holds up turn/finished, and it checks
+  // for a title entry again before appending, so a rename that landed in
+  // the meantime wins. A failed attempt writes nothing; the next turn
+  // tries again.
+  const TITLE_WORDS = 3;
+  const TITLE_CHARS = 32;
+  const TITLE_DEADLINE_MS = 20_000;
+  const textOf = (parts: EntryPart[]): string =>
+    parts
+      .map((p) => (p.kind === 'text' ? p.text : ''))
+      .join(' ')
+      .trim();
+  const cleanTitle = (raw: string): string => {
+    const line =
+      raw
+        .replace(/<think>[\s\S]*?<\/think>/g, '')
+        .split('\n')
+        .map((l) => l.trim())
+        .find((l) => l.length > 0) ?? '';
+    const bare = line
+      .replace(/^(title|name)\s*:\s*/i, '')
+      .replace(/^["'“”‘’`]+|["'“”‘’`]+$/g, '')
+      .replace(/[.。!?:;,]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const words = bare.split(' ').slice(0, TITLE_WORDS).join(' ');
+    if (words.length <= TITLE_CHARS) return words;
+    const clipped = words.slice(0, TITLE_CHARS);
+    const space = clipped.lastIndexOf(' ');
+    return (space > 0 ? clipped.slice(0, space) : clipped).trim();
+  };
+  async function maybeTitle(sessionId: string): Promise<void> {
+    const all = await store.entries(sessionId);
+    if (!all || all.some((e) => e.type === 'title')) return;
+    const path = await store.leafPath(sessionId);
+    const firstUser = path.find((e) => e.type === 'user');
+    const firstReply = path.find(
+      (e) => e.type === 'assistant' && e.parts.some((p) => p.kind === 'text' && p.text.trim()),
+    );
+    if (firstUser?.type !== 'user' || firstReply?.type !== 'assistant') return;
+    const models = await options.inference.ensure().catch(() => null);
+    if (!models) return;
+    const instructions = [
+      'You name conversations for a sidebar.',
+      `Answer with a title of two or three words — never more — at most ${TITLE_CHARS} characters, in the language of the message, that says what the conversation is about.`,
+      'Output the title only: no quotes, no label, no sentence, no punctuation at the end.',
+      'Examples: "Greeting", "Blue sky physics", "Python list sorting", "Trip to Lisbon".',
+    ].join(' ');
+    const exchange = [
+      `Message: ${textOf(firstUser.parts).slice(0, 600)}`,
+      '',
+      `Reply: ${textOf(firstReply.parts).slice(0, 300)}`,
+    ].join('\n');
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), TITLE_DEADLINE_MS);
+    let raw = '';
+    try {
+      for await (const chunk of options.inference.provider.complete(
+        {
+          model: models.summaryModel,
+          messages: [
+            { role: 'system', content: instructions },
+            { role: 'user', content: exchange },
+          ],
+        },
+        controller.signal,
+      )) {
+        if (chunk.delta.content) raw += chunk.delta.content;
+      }
+    } catch {
+      return;
+    } finally {
+      clearTimeout(deadline);
+    }
+    const title = cleanTitle(raw);
+    if (!title) return;
+    const fresh = await store.entries(sessionId);
+    if (!fresh || fresh.some((e) => e.type === 'title')) return;
+    const entry = await store.append(sessionId, { type: 'title', title } as Omit<
+      SessionEntry,
+      'id' | 'at' | 'seq'
+    >);
+    emitEntry(sessionId, entry);
+    bus.emit({ type: 'session/updated', sessionId });
+  }
+
   async function runSessionTurn(
     sessionId: string,
     agent: AgentInstance,
@@ -1620,6 +1709,7 @@ ${styles}
     } finally {
       active.delete(sessionId);
       bus.emit({ type: 'turn/finished', sessionId });
+      void maybeTitle(sessionId).catch(() => {});
       bus.emit({ type: 'session/updated', sessionId });
     }
   }
