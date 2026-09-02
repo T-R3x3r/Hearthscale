@@ -27,6 +27,7 @@ Scopes:
 | `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`       | the panel browser's address field and its parts               |
 | `hs-scroll`                                        | a scroll container with the shell's scrollbar                 |
 | `hs-menu`, `hs-mitem`                              | a floating menu surface and one item                          |
+| `hs-confirm`                                       | a confirmation dialog over the shell                          |
 | `hs-tip`, `hs-tipwrap`                             | a tooltip and the element that anchors one                    |
 | `hs-tog`                                           | a toggle switch                                               |
 | `hs-in`, `hs-ta`, `hs-ph-icon`                     | a text input, a textarea, a placeholder with a leading icon   |

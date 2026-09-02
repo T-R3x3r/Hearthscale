@@ -442,15 +442,18 @@ export class SessionLogStore {
    * sequence numbers, the artifacts the copied entries name, one index
    * row. The source is never touched.
    */
-  async fork(id: string): Promise<string> {
+  /** A new session carrying the path down to `leaf` — the current branch
+   *  tip when none is named. */
+  async fork(id: string, leaf?: string): Promise<string> {
     const state = await this.open(id);
     if (!state) throw new Error(`no session ${id}`);
-    const path = pathTo(state, state.leaf);
+    const tip = leaf ?? state.leaf;
+    const path = pathTo(state, tip);
     const outOfTree = state.entries.filter((e) => e.type === 'title' || e.type === 'settings');
 
     const forkId = await this.create(state.header.app, {
       session: id,
-      leaf: state.leaf ?? '',
+      leaf: tip ?? '',
     });
     // Fresh entry ids re-chain the copied path; the source's own entries
     // are never touched.

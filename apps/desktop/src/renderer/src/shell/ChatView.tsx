@@ -33,19 +33,31 @@ import {
   CloseGlyph,
   CopyGlyph,
   DocGlyph,
+  EditGlyph,
   EyeGlyph,
+  ForkGlyph,
   ImageGlyph,
   LiveStatus,
   LockClosedGlyph,
   PencilGlyph,
   RetryGlyph,
   SendGlyph,
+  ShellConfirm,
   TerminalGlyph,
   ThinkGlyph,
   TuneGlyph,
   UnknownPart,
 } from '@hearthscale/ui';
-import { answerAsk, abortTurn, getLeafEntries, listAsks, sendMessage } from '../api.ts';
+import {
+  answerAsk,
+  abortTurn,
+  forkSession,
+  getEntries,
+  getLeafEntries,
+  listAsks,
+  sendMessage,
+  setLeaf,
+} from '../api.ts';
 import { baseName, SystemIcon } from '../fileIcons.tsx';
 
 /** The pitch one mark occupies on the rail at rest, and the tightest it
@@ -313,6 +325,8 @@ interface ToolItem {
 interface ShellMsg {
   id: string;
   role: 'user' | 'assistant';
+  /** The tree parent; null at the root and for the rows a turn draws live. */
+  parentId: string | null;
   text: string;
   tools: ToolItem[];
   running: boolean;
@@ -364,12 +378,14 @@ export interface ChatViewProps {
   onAttachedChange: (paths: string[]) => void;
   /** Creates the session on first send and returns its id. */
   ensureSession: () => Promise<string>;
-  refreshSessions: () => Promise<unknown>;
+  /** Opens a session this view created — a fork — in the shell. */
+  onOpenSession: (id: string) => void;
+  /** The session this one was forked from, for the line at its top. */
+  forkedFrom: { id: string; title: string } | null;
   subscribeTurn: (fn: (event: PlatformEvent) => void) => () => void;
   model?: string;
   contextTokens: number;
   onCtxClick: (e: ReactMouseEvent<HTMLElement>) => void;
-  ctxMenuOpen: boolean;
   onContextPct: (pct: number) => void;
   /** A server-scope ask with no session of its own — a connector bind from
    *  settings, a deny-read a file panel raised — rendered inline in the
@@ -391,13 +407,21 @@ function turnsFromEntries(entries: SessionEntry[]): ShellMsg[] {
       const lines: string[] = [];
       for (const p of e.parts) if (p.kind === 'file') lines.push(`Attached: ${p.name}`);
       for (const p of e.parts) if (p.kind === 'text') lines.push(p.text);
-      turns.push({ id: e.id, role: 'user', text: lines.join('\n'), tools: [], running: false });
+      turns.push({
+        id: e.id,
+        role: 'user',
+        parentId: e.parentId,
+        text: lines.join('\n'),
+        tools: [],
+        running: false,
+      });
     } else if (e.type === 'assistant') {
       const text = e.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('');
       if (!text && !e.toolCalls?.length) continue;
       turns.push({
         id: e.id,
         role: 'assistant',
+        parentId: e.parentId,
         text,
         running: false,
         tools: (e.toolCalls ?? []).map((call) => ({
@@ -413,6 +437,7 @@ function turnsFromEntries(entries: SessionEntry[]): ShellMsg[] {
       turns.push({
         id: e.id,
         role: 'assistant',
+        parentId: e.parentId,
         text: '',
         tools: [],
         running: false,
@@ -425,6 +450,12 @@ function turnsFromEntries(entries: SessionEntry[]): ShellMsg[] {
 
 export function ChatView(props: ChatViewProps) {
   const [entries, setEntries] = useState<SessionEntry[]>([]);
+  /** The whole log, for the branch pager. */
+  const [tree, setTree] = useState<SessionEntry[]>([]);
+  const [confirm, setConfirm] = useState<{ userId: string; text: string; hidden: number } | null>(
+    null,
+  );
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [running, setRunning] = useState(false);
   const [turnStart, setTurnStart] = useState<number | null>(null);
   const [pendingUsers, setPendingUsers] = useState<string[]>([]);
@@ -462,6 +493,7 @@ export function ChatView(props: ChatViewProps) {
     stash.current = [];
     if (!id) {
       setEntries([]);
+      setTree([]);
       return;
     }
     void getLeafEntries(id)
@@ -469,6 +501,11 @@ export function ChatView(props: ChatViewProps) {
         if (sessionRef.current === id) setEntries(loaded);
       })
       .catch(() => setEntries([]));
+    void getEntries(id)
+      .then((loaded) => {
+        if (sessionRef.current === id) setTree(loaded);
+      })
+      .catch(() => setTree([]));
   }, []);
 
   const resetTurn = useCallback(() => {
@@ -489,6 +526,8 @@ export function ChatView(props: ChatViewProps) {
     setTurnError(null);
     setOpenWorked({});
     setOpenCall({});
+    setEditing(null);
+    setConfirm(null);
     loadEntries(props.sessionId);
     // An ask parked before this window opened, or before the session
     // switch, is still waiting on the server.
@@ -600,6 +639,11 @@ export function ChatView(props: ChatViewProps) {
         case 'turn/finished':
           mergeStash();
           resetTurn();
+          if (sessionRef.current) {
+            void getEntries(sessionRef.current)
+              .then(setTree)
+              .catch(() => {});
+          }
           break;
       }
     });
@@ -617,12 +661,11 @@ export function ChatView(props: ChatViewProps) {
     props.onContextPct(pct);
   }, [historyChars, streamText, props.contextTokens]);
 
-  const sendText = async (text: string) => {
-    if (!text.trim() && !props.attached.length) return;
-    const attach = props.attached;
-    const id = props.sessionId ?? (await props.ensureSession());
-    props.onDraftChange('');
-    props.onAttachedChange([]);
+  /** The branch tip as this view knows it; a send names it so a tip moved
+   *  by another surface is refused rather than built on. */
+  const leafId = () => (entries.length ? entries[entries.length - 1].id : '');
+
+  const post = async (id: string, text: string, attach: string[], expectedLeaf: string) => {
     const shown = [...attach.map((p) => `Attached: ${baseName(p)}`), text]
       .filter(Boolean)
       .join('\n');
@@ -631,11 +674,98 @@ export function ChatView(props: ChatViewProps) {
     setTurnStart(Date.now());
     setTurnError(null);
     try {
-      await sendMessage(id, { text, ...(attach.length && { attach }), model: props.model });
+      await sendMessage(id, {
+        text,
+        ...(attach.length && { attach }),
+        model: props.model,
+        expectedLeaf,
+      });
     } catch (e) {
       resetTurn();
       setTurnError(e instanceof Error ? e.message : String(e));
     }
+  };
+
+  const sendText = async (text: string) => {
+    if (!text.trim() && !props.attached.length) return;
+    const attach = props.attached;
+    const id = props.sessionId ?? (await props.ensureSession());
+    props.onDraftChange('');
+    props.onAttachedChange([]);
+    await post(id, text, attach, leafId());
+  };
+
+  const isTree = (e: SessionEntry): e is SessionEntry & { parentId: string | null } =>
+    'parentId' in e;
+
+  /** Rewinds the branch to the prompt's parent and posts `text` there. The
+   *  prompt's own reply is always replaced; anything the branch held after
+   *  that reply needs the confirmation once. */
+  const rewindTo = async (userId: string, text: string, force: boolean) => {
+    const id = props.sessionId;
+    const idx = entries.findIndex((e) => e.id === userId);
+    const target = entries[idx];
+    if (!id || !target || !isTree(target)) return;
+    const rest = entries.slice(idx + 1);
+    const nextPrompt = rest.findIndex((e) => e.type === 'user');
+    const hidden =
+      nextPrompt < 0 ? 0 : rest.slice(nextPrompt).filter((e) => e.type === 'user').length;
+    if (hidden > 0 && !force) {
+      setConfirm({ userId, text, hidden });
+      return;
+    }
+    setConfirm(null);
+    setEditing(null);
+    const parent = target.parentId ?? '';
+    try {
+      await setLeaf(id, { leaf: parent, expectedLeaf: leafId() });
+    } catch (e) {
+      setTurnError(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    setEntries((current) => current.slice(0, idx));
+    await post(id, text, [], parent);
+  };
+
+  const fork = async (entryId: string) => {
+    if (!props.sessionId) return;
+    try {
+      const summary = await forkSession(props.sessionId, { leaf: entryId });
+      props.onOpenSession(summary.id);
+    } catch (e) {
+      setTurnError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  /** The prompts that share a parent with `userId`, oldest first: the
+   *  branches the pager steps through. */
+  const siblingsOf = (userId: string): SessionEntry[] => {
+    const me = tree.find((e) => e.id === userId);
+    if (!me || !isTree(me)) return [];
+    return tree
+      .filter((e) => e.type === 'user' && e.parentId === me.parentId)
+      .sort((a, b) => a.at.localeCompare(b.at));
+  };
+
+  /** Moves the tip to the newest leaf under `siblingId`. */
+  const switchBranch = async (siblingId: string) => {
+    const id = props.sessionId;
+    if (!id) return;
+    let cursor = siblingId;
+    for (;;) {
+      const children = tree
+        .filter((e) => isTree(e) && e.parentId === cursor)
+        .sort((a, b) => a.at.localeCompare(b.at));
+      if (!children.length) break;
+      cursor = children[children.length - 1].id;
+    }
+    try {
+      await setLeaf(id, { leaf: cursor, expectedLeaf: leafId() });
+    } catch (e) {
+      setTurnError(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    loadEntries(id);
   };
 
   // Settled turns keep their object identities across streaming updates,
@@ -645,12 +775,13 @@ export function ChatView(props: ChatViewProps) {
   const turns = useMemo(() => {
     const list = [...historyTurns];
     pendingUsers.forEach((text, i) =>
-      list.push({ id: `p${i}`, role: 'user', text, tools: [], running: false }),
+      list.push({ id: `p${i}`, role: 'user', parentId: null, text, tools: [], running: false }),
     );
     if (running || streamText || liveTools.length) {
       list.push({
         id: 'live',
         role: 'assistant',
+        parentId: null,
         text: streamText,
         tools: liveTools,
         running: true,
@@ -800,7 +931,36 @@ export function ChatView(props: ChatViewProps) {
         />
       );
     }
-    if (turn.role === 'user') return <UserBubble id={turn.id} text={turn.text} />;
+    const synthetic = turn.id === 'live' || /^p\d+$/.test(turn.id);
+    const locked = running || synthetic;
+    if (turn.role === 'user') {
+      const siblings = locked ? [] : siblingsOf(turn.id);
+      const at = siblings.findIndex((e) => e.id === turn.id);
+      return (
+        <UserBubble
+          id={turn.id}
+          text={turn.text}
+          locked={locked}
+          editing={editing?.id === turn.id ? editing.text : null}
+          onEditChange={(text) => setEditing({ id: turn.id, text })}
+          onEditSubmit={() => {
+            if (editing?.text.trim()) void rewindTo(turn.id, editing.text, false);
+          }}
+          onEditCancel={() => setEditing(null)}
+          onEdit={() => setEditing({ id: turn.id, text: turn.text })}
+          onRegenerate={() => void rewindTo(turn.id, turn.text, false)}
+          pager={
+            siblings.length > 1 && at >= 0
+              ? {
+                  index: at,
+                  count: siblings.length,
+                  onStep: (delta) => void switchBranch(siblings[at + delta].id),
+                }
+              : null
+          }
+        />
+      );
+    }
     return (
       <AssistantTurn
         turn={turn}
@@ -809,6 +969,7 @@ export function ChatView(props: ChatViewProps) {
         onToggleWorked={toggleWorked}
         openCall={openCall}
         onToggleCall={toggleCall}
+        onFork={locked ? null : () => void fork(turn.id)}
       />
     );
   };
@@ -841,6 +1002,25 @@ export function ChatView(props: ChatViewProps) {
               gap: 8,
             }}
           >
+            {props.forkedFrom && (
+              <span
+                style={{
+                  alignSelf: 'center',
+                  fontSize: 11.5,
+                  color: 'var(--dim)',
+                  margin: '0 0 6px',
+                }}
+              >
+                Forked from{' '}
+                <span
+                  className="hs-hovink"
+                  onClick={() => props.onOpenSession(props.forkedFrom!.id)}
+                  style={{ color: 'var(--mut)', cursor: 'pointer' }}
+                >
+                  {props.forkedFrom.title}
+                </span>
+              </span>
+            )}
             <ThreadPrimitive.Messages>
               {({ message }) => renderTurn(message.id)}
             </ThreadPrimitive.Messages>
@@ -885,6 +1065,15 @@ export function ChatView(props: ChatViewProps) {
         </ThreadPrimitive.Viewport>
 
         <TurnRail marks={marks} lit={lit} onJump={jumpTo} />
+        {confirm && (
+          <ShellConfirm
+            title="Regenerate from here?"
+            body={`A new reply replaces the old one. The ${confirm.hidden} exchange${confirm.hidden === 1 ? '' : 's'} after it will no longer show in this conversation; the branch pager above the prompt brings them back.`}
+            action="Regenerate"
+            onConfirm={() => void rewindTo(confirm.userId, confirm.text, true)}
+            onCancel={() => setConfirm(null)}
+          />
+        )}
 
         <div
           style={{
@@ -1231,7 +1420,51 @@ function ContextRing({
   );
 }
 
-const UserBubble = memo(function UserBubble({ id, text }: { id: string; text: string }) {
+/** A prompt: the bubble, or the editor in its place, and the actions the
+ *  branch allows — copy, edit, regenerate, and the pager where the log
+ *  holds more than one prompt at this point. */
+const UserBubble = memo(function UserBubble({
+  id,
+  text,
+  locked,
+  editing,
+  onEditChange,
+  onEditSubmit,
+  onEditCancel,
+  onEdit,
+  onRegenerate,
+  pager,
+}: {
+  id: string;
+  text: string;
+  /** No branch actions while a turn runs or the row is not yet in the log. */
+  locked: boolean;
+  /** The editor's text while this prompt is being edited. */
+  editing: string | null;
+  onEditChange: (text: string) => void;
+  onEditSubmit: () => void;
+  onEditCancel: () => void;
+  onEdit: () => void;
+  onRegenerate: () => void;
+  pager: { index: number; count: number; onStep: (delta: -1 | 1) => void } | null;
+}) {
+  const action = (title: string, glyph: ReactNode, onClick: () => void) => (
+    <span
+      className="hs-hovink"
+      title={title}
+      onClick={onClick}
+      style={{
+        display: 'grid',
+        placeItems: 'center',
+        width: 24,
+        height: 24,
+        color: 'var(--dim)',
+        cursor: 'pointer',
+      }}
+    >
+      {glyph}
+    </span>
+  );
   return (
     <div
       className="hs-turn"
@@ -1244,20 +1477,53 @@ const UserBubble = memo(function UserBubble({ id, text }: { id: string; text: st
         margin: '12px 0 2px',
       }}
     >
-      <span
-        style={{
-          maxWidth: '62%',
-          padding: '9px 14px',
-          fontSize: 14.5,
-          lineHeight: 1.5,
-          borderRadius: '10px 10px 2px 10px',
-          background: 'var(--bubu)',
-          color: 'var(--bubut)',
-          whiteSpace: 'pre-wrap',
-        }}
-      >
-        {text}
-      </span>
+      {editing !== null ? (
+        <textarea
+          className="hs-ta"
+          autoFocus
+          value={editing}
+          onChange={(e) => onEditChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              onEditCancel();
+            } else if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              onEditSubmit();
+            }
+          }}
+          rows={Math.min(12, Math.max(1, editing.split('\n').length))}
+          style={{
+            width: '62%',
+            padding: '9px 14px',
+            fontSize: 14.5,
+            lineHeight: 1.5,
+            borderRadius: '10px 10px 2px 10px',
+            background: 'var(--bubu)',
+            color: 'var(--bubut)',
+            border: '1px solid var(--accent)',
+            outline: 'none',
+            resize: 'none',
+            fontFamily: 'inherit',
+            boxSizing: 'border-box',
+          }}
+        />
+      ) : (
+        <span
+          style={{
+            maxWidth: '62%',
+            padding: '9px 14px',
+            fontSize: 14.5,
+            lineHeight: 1.5,
+            borderRadius: '10px 10px 2px 10px',
+            background: 'var(--bubu)',
+            color: 'var(--bubut)',
+            whiteSpace: 'pre-wrap',
+          }}
+        >
+          {text}
+        </span>
+      )}
       <div
         className="hs-abar"
         style={{
@@ -1268,20 +1534,44 @@ const UserBubble = memo(function UserBubble({ id, text }: { id: string; text: st
           margin: '-3px 0 -5px',
         }}
       >
-        <span
-          className="hs-hovink"
-          onClick={() => void navigator.clipboard.writeText(text)}
-          style={{
-            display: 'grid',
-            placeItems: 'center',
-            width: 24,
-            height: 24,
-            color: 'var(--dim)',
-            cursor: 'pointer',
-          }}
-        >
-          <CopyGlyph />
-        </span>
+        {pager && (
+          <span
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 2,
+              marginRight: 6,
+              fontFamily: 'var(--font-mono)',
+              fontSize: 11,
+              color: 'var(--dim)',
+              userSelect: 'none',
+            }}
+          >
+            <span
+              className={pager.index > 0 ? 'hs-hovink' : undefined}
+              onClick={pager.index > 0 ? () => pager.onStep(-1) : undefined}
+              style={{ padding: '0 4px', cursor: pager.index > 0 ? 'pointer' : 'default' }}
+            >
+              ‹
+            </span>
+            {pager.index + 1} / {pager.count}
+            <span
+              className={pager.index < pager.count - 1 ? 'hs-hovink' : undefined}
+              onClick={pager.index < pager.count - 1 ? () => pager.onStep(1) : undefined}
+              style={{
+                padding: '0 4px',
+                cursor: pager.index < pager.count - 1 ? 'pointer' : 'default',
+              }}
+            >
+              ›
+            </span>
+          </span>
+        )}
+        {action('Copy', <CopyGlyph />, () => void navigator.clipboard.writeText(text))}
+        {!locked && editing === null && action('Edit', <EditGlyph size={13} />, onEdit)}
+        {!locked &&
+          editing === null &&
+          action('Regenerate', <RetryGlyph size={13} />, onRegenerate)}
       </div>
     </div>
   );
@@ -1297,6 +1587,7 @@ const AssistantTurn = memo(function AssistantTurn({
   onToggleWorked,
   openCall,
   onToggleCall,
+  onFork,
 }: {
   turn: ShellMsg;
   sessionId: string;
@@ -1304,6 +1595,8 @@ const AssistantTurn = memo(function AssistantTurn({
   onToggleWorked: (id: string) => void;
   openCall: Record<string, boolean>;
   onToggleCall: (id: string) => void;
+  /** Forks a new session from this reply; null while the turn runs. */
+  onFork: (() => void) | null;
 }) {
   const tools = turn.tools;
   return (
@@ -1408,19 +1701,23 @@ const AssistantTurn = memo(function AssistantTurn({
                 >
                   <CopyGlyph />
                 </span>
-                <span
-                  className="hs-hovink"
-                  style={{
-                    display: 'grid',
-                    placeItems: 'center',
-                    width: 24,
-                    height: 24,
-                    color: 'var(--dim)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <RetryGlyph />
-                </span>
+                {onFork && (
+                  <span
+                    className="hs-hovink"
+                    title="Fork from here"
+                    onClick={onFork}
+                    style={{
+                      display: 'grid',
+                      placeItems: 'center',
+                      width: 24,
+                      height: 24,
+                      color: 'var(--dim)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <ForkGlyph size={13} />
+                  </span>
+                )}
               </div>
             </div>
           )}

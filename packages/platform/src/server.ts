@@ -444,7 +444,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (body.expectedLeaf !== undefined && body.expectedLeaf !== (current ?? '')) {
       return c.json({ error: 'stale-leaf', leaf: current }, 409);
     }
-    if (!(await store.entryExists(id, body.leaf))) {
+    // The empty leaf is the root: the branch starts over from nothing.
+    if (body.leaf !== '' && !(await store.entryExists(id, body.leaf))) {
       return c.json({ error: 'no such entry' }, 404);
     }
     const entry = await store.append(id, {
@@ -460,7 +461,13 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const id = c.req.param('id');
     if (active.has(id)) return c.json({ error: 'turn-running' }, 409);
     if (!store.summary(id)) return c.json({ error: 'no such session' }, 404);
-    const forkId = await store.fork(id);
+    const body = (await c.req.json().catch(() => ({}))) as { leaf?: string };
+    if (body.leaf !== undefined) {
+      if (typeof body.leaf !== 'string' || !(await store.entryExists(id, body.leaf))) {
+        return c.json({ error: 'no such entry' }, 404);
+      }
+    }
+    const forkId = await store.fork(id, body.leaf);
     bus.emit({ type: 'session/created', sessionId: forkId });
     return c.json(store.summary(forkId), 201);
   });

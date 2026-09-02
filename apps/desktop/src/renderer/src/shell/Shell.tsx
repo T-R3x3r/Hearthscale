@@ -420,6 +420,22 @@ export function Shell() {
     if (s) setSelAppId(s.app);
   };
 
+  // A session made a moment ago — a fork — may not have reached the list
+  // through the stream yet; fetch it so the switch never lands on nothing.
+  const openCreated = async (id: string) => {
+    const summary = await getSession(id);
+    setSessions((rows) => (rows.some((r) => r.id === id) ? rows : [summary, ...rows]));
+    setSelAppId(summary.app);
+    setSelSession(id);
+  };
+
+  const forkedFrom = session?.forkedFrom
+    ? {
+        id: session.forkedFrom,
+        title: sessions.find((s) => s.id === session.forkedFrom)?.title ?? 'a deleted session',
+      }
+    : null;
+
   const openApp = (appId: string) => {
     setSelAppId(appId);
     const list = sessions.filter((s) => s.app === appId);
@@ -779,12 +795,12 @@ export function Shell() {
                         attached={mem.attached ?? []}
                         onAttachedChange={(paths) => patchMem({ attached: paths })}
                         ensureSession={ensureSession}
-                        refreshSessions={refreshSessions}
                         subscribeTurn={subscribeTurn}
                         model={mem.model ?? session?.model}
                         contextTokens={contextTokens}
                         onCtxClick={(e) => openMenu('ctx', e)}
-                        ctxMenuOpen={menu?.key === 'ctx'}
+                        onOpenSession={(id) => void openCreated(id)}
+                        forkedFrom={forkedFrom}
                         onContextPct={setCtxPct}
                         serverAsk={
                           globalAsk ? (

@@ -192,6 +192,7 @@ export {
   TerminalGlyph,
   ThinkGlyph,
   ImageGlyph,
+  ForkGlyph,
   CopyGlyph,
   CloseGlyph,
   GlobeGlyph,
@@ -215,6 +216,7 @@ export {
 } from './settings.js';
 
 export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
+export { ShellConfirm, type ShellConfirmProps } from './ShellConfirm.js';
 export {
   MenuSurface,
   MItem,

@@ -100,9 +100,8 @@ export const promoteReader = (ext: string, app: string | null) =>
     body: JSON.stringify({ app }),
   });
 
-/** The current branch's transcript, streamed as NDJSON. */
-export async function getLeafEntries(id: string): Promise<SessionEntry[]> {
-  const res = await request(`/session/${id}/entries?path=leaf`);
+async function ndjson(path: string): Promise<SessionEntry[]> {
+  const res = await request(path);
   if (!res.ok) throw new Error(`entries: HTTP ${res.status}`);
   const text = await res.text();
   return text
@@ -111,9 +110,23 @@ export async function getLeafEntries(id: string): Promise<SessionEntry[]> {
     .map((line) => JSON.parse(line) as SessionEntry);
 }
 
+/** The current branch's transcript. */
+export const getLeafEntries = (id: string) => ndjson(`/session/${id}/entries?path=leaf`);
+
+/** The whole log, every branch included. */
+export const getEntries = (id: string) => ndjson(`/session/${id}/entries`);
+
+/** Moves the branch tip; `''` is the root. A stale `expectedLeaf` is refused. */
+export const setLeaf = (id: string, body: { leaf: string; expectedLeaf: string }) =>
+  api<{ leaf: string }>(`/session/${id}/leaf`, { method: 'POST', body: JSON.stringify(body) });
+
+/** A new session carrying the path down to `leaf`. */
+export const forkSession = (id: string, body: { leaf: string }) =>
+  api<SessionSummary>(`/session/${id}/fork`, { method: 'POST', body: JSON.stringify(body) });
+
 export const sendMessage = (
   id: string,
-  body: { text: string; attach?: string[]; model?: string },
+  body: { text: string; attach?: string[]; model?: string; expectedLeaf?: string },
 ) => api(`/session/${id}/message`, { method: 'POST', body: JSON.stringify(body) });
 
 export const abortTurn = (id: string) => api(`/session/${id}/abort`, { method: 'POST' });

@@ -163,6 +163,10 @@ export const ThinkGlyph = glyph(
 export const ImageGlyph = glyph(
   'M3 4h14v12H3V4Zm1.6 1.6v7.2l3.2-3.4 2.4 2.6 2-1.8 3.2 3.2V5.6H4.6Zm8.2 1.2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Z',
 );
+/** Fork: one line that splits in two. @category Icons */
+export const ForkGlyph = glyph(
+  'M5.5 2.5a2.2 2.2 0 0 1 .8 4.25v2.1c0 .6.5 1.1 1.1 1.1h5.2c.6 0 1.1-.5 1.1-1.1v-2.1a2.2 2.2 0 1 1 1.6 0v2.1a2.7 2.7 0 0 1-2.7 2.7H7.4a2.7 2.7 0 0 1-2.7-2.7v-2.1a2.2 2.2 0 0 1 .8-4.25Zm4.5 8.6a2.2 2.2 0 0 1 .8 4.25V17.5H9.2v-2.15a2.2 2.2 0 0 1 .8-4.25Z',
+);
 /** File-tree twisty. @category Icons */
 export const TreeChevronGlyph = glyph('M7.1 4.6 12.5 10l-5.4 5.4-1.5-1.5L9.5 10 5.6 6.1l1.5-1.5Z');
 
