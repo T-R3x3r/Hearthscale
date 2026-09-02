@@ -39,6 +39,9 @@ const ALPN = Array.from(Buffer.from('hearthscale/1'));
 /** The pairing ALPN is ungated: an unpaired surface dials it once to
  *  present its key, and the platform confirms the fingerprint by hand. */
 const PAIR_ALPN = Array.from(Buffer.from('hearthscale-pair/1'));
+/** A dialer talks the ALPN of what it dials — the platform for a remote
+ *  surface, `hearthd`'s own for a remote engine. */
+const DIAL_ALPN = Array.from(Buffer.from(workerData.dialAlpn ?? 'hearthscale/1'));
 const FRAME = 64 * 1024;
 
 const sameAlpn = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -95,7 +98,7 @@ async function dial(addrData) {
       addrData.relayUrl ?? null,
       addrData.directAddresses ?? [],
     );
-    dialConn = await endpoint.connect(addr, ALPN);
+    dialConn = await endpoint.connect(addr, DIAL_ALPN);
     post({ t: 'dialed' });
   } catch (e) {
     post({ t: 'dial-failed', message: e instanceof Error ? e.message : String(e) });

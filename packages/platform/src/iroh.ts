@@ -204,6 +204,9 @@ export interface IrohDialerOptions {
   secretKey: string;
   /** The remote platform's address, from its pairing ticket. */
   remote: IrohAddr;
+  /** The ALPN of what is dialed; defaults to the platform's. A remote
+   *  `hearthd` engine speaks its own. */
+  alpn?: string;
   workerPath?: string;
   irohFrom?: string;
 }
@@ -228,6 +231,7 @@ export class IrohDialer {
         workerData: {
           mode: 'dial',
           secretKey: options.secretKey,
+          ...(options.alpn && { dialAlpn: options.alpn }),
           irohFrom: options.irohFrom ?? fileURLToPath(new URL('../package.json', import.meta.url)),
         },
       },

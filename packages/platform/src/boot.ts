@@ -1,8 +1,9 @@
 /**
  * The platform's start sequence (`docs/PLATFORM.md` §3.2): read the paths,
  * take the data-root lock, load the stores, pair the local surface at
- * first start, bind the loopback listener, then write the discovery file.
- * The iroh listener waits for Slice 6 and a written threat model.
+ * first start, bind the loopback listener and — past the §4.6 threat
+ * model — the iroh listener, optionally dial a remote engine, then write
+ * the discovery file.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -14,12 +15,12 @@ import { AuthorityLog } from './authority.ts';
 import { ConsentBroker } from './consent.ts';
 import { denyReadRoots } from './deny-read.ts';
 import { GrantStore } from './grants.ts';
-import { InferencePlane } from './inference.ts';
+import { InferencePlane, LoopbackProvider } from './inference.ts';
 import { acquireDataRootLock } from './lock.ts';
 import { LocalLog } from './logs.ts';
 import { ConnectorSupervisor } from './connectors.ts';
 import { CoreSandbox } from './sandbox.ts';
-import { IrohListener, type IrohAddr } from './iroh.ts';
+import { IrohDialer, IrohListener, type IrohAddr } from './iroh.ts';
 import { PairingBroker } from './pairing.ts';
 import { platformDataRoot } from './paths.ts';
 import type { SecretStore } from './secrets.ts';
@@ -138,7 +139,51 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       console.warn(`data root ${dataRoot} is below the 500 MB free-space floor; new turns refuse`);
     }
 
-    const inference = new InferencePlane();
+    // The machine's own iroh identity, minted once, used both to accept
+    // remote surfaces and to dial a remote engine.
+    let irohSecret: string | null = null;
+    const ensureIrohSecret = async (): Promise<string> => {
+      if (irohSecret) return irohSecret;
+      irohSecret = (await options.secrets.get('iroh-secret')) ?? randomBytes(32).toString('hex');
+      await options.secrets.set('iroh-secret', irohSecret);
+      return irohSecret;
+    };
+
+    // A configured remote engine (§10): the platform dials a `hearthd` on
+    // another machine over iroh and reaches it through a loopback proxy,
+    // so the provider is a plain HTTP client either way. Absent the file,
+    // `hearthd` is the well-known loopback port on this machine.
+    let engineDialer: IrohDialer | null = null;
+    let engineBaseUrl: string | undefined;
+    try {
+      const remote = JSON.parse(await readFile(join(dataRoot, 'inference.json'), 'utf8')) as {
+        remote?: {
+          endpointId: string;
+          relayUrl?: string;
+          directAddresses?: string[];
+          alpn?: string;
+        };
+      };
+      if (remote.remote?.endpointId) {
+        engineDialer = new IrohDialer({
+          secretKey: await ensureIrohSecret(),
+          remote: {
+            id: remote.remote.endpointId,
+            relayUrl: remote.remote.relayUrl ?? null,
+            directAddresses: remote.remote.directAddresses ?? [],
+          },
+          alpn: remote.remote.alpn,
+          ...(options.irohWorkerPath && { workerPath: options.irohWorkerPath }),
+        });
+        engineBaseUrl = await engineDialer.listen();
+      }
+    } catch {
+      // No remote-engine config; the loopback engine is used.
+    }
+
+    const inference = new InferencePlane(
+      engineBaseUrl ? new LoopbackProvider(engineBaseUrl) : undefined,
+    );
     await inference.probe();
 
     const bus = new EventBus();
@@ -255,11 +300,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     // once and kept in the keychain beside the token.
     let iroh: IrohListener | null = null;
     if (options.iroh !== false) {
-      let secretKey = await options.secrets.get('iroh-secret');
-      if (!secretKey) {
-        secretKey = randomBytes(32).toString('hex');
-        await options.secrets.set('iroh-secret', secretKey);
-      }
+      const secretKey = await ensureIrohSecret();
       iroh = new IrohListener({
         server: server.http,
         secretKey,
@@ -304,6 +345,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
         if (closed) return;
         closed = true;
         if (iroh) await iroh.close();
+        if (engineDialer) await engineDialer.close();
         await server.close();
         await apps.closeAll();
         await connectors.closeAll();

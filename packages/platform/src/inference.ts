@@ -23,6 +23,10 @@ import {
 } from '@hearthscale/contract';
 import type { ImageProvider, InferenceProvider } from '@hearthscale/agent';
 
+/** No chunk for this long aborts a model stream (§10): a `hearthd` that
+ *  slept on another machine ends the turn instead of hanging it. */
+const IDLE_DEADLINE_MS = 60_000;
+
 export class LoopbackProvider implements InferenceProvider, ImageProvider {
   constructor(readonly baseUrl = `http://127.0.0.1:${LOOPBACK_PORT}`) {}
 
@@ -63,24 +67,47 @@ export class LoopbackProvider implements InferenceProvider, ImageProvider {
 
   /** Streams one completion. Text deltas pass through as they arrive;
    *  tool-call fragments accumulate and emerge complete on the final chunk,
-   *  so consumers never see a partial call. */
+   *  so consumers never see a partial call.
+   *
+   *  An idle deadline (§10) covers a `hearthd` that went to sleep on
+   *  another machine: with no chunk for `IDLE_DEADLINE_MS` the request
+   *  aborts and the turn ends with a named error, instead of hanging
+   *  forever on a stream that will never produce a token. */
   async *complete(
     request: ChatCompletionRequest,
     signal: AbortSignal,
   ): AsyncIterable<ChatCompletionChunk> {
+    const idle = new AbortController();
+    let timer: NodeJS.Timeout | undefined;
+    let idled = false;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        idled = true;
+        idle.abort();
+      }, IDLE_DEADLINE_MS);
+    };
+    arm();
+    const combined = AbortSignal.any([signal, idle.signal]);
     const res = await fetch(`${this.baseUrl}/v1/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(toWire(request)),
-      signal,
+      signal: combined,
+    }).catch((e: unknown) => {
+      clearTimeout(timer);
+      if (idled) throw new Error('the inference machine stopped responding');
+      throw e;
     });
     if (!res.ok || !res.body) {
+      clearTimeout(timer);
       const detail = await res.text().catch(() => '');
       throw new Error(`chat: HTTP ${res.status} ${detail}`.trim());
     }
 
     const calls: ToolCall[] = [];
     for await (const wire of sseJson(res.body)) {
+      arm();
       const choice = (wire as WireChunk).choices?.[0];
       if (!choice) continue;
 
@@ -106,6 +133,7 @@ export class LoopbackProvider implements InferenceProvider, ImageProvider {
       }
       if (chunk.delta.content || chunk.finishReason) yield chunk;
     }
+    clearTimeout(timer);
   }
 }
 
