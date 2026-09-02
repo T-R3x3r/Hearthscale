@@ -188,6 +188,10 @@ export {
   PlugGlyph,
   TreeChevronGlyph,
   TuneGlyph,
+  EyeGlyph,
+  TerminalGlyph,
+  ThinkGlyph,
+  ImageGlyph,
   CopyGlyph,
   CloseGlyph,
   GlobeGlyph,
@@ -209,6 +213,8 @@ export {
   ModeChip,
   SettingsButton,
 } from './settings.js';
+
+export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
 export {
   MenuSurface,
   MItem,

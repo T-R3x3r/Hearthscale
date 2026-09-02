@@ -147,6 +147,22 @@ export const PlugGlyph = glyph(
 export const ClockGlyph = glyph(
   'M10 2.5a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15Zm-.8 3v4.9l3.7 2.2.8-1.4-2.9-1.7V5.5H9.2Z',
 );
+/** A read: an eye. @category Icons */
+export const EyeGlyph = glyph(
+  'M10 5c3.9 0 7 2.4 8.4 5-1.4 2.6-4.5 5-8.4 5s-7-2.4-8.4-5C3 7.4 6.1 5 10 5Zm0 2.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6Zm0 1.5a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Z',
+);
+/** A shell command: a prompt in a plate. @category Icons */
+export const TerminalGlyph = glyph(
+  'M3 4h14v12H3V4Zm2.6 2.6L5 7.8l2.2 2.2L5 12.2l1.6 1.2 3.2-3.4-3.2-3.4Zm4.4 6.2h5v1.6h-5v-1.6Z',
+);
+/** Thinking: a plate with three punched dots. @category Icons */
+export const ThinkGlyph = glyph(
+  'M10 2.5a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15ZM6.3 8.9a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Zm3.7 0a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Zm3.7 0a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Z',
+);
+/** An image: a frame with a punched horizon and sun. @category Icons */
+export const ImageGlyph = glyph(
+  'M3 4h14v12H3V4Zm1.6 1.6v7.2l3.2-3.4 2.4 2.6 2-1.8 3.2 3.2V5.6H4.6Zm8.2 1.2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Z',
+);
 /** File-tree twisty. @category Icons */
 export const TreeChevronGlyph = glyph('M7.1 4.6 12.5 10l-5.4 5.4-1.5-1.5L9.5 10 5.6 6.1l1.5-1.5Z');
 

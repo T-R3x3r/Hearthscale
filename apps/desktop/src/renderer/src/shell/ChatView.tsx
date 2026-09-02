@@ -33,9 +33,16 @@ import {
   CloseGlyph,
   CopyGlyph,
   DocGlyph,
+  EyeGlyph,
+  ImageGlyph,
+  LiveStatus,
   LockClosedGlyph,
+  PencilGlyph,
   RetryGlyph,
   SendGlyph,
+  TerminalGlyph,
+  ThinkGlyph,
+  TuneGlyph,
   UnknownPart,
 } from '@hearthscale/ui';
 import { answerAsk, abortTurn, getLeafEntries, listAsks, sendMessage } from '../api.ts';
@@ -242,21 +249,38 @@ function TurnRail({
   );
 }
 
-/** How a tool call reads in a disclosure line; an app tool reads by its
- *  own name. */
-function toolLabel(name: string, args: string): string {
-  const chip = (
-    {
-      read: { name: 'files', verb: 'read' },
-      write: { name: 'files', verb: 'write' },
-      edit: { name: 'files', verb: 'edit' },
-      bash: { name: 'shell', verb: 'run' },
-      create_image: { name: 'image', verb: 'create' },
-    } as Record<string, { name: string; verb: string }>
-  )[name] ?? { name, verb: 'run' };
-  const path = pathOf(args);
-  const base = `${chip.verb} ${chip.name}`;
-  return path ? `${base} — ${path}` : base;
+/** The core tools by verb: what they read as while running and once done,
+ *  and the mark beside the phrase. An app tool reads by its own name. */
+const VERBS: Record<string, { doing: string; done: string; icon: ReactNode }> = {
+  read: { doing: 'Reading', done: 'Read', icon: <EyeGlyph size={13} /> },
+  write: { doing: 'Writing', done: 'Wrote', icon: <PencilGlyph size={13} /> },
+  edit: { doing: 'Editing', done: 'Edited', icon: <PencilGlyph size={13} /> },
+  bash: { doing: 'Running', done: 'Ran', icon: <TerminalGlyph size={13} /> },
+  create_image: { doing: 'Creating', done: 'Created', icon: <ImageGlyph size={13} /> },
+};
+
+/** A verb and a subject: the file's name for a file tool, the program for
+ *  a shell command, nothing when the call names neither. */
+function toolPhrase(name: string, args: string, done: boolean): { text: string; icon: ReactNode } {
+  const verb = VERBS[name];
+  const subject = subjectOf(name, args);
+  if (!verb) {
+    return { text: subject ? `${name} ${subject}` : name, icon: <TuneGlyph size={13} /> };
+  }
+  const word = done ? verb.done : verb.doing;
+  return { text: subject ? `${word} ${subject}` : word, icon: verb.icon };
+}
+
+function subjectOf(name: string, args: string): string | null {
+  const raw = pathOf(args);
+  if (!raw) return null;
+  if (name === 'bash') return raw.trim().split(/\s+/)[0] ?? null;
+  return (
+    raw
+      .replace(/[\\/]+$/, '')
+      .split(/[\\/]/)
+      .pop() || raw
+  );
 }
 
 function pathOf(args: string): string | null {
@@ -749,6 +773,11 @@ export function ChatView(props: ChatViewProps) {
     setAsk(null);
   };
 
+  const runningTool = [...liveTools].reverse().find((t) => !t.done);
+  const activity = runningTool
+    ? toolPhrase(runningTool.name, runningTool.arguments, false)
+    : { text: 'Thinking', icon: <ThinkGlyph size={13} /> };
+
   const toggleWorked = useCallback(
     (id: string) => setOpenWorked((m) => ({ ...m, [id]: !m[id] })),
     [],
@@ -844,28 +873,11 @@ export function ChatView(props: ChatViewProps) {
             )}
 
             {running && !streamText && !ask && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0 2px' }}>
-                <span
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: '50%',
-                    background: 'var(--accent)',
-                    flex: 'none',
-                    margin: '0 2px',
-                    animation: 'hsWork 1.5s ease-in-out infinite',
-                  }}
-                />
-                <span style={{ fontSize: 11.5, color: 'var(--mut)' }}>
-                  Thinking
-                  {turnStart !== null && (
-                    <>
-                      {' '}
-                      · <Elapsed since={turnStart} />
-                    </>
-                  )}
-                </span>
-              </div>
+              <LiveStatus
+                icon={activity.icon}
+                label={activity.text}
+                meta={turnStart !== null && <Elapsed since={turnStart} />}
+              />
             )}
 
             {turnError && <ErrorCard error={turnError} />}
@@ -1429,23 +1441,23 @@ function ToolLine({
   open: boolean;
   onToggle: () => void;
 }) {
-  const label = toolLabel(tool.name, tool.arguments);
+  const phrase = toolPhrase(tool.name, tool.arguments, tool.done);
   if (!tool.done) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span
             style={{
-              width: 6,
-              height: 6,
-              borderRadius: '50%',
-              background: 'var(--accent)',
+              display: 'grid',
+              placeItems: 'center',
+              width: 14,
+              color: 'var(--dim)',
               flex: 'none',
-              margin: '0 2px',
-              animation: 'hsWork 1.5s ease-in-out infinite',
             }}
-          />
-          <span style={{ fontSize: 12, color: 'var(--mut)' }}>{label}…</span>
+          >
+            {phrase.icon}
+          </span>
+          <span style={{ fontSize: 12, color: 'var(--mut)' }}>{phrase.text}…</span>
         </div>
         {tool.output && (
           <pre
@@ -1499,7 +1511,7 @@ function ToolLine({
             style={{ color: 'var(--dim)', transform: open ? 'rotate(90deg)' : undefined }}
           />
         )}
-        <span style={{ fontSize: 12, color: 'var(--mut)', userSelect: 'none' }}>{label}</span>
+        <span style={{ fontSize: 12, color: 'var(--mut)', userSelect: 'none' }}>{phrase.text}</span>
         {tool.ms !== undefined && tool.done && (
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)' }}>
             {tool.ms >= 1000 ? `${(tool.ms / 1000).toFixed(1)}s` : `${tool.ms}ms`}

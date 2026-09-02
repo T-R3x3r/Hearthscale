@@ -46,15 +46,16 @@ Scopes:
 
 ## Transcript
 
-| Class                                       | Marks                                                     |
-| ------------------------------------------- | --------------------------------------------------------- |
-| `hs-turn`                                   | one assistant turn                                        |
-| `hs-md`                                     | rendered markdown body text                               |
-| `hs-work`                                   | a tool disclosure line ("Worked · n steps")               |
-| `hs-abar`                                   | the per-turn action bar (copy, retry)                     |
-| `hs-jump`, `hs-stream-tail`, `hs-caret`     | scroll-to-latest, the streaming tail, the streaming caret |
-| `hs-chat-bubble`, `hs-system-message`       | a user bubble, a system note                              |
-| `hs-typing-dots`, `hs-think-dot`, `hs-work` | activity indicators                                       |
+| Class                                    | Marks                                                    |
+| ---------------------------------------- | -------------------------------------------------------- |
+| `hs-turn`                                | one assistant turn                                       |
+| `hs-md`                                  | rendered markdown body text                              |
+| `hs-work`                                | a tool disclosure line ("Worked · n steps")              |
+| `hs-abar`                                | the per-turn action bar (copy, retry)                    |
+| `hs-jump`                                | scroll-to-latest                                         |
+| `hs-chat-bubble`, `hs-system-message`    | a user bubble, a system note                             |
+| `hs-live`, `hs-shimmer`, `hs-shimmer-hi` | the live status line, its swept phrase, the bright layer |
+| `hs-typing-dots`                         | the product typing mark                                  |
 
 ## Product components (`packages/ui/src`)
 

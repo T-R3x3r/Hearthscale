@@ -466,9 +466,64 @@
     transform: translateX(-7px);
   }
 }
-@keyframes hsWork {
-  50% {
-    opacity: 0.3;
+/* The live status line's sweep. The phrase sits twice in one box: the muted
+ * base, and a bright copy under a soft 72px mask band that crosses it. The
+ * text never moves; only the band does. */
+.hs-shimmer {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  width: fit-content;
+  color: var(--mut);
+}
+.hs-shimmer-hi {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0,
+    rgba(0, 0, 0, 0.12) 12%,
+    rgba(0, 0, 0, 0.55) 30%,
+    #000 50%,
+    rgba(0, 0, 0, 0.55) 70%,
+    rgba(0, 0, 0, 0.12) 88%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0,
+    rgba(0, 0, 0, 0.12) 12%,
+    rgba(0, 0, 0, 0.55) 30%,
+    #000 50%,
+    rgba(0, 0, 0, 0.55) 70%,
+    rgba(0, 0, 0, 0.12) 88%,
+    transparent 100%
+  );
+  -webkit-mask-size: 72px 100%;
+  mask-size: 72px 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  animation: hsSweep 2.2s linear infinite;
+}
+@keyframes hsSweep {
+  from {
+    -webkit-mask-position: -72px 0;
+    mask-position: -72px 0;
+  }
+  to {
+    -webkit-mask-position: calc(100% + 72px) 0;
+    mask-position: calc(100% + 72px) 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hs-shimmer-hi {
+    display: none;
   }
 }
 .hs-menu {
@@ -732,60 +787,6 @@
   50% {
     opacity: 1;
   }
-}
-
-/* The dots of "thinking…" arrive one, two, three, then start over. Each dot
- * runs this cycle offset by a stagger, so they light in order and clear in
- * order with a short all-dark beat between rounds. */
-@keyframes hs-think-dot {
-  0%,
-  90%,
-  100% {
-    opacity: 0;
-  }
-  30%,
-  80% {
-    opacity: 1;
-  }
-}
-
-@keyframes hs-blink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0;
-  }
-}
-
-/* While streaming, the last paragraph flows inline so the caret can sit at
- * the end of the text instead of on its own line. Lists/code keep their block
- * layout — the caret simply wraps below them. */
-/* (The caret span is the container's last child, so the final block is
- * nth-last-child(2); only a paragraph there goes inline.) */
-.hs-stream-tail > p:nth-last-child(2) {
-  display: inline;
-}
-
-/* The streaming caret: a gold hairline glued to the end of the flowing text,
- * 1px wide.
- *
- * The negative right margin cancels the caret's own advance, so it can never be
- * the thing that triggers a line wrap — it moves only when the *text* wraps, and
- * lands beside the word that moved rather than alone on an empty row. (As an 8px
- * block, which is what this was until 2026-07-31, it wrapped by itself
- * constantly and flashed there as an orange rectangle.) Safe because the caret
- * is always the last child, so nothing follows it to overlap. */
-.hs-caret {
-  display: inline-block;
-  width: 1px;
-  height: 16px;
-  margin-left: 3px;
-  margin-right: -4px;
-  vertical-align: -3px;
-  background: var(--gold);
-  animation: hs-blink 1s step-end infinite;
 }
 
 /* ---------------------------------------------------------------------------
