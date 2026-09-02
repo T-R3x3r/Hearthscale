@@ -160,6 +160,17 @@ export class CoreSandbox {
     return this.capabilities?.fsWrite === 'enforced' && this.capabilities.net === 'enforced';
   }
 
+  /** Whether a spawned connector process can be fenced under the sandbox
+   *  account on this platform. On Windows the account cannot execute a
+   *  command binary outside its working tree (a `node`/`npx` server never
+   *  starts), so a connector runs as an ordinary child process there —
+   *  isolated by process and the consent gate, not the OS account. macOS
+   *  and Linux grant reads by path without that limit, so the fence holds.
+   *  The shell tier is unaffected either way. */
+  canFenceConnectors(): boolean {
+    return process.platform !== 'win32' && this.enforced();
+  }
+
   /** A card approval widens the session allow set; quiet runs never see
    *  the write width, because they deny it back per exec. Approving a
    *  file grants its containing folder — the unit a write needs, and

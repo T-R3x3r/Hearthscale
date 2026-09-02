@@ -376,11 +376,13 @@ export class ConnectorSupervisor {
         env[name] = value;
       }
       // Third-party server code is the least trusted component in the
-      // design: under enforcement it runs fenced to its own folder and
-      // its declared endpoints (§8). The command's own files (a script,
-      // an installed package) sit outside the folder, so their
-      // directories are readable.
-      if (this.options.sandbox.enforced()) {
+      // design: where the platform can fence a spawned process it runs
+      // sealed to its own folder and its declared endpoints (§8). On
+      // Windows the sandbox account cannot execute the server's command
+      // binary (a `node`/`npx` server never starts), so a connector runs
+      // as an ordinary child process there, isolated by process and the
+      // consent gate; the fence holds on macOS and Linux.
+      if (this.options.sandbox.canFenceConnectors()) {
         const parts = [config.transport.command, ...(config.transport.args ?? [])];
         const command = parts.map((a) => `'${a.replace(/'/g, `'\\''`)}'`).join(' ');
         // A command's own script directories become readable; the

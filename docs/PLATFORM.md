@@ -1501,10 +1501,20 @@ connected | needs_auth | needs_client_registration | failed(error)`. Connect
   backoff (1 s to 60 s, ten tries, then a Reconnect button). Connect 30 s,
   tool call 120 s, both configurable; an idle timeout that progress
   notifications reset; cancellation reaches the server.
-- **A connector process is fenced** under a core sandbox policy: write allowed
-  only inside its own folder, deny-write on the rest of the data root and on
-  `<data>/apps`, network limited to its declared endpoints. Third-party `npx`
-  packages are the least trusted component in the design.
+- **A connector process is fenced** under a core sandbox policy where the OS
+  can fence a spawned process: write allowed only inside its own folder,
+  deny-write on the rest of the data root and on `<data>/apps`, network limited
+  to its declared endpoints. Third-party `npx` packages are the least trusted
+  component in the design. **On Windows the fence does not apply to
+  connectors** (decided 2026-09-02): the sandbox account cannot execute a
+  command binary outside its working tree, so a `node`/`npx` server never
+  starts under it — the same limit §9 documents. There a connector runs as an
+  ordinary child process with the user's permissions, isolated by process and
+  by the consent gate (every connector tool is outbound, so it asks unless the
+  skip is set), matching what Claude Code ships by default; the trusted core
+  stays outside any sandbox regardless. macOS and Linux grant reads by path
+  without that limit, so the fence holds there. The choice is per platform
+  because the OS sandbox is honest about what it can hold (rule 10).
 - **Slots.** An app declares slots, never connector ids. The user binds a slot
   to one installed connector at enable time or through a `connector.bind` ask,
   whose two host-owned actions are "choose an installed connector" and
@@ -1642,16 +1652,17 @@ mode that looks like a boundary is the fallback rule 10 forbids.
   the chat app roots its shell at a small `~/Hearthscale` workspace instead
   (created on first use, stamped in milliseconds) while its file kit reaches
   the rest of home unsandboxed, and a command touching a file outside the
-  workspace raises the violation card (decided 2026-09-02); and a **stdio
-  connector whose command script lives outside its own folder and the
-  machine-wide roots**
-  (`Program Files`, `Windows`, `ProgramData`) cannot be reached by the sandbox
-  account, because srt-win grants ancestor traverse only for the working tree,
-  not for arbitrary `allowRead` paths — such a connector shows `failed` rather
-  than starting. The security-critical properties hold regardless: the fenced
-  process writes only its own folder, reaches no un-approved host, and its
+  workspace raises the violation card (decided 2026-09-02); and the sandbox
+  account **cannot execute a command binary outside its working tree** —
+  srt-win grants ancestor traverse only for the working tree, not for
+  arbitrary `allowRead` paths, so a spawned `node`/`npx` server never starts
+  under it, even from `Program Files`. Rather than leave connectors broken,
+  Windows runs them unsandboxed (§8): the trusted core stays outside a sandbox
+  regardless, and a connector is isolated by process and the consent gate, at
+  the level Claude Code ships. The security-critical shell properties hold: the
+  fenced shell writes only its workspace, reaches no un-approved host, and its
   stdout is clean of runner output (so MCP framing survives). macOS and Linux
-  allow reads by path without stamping, so neither limit applies there.
+  grant reads by path without stamping, so the connector fence holds there.
 - **Two tiers, and the quiet tier is the point.** With read, write and network
   enforcement, a shell call first runs in a quiet tier — reads everywhere
   except the deny-read set, writes only session temp and `app-data/<id>/`, no
