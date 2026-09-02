@@ -3,9 +3,10 @@
  * shapes (MIT), implemented natively. Read changes nothing; write and edit
  * are mutating and pass the consent gate.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import {
   applyEdits,
   detectLineEnding,
@@ -43,12 +44,57 @@ async function resolveTarget(root: string, path: string, run: ToolRun): Promise<
   return resolved;
 }
 
+/** A registered reader for one file extension: the core does the I/O and
+ *  hands the bytes' path; the reader returns extracted text, or names why
+ *  it could not (§7.10). */
+export type ReaderResolver = (
+  ext: string,
+  path: string,
+  run: ToolRun,
+) => Promise<{ text: string; unreadable?: string } | null>;
+
 /** The file tool kit over one granted root: paths resolve against it and
  *  a path outside it is refused before the gate ever sees the call. A
  *  broad root (the home folder the chat app disclosed at enable) makes
- *  the kit as wide as the grant, never wider. */
-export function fileTools(root: string): Tool[] {
-  return [readTool(root), writeTool(root), editTool(root)];
+ *  the kit as wide as the grant, never wider. A reader resolver, when
+ *  passed, serves extensions no core reader claims. */
+export function fileTools(root: string, readers?: ReaderResolver): Tool[] {
+  return [readTool(root, readers), writeTool(root), editTool(root)];
+}
+
+/** Extracts PDF text page by page with the read caps (§7.10): dispatch on
+ *  the magic bytes, walk pages, stop at the cap, reinterpret offset/limit
+ *  as first page and page count. No reading-order sort; a scan with no
+ *  text layer returns a named message, never an empty string. */
+async function readPdf(bytes: Buffer, offset?: number, limit?: number): Promise<string> {
+  const { getDocumentProxy } = await import('unpdf');
+  const pdf = await getDocumentProxy(new Uint8Array(bytes));
+  const total = pdf.numPages;
+  const firstPage = Math.min(Math.max(1, offset ?? 1), total);
+  const lastPage = limit === undefined ? total : Math.min(firstPage + limit - 1, total);
+  let out = '';
+  let scanned = 0;
+  let page = firstPage;
+  for (; page <= lastPage; page++) {
+    scanned++;
+    const p = await pdf.getPage(page);
+    const content = (await p.getTextContent()) as { items: { str?: string }[] };
+    // Content-stream order, no geometric sort (§7.10): three engines
+    // agreed on token order and every sort welded columns or tables.
+    const pageText = content.items.map((i) => i.str ?? '').join(' ');
+    const next = out ? `${out}\n\n${pageText}` : pageText;
+    if (Buffer.byteLength(next) > MAX_BYTES && out) break;
+    out = next;
+  }
+  if (out.trim() === '') {
+    return `[This PDF has ${total} page${total === 1 ? '' : 's'} and no extractable text layer (0 characters across ${scanned} scanned). It is likely a scan; no OCR is done here.]`;
+  }
+  const stoppedEarly = page <= lastPage || lastPage < total;
+  if (stoppedEarly) {
+    const shownTo = Math.min(page - 1, lastPage);
+    return `${out}\n\n[Showing pages ${firstPage}-${shownTo} of ${total}. Use offset=${shownTo + 1} to continue.]`;
+  }
+  return out;
 }
 
 function confine(root: string, path: string): string {
@@ -59,11 +105,19 @@ function confine(root: string, path: string): string {
   return resolved;
 }
 
-function readTool(root: string): Tool {
+/** Atomic replace (§7.10): write a sibling temp file, then rename over
+ *  the target, so a crash mid-write never leaves a half-written file. */
+async function atomicWrite(target: string, data: string | Buffer): Promise<void> {
+  const temp = join(dirname(target), `.${basename(target)}.${randomBytes(4).toString('hex')}.tmp`);
+  await writeFile(temp, data);
+  await rename(temp, target);
+}
+
+function readTool(root: string, readers?: ReaderResolver): Tool {
   return {
     definition: {
       name: 'read',
-      description: `Read the contents of a text file. Output is truncated to ${MAX_LINES} lines or ${MAX_BYTES / 1000}KB, whichever is hit first; use offset and limit for large files and continue with offset until complete. Accepts an attachment token like file:1a2b3c4d in place of a path.`,
+      description: `Read the contents of a text file. Output is truncated to ${MAX_LINES} lines or ${MAX_BYTES / 1000}KB, whichever is hit first; use offset and limit for large files and continue with offset until complete. A PDF is read as text, page by page — offset is the first page and limit the page count. Accepts an attachment token like file:1a2b3c4d in place of a path.`,
       parameters: {
         type: 'object',
         properties: {
@@ -82,7 +136,18 @@ function readTool(root: string): Tool {
     outbound: false,
     async execute(args, run: ToolRun) {
       const { path, offset, limit } = args as { path: string; offset?: number; limit?: number };
-      const bytes = await readFile(await resolveTarget(root, path, run));
+      const target = await resolveTarget(root, path, run);
+      const bytes = await readFile(target);
+      // A registered reader for the extension answers before the text/PDF
+      // path; a core reader (PDF) always wins its extension (§7.10).
+      const ext = extname(target).toLowerCase();
+      if (ext !== '.pdf' && readers) {
+        const custom = await readers(ext, target, run).catch((e) => ({
+          text: '',
+          unreadable: e instanceof Error ? e.message : String(e),
+        }));
+        if (custom) return custom.unreadable ? `[unreadable: ${custom.unreadable}]` : custom.text;
+      }
       // A NUL anywhere marks the file as binary, not a NUL in the first few
       // kilobytes: a document format can carry pages of ASCII before its
       // first compressed stream, and emitting those as text hands the model
@@ -90,7 +155,7 @@ function readTool(root: string): Tool {
       // that reaches this tool by name, and they can carry no NUL at all,
       // so they answer for themselves first.
       if (bytes.subarray(0, 1024).includes(PDF_MAGIC)) {
-        throw new Error(`${path} is a PDF; this tool reads text files`);
+        return readPdf(bytes, offset, limit);
       }
       if (bytes.includes(0)) {
         throw new Error(`${path} is a binary file`);
@@ -149,7 +214,7 @@ function writeTool(root: string): Tool {
       const { path, content } = args as { path: string; content: string };
       const target = confine(root, path);
       await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, content);
+      await atomicWrite(target, content);
       return `Wrote ${Buffer.byteLength(content)} bytes to ${target}`;
     },
   };
@@ -189,7 +254,7 @@ function editTool(root: string): Tool {
       const { bom, text } = stripBom(await readFile(target, 'utf8'));
       const ending = detectLineEnding(text);
       const edited = applyEdits(normalizeToLF(text), edits, path);
-      await writeFile(target, bom + restoreLineEndings(edited, ending));
+      await atomicWrite(target, bom + restoreLineEndings(edited, ending));
       return `Applied ${edits.length} edit${edits.length === 1 ? '' : 's'} to ${target}`;
     },
   };

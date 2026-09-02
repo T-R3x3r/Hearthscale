@@ -22,9 +22,17 @@ export const PLATFORM_API = 1;
 export type Principal =
   { kind: 'surface'; id: string } | { kind: 'app'; id: string } | { kind: 'core' };
 
-/** One capability a durable grant can carry. The union grows as
+/** One capability a durable grant can carry (§4.3). The union grows as
  *  capabilities land; a reader ignores values it does not know. */
-export type GrantCapability = 'fs.read' | 'fs.write';
+export type GrantCapability =
+  | 'fs.read'
+  | 'fs.write'
+  | 'connector'
+  | 'sessions.spawn'
+  | 'panel.place'
+  | 'schedule'
+  | 'reader'
+  | 'origin.read';
 
 /** A durable allowance the user created. A root is a grant whose subject
  *  is a folder or a single file; `fs.write` covers create, edit and
@@ -367,6 +375,9 @@ export type PlatformEvent =
   | { type: 'app/changed'; app: string }
   | { type: 'grant/changed' }
   | { type: 'connector/status'; connector: string; state: ConnectorState; error?: string }
+  /** An install-wide reader promotion changed: the readers settings row
+   *  refetches which app serves which extension. */
+  | { type: 'reader/changed' }
   /** A surface dialed to pair and is waiting on a fingerprint confirm, or
    *  a pairing was answered: the surfaces UI refetches. */
   | { type: 'surface/pairing' }

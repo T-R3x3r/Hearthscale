@@ -19,6 +19,8 @@ const toolBodies = new Map();
 const dynamicLayers = new Map();
 /** Command handlers: id -> run. */
 const commandHandlers = new Map();
+/** Live reader implementations: format id -> read(handle, opts). */
+const readerImpls = new Map();
 let callHandler = null;
 let appDefinition = null;
 const readyHooks = [];
@@ -314,6 +316,25 @@ function buildContext(params) {
   if (has('notifications')) {
     ctx.notify = (n) => rpc('notify', n);
   }
+  if (has('scheduler')) {
+    ctx.schedule = {
+      create: (o) => rpc('schedule.create', o),
+      set: (id, patch) => rpc('schedule.set', { id, ...patch }),
+      remove: (id) => rpc('schedule.remove', { id }),
+    };
+  }
+  if (has('readers')) {
+    ctx.readers = {
+      register: async (id, read) => {
+        readerImpls.set(id, read);
+        await rpc('readers.register', { id });
+        return async () => {
+          readerImpls.delete(id);
+          await rpc('readers.unregister', { id });
+        };
+      },
+    };
+  }
   return ctx;
 }
 
@@ -383,6 +404,16 @@ handlers.set('call', async ({ name, body, caller }) => {
   if (!callHandler) throw new Error('the app registered no call handler');
   const value = await callHandler(name, body, caller);
   return { value: value ?? null };
+});
+
+handlers.set('reader.invoke', async ({ id, handle, page }) => {
+  const read = readerImpls.get(id);
+  if (!read) throw new Error(`no reader registered for "${id}"`);
+  const result = await read(handle, page === undefined ? undefined : { page });
+  return {
+    text: result && typeof result.text === 'string' ? result.text : '',
+    ...(result && result.unreadable ? { unreadable: result.unreadable } : {}),
+  };
 });
 
 handlers.set('command', async ({ id, args }) => {

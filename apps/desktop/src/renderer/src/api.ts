@@ -63,6 +63,38 @@ export const callApp = (id: string, name: string, body?: unknown) =>
 export const createSession = (app?: string) =>
   api<SessionSummary>('/session', { method: 'POST', body: JSON.stringify({ app }) });
 
+/** One declared or created trigger, as the settings list shows it. */
+export interface ScheduleRow {
+  id: string;
+  app: string;
+  spec: string;
+  timezone?: string;
+  prompt: string;
+  session: 'new' | 'named';
+  heartbeat?: boolean;
+  lastFiredAt?: string;
+  declared?: boolean;
+  enabled?: boolean;
+}
+
+export const listSchedules = () => api<ScheduleRow[]>('/schedule');
+
+/** One extension, the apps that declare a reader for it, and the app (if
+ *  any) promoted to serve it install-wide. */
+export interface ReaderClaim {
+  ext: string;
+  apps: string[];
+  promoted: string | null;
+}
+
+export const listReaderClaims = () => api<ReaderClaim[]>('/reader');
+
+export const promoteReader = (ext: string, app: string | null) =>
+  api<{ ok: true }>(`/reader/${encodeURIComponent(ext)}/promote`, {
+    method: 'POST',
+    body: JSON.stringify({ app }),
+  });
+
 /** The current branch's transcript, streamed as NDJSON. */
 export async function getLeafEntries(id: string): Promise<SessionEntry[]> {
   const res = await request(`/session/${id}/entries?path=leaf`);

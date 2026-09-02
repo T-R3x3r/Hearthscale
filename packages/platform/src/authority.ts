@@ -19,7 +19,9 @@ export type AuthorityEvent =
   | 'connector.removed'
   | 'connector.bound'
   | 'connector.tools-accepted'
-  | 'connector.logout';
+  | 'connector.logout'
+  | 'reader.promoted'
+  | 'reader.unpromoted';
 
 export class AuthorityLog {
   constructor(private readonly file: string) {}

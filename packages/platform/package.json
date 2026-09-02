@@ -17,6 +17,7 @@
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@napi-rs/keyring": "^2.0.0",
     "@number0/iroh": "1.1.0",
+    "croner": "^10.0.1",
     "hono": "^4.13.2"
   },
   "devDependencies": {

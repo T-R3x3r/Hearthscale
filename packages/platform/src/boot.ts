@@ -26,6 +26,8 @@ import { platformDataRoot } from './paths.ts';
 import type { SecretStore } from './secrets.ts';
 import { freeBytes } from './storage.ts';
 import { EventBus, startServer } from './server.ts';
+import type { PlatformServer } from './server.ts';
+import { Scheduler } from './scheduler.ts';
 import { SurfaceStore } from './surfaces.ts';
 import { TrustStore } from './trust.ts';
 
@@ -219,6 +221,15 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     });
     await connectors.init();
 
+    // The scheduler owns the timer; its fire drives a turn through the
+    // server, bound once the server exists.
+    let serverRef: PlatformServer | null = null;
+    const scheduler = new Scheduler({
+      file: join(dataRoot, 'schedules.json'),
+      fire: (spec) => serverRef?.runScheduled(spec) ?? Promise.resolve(),
+      log: (m) => void localLog.write('scheduler', 'info', m),
+    });
+
     const apps = new AppSupervisor({
       appsDir: join(dataRoot, 'apps'),
       appDataDir: join(dataRoot, 'app-data'),
@@ -238,6 +249,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       emit: (event) => bus.emit(event),
       connectors,
       sandbox,
+      scheduler,
     });
     appsRef = apps;
     // A connector's state change reaches every app bound to it, so a
@@ -292,6 +304,29 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       connectors,
       sandbox,
       pairing,
+      scheduler,
+    });
+
+    // The scheduler fires through the server, so it binds now that the
+    // server exists, then folds every installed app's manifest triggers.
+    serverRef = server;
+    await scheduler.init();
+    for (const entry of apps.catalog()) {
+      scheduler.applyManifest(entry.manifest, entry.state === 'enabled');
+    }
+    // An app's state change re-folds its triggers; a removed app drops
+    // the created ones it owns.
+    bus.subscribe((event) => {
+      if (
+        event.type !== 'app/enabled' &&
+        event.type !== 'app/disabled' &&
+        event.type !== 'app/changed'
+      ) {
+        return;
+      }
+      const record = apps.record(event.app);
+      if (record) scheduler.applyManifest(record.manifest, apps.enabledIds().includes(event.app));
+      else void scheduler.forget(event.app);
     });
 
     // The iroh listener: the machine's remote surface (§6.5), gated by
@@ -346,6 +381,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
         closed = true;
         if (iroh) await iroh.close();
         if (engineDialer) await engineDialer.close();
+        scheduler.close();
         await server.close();
         await apps.closeAll();
         await connectors.closeAll();

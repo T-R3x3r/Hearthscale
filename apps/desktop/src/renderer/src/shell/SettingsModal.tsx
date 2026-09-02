@@ -14,6 +14,7 @@ import type {
   TrustState,
 } from '@hearthscale/contract';
 import {
+  ClockIcon,
   CloseGlyph,
   GearGlyph,
   KeyboardGlyph,
@@ -34,11 +35,16 @@ import {
   listApps,
   listConnectors,
   listGrants,
+  listReaderClaims,
+  listSchedules,
+  promoteReader,
   removeConnector,
   request,
   revokeGrant,
   setTrust,
   upsertConnector,
+  type ReaderClaim,
+  type ScheduleRow,
 } from '../api.ts';
 import { applyAppearance, useAppearance } from '../appearance.tsx';
 
@@ -48,6 +54,7 @@ const CORE_PAGES: { id: PageId; name: string; icon: ReactNode }[] = [
   { id: 'general', name: 'General', icon: <GearGlyph size={14} /> },
   { id: 'appearance', name: 'Appearance', icon: <PaletteGlyph size={14} /> },
   { id: 'permissions', name: 'Permissions', icon: <LockClosedGlyph size={14} /> },
+  { id: 'schedules', name: 'Schedules', icon: <ClockIcon size={14} /> },
   { id: 'keys', name: 'Keybindings', icon: <KeyboardGlyph size={14} /> },
   { id: 'providers', name: 'Providers', icon: <PackageGlyph size={14} /> },
   { id: 'connectors', name: 'Connectors', icon: <PlugGlyph size={14} /> },
@@ -330,6 +337,7 @@ export function SettingsModal({
               )}
 
               {page === 'permissions' && <PermissionsPage />}
+              {page === 'schedules' && <SchedulesPage />}
 
               {page === 'appearance' && (
                 <>
@@ -658,6 +666,89 @@ function disclosureLines(entry: AppCatalogEntry): string[] {
 /** The skip and the durable grants: what runs without asking, and for
  *  whom. The picker browses the platform machine's filesystem through
  *  `/fs/list`, so it works unchanged against a remote platform. */
+/** Renders a stored spec for a reader: a heartbeat's synthesized
+ *  `@every <ms>` shows as a plain interval; a cron expression shows as
+ *  written, with its time zone. */
+function describeSpec(row: ScheduleRow): string {
+  if (row.spec.startsWith('@every ')) {
+    const ms = Number(row.spec.slice(7));
+    const mins = Math.round(ms / 60_000);
+    if (mins >= 60 && mins % 60 === 0) return `every ${mins / 60}h`;
+    if (mins >= 1) return `every ${mins}m`;
+    return `every ${Math.round(ms / 1000)}s`;
+  }
+  return row.timezone ? `${row.spec} (${row.timezone})` : row.spec;
+}
+
+/** The scheduler and heartbeat list (§7.9): every declared and created
+ *  trigger, read-only — the core owns the timer and the app owns its
+ *  triggers. */
+function SchedulesPage() {
+  const [rows, setRows] = useState<ScheduleRow[]>([]);
+  useEffect(() => {
+    void listSchedules().then(setRows);
+  }, []);
+
+  return (
+    <>
+      <PageTitle
+        title="Schedules"
+        sub="What runs on a timer, even with no window open. The result arrives as a notification."
+      />
+      {rows.length === 0 && (
+        <span style={{ fontSize: 13, color: 'var(--mut)', padding: '10px 2px' }}>
+          No schedules yet.
+        </span>
+      )}
+      {rows.map((row) => (
+        <div
+          key={row.id}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+            padding: '11px 2px',
+            borderBottom: '1px solid var(--tipline)',
+          }}
+        >
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+            <span style={{ fontSize: 13, color: 'var(--text)' }}>
+              {row.app}
+              {row.heartbeat ? ' · heartbeat' : ''}
+            </span>
+            <span
+              style={{
+                fontSize: 12,
+                color: 'var(--mut)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {row.prompt}
+            </span>
+            {row.lastFiredAt && (
+              <span style={{ fontSize: 11.5, color: 'var(--mut)' }}>
+                last ran {new Date(row.lastFiredAt).toLocaleString()}
+              </span>
+            )}
+          </span>
+          <span
+            style={{
+              fontSize: 12,
+              color: 'var(--mut)',
+              fontFamily: 'var(--font-mono)',
+              flex: 'none',
+            }}
+          >
+            {describeSpec(row)}
+          </span>
+        </div>
+      ))}
+    </>
+  );
+}
+
 function PermissionsPage() {
   const [trust, setTrustState] = useState<TrustState | null>(null);
   const [grants, setGrants] = useState<Grant[]>([]);
@@ -852,6 +943,72 @@ function PermissionsPage() {
           </span>
         )}
       </div>
+
+      <ReadersSection />
+    </>
+  );
+}
+
+/** File-format readers apps contribute, and which app is promoted to serve
+ *  every app's reads of an extension (§7.10). A reader serves only its own
+ *  app until promoted here; promotion is revocable. */
+function ReadersSection() {
+  const [claims, setClaims] = useState<ReaderClaim[]>([]);
+  const refresh = () => void listReaderClaims().then(setClaims);
+  useEffect(refresh, []);
+
+  if (claims.length === 0) return null;
+  return (
+    <>
+      <span style={{ fontSize: 15, fontWeight: 620, color: 'var(--text)', margin: '22px 0 2px' }}>
+        File readers
+      </span>
+      <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 6 }}>
+        An app reads its own files with its reader. Promote one to read an extension for every app.
+      </span>
+      {claims.map((claim) => (
+        <div
+          key={claim.ext}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+            padding: '11px 2px',
+            borderBottom: '1px solid var(--tipline)',
+          }}
+        >
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+            <span style={{ fontSize: 13, color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>
+              {claim.ext}
+            </span>
+            <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+              {claim.promoted
+                ? `${claim.promoted} serves every app`
+                : `${claim.apps.join(', ')} — own reads only`}
+            </span>
+          </span>
+          <select
+            value={claim.promoted ?? ''}
+            onChange={(e) => void promoteReader(claim.ext, e.target.value || null).then(refresh)}
+            style={{
+              padding: '4px 10px',
+              borderRadius: 8,
+              fontSize: 12,
+              background: 'var(--glass)',
+              color: 'var(--text)',
+              border: '1px solid var(--tipline)',
+              flex: 'none',
+            }}
+          >
+            <option value="">Own reads only</option>
+            {claim.apps.map((app) => (
+              <option key={app} value={app}>
+                {app} serves every app
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
     </>
   );
 }

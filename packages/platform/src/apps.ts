@@ -8,7 +8,7 @@
  * A changed manifest is a changed consent: additions to the consented
  * facts park the app in `needs-review` until the user accepts the diff.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { fork, type ChildProcess } from 'node:child_process';
 import { existsSync, watch } from 'node:fs';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
@@ -34,6 +34,7 @@ import {
   SessionLogStore,
   type AgentInstance,
   type PromptLayer,
+  type ReaderResolver,
   type SkillIndexEntry,
   type Tool,
   type ToolRun,
@@ -42,6 +43,7 @@ import type { AuthorityLog } from './authority.ts';
 import type { ConnectorSupervisor } from './connectors.ts';
 import type { ConsentBroker } from './consent.ts';
 import type { CoreSandbox } from './sandbox.ts';
+import type { Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
 import type { InferencePlane } from './inference.ts';
 import { LocalLog } from './logs.ts';
@@ -96,6 +98,8 @@ interface HostHandle {
   /** Core-kit tools handed out over root grants, by tool name. */
   coreTools: Map<string, Tool>;
   skills: Map<string, SkillIndexEntry>;
+  /** Format ids the app's backend registered a live reader for (§7.10). */
+  readers: Set<string>;
 }
 
 interface AppRecord {
@@ -138,6 +142,7 @@ export interface AppSupervisorOptions {
   emit: (event: PlatformEvent) => void;
   connectors: ConnectorSupervisor;
   sandbox: CoreSandbox;
+  scheduler: Scheduler;
 }
 
 export class AppSupervisor {
@@ -146,6 +151,10 @@ export class AppSupervisor {
   private readonly userSkills = new Map<string, SkillIndexEntry>();
   /** Skill handles across every app, for the read tool's `file:` tokens. */
   private readonly skillHandles = new Map<string, string>();
+  /** Transient handles minted for a reader invocation: the reader's
+   *  backend pulls the bytes back through `files.bytes` without ever
+   *  touching a path (§7.10). */
+  private readonly readerHandles = new Map<string, string>();
   private state: PersistedState = {};
 
   constructor(private readonly options: AppSupervisorOptions) {}
@@ -526,6 +535,7 @@ export class AppSupervisor {
       registered: new Map(),
       coreTools: new Map(),
       skills: new Map(),
+      readers: new Set(),
     };
     host.rpc = new HostRpc(child, this.serviceHandlers(record, host));
     record.host = host;
@@ -862,7 +872,9 @@ export class AppSupervisor {
     on('tools.file', (params: { root: string }) => {
       if (!uses.has('tools.file')) throw new Error('capability.denied: tools.file');
       const subject = this.rootSubject(principal, params.root);
-      for (const tool of fileTools(subject)) host.coreTools.set(tool.definition.name, tool);
+      for (const tool of fileTools(subject, this.readerResolver(id))) {
+        host.coreTools.set(tool.definition.name, tool);
+      }
       return ['read', 'write', 'edit'].map((name) => ({ name }));
     });
 
@@ -1073,6 +1085,40 @@ export class AppSupervisor {
       return { text: text.length > 50_000 ? text.slice(0, 50_000) : text };
     });
 
+    // A reader's backend pulls the bytes of the file it is reading, by the
+    // transient handle the core minted for the invocation (§7.10). Skill
+    // and attachment handles resolve here too, so a reader may read any
+    // file the core already hands it.
+    on('files.bytes', async (params: { handle: string; offset?: number; length?: number }) => {
+      const path =
+        this.readerHandles.get(params.handle) ??
+        this.resolveSkillHandle(params.handle) ??
+        (await this.resolveAppHandle(id, params.handle));
+      if (!path) throw new Error(`no file for handle ${params.handle}`);
+      const raw = await readFile(path);
+      const slice =
+        params.offset !== undefined
+          ? raw.subarray(params.offset, params.offset + (params.length ?? raw.length))
+          : raw;
+      return slice.toString('base64');
+    });
+
+    // A reader registration (§7.10): the backend implemented a declared
+    // format id. It serves the app's own reads at once; serving every
+    // app's reads needs a promotion the user grants in settings.
+    on('readers.register', (params: { id: string }) => {
+      if (!uses.has('readers')) throw new Error('capability.denied: readers');
+      const declared = (record.manifest.formats ?? []).some((f) => f.id === params.id);
+      if (!declared) throw new Error(`format "${params.id}" is not declared in app.json`);
+      host.readers.add(params.id);
+      return {};
+    });
+
+    on('readers.unregister', (params: { id: string }) => {
+      host.readers.delete(params.id);
+      return {};
+    });
+
     on('secrets.get', async (params: { name: string }) => {
       if (!uses.has('secrets')) throw new Error('capability.denied: secrets');
       return this.options.secrets.get(`app:${id}/${params.name}`);
@@ -1090,6 +1136,66 @@ export class AppSupervisor {
         body: params.body,
         ...(params.session && { sessionId: params.session }),
       });
+    });
+
+    // The scheduler (§7.9). The first runtime create raises one card
+    // recorded as the `schedule` grant; after it the app creates, retimes
+    // and removes its own triggers freely. Declared schedules in the
+    // manifest are consented at enable and need no grant.
+    on(
+      'schedule.create',
+      async (params: {
+        id: string;
+        spec: string;
+        timezone?: string;
+        prompt: string;
+        session?: 'new' | 'named';
+      }) => {
+        if (!uses.has('scheduler')) throw new Error('capability.denied: scheduler');
+        if (!this.options.grants.covers(principal, 'schedule', id)) {
+          const resolution = await this.options.broker.ask('schedule', principal, {
+            tool: 'schedule',
+            argumentsText: `${id} may schedule its own reminders`,
+          });
+          if (!resolution?.answer.allow) throw new Error('consent.refused: schedule');
+          await this.options.grants.add({
+            principal,
+            capability: 'schedule',
+            subject: id,
+            label: `${id} may schedule its own reminders`,
+            createdAt: new Date().toISOString(),
+          });
+          this.options.emit({ type: 'grant/changed' });
+        }
+        await this.options.scheduler.create(id, {
+          id: params.id,
+          spec: params.spec,
+          timezone: params.timezone,
+          prompt: params.prompt,
+          session: params.session === 'named' ? 'named' : 'new',
+          catchUp: 'skip',
+        });
+        return {};
+      },
+    );
+
+    on(
+      'schedule.set',
+      async (params: { id: string; spec?: string; prompt?: string; enabled?: boolean }) => {
+        if (!uses.has('scheduler')) throw new Error('capability.denied: scheduler');
+        await this.options.scheduler.set(id, params.id, {
+          ...(params.spec !== undefined && { spec: params.spec }),
+          ...(params.prompt !== undefined && { prompt: params.prompt }),
+          ...(params.enabled !== undefined && { enabled: params.enabled }),
+        });
+        return {};
+      },
+    );
+
+    on('schedule.remove', async (params: { id: string }) => {
+      if (!uses.has('scheduler')) throw new Error('capability.denied: scheduler');
+      await this.options.scheduler.remove(id, params.id);
+      return {};
     });
 
     on('tool.output', (params: { callId: string; output: string }) => {
@@ -1175,6 +1281,142 @@ export class AppSupervisor {
     if (!declared) throw new Error(`command "${commandId}" is not declared in app.json`);
     const host = await this.ensureHost(record);
     await host.rpc.call('command', { id: commandId });
+  }
+
+  // ---- Readers (§7.10) --------------------------------------------------
+
+  /** An app's reader claims, each extension to the format id that serves
+   *  it. A core reader's extension (`.pdf`) is never an app's to claim. */
+  private declaredReaders(app: string): Map<string, string> {
+    const claims = new Map<string, string>();
+    for (const format of this.records.get(app)?.manifest.formats ?? []) {
+      for (const ext of format.extensions ?? []) {
+        const lower = ext.toLowerCase();
+        if (lower === '.pdf') continue;
+        claims.set(lower, format.id);
+      }
+    }
+    return claims;
+  }
+
+  /** The app that serves a reading app's opens of one extension: the
+   *  reading app's own reader first, else the promoted app that holds the
+   *  install-wide `reader` grant for the extension. The app must declare
+   *  the format and be enabled; the backend's live registration is
+   *  confirmed at invoke. */
+  private readerOwner(readingApp: string, ext: string): { app: string; formatId: string } | null {
+    const own = this.declaredReaders(readingApp).get(ext);
+    if (own && this.records.get(readingApp)?.enabled) {
+      return { app: readingApp, formatId: own };
+    }
+    const promoted = this.options.grants
+      .list()
+      .find((g) => g.capability === 'reader' && g.subject === ext && g.principal.kind === 'app');
+    if (promoted && promoted.principal.kind === 'app') {
+      const serving = promoted.principal.id;
+      const formatId = this.declaredReaders(serving).get(ext);
+      if (formatId && this.records.get(serving)?.enabled) {
+        return { app: serving, formatId };
+      }
+    }
+    return null;
+  }
+
+  /** The read-tool resolver for one app: an extension a reader owns is
+   *  answered by that reader's backend, over a transient handle; every
+   *  other extension falls through to the core text and PDF paths. A
+   *  reader failure is the reader's, never the calling app's — the core
+   *  answers with the reason and raises one notification. */
+  private readerResolver(readingApp: string): ReaderResolver {
+    return async (ext, filePath) => {
+      const owner = this.readerOwner(readingApp, ext);
+      if (!owner) return null;
+      const record = this.records.get(owner.app);
+      if (!record) return null;
+      const handle = `rdr:${randomUUID().slice(0, 8)}`;
+      this.readerHandles.set(handle, filePath);
+      try {
+        const host = await this.ensureHost(record);
+        if (!host.readers.has(owner.formatId)) {
+          throw new Error(`no live reader for ${owner.formatId}`);
+        }
+        return await host.rpc.call<{ text: string; unreadable?: string }>('reader.invoke', {
+          id: owner.formatId,
+          handle,
+        });
+      } catch {
+        this.options.emit({
+          type: 'notify',
+          title: `${record.manifest.name} reader`,
+          body: `The reader for ${ext} is not available.`,
+        });
+        return { text: '', unreadable: `the reader for ${ext} is not available` };
+      } finally {
+        this.readerHandles.delete(handle);
+      }
+    };
+  }
+
+  /** Every extension an installed app claims a reader for, and the app
+   *  promoted to serve it install-wide, for the settings list. */
+  readerClaims(): { ext: string; apps: string[]; promoted: string | null }[] {
+    const byExt = new Map<string, Set<string>>();
+    for (const record of this.records.values()) {
+      for (const ext of this.declaredReaders(record.manifest.id).keys()) {
+        let apps = byExt.get(ext);
+        if (!apps) byExt.set(ext, (apps = new Set()));
+        apps.add(record.manifest.id);
+      }
+    }
+    const promoted = new Map<string, string>();
+    for (const grant of this.options.grants.list()) {
+      if (grant.capability === 'reader' && grant.principal.kind === 'app') {
+        promoted.set(grant.subject, grant.principal.id);
+      }
+    }
+    return [...byExt].map(([ext, apps]) => ({
+      ext,
+      apps: [...apps],
+      promoted: promoted.get(ext) ?? null,
+    }));
+  }
+
+  /** Promotes one app to serve every app's reads of an extension, or
+   *  clears the promotion. A core extension is never promotable. */
+  async promoteReader(ext: string, app: string | null): Promise<void> {
+    const lower = ext.toLowerCase();
+    if (lower === '.pdf') throw new Error('a core reader already serves .pdf');
+    for (const grant of this.options.grants.list()) {
+      if (grant.capability === 'reader' && grant.subject === lower) {
+        await this.options.grants.revoke(grant.principal, 'reader', lower);
+      }
+    }
+    if (app) {
+      if (!this.declaredReaders(app).has(lower)) {
+        throw new Error(`${app} declares no reader for ${lower}`);
+      }
+      await this.options.grants.add({
+        principal: { kind: 'app', id: app },
+        capability: 'reader',
+        subject: lower,
+        label: `${app} reads every ${lower} file`,
+        createdAt: new Date().toISOString(),
+      });
+      await this.options.authority.append('reader.promoted', `${app} reads every ${lower} file`, {
+        ext: lower,
+        app,
+      });
+    } else {
+      await this.options.authority.append(
+        'reader.unpromoted',
+        `no app serves ${lower} install-wide`,
+        {
+          ext: lower,
+        },
+      );
+    }
+    this.options.emit({ type: 'reader/changed' });
+    this.options.emit({ type: 'grant/changed' });
   }
 }
 

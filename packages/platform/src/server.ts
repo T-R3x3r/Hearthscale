@@ -29,6 +29,8 @@
  *   GET  /session/:id/file/:name   one artifact from the session's files/
  *   GET  /ask · POST /ask/:id      open asks; first answer wins
  *   GET/POST /grant · POST /grant/revoke · GET/PUT /trust · GET /surface
+ *   GET  /schedule                 declared and created triggers (§7.9)
+ *   GET  /reader · POST /reader/:ext/promote · DELETE /reader/:ext   reader claims (§7.10)
  *   GET/POST /connector · DELETE /connector/:id · POST /connector/:id/{login,reconnect,disconnect,logout}
  *   POST /connector/login/:loginId/callback   the surface posts the browser's return
  *   GET  /event?after=             SSE: replay, then live
@@ -71,6 +73,7 @@ import type { ConnectorSupervisor } from './connectors.ts';
 import type { ConsentBroker } from './consent.ts';
 import type { CoreSandbox } from './sandbox.ts';
 import type { PairingBroker } from './pairing.ts';
+import type { Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
 import type { InferencePlane } from './inference.ts';
 import { isInsideAny } from './paths.ts';
@@ -142,6 +145,7 @@ export interface ServerOptions {
   connectors: ConnectorSupervisor;
   sandbox: CoreSandbox;
   pairing: PairingBroker;
+  scheduler: Scheduler;
 }
 
 export interface PlatformServer {
@@ -149,6 +153,15 @@ export interface PlatformServer {
   /** The bound HTTP server, so the iroh listener can inject a connection
    *  per accepted bi-stream (§6.5). */
   http: ServerType;
+  /** Drives one scheduled/heartbeat turn; the scheduler's fire callback. */
+  runScheduled(spec: {
+    id: string;
+    app: string;
+    prompt: string;
+    session: 'new' | 'named';
+    heartbeat?: boolean;
+    namedSession?: string;
+  }): Promise<{ sessionId: string } | void>;
   close(): Promise<void>;
 }
 
@@ -796,6 +809,32 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }
   });
 
+  // Every declared and created trigger for the settings list (§7.9).
+  app.get('/schedule', (c) => c.json(options.scheduler.list()));
+
+  // The reader settings list and its promotion control (§7.10): which app
+  // serves which extension install-wide, revocable here.
+  app.get('/reader', (c) => c.json(apps.readerClaims()));
+
+  app.post('/reader/:ext/promote', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { app?: string | null };
+    try {
+      await apps.promoteReader(c.req.param('ext'), body.app ?? null);
+      return c.json({ ok: true });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  app.delete('/reader/:ext', async (c) => {
+    try {
+      await apps.promoteReader(c.req.param('ext'), null);
+      return c.json({ ok: true });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
   // Dev-linking runs code, so a card names the resolved path before any
   // of it loads; the route is refused unless the daemon runs with --dev.
   // A dev path answered once stays approved while this daemon runs, so
@@ -1175,7 +1214,7 @@ ${styles}
     appId: string,
     text: string,
     attach: string[],
-    origin: 'user' | 'steer',
+    origin: 'user' | 'steer' | 'scheduler' | 'heartbeat',
     by: Principal,
   ): Promise<SessionEntry> {
     const parts: EntryPart[] = [];
@@ -1442,6 +1481,54 @@ ${styles}
     }
   }
 
+  /** Drives one scheduled or heartbeat turn (§7.9): a fresh or named
+   *  session under the app's principal, the entry's origin naming what
+   *  fired it, and — since nobody is watching — a notification when the
+   *  assistant lands. Returns the session it used so a named trigger can
+   *  reuse it. */
+  async function runScheduled(spec: {
+    id: string;
+    app: string;
+    prompt: string;
+    session: 'new' | 'named';
+    heartbeat?: boolean;
+    namedSession?: string;
+  }): Promise<{ sessionId: string } | void> {
+    const agent = await apps.agent(spec.app).catch(() => null);
+    if (!agent) return;
+    if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) return;
+    const reuse =
+      spec.session === 'named' && spec.namedSession && store.summary(spec.namedSession)
+        ? spec.namedSession
+        : null;
+    const sessionId = reuse ?? (await store.create(spec.app));
+    if (!reuse) bus.emit({ type: 'session/created', sessionId });
+    if (active.get(sessionId)) return { sessionId };
+    for (const entry of await store.repairInterrupted(sessionId).catch(() => [])) {
+      emitEntry(sessionId, entry);
+    }
+    await appendUserEntry(
+      sessionId,
+      spec.app,
+      spec.prompt,
+      [],
+      spec.heartbeat ? 'heartbeat' : 'scheduler',
+      { kind: 'core' },
+    );
+    const turn: ActiveTurn = { controller: new AbortController(), queue: [] };
+    active.set(sessionId, turn);
+    await runSessionTurn(sessionId, agent, turn);
+    // Nobody is viewing a woken session, so the assistant's arrival is a
+    // notification, its click opening that session.
+    bus.emit({
+      type: 'notify',
+      title: apps.record(spec.app)?.manifest.name ?? spec.app,
+      body: 'A scheduled run finished.',
+      sessionId,
+    });
+    return { sessionId };
+  }
+
   const server = await new Promise<ServerType>((resolveServer) => {
     const s = serve({ fetch: app.fetch, port: options.port, hostname: '127.0.0.1' }, () =>
       resolveServer(s),
@@ -1453,6 +1540,7 @@ ${styles}
   return {
     port,
     http: server,
+    runScheduled,
     close: () =>
       new Promise((resolveClose, reject) => {
         for (const turn of active.values()) turn.controller.abort();

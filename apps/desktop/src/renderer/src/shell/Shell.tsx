@@ -140,6 +140,26 @@ export function Shell() {
         if (event.type === 'ask/closed') {
           setGlobalAsk((current) => (current && current.id === event.askId ? null : current));
         }
+        // A scheduled or heartbeat turn landed while nobody watched: the OS
+        // notification carries the click that opens its session (§7.9).
+        if (event.type === 'notify') {
+          const os = new Notification(event.title, { body: event.body });
+          const sessionId = event.sessionId;
+          if (sessionId) {
+            os.onclick = () => {
+              window.focus();
+              void getSession(sessionId)
+                .then((summary) => {
+                  setSessions((rows) =>
+                    rows.some((r) => r.id === summary.id) ? rows : [summary, ...rows],
+                  );
+                  setSelAppId(summary.app);
+                  setSelSession(sessionId);
+                })
+                .catch(() => {});
+            };
+          }
+        }
       },
       onReconnect: () => {
         void refreshSessions();
