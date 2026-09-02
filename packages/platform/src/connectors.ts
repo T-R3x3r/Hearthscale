@@ -65,7 +65,7 @@ interface GrantsFile {
   pins: Record<string, Record<string, string>>;
 }
 
-interface LiveTool {
+export interface LiveTool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
@@ -94,6 +94,19 @@ export interface ConnectorSupervisorOptions {
   log: LocalLog;
   emit: (event: PlatformEvent) => void;
   sandbox: CoreSandbox;
+  /** The app-backed transport (§7.11): the providing app's registered
+   *  tools and their invocation, late-bound because the app supervisor is
+   *  constructed after this one. */
+  appBacked: {
+    tools: (app: string) => Promise<LiveTool[] | null>;
+    execute: (
+      app: string,
+      tool: string,
+      args: unknown,
+      run: ToolRun,
+      caller: string,
+    ) => Promise<string>;
+  };
 }
 
 export class ConnectorSupervisor {
@@ -255,6 +268,10 @@ export class ConnectorSupervisor {
   private async saveRegistry(): Promise<void> {
     const registry: Record<string, StoredConfig> = {};
     for (const [id, r] of this.runtimes) {
+      // An app-backed connector is derived state: the app supervisor
+      // re-registers it from the manifest on every scan, so persisting it
+      // would leave a stale entry when the app folder goes away.
+      if (r.config.transport.kind === 'app') continue;
       const { id: _drop, ...stored } = r.config;
       registry[id] = stored;
     }
@@ -285,6 +302,31 @@ export class ConnectorSupervisor {
     }
     await this.teardown(r);
     this.setState(id, 'connecting');
+    // An app-backed connector has no process to reach: its tools are the
+    // providing app's registered ones, and connecting is starting the app.
+    if (r.config.transport.kind === 'app') {
+      const app = r.config.transport.app;
+      try {
+        const tools = await this.options.appBacked.tools(app);
+        if (epoch !== r.epoch) return;
+        if (!tools) {
+          this.setState(id, 'failed', `the providing app ${app} is not enabled`);
+          return;
+        }
+        r.tools = new Map(
+          tools.map((t) => [
+            t.name,
+            { ...t, description: t.description.slice(0, DESCRIPTION_CHARS) },
+          ]),
+        );
+        await this.adoptPins(id);
+        if (epoch === r.epoch) this.setState(id, 'connected');
+      } catch (e) {
+        if (epoch !== r.epoch) return;
+        this.setState(id, 'failed', e instanceof Error ? e.message : String(e));
+      }
+      return;
+    }
     try {
       const client = new Client({ name: 'hearthscale-platform', version: '0.1.0' });
       const transport = await this.buildTransport(r.config);
@@ -376,6 +418,9 @@ export class ConnectorSupervisor {
         cwd: dir,
         stderr: 'ignore',
       });
+    }
+    if (config.transport.kind === 'app') {
+      throw new Error('an app-backed connector has no transport to build');
     }
     const token = await this.oauth.accessToken(config.id);
     return new StreamableHTTPClientTransport(new URL(config.transport.url), {
@@ -482,6 +527,12 @@ export class ConnectorSupervisor {
         },
       ]),
     );
+    await this.adoptPins(id);
+  }
+
+  private async adoptPins(id: string): Promise<void> {
+    const r = this.runtimes.get(id);
+    if (!r) return;
     const pins = this.grants.pins[id] ?? {};
     const pending = [...r.tools.values()].filter((t) => pins[t.name] !== descHash(t.description));
     if (pending.length === 0) return;
@@ -598,12 +649,12 @@ export class ConnectorSupervisor {
         live = live.filter((t) => patterns.some((p) => p.test(t.name)));
       }
       if (max !== undefined) live = live.slice(0, max);
-      for (const t of live) out.push(this.wrapTool(binding.connector, slot, t));
+      for (const t of live) out.push(this.wrapTool(binding.connector, slot, t, app));
     }
     return out;
   }
 
-  private wrapTool(connectorId: string, slot: string, t: LiveTool): Tool {
+  private wrapTool(connectorId: string, slot: string, t: LiveTool, caller: string): Tool {
     return {
       definition: toolDefinition(slot, t),
       origin: 'connector',
@@ -613,6 +664,12 @@ export class ConnectorSupervisor {
       outbound: true,
       execute: async (args: unknown, run: ToolRun): Promise<string> => {
         const r = this.runtimes.get(connectorId);
+        if (r?.config.transport.kind === 'app') {
+          if (r.state !== 'connected') {
+            throw new Error(`connector.unavailable: ${connectorId} is ${r.state}`);
+          }
+          return this.options.appBacked.execute(r.config.transport.app, t.name, args, run, caller);
+        }
         if (!r?.client || r.state !== 'connected') {
           throw new Error(`connector.unavailable: ${connectorId} is ${r?.state ?? 'removed'}`);
         }

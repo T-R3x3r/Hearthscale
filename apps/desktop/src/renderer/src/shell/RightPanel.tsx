@@ -40,6 +40,7 @@ import {
   TuneGlyph,
 } from '@hearthscale/ui';
 import { baseName, primeIcons, SystemIcon } from '../fileIcons.tsx';
+import { registerDrivenWebview, type DrivenWebview } from '../browserDriver.tsx';
 import { RegisterHistory, usePanelHistory, type PanelHistory } from '../panelHistory.ts';
 import { RealmSlot } from './AppMainView.tsx';
 
@@ -55,6 +56,9 @@ export interface PanelTab {
    *  strip draws its icon from. Anything that opens a file into the panel
    *  — the tree, a turn's output, an app — sets this. */
   path?: string;
+  /** The tab is agent-driven (§7.11): the strip marks it, so navigation
+   *  the user did not do is never anonymous. */
+  driven?: boolean;
 }
 
 export interface PanelState {
@@ -410,6 +414,18 @@ export function RightPanel({
                   }}
                 >
                   {tabIcon(tab)}
+                  {tab.driven && (
+                    <span
+                      title="Agent-driven"
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: 3,
+                        background: 'var(--accent)',
+                        flex: 'none',
+                      }}
+                    />
+                  )}
                   <span style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}>{tab.title}</span>
                   <span
                     onClick={(e) => {
@@ -687,7 +703,11 @@ function BrowserTab({
     el.addEventListener('found-in-page', onFound);
     el.addEventListener('did-navigate', onNavigate);
     el.addEventListener('did-navigate-in-page', onNavigate);
+    // The agent's commands run against whichever element holds the page;
+    // registering makes this tab drivable, opened by the user or not.
+    registerDrivenWebview(tab.id, el as unknown as DrivenWebview);
     return () => {
+      registerDrivenWebview(tab.id, null);
       el.removeEventListener('page-title-updated', onTitle);
       el.removeEventListener('page-favicon-updated', onFavicon);
       el.removeEventListener('did-stop-loading', onSettled);

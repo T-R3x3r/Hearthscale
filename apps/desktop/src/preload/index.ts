@@ -62,6 +62,14 @@ contextBridge.exposeInMainWorld('hearthscale', {
   folderIcon: (): Promise<string | null> => ipcRenderer.invoke('hs:folder-icon'),
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
+  /** Whether the persistent profile is signed in to an origin — any
+   *  cookie for it counts (§7.11). */
+  browserAuthenticated: (origin: string): Promise<boolean> =>
+    ipcRenderer.invoke('hs:browser-authenticated', origin),
+  /** A driven tab's screenshot as base64 PNG, captured in the main
+   *  process so occlusion cannot blank it. */
+  browserCapture: (webContentsId: number): Promise<string | null> =>
+    ipcRenderer.invoke('hs:browser-capture', webContentsId),
   /** The surface's half of a connector login: the main process hosts the
    *  loopback listener, opens the browser and posts the callback back. */
   connectorLogin: (id: string): Promise<{ connector?: string; error?: string }> =>

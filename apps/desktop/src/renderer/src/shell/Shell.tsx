@@ -56,6 +56,7 @@ import {
   subscribeEvents,
 } from '../api.ts';
 import { AppMainView } from './AppMainView.tsx';
+import { useBrowserDriver } from '../browserDriver.tsx';
 import { ChatView } from './ChatView.tsx';
 import { PANEL_DEFAULT, RightPanel, newTabId, type PanelState } from './RightPanel.tsx';
 import { Sidebar, type ShellApp } from './Sidebar.tsx';
@@ -172,6 +173,27 @@ export function Shell() {
     listeners.current.add(fn);
     return () => listeners.current.delete(fn);
   }, []);
+
+  // The agent-driven browser (§7.11): commands from the browser app run
+  // against the selected session's visible tab, or an offscreen one on
+  // the same profile when headless or off screen.
+  const memoryRef = useRef(memory);
+  memoryRef.current = memory;
+  const selSessionRef = useRef(selSession);
+  selSessionRef.current = selSession;
+  const drivenPool = useBrowserDriver({
+    subscribe: subscribeTurn,
+    selectedSession: () => selSessionRef.current,
+    getPanel: (sessionId) => memoryRef.current[sessionId]?.panel ?? PANEL_DEFAULT,
+    patchPanel: (sessionId, patch) =>
+      setMemory((m) => {
+        const cur = m[sessionId] ?? {};
+        return {
+          ...m,
+          [sessionId]: { ...cur, panel: { ...(cur.panel ?? PANEL_DEFAULT), ...patch } },
+        };
+      }),
+  });
 
   // Boot: sessions, the app catalog, and the model bundle. Brief
   // retries cover the harness server still binding.
@@ -835,6 +857,7 @@ export function Shell() {
           onAppsChanged={() => void listApps().then(setApps)}
         />
       )}
+      {drivenPool}
     </div>
   );
 }

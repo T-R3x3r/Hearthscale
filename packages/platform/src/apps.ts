@@ -40,7 +40,7 @@ import {
   type ToolRun,
 } from '@hearthscale/agent';
 import type { AuthorityLog } from './authority.ts';
-import type { ConnectorSupervisor } from './connectors.ts';
+import type { ConnectorSupervisor, LiveTool } from './connectors.ts';
 import type { ConsentBroker } from './consent.ts';
 import type { CoreSandbox } from './sandbox.ts';
 import type { Scheduler } from './scheduler.ts';
@@ -1416,6 +1416,103 @@ export class AppSupervisor {
       );
     }
     this.options.emit({ type: 'reader/changed' });
+    this.options.emit({ type: 'grant/changed' });
+  }
+
+  // ---- Published connectors (§7.11) --------------------------------------
+
+  /** The tool list of an app-backed connector: the manifest's declared
+   *  tools (the consented names, descriptions and flags) with the
+   *  parameter schemas the backend registered. Starting the app is part of
+   *  connecting — it must run to serve calls anyway. */
+  async publishedTools(app: string): Promise<LiveTool[] | null> {
+    const record = this.records.get(app);
+    if (!record || !record.enabled || record.review || record.quarantined) return null;
+    const host = await this.ensureHost(record);
+    return (record.manifest.tools ?? []).map((declared) => ({
+      name: declared.name,
+      description: declared.description,
+      inputSchema: host.registered.get(declared.name)?.parameters ?? {
+        type: 'object',
+        properties: {},
+      },
+      readOnly: !declared.mutating,
+    }));
+  }
+
+  /** Runs one published tool in the providing app's backend for another
+   *  app's agent. The result may carry an origin gate the client measured:
+   *  a read of a signed-in origin waits on the caller's per-origin
+   *  `origin.read` grant, asked once and durable (§7.11). */
+  async executePublished(
+    app: string,
+    name: string,
+    args: unknown,
+    run: ToolRun,
+    caller: string,
+  ): Promise<string> {
+    const record = this.records.get(app);
+    if (!record || !record.enabled) throw new Error(`connector.unavailable: ${app} is disabled`);
+    const host = await this.ensureHost(record);
+    const declared = record.manifest.tools?.find((t) => t.name === name);
+    if (!declared) throw new Error(`no published tool "${name}"`);
+    const callId = `${app}:${Math.random().toString(16).slice(2, 10)}`;
+    this.runningAppCalls.set(callId, run);
+    const onAbort = () => void host.rpc.call('tool.cancel', { callId }, 5_000).catch(() => {});
+    run.signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      const outcome = await host.rpc.call<{
+        result: string;
+        gate?: { origin: string; authenticated: boolean };
+      }>(
+        'tool.execute',
+        { name, callId, args, sessionId: run.sessionId },
+        declared.timeoutMs ?? TOOL_TIMEOUT_MS,
+      );
+      if (outcome.gate?.authenticated) {
+        await this.gateOrigin(caller, outcome.gate.origin, run);
+      }
+      return outcome.result;
+    } finally {
+      run.signal.removeEventListener('abort', onAbort);
+      this.runningAppCalls.delete(callId);
+    }
+  }
+
+  /** The one brake on "the app that holds the browser slot reads your
+   *  mail": the first read of a signed-in origin asks once per app and
+   *  origin, and the yes is a durable grant. */
+  private async gateOrigin(caller: string, origin: string, run: ToolRun): Promise<void> {
+    const principal: Principal = { kind: 'app', id: caller };
+    const covered = this.options.grants
+      .list()
+      .some(
+        (g) =>
+          g.capability === 'origin.read' &&
+          g.subject === origin &&
+          g.principal.kind === 'app' &&
+          g.principal.id === caller,
+      );
+    if (covered) return;
+    const resolution = await this.options.broker.ask(
+      'origin.read',
+      principal,
+      { origin },
+      run.sessionId,
+      run.signal,
+    );
+    if (!resolution?.answer.allow) {
+      throw new Error(`consent.refused: reading ${origin} signed in was not approved`);
+    }
+    const label = `${caller} may read ${origin} signed in`;
+    await this.options.grants.add({
+      principal,
+      capability: 'origin.read',
+      subject: origin,
+      label,
+      createdAt: new Date().toISOString(),
+    });
+    await this.options.authority.append('grant.added', label, { principal });
     this.options.emit({ type: 'grant/changed' });
   }
 }

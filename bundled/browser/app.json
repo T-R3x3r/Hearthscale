@@ -1,0 +1,81 @@
+{
+  "id": "browser",
+  "name": "Browser",
+  "version": "0.1.0",
+  "api": 1,
+  "description": "The shell's own Chromium as tools: the agent browses in front of the user, signed in as the user, and hands the tab over at a login wall.",
+  "disclosures": {
+    "network": [],
+    "pathsOutsideDataRoot": []
+  },
+  "publishes": { "connector": "browser" },
+  "contributes": {
+    "askKinds": [{ "kind": "handoff", "title": "The page needs a human" }]
+  },
+  "tools": [
+    {
+      "name": "open",
+      "title": "Open a tab",
+      "description": "Open a browser tab bound to this session and navigate it. The tab is visible in front of the user and marked as agent-driven; headless opens the tab without raising the panel or taking focus.",
+      "mutating": false,
+      "outbound": true,
+      "timeoutMs": 630000
+    },
+    {
+      "name": "goto",
+      "title": "Go to a URL",
+      "description": "Navigate the session's browser tab to a URL and wait for the page to settle. Returns the landed URL and title.",
+      "mutating": false,
+      "outbound": true,
+      "timeoutMs": 630000
+    },
+    {
+      "name": "read",
+      "title": "Read the page",
+      "description": "Extract the visible text of the session's browser tab, capped for the context window. The first read of an origin the user is signed in to asks once per origin.",
+      "mutating": false,
+      "outbound": true,
+      "timeoutMs": 630000
+    },
+    {
+      "name": "click",
+      "title": "Click",
+      "description": "Click the first element matching a CSS selector, or the first link or button whose visible text matches. Returns the page's URL and title after the click settles.",
+      "mutating": true,
+      "outbound": true,
+      "timeoutMs": 630000
+    },
+    {
+      "name": "type",
+      "title": "Type",
+      "description": "Type text into the first element matching a CSS selector, replacing its value; submit optionally presses Enter.",
+      "mutating": true,
+      "outbound": true,
+      "timeoutMs": 630000
+    },
+    {
+      "name": "evaluate",
+      "title": "Evaluate JavaScript",
+      "description": "Run a JavaScript expression in the page and return its JSON-serialized result, capped for the context window.",
+      "mutating": false,
+      "outbound": true,
+      "timeoutMs": 630000
+    },
+    {
+      "name": "screenshot",
+      "title": "Screenshot",
+      "description": "Capture the session's browser tab as an image the surfaces render.",
+      "mutating": false,
+      "outbound": true,
+      "timeoutMs": 630000
+    },
+    {
+      "name": "close",
+      "title": "Close the tab",
+      "description": "Close the session's agent-driven browser tab.",
+      "mutating": false,
+      "outbound": true,
+      "timeoutMs": 630000
+    }
+  ]
+}

@@ -27,6 +27,8 @@ interface Window {
     platform: string;
     openPath(path: string): Promise<string>;
     openExternal(url: string): Promise<void>;
+    browserAuthenticated(origin: string): Promise<boolean>;
+    browserCapture(webContentsId: number): Promise<string | null>;
     connectorLogin(id: string): Promise<{ connector?: string; error?: string }>;
     sandboxSetup(): Promise<{ cancelled: boolean; status: string }>;
     realmShow(

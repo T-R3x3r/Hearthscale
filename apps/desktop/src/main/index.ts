@@ -17,7 +17,9 @@ import {
   nativeImage,
   nativeTheme,
   screen,
+  session,
   shell,
+  webContents,
 } from 'electron';
 import { loadTheme, readAppearance, themeColor } from '../shared/appearance.ts';
 import { PLATFORM_API, type PlatformHello } from '@hearthscale/contract';
@@ -245,6 +247,24 @@ async function start(): Promise<void> {
   ipcMain.handle('hs:open-external', (_event, url: string) => {
     if (!/^https?:\/\//i.test(url)) return;
     return shell.openExternal(url);
+  });
+
+  // The origin gate's measurement (§7.11): whether the one persistent
+  // profile carries any cookie for the origin — the sign that reading it
+  // reads the user's signed-in pages.
+  ipcMain.handle('hs:browser-authenticated', async (_event, origin: string) => {
+    if (!/^https?:\/\//i.test(origin)) return false;
+    const cookies = await session.defaultSession.cookies.get({ url: origin });
+    return cookies.length > 0;
+  });
+
+  // A driven tab's screenshot, captured by the process that owns the
+  // guest; an unfocused or occluded webview still paints here.
+  ipcMain.handle('hs:browser-capture', async (_event, webContentsId: number) => {
+    const contents = webContents.fromId(Number(webContentsId));
+    if (!contents) return null;
+    const image = await contents.capturePage();
+    return image.toPNG().toString('base64');
   });
 
   // The one elevated step (§9): provisions the sandbox account and the

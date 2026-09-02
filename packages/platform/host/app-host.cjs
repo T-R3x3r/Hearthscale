@@ -382,6 +382,15 @@ handlers.set('tool.execute', async ({ name, callId, args, sessionId }) => {
       },
     };
     const result = await body(args, run);
+    // A published tool may return `{ text, gate }`: the gate names the web
+    // origin a read touched and whether it was signed in, and the core
+    // holds the caller's per-origin grant against it (§7.11).
+    if (result && typeof result === 'object' && 'gate' in result) {
+      return {
+        result: typeof result.text === 'string' ? result.text : '',
+        ...(result.gate ? { gate: result.gate } : {}),
+      };
+    }
     return { result: typeof result === 'string' ? result : JSON.stringify(result) };
   } finally {
     runningTools.delete(callId);

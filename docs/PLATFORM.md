@@ -1453,8 +1453,20 @@ it works unchanged when the tab and the tools are on different machines.
 - A page's self-description is never believed: page-declared tools, when the
   WebMCP standard leaves the flag stage, are third-party tools under ordinary
   consent (`SOMEDAY.md`).
-- Open: whether an app may touch tabs it did not open (the default is no), and
-  a headless mode on the same profile for checks that must not steal focus.
+- **An app may drive a tab it did not open** (decided 2026-09-02). A user who
+  opens a tab and then asks about it is handing that tab to the agent; the
+  session's driven tab may be one the user opened, and the driven mark shows
+  who is at the wheel either way.
+- **A headless open exists on the same profile** (decided 2026-09-02):
+  `open({ headless: true })` runs the same tools in a tab that never raises
+  the panel or steals focus, for checks that must not interrupt. The tab is
+  still listed and marked as agent-driven — headless means unfocused, never
+  hidden from the user.
+- **The `browser` connector is app-backed** (decided 2026-09-02): a third
+  connector transport `{ kind: 'app', app }` beside `stdio` and `http`. The
+  providing app's enablement is the connector's lifecycle, tool calls ride the
+  existing app-host channel, and the slot, bind card, per-connector grants and
+  tool pinning apply unchanged. No MCP process, no new auth path.
 - The client never fetches chrome from a third party: favicons, fonts and
   icons are vendored or proxied by the daemon. `packages/ui/src/theme.css`
   still imports JetBrains Mono from Google Fonts; Slice 3 vendors it.

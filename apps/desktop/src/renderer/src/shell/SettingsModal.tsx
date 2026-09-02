@@ -1472,7 +1472,9 @@ function ConnectorsPage() {
             >
               {c.config.transport.kind === 'stdio'
                 ? `${c.config.transport.command} ${(c.config.transport.args ?? []).join(' ')}`
-                : c.config.transport.url}
+                : c.config.transport.kind === 'http'
+                  ? c.config.transport.url
+                  : `published by the ${c.config.transport.app} app`}
             </span>
             {c.error && <span style={{ fontSize: 12, color: 'var(--bad)' }}>{c.error}</span>}
             {pending.length > 0 && (

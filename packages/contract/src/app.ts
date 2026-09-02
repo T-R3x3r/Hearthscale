@@ -156,6 +156,10 @@ export interface AppManifest {
   }[];
   /** File-format readers the app contributes behind the core `read`. */
   formats?: { id: string; title: string; extensions?: string[]; magic?: string }[];
+  /** An app-backed connector this app publishes (§7.11): its declared
+   *  `tools` become the connector's tool list, other apps bind it through
+   *  a slot like any connector, and its lifecycle is the app's enablement. */
+  publishes?: { connector: string };
   /** `'own'` implies `uses: 'exec'` and makes every tool that runs in it
    *  ask. */
   sandbox?: 'core' | 'own';
@@ -205,11 +209,16 @@ export function parseAppManifest(value: unknown): AppManifest {
   if (m.tools !== undefined) {
     if (!Array.isArray(m.tools)) throw new Error('"tools" must be an array');
     const seen = new Set<string>();
+    // The core-name guard protects the app's own agent, where registered
+    // tools share a namespace with the core kit. A publishing app with no
+    // agent has no such namespace, and its consumers always see the
+    // slot-prefixed name.
+    const guardsCoreNames = m.agent !== undefined || m.publishes === undefined;
     for (const tool of m.tools as AppToolDecl[]) {
       if (typeof tool.name !== 'string' || !APP_TOOL_NAME_PATTERN.test(tool.name)) {
         throw new Error(`tool name "${String(tool.name)}" is invalid`);
       }
-      if (CORE_TOOL_NAMES.has(tool.name)) {
+      if (guardsCoreNames && CORE_TOOL_NAMES.has(tool.name)) {
         throw new Error(`tool name "${tool.name}" is a core tool name`);
       }
       if (seen.has(tool.name)) throw new Error(`tool name "${tool.name}" is declared twice`);
@@ -230,13 +239,25 @@ export function parseAppManifest(value: unknown): AppManifest {
   if (m.sandbox === 'own' && !(m.uses as string[] | undefined)?.includes('exec')) {
     throw new Error(`"sandbox": "own" requires "uses" to include "exec"`);
   }
+  if (m.publishes !== undefined) {
+    const p = m.publishes as { connector?: unknown };
+    if (typeof p.connector !== 'string' || !APP_ID_PATTERN.test(p.connector)) {
+      throw new Error('"publishes.connector" must be a lowercase kebab-case id');
+    }
+    if (!Array.isArray(m.tools) || m.tools.length === 0) {
+      throw new Error(
+        '"publishes" requires declared "tools" — they are the connector\'s tool list',
+      );
+    }
+  }
   return m as unknown as AppManifest;
 }
 
 /**
  * The consented facts a changed manifest re-asks about: `uses`,
- * `connectors`, `disclosures`, `formats`, `sandbox`, schedules, the
- * heartbeat, and each tool's `mutating`, `outbound` and `grantable`. A
+ * `connectors`, `disclosures`, `formats`, `sandbox`, `publishes`,
+ * schedules, the heartbeat, and each tool's `mutating`, `outbound` and
+ * `grantable`. A
  * strict subset applies at once; any addition puts the app in
  * `needs-review`.
  */
@@ -252,6 +273,7 @@ export function consentedFacts(manifest: AppManifest): string[] {
     facts.push(`format:${f.id}:${(f.extensions ?? []).join(',')}`);
   }
   if (manifest.sandbox === 'own') facts.push('sandbox:own');
+  if (manifest.publishes) facts.push(`publishes:${manifest.publishes.connector}`);
   for (const s of manifest.contributes?.schedules ?? []) {
     facts.push(`schedule:${s.id}:${s.spec}`);
   }

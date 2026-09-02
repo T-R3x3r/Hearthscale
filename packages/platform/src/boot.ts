@@ -218,6 +218,13 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       log: localLog,
       emit: (event) => bus.emit(event),
       sandbox,
+      appBacked: {
+        tools: (app) => (appsRef ? appsRef.publishedTools(app) : Promise.resolve(null)),
+        execute: (app, tool, args, run, caller) => {
+          if (!appsRef) throw new Error('the app supervisor is not up yet');
+          return appsRef.executePublished(app, tool, args, run, caller);
+        },
+      },
     });
     await connectors.init();
 
@@ -311,11 +318,46 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     // server exists, then folds every installed app's manifest triggers.
     serverRef = server;
     await scheduler.init();
+    // An app's `publishes` becomes an app-backed connector whose
+    // lifecycle is the app's enablement (§7.11); a removed app takes its
+    // connector, bindings and pins with it.
+    const syncPublished = async (appId: string) => {
+      const record = apps.record(appId);
+      if (!record) {
+        for (const info of connectors.list()) {
+          if (info.config.transport.kind === 'app' && info.config.transport.app === appId) {
+            await connectors.remove(info.config.id);
+          }
+        }
+        return;
+      }
+      const publishes = record.manifest.publishes;
+      if (!publishes) return;
+      const existing = connectors.configOf(publishes.connector);
+      if (existing && !(existing.transport.kind === 'app' && existing.transport.app === appId)) {
+        await localLog.write(
+          `app:${appId}`,
+          'error',
+          `connector id "${publishes.connector}" is already taken; the publication is refused`,
+        );
+        return;
+      }
+      if (apps.enabledIds().includes(appId)) {
+        await connectors.upsert({
+          id: publishes.connector,
+          transport: { kind: 'app', app: appId },
+          enabled: true,
+        });
+      } else if (existing) {
+        await connectors.disconnect(publishes.connector);
+      }
+    };
     for (const entry of apps.catalog()) {
       scheduler.applyManifest(entry.manifest, entry.state === 'enabled');
+      await syncPublished(entry.manifest.id);
     }
-    // An app's state change re-folds its triggers; a removed app drops
-    // the created ones it owns.
+    // An app's state change re-folds its triggers and its published
+    // connector; a removed app drops the created triggers it owns.
     bus.subscribe((event) => {
       if (
         event.type !== 'app/enabled' &&
@@ -327,6 +369,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       const record = apps.record(event.app);
       if (record) scheduler.applyManifest(record.manifest, apps.enabledIds().includes(event.app));
       else void scheduler.forget(event.app);
+      void syncPublished(event.app);
     });
 
     // The iroh listener: the machine's remote surface (§6.5), gated by

@@ -1,7 +1,7 @@
 {
   "id": "chat",
   "name": "Chat",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": 1,
   "description": "The Hearthscale assistant: knowledge work over your own computer, in one chat.",
   "disclosures": {
@@ -10,6 +10,15 @@
   },
   "agent": { "name": "Hearthscale" },
   "uses": ["tools.file", "tools.image", "exec", "roots"],
+  "connectors": [
+    {
+      "slot": "browser",
+      "label": "Browser",
+      "purpose": "Browse the web in front of you, signed in as you",
+      "tools": "*",
+      "required": false
+    }
+  ],
   "contributes": {
     "main": { "title": "Chat", "kind": "core-session" },
     "corePanels": ["browser", "files"]

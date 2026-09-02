@@ -124,6 +124,9 @@ export interface Ask {
     unsandboxed?: boolean;
     /** An app whose tools run under its own sandbox; the card names it. */
     sandbox?: string;
+    /** An `origin.read` ask (§7.11): the signed-in web origin whose pages
+     *  the app would read; approval is a durable per-origin grant. */
+    origin?: string;
   };
   createdAt: string;
   deadline: string;
@@ -424,7 +427,13 @@ export type ConnectorState =
  *  rename is a new connector. Secret values are never in the file. */
 export interface ConnectorConfig {
   id: string;
-  transport: { kind: 'stdio'; command: string; args?: string[] } | { kind: 'http'; url: string };
+  /** `app` is an app-backed connector (§7.11): the providing app's
+   *  enablement is its lifecycle, its manifest tools are the tool list,
+   *  and calls ride the app-host channel — no MCP process. */
+  transport:
+    | { kind: 'stdio'; command: string; args?: string[] }
+    | { kind: 'http'; url: string }
+    | { kind: 'app'; app: string };
   enabled: boolean;
   timeouts?: { connectMs?: number; callMs?: number };
   /** Environment variable → keychain reference; the reference must match
