@@ -6,7 +6,7 @@
  */
 import { useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { SessionSummary } from '@hearthscale/contract';
-import { DotsGlyph, PinGlyph, PlusGlyph } from '@hearthscale/ui';
+import { DotsGlyph, MarketGlyph, PinGlyph, PlusGlyph } from '@hearthscale/ui';
 
 export interface ShellApp {
   id: string;
@@ -32,6 +32,8 @@ export interface SidebarProps {
   onNewSession: (appId: string) => void;
   onAppMenu: (appId: string, e: ReactMouseEvent<HTMLElement>) => void;
   onSessionMenu: (id: string, e: ReactMouseEvent<HTMLElement>) => void;
+  /** Opens the place to find and install more plugins. */
+  onMarketplace: () => void;
 }
 
 function RowAction({
@@ -162,6 +164,24 @@ export function Sidebar(props: SidebarProps) {
             );
           })}
         </div>
+        <span
+          title="Plugin Marketplace"
+          className="hs-glassbtn"
+          onClick={props.onMarketplace}
+          style={{
+            display: 'grid',
+            placeItems: 'center',
+            width: 44,
+            height: 40,
+            borderRadius: 8,
+            color: 'var(--text)',
+            cursor: 'pointer',
+            marginTop: 4,
+            flex: 'none',
+          }}
+        >
+          <MarketGlyph size={18} />
+        </span>
       </div>
     );
   }
@@ -375,6 +395,43 @@ export function Sidebar(props: SidebarProps) {
             </div>
           );
         })}
+      </div>
+      <div
+        style={{ flex: 'none', display: 'flex', flexDirection: 'column', gap: 2, paddingRight: 4 }}
+      >
+        <div
+          className="hs-glassbtn"
+          onClick={props.onMarketplace}
+          style={{
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 10,
+            height: 40,
+            padding: '0 10px',
+            borderRadius: 8,
+            fontSize: 12.5,
+            fontWeight: 600,
+            color: 'var(--text)',
+            cursor: 'pointer',
+            userSelect: 'none',
+            marginTop: 2,
+          }}
+        >
+          <span
+            style={{
+              display: 'grid',
+              placeItems: 'center',
+              width: 20,
+              height: 20,
+              marginRight: -4,
+            }}
+          >
+            <MarketGlyph size={18} />
+          </span>
+          Plugin Marketplace
+        </div>
       </div>
     </div>
   );
