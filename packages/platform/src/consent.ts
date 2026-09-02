@@ -104,7 +104,10 @@ export class ConsentBroker {
     if (answer.allow && answer.grant) {
       grantAdded = await this.recordGrant(entry.ask, answer.grant);
     }
-    if (answer.allow && entry.ask.facts.denyRead && entry.ask.facts.path) {
+    // Approving a file the panel raised — a deny-read path or one outside
+    // every granted root — keeps it readable until restart, so the retry
+    // succeeds without a second card.
+    if (answer.allow && entry.ask.facts.path && entry.ask.facts.want === 'fs.read') {
       this.approvedReads.add(entry.ask.facts.path);
     }
     this.close(id, { answer, answeredBy, grantAdded }, answeredBy);

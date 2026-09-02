@@ -1369,6 +1369,10 @@ function FilesTab({
     text?: string;
     binary?: boolean;
     native?: boolean;
+    /** The read was refused (deny-read or outside every granted root); a
+     *  consent card is open in the session and approving it lets a retry
+     *  read. */
+    denied?: string;
     size: number;
   } | null>(null);
 
@@ -1434,7 +1438,20 @@ function FilesTab({
         headers: { authorization: `Bearer ${window.hearthscale.token}` },
       },
     );
-    if (res.ok && mine === previewAsk.current) setPreview((await res.json()) as typeof preview);
+    if (mine !== previewAsk.current) return;
+    if (res.ok) {
+      setPreview((await res.json()) as typeof preview);
+    } else if (res.status === 403) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      setPreview({
+        path,
+        size: 0,
+        denied:
+          body.error === 'deny-read'
+            ? 'This path holds credentials or another program’s secrets.'
+            : 'This file is outside every folder you have granted.',
+      });
+    }
   };
 
   // The breadcrumb already knows the way back, so the row above the tree
@@ -1545,7 +1562,27 @@ function FilesTab({
           style={{ flex: 1, minWidth: 0, display: 'flex', borderRight: '1px solid var(--tipline)' }}
         >
           {preview ? (
-            preview.native ? (
+            preview.denied ? (
+              <div style={{ flex: 1, display: 'grid', placeItems: 'center', padding: '0 24px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 8,
+                    textAlign: 'center',
+                  }}
+                >
+                  <LockClosedGlyph size={20} style={{ color: 'var(--mut)' }} />
+                  <span style={{ fontSize: 13, color: 'var(--text)' }}>
+                    {baseName(preview.path)}
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>
+                    {preview.denied} Approve the card in the chat to open it.
+                  </span>
+                </div>
+              </div>
+            ) : preview.native ? (
               // Keyed by path so a new file mounts a fresh guest; a changed
               // src on a live webview restarts navigation mid-load.
               <webview

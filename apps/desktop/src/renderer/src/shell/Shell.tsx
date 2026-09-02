@@ -292,6 +292,31 @@ export function Shell() {
       return { ...m, [memKey]: { ...cur, panel: { ...(cur.panel ?? PANEL_DEFAULT), ...patch } } };
     });
 
+  // A link anywhere in the shell — a chat message, a card — opens in the
+  // panel browser, never by navigating the app away. The ref keeps the
+  // one document listener pointed at the current session's panel.
+  const openUrlInPanel = useRef<(url: string) => void>(() => {});
+  openUrlInPanel.current = (url: string) => {
+    const id = newTabId();
+    patchPanel({
+      open: true,
+      tabs: [...panel.tabs, { id, kind: 'browser', title: 'New tab', url }],
+      active: id,
+    });
+  };
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const anchor = (e.target as HTMLElement | null)?.closest?.('a');
+      const href = anchor?.getAttribute('href');
+      if (href && /^https?:\/\//i.test(href)) {
+        e.preventDefault();
+        openUrlInPanel.current(href);
+      }
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -680,6 +705,18 @@ export function Shell() {
                     onCtxClick={(e) => openMenu('ctx', e)}
                     ctxMenuOpen={menu?.key === 'ctx'}
                     onContextPct={setCtxPct}
+                    serverAsk={
+                      globalAsk ? (
+                        <GlobalAskBody
+                          ask={globalAsk}
+                          onAnswer={(answer) => void answerAsk(globalAsk.id, answer)}
+                          onInstall={() => {
+                            setSettingsPage('connectors');
+                            setSettingsOpen(true);
+                          }}
+                        />
+                      ) : null
+                    }
                   />
                 ) : (
                   <AppMainView app={selAppId} kind={mainKind} />
@@ -812,37 +849,6 @@ export function Shell() {
             </span>
           </div>
         </MenuSurface>
-      )}
-
-      {globalAsk && (
-        <div
-          className="hs-menu"
-          style={{
-            position: 'absolute',
-            right: 20,
-            bottom: 20,
-            zIndex: 60,
-            width: 340,
-            padding: '13px 15px',
-            borderRadius: 12,
-            background: 'var(--tipbg)',
-            backdropFilter: 'blur(14px) saturate(1.35)',
-            WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-            border: '1px solid var(--tipline)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-          }}
-        >
-          <GlobalAskBody
-            ask={globalAsk}
-            onAnswer={(answer) => void answerAsk(globalAsk.id, answer)}
-            onInstall={() => {
-              setSettingsPage('connectors');
-              setSettingsOpen(true);
-            }}
-          />
-        </div>
       )}
 
       {settingsOpen && (
@@ -1014,8 +1020,10 @@ function GlobalAskBody({
   return (
     <>
       <span style={text}>
-        Open <span style={mono}>{ask.facts.path}</span>? This path holds credentials or another
-        program's secrets.
+        Open <span style={mono}>{ask.facts.path}</span>?{' '}
+        {ask.facts.denyRead
+          ? "This path holds credentials or another program's secrets."
+          : 'It is outside every folder you have granted.'}
       </span>
       <div style={row}>
         <AskButton label="Deny" onClick={() => onAnswer({ allow: false })} />

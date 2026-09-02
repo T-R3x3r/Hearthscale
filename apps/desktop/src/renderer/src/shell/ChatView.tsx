@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from 'react';
 import {
   AssistantRuntimeProvider,
@@ -323,6 +324,10 @@ export interface ChatViewProps {
   onCtxClick: (e: ReactMouseEvent<HTMLElement>) => void;
   ctxMenuOpen: boolean;
   onContextPct: (pct: number) => void;
+  /** A server-scope ask with no session of its own — a connector bind from
+   *  settings, a deny-read a file panel raised — rendered inline in the
+   *  session on screen rather than a floating overlay. */
+  serverAsk?: ReactNode;
 }
 
 /** The branch's entries folded into turns: an assistant turn absorbs the
@@ -800,6 +805,21 @@ export function ChatView(props: ChatViewProps) {
                 onDeny={() => void answer(false)}
                 onAlways={(folder) => void answer(true, folder)}
               />
+            )}
+            {props.serverAsk && (
+              <div
+                style={{
+                  margin: '8px 0 2px',
+                  padding: '13px 15px',
+                  borderRadius: 12,
+                  border: '1px dashed var(--cardb)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                {props.serverAsk}
+              </div>
             )}
 
             {running && !streamText && !ask && (

@@ -195,6 +195,18 @@ async function start(): Promise<void> {
       sandbox: false,
     },
   });
+  // The shell window never navigates away: a link belongs in the panel
+  // browser, never by replacing the whole app. A stray top-level
+  // navigation (a bare anchor, a form post) is refused, and window.open is
+  // denied; only the dev server or the built index the shell loads may be
+  // the top document.
+  win.webContents.on('will-navigate', (event, url) => {
+    const dev = process.env.ELECTRON_RENDERER_URL;
+    const allowed = dev ? url.startsWith(dev) : url.startsWith('file://');
+    if (!allowed) event.preventDefault();
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
   const realms = new RealmManager(
     win,
     { url: conn.url, token: conn.token },

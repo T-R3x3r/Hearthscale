@@ -76,7 +76,7 @@ import type { PairingBroker } from './pairing.ts';
 import type { Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
 import type { InferencePlane } from './inference.ts';
-import { isInsideAny } from './paths.ts';
+import { isInside, isInsideAny } from './paths.ts';
 import type { AppSupervisor } from './apps.ts';
 import { freeBytes } from './storage.ts';
 import type { SessionLogStore } from '@hearthscale/agent';
@@ -1082,21 +1082,35 @@ ${styles}
     }
   });
 
+  // The panel preview resolves against a root set, never an ambient path
+  // (§6.3): a folder granted to any app, or a file the user already
+  // approved this session. A path outside it is refused with a `root` ask,
+  // and a deny-read path is refused even inside the set.
+  const readInRootSet = (path: string): boolean =>
+    broker.approvedReads.has(path) ||
+    options.grants
+      .list()
+      .some(
+        (g) =>
+          (g.capability === 'fs.read' || g.capability === 'fs.write') && isInside(path, g.subject),
+      );
+
   app.get('/fs/read', async (c) => {
     const raw = c.req.query('path');
     if (!raw) return c.json({ error: 'path is required' }, 400);
     const path = resolve(raw);
+    const principal = c.get('principal');
     if (isInsideAny(path, options.denyRead) && !broker.approvedReads.has(path)) {
       // The surface's own click caused this, so the ask it answers is a
       // confirmation; approval keeps the path readable until restart.
-      const principal = c.get('principal');
-      void broker.ask('root', principal, {
-        path,
-        denyRead: true,
-        want: 'fs.read',
-        shape: 'file',
-      });
+      void broker.ask('root', principal, { path, denyRead: true, want: 'fs.read', shape: 'file' });
       return c.json({ error: 'deny-read', path }, 403);
+    }
+    if (!readInRootSet(path)) {
+      // Outside every granted root: the click offers a read grant on the
+      // file, which approval records so the retry succeeds.
+      void broker.ask('root', principal, { path, want: 'fs.read', shape: 'file' });
+      return c.json({ error: 'outside-roots', path }, 403);
     }
     // Only the head is ever shown, so only the head is read. The tree opens
     // model weights and disc images as readily as source, and reading one
