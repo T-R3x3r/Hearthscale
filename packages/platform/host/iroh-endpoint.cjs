@@ -19,6 +19,15 @@
  *   { t:'send', streamId, chunk }          bytes to write back (Buffer)
  *   { t:'shutdown', streamId }             finish and drop the stream
  *   { t:'stop' }                           close the endpoint
+ *
+ * Dialing (the desktop's loopback proxy): the same worker, `mode:'dial'`,
+ * connects to a remote platform and pipes each proxied socket through an
+ * outbound bi-stream — the mirror of the accept path.
+ *   down: { t:'dial', addr } · { t:'psend', proxyId, chunk } · { t:'pshutdown', proxyId }
+ *   up:   { t:'dialed' | 'dial-failed', message? } · { t:'pdata', proxyId, chunk }
+ *         · { t:'pend', proxyId }
+ * The main thread assigns proxyId and opens one bi-stream per socket via
+ * a `psend` with `open:true`.
  */
 const { parentPort, workerData } = require('node:worker_threads');
 const { createRequire } = require('node:module');
@@ -62,6 +71,9 @@ async function main() {
     },
   });
 
+  // A dialer never accepts; it waits for `dial` and proxies sockets out.
+  if (workerData.mode === 'dial') return;
+
   for (;;) {
     const incoming = await endpoint.acceptNext().catch(() => null);
     if (!incoming) {
@@ -70,6 +82,38 @@ async function main() {
     }
     void handleIncoming(incoming);
   }
+}
+
+/** The outbound connection for the loopback proxy, and its live streams. */
+let dialConn = null;
+const proxyStreams = new Map();
+
+async function dial(addrData) {
+  try {
+    const addr = new iroh.EndpointAddr(
+      iroh.EndpointId.fromString(addrData.id),
+      addrData.relayUrl ?? null,
+      addrData.directAddresses ?? [],
+    );
+    dialConn = await endpoint.connect(addr, ALPN);
+    post({ t: 'dialed' });
+  } catch (e) {
+    post({ t: 'dial-failed', message: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+async function proxyPump(proxyId, recv) {
+  for (;;) {
+    let chunk;
+    try {
+      chunk = await recv.read(FRAME);
+    } catch {
+      break;
+    }
+    if (chunk === null || chunk.length === 0) break;
+    post({ t: 'pdata', proxyId, chunk: Buffer.from(chunk) });
+  }
+  post({ t: 'pend', proxyId });
 }
 
 async function handleIncoming(incoming) {
@@ -182,6 +226,32 @@ async function onMessage(msg) {
     const s = streams.get(msg.streamId);
     if (s) await s.send.finish().catch(() => {});
     dropStream(msg.streamId);
+    return;
+  }
+  if (msg.t === 'dial') {
+    await dial(msg.addr);
+    return;
+  }
+  if (msg.t === 'psend') {
+    let s = proxyStreams.get(msg.proxyId);
+    if (!s && msg.open && dialConn) {
+      // First bytes of a proxied socket open its outbound bi-stream.
+      const bi = await dialConn.openBi();
+      s = { send: bi.send, recv: bi.recv };
+      proxyStreams.set(msg.proxyId, s);
+      void proxyPump(msg.proxyId, bi.recv);
+    }
+    if (!s) return;
+    try {
+      await s.send.writeAll(Array.from(Buffer.from(msg.chunk)));
+    } catch {
+      proxyStreams.delete(msg.proxyId);
+    }
+    return;
+  }
+  if (msg.t === 'pshutdown') {
+    const s = proxyStreams.get(msg.proxyId);
+    if (s) await s.send.finish().catch(() => {});
     return;
   }
   if (msg.t === 'stop') {

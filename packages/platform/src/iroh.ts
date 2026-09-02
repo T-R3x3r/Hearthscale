@@ -10,6 +10,7 @@
  * The same worker dials a remote platform for the desktop's loopback
  * proxy: an outbound bi-stream per proxied socket.
  */
+import { createServer, type Server as NetServer, type Socket } from 'node:net';
 import { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
@@ -182,6 +183,120 @@ export class IrohListener {
   }
 
   async close(): Promise<void> {
+    this.worker.postMessage({ t: 'stop' });
+    await new Promise((resolve) => {
+      this.worker.once('exit', resolve);
+      setTimeout(resolve, 2000);
+    });
+    await this.worker.terminate();
+  }
+}
+
+type DialUp =
+  | { t: 'ready'; endpointId: string; addr: IrohAddr }
+  | { t: 'dialed' }
+  | { t: 'dial-failed'; message: string }
+  | { t: 'pdata'; proxyId: number; chunk: Buffer }
+  | { t: 'pend'; proxyId: number };
+
+export interface IrohDialerOptions {
+  /** The surface's own paired ed25519 secret, hex. */
+  secretKey: string;
+  /** The remote platform's address, from its pairing ticket. */
+  remote: IrohAddr;
+  workerPath?: string;
+  irohFrom?: string;
+}
+
+/**
+ * The desktop's loopback proxy (§6.5): dials a remote platform over iroh
+ * and pipes each socket of a local TCP listener through one outbound
+ * bi-stream. The renderer's HTTP client needs no change — its base URL
+ * becomes `http://127.0.0.1:<port>` and every request rides iroh.
+ */
+export class IrohDialer {
+  private readonly worker: Worker;
+  private readonly ready: Promise<void>;
+  private server: NetServer | null = null;
+  private nextProxy = 1;
+  private readonly sockets = new Map<number, Socket>();
+
+  constructor(private readonly options: IrohDialerOptions) {
+    this.worker = new Worker(
+      options.workerPath ?? fileURLToPath(new URL('../host/iroh-endpoint.cjs', import.meta.url)),
+      {
+        workerData: {
+          mode: 'dial',
+          secretKey: options.secretKey,
+          irohFrom: options.irohFrom ?? fileURLToPath(new URL('../package.json', import.meta.url)),
+        },
+      },
+    );
+    let resolveReady!: () => void;
+    let rejectReady!: (e: Error) => void;
+    this.ready = new Promise((resolve, reject) => {
+      resolveReady = resolve;
+      rejectReady = reject;
+    });
+    this.worker.on('message', (msg: DialUp) => this.onMessage(msg, resolveReady, rejectReady));
+    this.worker.on('error', rejectReady);
+  }
+
+  private onMessage(msg: DialUp, resolveReady: () => void, rejectReady: (e: Error) => void): void {
+    switch (msg.t) {
+      case 'ready':
+        this.worker.postMessage({ t: 'dial', addr: this.options.remote });
+        return;
+      case 'dialed':
+        resolveReady();
+        return;
+      case 'dial-failed':
+        rejectReady(
+          new Error(
+            `the platform is not reachable on this network; open it on the platform machine and pair again (${msg.message})`,
+          ),
+        );
+        return;
+      case 'pdata':
+        this.sockets.get(msg.proxyId)?.write(Buffer.from(msg.chunk));
+        return;
+      case 'pend':
+        this.sockets.get(msg.proxyId)?.end();
+        return;
+    }
+  }
+
+  /** Binds the local proxy and returns its `127.0.0.1:<port>` base URL. */
+  async listen(): Promise<string> {
+    await this.ready;
+    const server = createServer((socket) => this.bridge(socket));
+    this.server = server;
+    const port = await new Promise<number>((resolve, reject) => {
+      server.on('error', reject);
+      server.listen(0, '127.0.0.1', () => {
+        const address = server.address();
+        resolve(typeof address === 'object' && address ? address.port : 0);
+      });
+    });
+    return `http://127.0.0.1:${port}`;
+  }
+
+  private bridge(socket: Socket): void {
+    const proxyId = this.nextProxy++;
+    this.sockets.set(proxyId, socket);
+    let opened = false;
+    socket.on('data', (chunk: Buffer) => {
+      this.worker.postMessage({ t: 'psend', proxyId, chunk, open: !opened });
+      opened = true;
+    });
+    socket.on('end', () => this.worker.postMessage({ t: 'pshutdown', proxyId }));
+    socket.on('close', () => this.sockets.delete(proxyId));
+    socket.on('error', () => this.sockets.delete(proxyId));
+  }
+
+  async close(): Promise<void> {
+    this.server?.close();
+    for (const socket of this.sockets.values()) socket.destroy();
     this.worker.postMessage({ t: 'stop' });
     await new Promise((resolve) => {
       this.worker.once('exit', resolve);
