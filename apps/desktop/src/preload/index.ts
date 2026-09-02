@@ -1,14 +1,15 @@
 /**
  * The renderer's one bridge: where the session server listens, the token to
  * speak to it, the machine's appearance preference with the selected
- * community theme already read from disk, and the appearance controls the
- * settings surface needs. Everything else the renderer does goes over that
+ * community theme already read from disk, the keybinding overrides, and the
+ * appearance and keybinding controls the settings surface needs. Everything else the renderer does goes over that
  * HTTP API, exactly like every other surface.
  */
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer } from 'electron';
 import { loadTheme, readAppearance, type Scheme } from '../shared/appearance.ts';
+import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
 
 // Where the session server listens and the keychain token that speaks to
 // it, from the main process — never from the command line, which any code
@@ -141,5 +142,11 @@ contextBridge.exposeInMainWorld('hearthscale', {
   setAppearance: (next: { scheme: Scheme; theme: string | null }): void => {
     writeFileSync(join(sharedDir, 'appearance.json'), JSON.stringify(next, null, 2));
     ipcRenderer.send('hs:appearance');
+  },
+  /** The keybinding overrides as the file holds them at boot. */
+  keybindings: readKeybindings(sharedDir),
+  /** Writes the whole override map; the renderer applies it in place. */
+  setKeybindings: (next: Record<string, string | null>): void => {
+    writeFileSync(keybindingsFile(sharedDir), JSON.stringify(next, null, 2));
   },
 });

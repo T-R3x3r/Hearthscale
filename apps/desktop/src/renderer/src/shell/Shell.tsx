@@ -62,6 +62,13 @@ import { ChatView } from './ChatView.tsx';
 import { PANEL_DEFAULT, RightPanel, newTabId, type PanelState } from './RightPanel.tsx';
 import { Sidebar, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
+import {
+  bindingOf,
+  comboFromEvent,
+  commandFor,
+  displayCombo,
+  useKeybindingOverrides,
+} from './keybindings.ts';
 import { SettingsNav } from './settings/SettingsNav.tsx';
 import { SettingsView } from './settings/SettingsView.tsx';
 import { searchSettings, useSettingsIndex } from './settings/search.ts';
@@ -349,27 +356,21 @@ export function Shell() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.ctrlKey || e.shiftKey || e.altKey) return;
-      const key = e.key.toLowerCase();
-      if (key === ',') {
-        e.preventDefault();
-        openSettings();
-      } else if (key === 'b') {
-        e.preventDefault();
-        setCollapsed((c) => !c);
-      } else if (key === '.') {
-        e.preventDefault();
-        togglePanel();
-      } else if (key === 't') {
-        e.preventDefault();
+      const combo = comboFromEvent(e);
+      const command = combo ? commandFor(combo) : null;
+      if (!command) return;
+      e.preventDefault();
+      if (command === 'settings.open') openSettings();
+      else if (command === 'sidebar.toggle') setCollapsed((c) => !c);
+      else if (command === 'panel.toggle') togglePanel();
+      else if (command === 'tab.new') {
         const id = newTabId();
         patchPanel({
           open: true,
           tabs: [...panel.tabs, { id, kind: 'browser', title: 'New tab' }],
           active: id,
         });
-      } else if (key === 'p') {
-        e.preventDefault();
+      } else if (command === 'files.open') {
         const id = newTabId();
         patchPanel({
           open: true,
@@ -381,6 +382,13 @@ export function Shell() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [panel, memKey]);
+
+  // Tooltips name the combination as bound, so a rebinding shows at once.
+  const keyOverrides = useKeybindingOverrides();
+  const keyChip = (command: string) => {
+    const combo = bindingOf(command, keyOverrides);
+    return combo ? displayCombo(combo) : undefined;
+  };
 
   const localModels = useMemo(
     () => (bundle?.models ?? []).filter((m) => m.role === 'chat' && !m.location),
@@ -605,7 +613,11 @@ export function Shell() {
                     }}
                   >
                     {collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
-                    <Tip style={{ top: 34, left: 0 }} title="Toggle sidebar" chip="Ctrl+B" />
+                    <Tip
+                      style={{ top: 34, left: 0 }}
+                      title="Toggle sidebar"
+                      chip={keyChip('sidebar.toggle')}
+                    />
                   </span>
 
                   <span
@@ -739,7 +751,11 @@ export function Shell() {
                       }}
                     >
                       {panel.open ? <PanelOpenGlyph size={16} /> : <PanelClosedGlyph size={16} />}
-                      <Tip style={{ top: 34, right: 0 }} title="Toggle panel" chip="Ctrl+." />
+                      <Tip
+                        style={{ top: 34, right: 0 }}
+                        title="Toggle panel"
+                        chip={keyChip('panel.toggle')}
+                      />
                     </span>
                   )}
                 </div>

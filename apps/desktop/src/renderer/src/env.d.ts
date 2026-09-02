@@ -54,5 +54,7 @@ interface Window {
     loadTheme(name: string): { name: string; base: 'light' | 'dark'; css: string } | null;
     listThemes(): string[];
     setAppearance(next: { scheme: 'system' | 'light' | 'dark'; theme: string | null }): void;
+    keybindings: Record<string, string | null>;
+    setKeybindings(next: Record<string, string | null>): void;
   };
 }

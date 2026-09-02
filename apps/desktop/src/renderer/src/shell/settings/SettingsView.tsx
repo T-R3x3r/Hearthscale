@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppCatalogEntry, TierBundle } from '@hearthscale/contract';
 import { GearGlyph, SideNarrowGlyph, SideWideGlyph, Tip } from '@hearthscale/ui';
+import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { appOfPage, pageName } from './corePages.tsx';
 import type { SettingsHit } from './search.ts';
 import { AppPage } from './pages/App.tsx';
@@ -32,6 +33,8 @@ export function SettingsView(props: {
   onClose: () => void;
   onAppsChanged: () => void;
 }) {
+  const keyOverrides = useKeybindingOverrides();
+  const sidebarCombo = bindingOf('sidebar.toggle', keyOverrides);
   const latest = useRef(props);
   latest.current = props;
   useEffect(() => {
@@ -168,7 +171,11 @@ export function SettingsView(props: {
           }}
         >
           {props.collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
-          <Tip style={{ top: 34, left: 0 }} title="Toggle sidebar" chip="Ctrl+B" />
+          <Tip
+            style={{ top: 34, left: 0 }}
+            title="Toggle sidebar"
+            chip={sidebarCombo ? displayCombo(sidebarCombo) : undefined}
+          />
         </span>
         <span
           className="hs-hovbox"

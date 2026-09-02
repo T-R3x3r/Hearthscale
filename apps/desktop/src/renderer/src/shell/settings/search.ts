@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { AppCatalogEntry, ConnectorInfo, Grant } from '@hearthscale/contract';
 import { listConnectors, listGrants, listSchedules, type ScheduleRow } from '../../api.ts';
 import { CORE_PAGES } from './corePages.tsx';
-import { KEY_ROWS } from './pages/Keybindings.tsx';
+import { COMMANDS, displayCombo } from '../keybindings.ts';
 
 export interface SettingsHit {
   /** The `data-row` of the row the hit lands on; `page` for the page itself. */
@@ -96,11 +96,11 @@ const FIXED: SettingsHit[] = [
     title: 'Grant a folder',
     sub: 'Pick a folder on the platform machine',
   },
-  ...KEY_ROWS.map((k) => ({
-    id: k.id,
+  ...COMMANDS.map((c) => ({
+    id: `k-${c.id}`,
     page: 'keys',
-    title: k.action,
-    sub: k.keys,
+    title: c.title,
+    sub: c.default ? displayCombo(c.default) : 'Not set',
     keywords: 'shortcut key',
   })),
 ];
