@@ -63,7 +63,7 @@ export interface Tool {
 export type GateResult =
   | {
       run: true;
-      by: 'silent' | 'grant' | 'skip' | 'user' | 'manifest';
+      by: 'silent' | 'grant' | 'skip' | 'user' | 'manifest' | 'sandbox';
       answeredBy?: string;
       grantAdded?: boolean;
     }

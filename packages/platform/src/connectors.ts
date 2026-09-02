@@ -13,8 +13,9 @@
  * pending state and reach no agent until accepted.
  */
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import {
   StdioClientTransport,
@@ -35,6 +36,7 @@ import type {
 import type { Tool, ToolRun } from '@hearthscale/agent';
 import type { AuthorityLog } from './authority.ts';
 import type { ConsentBroker } from './consent.ts';
+import type { CoreSandbox } from './sandbox.ts';
 import type { LocalLog } from './logs.ts';
 import type { SecretStore } from './secrets.ts';
 import { OAuthRelay, tokenAccount } from './oauth.ts';
@@ -91,6 +93,7 @@ export interface ConnectorSupervisorOptions {
   authority: AuthorityLog;
   log: LocalLog;
   emit: (event: PlatformEvent) => void;
+  sandbox: CoreSandbox;
 }
 
 export class ConnectorSupervisor {
@@ -329,6 +332,42 @@ export class ConnectorSupervisor {
         const value = await this.options.secrets.get(ref);
         if (value === null) throw new Error(`secret ${ref} is not in the keychain`);
         env[name] = value;
+      }
+      // Third-party server code is the least trusted component in the
+      // design: under enforcement it runs fenced to its own folder and
+      // its declared endpoints (§8). The command's own files (a script,
+      // an installed package) sit outside the folder, so their
+      // directories are readable.
+      if (this.options.sandbox.enforced()) {
+        const parts = [config.transport.command, ...(config.transport.args ?? [])];
+        const command = parts.map((a) => `'${a.replace(/'/g, `'\\''`)}'`).join(' ');
+        // A command's own script directories become readable; the
+        // machine-wide roots (Program Files, Windows, ProgramData) are
+        // already readable by every account and refuse an ACE stamp.
+        const systemRoots = [
+          process.env.ProgramFiles,
+          process.env['ProgramFiles(x86)'],
+          process.env.SystemRoot,
+          process.env.ProgramData,
+        ].filter((r): r is string => Boolean(r));
+        const readDirs = parts
+          .filter((a) => existsSync(a))
+          .map((a) => dirname(resolve(a)))
+          .filter(
+            (d) => !systemRoots.some((root) => d.toLowerCase().startsWith(root.toLowerCase())),
+          );
+        const wrapped = await this.options.sandbox.wrapConnector(command, {
+          dir,
+          readDirs,
+          endpoints: config.endpoints ?? [],
+        });
+        return new StdioClientTransport({
+          command: wrapped.argv[0],
+          args: wrapped.argv.slice(1),
+          env: { ...(wrapped.env as Record<string, string>), ...env },
+          cwd: dir,
+          stderr: 'ignore',
+        });
       }
       return new StdioClientTransport({
         command: config.transport.command,

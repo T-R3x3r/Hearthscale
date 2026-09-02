@@ -26,6 +26,7 @@ import {
 import {
   bashTool,
   composePrompt,
+  executeShell,
   fileTools,
   imageTool,
   isInside,
@@ -40,11 +41,17 @@ import {
 import type { AuthorityLog } from './authority.ts';
 import type { ConnectorSupervisor } from './connectors.ts';
 import type { ConsentBroker } from './consent.ts';
+import type { CoreSandbox } from './sandbox.ts';
 import type { GrantStore } from './grants.ts';
 import type { InferencePlane } from './inference.ts';
 import { LocalLog } from './logs.ts';
 import { HostRpc, type RpcHandler } from './host-rpc.ts';
 import type { SecretStore } from './secrets.ts';
+
+/** POSIX single-quoting, for an argv joined into a bash command. */
+function shellQuote(arg: string): string {
+  return `'${arg.replace(/'/g, `'\\''`)}'`;
+}
 
 /** Three crashes inside this window quarantine an app. */
 const CRASH_WINDOW_MS = 5 * 60_000;
@@ -104,6 +111,8 @@ interface AppRecord {
   devLinked: boolean;
   host: HostHandle | null;
   crashes: number[];
+  /** The app's own sandbox provider id, registered as diagnostics. */
+  sandboxProvider?: string;
 }
 
 interface PersistedState {
@@ -128,6 +137,7 @@ export interface AppSupervisorOptions {
   log: LocalLog;
   emit: (event: PlatformEvent) => void;
   connectors: ConnectorSupervisor;
+  sandbox: CoreSandbox;
 }
 
 export class AppSupervisor {
@@ -694,6 +704,61 @@ export class AppSupervisor {
 
   private readonly runningAppCalls = new Map<string, ToolRun>();
 
+  /** Every tool of an app under its own sandbox is ask-tier (§9). */
+  ownSandbox(id: string): boolean {
+    return this.records.get(id)?.manifest.sandbox === 'own';
+  }
+
+  /** The shell an app's agent gets: the two-tier sandboxed bash when the
+   *  machine enforces, the plain asking one when it does not. */
+  private buildBashTool(subject: string, appId: string): Tool {
+    if (!this.options.sandbox.enforced()) return bashTool(subject);
+    return this.options.sandbox.bashTool(subject, appId, async (facts, sessionId, signal) => {
+      const resolution = await this.options.broker.ask(
+        'sandbox.violation',
+        { kind: 'app', id: appId },
+        facts,
+        sessionId,
+        signal,
+      );
+      return resolution?.answer.allow === true;
+    });
+  }
+
+  private readonly sandboxRuns = new Map<string, Promise<{ exitCode: number; output: string }>>();
+
+  /** One command under the app's quiet policy; the id keys `wait`. */
+  private startSandboxRun(record: AppRecord, argv: string[], cwd?: string): string {
+    const id = record.manifest.id;
+    const runId = `${id}:${Math.random().toString(16).slice(2, 10)}`;
+    const dir = cwd ?? join(this.options.appDataDir, id);
+    const controller = new AbortController();
+    this.sandboxRuns.set(
+      runId,
+      (async () => {
+        const command = argv.map(shellQuote).join(' ');
+        const wrapped = this.options.sandbox.enforced()
+          ? await this.options.sandbox.wrap(command, { cwd: dir, appId: id, tier: 'quiet' })
+          : null;
+        if (!wrapped) {
+          throw new Error('sandbox.unavailable: this machine has no enforcement');
+        }
+        const outcome = await executeShell({
+          argv: wrapped.argv,
+          env: wrapped.env,
+          cwd: dir,
+          wallMs: 120_000,
+          signal: controller.signal,
+          file: async () => {
+            throw new Error('a sandbox run spills nothing');
+          },
+        });
+        return { exitCode: outcome.code ?? -1, output: outcome.output };
+      })(),
+    );
+    return runId;
+  }
+
   /** Fires the app's `ctx.connectors.onChange` hooks; a stopped host has
    *  nothing to hear and needs nothing. */
   noticeConnectorChanged(app: string, slot: string): void {
@@ -804,8 +869,35 @@ export class AppSupervisor {
     on('tools.shell', (params: { root: string }) => {
       if (!uses.has('exec')) throw new Error('capability.denied: exec');
       const subject = this.rootSubject(principal, params.root);
-      host.coreTools.set('bash', bashTool(subject));
+      host.coreTools.set('bash', this.buildBashTool(subject, id));
       return { name: 'bash' };
+    });
+
+    // The §7.3 sandbox surface: exec runs one command under this app's
+    // quiet policy; a provider registration is diagnostics the settings
+    // page shows, never authority.
+    on('sandbox.exec', (params: { argv?: string[]; cwd?: string }) => {
+      if (!uses.has('exec')) throw new Error('capability.denied: exec');
+      if (!Array.isArray(params.argv) || params.argv.length === 0) {
+        throw new Error('argv is required');
+      }
+      return { runId: this.startSandboxRun(record, params.argv, params.cwd) };
+    });
+
+    on('sandbox.wait', async (params: { runId?: string }) => {
+      const run = this.sandboxRuns.get(String(params.runId));
+      if (!run) throw new Error('no such run');
+      const result = await run;
+      this.sandboxRuns.delete(String(params.runId));
+      return result;
+    });
+
+    on('sandbox.provide', (params: { id?: string }) => {
+      if (record.manifest.sandbox !== 'own') {
+        throw new Error('capability.denied: the manifest does not declare sandbox: "own"');
+      }
+      record.sandboxProvider = String(params.id ?? 'own');
+      return {};
     });
 
     on('tools.image', () => {

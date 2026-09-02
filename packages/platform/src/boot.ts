@@ -18,6 +18,7 @@ import { InferencePlane } from './inference.ts';
 import { acquireDataRootLock } from './lock.ts';
 import { LocalLog } from './logs.ts';
 import { ConnectorSupervisor } from './connectors.ts';
+import { CoreSandbox } from './sandbox.ts';
 import { platformDataRoot } from './paths.ts';
 import type { SecretStore } from './secrets.ts';
 import { freeBytes } from './storage.ts';
@@ -82,6 +83,10 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
 
   const lock = acquireDataRootLock(join(dataRoot, 'hearthp.lock'), await describeHolder(dataRoot));
 
+  // The broker's own-sandbox check needs the app supervisor, which needs
+  // the broker; the reference lands right after construction.
+  let appsRef: AppSupervisor | null = null;
+
   try {
     let token = await options.secrets.get('token');
     if (!token) {
@@ -124,6 +129,15 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
 
     const bus = new EventBus();
     const denyRead = denyReadRoots(dataRoot);
+    const localLog = new LocalLog(join(dataRoot, 'logs'));
+
+    const sandbox = new CoreSandbox({
+      dataRoot,
+      denyRead,
+      appsDir: join(dataRoot, 'apps'),
+      appDataDir: join(dataRoot, 'app-data'),
+    });
+    await sandbox.probe();
     const broker = new ConsentBroker({
       grants,
       trust,
@@ -131,9 +145,10 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       denyRead,
       denyWrite: [dataRoot],
       emit: (event) => bus.emit(event),
+      sandboxEnforced: () => sandbox.enforced(),
+      ownSandbox: (appId) => appsRef?.ownSandbox(appId) ?? false,
     });
 
-    const localLog = new LocalLog(join(dataRoot, 'logs'));
     const connectors = new ConnectorSupervisor({
       dataRoot,
       secrets: options.secrets,
@@ -141,6 +156,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       authority,
       log: localLog,
       emit: (event) => bus.emit(event),
+      sandbox,
     });
     await connectors.init();
 
@@ -162,7 +178,9 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       log: localLog,
       emit: (event) => bus.emit(event),
       connectors,
+      sandbox,
     });
+    appsRef = apps;
     // A connector's state change reaches every app bound to it, so a
     // `ctx.connectors.onChange` hook fires without polling.
     bus.subscribe((event) => {
@@ -201,6 +219,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       token,
       uiDir: options.uiDir,
       connectors,
+      sandbox,
     });
 
     const discoveryPath = join(dataRoot, 'hearthp.json');
@@ -219,6 +238,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
         await server.close();
         await apps.closeAll();
         await connectors.closeAll();
+        await sandbox.close();
         store.close();
         await rm(discoveryPath, { force: true });
         lock.release();

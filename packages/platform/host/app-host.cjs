@@ -295,6 +295,16 @@ function buildContext(params) {
       onForked: (fn) => hook('session.forked', fn),
     };
   }
+  if (has('exec')) {
+    ctx.sandbox = {
+      exec: (argv, o) => rpc('sandbox.exec', { argv, ...(o ?? {}) }),
+      wait: (runId) => rpc('sandbox.wait', { runId }),
+      provideProvider: async (id) => {
+        await rpc('sandbox.provide', { id });
+        return async () => {};
+      },
+    };
+  }
   if (has('secrets')) {
     ctx.secrets = {
       get: async (name) => (await rpc('secrets.get', { name })) ?? undefined,

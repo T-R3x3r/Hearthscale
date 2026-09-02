@@ -443,7 +443,13 @@ export function ChatView(props: ChatViewProps) {
     if (props.sessionId) {
       void listAsks()
         .then((asks) =>
-          setAsk(asks.find((a) => a.kind === 'tool' && a.sessionId === props.sessionId) ?? null),
+          setAsk(
+            asks.find(
+              (a) =>
+                (a.kind === 'tool' || a.kind === 'sandbox.violation') &&
+                a.sessionId === props.sessionId,
+            ) ?? null,
+          ),
         )
         .catch(() => {});
     }
@@ -454,7 +460,10 @@ export function ChatView(props: ChatViewProps) {
       // Asks are addressed events: a tool ask belonging to this session
       // parks the turn on the card below the transcript.
       if (event.type === 'ask/opened') {
-        if (event.ask.kind === 'tool' && event.ask.sessionId === sessionRef.current) {
+        if (
+          (event.ask.kind === 'tool' || event.ask.kind === 'sandbox.violation') &&
+          event.ask.sessionId === sessionRef.current
+        ) {
           setAsk(event.ask);
         }
         return;
@@ -1575,13 +1584,21 @@ function PermissionAsk({
   const path = ask.facts.path ?? null;
   const detail = ask.facts.command ?? path;
   const grantable = (tool === 'write' || tool === 'edit') && path && !ask.facts.denyRead;
-  const label = ask.facts.denyRead
-    ? 'PERMISSION · PROTECTED PATH'
-    : tool === 'write' || tool === 'edit'
-      ? 'PERMISSION · FILE WRITE'
-      : tool === 'bash'
-        ? 'PERMISSION · RUN COMMAND'
-        : `PERMISSION · ${tool.toUpperCase()}`;
+  const violation = ask.kind === 'sandbox.violation';
+  const denied = [...(ask.facts.paths ?? []), ...(ask.facts.hosts ?? [])];
+  const label = violation
+    ? ask.facts.notPreChecked
+      ? 'PERMISSION · NOT PRE-CHECKED'
+      : 'PERMISSION · SANDBOX'
+    : ask.facts.denyRead
+      ? 'PERMISSION · PROTECTED PATH'
+      : tool === 'write' || tool === 'edit'
+        ? 'PERMISSION · FILE WRITE'
+        : tool === 'bash'
+          ? ask.facts.unsandboxed
+            ? 'PERMISSION · RUN COMMAND (UNSANDBOXED)'
+            : 'PERMISSION · RUN COMMAND'
+          : `PERMISSION · ${tool.toUpperCase()}`;
   return (
     <div
       style={{
@@ -1627,6 +1644,37 @@ function PermissionAsk({
         {ask.facts.denyRead && (
           <> This path holds credentials or another program's secrets, so even a read asks.</>
         )}
+        {violation && ask.facts.notPreChecked && (
+          <> It ran too long to pre-check, so nothing about it is known.</>
+        )}
+        {violation && denied.length > 0 && (
+          <>
+            {' '}
+            The quiet sandbox denied{' '}
+            {denied.map((item, i) => (
+              <span key={item}>
+                {i > 0 && ', '}
+                <span
+                  style={{
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: 11.5,
+                    padding: '1px 6px',
+                    borderRadius: 6,
+                    background: 'var(--hov)',
+                    wordBreak: 'break-all',
+                  }}
+                >
+                  {item}
+                </span>
+              </span>
+            ))}
+            . Allowing runs it again with that access.
+          </>
+        )}
+        {ask.facts.unsandboxed && !violation && (
+          <> This machine has no sandbox enforcement, so nothing fences what it does.</>
+        )}
+        {ask.facts.sandbox && <> It runs under the app's own sandbox ({ask.facts.sandbox}).</>}
       </span>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         {grantable ? (

@@ -9,6 +9,7 @@ import type {
   ConnectorInfo,
   Grant,
   GrantCapability,
+  SandboxCapabilities,
   TierBundle,
   TrustState,
 } from '@hearthscale/contract';
@@ -28,6 +29,7 @@ import {
   connectorAction,
   disableApp,
   enableApp,
+  getHello,
   getTrust,
   listApps,
   listConnectors,
@@ -661,6 +663,9 @@ function PermissionsPage() {
   const [grants, setGrants] = useState<Grant[]>([]);
   const [apps, setApps] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
+  const [sandbox, setSandbox] = useState<SandboxCapabilities | null>(null);
+  const [setupBusy, setSetupBusy] = useState(false);
+  const [setupNote, setSetupNote] = useState<string | null>(null);
 
   const refresh = () => {
     void getTrust().then(setTrustState);
@@ -668,8 +673,20 @@ function PermissionsPage() {
     void listApps().then((catalog) =>
       setApps(catalog.filter((a) => a.state === 'enabled').map((a) => a.manifest.id)),
     );
+    void getHello()
+      .then((hello) => setSandbox(hello.sandbox ?? null))
+      .catch(() => {});
   };
   useEffect(refresh, []);
+
+  const enforced = sandbox?.fsWrite === 'enforced' && sandbox.net === 'enforced';
+  const runSetup = async () => {
+    setSetupBusy(true);
+    const outcome = await window.hearthscale.sandboxSetup();
+    setSetupNote(outcome.status);
+    setSetupBusy(false);
+    refresh();
+  };
 
   const flipGlobal = async () => {
     if (!trust) return;
@@ -687,9 +704,59 @@ function PermissionsPage() {
         title="Permissions"
         sub="What runs without asking. Every silent call is still recorded."
       />
+      <span style={{ fontSize: 15, fontWeight: 620, color: 'var(--text)', margin: '4px 0 2px' }}>
+        The sandbox
+      </span>
+      {sandbox && (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+            padding: '10px 2px 14px',
+            borderBottom: '1px solid var(--tipline)',
+          }}
+        >
+          <span style={{ fontSize: 13, color: 'var(--text)' }}>{sandbox.status}</span>
+          <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+            reads {sandbox.fsRead} · writes {sandbox.fsWrite} · network {sandbox.net} · processes{' '}
+            {sandbox.process}
+          </span>
+          {!enforced && (
+            <span
+              className="hs-glassbtn hs-hovink"
+              onClick={() => {
+                if (!setupBusy) void runSetup();
+              }}
+              style={{
+                alignSelf: 'flex-start',
+                padding: '5px 14px',
+                borderRadius: 8,
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+                userSelect: 'none',
+                marginTop: 4,
+              }}
+            >
+              {setupBusy ? 'Waiting for the administrator prompt…' : 'Set up (administrator)'}
+            </span>
+          )}
+          {setupNote && (
+            <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>
+              {setupNote} A restart of Hearthscale applies it.
+            </span>
+          )}
+        </div>
+      )}
+
       <ToggleRow
         n="Skip approvals for every app"
-        d="Every mutating and outbound action runs without asking — including shell commands"
+        d={
+          enforced
+            ? 'Every mutating and outbound action runs without asking — including shell commands'
+            : 'Every mutating and outbound action runs without asking — on this machine that includes unsandboxed shell commands'
+        }
         on={trust?.global ?? false}
         onFlip={() => void flipGlobal()}
       />

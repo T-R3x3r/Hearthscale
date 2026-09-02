@@ -10,6 +10,7 @@
     "serve": "tsx dev/serve.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "^0.0.74",
     "@hearthscale/agent": "workspace:*",
     "@hearthscale/contract": "workspace:*",
     "@hono/node-server": "^2.1.1",

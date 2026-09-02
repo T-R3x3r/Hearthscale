@@ -100,6 +100,16 @@ export interface Ask {
      *  before any authorization URL is issued. */
     issuer?: string;
     port?: number;
+    /** A `sandbox.violation` card: the paths and hosts the quiet tier
+     *  denied; empty on the not-pre-checked card. */
+    paths?: string[];
+    hosts?: string[];
+    /** The quiet run hit its wall deadline, so nothing was pre-checked. */
+    notPreChecked?: boolean;
+    /** A `bash` ask on a machine without sandbox enforcement. */
+    unsandboxed?: boolean;
+    /** An app whose tools run under its own sandbox; the card names it. */
+    sandbox?: string;
   };
   createdAt: string;
   deadline: string;
@@ -199,7 +209,7 @@ export interface ConsentEntry extends TreeEntryBase {
   name: string;
   app: string;
   decision: 'allowed' | 'refused' | 'unattended';
-  by: 'user' | 'grant' | 'skip' | 'manifest';
+  by: 'user' | 'grant' | 'skip' | 'manifest' | 'sandbox';
   answeredBy?: string;
   grantAdded?: boolean;
 }
@@ -356,6 +366,34 @@ export type PlatformEvent =
    *  resume from the last durable seq. */
   | { type: 'resync' };
 
+// ---------- Sandbox (docs/PLATFORM.md §9) ----------
+
+/** What one fenced run may touch. The host computes this from the app,
+ *  the grants and the session; a provider only enforces it, and an app
+ *  never authors one. */
+export interface SandboxPolicy {
+  cwd: string;
+  fs: { denyRead: string[]; allowRead: string[]; allowWrite: string[]; denyWrite: string[] };
+  net:
+    | { mode: 'none' }
+    | { mode: 'loopback'; ports: number[] }
+    | { mode: 'hosts'; allow: string[]; deny: string[] }
+    | { mode: 'all' };
+  env: { inherit: 'none' | 'path'; set: Record<string, string> };
+  limits: { wallMs?: number };
+}
+
+/** What a provider can actually hold, reported honestly: a weaker mode
+ *  that looks like a boundary is the fallback rule 10 forbids. */
+export interface SandboxCapabilities {
+  fsRead: 'enforced' | 'none';
+  fsWrite: 'enforced' | 'none';
+  net: 'enforced' | 'hosts' | 'none';
+  process: 'tree' | 'none';
+  /** Shown verbatim in settings and on the card. */
+  status: string;
+}
+
 // ---------- Connectors (docs/PLATFORM.md §8) ----------
 
 export type ConnectorState =
@@ -372,6 +410,9 @@ export interface ConnectorConfig {
   /** Environment variable → keychain reference; the reference must match
    *  `connector:<own id>/…`. */
   envSecrets?: Record<string, string>;
+  /** The remote endpoints a stdio server talks to; under sandbox
+   *  enforcement its process can reach nothing else. */
+  endpoints?: string[];
   /** A pre-registered OAuth client id, when the server issued one. */
   clientId?: string;
 }
@@ -424,4 +465,6 @@ export interface PlatformHello {
   catalogSeq?: number;
   /** The disposable index's state while it rebuilds. */
   index?: { state: 'ready' | 'rebuilding'; done: number; total: number };
+  /** What the machine's sandbox provider can hold (§9). */
+  sandbox?: SandboxCapabilities;
 }

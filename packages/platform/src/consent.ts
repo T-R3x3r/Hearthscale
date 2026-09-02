@@ -36,6 +36,12 @@ export interface ConsentBrokerOptions {
    *  data root and the plugins folder. */
   denyWrite: string[];
   emit: (event: PlatformEvent) => void;
+  /** Whether the machine's sandbox holds writes and network (§9); the
+   *  ladder's step 4 and the "unsandboxed" label both read it. */
+  sandboxEnforced: () => boolean;
+  /** Apps under their own sandbox: every one of their tools is ask-tier
+   *  and the card names the sandbox. */
+  ownSandbox: (appId: string) => boolean;
 }
 
 interface AskResolution {
@@ -153,8 +159,9 @@ export class ConsentBroker {
 
       // 2. A read inside the deny-read set asks, whatever the tool is.
       const denyRead = path !== undefined && isInsideAny(path, this.options.denyRead);
-      if (!denyRead) {
-        // 4. A connector tool only reaches an agent through the slot
+      const own = tool.origin === 'app' && this.options.ownSandbox(appId);
+      if (!denyRead && !own) {
+        // A connector tool only reaches an agent through the slot
         // binding the user made and the pinned tool set they accepted;
         // that binding is the per-connector durable grant (§8).
         if (tool.origin === 'connector') return { run: true, by: 'grant' };
@@ -165,6 +172,12 @@ export class ConsentBroker {
           return tool.origin === 'app'
             ? { run: true, by: 'manifest' }
             : { run: true, by: 'silent' };
+        }
+        // 4. Under an enforced quiet sandbox, the shell runs silently: a
+        // process that cannot write or connect is a read (§9). The tool
+        // itself raises the violation card when the fence pushes back.
+        if (tool.definition.name === 'bash' && this.options.sandboxEnforced()) {
+          return { run: true, by: 'sandbox' };
         }
         // 5. A durable grant the user created covers it.
         if (
@@ -188,6 +201,9 @@ export class ConsentBroker {
           command: (args as { command?: string }).command,
         }),
         ...(denyRead && { denyRead: true }),
+        ...(tool.definition.name === 'bash' &&
+          !this.options.sandboxEnforced() && { unsandboxed: true }),
+        ...(tool.origin === 'app' && this.options.ownSandbox(appId) && { sandbox: `app:${appId}` }),
       };
       const resolution = await this.ask('tool', principal, facts, sessionId, signal);
       if (resolution === null) {

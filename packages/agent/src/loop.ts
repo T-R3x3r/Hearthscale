@@ -22,7 +22,7 @@ export type TurnStep =
       callId: string;
       name: string;
       decision: 'allowed' | 'refused' | 'unattended';
-      by: 'user' | 'grant' | 'skip' | 'manifest';
+      by: 'user' | 'grant' | 'skip' | 'manifest' | 'sandbox';
       answeredBy?: string;
       grantAdded?: boolean;
     }

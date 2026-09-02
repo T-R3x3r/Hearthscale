@@ -14,6 +14,7 @@ import type {
   Grant,
   GrantCapability,
   PlatformEvent,
+  PlatformHello,
   SessionEntry,
   SessionSummary,
   TrustState,
@@ -38,6 +39,8 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
   return (await res.json()) as T;
 }
+
+export const getHello = () => api<PlatformHello>('/hello');
 
 export const listSessions = () => api<SessionSummary[]>('/session');
 

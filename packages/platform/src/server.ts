@@ -67,6 +67,7 @@ import {
 import type { AuthorityLog } from './authority.ts';
 import type { ConnectorSupervisor } from './connectors.ts';
 import type { ConsentBroker } from './consent.ts';
+import type { CoreSandbox } from './sandbox.ts';
 import type { GrantStore } from './grants.ts';
 import type { InferencePlane } from './inference.ts';
 import { isInsideAny } from './paths.ts';
@@ -136,6 +137,7 @@ export interface ServerOptions {
   /** The design-system build, served publicly at `GET /ui/*` for realms. */
   uiDir: string;
   connectors: ConnectorSupervisor;
+  sandbox: CoreSandbox;
 }
 
 export interface PlatformServer {
@@ -158,6 +160,11 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   const active = new Map<string, ActiveTurn>();
   let catalogSeq = 1;
   const bumpCatalog = () => catalogSeq++;
+
+  const sandboxCaps = await options.sandbox.probe();
+  /** What fenced a turn's tool calls, recorded on every assistant entry. */
+  const sandboxLabel = (appId: string): 'core' | 'none' | `app:${string}` =>
+    options.apps.ownSandbox(appId) ? `app:${appId}` : options.sandbox.enforced() ? 'core' : 'none';
 
   const emitEntry = (sessionId: string, entry: SessionEntry) =>
     bus.emit({ type: 'entry', sessionId, seq: entry.seq, entry });
@@ -202,6 +209,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       identity,
       node: process.version,
       inference: options.inference.status(),
+      sandbox: sandboxCaps,
       seq: store.currentSeq(),
       catalogSeq,
       index: store.indexProgress(),
@@ -1128,7 +1136,7 @@ ${styles}
           parts: [],
           model: '',
           inference: '',
-          sandbox: 'none',
+          sandbox: sandboxLabel(agent.id),
           stop: 'error',
           error: e instanceof Error ? e.message : String(e),
         } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
@@ -1153,7 +1161,7 @@ ${styles}
             parts: [],
             model: '',
             inference: '',
-            sandbox: 'none',
+            sandbox: sandboxLabel(agent.id),
             stop: 'refused',
             error: refusal,
           } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
@@ -1265,7 +1273,7 @@ ${styles}
                 ...(step.toolCalls?.length && { toolCalls: step.toolCalls }),
                 model: view.model ?? models.model,
                 inference: options.inference.providerId,
-                sandbox: 'none',
+                sandbox: sandboxLabel(agent.id),
                 stop: step.finish,
               });
               partId = shortId();
@@ -1310,7 +1318,7 @@ ${styles}
                   parts: step.partialText ? [{ kind: 'text', text: step.partialText }] : [],
                   model: view.model ?? models.model,
                   inference: options.inference.providerId,
-                  sandbox: 'none',
+                  sandbox: sandboxLabel(agent.id),
                   stop: step.reason === 'cancelled' && turn.stopAs ? turn.stopAs : step.reason,
                   ...(step.error && { error: step.error }),
                   ...(step.reason === 'cancelled' &&

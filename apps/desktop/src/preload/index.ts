@@ -66,6 +66,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
    *  loopback listener, opens the browser and posts the callback back. */
   connectorLogin: (id: string): Promise<{ connector?: string; error?: string }> =>
     ipcRenderer.invoke('hs:connector-login', id),
+  /** The sandbox's one elevated step, behind a single UAC prompt. */
+  sandboxSetup: (): Promise<{ cancelled: boolean; status: string }> =>
+    ipcRenderer.invoke('hs:sandbox-setup'),
   /** Docks an app's realm view over the given shell region; the main
    *  process owns the view, the shell only names the spot. */
   realmShow: (

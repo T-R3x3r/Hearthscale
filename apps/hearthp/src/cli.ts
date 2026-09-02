@@ -9,6 +9,7 @@
  *   hearthscale doctor                 the catalog: states, majors, capabilities, budgets
  *   hearthscale logs [app]             tail the daemon's local log, optionally one app's lines
  *   hearthscale connector login <id>   host the OAuth loopback listener on this machine
+ *   hearthscale sandbox status|setup   the provider's capabilities; the one elevated step
  *   hearthscale fsck                   check every session log and the index; repairs nothing
  */
 import { createHash } from 'node:crypto';
@@ -439,9 +440,36 @@ switch (command) {
       process.exitCode = 1;
     }
     break;
+  case 'sandbox': {
+    const { CoreSandbox, setupWindowsSandbox, denyReadRoots } =
+      await import('@hearthscale/platform');
+    if (args[0] === 'setup') {
+      const outcome = await setupWindowsSandbox();
+      console.log(outcome.status);
+      process.exitCode = outcome.cancelled ? 1 : 0;
+    } else if (args[0] === 'status' || args[0] === undefined) {
+      const dataRoot = platformDataRoot();
+      const sandbox = new CoreSandbox({
+        dataRoot,
+        denyRead: denyReadRoots(dataRoot),
+        appsDir: join(dataRoot, 'apps'),
+        appDataDir: join(dataRoot, 'app-data'),
+      });
+      const caps = await sandbox.probe();
+      console.log(
+        `read ${caps.fsRead} · write ${caps.fsWrite} · net ${caps.net} · process ${caps.process}`,
+      );
+      console.log(caps.status);
+      process.exitCode = caps.fsWrite === 'enforced' ? 0 : 1;
+    } else {
+      console.log('usage: hearthscale sandbox <status | setup>');
+      process.exitCode = 1;
+    }
+    break;
+  }
   default:
     console.log(
-      'usage: hearthscale <dev [dir] | pack [dir] | doctor | logs [app] | connector login <id> | fsck>',
+      'usage: hearthscale <dev [dir] | pack [dir] | doctor | logs [app] | connector login <id> | sandbox status|setup | fsck>',
     );
     process.exitCode = command ? 1 : 0;
 }

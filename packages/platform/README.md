@@ -25,6 +25,7 @@ process hosts it in-process, and `dev/serve.ts` runs it headless.
 | `src/logs.ts`       | the daemon's local log, `logs/YYYY-MM/YYYY-MM-DD.log`, tailed by `hearthscale logs`                                                                                 |
 | `src/connectors.ts` | the connector supervisor (§8): the registry, states with backoff, slot bindings, the pinned tool set and its pending cards, the tool wrapping                       |
 | `src/oauth.ts`      | the validated OAuth relay: discovery, client identity, PKCE, the single-use `loginId`, keychain tokens refreshed at half-life, `safeFetch` host checks              |
+| `src/sandbox.ts`    | the core sandbox (§9): the bundled provider behind one interface, the two-tier bash (quiet then the violation card then consented), the Windows elevated setup      |
 | `src/storage.ts`    | the free-space floor: below 500 MB new turns refuse while reads keep working                                                                                        |
 | `dev/serve.ts`      | the dev runner: a scratch data root under the OS temp path, port 7301, token `dev`                                                                                  |
 

@@ -243,6 +243,18 @@ async function start(): Promise<void> {
     return shell.openExternal(url);
   });
 
+  // The one elevated step (§9): provisions the sandbox account and the
+  // network fence behind a single UAC prompt. Dismissal is a choice the
+  // settings page reports, not an error.
+  ipcMain.handle('hs:sandbox-setup', async () => {
+    const { setupWindowsSandbox } = await import('@hearthscale/platform');
+    try {
+      return await setupWindowsSandbox();
+    } catch (e) {
+      return { cancelled: false, status: e instanceof Error ? e.message : String(e) };
+    }
+  });
+
   // The surface's half of the connector OAuth relay (§8): this process
   // owns the loopback listener and the browser; the daemon owns
   // discovery, the verifier and the redemption.

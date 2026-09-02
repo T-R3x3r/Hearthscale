@@ -1544,6 +1544,25 @@ mode that looks like a boundary is the fallback rule 10 forbids.
   are invisible to the sandbox account unless allowed; mapped drives are
   absent. The library is a research preview and is pinned behind this one
   seam. Connector processes run under the same provider.
+- **Windows ACLs are stamped, so the working tree is what gets fenced, not
+  the whole home.** Each Windows read/write allow is an inherited ACE the
+  sandbox account gains on that tree; a whole-home root (`~`, ~3M files here)
+  costs about fourteen seconds to stamp, a project folder milliseconds. So
+  the enforced fence grants **the session cwd** (the working tree the agent
+  runs in) and the paths a card approved — never a blanket home grant — and
+  the deny-read set is stamped only where it carves an allowed tree (a deny
+  outside every grant is structural already, since the account starts with no
+  reach). Two consequences, both verified on Windows 2026-09-02 and left as
+  documented limits, not worked around: a shell rooted at `~` pays the
+  one-time home-stamp on its first command; and a **stdio connector whose
+  command script lives outside its own folder and the machine-wide roots**
+  (`Program Files`, `Windows`, `ProgramData`) cannot be reached by the sandbox
+  account, because srt-win grants ancestor traverse only for the working tree,
+  not for arbitrary `allowRead` paths — such a connector shows `failed` rather
+  than starting. The security-critical properties hold regardless: the fenced
+  process writes only its own folder, reaches no un-approved host, and its
+  stdout is clean of runner output (so MCP framing survives). macOS and Linux
+  allow reads by path without stamping, so neither limit applies there.
 - **Two tiers, and the quiet tier is the point.** With read, write and network
   enforcement, a shell call first runs in a quiet tier — reads everywhere
   except the deny-read set, writes only session temp and `app-data/<id>/`, no

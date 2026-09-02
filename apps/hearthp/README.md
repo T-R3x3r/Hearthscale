@@ -10,6 +10,7 @@ hearthscale pack [dir]    the distributable folder, its sha256 manifest, the imp
 hearthscale doctor        the catalog: states, majors, capabilities, budgets
 hearthscale logs [app]    tail the daemon's local log, optionally one app's lines
 hearthscale connector login <id>   host the OAuth loopback listener on this machine
+hearthscale sandbox status|setup   the provider's capabilities; the one elevated Windows step
 hearthscale fsck          check every session log and the index; repairs nothing
 ```
 
