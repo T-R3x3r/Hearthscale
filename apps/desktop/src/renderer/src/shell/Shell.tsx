@@ -1017,6 +1017,9 @@ function GlobalAskBody({
     );
   }
 
+  // A deny-read secret is only ever opened once and never granted; any
+  // other path may be granted at its folder, which reads silently after.
+  const folder = ask.facts.path ? ask.facts.path.replace(/[\\/][^\\/]+$/, '') : '';
   return (
     <>
       <span style={text}>
@@ -1027,6 +1030,14 @@ function GlobalAskBody({
       </span>
       <div style={row}>
         <AskButton label="Deny" onClick={() => onAnswer({ allow: false })} />
+        {!ask.facts.denyRead && folder && (
+          <AskButton
+            label="Always allow this folder"
+            onClick={() =>
+              onAnswer({ allow: true, grant: { path: folder, capability: 'fs.read' } })
+            }
+          />
+        )}
         <AskButton strong label="Open once" onClick={() => onAnswer({ allow: true })} />
       </div>
     </>
