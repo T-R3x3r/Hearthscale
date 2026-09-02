@@ -102,7 +102,8 @@ confirmation appears only when a rewind would hide more than the reply being
 regenerated, and it says "will no longer show", never "delete".
 
 **D11. Connector bindings are visible and switchable per app.** A binding
-carries `enabled`; a disabled binding contributes no tools to the app. The
+carries a `disabled` flag, absent while enabled; a disabled binding contributes
+no tools to the app. The
 bindings ride the existing connector payload and one route toggles one slot.
 The user switches a binding from the app's settings page and from the
 composer's `+` menu, which lists the app's slots with the same switches. The
@@ -159,23 +160,23 @@ fixed rather than the text softened. Remove app is wired to it only then.
 
 ## 2. Build order
 
-| # | Slice | Items | Size | Depends on |
-|---|---|---|---|---|
-| 0 | This document and its pointers | — | S | — |
-| 1 | Paper cuts: the timer, missing tokens, one icon set | C1 timer | S/M | — |
-| 2 | Settings as an in-window mode | A1, A3 label | L | 1 |
-| 3 | Permissions by app, Local files and Websites | A2 | M | 2 |
-| 4 | Connectors page, bindings on the wire, the per-app page | A3 | L | 3 |
-| 5 | Editable keybindings | A4 | M | 2 |
-| 6 | Appearance: scheme tiles, colourways, glass, typography | A5 | M/L | 2 |
-| 7 | The status line; the caret removed | C1 | M | 1 |
-| 8 | Regenerate, edit, fork, branch pager | C2 | M/L | 1 |
-| 9 | Filing: rename, pin, archive, rank; the Archive section | B5, B6, B7 | L | 4 |
-| 10 | The session status glyph | B3 | M | 9 |
-| 11 | Generated titles and the New session placeholder | B4 | S/M | 9 |
-| 12 | Projects, workspaces, manifest flags | B1 | L | 9, 10 |
-| 13 | Multiselect, drag, manual order | B2 | L | 8, 12 |
-| 14 | The composer `+` menu | C3 | M | 4 |
+| #   | Slice                                                   | Items        | Size | Depends on |
+| --- | ------------------------------------------------------- | ------------ | ---- | ---------- |
+| 0   | This document and its pointers                          | —            | S    | —          |
+| 1   | Paper cuts: the timer, missing tokens, one icon set     | C1 timer     | S/M  | —          |
+| 2   | Settings as an in-window mode                           | A1, A3 label | L    | 1          |
+| 3   | Permissions by app, Local files and Websites            | A2           | M    | 2          |
+| 4   | Connectors page, bindings on the wire, the per-app page | A3           | L    | 3          |
+| 5   | Editable keybindings                                    | A4           | M    | 2          |
+| 6   | Appearance: scheme tiles, colourways, glass, typography | A5           | M/L  | 2          |
+| 7   | The status line; the caret removed                      | C1           | M    | 1          |
+| 8   | Regenerate, edit, fork, branch pager                    | C2           | M/L  | 1          |
+| 9   | Filing: rename, pin, archive, rank; the Archive section | B5, B6, B7   | L    | 4          |
+| 10  | The session status glyph                                | B3           | M    | 9          |
+| 11  | Generated titles and the New session placeholder        | B4           | S/M  | 9          |
+| 12  | Projects, workspaces, manifest flags                    | B1           | L    | 9, 10      |
+| 13  | Multiselect, drag, manual order                         | B2           | L    | 8, 12      |
+| 14  | The composer `+` menu                                   | C3           | M    | 4          |
 
 Items are the dictated batch of 2026-09-02: A1–A5 the settings surface,
 B1–B7 the sidebar, C1–C3 the transcript. Each slice is one coherent commit or
@@ -345,10 +346,10 @@ Websites state on a fresh profile and light mode.
 
 **Bindings on the wire.** Bindings live in `<data>/connector-grants.json` as
 `{ app, slot, connector, tools }` and never reach a client; `bindingFor` and
-`bindingsOf` (`connectors.ts:623`) are in-process only. Add `enabled: boolean`
+`bindingsOf` (`connectors.ts:623`) are in-process only. Add `disabled?: boolean`
 to `ConnectorBinding` and `bindings: ConnectorBinding[]` to
 `ConnectorSupervisor.info()`. Add `PATCH /connector/binding/:app/:slot
-{ enabled }` and `DELETE /connector/binding/:app/:slot`. A disabled binding
+{ disabled }` and `DELETE /connector/binding/:app/:slot`. A disabled binding
 yields no tools when the app's tool set is composed; the app's agent sees the
 slot as empty. Lift the 2 s connectors poll so the per-app page shares it.
 
@@ -832,16 +833,16 @@ at the Connectors section.
 
 ## 4. Not built, with the trigger that changes it
 
-| Item | Trigger |
-|---|---|
-| App-declared settings fields (`contributes.settings`) | The first app declares it. The contract field exists (`app.ts:65`) and canon decides it (`PLATFORM.md` §7.2); nothing produces or renders it. Its slot is between About and Permissions on the per-app page. |
-| Running or unread roll-up on a collapsed project row | D8 says a project shows its folder only. Revisit if a running session inside a closed folder gets lost. The data is already in Shell. |
-| Full themes (radius, shadows, icons, glass, everything) and a theme editor | The theme system in `SOMEDAY.md` is decided. The Appearance page then gains its section. |
-| Contrast, accent picker, density, window materials | The theme system is decided; row heights are tokenised. |
-| Cross-surface unread state | A second paired surface ships; it needs a read cursor per surface and session. |
-| Bulk session `PATCH` | Moving more than about twenty sessions at once feels slow. |
-| Sentence-style step summaries replacing "Worked · N steps" | After the verb table settles; it shares the same mapping. |
-| Project memory | The account-wide memory app (`PLATFORM.md` §11). |
+| Item                                                                       | Trigger                                                                                                                                                                                                      |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| App-declared settings fields (`contributes.settings`)                      | The first app declares it. The contract field exists (`app.ts:65`) and canon decides it (`PLATFORM.md` §7.2); nothing produces or renders it. Its slot is between About and Permissions on the per-app page. |
+| Running or unread roll-up on a collapsed project row                       | D8 says a project shows its folder only. Revisit if a running session inside a closed folder gets lost. The data is already in Shell.                                                                        |
+| Full themes (radius, shadows, icons, glass, everything) and a theme editor | The theme system in `SOMEDAY.md` is decided. The Appearance page then gains its section.                                                                                                                     |
+| Contrast, accent picker, density, window materials                         | The theme system is decided; row heights are tokenised.                                                                                                                                                      |
+| Cross-surface unread state                                                 | A second paired surface ships; it needs a read cursor per surface and session.                                                                                                                               |
+| Bulk session `PATCH`                                                       | Moving more than about twenty sessions at once feels slow.                                                                                                                                                   |
+| Sentence-style step summaries replacing "Worked · N steps"                 | After the verb table settles; it shares the same mapping.                                                                                                                                                    |
+| Project memory                                                             | The account-wide memory app (`PLATFORM.md` §11).                                                                                                                                                             |
 
 Rejected, not deferred: nested projects, cross-app projects, two-step chord
 keybindings, a per-session connector picker, gold on default status marks.

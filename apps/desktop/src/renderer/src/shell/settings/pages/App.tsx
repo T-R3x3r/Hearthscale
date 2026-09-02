@@ -1,12 +1,51 @@
 /**
- * One installed app's page: what it is, the review it may be waiting on,
- * and the enabled switch, whose enable card lists every consented fact.
+ * One installed app's page: what it is and what it was granted, the
+ * connectors it consumes or publishes, its schedules and its sessions.
+ * The About list is the enable card: the exact facts the user consents to.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isPlugin } from '@hearthscale/contract';
-import type { AppCatalogEntry } from '@hearthscale/contract';
-import { SettingsTitle, SettingsButton, ToggleRow } from '@hearthscale/ui';
-import { disableApp, enableApp } from '../../../api.ts';
+import type {
+  AppCatalogEntry,
+  ConnectorInfo,
+  SessionSummary,
+  TrustState,
+} from '@hearthscale/contract';
+import {
+  InfoRow,
+  Mark,
+  PackageGlyph,
+  PlugGlyph,
+  SectionTitle,
+  SettingsButton,
+  ToggleRow,
+} from '@hearthscale/ui';
+import {
+  deleteSessionsOfApp,
+  disableApp,
+  enableApp,
+  getTrust,
+  listConnectors,
+  listSchedules,
+  listSessions,
+  revokeApp,
+  setBindingDisabled,
+  setTrust,
+  unbindSlot,
+  type ScheduleRow,
+} from '../../../api.ts';
+import { GrantGroups } from '../GrantGroups.tsx';
+import { describeSpec } from './Schedules.tsx';
+
+const STATE: Record<AppCatalogEntry['state'], [string, string]> = {
+  enabled: ['Enabled', 'var(--ok)'],
+  found: ['Not enabled', 'var(--mut)'],
+  'needs-review': ['Needs review', 'var(--warn)'],
+  quarantined: ['Quarantined', 'var(--bad)'],
+};
+
+const formatBytes = (n: number) =>
+  n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toFixed(1)} MB`;
 
 export function AppPage({
   app,
@@ -15,29 +54,92 @@ export function AppPage({
   app: AppCatalogEntry;
   onAppsChanged: () => void;
 }) {
-  const [consenting, setConsenting] = useState(false);
+  const id = app.manifest.id;
+  const plugin = isPlugin(app.manifest);
+  const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
+  const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [trust, setTrustState] = useState<TrustState | null>(null);
+  const [grantsKey, setGrantsKey] = useState(0);
 
-  const toggle = async (enabled: boolean) => {
-    if (enabled) {
-      setConsenting(true);
-      return;
-    }
-    await disableApp(app.manifest.id);
-    onAppsChanged();
+  const refreshConnectors = () =>
+    void listConnectors()
+      .then(setConnectors)
+      .catch(() => {});
+  const refresh = () => {
+    refreshConnectors();
+    void listSchedules().then((rows) => setSchedules(rows.filter((r) => r.app === id)));
+    void listSessions().then((rows) => setSessions(rows.filter((s) => s.app === id)));
+    void getTrust().then(setTrustState);
   };
+  useEffect(() => {
+    refresh();
+    const timer = setInterval(refreshConnectors, 2000);
+    return () => clearInterval(timer);
+  }, [id]);
+
+  const flipSkip = async () => {
+    if (!trust) return;
+    const apps = trust.apps.includes(id) ? trust.apps.filter((a) => a !== id) : [...trust.apps, id];
+    setTrustState(await setTrust({ ...trust, apps }));
+  };
+
+  const bindingOf = (slot: string) => {
+    for (const c of connectors) {
+      const b = c.bindings.find((x) => x.app === id && x.slot === slot);
+      if (b) return { binding: b, connector: c };
+    }
+    return null;
+  };
+  const published = app.manifest.publishes
+    ? (connectors.find((c) => c.config.transport.kind === 'app' && c.config.transport.app === id) ??
+      null)
+    : null;
+  const [stateLabel, stateColor] = STATE[app.state];
+  const bytes = sessions.reduce((n, s) => n + s.bytes, 0);
 
   return (
     <>
-      <SettingsTitle
-        title={app.manifest.name}
-        sub={
-          app.manifest.description ??
-          (isPlugin(app.manifest) ? 'A plugin other apps can use.' : 'An installed app.')
-        }
-      />
-      {isPlugin(app.manifest) && app.manifest.publishes && (
-        <span style={{ fontSize: 12.5, color: 'var(--mut)', margin: '0 0 8px' }}>
-          A plugin: no window of its own. It publishes the{' '}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 6 }}>
+        <span
+          style={{
+            display: 'grid',
+            placeItems: 'center',
+            width: 44,
+            height: 44,
+            borderRadius: 11,
+            background: 'var(--hov)',
+            boxShadow: 'inset 0 1px 0 var(--glossline)',
+            color: 'var(--text)',
+            flex: 'none',
+          }}
+        >
+          {id === 'chat' ? (
+            <Mark width={26} height={20} />
+          ) : plugin ? (
+            <PlugGlyph size={22} />
+          ) : (
+            <PackageGlyph size={22} />
+          )}
+        </span>
+        <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+          <span style={{ fontSize: 18, fontWeight: 620, color: 'var(--text)' }}>
+            {app.manifest.name}
+          </span>
+          <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>
+            {plugin ? 'Plugin' : 'App'} · version {app.manifest.version} ·{' '}
+            <span style={{ color: stateColor }}>{stateLabel}</span>
+          </span>
+        </span>
+      </div>
+      {app.manifest.description && (
+        <span style={{ fontSize: 13, color: 'var(--mut)', marginBottom: 4 }}>
+          {app.manifest.description}
+        </span>
+      )}
+      {plugin && app.manifest.publishes && (
+        <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>
+          A plugin has no window of its own. It publishes the{' '}
           <span style={{ fontFamily: 'var(--font-mono)' }}>{app.manifest.publishes.connector}</span>{' '}
           connector that your apps bind to.
         </span>
@@ -45,7 +147,7 @@ export function AppPage({
       {app.state === 'needs-review' && (
         <div
           style={{
-            margin: '4px 0 10px',
+            margin: '10px 0 4px',
             padding: '12px 14px',
             borderRadius: 10,
             border: '1px dashed var(--cardb)',
@@ -65,97 +167,216 @@ export function AppPage({
           <SettingsButton
             strong
             label="Accept and enable"
-            onClick={() => void enableApp(app.manifest.id).then(onAppsChanged)}
+            onClick={() => void enableApp(id).then(onAppsChanged)}
           />
         </div>
       )}
       {app.error && (
-        <span style={{ fontSize: 12.5, color: 'var(--bad)', margin: '2px 0 8px' }}>
-          {app.error}
-        </span>
+        <span style={{ fontSize: 12.5, color: 'var(--bad)', margin: '6px 0 0' }}>{app.error}</span>
       )}
-      <ToggleRow
-        title="Enabled"
-        sub={`Version ${app.manifest.version}`}
-        on={app.state === 'enabled'}
-        onFlip={() => void toggle(app.state !== 'enabled')}
-      />
 
-      {consenting && (
-        <div
-          onClick={(e) => {
-            e.stopPropagation();
-            setConsenting(false);
+      <SectionTitle>About</SectionTitle>
+      <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 2 }}>
+        {app.state === 'enabled'
+          ? 'What you agreed to when you enabled it.'
+          : 'What enabling it allows.'}
+      </span>
+      {disclosureLines(app).map((line) => (
+        <span
+          key={line}
+          className="hs-setrow"
+          style={{
+            fontSize: 13,
+            color: 'var(--text)',
+            padding: '9px 2px',
+            borderBottom: '1px solid var(--line)',
           }}
-          style={{ position: 'fixed', inset: 0, zIndex: 70, display: 'grid', placeItems: 'center' }}
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: 440,
-              maxWidth: 'calc(100% - 48px)',
-              borderRadius: 12,
-              background: 'var(--tipbg)',
-              backdropFilter: 'blur(24px) saturate(1.4)',
-              WebkitBackdropFilter: 'blur(24px) saturate(1.4)',
-              border: '1px solid var(--tipline)',
-              boxShadow: 'inset 0 1px 0 var(--glossline),0 18px 48px rgba(0,0,0,.25)',
-              padding: '16px 18px 18px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-            }}
-          >
-            <span style={{ fontSize: 14, fontWeight: 620, color: 'var(--text)' }}>
-              Enable {app.manifest.name}?
-            </span>
-            <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>This app asks for:</span>
-            <ul
-              style={{
-                margin: 0,
-                paddingLeft: 18,
-                fontSize: 12.5,
-                color: 'var(--text)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 4,
-              }}
-            >
-              {disclosureLines(app).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-              <SettingsButton label="Cancel" onClick={() => setConsenting(false)} />
-              <span
-                onClick={() => {
-                  setConsenting(false);
-                  void enableApp(app.manifest.id).then(onAppsChanged);
-                }}
+          {line}
+        </span>
+      ))}
+      {app.state === 'found' && (
+        <div style={{ padding: '12px 2px 0' }}>
+          <SettingsButton
+            strong
+            label={`Enable ${app.manifest.name}`}
+            onClick={() => void enableApp(id).then(onAppsChanged)}
+          />
+        </div>
+      )}
+
+      {app.state === 'enabled' && (
+        <>
+          <SectionTitle>Permissions</SectionTitle>
+          <ToggleRow
+            title="Skip approvals"
+            sub={`Every action of ${app.manifest.name} runs without asking`}
+            on={trust?.global || (trust?.apps.includes(id) ?? false)}
+            onFlip={() => void flipSkip()}
+          />
+          <GrantGroups key={grantsKey} appId={id} />
+          <div style={{ padding: '12px 2px 0' }}>
+            <SettingsButton
+              danger
+              label="Revoke every permission of this app"
+              onClick={() =>
+                void revokeApp(id).then(() => {
+                  setGrantsKey((n) => n + 1);
+                  refresh();
+                })
+              }
+            />
+          </div>
+        </>
+      )}
+
+      {!plugin && (app.manifest.connectors ?? []).length > 0 && (
+        <>
+          <SectionTitle>Connectors</SectionTitle>
+          <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 2 }}>
+            The slots this app declares and what fills them. A slot switched off contributes no
+            tools.
+          </span>
+          {(app.manifest.connectors ?? []).map((slot) => {
+            const bound = bindingOf(slot.slot);
+            const pinned = bound ? bound.connector.tools.filter((t) => t.pinned).length : 0;
+            const off = bound?.binding.disabled === true;
+            return (
+              <div
+                key={slot.slot}
+                className="hs-setrow"
+                data-row={`slot-${slot.slot}`}
                 style={{
-                  padding: '5px 16px',
-                  borderRadius: 8,
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  color: 'var(--accent-ink)',
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                  background: 'var(--accent-grad)',
-                  boxShadow: 'var(--accent-shadow)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 14,
+                  padding: '12px 2px',
+                  borderBottom: '1px solid var(--line)',
                 }}
               >
-                Enable
-              </span>
-            </div>
+                <span
+                  style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}
+                >
+                  <span style={{ fontSize: 13.5, color: 'var(--text)' }}>
+                    {slot.label}{' '}
+                    <span
+                      style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--dim)' }}
+                    >
+                      {slot.slot}
+                    </span>
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--mut)' }}>{slot.purpose}</span>
+                  <span style={{ fontSize: 12, color: bound ? 'var(--mut)' : 'var(--dim)' }}>
+                    {bound
+                      ? `${bound.connector.config.id} · ${pinned} tool${pinned === 1 ? '' : 's'}${off ? ' · off' : ''}`
+                      : 'Not bound — the app asks for a connector when it needs one'}
+                  </span>
+                </span>
+                {bound && (
+                  <SettingsButton
+                    label="Unbind"
+                    onClick={() => void unbindSlot(id, slot.slot).then(refreshConnectors)}
+                  />
+                )}
+                <span
+                  className="hs-tog"
+                  data-on={bound && !off ? 'true' : 'false'}
+                  onClick={
+                    bound
+                      ? () => void setBindingDisabled(id, slot.slot, !off).then(refreshConnectors)
+                      : undefined
+                  }
+                  style={bound ? undefined : { pointerEvents: 'none', opacity: 0.45 }}
+                >
+                  <i />
+                </span>
+              </div>
+            );
+          })}
+        </>
+      )}
+
+      {plugin && app.manifest.publishes && (
+        <>
+          <SectionTitle>Publishes</SectionTitle>
+          <InfoRow
+            title={app.manifest.publishes.connector}
+            sub={
+              published
+                ? published.bindings.length
+                  ? `Bound by ${[...new Set(published.bindings.map((b) => b.app))].join(', ')}`
+                  : 'No app binds it yet'
+                : 'Not registered — enable the plugin'
+            }
+            value={
+              published ? (
+                <span
+                  style={{ color: published.state === 'connected' ? 'var(--ok)' : 'var(--mut)' }}
+                >
+                  {published.state.replace(/_/g, ' ')} ·{' '}
+                  {published.tools.filter((t) => t.pinned).length} tools
+                </span>
+              ) : (
+                '—'
+              )
+            }
+          />
+        </>
+      )}
+
+      {schedules.length > 0 && (
+        <>
+          <SectionTitle>Schedules</SectionTitle>
+          {schedules.map((row) => (
+            <InfoRow
+              key={row.id}
+              title={row.heartbeat ? 'Heartbeat' : row.prompt}
+              sub={
+                row.lastFiredAt
+                  ? `last ran ${new Date(row.lastFiredAt).toLocaleString()}`
+                  : 'has not run yet'
+              }
+              value={<span style={{ fontFamily: 'var(--font-mono)' }}>{describeSpec(row)}</span>}
+            />
+          ))}
+        </>
+      )}
+
+      {!plugin && app.state === 'enabled' && (
+        <>
+          <SectionTitle>Sessions</SectionTitle>
+          <InfoRow
+            title="Conversations"
+            sub="Stored on this machine, in the platform's session log"
+            value={`${sessions.length} session${sessions.length === 1 ? '' : 's'} · ${formatBytes(bytes)}`}
+          />
+          <div style={{ display: 'flex', gap: 8, padding: '12px 2px 0' }}>
+            <SettingsButton
+              danger
+              label="Delete every session of this app"
+              onClick={() => void deleteSessionsOfApp(id).then(refresh)}
+            />
+            <SettingsButton
+              label={`Disable ${app.manifest.name}`}
+              onClick={() => void disableApp(id).then(onAppsChanged)}
+            />
           </div>
+        </>
+      )}
+      {plugin && app.state === 'enabled' && (
+        <div style={{ padding: '18px 2px 0' }}>
+          <SettingsButton
+            label={`Disable ${app.manifest.name}`}
+            onClick={() => void disableApp(id).then(onAppsChanged)}
+          />
         </div>
       )}
     </>
   );
 }
 
-/** The enable card's capability lines: every consented fact in words the
- *  card cannot suppress. */
+/** The consented facts in words: every disclosure, capability, mutating or
+ *  outbound tool, schedule, model and provider the manifest declares. */
 function disclosureLines(entry: AppCatalogEntry): string[] {
   const m = entry.manifest;
   const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;

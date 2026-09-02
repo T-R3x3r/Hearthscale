@@ -54,6 +54,11 @@ export const enableApp = (id: string) =>
 export const disableApp = (id: string) =>
   api<AppCatalogEntry>(`/app/${id}/disable`, { method: 'POST' });
 
+export const revokeApp = (id: string) => api(`/app/${id}/revoke`, { method: 'POST' });
+
+export const deleteSessionsOfApp = (app: string) =>
+  api<{ deleted: number }>(`/session?app=${encodeURIComponent(app)}`, { method: 'DELETE' });
+
 export const callApp = (id: string, name: string, body?: unknown) =>
   api<{ value: unknown }>(`/app/${id}/call`, {
     method: 'POST',
@@ -144,6 +149,15 @@ export const removeConnector = (id: string) => api(`/connector/${id}`, { method:
 
 export const connectorAction = (id: string, action: 'reconnect' | 'disconnect' | 'logout') =>
   api(`/connector/${id}/${action}`, { method: 'POST' });
+
+export const setBindingDisabled = (app: string, slot: string, disabled: boolean) =>
+  api(`/connector/binding/${app}/${slot}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ disabled }),
+  });
+
+export const unbindSlot = (app: string, slot: string) =>
+  api(`/connector/binding/${app}/${slot}`, { method: 'DELETE' });
 
 export const getTrust = () => api<TrustState>('/trust');
 

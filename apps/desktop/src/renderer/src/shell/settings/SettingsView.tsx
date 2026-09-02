@@ -69,6 +69,12 @@ export function SettingsView(props: {
     };
   }, [flash]);
 
+  // Each page starts at its top; the column is one element across pages.
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [props.page, props.hits === null]);
+
   const goto = (hit: SettingsHit) => {
     props.onPage(hit.page);
     props.onQuery('');
@@ -222,6 +228,7 @@ export function SettingsView(props: {
         </span>
       </div>
       <div
+        ref={scrollRef}
         className="hs-scroll"
         style={{ flex: 1, minHeight: 0, overflow: 'hidden auto', padding: '30px 40px 36px' }}
       >

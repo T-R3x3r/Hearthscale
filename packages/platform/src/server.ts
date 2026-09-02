@@ -784,6 +784,32 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     return c.json({ ok: true });
   });
 
+  app.patch('/connector/binding/:app/:slot', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { disabled?: boolean };
+    if (typeof body.disabled !== 'boolean') {
+      return c.json({ error: 'disabled must be a boolean' }, 400);
+    }
+    const appId = c.req.param('app');
+    const slot = c.req.param('slot');
+    if (!(await options.connectors.setBindingDisabled(appId, slot, body.disabled))) {
+      return c.json({ error: 'no such binding' }, 404);
+    }
+    apps.noticeConnectorChanged(appId, slot);
+    bumpCatalog();
+    return c.json({ disabled: body.disabled });
+  });
+
+  app.delete('/connector/binding/:app/:slot', async (c) => {
+    const appId = c.req.param('app');
+    const slot = c.req.param('slot');
+    if (!(await options.connectors.unbind(appId, slot))) {
+      return c.json({ error: 'no such binding' }, 404);
+    }
+    apps.noticeConnectorChanged(appId, slot);
+    bumpCatalog();
+    return c.json({ unbound: true });
+  });
+
   app.get('/app', (c) => c.json(apps.catalog()));
 
   app.post('/app/:id/enable', async (c) => {

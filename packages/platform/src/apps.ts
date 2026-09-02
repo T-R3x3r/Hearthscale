@@ -431,7 +431,8 @@ export class AppSupervisor {
     this.options.emit({ type: 'app/disabled', app: id });
   }
 
-  /** Drops every grant of the app while keeping it enabled. */
+  /** Drops every grant and connector binding of the app while keeping it
+   *  enabled. */
   async revoke(id: string): Promise<void> {
     const principal: Principal = { kind: 'app', id };
     for (const grant of this.options.grants.list()) {
@@ -439,7 +440,10 @@ export class AppSupervisor {
         await this.options.grants.revoke(principal, grant.capability, grant.subject);
       }
     }
-    await this.options.authority.append('grant.revoked', `every grant of ${id}`, { principal });
+    await this.options.connectors.unbindApp(id);
+    await this.options.authority.append('grant.revoked', `every grant and binding of ${id}`, {
+      principal,
+    });
     this.options.emit({ type: 'grant/changed' });
   }
 

@@ -207,6 +207,7 @@ export class ConnectorSupervisor {
       ...(r.error && { error: r.error }),
       tools,
       tokenCost: this.tokenCost(r.config.id),
+      bindings: this.bindingsOf(r.config.id),
     };
   }
 
@@ -631,6 +632,56 @@ export class ConnectorSupervisor {
     return this.grants.bindings.filter((b) => b.connector === connector);
   }
 
+  /** Switches one slot's binding off or on without unbinding it. */
+  async setBindingDisabled(app: string, slot: string, disabled: boolean): Promise<boolean> {
+    const binding = this.bindingFor(app, slot);
+    if (!binding) return false;
+    if (disabled) binding.disabled = true;
+    else delete binding.disabled;
+    await this.saveGrants();
+    await this.options.authority.append(
+      disabled ? 'connector.disabled' : 'connector.enabled',
+      `${app}:${slot} → ${binding.connector}`,
+      { app, connector: binding.connector },
+    );
+    this.options.emit({ type: 'grant/changed' });
+    return true;
+  }
+
+  /** Drops one slot's binding; the app's next request raises the bind card. */
+  async unbind(app: string, slot: string): Promise<boolean> {
+    const binding = this.bindingFor(app, slot);
+    if (!binding) return false;
+    this.grants.bindings = this.grants.bindings.filter((b) => b !== binding);
+    await this.saveGrants();
+    await this.options.authority.append(
+      'connector.unbound',
+      `${app}:${slot} → ${binding.connector}`,
+      { app, connector: binding.connector },
+    );
+    this.options.emit({ type: 'grant/changed' });
+    return true;
+  }
+
+  /** Drops every binding of an app. */
+  async unbindApp(app: string): Promise<void> {
+    const mine = this.grants.bindings.filter((b) => b.app === app);
+    if (mine.length === 0) return;
+    this.grants.bindings = this.grants.bindings.filter((b) => b.app !== app);
+    await this.saveGrants();
+    for (const b of mine) {
+      await this.options.authority.append(
+        'connector.unbound',
+        `${app}:${b.slot} → ${b.connector}`,
+        {
+          app,
+          connector: b.connector,
+        },
+      );
+    }
+    this.options.emit({ type: 'grant/changed' });
+  }
+
   /** The `connector.bind` ask: its two host-owned actions are choosing an
    *  installed connector and opening settings to install one. */
   async requestBind(
@@ -673,7 +724,7 @@ export class ConnectorSupervisor {
     const out: Tool[] = [];
     for (const { slot, include, max } of narrowed) {
       const binding = this.bindingFor(app, slot);
-      if (!binding) continue;
+      if (!binding || binding.disabled) continue;
       const r = this.runtimes.get(binding.connector);
       if (!r) continue;
       const pins = this.grants.pins[binding.connector] ?? {};

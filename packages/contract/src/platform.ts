@@ -464,6 +464,8 @@ export interface ConnectorInfo {
   /** The measured prompt cost of the pinned tool definitions, in tokens;
    *  the bind card shows it. */
   tokenCost: number;
+  /** The slot bindings that name this connector. */
+  bindings: ConnectorBinding[];
 }
 
 /** One slot bound to one installed connector; the durable record in
@@ -474,6 +476,9 @@ export interface ConnectorBinding {
   slot: string;
   connector: string;
   tools: string[] | '*';
+  /** Set while the user has switched the slot off: the binding stays and
+   *  contributes no tools. Absent means enabled. */
+  disabled?: boolean;
 }
 
 /** What `GET /hello` answers. Before authentication only `api` and

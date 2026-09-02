@@ -198,10 +198,13 @@ export function ModeChip({
 export function SettingsButton({
   label,
   strong,
+  danger,
   onClick,
 }: {
   label: string;
   strong?: boolean;
+  /** Painted in the destructive colour. */
+  danger?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -213,7 +216,7 @@ export function SettingsButton({
         borderRadius: 8,
         fontSize: 12.5,
         fontWeight: strong ? 600 : undefined,
-        color: 'var(--text)',
+        color: danger ? 'var(--bad)' : 'var(--text)',
         cursor: 'pointer',
         userSelect: 'none',
         flex: 'none',

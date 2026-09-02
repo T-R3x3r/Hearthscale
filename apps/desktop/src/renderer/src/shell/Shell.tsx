@@ -53,6 +53,7 @@ import {
   getSession,
   listApps,
   listSessions,
+  revokeApp,
   subscribeEvents,
 } from '../api.ts';
 import { AppMainView } from './AppMainView.tsx';
@@ -818,7 +819,16 @@ export function Shell() {
             }}
           />
           <MDivider />
-          <MItem danger icon={<TrashGlyph size={14} />} label="Remove app" onClick={closeMenus} />
+          <MItem
+            danger
+            icon={<TrashGlyph size={14} />}
+            label="Revoke permissions"
+            onClick={() => {
+              const id = menuApp;
+              closeMenus();
+              void revokeApp(id);
+            }}
+          />
         </MenuSurface>
       )}
 
