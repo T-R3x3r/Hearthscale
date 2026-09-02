@@ -1,43 +1,36 @@
 /**
- * The skip and the durable grants: what runs without asking, and for
- * whom. The picker browses the platform machine's filesystem through
- * `/fs/list`, so it works unchanged against a remote platform.
+ * What runs without asking, and who may read what: the sandbox, the global
+ * skip, the grants grouped by app, the folder picker and the file readers.
+ * The picker browses the platform machine's filesystem through `/fs/list`,
+ * so it works unchanged against a remote platform.
  */
 import { useEffect, useState } from 'react';
-import type {
-  Grant,
-  GrantCapability,
-  SandboxCapabilities,
-  TrustState,
-} from '@hearthscale/contract';
-import { SettingsTitle, SectionTitle, SettingsButton, ToggleRow } from '@hearthscale/ui';
+import type { GrantCapability, SandboxCapabilities, TrustState } from '@hearthscale/contract';
+import { SectionTitle, SettingsButton, SettingsTitle, ToggleRow } from '@hearthscale/ui';
 import {
   addGrant,
   getHello,
   getTrust,
   listApps,
-  listGrants,
   listReaderClaims,
   promoteReader,
   request,
-  revokeGrant,
   setTrust,
   type ReaderClaim,
 } from '../../../api.ts';
-import { grantRowId } from '../search.ts';
+import { GrantGroups } from '../GrantGroups.tsx';
 
-export function PermissionsPage() {
+export function PermissionsPage({ reveal }: { reveal: string | null }) {
   const [trust, setTrustState] = useState<TrustState | null>(null);
-  const [grants, setGrants] = useState<Grant[]>([]);
   const [apps, setApps] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
+  const [granted, setGranted] = useState(0);
   const [sandbox, setSandbox] = useState<SandboxCapabilities | null>(null);
   const [setupBusy, setSetupBusy] = useState(false);
   const [setupNote, setSetupNote] = useState<string | null>(null);
 
   const refresh = () => {
     void getTrust().then(setTrustState);
-    void listGrants().then(setGrants);
     void listApps().then((catalog) =>
       setApps(catalog.filter((a) => a.state === 'enabled').map((a) => a.manifest.id)),
     );
@@ -60,17 +53,12 @@ export function PermissionsPage() {
     if (!trust) return;
     setTrustState(await setTrust({ ...trust, global: !trust.global }));
   };
-  const flipApp = async (id: string) => {
-    if (!trust) return;
-    const apps = trust.apps.includes(id) ? trust.apps.filter((a) => a !== id) : [...trust.apps, id];
-    setTrustState(await setTrust({ ...trust, apps }));
-  };
 
   return (
     <>
       <SettingsTitle
         title="Permissions"
-        sub="What runs without asking. Every silent call is still recorded."
+        sub="What runs without asking, and who may read what. Every silent call is still recorded."
       />
       <SectionTitle first>The sandbox</SectionTitle>
       {sandbox && (
@@ -117,66 +105,22 @@ export function PermissionsPage() {
         on={trust?.global ?? false}
         onFlip={() => void flipGlobal()}
       />
-      {apps.map((id) => (
-        <ToggleRow
-          key={id}
-          title={`Skip approvals for ${id}`}
-          sub={`Every action of ${id} runs without asking`}
-          on={trust?.global || (trust?.apps.includes(id) ?? false)}
-          onFlip={() => void flipApp(id)}
-        />
-      ))}
 
-      <span data-row="folders" style={{ display: 'contents' }}>
-        <SectionTitle>Folders and files</SectionTitle>
+      <span data-row="access" style={{ display: 'contents' }}>
+        <SectionTitle>Access</SectionTitle>
       </span>
-      <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 6 }}>
-        Durable grants you created. A grant covers the path and everything under it.
+      <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>
+        Grouped by the app that holds the grant. A grant covers the path and everything below it.
       </span>
-      {grants.length === 0 && (
-        <span style={{ fontSize: 13, color: 'var(--mut)', padding: '10px 2px' }}>
-          Nothing granted yet.
-        </span>
-      )}
-      {grants.map((g) => (
-        <div
-          key={grantRowId(g)}
-          className="hs-setrow"
-          data-row={grantRowId(g)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 14,
-            padding: '11px 2px',
-            borderBottom: '1px solid var(--line)',
-          }}
-        >
-          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <span
-              style={{
-                fontSize: 13,
-                color: 'var(--text)',
-                fontFamily: 'var(--font-mono)',
-                wordBreak: 'break-all',
-              }}
-            >
-              {g.subject}
-            </span>
-            <span style={{ fontSize: 12, color: 'var(--mut)' }}>
-              {g.capability === 'fs.write' ? 'read and write' : 'read'} ·{' '}
-              {g.principal.kind === 'app' ? g.principal.id : g.principal.kind}
-            </span>
-          </span>
-          <SettingsButton label="Revoke" onClick={() => void revokeGrant(g).then(refresh)} />
-        </div>
-      ))}
-      <div data-row="grant" style={{ padding: '12px 2px' }}>
+      <GrantGroups key={granted} reveal={reveal} />
+
+      <div data-row="grant" style={{ padding: '14px 2px 4px' }}>
         {picking ? (
           <FolderPicker
             apps={apps}
             onDone={() => {
               setPicking(false);
-              refresh();
+              setGranted((n) => n + 1);
             }}
             onCancel={() => setPicking(false)}
           />
@@ -256,7 +200,7 @@ function ReadersSection() {
 }
 
 /** Browses the platform machine's own disk; the chosen path is validated
- *  there, never on this machine. */
+ *  there, never on this machine. The grant needs an app named first. */
 function FolderPicker({
   apps,
   onDone,
@@ -270,7 +214,7 @@ function FolderPicker({
     null,
   );
   const [error, setError] = useState<string | null>(null);
-  const [app, setApp] = useState(apps[0] ?? 'chat');
+  const [app, setApp] = useState('');
 
   const load = (path?: string) => {
     void request(`/fs/list${path ? `?path=${encodeURIComponent(path)}` : ''}`)
@@ -298,7 +242,7 @@ function FolderPicker({
   };
 
   const grant = async (capability: GrantCapability) => {
-    if (!listing) return;
+    if (!listing || !app) return;
     await addGrant(listing.path, capability, app);
     onDone();
   };
@@ -361,31 +305,36 @@ function FolderPicker({
         ))}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {apps.length > 1 && (
-          <select
-            className="hs-in"
-            value={app}
-            onChange={(e) => setApp(e.target.value)}
-            style={{
-              fontSize: 12,
-              background: 'var(--hov)',
-              border: '1px solid var(--tipline)',
-              borderRadius: 6,
-              color: 'var(--text)',
-              padding: '3px 6px',
-            }}
-          >
-            {apps.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </select>
-        )}
+        <select
+          className="hs-in"
+          value={app}
+          onChange={(e) => setApp(e.target.value)}
+          style={{
+            fontSize: 12,
+            background: 'var(--hov)',
+            border: '1px solid var(--tipline)',
+            borderRadius: 6,
+            color: app ? 'var(--text)' : 'var(--mut)',
+            padding: '4px 6px',
+          }}
+        >
+          <option value="">Grant to which app…</option>
+          {apps.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </select>
         <span style={{ flex: 1 }} />
         <SettingsButton label="Cancel" onClick={onCancel} />
-        <SettingsButton label="Allow read" onClick={() => void grant('fs.read')} />
-        <SettingsButton strong label="Allow read & write" onClick={() => void grant('fs.write')} />
+        <span style={{ display: 'flex', gap: 8, opacity: app ? 1 : 0.45 }}>
+          <SettingsButton label="Allow read" onClick={() => void grant('fs.read')} />
+          <SettingsButton
+            strong
+            label="Allow read & write"
+            onClick={() => void grant('fs.write')}
+          />
+        </span>
       </div>
     </div>
   );

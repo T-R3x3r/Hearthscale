@@ -574,6 +574,9 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       path?: string;
       capability?: GrantCapability;
     };
+    if (typeof body.app !== 'string' || !body.app) {
+      return c.json({ error: 'app is required' }, 400);
+    }
     if (typeof body.path !== 'string' || !body.path) {
       return c.json({ error: 'path is required' }, 400);
     }
@@ -581,7 +584,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       return c.json({ error: 'capability must be fs.read or fs.write' }, 400);
     }
     const path = resolve(body.path);
-    const appId = body.app ?? 'chat';
+    const appId = body.app;
     const label = `${body.capability === 'fs.write' ? 'read and write' : 'read'} ${path}`;
     const grant = {
       principal: { kind: 'app', id: appId } as Principal,

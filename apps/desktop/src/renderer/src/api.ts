@@ -122,7 +122,7 @@ export const answerAsk = (id: string, answer: AskAnswer) =>
 
 export const listGrants = () => api<Grant[]>('/grant');
 
-export const addGrant = (path: string, capability: GrantCapability, app?: string) =>
+export const addGrant = (path: string, capability: GrantCapability, app: string) =>
   api<Grant>('/grant', { method: 'POST', body: JSON.stringify({ path, capability, app }) });
 
 export const revokeGrant = (grant: Grant) =>

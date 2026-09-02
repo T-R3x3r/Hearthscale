@@ -125,7 +125,7 @@ export function SettingsView(props: {
   ) : props.page === 'connectors' ? (
     <ConnectorsPage apps={props.apps} />
   ) : props.page === 'permissions' ? (
-    <PermissionsPage />
+    <PermissionsPage reveal={flash} />
   ) : props.page === 'schedules' ? (
     <SchedulesPage />
   ) : app ? (

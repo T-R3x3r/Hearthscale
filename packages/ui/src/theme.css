@@ -390,12 +390,15 @@
   width: 60px;
 }
 .hs-plugrow .hs-rowact,
-.hs-sessrow .hs-rowact {
+.hs-sessrow .hs-rowact,
+.hs-grantrow .hs-rowact {
   opacity: 0;
   transition: opacity 0.1s;
 }
 .hs-plugrow:hover .hs-rowact,
 .hs-sessrow:hover .hs-rowact,
+.hs-grantrow:hover .hs-rowact,
+.hs-grantrow:focus-within .hs-rowact,
 .hs-rowact[data-open='true'] {
   opacity: 1;
 }

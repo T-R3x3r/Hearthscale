@@ -78,11 +78,11 @@ const FIXED: SettingsHit[] = [
     keywords: 'trust approve',
   },
   {
-    id: 'folders',
+    id: 'access',
     page: 'permissions',
-    title: 'Folders and files',
-    sub: 'Durable grants you created',
-    keywords: 'grant path root',
+    title: 'Access',
+    sub: 'Which app may read which folders and sites',
+    keywords: 'grant path root folder website origin',
   },
   {
     id: 'readers',

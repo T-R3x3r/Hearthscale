@@ -15,23 +15,24 @@ Scopes:
 
 ## Shell frame
 
-| Class                                              | Marks                                                       |
-| -------------------------------------------------- | ----------------------------------------------------------- |
-| `hs-shell`                                         | the frame root carrying the shell token set                 |
-| `hs-side`                                          | the sidebar column                                          |
-| `hs-plugrow`                                       | one app row in the sidebar                                  |
-| `hs-sess`, `hs-sessrow`, `hs-stitle`               | a session list, one session row, its title                  |
-| `hs-rowact`                                        | the actions that appear on a hovered row                    |
-| `hs-utilbtn`                                       | a title-bar utility button (help, profile, settings)        |
-| `hs-rpanel`, `hs-rview`, `hs-ptab`, `hs-tabscroll` | the right panel, a panel view, a panel tab, the tab strip   |
-| `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`       | the panel browser's address field and its parts             |
-| `hs-scroll`                                        | a scroll container with the shell's scrollbar               |
-| `hs-menu`, `hs-mitem`                              | a floating menu surface and one item                        |
-| `hs-tip`, `hs-tipwrap`                             | a tooltip and the element that anchors one                  |
-| `hs-tog`                                           | a toggle switch                                             |
-| `hs-in`, `hs-ta`, `hs-ph-icon`                     | a text input, a textarea, a placeholder with a leading icon |
-| `hs-navhead`, `hs-setrow`, `hs-chip`               | a settings nav section label, a settings row, a choice chip |
-| `hs-flash`                                         | the row a settings search hit landed on                     |
+| Class                                              | Marks                                                         |
+| -------------------------------------------------- | ------------------------------------------------------------- |
+| `hs-shell`                                         | the frame root carrying the shell token set                   |
+| `hs-side`                                          | the sidebar column                                            |
+| `hs-plugrow`                                       | one app row in the sidebar                                    |
+| `hs-sess`, `hs-sessrow`, `hs-stitle`               | a session list, one session row, its title                    |
+| `hs-rowact`                                        | the actions that appear on a hovered row                      |
+| `hs-utilbtn`                                       | a title-bar utility button (help, profile, settings)          |
+| `hs-rpanel`, `hs-rview`, `hs-ptab`, `hs-tabscroll` | the right panel, a panel view, a panel tab, the tab strip     |
+| `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`       | the panel browser's address field and its parts               |
+| `hs-scroll`                                        | a scroll container with the shell's scrollbar                 |
+| `hs-menu`, `hs-mitem`                              | a floating menu surface and one item                          |
+| `hs-tip`, `hs-tipwrap`                             | a tooltip and the element that anchors one                    |
+| `hs-tog`                                           | a toggle switch                                               |
+| `hs-in`, `hs-ta`, `hs-ph-icon`                     | a text input, a textarea, a placeholder with a leading icon   |
+| `hs-navhead`, `hs-setrow`, `hs-chip`               | a settings nav section label, a settings row, a choice chip   |
+| `hs-grantrow`                                      | one grant in the permissions lists; its actions show on hover |
+| `hs-flash`                                         | the row a settings search hit landed on                       |
 
 ## Shell interaction states
 
