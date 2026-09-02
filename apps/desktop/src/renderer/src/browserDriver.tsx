@@ -1,23 +1,28 @@
 /**
  * The agent-driven browser (§7.11): executes the browser app's commands
  * as they arrive on the event stream, against the session's tab, and
- * answers over the app call pipe. A command for the session on screen
- * drives the right panel's own webview in front of the user; a headless
- * open, or a session not on screen, drives an offscreen webview on the
- * same profile, so a check never steals focus. Every result carries the
- * landed URL and whether the profile is signed in to its origin — the
- * measurement the core's per-origin grant holds against.
+ * answers over the app call pipe. The commands are only what needs the
+ * webview or the shell — the tab lifecycle, navigation, waiting for the
+ * page to settle, running a script, and capturing the page; every piece
+ * of page logic is a script the app sends. The agent browses quietly in a
+ * hidden window on the one profile until the user asks to see the page;
+ * a shown tab in the session on screen drives the right panel's own
+ * webview in front of the user, and a session not on screen keeps to the
+ * hidden window, so nothing steals focus. Every result carries the landed
+ * URL and whether the profile is signed in to its origin — the measurement
+ * the core's per-origin grant holds against.
  */
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { PlatformEvent } from '@hearthscale/contract';
 import { callApp } from './api.ts';
 import type { PanelState, PanelTab } from './shell/RightPanel.tsx';
 
-/** Caps on what one command feeds back into the context window. */
-const TEXT_CAP = 40_000;
+/** Cap on what one script result feeds back into the context window. */
 const RESULT_CAP = 20_000;
 
 const NAVIGATE_TIMEOUT_MS = 20_000;
+/** How long a script that may trigger a navigation waits for it. */
+const ACTION_SETTLE_MS = 8_000;
 
 /** What a browser command needs of its target, met by both the panel's
  *  visible `<webview>` and the hidden-window proxy — so the command logic
@@ -156,51 +161,6 @@ const clip = (text: string, cap: number) =>
     ? `${text.slice(0, cap)}\n\n[Truncated: showing ${cap} of ${text.length} characters.]`
     : text;
 
-/** Clicks the first match of a CSS selector, else the first link or
- *  button whose visible text matches. */
-function clickScript(selector: string): string {
-  return `(() => {
-    const want = ${JSON.stringify(selector)};
-    let el = null;
-    try { el = document.querySelector(want); } catch {}
-    if (!el) {
-      const text = want.trim().toLowerCase();
-      const all = [...document.querySelectorAll('a,button,[role="button"],input[type="submit"],input[type="button"]')];
-      const label = (n) => ((n.innerText || n.value || '') + '').trim().toLowerCase();
-      el = all.find((n) => label(n) === text) || all.find((n) => label(n).includes(text));
-    }
-    if (!el) return false;
-    el.scrollIntoView({ block: 'center' });
-    el.click();
-    return true;
-  })()`;
-}
-
-/** Sets an input's value through the native setter so framework-bound
- *  fields see the change, then optionally submits. */
-function typeScript(selector: string, text: string, submit: boolean): string {
-  return `(() => {
-    let el = null;
-    try { el = document.querySelector(${JSON.stringify(selector)}); } catch {}
-    if (!el) return false;
-    el.focus();
-    const proto = Object.getPrototypeOf(el);
-    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-    if (setter) setter.call(el, ${JSON.stringify(text)}); else el.value = ${JSON.stringify(text)};
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-    if (${submit}) {
-      if (el.form && el.form.requestSubmit) el.form.requestSubmit();
-      else {
-        const key = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true };
-        el.dispatchEvent(new KeyboardEvent('keydown', key));
-        el.dispatchEvent(new KeyboardEvent('keyup', key));
-      }
-    }
-    return true;
-  })()`;
-}
-
 interface Command {
   cmdId: string;
   sessionId: string;
@@ -287,28 +247,9 @@ export function useBrowserDriver(bridge: DriverBridge): ReactNode {
 
       let binding = driven.current.get(sessionId);
       if (!binding && op === 'open') {
-        const headless = args.headless === true;
-        const tabId = crypto.randomUUID().slice(0, 8);
-        // A headless open never lists a tab or raises the panel; a visible
-        // one lists its driven tab, and raises the panel when on screen.
-        if (!headless) {
-          const panel = b().getPanel(sessionId);
-          const visible = b().selectedSession() === sessionId;
-          b().patchPanel(sessionId, {
-            tabs: [
-              ...panel.tabs,
-              {
-                id: tabId,
-                kind: 'browser',
-                title: 'Agent tab',
-                url: String(args.url),
-                driven: true,
-              },
-            ],
-            ...(visible ? { active: tabId, open: true } : {}),
-          });
-        }
-        binding = { tabId, headless };
+        // The agent browses quietly: a new tab is headless — unlisted, in
+        // the hidden window — until the user asks to see it.
+        binding = { tabId: crypto.randomUUID().slice(0, 8), headless: true };
         driven.current.set(sessionId, binding);
       } else if (!binding) {
         // The user's own open tab is theirs to hand over: asking about a
@@ -318,16 +259,36 @@ export function useBrowserDriver(bridge: DriverBridge): ReactNode {
           panel.tabs.find((t) => t.id === panel.active && t.kind === 'browser' && t.url) ??
           panel.tabs.find((t) => t.kind === 'browser' && t.url);
         if (!adopted) {
-          throw new Error('no browser tab is open for this session — call open first');
+          throw new Error('no browser tab is open for this session — call navigate first');
         }
         patchTab(sessionId, adopted.id, { driven: true });
         binding = { tabId: adopted.id, headless: false };
         driven.current.set(sessionId, binding);
       }
 
+      // Asking to see the page lists a headless tab as the session's driven
+      // tab. From then on it is a visible tab: the session's panel opens
+      // with it in front, through the navigations that follow. Panel state
+      // is per session, so a session off screen has its panel open and on
+      // the tab the moment the user switches to it.
+      if (binding.headless && op === 'show') {
+        binding.headless = false;
+        const panel = b().getPanel(sessionId);
+        const url = proxies.current.get(sessionId)?.getURL() ?? 'about:blank';
+        b().patchPanel(sessionId, {
+          tabs: [
+            ...panel.tabs,
+            { id: binding.tabId, kind: 'browser', title: 'Agent tab', url, driven: true },
+          ],
+        });
+      }
+      if ((op === 'show' || op === 'open') && !binding.headless) {
+        b().patchPanel(sessionId, { open: true, active: binding.tabId });
+      }
+
       const el = await target(sessionId, binding);
 
-      if (op === 'open' || op === 'goto') {
+      if (op === 'open') {
         const url = String(args.url);
         if (el.getURL() !== url) {
           await el.loadURL(url).catch(() => {
@@ -336,36 +297,29 @@ export function useBrowserDriver(bridge: DriverBridge): ReactNode {
           });
         }
         await settle(el);
+      } else if (op === 'show') {
+        // A tab just moved from the hidden window into the panel loads its
+        // page there first.
+        await settle(el);
       }
 
       let extra: Record<string, unknown> = {};
-      if (op === 'read') {
-        const text = (await el.executeJavaScript(
-          'document.body ? document.body.innerText : ""',
-        )) as string;
-        extra = { text: clip(String(text ?? ''), TEXT_CAP) };
-      } else if (op === 'click') {
-        const hit = await el.executeJavaScript(clickScript(String(args.selector)));
-        if (hit !== true) throw new Error(`nothing on the page matches "${String(args.selector)}"`);
-        await settle(el, 8_000);
-      } else if (op === 'type') {
-        const hit = await el.executeJavaScript(
-          typeScript(String(args.selector), String(args.text), args.submit === true),
-        );
-        if (hit !== true) throw new Error(`no input matches "${String(args.selector)}"`);
-        if (args.submit === true) await settle(el, 8_000);
-      } else if (op === 'evaluate') {
+      if (op === 'evaluate') {
         const wrapped = `(async () => {
           const v = await (${String(args.js)});
           try { return JSON.stringify(v) ?? 'undefined'; } catch { return String(v); }
         })()`;
         const result = await el.executeJavaScript(wrapped);
+        // A script that may navigate (a click, a submit) asks to settle,
+        // and its result then describes the page it left, not the one it
+        // landed on — the app reads that afresh.
+        if (args.settle === true) await settle(el, ACTION_SETTLE_MS);
         extra = { result: clip(String(result ?? 'undefined'), RESULT_CAP) };
       } else if (op === 'screenshot') {
         const dataBase64 = await window.hearthscale.browserCapture(el.getWebContentsId());
         if (!dataBase64) throw new Error('the page could not be captured');
         extra = { dataBase64 };
-      } else if (op !== 'open' && op !== 'goto') {
+      } else if (op !== 'open' && op !== 'show') {
         throw new Error(`unknown browser command "${op}"`);
       }
 

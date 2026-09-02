@@ -1435,15 +1435,33 @@ app loses its claim. Office formats are a later reader with no contract change.
 The in-app browser is the shell's own Chromium, **one persistent profile**:
 cookies, logins and storage survive restarts, so the agent navigates as the
 user once the user has signed in there. Cookie import from other browsers is
-parked (`SOMEDAY.md`). The browser tools are a first-party app that publishes a
-`browser` connector — `open`, `goto`, `read`, `click`, `type`, `evaluate`,
-`screenshot`, `close` — all `outbound`, `click` and `type` `mutating`. An app
-holding the slot composes its own tools on top and declares browser use in its
-manifest. The first call opens the right panel, creates or focuses a tab bound
-to that session and marks it as driven by the app, so navigation happens in
-front of the user. The commands ride the session event stream to the client
-that owns the tab and results return over `POST /app/:id/call`, which is why
-it works unchanged when the tab and the tools are on different machines.
+parked (`SOMEDAY.md`). The browser tools are a first-party plugin that
+publishes a `browser` connector, shaped after browser-use: the page reaches
+the model as an **indexed state** (one line per visible interactive element,
+`[12]<a href=/pricing>Pricing</a>`, with the visible text between), and the
+actions take that index — `navigate`, `search`, `show`, `go_back`, `state`,
+`click`, `input`, `send_keys`, `scroll`, `find_text`, `search_page`,
+`find_elements`, `dropdown_options`, `select_dropdown`, `extract`,
+`evaluate`, `wait`, `screenshot`, `close` — all `outbound`; `click`, `input`,
+`send_keys` and `select_dropdown` `mutating`. Every action returns the fresh
+state. An app holding the slot composes its own tools on top and declares
+browser use in its manifest. The agent browses quietly: the first call binds a
+hidden tab to the session on the one profile and the right panel stays closed.
+When the user asks to see the page, `show` lists the tab, marks it as driven by
+the app, and opens the panel with it in front, where it stays through the
+navigations that follow. The commands ride the session event
+stream to the client that owns the tab and results return over
+`POST /app/:id/call`, which is why it works unchanged when the tab and the
+tools are on different machines.
+
+- **The client holds only what needs the webview** (decided 2026-09-02). The
+  driver's command set is `open` (bind the session's tab, creating it when
+  there is none, and navigate it with the wait for the page to settle),
+  `close`, `evaluate` (run a script, with an optional settle for the
+  navigation it may start), and `screenshot`. Every piece of page logic — the state walk, typing,
+  keys, scrolling, extraction, the screenshot overlay — is a script the
+  plugin sends through `evaluate`. Nothing a plugin can carry lives in the
+  client.
 
 - **The handoff is the payoff.** A login wall or a bot check is not a dead end
   and is never defeated: the tool raises an ask, the human takes the visible
@@ -1459,11 +1477,13 @@ it works unchanged when the tab and the tools are on different machines.
   opens a tab and then asks about it is handing that tab to the agent; the
   session's driven tab may be one the user opened, and the driven mark shows
   who is at the wheel either way.
-- **A headless open exists on the same profile** (decided 2026-09-02):
-  `open({ headless: true })` runs the same tools in a tab that never raises
-  the panel or steals focus, for checks that must not interrupt. The tab is
-  still listed and marked as agent-driven — headless means unfocused, never
-  hidden from the user.
+- **Quiet by default, shown on request** (decided 2026-09-02, reversing the
+  same day's headless-open decision): the agent's tab is hidden and the panel
+  closed until the user asks to see the page — "open it up", "show it", "pull
+  up" — which is the one job of the `show` tool. Showing is a tool of its
+  own, not a flag on navigation, because a small model ticks a flag it does
+  not need but only calls a tool the request names. A shown tab is listed,
+  marked as agent-driven, and stays in front for the rest of the task.
 - **The `browser` connector is app-backed** (decided 2026-09-02): a third
   connector transport `{ kind: 'app', app }` beside `stdio` and `http`. The
   providing app's enablement is the connector's lifecycle, tool calls ride the
@@ -2099,9 +2119,9 @@ window open and its ask refuses at the deadline with one notification.
 
 **Slice 8 — the browser.** _At the end:_ the agent browses in front of the
 user, signed in as the user, and hands the tab over at a login wall.
-`bundled/browser` as a first-party app publishing the `browser` connector
-(`open`, `goto`, `read`, `click`, `type`, `evaluate`, `screenshot`, `close`);
-one persistent profile; the session-bound, agent-driven tab; the per-origin
+`bundled/browser` as a first-party plugin publishing the `browser` connector
+(the indexed state and the browser-use action set of §7.11, over four client
+commands); one persistent profile; the session-bound, agent-driven tab; the per-origin
 first-authenticated-read grant; the login-wall handoff ask; the cross-machine
 command path. _Client wiring:_ the browser panel chrome in `packages/ui` with
 the desktop's `<webview>` in its surface slot; the agent-driven tab mark; the
