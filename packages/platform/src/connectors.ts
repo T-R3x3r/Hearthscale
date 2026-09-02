@@ -565,6 +565,13 @@ export class ConnectorSupervisor {
     const r = this.runtimes.get(id);
     if (!r) return;
     const pins = this.grants.pins[id] ?? {};
+    // A pin names a tool the connector serves; one it no longer lists is
+    // gone with it.
+    const stale = Object.keys(pins).filter((name) => !r.tools.has(name));
+    if (stale.length > 0) {
+      for (const name of stale) delete pins[name];
+      await this.saveGrants();
+    }
     const pending = [...r.tools.values()].filter((t) => pins[t.name] !== descHash(t.description));
     if (pending.length === 0) return;
     // The very first sight of a connector's tools is part of installing
