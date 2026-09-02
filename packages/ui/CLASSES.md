@@ -22,6 +22,7 @@ Scopes:
 | `hs-plugrow`                                       | one app row in the sidebar                                    |
 | `hs-sess`, `hs-sessrow`, `hs-stitle`               | a session list, one session row, its title                    |
 | `hs-rowact`                                        | the actions that appear on a hovered row                      |
+| `hs-pinned`                                        | the pin mark on a pinned session row                          |
 | `hs-utilbtn`                                       | a title-bar utility button (help, profile, settings)          |
 | `hs-rpanel`, `hs-rview`, `hs-ptab`, `hs-tabscroll` | the right panel, a panel view, a panel tab, the tab strip     |
 | `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`       | the panel browser's address field and its parts               |

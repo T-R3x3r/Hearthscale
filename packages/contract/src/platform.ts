@@ -278,6 +278,16 @@ export interface TitleEntry extends EntryBase {
   title: string;
 }
 
+/** Out of tree; latest wins. Where the session sits in the sidebar: its
+ *  project, whether it is pinned or archived, and its manual rank. */
+export interface FilingEntry extends EntryBase {
+  type: 'filing';
+  project: string | null;
+  pinned: boolean;
+  archived: boolean;
+  rank: number;
+}
+
 /** Out of tree; latest wins. Rewind appends one; the next user entry
  *  parents to its `leaf`. */
 export interface LeafEntry extends EntryBase {
@@ -312,6 +322,7 @@ export type SessionEntry =
   | AppEntryRecord
   | RepairEntry
   | TitleEntry
+  | FilingEntry
   | LeafEntry
   | SettingsEntry
   | PartEntry;
@@ -342,6 +353,12 @@ export interface SessionSummary {
   bytes: number;
   leaf: string | null;
   forkedFrom?: string;
+  project: string | null;
+  pinned: boolean;
+  archived: boolean;
+  /** Manual sidebar order, highest first; the creation time in
+   *  milliseconds until the session is dragged. */
+  rank: number;
 }
 
 // ---------- Events ----------

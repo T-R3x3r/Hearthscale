@@ -53,6 +53,7 @@ import {
   getSession,
   listApps,
   listSessions,
+  patchSession,
   revokeApp,
   subscribeEvents,
 } from '../api.ts';
@@ -76,6 +77,11 @@ import { searchSettings, useSettingsIndex } from './settings/search.ts';
 const GRAIN =
   'url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E)';
 
+/** The sidebar's order: pinned rows first, then the manual rank, highest first. */
+function sortSessions(list: SessionSummary[]): SessionSummary[] {
+  return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.rank - a.rank);
+}
+
 interface SessionMemory {
   draft?: string;
   /** Files handed to the next message as context, by absolute path. */
@@ -96,6 +102,7 @@ export function Shell() {
   const [selSession, setSelSession] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [menuSession, setMenuSession] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [menuApp, setMenuApp] = useState<string | null>(null);
   const [menuFile, setMenuFile] = useState<string | null>(null);
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
@@ -127,12 +134,13 @@ export function Shell() {
         for (const listener of listeners.current) listener(event);
         if (event.type === 'session/created' || event.type === 'session/updated') {
           void getSession(event.sessionId)
-            .then((summary) =>
+            .then((summary) => {
               setSessions((rows) => {
                 const rest = rows.filter((r) => r.id !== summary.id);
-                return [summary, ...rest].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-              }),
-            )
+                return sortSessions(summary.archived ? rest : [summary, ...rest]);
+              });
+              if (summary.archived) setSelSession((cur) => (cur === summary.id ? null : cur));
+            })
             .catch(() => {});
         }
         if (event.type === 'session/deleted') {
@@ -162,7 +170,7 @@ export function Shell() {
               void getSession(sessionId)
                 .then((summary) => {
                   setSessions((rows) =>
-                    rows.some((r) => r.id === summary.id) ? rows : [summary, ...rows],
+                    rows.some((r) => r.id === summary.id) ? rows : sortSessions([summary, ...rows]),
                   );
                   setSelAppId(summary.app);
                   setSelSession(sessionId);
@@ -551,6 +559,13 @@ export function Shell() {
               apps={shellApps}
               sessions={sessions}
               selectedSession={selSession}
+              renaming={renaming}
+              onRename={(id, title) => {
+                setRenaming(null);
+                if (title.trim()) void patchSession(id, { title: title.trim() });
+              }}
+              onRenameCancel={() => setRenaming(null)}
+              onPin={(id, pinned) => void patchSession(id, { pinned })}
               selectedApp={selAppId}
               openLists={openLists}
               menuApp={menuApp}
@@ -879,9 +894,34 @@ export function Shell() {
 
       {menu?.key === 'session' && menuSession && (
         <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
-          <MItem icon={<PencilGlyph size={14} />} label="Rename" onClick={closeMenus} />
-          <MItem icon={<ArchiveGlyph size={14} />} label="Archive" onClick={closeMenus} />
-          <MItem icon={<PinGlyph size={14} />} label="Pin" onClick={closeMenus} />
+          <MItem
+            icon={<PencilGlyph size={14} />}
+            label="Rename"
+            onClick={() => {
+              const id = menuSession;
+              closeMenus();
+              setRenaming(id);
+            }}
+          />
+          <MItem
+            icon={<ArchiveGlyph size={14} />}
+            label="Archive"
+            onClick={() => {
+              const id = menuSession;
+              closeMenus();
+              void patchSession(id, { archived: true });
+            }}
+          />
+          <MItem
+            icon={<PinGlyph size={14} />}
+            label={sessions.find((s) => s.id === menuSession)?.pinned ? 'Unpin' : 'Pin'}
+            onClick={() => {
+              const id = menuSession;
+              const pinned = sessions.find((s) => s.id === id)?.pinned ?? false;
+              closeMenus();
+              void patchSession(id, { pinned: !pinned });
+            }}
+          />
           <MDivider />
           <MItem
             danger

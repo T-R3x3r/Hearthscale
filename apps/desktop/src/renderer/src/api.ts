@@ -42,7 +42,25 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const getHello = () => api<PlatformHello>('/hello');
 
-export const listSessions = () => api<SessionSummary[]>('/session');
+export const listSessions = (options?: { app?: string; archived?: boolean }) => {
+  const query = new URLSearchParams();
+  if (options?.app) query.set('app', options.app);
+  if (options?.archived) query.set('archived', 'true');
+  const qs = query.toString();
+  return api<SessionSummary[]>(qs ? `/session?${qs}` : '/session');
+};
+
+/** A title, or any filing field; the platform writes the log entry. */
+export const patchSession = (
+  id: string,
+  body: {
+    title?: string;
+    project?: string | null;
+    pinned?: boolean;
+    archived?: boolean;
+    rank?: number;
+  },
+) => api<SessionSummary>(`/session/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 
 export const getSession = (id: string) => api<SessionSummary>(`/session/${id}`);
 

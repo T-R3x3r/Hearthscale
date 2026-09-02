@@ -32,6 +32,11 @@ export interface SidebarProps {
   onNewSession: (appId: string) => void;
   onAppMenu: (appId: string, e: ReactMouseEvent<HTMLElement>) => void;
   onSessionMenu: (id: string, e: ReactMouseEvent<HTMLElement>) => void;
+  /** The session whose title is being edited in place. */
+  renaming: string | null;
+  onRename: (id: string, title: string) => void;
+  onRenameCancel: () => void;
+  onPin: (id: string, pinned: boolean) => void;
 }
 
 function RowAction({
@@ -316,17 +321,63 @@ export function Sidebar(props: SidebarProps) {
                                       minWidth: 0,
                                     }}
                                   >
-                                    <span
-                                      className="hs-stitle"
-                                      style={{
-                                        flex: 1,
-                                        padding: '0 8px',
-                                        whiteSpace: 'nowrap',
-                                        overflow: 'hidden',
-                                      }}
-                                    >
-                                      {s.title}
-                                    </span>
+                                    {props.renaming === s.id ? (
+                                      <input
+                                        className="hs-in"
+                                        autoFocus
+                                        defaultValue={s.title}
+                                        onFocus={(e) => e.currentTarget.select()}
+                                        onClick={(e) => e.stopPropagation()}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter')
+                                            props.onRename(s.id, e.currentTarget.value);
+                                          else if (e.key === 'Escape') props.onRenameCancel();
+                                        }}
+                                        onBlur={(e) =>
+                                          e.currentTarget.value.trim()
+                                            ? props.onRename(s.id, e.currentTarget.value)
+                                            : props.onRenameCancel()
+                                        }
+                                        style={{
+                                          flex: 1,
+                                          minWidth: 0,
+                                          height: 28,
+                                          padding: '0 8px',
+                                          fontSize: 12,
+                                          color: 'var(--text)',
+                                          background: 'transparent',
+                                          border: 'none',
+                                          outline: 'none',
+                                        }}
+                                      />
+                                    ) : (
+                                      <span
+                                        className="hs-stitle"
+                                        style={{
+                                          flex: 1,
+                                          padding: '0 8px',
+                                          whiteSpace: 'nowrap',
+                                          overflow: 'hidden',
+                                        }}
+                                      >
+                                        {s.title}
+                                      </span>
+                                    )}
+                                    {s.pinned && props.renaming !== s.id && (
+                                      <span
+                                        className="hs-pinned"
+                                        style={{
+                                          position: 'absolute',
+                                          right: 8,
+                                          top: '50%',
+                                          transform: 'translateY(-50%)',
+                                          display: 'grid',
+                                          color: 'var(--dim)',
+                                        }}
+                                      >
+                                        <PinGlyph size={12} />
+                                      </span>
+                                    )}
                                     <span
                                       className="hs-rowact"
                                       data-open={sMenuOpen ? 'true' : 'false'}
@@ -341,13 +392,17 @@ export function Sidebar(props: SidebarProps) {
                                     >
                                       <span
                                         className="hs-hovink"
-                                        onClick={(e) => e.stopPropagation()}
+                                        title={s.pinned ? 'Unpin' : 'Pin'}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          props.onPin(s.id, !s.pinned);
+                                        }}
                                         style={{
                                           display: 'grid',
                                           placeItems: 'center',
                                           width: 24,
                                           height: 26,
-                                          color: 'var(--mut)',
+                                          color: s.pinned ? 'var(--text)' : 'var(--mut)',
                                           cursor: 'pointer',
                                           flex: 'none',
                                         }}

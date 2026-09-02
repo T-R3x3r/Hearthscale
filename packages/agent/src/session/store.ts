@@ -43,6 +43,7 @@ interface Loaded {
   title: string;
   preview: string;
   model?: string;
+  filing: { project: string | null; pinned: boolean; archived: boolean; rank: number } | null;
   /** Appends are refused after one failed; the file was truncated back to
    *  its last known-good offset. */
   frozen: boolean;
@@ -185,6 +186,10 @@ export class SessionLogStore {
       lastSeq: last?.seq ?? 0,
       leaf: state.leaf,
       forkedFrom: state.header.forkedFrom?.session,
+      project: state.filing?.project ?? null,
+      pinned: state.filing?.pinned ?? false,
+      archived: state.filing?.archived ?? false,
+      rank: state.filing?.rank ?? Date.parse(state.header.createdAt),
     };
   }
 
@@ -206,7 +211,7 @@ export class SessionLogStore {
     return id;
   }
 
-  list(options?: { app?: string; updatedAfter?: string }): SessionSummary[] {
+  list(options?: { app?: string; updatedAfter?: string; archived?: boolean }): SessionSummary[] {
     return this.index.list(options).map(toSummary);
   }
 
@@ -531,6 +536,7 @@ function buildState(header: SessionHeader, entries: SessionEntry[], bytes: numbe
     leaf: null,
     title: 'New session',
     preview: '',
+    filing: null,
     frozen: false,
     repaired: false,
   };
@@ -548,6 +554,14 @@ function applyEntry(state: Loaded, entry: SessionEntry): void {
       break;
     case 'title':
       state.title = entry.title;
+      break;
+    case 'filing':
+      state.filing = {
+        project: entry.project,
+        pinned: entry.pinned,
+        archived: entry.archived,
+        rank: entry.rank,
+      };
       break;
     case 'settings':
       if (typeof entry.settings.model === 'string') state.model = entry.settings.model;

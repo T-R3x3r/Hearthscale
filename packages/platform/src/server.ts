@@ -327,7 +327,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   app.get('/session', (c) => {
     const appId = c.req.query('app');
     const updatedAfter = c.req.query('updatedAfter');
-    return c.json(store.list({ app: appId, updatedAfter }));
+    const archived = c.req.query('archived') === 'true';
+    return c.json(store.list({ app: appId, updatedAfter, archived }));
   });
 
   app.delete('/session', async (c) => {
@@ -495,18 +496,54 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     return c.json({ compacted: entry !== null });
   });
 
+  // A title appends a title entry; any filing field appends one complete
+  // filing entry over the current values.
   app.patch('/session/:id', async (c) => {
     const id = c.req.param('id');
-    const body = (await c.req.json().catch(() => ({}))) as { title?: string };
-    if (typeof body.title !== 'string' || !body.title.trim()) {
-      return c.json({ error: 'title is required' }, 400);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      title?: unknown;
+      project?: unknown;
+      pinned?: unknown;
+      archived?: unknown;
+      rank?: unknown;
+    };
+    const summary = store.summary(id);
+    if (!summary) return c.json({ error: 'no such session' }, 404);
+    const filing = ['project', 'pinned', 'archived', 'rank'].some((k) => k in body);
+    if (body.title === undefined && !filing) return c.json({ error: 'nothing to change' }, 400);
+    if (body.title !== undefined) {
+      if (typeof body.title !== 'string' || !body.title.trim()) {
+        return c.json({ error: 'title must be a non-empty string' }, 400);
+      }
+      const entry = await store.append(id, {
+        type: 'title',
+        title: body.title.trim().slice(0, 200),
+      } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+      emitEntry(id, entry);
     }
-    if (!store.summary(id)) return c.json({ error: 'no such session' }, 404);
-    const entry = await store.append(id, {
-      type: 'title',
-      title: body.title.trim().slice(0, 200),
-    } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
-    emitEntry(id, entry);
+    if (filing) {
+      const project = body.project === undefined ? summary.project : body.project;
+      const pinned = body.pinned === undefined ? summary.pinned : body.pinned;
+      const archived = body.archived === undefined ? summary.archived : body.archived;
+      const rank = body.rank === undefined ? summary.rank : body.rank;
+      if (
+        (project !== null && typeof project !== 'string') ||
+        typeof pinned !== 'boolean' ||
+        typeof archived !== 'boolean' ||
+        typeof rank !== 'number' ||
+        !Number.isFinite(rank)
+      ) {
+        return c.json({ error: 'project, pinned, archived or rank has the wrong type' }, 400);
+      }
+      const entry = await store.append(id, {
+        type: 'filing',
+        project,
+        pinned,
+        archived,
+        rank,
+      } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+      emitEntry(id, entry);
+    }
     bus.emit({ type: 'session/updated', sessionId: id });
     return c.json(store.summary(id));
   });

@@ -9,7 +9,7 @@ import { rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { SessionSummary } from '@hearthscale/contract';
 
-const FORMAT = 1;
+const FORMAT = 2;
 
 export interface SessionRow extends SessionSummary {
   lastSeq: number;
@@ -67,10 +67,15 @@ export class SessionIndex {
           bytes INTEGER NOT NULL,
           last_seq INTEGER NOT NULL,
           leaf TEXT,
-          forked_from TEXT
+          forked_from TEXT,
+          project TEXT,
+          pinned INTEGER NOT NULL,
+          archived INTEGER NOT NULL,
+          rank REAL NOT NULL
         ) STRICT;
         CREATE INDEX session_app_updated ON session (app, updated_at);
         CREATE INDEX session_updated ON session (updated_at);
+        CREATE INDEX session_app_order ON session (app, archived, pinned, rank);
         CREATE TABLE entry (
           seq INTEGER PRIMARY KEY,
           session TEXT NOT NULL,
@@ -86,14 +91,15 @@ export class SessionIndex {
   upsertSession(row: SessionRow): void {
     this.db
       .prepare(
-        `INSERT INTO session (id, app, title, preview, model, created_at, updated_at, entries, bytes, last_seq, leaf, forked_from)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO session (id, app, title, preview, model, created_at, updated_at, entries, bytes, last_seq, leaf, forked_from, project, pinned, archived, rank)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            app = excluded.app, title = excluded.title, preview = excluded.preview,
            model = excluded.model, updated_at = excluded.updated_at,
            entries = excluded.entries, bytes = excluded.bytes,
            last_seq = excluded.last_seq, leaf = excluded.leaf,
-           forked_from = excluded.forked_from`,
+           forked_from = excluded.forked_from, project = excluded.project,
+           pinned = excluded.pinned, archived = excluded.archived, rank = excluded.rank`,
       )
       .run(
         row.id,
@@ -108,6 +114,10 @@ export class SessionIndex {
         row.lastSeq,
         row.leaf,
         row.forkedFrom ?? null,
+        row.project,
+        row.pinned ? 1 : 0,
+        row.archived ? 1 : 0,
+        row.rank,
       );
   }
 
@@ -141,9 +151,11 @@ export class SessionIndex {
     }
   }
 
-  list(options?: { app?: string; updatedAfter?: string }): SessionRow[] {
-    const where: string[] = [];
-    const args: string[] = [];
+  /** Archived sessions are listed only when asked for; the order is the
+   *  sidebar's — pinned first, then the manual rank, highest first. */
+  list(options?: { app?: string; updatedAfter?: string; archived?: boolean }): SessionRow[] {
+    const where: string[] = ['archived = ?'];
+    const args: (string | number)[] = [options?.archived ? 1 : 0];
     if (options?.app) {
       where.push('app = ?');
       args.push(options.app);
@@ -153,9 +165,7 @@ export class SessionIndex {
       args.push(options.updatedAfter);
     }
     const rows = this.db
-      .prepare(
-        `SELECT * FROM session ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY updated_at DESC`,
-      )
+      .prepare(`SELECT * FROM session WHERE ${where.join(' AND ')} ORDER BY pinned DESC, rank DESC`)
       .all(...args) as Record<string, unknown>[];
     return rows.map(toRow);
   }
@@ -204,5 +214,9 @@ function toRow(row: Record<string, unknown>): SessionRow {
     lastSeq: Number(row.last_seq),
     leaf: (row.leaf as string | null) ?? null,
     forkedFrom: (row.forked_from as string | null) ?? undefined,
+    project: (row.project as string | null) ?? null,
+    pinned: row.pinned === 1,
+    archived: row.archived === 1,
+    rank: Number(row.rank),
   };
 }

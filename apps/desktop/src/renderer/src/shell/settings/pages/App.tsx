@@ -34,6 +34,7 @@ import {
   unbindSlot,
   type ScheduleRow,
 } from '../../../api.ts';
+import { ArchiveSection } from '../ArchiveSection.tsx';
 import { GrantGroups } from '../GrantGroups.tsx';
 import { describeSpec } from './Schedules.tsx';
 
@@ -344,6 +345,7 @@ export function AppPage({
 
       {!plugin && app.state === 'enabled' && (
         <>
+          <ArchiveSection app={id} />
           <SectionTitle>Sessions</SectionTitle>
           <InfoRow
             title="Conversations"
