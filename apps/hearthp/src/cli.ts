@@ -130,6 +130,7 @@ async function dev(): Promise<void> {
       ),
       uiDir: fileURLToPath(new URL('../../../packages/ui/dist', import.meta.url)),
       dev: true,
+      iroh: false,
       dataRoot,
     });
     daemon = { url: `http://127.0.0.1:${platform.port}`, token: platform.token, dataRoot };

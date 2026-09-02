@@ -27,9 +27,34 @@ export class SurfaceStore {
     return this.surfaces.some((s) => s.id === id);
   }
 
+  /** The surface a dialing iroh peer key belongs to, or null. */
+  byPeerKey(peerKey: string): SurfaceRecord | null {
+    return this.surfaces.find((s) => s.peerKey === peerKey) ?? null;
+  }
+
   async add(record: SurfaceRecord): Promise<void> {
     if (this.has(record.id)) return;
     this.surfaces.push(record);
+    await this.save();
+  }
+
+  async remove(id: string): Promise<boolean> {
+    const before = this.surfaces.length;
+    this.surfaces = this.surfaces.filter((s) => s.id !== id);
+    if (this.surfaces.length === before) return false;
+    await this.save();
+    return true;
+  }
+
+  /** Records the addresses a surface last reached the daemon from. */
+  async noteAddresses(peerKey: string, addresses: string[]): Promise<void> {
+    const surface = this.byPeerKey(peerKey);
+    if (!surface) return;
+    surface.lastAddresses = addresses;
+    await this.save();
+  }
+
+  private async save(): Promise<void> {
     await writeFile(this.file, JSON.stringify(this.surfaces, null, 2));
   }
 }

@@ -53,6 +53,12 @@ export interface SurfaceRecord {
   id: string;
   label: string;
   createdAt: string;
+  /** The surface's iroh endpoint key (base32); absent for the local
+   *  surface, which reaches the daemon over loopback with the token. */
+  peerKey?: string;
+  /** The last direct addresses this surface connected from, refreshed on
+   *  every successful connection so an offline LAN reconnect works. */
+  lastAddresses?: string[];
 }
 
 /** Core kinds, plus app-defined kinds namespaced app:<id>/<kind> and

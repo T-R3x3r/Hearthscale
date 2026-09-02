@@ -1,0 +1,172 @@
+/**
+ * The iroh listener (`docs/PLATFORM.md` §6.5), the mirror of `hearthd`'s
+ * `iroh_srv.rs`. The endpoint runs in a worker; this side gates each
+ * dialing peer key against the paired surfaces, then wraps every accepted
+ * bi-stream as one HTTP connection injected into the same `http.Server`
+ * the loopback listener uses. A request's principal comes from the
+ * channel it arrived on — the peer key here, the keychain token there —
+ * and the route learns only the resolved principal.
+ *
+ * The same worker dials a remote platform for the desktop's loopback
+ * proxy: an outbound bi-stream per proxied socket.
+ */
+import { Duplex } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
+import type { Principal } from '@hearthscale/contract';
+
+/** The one thing the listener needs of the HTTP server: to be handed a
+ *  socket. `http.Server` and `Http2Server` both satisfy it. */
+interface ConnectionSink {
+  emit(event: 'connection', socket: Duplex): boolean;
+}
+
+/** A tagged socket the identity middleware reads its principal from. */
+export interface TaggedDuplex extends Duplex {
+  hsPrincipal?: Principal;
+}
+
+export interface IrohAddr {
+  id: string;
+  relayUrl: string | null;
+  directAddresses: string[];
+}
+
+type WorkerUp =
+  | { t: 'ready'; endpointId: string; addr: IrohAddr }
+  | { t: 'conn'; connId: number; peerKey: string }
+  | { t: 'open'; connId: number; streamId: number }
+  | { t: 'data'; streamId: number; chunk: Buffer }
+  | { t: 'end'; streamId: number }
+  | { t: 'closed'; streamId: number }
+  | { t: 'fatal'; message: string };
+
+export interface IrohListenerOptions {
+  /** The http.Server accepted iroh streams are injected into. */
+  server: ConnectionSink;
+  /** The endpoint's stable ed25519 secret, hex — the machine's identity. */
+  secretKey: string;
+  /** Resolves a dialing peer key to the surface it belongs to, or null. */
+  surfaceFor: (peerKey: string) => Principal | null;
+  /** The forked worker entry; the embedder resolves it because bundlers
+   *  move the file. Defaults to the co-located `host/iroh-endpoint.cjs`. */
+  workerPath?: string;
+  /** Where `@number0/iroh` resolves from, for the worker's require. */
+  irohFrom?: string;
+}
+
+export class IrohListener {
+  private readonly worker: Worker;
+  private ready: Promise<IrohAddr>;
+  /** streamId → the injected connection's read side. */
+  private readonly streams = new Map<number, TaggedDuplex>();
+  private readonly connPrincipals = new Map<number, Principal>();
+
+  constructor(private readonly options: IrohListenerOptions) {
+    this.worker = new Worker(
+      options.workerPath ?? fileURLToPath(new URL('../host/iroh-endpoint.cjs', import.meta.url)),
+      {
+        workerData: {
+          secretKey: options.secretKey,
+          irohFrom: options.irohFrom ?? fileURLToPath(new URL('../package.json', import.meta.url)),
+        },
+      },
+    );
+    let resolveReady!: (addr: IrohAddr) => void;
+    let rejectReady!: (e: Error) => void;
+    this.ready = new Promise((resolve, reject) => {
+      resolveReady = resolve;
+      rejectReady = reject;
+    });
+    this.worker.on('message', (msg: WorkerUp) => this.onMessage(msg, resolveReady, rejectReady));
+    this.worker.on('error', rejectReady);
+  }
+
+  /** The endpoint's dialable address, once bound. */
+  address(): Promise<IrohAddr> {
+    return this.ready;
+  }
+
+  private onMessage(
+    msg: WorkerUp,
+    resolveReady: (addr: IrohAddr) => void,
+    rejectReady: (e: Error) => void,
+  ): void {
+    switch (msg.t) {
+      case 'ready':
+        resolveReady(msg.addr);
+        return;
+      case 'fatal':
+        rejectReady(new Error(msg.message));
+        return;
+      case 'conn': {
+        const principal = this.options.surfaceFor(msg.peerKey);
+        if (principal) this.connPrincipals.set(msg.connId, principal);
+        this.worker.postMessage({ t: 'allow', connId: msg.connId, ok: Boolean(principal) });
+        return;
+      }
+      case 'open': {
+        const principal = this.connPrincipals.get(msg.connId);
+        if (!principal) return;
+        this.openStream(msg.streamId, principal);
+        return;
+      }
+      case 'data':
+        this.streams.get(msg.streamId)?.push(Buffer.from(msg.chunk));
+        return;
+      case 'end':
+        // The peer finished sending. The readable is left open on
+        // purpose: every request is length-delimited (headers-only or a
+        // Content-Length body), so the parser completes each without a
+        // socket FIN, and pushing null here races it and truncates a
+        // body. The connection is torn down on `closed`.
+        return;
+      case 'closed': {
+        const duplex = this.streams.get(msg.streamId);
+        if (duplex) {
+          duplex.destroy();
+          this.streams.delete(msg.streamId);
+        }
+        return;
+      }
+    }
+  }
+
+  /** Builds a Duplex over the worker's stream and injects it as one HTTP
+   *  connection carrying the surface's principal. */
+  private openStream(streamId: number, principal: Principal): void {
+    const worker = this.worker;
+    const duplex: TaggedDuplex = new Duplex({
+      read() {},
+      write(chunk: Buffer, _enc, cb) {
+        worker.postMessage({ t: 'send', streamId, chunk });
+        cb();
+      },
+      final(cb) {
+        worker.postMessage({ t: 'shutdown', streamId });
+        cb();
+      },
+    });
+    duplex.hsPrincipal = principal;
+    // The http.Server reads these like any socket: remoteAddress and a
+    // no-op setTimeout keep the keep-alive machinery happy.
+    Object.assign(duplex, {
+      remoteAddress: '127.0.0.1',
+      remotePort: 0,
+      setTimeout: () => duplex,
+      setNoDelay: () => duplex,
+      setKeepAlive: () => duplex,
+    });
+    this.streams.set(streamId, duplex);
+    this.options.server.emit('connection', duplex);
+  }
+
+  async close(): Promise<void> {
+    this.worker.postMessage({ t: 'stop' });
+    await new Promise((resolve) => {
+      this.worker.once('exit', resolve);
+      setTimeout(resolve, 2000);
+    });
+    await this.worker.terminate();
+  }
+}

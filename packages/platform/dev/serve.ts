@@ -21,6 +21,9 @@ const platform = await startPlatform({
   bundledAppsDir: join(packageRoot, '..', '..', 'bundled'),
   uiDir: join(packageRoot, '..', 'ui', 'dist'),
   dev: true,
+  // The dev runner is for local app development; the remote listener adds
+  // a relay handshake on every start and no test here needs it.
+  iroh: false,
   dataRoot: process.env.HEARTHSCALE_DATA_ROOT ?? join(tmpdir(), 'hearthscale-dev'),
   port: 7301,
 });

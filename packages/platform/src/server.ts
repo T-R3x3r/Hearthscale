@@ -142,6 +142,9 @@ export interface ServerOptions {
 
 export interface PlatformServer {
   port: number;
+  /** The bound HTTP server, so the iroh listener can inject a connection
+   *  per accepted bi-stream (§6.5). */
+  http: ServerType;
   close(): Promise<void>;
 }
 
@@ -192,11 +195,19 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       /^\/realm\/[^/]+$/.test(path) ||
       /^\/app\/[^/]+\/ui\//.test(path));
   app.use('*', async (c, next) => {
-    const authorized = c.req.header('authorization') === `Bearer ${options.token}`;
+    // A request arriving over an iroh bi-stream carries its principal on
+    // the socket: the peer key was checked against the paired surfaces
+    // before the first byte, so the key is the principal and no token is
+    // read. Loopback requests present the keychain token instead.
+    const socket = (c.env as { incoming?: { socket?: { hsPrincipal?: Principal } } }).incoming
+      ?.socket;
+    const remote = socket?.hsPrincipal;
+    const authorized = remote ? true : c.req.header('authorization') === `Bearer ${options.token}`;
     if (!authorized && !preAuth(c.req.method, c.req.path)) {
       return c.json({ error: 'unauthorized' }, 401);
     }
-    if (authorized) c.set('principal', { kind: 'surface', id: 'local' });
+    if (remote) c.set('principal', remote);
+    else if (authorized) c.set('principal', { kind: 'surface', id: 'local' });
     await next();
   });
 
@@ -1357,6 +1368,7 @@ ${styles}
 
   return {
     port,
+    http: server,
     close: () =>
       new Promise((resolveClose, reject) => {
         for (const turn of active.values()) turn.controller.abort();

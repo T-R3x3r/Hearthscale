@@ -64,6 +64,10 @@ async function connectPlatform(): Promise<PlatformConnection> {
     bundledAppsDir: join(import.meta.dirname, '..', '..', '..', '..', 'bundled'),
     uiDir: join(import.meta.dirname, '..', '..', '..', '..', 'packages', 'ui', 'dist'),
     dev: Boolean(process.env.ELECTRON_RENDERER_URL),
+    // The remote listener binds once the client half — pair-by-ticket and
+    // the loopback proxy — lands; a bound listener with no surface to
+    // drive it only adds a relay handshake to every launch.
+    iroh: false,
   });
   return {
     url: `http://127.0.0.1:${platform.port}`,

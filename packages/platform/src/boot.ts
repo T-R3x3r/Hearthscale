@@ -4,7 +4,7 @@
  * first start, bind the loopback listener, then write the discovery file.
  * The iroh listener waits for Slice 6 and a written threat model.
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PLATFORM_API } from '@hearthscale/contract';
@@ -19,6 +19,7 @@ import { acquireDataRootLock } from './lock.ts';
 import { LocalLog } from './logs.ts';
 import { ConnectorSupervisor } from './connectors.ts';
 import { CoreSandbox } from './sandbox.ts';
+import { IrohListener, type IrohAddr } from './iroh.ts';
 import { platformDataRoot } from './paths.ts';
 import type { SecretStore } from './secrets.ts';
 import { freeBytes } from './storage.ts';
@@ -32,6 +33,8 @@ export interface DiscoveryFile {
   pid: number;
   port: number;
   instanceId: string;
+  /** The iroh endpoint id, when the remote listener is bound. */
+  endpointId?: string;
 }
 
 export interface PlatformOptions {
@@ -51,6 +54,11 @@ export interface PlatformOptions {
   dataRoot?: string;
   /** Defaults to an ephemeral port. */
   port?: number;
+  /** Binds the iroh listener for remote surfaces (§6.5); default on. */
+  iroh?: boolean;
+  /** The iroh worker entry (`packages/platform/host/iroh-endpoint.cjs`),
+   *  resolved by the embedder because bundlers move it. */
+  irohWorkerPath?: string;
 }
 
 export interface PlatformHandle {
@@ -58,6 +66,11 @@ export interface PlatformHandle {
   port: number;
   token: string;
   instanceId: string;
+  /** The bound iroh address, or null when the listener is off. */
+  endpointAddr: IrohAddr | null;
+  /** Records a paired surface's key; the pairing handshake calls it after
+   *  the fingerprint is confirmed. */
+  pairSurface(label: string, peerKey: string, addresses?: string[]): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -222,8 +235,40 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       sandbox,
     });
 
+    // The iroh listener: the machine's remote surface (§6.5), gated by
+    // the paired peer keys. It binds after a written threat model (§4.6,
+    // rule 14). The endpoint key is the machine's stable identity, minted
+    // once and kept in the keychain beside the token.
+    let iroh: IrohListener | null = null;
+    let irohAddr: IrohAddr | null = null;
+    if (options.iroh !== false) {
+      let secretKey = await options.secrets.get('iroh-secret');
+      if (!secretKey) {
+        secretKey = randomBytes(32).toString('hex');
+        await options.secrets.set('iroh-secret', secretKey);
+      }
+      iroh = new IrohListener({
+        server: server.http,
+        secretKey,
+        ...(options.irohWorkerPath && { workerPath: options.irohWorkerPath }),
+        surfaceFor: (peerKey) => {
+          const surface = surfaces.byPeerKey(peerKey);
+          return surface ? { kind: 'surface', id: surface.id } : null;
+        },
+      });
+      irohAddr = await iroh.address().catch((e) => {
+        console.warn(`iroh listener did not bind: ${e instanceof Error ? e.message : e}`);
+        return null;
+      });
+    }
+
     const discoveryPath = join(dataRoot, 'hearthp.json');
-    const discovery: DiscoveryFile = { pid: process.pid, port: server.port, instanceId };
+    const discovery: DiscoveryFile = {
+      pid: process.pid,
+      port: server.port,
+      instanceId,
+      ...(irohAddr && { endpointId: irohAddr.id }),
+    };
     await writeFile(discoveryPath, JSON.stringify(discovery, null, 2));
 
     let closed = false;
@@ -232,9 +277,19 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       port: server.port,
       token,
       instanceId,
+      endpointAddr: irohAddr,
+      pairSurface: (label, peerKey, addresses) =>
+        surfaces.add({
+          id: randomUUID(),
+          label,
+          createdAt: new Date().toISOString(),
+          peerKey,
+          ...(addresses && { lastAddresses: addresses }),
+        }),
       close: async () => {
         if (closed) return;
         closed = true;
+        if (iroh) await iroh.close();
         await server.close();
         await apps.closeAll();
         await connectors.closeAll();

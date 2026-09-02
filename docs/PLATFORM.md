@@ -439,6 +439,65 @@ surface that connects late see pending cards.
   last surface on a headless install — is refused with the consequence named;
   `hearthscale pair` is always available on the machine itself.
 
+### 4.6 Threat model for the remote surface
+
+Rule 14 holds that the iroh listener binds only after a written threat model
+for a full-authority remote surface. This is it, dated 2026-09-02. It is the
+gate the Slice 6 listener passes through, not a schedule item.
+
+**What a paired surface is.** A paired surface is a full-authority client:
+over the session API it can read and write every granted root, run tools,
+answer its own consent, create and delete sessions, and revoke other surfaces.
+Pairing is the whole trust boundary. There is no lesser remote role; a
+read-only or scoped surface is a later idea (`SOMEDAY.md`), not this.
+
+**Assets.** The user's files under granted roots; the OS keychain secrets
+(tokens, connector credentials — reachable only through tools, never read out
+over the wire); the session log; the ability to spend local and cloud
+inference; the ability to run code on the platform machine through the shell
+and apps.
+
+**Adversaries and what stops each.**
+
+1. _A network attacker between two paired devices._ Every byte rides one iroh
+   QUIC connection, encrypted and mutually authenticated by ed25519 endpoint
+   keys; iroh's public relays carry ciphertext only and a direct path is
+   preferred. The listener checks the dialing peer key against `surfaces.json`
+   before the first HTTP byte is read, so an unpaired key reaches no route but
+   the pre-auth `GET /hello`. TLS-stripping and replay do not apply: there is
+   no bearer token on the iroh channel to steal — the peer key _is_ the
+   principal, bound by the channel, never copyable from a request.
+2. _A stolen pairing ticket._ A ticket is single-use, short-lived, and pairs
+   nobody by itself: both screens show a short fingerprint of the dialing peer
+   key and the person at the platform machine confirms it, so a photographed
+   QR without the confirming human pairs no one. A ticket that carries direct
+   addresses still cannot complete pairing without that confirmation.
+3. _A malicious or compromised paired device._ This is the accepted residual
+   risk, and it is bounded by visibility and withdrawal, not by scoping the
+   authority: while any surface other than the one on this machine is
+   attached, the platform machine shows it (a tray/status mark naming the
+   surface), and revoking from that mark closes the live connection at once,
+   not merely the next call. A standing full-authority pairing is acceptable
+   _because_ it can be seen and withdrawn. The deny-read set is the one barrier
+   the remote surface never crosses: credentials, key stores and browser
+   profiles refuse even a read, for every principal, so a compromised surface
+   cannot exfiltrate the secrets that would let it outlive its revocation.
+4. _A local attacker on the platform machine._ Out of scope by the same
+   reasoning as the local surface: someone with the machine has the machine.
+   The data-root lock, the keychain and the deny-read set are the local
+   protections, unchanged by pairing.
+
+**Non-goals, stated so they are not mistaken for gaps.** No anonymity (peers
+learn each other's keys); no protection of a paired device's own screen from
+its own user; no mutual distrust between the platform and a surface the user
+paired — pairing _is_ the grant of trust.
+
+**Kill switches.** Revoke any surface from any other surface's settings or
+`hearthscale unpair <id>`; the connection closes immediately. Stop the
+listener with the daemon. Unpairing the last surface on a headless install is
+refused with the consequence named, so a fat-fingered revoke cannot orphan the
+machine.
+
 ---
 
 ## 5. Sessions and the log

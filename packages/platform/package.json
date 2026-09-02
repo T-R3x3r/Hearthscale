@@ -16,6 +16,7 @@
     "@hono/node-server": "^2.1.1",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@napi-rs/keyring": "^2.0.0",
+    "@number0/iroh": "1.1.0",
     "hono": "^4.13.2"
   },
   "devDependencies": {
