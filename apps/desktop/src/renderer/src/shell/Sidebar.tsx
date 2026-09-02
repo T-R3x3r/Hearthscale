@@ -6,7 +6,7 @@
  */
 import { useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { SessionSummary } from '@hearthscale/contract';
-import { DotsGlyph, MarketGlyph, PinGlyph, PlusGlyph } from '@hearthscale/ui';
+import { DotsGlyph, MarketGlyph, PinGlyph, PlusGlyph, SessionStatusGlyph } from '@hearthscale/ui';
 
 export interface ShellApp {
   id: string;
@@ -32,6 +32,9 @@ export interface SidebarProps {
   onNewSession: (appId: string) => void;
   onAppMenu: (appId: string, e: ReactMouseEvent<HTMLElement>) => void;
   onSessionMenu: (id: string, e: ReactMouseEvent<HTMLElement>) => void;
+  /** Sessions with a turn running; sessions whose turn finished unseen. */
+  running: Set<string>;
+  unread: Set<string>;
   /** The session whose title is being edited in place. */
   renaming: string | null;
   onRename: (id: string, title: string) => void;
@@ -283,17 +286,6 @@ export function Sidebar(props: SidebarProps) {
                         padding: '2px 0 8px 18px',
                       }}
                     >
-                      <span
-                        style={{
-                          position: 'absolute',
-                          left: 10,
-                          top: 4,
-                          bottom: 12,
-                          width: 2,
-                          borderRadius: 1,
-                          background: 'var(--sline)',
-                        }}
-                      />
                       {(() => {
                         const { start, end } = windowOf(p.id, list.length);
                         return (
@@ -321,6 +313,26 @@ export function Sidebar(props: SidebarProps) {
                                       minWidth: 0,
                                     }}
                                   >
+                                    <span
+                                      style={{
+                                        display: 'grid',
+                                        placeItems: 'center',
+                                        width: 16,
+                                        height: 28,
+                                        marginLeft: 4,
+                                        flex: 'none',
+                                      }}
+                                    >
+                                      <SessionStatusGlyph
+                                        state={
+                                          props.running.has(s.id)
+                                            ? 'working'
+                                            : props.unread.has(s.id)
+                                              ? 'unread'
+                                              : 'rest'
+                                        }
+                                      />
+                                    </span>
                                     {props.renaming === s.id ? (
                                       <input
                                         className="hs-in"
@@ -342,7 +354,7 @@ export function Sidebar(props: SidebarProps) {
                                           flex: 1,
                                           minWidth: 0,
                                           height: 28,
-                                          padding: '0 8px',
+                                          padding: '0 4px',
                                           fontSize: 12,
                                           color: 'var(--text)',
                                           background: 'transparent',
@@ -355,7 +367,7 @@ export function Sidebar(props: SidebarProps) {
                                         className="hs-stitle"
                                         style={{
                                           flex: 1,
-                                          padding: '0 8px',
+                                          padding: '0 4px',
                                           whiteSpace: 'nowrap',
                                           overflow: 'hidden',
                                         }}

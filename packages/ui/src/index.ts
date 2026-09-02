@@ -193,6 +193,7 @@ export {
   ThinkGlyph,
   ImageGlyph,
   ForkGlyph,
+  SessionStatusGlyph,
   CopyGlyph,
   CloseGlyph,
   GlobeGlyph,

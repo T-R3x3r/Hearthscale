@@ -124,6 +124,7 @@
     "SegmentedControl": "src/SegmentedControl.tsx",
     "SendGlyph": "src/shell-icons.tsx",
     "SendIcon": "src/icons.tsx",
+    "SessionStatusGlyph": "src/shell-icons.tsx",
     "SettingRow": "src/SettingRow.tsx",
     "SettingsButton": "src/settings.tsx",
     "SettingsTitle": "src/settings.tsx",

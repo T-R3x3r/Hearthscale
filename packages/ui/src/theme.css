@@ -514,6 +514,17 @@
   mask-repeat: no-repeat;
   animation: hsSweep 2.2s linear infinite;
 }
+/* The working arc of a session's status mark. */
+.hs-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hsSpin 0.9s linear infinite;
+}
+@keyframes hsSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 @keyframes hsSweep {
   from {
     -webkit-mask-position: -72px 0;

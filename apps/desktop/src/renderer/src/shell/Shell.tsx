@@ -50,6 +50,7 @@ import {
   answerAsk,
   createSession,
   deleteSession,
+  getHello,
   getSession,
   listApps,
   listSessions,
@@ -77,6 +78,13 @@ import { searchSettings, useSettingsIndex } from './settings/search.ts';
 const GRAIN =
   'url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E)';
 
+function dropFrom(set: Set<string>, id: string): Set<string> {
+  if (!set.has(id)) return set;
+  const next = new Set(set);
+  next.delete(id);
+  return next;
+}
+
 /** The sidebar's order: pinned rows first, then the manual rank, highest first. */
 function sortSessions(list: SessionSummary[]): SessionSummary[] {
   return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.rank - a.rank);
@@ -103,6 +111,18 @@ export function Shell() {
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [menuSession, setMenuSession] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** Sessions with a turn running, from hello and the stream. */
+  const [running, setRunning] = useState<Set<string>>(() => new Set());
+  /** Sessions whose turn finished while another was on screen — this
+   *  window's view state, kept across restarts. */
+  const [unread, setUnread] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem('shell:unread') ?? '[]') as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const selSessionRef = useRef<string | null>(null);
   const [menuApp, setMenuApp] = useState<string | null>(null);
   const [menuFile, setMenuFile] = useState<string | null>(null);
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
@@ -132,6 +152,19 @@ export function Shell() {
     return subscribeEvents({
       onEvent: (event) => {
         for (const listener of listeners.current) listener(event);
+        if (event.type === 'turn/started') {
+          setRunning((s) => new Set(s).add(event.sessionId));
+        }
+        if (event.type === 'turn/finished') {
+          setRunning((s) => {
+            const next = new Set(s);
+            next.delete(event.sessionId);
+            return next;
+          });
+          if (event.sessionId !== selSessionRef.current) {
+            setUnread((s) => new Set(s).add(event.sessionId));
+          }
+        }
         if (event.type === 'session/created' || event.type === 'session/updated') {
           void getSession(event.sessionId)
             .then((summary) => {
@@ -139,12 +172,16 @@ export function Shell() {
                 const rest = rows.filter((r) => r.id !== summary.id);
                 return sortSessions(summary.archived ? rest : [summary, ...rest]);
               });
-              if (summary.archived) setSelSession((cur) => (cur === summary.id ? null : cur));
+              if (summary.archived) {
+                setSelSession((cur) => (cur === summary.id ? null : cur));
+                setUnread((s) => dropFrom(s, summary.id));
+              }
             })
             .catch(() => {});
         }
         if (event.type === 'session/deleted') {
           setSessions((rows) => rows.filter((r) => r.id !== event.sessionId));
+          setUnread((s) => dropFrom(s, event.sessionId));
         }
         if (
           event.type === 'app/enabled' ||
@@ -182,6 +219,9 @@ export function Shell() {
       },
       onReconnect: () => {
         void refreshSessions();
+        void getHello()
+          .then((hello) => setRunning(new Set(hello.running ?? [])))
+          .catch(() => {});
         for (const listener of listeners.current) listener({ type: 'resync' });
       },
     });
@@ -197,7 +237,6 @@ export function Shell() {
   // the same profile when headless or off screen.
   const memoryRef = useRef(memory);
   memoryRef.current = memory;
-  const selSessionRef = useRef(selSession);
   selSessionRef.current = selSession;
   const drivenPool = useBrowserDriver({
     subscribe: subscribeTurn,
@@ -221,6 +260,8 @@ export function Shell() {
         try {
           const list = await refreshSessions();
           setApps(await listApps());
+          setRunning(new Set((await getHello()).running ?? []));
+          setUnread((s) => new Set([...s].filter((id) => list.some((row) => row.id === id))));
           const chatSessions = list.filter((s) => s.app === 'chat');
           if (chatSessions.length) setSelSession(chatSessions[0].id);
           break;
@@ -241,6 +282,9 @@ export function Shell() {
   useEffect(() => {
     localStorage.setItem('shell:collapsed', String(collapsed));
   }, [collapsed]);
+  useEffect(() => {
+    localStorage.setItem('shell:unread', JSON.stringify([...unread]));
+  }, [unread]);
 
   // The session switch is a clean cut for the panel too: suppress its
   // width and mount animations for one frame around the change.
@@ -425,6 +469,7 @@ export function Shell() {
   const openSession = (id: string) => {
     const s = sessions.find((x) => x.id === id);
     setSelSession(id);
+    setUnread((set) => dropFrom(set, id));
     if (s) setSelAppId(s.app);
   };
 
@@ -559,6 +604,8 @@ export function Shell() {
               apps={shellApps}
               sessions={sessions}
               selectedSession={selSession}
+              running={running}
+              unread={unread}
               renaming={renaming}
               onRename={(id, title) => {
                 setRenaming(null);

@@ -518,4 +518,7 @@ export interface PlatformHello {
   index?: { state: 'ready' | 'rebuilding'; done: number; total: number };
   /** What the machine's sandbox provider can hold (§9). */
   sandbox?: SandboxCapabilities;
+  /** The sessions with a turn running right now, so a surface that opens
+   *  or reconnects mid-turn draws the right state at once. */
+  running?: string[];
 }

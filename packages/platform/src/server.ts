@@ -254,6 +254,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       seq: store.currentSeq(),
       catalogSeq,
       index: store.indexProgress(),
+      running: [...active.keys()],
     });
   });
 
