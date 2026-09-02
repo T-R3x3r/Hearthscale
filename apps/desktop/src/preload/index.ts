@@ -70,6 +70,20 @@ contextBridge.exposeInMainWorld('hearthscale', {
    *  process so occlusion cannot blank it. */
   browserCapture: (webContentsId: number): Promise<string | null> =>
     ipcRenderer.invoke('hs:browser-capture', webContentsId),
+  /** The headless browser: navigate and run script in a hidden window on
+   *  the persistent profile, for a `headless` open or an unviewed session
+   *  (§7.11). Returns the landed url, title and webContents id. */
+  hbNavigate: (
+    sessionId: string,
+    url: string,
+  ): Promise<{ url: string; title: string; wcId: number }> =>
+    ipcRenderer.invoke('hs:hb:navigate', sessionId, url),
+  hbExec: (
+    sessionId: string,
+    code: string,
+  ): Promise<{ result: unknown; url: string; title: string; wcId: number }> =>
+    ipcRenderer.invoke('hs:hb:exec', sessionId, code),
+  hbClose: (sessionId: string): Promise<void> => ipcRenderer.invoke('hs:hb:close', sessionId),
   /** The surface's half of a connector login: the main process hosts the
    *  loopback listener, opens the browser and posts the callback back. */
   connectorLogin: (id: string): Promise<{ connector?: string; error?: string }> =>

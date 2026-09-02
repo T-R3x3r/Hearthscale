@@ -8,7 +8,7 @@
  * landed URL and whether the profile is signed in to its origin — the
  * measurement the core's per-origin grant holds against.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { PlatformEvent } from '@hearthscale/contract';
 import { callApp } from './api.ts';
 import type { PanelState, PanelTab } from './shell/RightPanel.tsx';
@@ -19,18 +19,62 @@ const RESULT_CAP = 20_000;
 
 const NAVIGATE_TIMEOUT_MS = 20_000;
 
-export interface DrivenWebview extends HTMLElement {
+/** What a browser command needs of its target, met by both the panel's
+ *  visible `<webview>` and the hidden-window proxy — so the command logic
+ *  runs unchanged whichever holds the page. */
+export interface Drivable {
   loadURL(url: string): Promise<void>;
   getURL(): string;
   getTitle(): string;
   executeJavaScript(code: string): Promise<unknown>;
   getWebContentsId(): number;
   isLoading(): boolean;
+  addEventListener(type: string, listener: () => void): void;
+  removeEventListener(type: string, listener: () => void): void;
 }
 
-/** Every browser webview announces itself here — the panel's tabs under
- *  their tab id, the offscreen pool under `pool:<sessionId>` — so a
- *  command finds whichever element currently holds the page. */
+export type DrivenWebview = HTMLElement & Drivable;
+
+/** A session not on screen, or a `headless` open, drives a hidden window
+ *  in the main process on the persistent profile (§7.11) — reliable where
+ *  an offscreen guest is not. This proxy makes that window look like a
+ *  webview to the command logic; url and title are cached from each op. */
+class HeadlessProxy implements Drivable {
+  private cachedUrl = 'about:blank';
+  private cachedTitle = '';
+  private cachedWcId = -1;
+  constructor(private readonly sessionId: string) {}
+  private absorb(info: { url: string; title: string; wcId: number }): void {
+    this.cachedUrl = info.url;
+    this.cachedTitle = info.title;
+    this.cachedWcId = info.wcId;
+  }
+  async loadURL(url: string): Promise<void> {
+    this.absorb(await window.hearthscale.hbNavigate(this.sessionId, url));
+  }
+  getURL(): string {
+    return this.cachedUrl;
+  }
+  getTitle(): string {
+    return this.cachedTitle;
+  }
+  async executeJavaScript(code: string): Promise<unknown> {
+    const out = await window.hearthscale.hbExec(this.sessionId, code);
+    this.absorb(out);
+    return out.result;
+  }
+  getWebContentsId(): number {
+    return this.cachedWcId;
+  }
+  isLoading(): boolean {
+    return false;
+  }
+  addEventListener(): void {}
+  removeEventListener(): void {}
+}
+
+/** Every panel webview announces itself here under its tab id, so a
+ *  command for a session on screen finds the element holding the page. */
 const views = new Map<string, DrivenWebview>();
 
 export function registerDrivenWebview(key: string, el: DrivenWebview | null): void {
@@ -58,7 +102,7 @@ async function waitForView(key: string, timeoutMs: number): Promise<DrivenWebvie
 
 /** Waits until the page stops loading, bounded; a page that never
  *  settles is still readable as far as it got. */
-function settle(el: DrivenWebview, timeoutMs = NAVIGATE_TIMEOUT_MS): Promise<void> {
+function settle(el: Drivable, timeoutMs = NAVIGATE_TIMEOUT_MS): Promise<void> {
   return new Promise((resolve) => {
     let finished = false;
     const finish = () => {
@@ -85,7 +129,7 @@ interface PageInfo {
   authenticated: boolean;
 }
 
-async function pageInfo(el: DrivenWebview): Promise<PageInfo> {
+async function pageInfo(el: Drivable): Promise<PageInfo> {
   let url = '';
   let title = '';
   try {
@@ -173,15 +217,19 @@ export interface DriverBridge {
 
 /** Mounts the command loop and returns the offscreen pool to render. */
 export function useBrowserDriver(bridge: DriverBridge): ReactNode {
-  const [pool, setPool] = useState<{ key: string; src: string }[]>([]);
   const driven = useRef(new Map<string, { tabId: string; headless: boolean }>());
+  const proxies = useRef(new Map<string, HeadlessProxy>());
   const bridgeRef = useRef(bridge);
   bridgeRef.current = bridge;
-  const poolRef = useRef(pool);
-  poolRef.current = pool;
 
   useEffect(() => {
     const b = () => bridgeRef.current;
+
+    const dropProxy = (sessionId: string): void => {
+      if (!proxies.current.has(sessionId)) return;
+      proxies.current.delete(sessionId);
+      void window.hearthscale.hbClose(sessionId);
+    };
 
     const patchTab = (sessionId: string, tabId: string, patch: Partial<PanelTab>) => {
       const panel = b().getPanel(sessionId);
@@ -190,37 +238,28 @@ export function useBrowserDriver(bridge: DriverBridge): ReactNode {
       });
     };
 
-    const tabUrl = (sessionId: string, tabId: string): string | undefined =>
-      b()
-        .getPanel(sessionId)
-        .tabs.find((t) => t.id === tabId)?.url;
-
-    /** The webview holding this session's driven page: the panel's own
-     *  when the session is on screen and the drive is visible, else an
-     *  offscreen pool view created on demand. */
+    /** What holds this session's driven page: the panel's visible webview
+     *  when the session is on screen and the drive is not headless, else a
+     *  hidden window in the main process on the same profile. */
     const target = async (
       sessionId: string,
       binding: { tabId: string; headless: boolean },
-      url: string | undefined,
-    ): Promise<DrivenWebview> => {
+    ): Promise<Drivable> => {
       const visible = !binding.headless && b().selectedSession() === sessionId;
       if (visible) {
         const el = await waitForView(binding.tabId, 3_000);
         if (el) {
-          // The visible view took over; the offscreen twin retires.
-          setPool((prev) => prev.filter((p) => p.key !== `pool:${sessionId}`));
+          // The page is on screen now; the hidden twin retires.
+          dropProxy(sessionId);
           return el;
         }
       }
-      const key = `pool:${sessionId}`;
-      if (!views.get(key) && !poolRef.current.some((p) => p.key === key)) {
-        if (!url) throw new Error('the tab has no page yet — call open first');
-        setPool((prev) => [...prev, { key, src: url }]);
+      let proxy = proxies.current.get(sessionId);
+      if (!proxy) {
+        proxy = new HeadlessProxy(sessionId);
+        proxies.current.set(sessionId, proxy);
       }
-      const el = await waitForView(key, 10_000);
-      if (!el) throw new Error('no webview came up to run the command');
-      await settle(el);
-      return el;
+      return proxy;
     };
 
     const perform = async (cmd: Command): Promise<Record<string, unknown>> => {
@@ -229,8 +268,8 @@ export function useBrowserDriver(bridge: DriverBridge): ReactNode {
       if (op === 'close') {
         const binding = driven.current.get(sessionId);
         driven.current.delete(sessionId);
-        setPool((prev) => prev.filter((p) => p.key !== `pool:${sessionId}`));
-        if (binding) {
+        dropProxy(sessionId);
+        if (binding && !binding.headless) {
           const panel = b().getPanel(sessionId);
           const tabs = panel.tabs.filter((t) => t.id !== binding.tabId);
           b().patchPanel(sessionId, {
@@ -249,16 +288,26 @@ export function useBrowserDriver(bridge: DriverBridge): ReactNode {
       let binding = driven.current.get(sessionId);
       if (!binding && op === 'open') {
         const headless = args.headless === true;
-        const panel = b().getPanel(sessionId);
         const tabId = crypto.randomUUID().slice(0, 8);
-        const visible = !headless && b().selectedSession() === sessionId;
-        b().patchPanel(sessionId, {
-          tabs: [
-            ...panel.tabs,
-            { id: tabId, kind: 'browser', title: 'Agent tab', url: String(args.url), driven: true },
-          ],
-          ...(visible ? { active: tabId, open: true } : {}),
-        });
+        // A headless open never lists a tab or raises the panel; a visible
+        // one lists its driven tab, and raises the panel when on screen.
+        if (!headless) {
+          const panel = b().getPanel(sessionId);
+          const visible = b().selectedSession() === sessionId;
+          b().patchPanel(sessionId, {
+            tabs: [
+              ...panel.tabs,
+              {
+                id: tabId,
+                kind: 'browser',
+                title: 'Agent tab',
+                url: String(args.url),
+                driven: true,
+              },
+            ],
+            ...(visible ? { active: tabId, open: true } : {}),
+          });
+        }
         binding = { tabId, headless };
         driven.current.set(sessionId, binding);
       } else if (!binding) {
@@ -276,7 +325,7 @@ export function useBrowserDriver(bridge: DriverBridge): ReactNode {
         driven.current.set(sessionId, binding);
       }
 
-      const el = await target(sessionId, binding, tabUrl(sessionId, binding.tabId));
+      const el = await target(sessionId, binding);
 
       if (op === 'open' || op === 'goto') {
         const url = String(args.url);
@@ -348,27 +397,7 @@ export function useBrowserDriver(bridge: DriverBridge): ReactNode {
     });
   }, []);
 
-  return (
-    <div
-      aria-hidden
-      style={{
-        position: 'fixed',
-        left: -10_000,
-        top: 0,
-        width: 1280,
-        height: 800,
-        overflow: 'hidden',
-        pointerEvents: 'none',
-      }}
-    >
-      {pool.map((p) => (
-        <webview
-          key={p.key}
-          src={p.src}
-          ref={(el) => registerDrivenWebview(p.key, el as DrivenWebview | null)}
-          style={{ width: 1280, height: 800 }}
-        />
-      ))}
-    </div>
-  );
+  // The offscreen drive lives in the main process now, so the driver
+  // renders nothing; the panel owns every on-screen webview.
+  return null;
 }

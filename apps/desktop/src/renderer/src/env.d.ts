@@ -29,6 +29,15 @@ interface Window {
     openExternal(url: string): Promise<void>;
     browserAuthenticated(origin: string): Promise<boolean>;
     browserCapture(webContentsId: number): Promise<string | null>;
+    hbNavigate(
+      sessionId: string,
+      url: string,
+    ): Promise<{ url: string; title: string; wcId: number }>;
+    hbExec(
+      sessionId: string,
+      code: string,
+    ): Promise<{ result: unknown; url: string; title: string; wcId: number }>;
+    hbClose(sessionId: string): Promise<void>;
     connectorLogin(id: string): Promise<{ connector?: string; error?: string }>;
     sandboxSetup(): Promise<{ cancelled: boolean; status: string }>;
     realmShow(

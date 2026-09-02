@@ -267,6 +267,48 @@ async function start(): Promise<void> {
     return image.toPNG().toString('base64');
   });
 
+  // The headless half of the driven browser (§7.11): a hidden window per
+  // session on the one persistent profile, for a `headless` open or a
+  // session the user is not viewing. A hidden `BrowserWindow` loads and
+  // runs script reliably where an offscreen `<webview>` guest does not,
+  // and shares the default session's cookies with the visible tabs.
+  const headlessWindows = new Map<string, BrowserWindow>();
+  const headlessWindow = (sessionId: string): BrowserWindow => {
+    const existing = headlessWindows.get(sessionId);
+    if (existing && !existing.isDestroyed()) return existing;
+    const win = new BrowserWindow({
+      show: false,
+      width: 1280,
+      height: 800,
+      webPreferences: { session: session.defaultSession, backgroundThrottling: false },
+    });
+    headlessWindows.set(sessionId, win);
+    return win;
+  };
+  const headlessInfo = (win: BrowserWindow) => ({
+    url: win.webContents.getURL(),
+    title: win.webContents.getTitle(),
+    wcId: win.webContents.id,
+  });
+  ipcMain.handle('hs:hb:navigate', async (_event, sessionId: string, url: string) => {
+    const win = headlessWindow(String(sessionId));
+    await win.loadURL(String(url)).catch(() => {
+      // A redirect chain aborts the first load; the info below reports
+      // wherever the page settled.
+    });
+    return headlessInfo(win);
+  });
+  ipcMain.handle('hs:hb:exec', async (_event, sessionId: string, code: string) => {
+    const win = headlessWindow(String(sessionId));
+    const result = await win.webContents.executeJavaScript(String(code), true);
+    return { result, ...headlessInfo(win) };
+  });
+  ipcMain.handle('hs:hb:close', (_event, sessionId: string) => {
+    const win = headlessWindows.get(String(sessionId));
+    if (win && !win.isDestroyed()) win.destroy();
+    headlessWindows.delete(String(sessionId));
+  });
+
   // The one elevated step (§9): provisions the sandbox account and the
   // network fence behind a single UAC prompt. Dismissal is a choice the
   // settings page reports, not an error.
