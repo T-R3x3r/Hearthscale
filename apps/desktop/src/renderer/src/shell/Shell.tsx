@@ -291,6 +291,15 @@ export function Shell() {
       const cur = m[memKey] ?? {};
       return { ...m, [memKey]: { ...cur, panel: { ...(cur.panel ?? PANEL_DEFAULT), ...patch } } };
     });
+  // Opening the panel lands on a tab that is already open; the chooser
+  // shows only when there is none.
+  const togglePanel = () =>
+    patchPanel({
+      open: !panel.open,
+      ...(!panel.open && panel.active === null && panel.tabs.length
+        ? { active: panel.tabs[panel.tabs.length - 1].id }
+        : {}),
+    });
 
   // A link anywhere in the shell — a chat message, a card — opens in the
   // panel browser, never by navigating the app away. The ref keeps the
@@ -326,7 +335,7 @@ export function Shell() {
         setCollapsed((c) => !c);
       } else if (key === '.') {
         e.preventDefault();
-        patchPanel({ open: !panel.open });
+        togglePanel();
       } else if (key === 't') {
         e.preventDefault();
         const id = newTabId();
@@ -661,7 +670,7 @@ export function Shell() {
               {showChat && (
                 <span
                   className="hs-tipwrap hs-hovmut"
-                  onClick={() => patchPanel({ open: !panel.open })}
+                  onClick={togglePanel}
                   style={{
                     position: 'relative',
                     display: 'grid',
