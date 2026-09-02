@@ -1627,10 +1627,16 @@ mode that looks like a boundary is the fallback rule 10 forbids.
   runs in) and the paths a card approved — never a blanket home grant — and
   the deny-read set is stamped only where it carves an allowed tree (a deny
   outside every grant is structural already, since the account starts with no
-  reach). Two consequences, both verified on Windows 2026-09-02 and left as
-  documented limits, not worked around: a shell rooted at `~` pays the
-  one-time home-stamp on its first command; and a **stdio connector whose
-  command script lives outside its own folder and the machine-wide roots**
+  reach). Two consequences, both verified on Windows 2026-09-02: a shell
+  rooted at `~` pays a one-time home-stamp on its first command — ~14 s for
+  ~3M files, but on a home holding a synced folder (Dropbox locks every
+  entry) it runs past srt-win's 60 s grant timeout and the command fails, so
+  the chat app roots its shell at a small `~/Hearthscale` workspace instead
+  (created on first use, stamped in milliseconds) while its file kit reaches
+  the rest of home unsandboxed, and a command touching a file outside the
+  workspace raises the violation card (decided 2026-09-02); and a **stdio
+  connector whose command script lives outside its own folder and the
+  machine-wide roots**
   (`Program Files`, `Windows`, `ProgramData`) cannot be reached by the sandbox
   account, because srt-win grants ancestor traverse only for the working tree,
   not for arbitrary `allowRead` paths — such a connector shows `failed` rather
