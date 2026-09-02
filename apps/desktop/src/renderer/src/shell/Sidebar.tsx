@@ -32,8 +32,6 @@ export interface SidebarProps {
   onNewSession: (appId: string) => void;
   onAppMenu: (appId: string, e: ReactMouseEvent<HTMLElement>) => void;
   onSessionMenu: (id: string, e: ReactMouseEvent<HTMLElement>) => void;
-  /** Opens the place to find and install more plugins. */
-  onMarketplace: () => void;
 }
 
 function RowAction({
@@ -165,9 +163,8 @@ export function Sidebar(props: SidebarProps) {
           })}
         </div>
         <span
-          title="Plugin Marketplace"
+          title="Plugin Marketplace (coming soon)"
           className="hs-glassbtn"
-          onClick={props.onMarketplace}
           style={{
             display: 'grid',
             placeItems: 'center',
@@ -175,7 +172,6 @@ export function Sidebar(props: SidebarProps) {
             height: 40,
             borderRadius: 8,
             color: 'var(--text)',
-            cursor: 'pointer',
             marginTop: 4,
             flex: 'none',
           }}
@@ -401,7 +397,7 @@ export function Sidebar(props: SidebarProps) {
       >
         <div
           className="hs-glassbtn"
-          onClick={props.onMarketplace}
+          title="Coming soon"
           style={{
             position: 'relative',
             display: 'flex',
@@ -414,7 +410,6 @@ export function Sidebar(props: SidebarProps) {
             fontSize: 12.5,
             fontWeight: 600,
             color: 'var(--text)',
-            cursor: 'pointer',
             userSelect: 'none',
             marginTop: 2,
           }}

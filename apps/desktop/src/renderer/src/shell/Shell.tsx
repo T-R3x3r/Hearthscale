@@ -495,10 +495,6 @@ export function Shell() {
               setMenuSession(id);
               openMenu('session', e);
             }}
-            onMarketplace={() => {
-              setSettingsPage('connectors');
-              setSettingsOpen(true);
-            }}
           />
         </div>
 
