@@ -7,7 +7,7 @@ import { bootPlugins } from './plugins.tsx';
 
 interface Appearance {
   scheme: 'system' | 'light' | 'dark';
-  theme: { name: string; base: 'light' | 'dark'; css: string } | null;
+  theme: { name: string; light: string; dark: string } | null;
 }
 
 /** The machine-shared appearance, from the daemon's local plane. A daemon
@@ -28,8 +28,7 @@ void (async () => {
     <StrictMode>
       <ThemeRoot
         theme={a.scheme}
-        themeCss={a.theme?.css}
-        themeBase={a.theme?.base}
+        palettes={a.theme ? { light: a.theme.light, dark: a.theme.dark } : undefined}
         style={{ minHeight: '100vh' }}
       >
         <App />

@@ -6,13 +6,10 @@ export interface ThemeRootProps {
   children?: ReactNode;
   /** `system` follows the OS setting; `light`/`dark` pin the palette. */
   theme?: ThemePreference;
-  /** A community theme's stylesheet, injected after the base theme so its
-   *  rules win the cascade at equal specificity. */
-  themeCss?: string;
-  /** The built-in palette the community theme extends. When set it pins
-   *  `data-theme`, overriding `theme` — the stylesheet must always sit on
-   *  the palette it was written for. */
-  themeBase?: 'light' | 'dark';
+  /** A colourway's two token stylesheets. The one for the resolved scheme
+   *  is injected after the base theme so its rules win the cascade at
+   *  equal specificity. */
+  palettes?: { light: string; dark: string };
   className?: string;
   style?: CSSProperties;
 }
@@ -39,8 +36,7 @@ function systemTheme(): 'light' | 'dark' {
 export function ThemeRoot({
   children,
   theme = 'system',
-  themeCss,
-  themeBase,
+  palettes,
   className,
   style,
 }: ThemeRootProps) {
@@ -63,10 +59,10 @@ export function ThemeRoot({
   return (
     <div
       className={className ? `hs-app ${className}` : 'hs-app'}
-      data-theme={themeBase ?? resolved}
+      data-theme={resolved}
       style={style}
     >
-      {themeCss ? <style>{themeCss}</style> : null}
+      {palettes ? <style>{palettes[resolved]}</style> : null}
       {children}
     </div>
   );

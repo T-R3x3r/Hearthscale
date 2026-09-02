@@ -55,11 +55,12 @@ export function RealmSlot({
     if (!element) return;
     const report = () => {
       const rect = element.getBoundingClientRect();
+      const zoom = window.hearthscale.zoomFactor();
       window.hearthscale.realmShow(app, slot, {
-        x: Math.round(rect.x),
-        y: Math.round(rect.y),
-        width: Math.round(rect.width),
-        height: Math.round(rect.height),
+        x: Math.round(rect.x * zoom),
+        y: Math.round(rect.y * zoom),
+        width: Math.round(rect.width * zoom),
+        height: Math.round(rect.height * zoom),
       });
     };
     report();

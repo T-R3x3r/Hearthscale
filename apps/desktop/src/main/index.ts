@@ -21,7 +21,7 @@ import {
   shell,
   webContents,
 } from 'electron';
-import { loadTheme, readAppearance, themeColor } from '../shared/appearance.ts';
+import { BUILT_IN, loadColourway, readAppearance, themeColor } from '../shared/appearance.ts';
 import { PLATFORM_API, type PlatformHello } from '@hearthscale/contract';
 import {
   KeychainSecretStore,
@@ -142,28 +142,31 @@ async function start(): Promise<void> {
   // which mangles argv entries containing spaces.
   process.env.HEARTHSCALE_DATA_DIR = dataDir;
   process.env.HEARTHSCALE_SHARED_DIR = sharedDir;
+  // The colourways that ship with the app, beside the user's own.
+  const bundledThemes = join(import.meta.dirname, '../../resources/themes');
+  process.env.HEARTHSCALE_BUNDLED_THEMES_DIR = bundledThemes;
 
   // The window paints its background before the renderer resolves the
   // palette; matching it here is what keeps the first frame from flashing
-  // the wrong scheme. A community theme pins the scheme to its base, and
-  // its own token values color the frame and the caption-button overlay.
+  // the wrong scheme. The selected colourway's palette for the scheme in
+  // effect colours the frame and the caption-button overlay.
   const frameColors = () => {
     const appearance = readAppearance(sharedDir, dataDir);
-    const theme = appearance.theme ? loadTheme(sharedDir, appearance.theme) : null;
-    const scheme =
-      theme?.base ??
-      (appearance.scheme === 'system'
+    const scheme: 'dark' | 'light' =
+      appearance.scheme === 'system'
         ? nativeTheme.shouldUseDarkColors
           ? 'dark'
           : 'light'
-        : appearance.scheme);
+        : appearance.scheme;
+    const colourway = appearance.theme
+      ? loadColourway([join(sharedDir, 'themes'), bundledThemes], appearance.theme)
+      : null;
+    const css = colourway?.[scheme];
     return {
-      bg: (theme && themeColor(theme.css, 'bg')) ?? (scheme === 'dark' ? '#0b0b0c' : '#eef0f2'),
-      symbol:
-        (theme && themeColor(theme.css, 'capt')) ?? (scheme === 'dark' ? '#46484e' : '#b0b5be'),
-      source: (theme?.base ?? (appearance.scheme === 'system' ? 'system' : appearance.scheme)) as
-        'system' | 'light' | 'dark',
-      scheme: scheme as 'dark' | 'light',
+      bg: (css && themeColor(css, 'bg')) ?? BUILT_IN[scheme].bg,
+      symbol: (css && themeColor(css, 'capt')) ?? BUILT_IN[scheme].capt,
+      source: appearance.scheme,
+      scheme,
     };
   };
   const { bg, symbol, source } = frameColors();

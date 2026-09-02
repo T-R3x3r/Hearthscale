@@ -32,6 +32,7 @@ Scopes:
 | `hs-in`, `hs-ta`, `hs-ph-icon`                     | a text input, a textarea, a placeholder with a leading icon   |
 | `hs-navhead`, `hs-setrow`, `hs-chip`               | a settings nav section label, a settings row, a choice chip   |
 | `hs-grantrow`                                      | one grant in the permissions lists; its actions show on hover |
+| `hs-range`, `hs-tile`                              | a settings slider; a scheme or colourway tile                 |
 | `hs-flash`                                         | the row a settings search hit landed on                       |
 
 ## Shell interaction states

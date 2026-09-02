@@ -1,31 +1,23 @@
 /**
- * The appearance preference and the community-theme loader, shared by the
- * main process (window background color) and the preload script (what the
+ * The appearance preference and the colourway loader, shared by the main
+ * process (window background colour) and the preload script (what the
  * renderer paints).
  *
- * `appearance.json` in the machine-wide shared directory sets scheme and
- * theme for every Hearthscale app; a file of the same name in an app's own
- * data directory overrides either field for that app alone. A theme is a
- * folder under `<shared>/themes/<name>/` holding `manifest.json` (with the
- * `base` palette it extends) and `theme.css`.
+ * `appearance.json` in the machine-wide shared directory sets the scheme,
+ * the colourway, the glass opacity and the two text sizes for every
+ * Hearthscale app; a file of the same name in an app's own data directory
+ * overrides any field for that app alone. A colourway is a folder holding
+ * `manifest.json` (its display name), `light.css` and `dark.css` — one
+ * token stylesheet per scheme, injected for the scheme in effect. Folders
+ * are looked up in each directory given, in order: the user's own first,
+ * then the set bundled with the app.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { CHAT_SIZE, GLASS, UI_SIZE, type Appearance, type Colourway } from './palette.ts';
 
-export type Scheme = 'system' | 'light' | 'dark';
-
-export interface Appearance {
-  scheme: Scheme;
-  /** Folder name under `<shared>/themes/`, or null for the built-in look. */
-  theme: string | null;
-}
-
-export interface LoadedTheme {
-  name: string;
-  /** The built-in palette the stylesheet extends; pins `data-theme`. */
-  base: 'light' | 'dark';
-  css: string;
-}
+export type { Appearance, Colourway, Scheme } from './palette.ts';
+export { BUILT_IN, themeColor } from './palette.ts';
 
 function readJson(path: string): Record<string, unknown> {
   try {
@@ -39,6 +31,12 @@ function readJson(path: string): Record<string, unknown> {
   }
 }
 
+function clamped(value: unknown, range: { min: number; max: number; default: number }): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(range.max, Math.max(range.min, Math.round(value)))
+    : range.default;
+}
+
 export function readAppearance(sharedDir: string, dataDir: string): Appearance {
   const merged = {
     ...readJson(join(sharedDir, 'appearance.json')),
@@ -49,34 +47,59 @@ export function readAppearance(sharedDir: string, dataDir: string): Appearance {
   return {
     scheme: scheme === 'light' || scheme === 'dark' ? scheme : 'system',
     theme: typeof theme === 'string' && theme.length > 0 ? theme : null,
+    glass: clamped(merged.glass, GLASS),
+    uiSize: clamped(merged.uiSize, UI_SIZE),
+    chatSize: clamped(merged.chatSize, CHAT_SIZE),
   };
 }
 
-/** The literal value a theme stylesheet assigns to a token, for consumers
- *  outside the CSS cascade (window background, caption-button overlay).
- *  Only plain color literals are found; a token built from var() chains
- *  yields undefined and the scheme default applies. The last assignment
- *  wins, matching the cascade within one stylesheet. */
-export function themeColor(css: string, token: string): string | undefined {
-  const matches = [
-    ...css.matchAll(new RegExp(`--${token}:\\s*(#[0-9a-fA-F]{3,8}|rgba?\\([^)]*\\))`, 'g')),
-  ];
-  return matches.at(-1)?.[1];
+function readColourway(base: string, folder: string): Colourway | null {
+  const dir = join(base, folder);
+  const manifest = readJson(join(dir, 'manifest.json'));
+  if (typeof manifest.name !== 'string' || !manifest.name) return null;
+  try {
+    return {
+      folder,
+      name: manifest.name,
+      light: readFileSync(join(dir, 'light.css'), 'utf8'),
+      dark: readFileSync(join(dir, 'dark.css'), 'utf8'),
+    };
+  } catch {
+    return null;
+  }
 }
 
-/** A theme that is missing or malformed is reported and skipped — the app
- *  must always open, on the built-in look at worst. */
-export function loadTheme(sharedDir: string, name: string): LoadedTheme | null {
-  const dir = join(sharedDir, 'themes', name);
-  const manifest = readJson(join(dir, 'manifest.json'));
-  if (manifest.base !== 'light' && manifest.base !== 'dark') {
-    console.warn(`theme "${name}": manifest.json must declare "base": "light" | "dark"; skipped`);
-    return null;
+/** A colourway that is missing or malformed is reported and skipped — the
+ *  app must always open, on the built-in look at worst. */
+export function loadColourway(dirs: string[], folder: string): Colourway | null {
+  for (const base of dirs) {
+    if (!base) continue;
+    const found = readColourway(base, folder);
+    if (found) return found;
   }
-  try {
-    return { name, base: manifest.base, css: readFileSync(join(dir, 'theme.css'), 'utf8') };
-  } catch {
-    console.warn(`theme "${name}": theme.css is missing or unreadable; skipped`);
-    return null;
+  console.warn(
+    `colourway "${folder}": no folder holds manifest.json, light.css and dark.css; skipped`,
+  );
+  return null;
+}
+
+/** Every loadable colourway folder name across the directories, the first
+ *  directory winning a name that appears in several. */
+export function listColourways(dirs: string[]): string[] {
+  const seen = new Set<string>();
+  for (const base of dirs) {
+    if (!base) continue;
+    let entries;
+    try {
+      entries = readdirSync(base, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && !seen.has(entry.name) && readColourway(base, entry.name)) {
+        seen.add(entry.name);
+      }
+    }
   }
+  return [...seen];
 }

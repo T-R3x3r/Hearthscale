@@ -22,8 +22,12 @@ interface Window {
     token: string;
     appearance: {
       scheme: 'system' | 'light' | 'dark';
-      theme: { name: string; base: 'light' | 'dark'; css: string } | null;
+      theme: string | null;
+      glass: number;
+      uiSize: number;
+      chatSize: number;
     };
+    colourway: { folder: string; name: string; light: string; dark: string } | null;
     platform: string;
     openPath(path: string): Promise<string>;
     openExternal(url: string): Promise<void>;
@@ -51,9 +55,20 @@ interface Window {
     onPanelStep(fn: (direction: 'back' | 'forward') => void): () => void;
     onCaptionHover(fn: (index: number) => void): void;
     onMaximized(fn: (maximized: boolean) => void): void;
-    loadTheme(name: string): { name: string; base: 'light' | 'dark'; css: string } | null;
-    listThemes(): string[];
-    setAppearance(next: { scheme: 'system' | 'light' | 'dark'; theme: string | null }): void;
+    loadColourway(
+      folder: string,
+    ): { folder: string; name: string; light: string; dark: string } | null;
+    listColourways(): string[];
+    themesDir: string;
+    setAppearance(next: {
+      scheme: 'system' | 'light' | 'dark';
+      theme: string | null;
+      glass: number;
+      uiSize: number;
+      chatSize: number;
+    }): void;
+    setZoom(factor: number): void;
+    zoomFactor(): number;
     keybindings: Record<string, string | null>;
     setKeybindings(next: Record<string, string | null>): void;
   };

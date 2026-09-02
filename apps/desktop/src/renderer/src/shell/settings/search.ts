@@ -39,17 +39,39 @@ const FIXED: SettingsHit[] = [
     sub: 'Install updates in the background',
   },
   {
-    id: 'mode',
+    id: 'scheme',
     page: 'appearance',
-    title: 'Mode',
-    sub: 'Dark or light',
-    keywords: 'scheme colour color',
+    title: 'Colour scheme',
+    sub: 'System, light or dark',
+    keywords: 'mode theme color',
   },
   {
-    id: 'theme',
+    id: 'colourway',
     page: 'appearance',
-    title: 'Theme',
-    sub: 'The built-in look or a community theme',
+    title: 'Colourway',
+    sub: 'The built-in look or a recolour',
+    keywords: 'theme color palette accent',
+  },
+  {
+    id: 'glass',
+    page: 'appearance',
+    title: 'Glass opacity',
+    sub: 'How solid the frosted surfaces are',
+    keywords: 'blur transparent',
+  },
+  {
+    id: 'uisize',
+    page: 'appearance',
+    title: 'Interface size',
+    sub: 'Everything outside the conversation',
+    keywords: 'zoom font typography',
+  },
+  {
+    id: 'chatsize',
+    page: 'appearance',
+    title: 'Chat text size',
+    sub: 'The conversation body text',
+    keywords: 'font typography',
   },
   {
     id: 'device',
@@ -123,7 +145,7 @@ export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): Settin
   }, [open]);
 
   return useMemo(() => {
-    const themes = open ? window.hearthscale.listThemes() : [];
+    const themes = open ? window.hearthscale.listColourways() : [];
     return [
       ...CORE_PAGES.map((p) => ({ id: 'page', page: p.id, title: p.name })),
       ...apps.map((a) => ({
@@ -133,7 +155,12 @@ export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): Settin
         sub: a.manifest.description,
       })),
       ...FIXED,
-      ...themes.map((t) => ({ id: 'theme', page: 'appearance', title: t, sub: 'Community theme' })),
+      ...themes.map((t) => ({
+        id: 'colourway',
+        page: 'appearance',
+        title: window.hearthscale.loadColourway(t)?.name ?? t,
+        sub: 'Colourway',
+      })),
       ...connectors.map((c) => ({
         id: `c-${c.config.id}`,
         page: 'connectors',

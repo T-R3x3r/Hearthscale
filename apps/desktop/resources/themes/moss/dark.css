@@ -1,0 +1,90 @@
+/* Moss, dark: forest black with a soft green accent. Token values only. */
+.hs-app[data-theme] .hs-shell {
+  --bg: #080c09;
+  --fadeL:
+    radial-gradient(
+      460px 360px at 2% 0%,
+      rgba(90, 190, 120, 0.16) 0%,
+      rgba(90, 190, 120, 0.1) 35%,
+      rgba(90, 190, 120, 0.04) 60%,
+      rgba(90, 190, 120, 0) 85%
+    ),
+    radial-gradient(
+      480px 600px at 9% 50%,
+      rgba(60, 160, 140, 0.11) 0%,
+      rgba(60, 160, 140, 0.06) 40%,
+      rgba(60, 160, 140, 0) 85%
+    ),
+    radial-gradient(
+      560px 200px at 62% 0%,
+      rgba(150, 200, 90, 0.11) 0%,
+      rgba(150, 200, 90, 0.06) 45%,
+      rgba(150, 200, 90, 0) 85%
+    ),
+    radial-gradient(
+      420px 460px at 2% 102%,
+      rgba(100, 180, 110, 0.1) 0%,
+      rgba(100, 180, 110, 0.05) 45%,
+      rgba(100, 180, 110, 0) 85%
+    ),
+    radial-gradient(
+      600px 230px at 45% -8%,
+      rgba(200, 190, 110, 0.08) 0%,
+      rgba(200, 190, 110, 0.04) 45%,
+      rgba(200, 190, 110, 0) 85%
+    );
+  --glassrgb: 14 20 15;
+  --glassa: 0.42;
+  --gloss: linear-gradient(
+    180deg,
+    rgba(210, 240, 215, 0.07),
+    rgba(210, 240, 215, 0.02) 140px,
+    rgba(210, 240, 215, 0) 45%
+  );
+  --glossline: rgba(210, 240, 215, 0.1);
+  --text: #e8efe9;
+  --mut: #97a89b;
+  --dim: #616f64;
+  --capt: #3e4a41;
+  --win: #101612;
+  --winb: #232e26;
+  --line: #1a231d;
+  --card: #141c17;
+  --cardb: #283430;
+  --sline: #232e26;
+  --hov: rgba(130, 200, 150, 0.13);
+  --act: rgba(130, 200, 150, 0.2);
+  --btnhov: rgba(130, 200, 150, 0.2);
+  --scroll: rgba(210, 240, 215, 0.14);
+  --scrollhov: rgba(210, 240, 215, 0.3);
+  --accent: #5fbf6b;
+  --accent-grad: radial-gradient(
+    95% 130% at 50% 96%,
+    #e6f7e4 0%,
+    #b4e6b0 22%,
+    #74c97a 48%,
+    #3f9e4c 72%,
+    #2d7a3a 100%
+  );
+  --accent-grad-off: radial-gradient(
+    95% 130% at 50% 96%,
+    #cfdccd 0%,
+    #a9bfa8 22%,
+    #7f9a80 48%,
+    #627c64 72%,
+    #4f6551 100%
+  );
+  --accent-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
+    0 2px 8px rgba(70, 170, 90, 0.35);
+  --accent-ink: #072010;
+  --bubu: #eef4ef;
+  --bubut: #0c130e;
+  --buba: #182219;
+  --bubat: #e8efe9;
+  --tiprgb: 18 26 20;
+  --tipa: 0.3;
+  --tipline: rgba(210, 240, 215, 0.14);
+  --glimmer: rgba(210, 240, 215, 0.45);
+  --barbg: rgba(9, 14, 10, 0.3);
+}

@@ -1,14 +1,23 @@
 /**
- * The renderer's live appearance. The preload reads the machine's choice at
- * boot; changing it here writes the file — which the main process watches to
- * recolour the window frame — and re-renders the theme root, so switching a
- * colourway or a community theme never reloads the window.
+ * The renderer's live appearance: the preference the preload read at boot,
+ * with the selected colourway loaded. A change writes the shared file — the
+ * main process watches it to recolour the window frame — and re-renders the
+ * theme root, so switching anything never reloads the window.
  */
 import { useSyncExternalStore } from 'react';
 
-type Appearance = Window['hearthscale']['appearance'];
+type Prefs = Window['hearthscale']['appearance'];
+type Colourway = NonNullable<Window['hearthscale']['colourway']>;
 
-let current: Appearance = window.hearthscale.appearance;
+export interface LiveAppearance {
+  prefs: Prefs;
+  colourway: Colourway | null;
+}
+
+let current: LiveAppearance = {
+  prefs: window.hearthscale.appearance,
+  colourway: window.hearthscale.colourway,
+};
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -16,14 +25,18 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function useAppearance(): Appearance {
+export function useAppearance(): LiveAppearance {
   return useSyncExternalStore(subscribe, () => current);
 }
 
-/** Persists the choice and applies it in place. `theme: null` is the
- *  built-in look. */
-export function applyAppearance(scheme: 'dark' | 'light', theme: string | null): void {
-  window.hearthscale.setAppearance({ scheme, theme });
-  current = { scheme, theme: theme ? window.hearthscale.loadTheme(theme) : null };
+/** Persists the changed fields and applies them in place. `theme: null` is
+ *  the built-in look. */
+export function applyAppearance(patch: Partial<Prefs>): void {
+  const prefs = { ...current.prefs, ...patch };
+  window.hearthscale.setAppearance(prefs);
+  current = {
+    prefs,
+    colourway: prefs.theme ? window.hearthscale.loadColourway(prefs.theme) : null,
+  };
   for (const listener of listeners) listener();
 }

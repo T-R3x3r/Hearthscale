@@ -5,10 +5,15 @@
  * appearance and keybinding controls the settings surface needs. Everything else the renderer does goes over that
  * HTTP API, exactly like every other surface.
  */
-import { readdirSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { contextBridge, ipcRenderer } from 'electron';
-import { loadTheme, readAppearance, type Scheme } from '../shared/appearance.ts';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
+import {
+  listColourways,
+  loadColourway,
+  readAppearance,
+  type Appearance,
+} from '../shared/appearance.ts';
 import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
 
 // Where the session server listens and the keychain token that speaks to
@@ -19,6 +24,8 @@ const conn = ipcRenderer.sendSync('hs:conn') as { url: string; token: string };
 const sharedDir = process.env.HEARTHSCALE_SHARED_DIR ?? '';
 const dataDir = process.env.HEARTHSCALE_DATA_DIR ?? '';
 const appearance = readAppearance(sharedDir, dataDir);
+const themesDir = join(sharedDir, 'themes');
+const themeDirs = [themesDir, process.env.HEARTHSCALE_BUNDLED_THEMES_DIR ?? ''];
 
 interface OverlayGeometry {
   getTitlebarAreaRect: () => DOMRect;
@@ -31,7 +38,11 @@ const overlay =
 if (overlay) {
   // Where the page's half of the grab bar ends. The rect is empty until
   // the page has a layout, so the load is the first moment worth telling.
-  const report = () => ipcRenderer.send('hs:caption-area', overlay.getTitlebarAreaRect().width);
+  const report = () =>
+    ipcRenderer.send(
+      'hs:caption-area',
+      overlay.getTitlebarAreaRect().width * webFrame.getZoomFactor(),
+    );
   overlay.addEventListener('geometrychange', report);
   window.addEventListener('load', report);
 
@@ -121,28 +132,25 @@ contextBridge.exposeInMainWorld('hearthscale', {
     ipcRenderer.on('hs:maximized-changed', (_event, maximized: boolean) => fn(maximized));
     void ipcRenderer.invoke('hs:maximized').then(fn);
   },
-  appearance: {
-    scheme: appearance.scheme,
-    theme: appearance.theme ? loadTheme(sharedDir, appearance.theme) : null,
-  },
-  /** A community theme's manifest and stylesheet, for switching in place. */
-  loadTheme: (name: string) => loadTheme(sharedDir, name),
-  /** Theme folder names that carry a loadable manifest and stylesheet. */
-  listThemes: (): string[] => {
-    try {
-      return readdirSync(join(sharedDir, 'themes'), { withFileTypes: true })
-        .filter((f) => f.isDirectory() && loadTheme(sharedDir, f.name) !== null)
-        .map((f) => f.name);
-    } catch {
-      return [];
-    }
-  },
-  /** Writes the machine-shared appearance preference; the caller reloads
-   *  to apply it. `theme: null` selects the built-in look. */
-  setAppearance: (next: { scheme: Scheme; theme: string | null }): void => {
+  /** The appearance preference as the files hold it at boot. */
+  appearance,
+  /** The selected colourway's palettes, read from disk. */
+  colourway: appearance.theme ? loadColourway(themeDirs, appearance.theme) : null,
+  /** A colourway by folder name, for switching in place. */
+  loadColourway: (folder: string) => loadColourway(themeDirs, folder),
+  /** Every loadable colourway folder, the user's first, then the bundled. */
+  listColourways: () => listColourways(themeDirs),
+  /** The user's colourway folder, where a new one is dropped. */
+  themesDir,
+  /** Writes the machine-shared appearance preference; the caller applies it
+   *  in place. `theme: null` selects the built-in look. */
+  setAppearance: (next: Appearance): void => {
     writeFileSync(join(sharedDir, 'appearance.json'), JSON.stringify(next, null, 2));
     ipcRenderer.send('hs:appearance');
   },
+  /** The interface size: Chromium's page zoom. */
+  setZoom: (factor: number): void => webFrame.setZoomFactor(factor),
+  zoomFactor: (): number => webFrame.getZoomFactor(),
   /** The keybinding overrides as the file holds them at boot. */
   keybindings: readKeybindings(sharedDir),
   /** Writes the whole override map; the renderer applies it in place. */

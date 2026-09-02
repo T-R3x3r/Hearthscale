@@ -1,0 +1,85 @@
+/* Ocean, light: cool paper with a clear blue accent. Token values only. */
+.hs-app[data-theme] .hs-shell {
+  --bg: #edf2f7;
+  --fadeL:
+    radial-gradient(
+      460px 360px at 2% 0%,
+      rgba(120, 180, 240, 0.6) 0%,
+      rgba(120, 180, 240, 0.4) 35%,
+      rgba(120, 180, 240, 0.2) 60%,
+      rgba(120, 180, 240, 0) 85%
+    ),
+    radial-gradient(
+      480px 600px at 9% 50%,
+      rgba(90, 190, 210, 0.35) 0%,
+      rgba(90, 190, 210, 0.18) 40%,
+      rgba(90, 190, 210, 0) 85%
+    ),
+    radial-gradient(
+      560px 200px at 62% 0%,
+      rgba(130, 170, 250, 0.45) 0%,
+      rgba(130, 170, 250, 0.22) 45%,
+      rgba(130, 170, 250, 0) 85%
+    ),
+    radial-gradient(
+      420px 460px at 2% 102%,
+      rgba(110, 150, 240, 0.3) 0%,
+      rgba(110, 150, 240, 0.14) 45%,
+      rgba(110, 150, 240, 0) 85%
+    );
+  --glassrgb: 248 251 254;
+  --glassa: 0.4;
+  --gloss: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.55),
+    rgba(255, 255, 255, 0.2) 140px,
+    rgba(255, 255, 255, 0) 45%
+  );
+  --glossline: rgba(255, 255, 255, 0.75);
+  --text: #121a26;
+  --mut: #4a5a70;
+  --dim: #7a8aa0;
+  --capt: #aebbcc;
+  --win: #ffffff;
+  --winb: #d9e3ee;
+  --line: #e9eff5;
+  --card: #f7fafd;
+  --cardb: #d9e3ee;
+  --sline: rgba(20, 40, 70, 0.11);
+  --hov: rgba(90, 140, 200, 0.12);
+  --act: rgba(255, 255, 255, 0.55);
+  --btnhov: rgba(90, 140, 200, 0.2);
+  --scroll: rgba(20, 40, 70, 0.18);
+  --scrollhov: rgba(20, 40, 70, 0.34);
+  --accent: #1f6fd1;
+  --accent-grad: radial-gradient(
+    95% 130% at 50% 96%,
+    #e2f0ff 0%,
+    #a6d1ff 22%,
+    #5eaaff 48%,
+    #2a7fe6 72%,
+    #1c62b8 100%
+  );
+  --accent-grad-off: radial-gradient(
+    95% 130% at 50% 96%,
+    #c3d3e6 0%,
+    #9db2cc 22%,
+    #6f8fb3 48%,
+    #557596 72%,
+    #435f7c 100%
+  );
+  --accent-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
+    0 2px 8px rgba(60, 140, 240, 0.35);
+  --accent-ink: #061527;
+  --bubu: #1b2635;
+  --bubut: #f4f8fc;
+  --buba: #eaf0f7;
+  --bubat: #121a26;
+  --tiprgb: 250 252 254;
+  --tipa: 0.86;
+  --tipline: rgba(20, 40, 70, 0.12);
+  --glimmer: rgba(255, 255, 255, 0.95);
+  --barbg: rgba(205, 215, 228, 0.3);
+  --wshadow: 0 2px 8px rgba(30, 60, 100, 0.08), -8px 10px 48px rgba(30, 60, 100, 0.12);
+}

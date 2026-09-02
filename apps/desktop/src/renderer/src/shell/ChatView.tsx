@@ -1369,7 +1369,7 @@ const AssistantTurn = memo(function AssistantTurn({
           <div
             className="hs-md"
             style={{
-              fontSize: 15,
+              fontSize: 'var(--chat-size)',
               lineHeight: 1.65,
               color: 'var(--text)',
               margin: '6px 0 2px',

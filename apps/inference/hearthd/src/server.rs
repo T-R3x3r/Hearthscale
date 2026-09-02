@@ -374,9 +374,11 @@ fn read_json_file(path: &std::path::Path) -> serde_json::Value {
         .unwrap_or(serde_json::Value::Null)
 }
 
-/// The machine-shared appearance preference with the selected theme's
-/// stylesheet, for the shell UI. Mirrors the desktop app's reader: the
-/// shared file first, this app's own data-dir file overriding per field.
+/// The machine-shared appearance preference with the selected colourway's
+/// two palettes, for the shell UI. Mirrors the desktop app's reader: the
+/// shared file first, this app's own data-dir file overriding per field. A
+/// colourway is a folder under the shared themes directory holding
+/// `manifest.json` (its name), `light.css` and `dark.css`.
 async fn local_appearance() -> Response {
     let shared = crate::paths::shared_dir();
     let mut scheme = "system".to_string();
@@ -395,16 +397,13 @@ async fn local_appearance() -> Response {
             theme_name = t.as_str().map(String::from);
         }
     }
-    let theme = theme_name.and_then(|name| {
-        let dir = shared.join("themes").join(&name);
+    let theme = theme_name.and_then(|folder| {
+        let dir = shared.join("themes").join(&folder);
         let manifest = read_json_file(&dir.join("manifest.json"));
-        let base = manifest
-            .get("base")?
-            .as_str()
-            .filter(|b| matches!(*b, "light" | "dark"))?
-            .to_string();
-        let css = std::fs::read_to_string(dir.join("theme.css")).ok()?;
-        Some(json!({ "name": name, "base": base, "css": css }))
+        let name = manifest.get("name")?.as_str()?.to_string();
+        let light = std::fs::read_to_string(dir.join("light.css")).ok()?;
+        let dark = std::fs::read_to_string(dir.join("dark.css")).ok()?;
+        Some(json!({ "name": name, "light": light, "dark": dark }))
     });
     Json(json!({ "scheme": scheme, "theme": theme })).into_response()
 }

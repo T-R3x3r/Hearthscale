@@ -53,6 +53,10 @@
 }
 
 .hs-app {
+  /* The user's glass opacity factor (-1..1 around the designed look) and
+     chat text size; the desktop sets both inline on this root. */
+  --gs: 0;
+  --chat-size: 15px;
   /* surfaces */
   --bg: #f8f7f4;
   --side: #f1efea;
@@ -164,7 +168,12 @@
       rgba(94, 150, 196, 0.03) 60%,
       rgba(94, 150, 196, 0) 85%
     );
-  --glass: rgba(19, 19, 21, 0.42);
+  --glassrgb: 19 19 21;
+  --glassa: 0.42;
+  --glass: rgb(
+    var(--glassrgb) /
+      calc(var(--glassa) * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * (1 - var(--glassa)))
+  );
   --gloss: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.07),
@@ -210,7 +219,12 @@
   --bubut: #101115;
   --buba: #1f2026;
   --bubat: #ebedf2;
-  --tipbg: rgba(26, 26, 30, 0.28);
+  --tiprgb: 26 26 30;
+  --tipa: 0.28;
+  --tipbg: rgb(
+    var(--tiprgb) /
+      calc(var(--tipa) * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * (1 - var(--tipa)))
+  );
   --tipline: rgba(255, 255, 255, 0.14);
   --grain: 0.016;
   --btnhov: rgba(158, 166, 182, 0.19);
@@ -272,7 +286,8 @@
       rgba(150, 192, 228, 0.13) 60%,
       rgba(150, 192, 228, 0) 85%
     );
-  --glass: rgba(250, 251, 252, 0.4);
+  --glassrgb: 250 251 252;
+  --glassa: 0.4;
   --gloss: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.55),
@@ -302,7 +317,8 @@
      The dark colorway darkens whatever shows through, so its light ink
      survives; here both the popup's ink and the page's are dark, and at a
      tint they collide. */
-  --tipbg: rgba(252, 252, 253, 0.86);
+  --tiprgb: 252 252 253;
+  --tipa: 0.86;
   --tipline: rgba(20, 20, 30, 0.12);
   --btnhov: rgba(120, 127, 145, 0.2);
   --capt: #b0b5be;
@@ -603,6 +619,26 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
+/* A settings slider on the shell token set. */
+.hs-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 180px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--hov);
+  outline: none;
+}
+.hs-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text);
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
 .hs-url {
   background: var(--hov);
   box-shadow: inset 0 1px 0 var(--glossline);
