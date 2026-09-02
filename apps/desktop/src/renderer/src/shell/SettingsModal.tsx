@@ -15,7 +15,7 @@ import type {
   TrustState,
 } from '@hearthscale/contract';
 import {
-  ClockIcon,
+  ClockGlyph,
   CloseGlyph,
   GearGlyph,
   KeyboardGlyph,
@@ -55,7 +55,7 @@ const CORE_PAGES: { id: PageId; name: string; icon: ReactNode }[] = [
   { id: 'general', name: 'General', icon: <GearGlyph size={14} /> },
   { id: 'appearance', name: 'Appearance', icon: <PaletteGlyph size={14} /> },
   { id: 'permissions', name: 'Permissions', icon: <LockClosedGlyph size={14} /> },
-  { id: 'schedules', name: 'Schedules', icon: <ClockIcon size={14} /> },
+  { id: 'schedules', name: 'Schedules', icon: <ClockGlyph size={14} /> },
   { id: 'keys', name: 'Keybindings', icon: <KeyboardGlyph size={14} /> },
   { id: 'providers', name: 'Providers', icon: <PackageGlyph size={14} /> },
   { id: 'connectors', name: 'Connectors', icon: <PlugGlyph size={14} /> },
@@ -630,13 +630,11 @@ export function SettingsModal({
                   borderRadius: 8,
                   fontSize: 12.5,
                   fontWeight: 600,
-                  color: '#241505',
+                  color: 'var(--accent-ink)',
                   cursor: 'pointer',
                   userSelect: 'none',
-                  background:
-                    'radial-gradient(95% 130% at 50% 96%,#fff3c4 0%,#ffd77e 22%,#ffab38 48%,#ef8409 72%,#cf6404 100%)',
-                  boxShadow:
-                    'inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1.5px 0 rgba(255,255,255,.6),0 2px 8px rgba(240,138,18,.35)',
+                  background: 'var(--accent-grad)',
+                  boxShadow: 'var(--accent-shadow)',
                 }}
               >
                 Enable
@@ -1449,11 +1447,11 @@ function ConnectorsPage() {
   );
 
   const stateColor: Record<string, string> = {
-    connected: 'var(--ok, #3fb950)',
+    connected: 'var(--ok)',
     connecting: 'var(--mut)',
     disabled: 'var(--mut)',
-    needs_auth: 'var(--warn, #d29922)',
-    needs_client_registration: 'var(--warn, #d29922)',
+    needs_auth: 'var(--warn)',
+    needs_client_registration: 'var(--warn)',
     failed: 'var(--bad)',
   };
 

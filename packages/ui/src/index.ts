@@ -160,6 +160,7 @@ export {
   ChevronRightGlyph,
   ChevronDownGlyph,
   LaptopGlyph,
+  ClockGlyph,
   CloudGlyph,
   CheckGlyph,
   SideWideGlyph,

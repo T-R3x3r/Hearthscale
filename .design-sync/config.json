@@ -27,6 +27,7 @@
     "ChevronDownIcon": "src/icons.tsx",
     "ChevronRightGlyph": "src/shell-icons.tsx",
     "ChevronUpIcon": "src/icons.tsx",
+    "ClockGlyph": "src/shell-icons.tsx",
     "ClockIcon": "src/icons.tsx",
     "CloseGlyph": "src/shell-icons.tsx",
     "CloseIcon": "src/icons.tsx",

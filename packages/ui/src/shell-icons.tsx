@@ -143,6 +143,10 @@ export const PackageGlyph = glyph(
 export const PlugGlyph = glyph(
   'M7 2.5h1.8V6h2.4V2.5H13V6h1.5v3.2a4.5 4.5 0 0 1-3.6 4.4v3.9H9.1v-3.9A4.5 4.5 0 0 1 5.5 9.2V6H7V2.5Z',
 );
+/** Schedules. @category Icons */
+export const ClockGlyph = glyph(
+  'M10 2.5a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15Zm-.8 3v4.9l3.7 2.2.8-1.4-2.9-1.7V5.5H9.2Z',
+);
 /** File-tree twisty. @category Icons */
 export const TreeChevronGlyph = glyph('M7.1 4.6 12.5 10l-5.4 5.4-1.5-1.5L9.5 10 5.6 6.1l1.5-1.5Z');
 

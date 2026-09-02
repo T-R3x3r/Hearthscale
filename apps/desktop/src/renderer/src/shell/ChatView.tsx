@@ -61,6 +61,29 @@ const GREETINGS = [
 ];
 
 /** Markdown reads as noise at preview size; the card wants the words. */
+/** The live turn's age, written straight into the span once a second so the
+ *  tick never re-renders the transcript. */
+function Elapsed({ since }: { since: number }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    const paint = () => {
+      if (ref.current) ref.current.textContent = formatElapsed(Date.now() - since);
+    };
+    paint();
+    const timer = setInterval(paint, 1000);
+    return () => clearInterval(timer);
+  }, [since]);
+  return <span ref={ref} style={{ fontVariantNumeric: 'tabular-nums' }} />;
+}
+
+function formatElapsed(ms: number): string {
+  const s = Math.floor(ms / 1000);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${s % 60}s`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
 function previewText(text: string): string {
   return text
     .replace(/```[\s\S]*?```/g, ' ')
@@ -726,8 +749,6 @@ export function ChatView(props: ChatViewProps) {
     setAsk(null);
   };
 
-  const elapsed = turnStart ? ((Date.now() - turnStart) / 1000).toFixed(1) : null;
-
   const toggleWorked = useCallback(
     (id: string) => setOpenWorked((m) => ({ ...m, [id]: !m[id] })),
     [],
@@ -836,7 +857,13 @@ export function ChatView(props: ChatViewProps) {
                   }}
                 />
                 <span style={{ fontSize: 11.5, color: 'var(--mut)' }}>
-                  Thinking{elapsed ? ` · ${elapsed}s` : ''}
+                  Thinking
+                  {turnStart !== null && (
+                    <>
+                      {' '}
+                      · <Elapsed since={turnStart} />
+                    </>
+                  )}
                 </span>
               </div>
             )}
@@ -1115,12 +1142,10 @@ function Composer({
               width: 30,
               height: 30,
               borderRadius: '50%',
-              background:
-                'radial-gradient(95% 130% at 50% 96%,#fff3c4 0%,#ffd77e 22%,#ffab38 48%,#ef8409 72%,#cf6404 100%)',
-              color: '#241505',
+              background: 'var(--accent-grad)',
+              color: 'var(--accent-ink)',
               cursor: 'pointer',
-              boxShadow:
-                'inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1.5px 0 rgba(255,255,255,.6),0 2px 8px rgba(240,138,18,.35)',
+              boxShadow: 'var(--accent-shadow)',
             }}
           >
             <svg width={12} height={12} viewBox="0 0 20 20">
@@ -1136,12 +1161,10 @@ function Composer({
               width: 30,
               height: 30,
               borderRadius: '50%',
-              background:
-                'radial-gradient(95% 130% at 50% 96%,#fff3c4 0%,#ffd77e 22%,#ffab38 48%,#ef8409 72%,#cf6404 100%)',
-              color: '#241505',
+              background: 'var(--accent-grad)',
+              color: 'var(--accent-ink)',
               cursor: 'pointer',
-              boxShadow:
-                'inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1.5px 0 rgba(255,255,255,.6),0 2px 8px rgba(240,138,18,.35)',
+              boxShadow: 'var(--accent-shadow)',
             }}
           >
             <SendGlyph size={18} />
@@ -1154,9 +1177,8 @@ function Composer({
               width: 30,
               height: 30,
               borderRadius: '50%',
-              background:
-                'radial-gradient(95% 130% at 50% 96%,#ecd7a8 0%,#dbb679 22%,#c39149 48%,#a97431 72%,#91601f 100%)',
-              color: '#3a2812',
+              background: 'var(--accent-grad-off)',
+              color: 'var(--accent-ink)',
               cursor: 'default',
               opacity: 0.6,
               boxShadow:
@@ -1671,13 +1693,11 @@ function ConnectorBindCard({ ask, onChoose }: { ask: Ask; onChoose: (c: string |
               borderRadius: 8,
               fontSize: 12.5,
               fontWeight: 600,
-              color: '#241505',
+              color: 'var(--accent-ink)',
               cursor: 'pointer',
               userSelect: 'none',
-              background:
-                'radial-gradient(95% 130% at 50% 96%,#fff3c4 0%,#ffd77e 22%,#ffab38 48%,#ef8409 72%,#cf6404 100%)',
-              boxShadow:
-                'inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1.5px 0 rgba(255,255,255,.6),0 2px 8px rgba(240,138,18,.35)',
+              background: 'var(--accent-grad)',
+              boxShadow: 'var(--accent-shadow)',
             }}
           >
             Use {choice.connector}
@@ -1868,13 +1888,11 @@ function PermissionAsk({
             borderRadius: 8,
             fontSize: 12.5,
             fontWeight: 600,
-            color: '#241505',
+            color: 'var(--accent-ink)',
             cursor: 'pointer',
             userSelect: 'none',
-            background:
-              'radial-gradient(95% 130% at 50% 96%,#fff3c4 0%,#ffd77e 22%,#ffab38 48%,#ef8409 72%,#cf6404 100%)',
-            boxShadow:
-              'inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1.5px 0 rgba(255,255,255,.6),0 2px 8px rgba(240,138,18,.35)',
+            background: 'var(--accent-grad)',
+            boxShadow: 'var(--accent-shadow)',
           }}
         >
           Allow
