@@ -1306,6 +1306,10 @@ ${styles}
       });
       if (!models) return;
 
+      // One recovery per turn: a request the model's window rejects is
+      // folded and sent again; a second rejection is the turn's error.
+      let recovered = false;
+
       for (;;) {
         const systemPrompt = await agent.prompt(sessionId);
         const agentTools = await agent.tools(sessionId);
@@ -1420,6 +1424,11 @@ ${styles}
           signal,
         });
 
+        // The estimate that triggers compaction counts characters; a
+        // request the model rejects for its size is the measurement that
+        // counts, and the round runs again over the folded view.
+        let overflow: string | null = null;
+
         for await (const step of steps) {
           switch (step.type) {
             case 'chunk':
@@ -1473,6 +1482,15 @@ ${styles}
               });
               break;
             case 'finished':
+              if (
+                step.reason === 'error' &&
+                !recovered &&
+                !step.partialText &&
+                /context size|exceed_context/i.test(step.error ?? '')
+              ) {
+                overflow = step.error ?? 'the request exceeded the context size';
+                break;
+              }
               if (step.reason === 'cancelled' || step.reason === 'error') {
                 await appendTree({
                   type: 'assistant',
@@ -1488,6 +1506,30 @@ ${styles}
               }
               break;
           }
+        }
+
+        if (overflow !== null) {
+          recovered = true;
+          const folded = await maybeCompact(store, sessionId, systemPrompt, {
+            provider: options.inference.provider,
+            summaryModel: models.summaryModel,
+            contextTokens: models.contextTokens,
+            signal,
+            force: true,
+          }).catch(() => null);
+          if (folded && !signal.aborted) {
+            emitEntry(sessionId, folded);
+            continue;
+          }
+          await appendTree({
+            type: 'assistant',
+            parts: [],
+            model: view.model ?? models.model,
+            inference: options.inference.providerId,
+            sandbox: sandboxLabel(agent.id),
+            stop: 'error',
+            error: overflow,
+          });
         }
 
         const followUps = turn.queue.splice(0);

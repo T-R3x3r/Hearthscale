@@ -46,8 +46,10 @@ export async function maybeCompact(
   const from = tailStart ? path.findIndex((e) => e.id === tailStart) : 0;
   const candidates = path.slice(Math.max(0, from));
 
-  // Keep the freshest quarter-budget, starting on a user entry so the
-  // tail reads as a complete exchange.
+  // Keep the freshest quarter-budget, starting on a user entry or on the
+  // assistant entry that opens a tool round, so the tail never splits a
+  // call from its results — a long chain of tool rounds inside one turn
+  // folds at a round boundary.
   let keep = candidates.length;
   let size = 0;
   while (keep > 0) {
@@ -55,7 +57,13 @@ export async function maybeCompact(
     if (size > options.contextTokens * 0.25) break;
     keep--;
   }
-  while (keep < candidates.length && candidates[keep].type !== 'user') keep++;
+  while (
+    keep < candidates.length &&
+    candidates[keep].type !== 'user' &&
+    candidates[keep].type !== 'assistant'
+  ) {
+    keep++;
+  }
   if (keep <= 0 || keep >= candidates.length) return null;
 
   const folded = candidates
