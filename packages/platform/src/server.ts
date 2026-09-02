@@ -376,7 +376,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
     const summary = store.summary(id);
     if (!summary) return c.json({ error: 'no such session' }, 404);
-    const agent = await apps.agent(summary.app).catch(() => null);
+    const agent = await apps.agent(summary.app, id).catch(() => null);
     if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
 
     if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) {
@@ -457,7 +457,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (active.has(id)) return c.json({ error: 'turn-running' }, 409);
     const summary = store.summary(id);
     if (!summary) return c.json({ error: 'no such session' }, 404);
-    const agent = await apps.agent(summary.app).catch(() => null);
+    const agent = await apps.agent(summary.app, id).catch(() => null);
     if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
     const models = await options.inference.ensure().catch(() => null);
     if (!models) return c.json({ error: 'inference-unreachable' }, 503);

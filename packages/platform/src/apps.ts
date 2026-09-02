@@ -155,6 +155,9 @@ export class AppSupervisor {
    *  backend pulls the bytes back through `files.bytes` without ever
    *  touching a path (§7.10). */
   private readonly readerHandles = new Map<string, string>();
+  /** The session of the turn currently driving each app, so an ask raised
+   *  as the app activates carries it and renders inline. */
+  private readonly activationSession = new Map<string, string>();
   private state: PersistedState = {};
 
   constructor(private readonly options: AppSupervisorOptions) {}
@@ -599,9 +602,13 @@ export class AppSupervisor {
 
   /** The app's agent, with the host running; null when the app is not
    *  enabled, has no agent, or cannot start. */
-  async agent(id: string): Promise<AgentInstance | null> {
+  async agent(id: string, sessionId?: string): Promise<AgentInstance | null> {
     const record = this.records.get(id);
     if (!record || !record.enabled || record.review || record.quarantined) return null;
+    // The session this turn runs in, so an ask the app raises while it
+    // activates — a connector bind on first use — names where its card
+    // renders: inline in this transcript, not a global overlay.
+    if (sessionId) this.activationSession.set(id, sessionId);
     const host = await this.ensureHost(record);
     if (!host.spec && !record.manifest.agent) return null;
     const spec: AgentSpec = host.spec ?? {
@@ -866,6 +873,7 @@ export class AppSupervisor {
         need.slot,
         params.purpose ?? need.purpose,
         need.tools,
+        this.activationSession.get(id),
       );
     });
 

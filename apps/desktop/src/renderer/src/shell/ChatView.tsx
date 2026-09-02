@@ -715,6 +715,12 @@ export function ChatView(props: ChatViewProps) {
     setAsk(null);
   };
 
+  const answerBind = async (connector: string | null) => {
+    if (!ask) return;
+    await answerAsk(ask.id, connector ? { allow: true, connector } : { allow: false });
+    setAsk(null);
+  };
+
   const elapsed = turnStart ? ((Date.now() - turnStart) / 1000).toFixed(1) : null;
 
   const toggleWorked = useCallback(
@@ -784,7 +790,10 @@ export function ChatView(props: ChatViewProps) {
               {({ message }) => renderTurn(message.id)}
             </ThreadPrimitive.Messages>
 
-            {ask && (
+            {ask && ask.kind === 'connector.bind' && (
+              <ConnectorBindCard ask={ask} onChoose={(c) => void answerBind(c)} />
+            )}
+            {ask && ask.kind !== 'connector.bind' && (
               <PermissionAsk
                 ask={ask}
                 onAllow={() => void answer(true)}
@@ -1566,7 +1575,96 @@ function sessionCardKind(kind: string): boolean {
     kind === 'tool' ||
     kind === 'sandbox.violation' ||
     kind === 'origin.read' ||
+    kind === 'connector.bind' ||
     kind.startsWith('app:')
+  );
+}
+
+/** The connector bind, inline in the transcript that triggered it (§8):
+ *  the app needs a connector for a slot, and each installed connector is
+ *  one clear button with its prompt cost, so a heavy connector is a
+ *  visible choice. */
+function ConnectorBindCard({ ask, onChoose }: { ask: Ask; onChoose: (c: string | null) => void }) {
+  const app = ask.principal.kind === 'app' ? ask.principal.id : 'An app';
+  const choices = ask.facts.choices ?? [];
+  return (
+    <div
+      style={{
+        margin: '8px 0 2px',
+        padding: '13px 15px',
+        borderRadius: 12,
+        border: '1px dashed var(--cardb)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <LockClosedGlyph size={13} style={{ color: 'var(--mut)' }} />
+        <span
+          style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 9.5,
+            letterSpacing: '0.12em',
+            color: 'var(--mut)',
+          }}
+        >
+          CONNECTOR
+        </span>
+      </div>
+      <span style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.6 }}>
+        <b>{app}</b> wants to use a connector for its{' '}
+        <span
+          style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 11.5,
+            padding: '1px 6px',
+            borderRadius: 6,
+            background: 'var(--hov)',
+          }}
+        >
+          {ask.facts.slot}
+        </span>{' '}
+        slot. {ask.facts.purpose}
+        {choices.length === 1 && <> It adds about {choices[0].tokenCost} tokens to every prompt.</>}
+      </span>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+        <span
+          onClick={() => onChoose(null)}
+          style={{
+            padding: '5px 14px',
+            borderRadius: 8,
+            fontSize: 12.5,
+            color: 'var(--text)',
+            cursor: 'pointer',
+            userSelect: 'none',
+          }}
+        >
+          Not now
+        </span>
+        {choices.map((choice) => (
+          <span
+            key={choice.connector}
+            onClick={() => onChoose(choice.connector)}
+            style={{
+              padding: '5px 16px',
+              borderRadius: 8,
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: '#241505',
+              cursor: 'pointer',
+              userSelect: 'none',
+              background:
+                'radial-gradient(95% 130% at 50% 96%,#fff3c4 0%,#ffd77e 22%,#ffab38 48%,#ef8409 72%,#cf6404 100%)',
+              boxShadow:
+                'inset 0 0 0 1px rgba(255,255,255,.22),inset 0 1.5px 0 rgba(255,255,255,.6),0 2px 8px rgba(240,138,18,.35)',
+            }}
+          >
+            Use {choice.connector}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
