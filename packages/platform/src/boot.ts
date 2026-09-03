@@ -270,7 +270,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     bus.subscribe((event) => {
       if (event.type !== 'connector/status') return;
       for (const binding of connectors.bindingsOf(event.connector)) {
-        apps.noticeConnectorChanged(binding.app, binding.slot);
+        apps.noticeConnectorChanged(binding.app, binding.connector);
       }
     });
     if (options.bundledAppsDir) {

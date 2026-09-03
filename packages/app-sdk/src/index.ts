@@ -112,7 +112,7 @@ export interface AgentBuilder {
   tools: {
     use(...tools: ToolRef[]): void;
     add(...names: string[]): void;
-    connector(slot: string, narrow?: { include?: string[]; max?: number }): void;
+    connectors(): void;
   };
   panels: { default(id: string): void };
   compaction: { keep(fraction: number): void };
@@ -176,9 +176,9 @@ export interface AppContext {
     sessionSet(sessionId: string, key: string, value: JsonValue): Promise<void>;
   };
   connectors: {
-    tools(slot: string): Promise<ToolRef[]>;
-    request(slot: string, purpose: string): Promise<'granted' | 'refused' | 'unavailable'>;
-    onChange(fn: (slot: string) => void): Disposer;
+    /** Every tool of every connector the user attached to this app. */
+    tools(): Promise<ToolRef[]>;
+    onChange(fn: (connector: string) => void): Disposer;
   };
   ask(a: AskRequest): Promise<AskAnswer>;
   events: {

@@ -122,7 +122,7 @@ const agentSpec = {
   skillDirs: [],
   use: [],
   add: [],
-  connectors: [],
+  connectors: false,
   defaultPanel: null,
   compactionKeep: null,
 };
@@ -153,8 +153,8 @@ function makeBuilder(appDir) {
       add: (...names) => {
         agentSpec.add.push(...names);
       },
-      connector: (slot, narrow) => {
-        agentSpec.connectors.push({ slot, ...(narrow ?? {}) });
+      connectors: () => {
+        agentSpec.connectors = true;
       },
     },
     panels: {
@@ -230,8 +230,7 @@ function buildContext(params) {
     ask: (a) => rpc('ask', a),
 
     connectors: {
-      tools: (slot) => rpc('connectors.tools', { slot }),
-      request: (slot, purpose) => rpc('connectors.request', { slot, purpose }),
+      tools: () => rpc('connectors.tools', {}),
       onChange: (fn) => hook('connector.changed', fn),
     },
 

@@ -12,6 +12,7 @@ import type {
   TrustState,
 } from '@hearthscale/contract';
 import {
+  CloseGlyph,
   InfoRow,
   LockClosedGlyph,
   Mark,
@@ -19,6 +20,7 @@ import {
   PlugGlyph,
   SettingsButton,
   SettingsSection,
+  SettingsSelect,
   ToggleRow,
   TrashGlyph,
 } from '@hearthscale/ui';
@@ -31,9 +33,10 @@ import {
   listSchedules,
   listSessions,
   revokeApp,
-  setBindingDisabled,
+  setConnectorDisabled,
+  attachConnector,
+  detachConnector,
   setTrust,
-  unbindSlot,
   type ScheduleRow,
 } from '../../../api.ts';
 import { ArchiveSection } from '../ArchiveSection.tsx';
@@ -87,13 +90,12 @@ export function AppPage({
     setTrustState(await setTrust({ ...trust, apps }));
   };
 
-  const bindingOf = (slot: string) => {
-    for (const c of connectors) {
-      const b = c.bindings.find((x) => x.app === id && x.slot === slot);
-      if (b) return { binding: b, connector: c };
-    }
-    return null;
-  };
+  /** The connectors attached to this app, and the ones that could be. */
+  const attached = connectors.filter((c) => c.bindings.some((b) => b.app === id));
+  const available = connectors.filter((c) => !c.bindings.some((b) => b.app === id));
+  const bindingOf = (connector: string) =>
+    connectors.find((c) => c.config.id === connector)?.bindings.find((b) => b.app === id) ?? null;
+  const tokensOf = (c: ConnectorInfo) => c.tools.filter((t) => t.pinned).length;
   const published = app.manifest.publishes
     ? (connectors.find((c) => c.config.transport.kind === 'app' && c.config.transport.app === id) ??
       null)
@@ -234,22 +236,51 @@ export function AppPage({
         </>
       )}
 
-      {!plugin && (app.manifest.connectors ?? []).length > 0 && (
+      {!plugin && (
         <>
-          <SettingsSection>Connectors</SettingsSection>
+          <SettingsSection
+            action={
+              available.length > 0 ? (
+                <SettingsSelect
+                  value=""
+                  options={[
+                    { value: '', label: 'Attach a connector' },
+                    ...available.map((c) => ({
+                      value: c.config.id,
+                      label: c.config.id,
+                      sub: `${tokensOf(c)} tool${tokensOf(c) === 1 ? '' : 's'}`,
+                    })),
+                  ]}
+                  onPick={(connector) => {
+                    if (connector) void attachConnector(id, connector).then(refreshConnectors);
+                  }}
+                  minWidth={200}
+                />
+              ) : undefined
+            }
+          >
+            Connectors
+          </SettingsSection>
           <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 2 }}>
-            The slots this app declares and what fills them. A slot switched off contributes no
-            tools.
+            What this app may reach beyond your own machine. A connector switched off contributes no
+            tools; detaching it removes them for good.
           </span>
-          {(app.manifest.connectors ?? []).map((slot) => {
-            const bound = bindingOf(slot.slot);
-            const pinned = bound ? bound.connector.tools.filter((t) => t.pinned).length : 0;
-            const off = bound?.binding.disabled === true;
+          {attached.length === 0 && (
+            <span style={{ fontSize: 13, color: 'var(--dim)', padding: '10px 2px' }}>
+              {(app.manifest.recommends ?? []).length > 0
+                ? `Nothing attached. ${(app.manifest.recommends ?? []).join(', ')} is worth attaching.`
+                : 'Nothing attached.'}
+            </span>
+          )}
+          {attached.map((c) => {
+            const binding = bindingOf(c.config.id);
+            const off = binding?.disabled === true;
+            const pinned = tokensOf(c);
             return (
               <div
-                key={slot.slot}
+                key={c.config.id}
                 className="hs-setrow"
-                data-row={`slot-${slot.slot}`}
+                data-row={`connector-${c.config.id}`}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -259,38 +290,36 @@ export function AppPage({
                 }}
               >
                 <span
+                  style={{
+                    display: 'grid',
+                    placeItems: 'center',
+                    width: 18,
+                    color: 'var(--mut)',
+                    flex: 'none',
+                  }}
+                >
+                  <PlugGlyph size={15} />
+                </span>
+                <span
                   style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}
                 >
-                  <span style={{ fontSize: 13.5, color: 'var(--text)' }}>
-                    {slot.label}{' '}
-                    <span
-                      style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--dim)' }}
-                    >
-                      {slot.slot}
-                    </span>
-                  </span>
-                  <span style={{ fontSize: 12, color: 'var(--mut)' }}>{slot.purpose}</span>
-                  <span style={{ fontSize: 12, color: bound ? 'var(--mut)' : 'var(--dim)' }}>
-                    {bound
-                      ? `${bound.connector.config.id} · ${pinned} tool${pinned === 1 ? '' : 's'}${off ? ' · off' : ''}`
-                      : 'Not bound — the app asks for a connector when it needs one'}
+                  <span style={{ fontSize: 13.5, color: 'var(--text)' }}>{c.config.id}</span>
+                  <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+                    {pinned} tool{pinned === 1 ? '' : 's'}
+                    {off ? ' · off' : ''}
                   </span>
                 </span>
-                {bound && (
-                  <SettingsButton
-                    label="Unbind"
-                    onClick={() => void unbindSlot(id, slot.slot).then(refreshConnectors)}
-                  />
-                )}
+                <SettingsButton
+                  icon={<CloseGlyph size={11} />}
+                  label="Detach"
+                  onClick={() => void detachConnector(id, c.config.id).then(refreshConnectors)}
+                />
                 <span
                   className="hs-tog"
-                  data-on={bound && !off ? 'true' : 'false'}
-                  onClick={
-                    bound
-                      ? () => void setBindingDisabled(id, slot.slot, !off).then(refreshConnectors)
-                      : undefined
+                  data-on={off ? 'false' : 'true'}
+                  onClick={() =>
+                    void setConnectorDisabled(id, c.config.id, !off).then(refreshConnectors)
                   }
-                  style={bound ? undefined : { pointerEvents: 'none', opacity: 0.45 }}
                 >
                   <i />
                 </span>

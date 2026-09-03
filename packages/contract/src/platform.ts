@@ -99,7 +99,7 @@ export interface Ask {
     /** What a `root` ask requests: the shape and the wanted capability. */
     shape?: 'folder' | 'file';
     want?: GrantCapability;
-    /** A `connector.bind` ask: the slot, its declared purpose, and the
+    /** A `connector.tools` ask: the connector, its purpose, and the
      *  installed connectors the card offers, each with the measured
      *  prompt cost of its pinned tools. */
     slot?: string;
@@ -137,7 +137,7 @@ export interface Ask {
 export interface AskAnswer {
   allow: boolean;
   grant?: { path: string; capability: GrantCapability };
-  /** A `connector.bind` answer: the installed connector the user chose. */
+  /** A `connector.tools` answer: the connector the user accepted. */
   connector?: string;
 }
 
@@ -516,15 +516,13 @@ export interface ConnectorInfo {
   bindings: ConnectorBinding[];
 }
 
-/** One slot bound to one installed connector; the durable record in
- *  `<data>/connector-grants.json`. `tools: '*'` binds to the set pinned
- *  at grant time and every later addition waits on a card. */
+/** One connector attached to one app; the durable record in
+ *  `<data>/connector-grants.json`. Which of the connector's tools exist is
+ *  the pinned set on the connector itself. */
 export interface ConnectorBinding {
   app: string;
-  slot: string;
   connector: string;
-  tools: string[] | '*';
-  /** Set while the user has switched the slot off: the binding stays and
+  /** Set while the user has switched the attachment off: it stays and
    *  contributes no tools. Absent means enabled. */
   disabled?: boolean;
 }

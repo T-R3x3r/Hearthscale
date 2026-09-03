@@ -474,8 +474,8 @@ export class AppSupervisor {
     this.options.emit({ type: 'app/disabled', app: id });
   }
 
-  /** Drops every grant and connector binding of the app while keeping it
-   *  enabled. */
+  /** Drops every file and site grant of the app while keeping it enabled.
+   *  A connector the user attached is a setting and survives. */
   async revoke(id: string): Promise<void> {
     const principal: Principal = { kind: 'app', id };
     for (const grant of this.options.grants.list()) {
@@ -483,8 +483,7 @@ export class AppSupervisor {
         await this.options.grants.revoke(principal, grant.capability, grant.subject);
       }
     }
-    await this.options.connectors.unbindApp(id);
-    await this.options.authority.append('grant.revoked', `every grant and binding of ${id}`, {
+    await this.options.authority.append('grant.revoked', `every grant of ${id}`, {
       principal,
     });
     this.options.emit({ type: 'grant/changed' });
@@ -711,12 +710,7 @@ export class AppSupervisor {
         for (const [name, declared] of host.registered) {
           if (!wanted.includes(name)) list.push(this.wrapAppTool(record, host, name, declared));
         }
-        // Slots the builder narrowed compose as narrowed; an agent that
-        // never ran a builder gets every declared, bound slot whole.
-        const slots = host.spec
-          ? spec.connectors
-          : (record.manifest.connectors ?? []).map((c) => ({ slot: c.slot }));
-        list.push(...this.options.connectors.toolsFor(id, slots));
+        list.push(...this.options.connectors.toolsFor(id));
         return list;
       },
     };
@@ -905,28 +899,9 @@ export class AppSupervisor {
       });
     });
 
-    on('connectors.tools', (params: { slot: string }) => {
-      if (!(record.manifest.connectors ?? []).some((c) => c.slot === params.slot)) {
-        throw new Error(`capability.denied: connector slot ${params.slot} is not declared`);
-      }
-      return this.options.connectors
-        .toolsFor(id, [{ slot: params.slot }])
-        .map((t) => ({ name: t.definition.name }));
-    });
-
-    on('connectors.request', async (params: { slot: string; purpose?: string }) => {
-      const need = (record.manifest.connectors ?? []).find((c) => c.slot === params.slot);
-      if (!need) {
-        throw new Error(`capability.denied: connector slot ${params.slot} is not declared`);
-      }
-      return this.options.connectors.requestBind(
-        id,
-        need.slot,
-        params.purpose ?? need.purpose,
-        need.tools,
-        this.activationSession.get(id),
-      );
-    });
+    on('connectors.tools', () =>
+      this.options.connectors.toolsFor(id).map((t) => ({ name: t.definition.name })),
+    );
 
     on('tools.file', (params: { root: string }) => {
       if (!uses.has('tools.file')) throw new Error('capability.denied: tools.file');

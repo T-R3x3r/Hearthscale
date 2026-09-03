@@ -2,8 +2,8 @@
  * The connector supervisor (`docs/PLATFORM.md` §8): install once,
  * authorize per app. Each connector is one configured MCP server the
  * daemon owns for the whole install — `<data>/connectors.json` holds the
- * registry, `<data>/connector-grants.json` the slot bindings and the
- * pinned tool set. An app declares slots and never sees a connector id,
+ * registry, `<data>/connector-grants.json` the attachments and the
+ * pinned tool set. A connector is attached to an app by the user,
  * a client, a transport or a token.
  *
  * Every connector tool is outbound; the binding the user made is the
@@ -31,7 +31,6 @@ import type {
   ConnectorState,
   ConnectorTool,
   PlatformEvent,
-  Principal,
 } from '@hearthscale/contract';
 import type { Tool, ToolRun } from '@hearthscale/agent';
 import type { AuthorityLog } from './authority.ts';
@@ -219,7 +218,7 @@ export class ConnectorSupervisor {
     let chars = 0;
     for (const t of r.tools.values()) {
       if (pins[t.name] === descHash(t.description)) {
-        chars += JSON.stringify(toolDefinition('slot', t)).length;
+        chars += JSON.stringify(toolDefinition('connector', t)).length;
       }
     }
     return Math.ceil(chars / 4);
@@ -622,130 +621,92 @@ export class ConnectorSupervisor {
     });
   }
 
-  // ---- Slots ------------------------------------------------------------
+  // ---- Attachments ------------------------------------------------------
 
-  bindingFor(app: string, slot: string): ConnectorBinding | null {
-    return this.grants.bindings.find((b) => b.app === app && b.slot === slot) ?? null;
+  bindingFor(app: string, connector: string): ConnectorBinding | null {
+    return this.grants.bindings.find((b) => b.app === app && b.connector === connector) ?? null;
+  }
+
+  bindingsFor(app: string): ConnectorBinding[] {
+    return this.grants.bindings.filter((b) => b.app === app);
+  }
+
+  /** Attaches an installed connector to an app, or detaches it. */
+  async setAttached(app: string, connector: string, attached: boolean): Promise<boolean> {
+    const held = this.bindingFor(app, connector);
+    if (attached) {
+      if (held) return true;
+      if (!this.runtimes.has(connector)) return false;
+      this.grants.bindings.push({ app, connector });
+    } else {
+      if (!held) return true;
+      this.grants.bindings = this.grants.bindings.filter((b) => b !== held);
+    }
+    await this.saveGrants();
+    await this.options.authority.append(
+      attached ? 'connector.attached' : 'connector.detached',
+      `${connector} → ${app}`,
+      { app, connector },
+    );
+    this.options.emit({ type: 'grant/changed' });
+    return true;
   }
 
   bindingsOf(connector: string): ConnectorBinding[] {
     return this.grants.bindings.filter((b) => b.connector === connector);
   }
 
-  /** Switches one slot's binding off or on without unbinding it. */
-  async setBindingDisabled(app: string, slot: string, disabled: boolean): Promise<boolean> {
-    const binding = this.bindingFor(app, slot);
+  /** Switches an attachment off or on without detaching it. */
+  async setBindingDisabled(app: string, connector: string, disabled: boolean): Promise<boolean> {
+    const binding = this.bindingFor(app, connector);
     if (!binding) return false;
     if (disabled) binding.disabled = true;
     else delete binding.disabled;
     await this.saveGrants();
     await this.options.authority.append(
       disabled ? 'connector.disabled' : 'connector.enabled',
-      `${app}:${slot} → ${binding.connector}`,
-      { app, connector: binding.connector },
+      `${connector} → ${app}`,
+      { app, connector },
     );
     this.options.emit({ type: 'grant/changed' });
     return true;
   }
 
-  /** Drops one slot's binding; the app's next request raises the bind card. */
-  async unbind(app: string, slot: string): Promise<boolean> {
-    const binding = this.bindingFor(app, slot);
-    if (!binding) return false;
-    this.grants.bindings = this.grants.bindings.filter((b) => b !== binding);
-    await this.saveGrants();
-    await this.options.authority.append(
-      'connector.unbound',
-      `${app}:${slot} → ${binding.connector}`,
-      { app, connector: binding.connector },
-    );
-    this.options.emit({ type: 'grant/changed' });
-    return true;
-  }
-
-  /** Drops every binding of an app. */
-  async unbindApp(app: string): Promise<void> {
+  /** Detaches every connector of an app. */
+  async detachApp(app: string): Promise<void> {
     const mine = this.grants.bindings.filter((b) => b.app === app);
     if (mine.length === 0) return;
     this.grants.bindings = this.grants.bindings.filter((b) => b.app !== app);
     await this.saveGrants();
     for (const b of mine) {
-      await this.options.authority.append(
-        'connector.unbound',
-        `${app}:${b.slot} → ${b.connector}`,
-        {
-          app,
-          connector: b.connector,
-        },
-      );
+      await this.options.authority.append('connector.detached', `${b.connector} → ${app}`, {
+        app,
+        connector: b.connector,
+      });
     }
     this.options.emit({ type: 'grant/changed' });
   }
 
-  /** The `connector.bind` ask: its two host-owned actions are choosing an
-   *  installed connector and opening settings to install one. */
-  async requestBind(
-    app: string,
-    slot: string,
-    purpose: string,
-    tools: string[] | '*',
-    sessionId?: string,
-  ): Promise<'granted' | 'refused' | 'unavailable'> {
-    if (this.bindingFor(app, slot)) return 'granted';
-    const choices = [...this.runtimes.keys()].map((id) => ({
-      connector: id,
-      tokenCost: this.tokenCost(id),
-    }));
-    if (choices.length === 0) return 'unavailable';
-    const principal: Principal = { kind: 'app', id: app };
-    const resolution = await this.options.broker.ask(
-      'connector.bind',
-      principal,
-      { slot, purpose, choices },
-      sessionId,
-    );
-    if (!resolution?.answer.allow) return 'refused';
-    const chosen = resolution.answer.connector;
-    if (!chosen || !this.runtimes.has(chosen)) return 'refused';
-    this.grants.bindings.push({ app, slot, connector: chosen, tools });
-    await this.saveGrants();
-    await this.options.authority.append('connector.bound', `${app}:${slot} → ${chosen}`, {
-      app,
-      connector: chosen,
-    });
-    this.options.emit({ type: 'grant/changed' });
-    return 'granted';
-  }
-
-  /** The slot's tools as one agent composes them: pinned, filtered by the
-   *  binding and the app's narrowing, renamed `<slot>_<tool>` so prompts
-   *  survive a rebind. */
-  toolsFor(app: string, narrowed: { slot: string; include?: string[]; max?: number }[]): Tool[] {
+  /** Every attached, enabled connector's pinned tools, as one agent
+   *  composes them, each renamed `<connector>_<tool>`. */
+  toolsFor(app: string): Tool[] {
     const out: Tool[] = [];
-    for (const { slot, include, max } of narrowed) {
-      const binding = this.bindingFor(app, slot);
-      if (!binding || binding.disabled) continue;
+    for (const binding of this.bindingsFor(app)) {
+      if (binding.disabled) continue;
       const r = this.runtimes.get(binding.connector);
       if (!r) continue;
       const pins = this.grants.pins[binding.connector] ?? {};
-      let live = [...r.tools.values()].filter((t) => pins[t.name] === descHash(t.description));
-      if (binding.tools !== '*') {
-        const allowed = new Set(binding.tools);
-        live = live.filter((t) => allowed.has(t.name));
+      for (const t of r.tools.values()) {
+        if (pins[t.name] !== descHash(t.description)) continue;
+        out.push(this.wrapTool(binding.connector, t, app));
       }
-      if (include) {
-        const patterns = include.map(globToRegExp);
-        live = live.filter((t) => patterns.some((p) => p.test(t.name)));
-      }
-      if (max !== undefined) live = live.slice(0, max);
-      for (const t of live) out.push(this.wrapTool(binding.connector, slot, t, app));
     }
     return out;
   }
 
-  private wrapTool(connectorId: string, slot: string, t: LiveTool, caller: string): Tool {
+  private wrapTool(connectorId: string, t: LiveTool, caller: string): Tool {
     return {
-      definition: toolDefinition(slot, t),
+      definition: toolDefinition(connectorId, t),
       origin: 'connector',
       // Only the server's own read-only declaration lowers `mutating`;
       // every connector call leaves the process, so all are outbound.
@@ -792,9 +753,9 @@ export class ConnectorSupervisor {
   }
 }
 
-function toolDefinition(slot: string, t: LiveTool) {
+function toolDefinition(connector: string, t: LiveTool) {
   return {
-    name: `${slot}_${t.name}`,
+    name: `${connector}_${t.name}`,
     description: t.description,
     parameters: t.inputSchema,
   };
@@ -804,10 +765,6 @@ function descHash(description: string): string {
   return createHash('sha256').update(description).digest('hex');
 }
 
-function globToRegExp(glob: string): RegExp {
-  const escaped = glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
-  return new RegExp(`^${escaped}$`);
-}
 
 function is401(e: unknown): boolean {
   return (

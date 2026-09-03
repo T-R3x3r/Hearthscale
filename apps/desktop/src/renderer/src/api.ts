@@ -198,14 +198,17 @@ export const removeConnector = (id: string) => api(`/connector/${id}`, { method:
 export const connectorAction = (id: string, action: 'reconnect' | 'disconnect' | 'logout') =>
   api(`/connector/${id}/${action}`, { method: 'POST' });
 
-export const setBindingDisabled = (app: string, slot: string, disabled: boolean) =>
-  api(`/connector/binding/${app}/${slot}`, {
+export const setConnectorDisabled = (app: string, connector: string, disabled: boolean) =>
+  api(`/connector/attach/${app}/${connector}`, {
     method: 'PATCH',
     body: JSON.stringify({ disabled }),
   });
 
-export const unbindSlot = (app: string, slot: string) =>
-  api(`/connector/binding/${app}/${slot}`, { method: 'DELETE' });
+export const attachConnector = (app: string, connector: string) =>
+  api(`/connector/attach/${app}/${connector}`, { method: 'PUT' });
+
+export const detachConnector = (app: string, connector: string) =>
+  api(`/connector/attach/${app}/${connector}`, { method: 'DELETE' });
 
 export const getTrust = () => api<TrustState>('/trust');
 

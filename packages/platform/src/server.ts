@@ -850,30 +850,42 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     return c.json({ ok: true });
   });
 
-  app.patch('/connector/binding/:app/:slot', async (c) => {
+  // Attaching a connector to an app is the user's own act, so the click is
+  // the consent; the switch only turns an attachment off and on.
+  app.put('/connector/attach/:app/:connector', async (c) => {
+    const appId = c.req.param('app');
+    const connector = c.req.param('connector');
+    if (!apps.record(appId)) return c.json({ error: `no app "${appId}"` }, 400);
+    if (!(await options.connectors.setAttached(appId, connector, true))) {
+      return c.json({ error: `no connector "${connector}"` }, 404);
+    }
+    apps.noticeConnectorChanged(appId, connector);
+    bumpCatalog();
+    return c.json({ attached: true });
+  });
+
+  app.delete('/connector/attach/:app/:connector', async (c) => {
+    const appId = c.req.param('app');
+    const connector = c.req.param('connector');
+    await options.connectors.setAttached(appId, connector, false);
+    apps.noticeConnectorChanged(appId, connector);
+    bumpCatalog();
+    return c.json({ attached: false });
+  });
+
+  app.patch('/connector/attach/:app/:connector', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { disabled?: boolean };
     if (typeof body.disabled !== 'boolean') {
       return c.json({ error: 'disabled must be a boolean' }, 400);
     }
     const appId = c.req.param('app');
-    const slot = c.req.param('slot');
-    if (!(await options.connectors.setBindingDisabled(appId, slot, body.disabled))) {
-      return c.json({ error: 'no such binding' }, 404);
+    const connector = c.req.param('connector');
+    if (!(await options.connectors.setBindingDisabled(appId, connector, body.disabled))) {
+      return c.json({ error: 'not attached' }, 404);
     }
-    apps.noticeConnectorChanged(appId, slot);
+    apps.noticeConnectorChanged(appId, connector);
     bumpCatalog();
     return c.json({ disabled: body.disabled });
-  });
-
-  app.delete('/connector/binding/:app/:slot', async (c) => {
-    const appId = c.req.param('app');
-    const slot = c.req.param('slot');
-    if (!(await options.connectors.unbind(appId, slot))) {
-      return c.json({ error: 'no such binding' }, 404);
-    }
-    apps.noticeConnectorChanged(appId, slot);
-    bumpCatalog();
-    return c.json({ unbound: true });
   });
 
   // ---- Projects: a folder per project under the app's workspace ---------

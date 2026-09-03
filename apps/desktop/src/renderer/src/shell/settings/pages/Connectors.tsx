@@ -97,7 +97,7 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
     <>
       <SettingsTitle
         title="Connectors"
-        sub="Servers installed once and granted per app; an app only ever names a slot."
+        sub="Servers installed once, then attached to the apps that may use them."
       />
       {notice && <span style={{ fontSize: 12.5, color: 'var(--bad)' }}>{notice}</span>}
       {connectors.length === 0 && (

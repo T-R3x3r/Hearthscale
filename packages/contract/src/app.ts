@@ -153,18 +153,14 @@ export interface AppManifest {
   /** Connector needs by app-chosen slot; the app never names a connector
    *  id. `slot` matches `^[a-z][a-z0-9]*$` so it cannot collide with an
    *  app tool name. */
-  connectors?: {
-    slot: string;
-    label: string;
-    purpose: string;
-    tools: string[] | '*';
-    required: boolean;
-  }[];
+  /** Connectors worth attaching to this app, offered on its settings page.
+   *  A hint only: what the app actually gets is what the user attached. */
+  recommends?: string[];
   /** File-format readers the app contributes behind the core `read`. */
   formats?: { id: string; title: string; extensions?: string[]; magic?: string }[];
   /** An app-backed connector this app publishes (§7.11): its declared
-   *  `tools` become the connector's tool list, other apps bind it through
-   *  a slot like any connector, and its lifecycle is the app's enablement. */
+   *  `tools` become the connector's tool list, other apps attach it like any
+   *  connector, and its lifecycle is the app's enablement. */
   publishes?: { connector: string };
   /** `'own'` implies `uses: 'exec'` and makes every tool that runs in it
    *  ask. */
@@ -244,9 +240,9 @@ export function parseAppManifest(value: unknown): AppManifest {
       }
     }
   }
-  for (const need of (m.connectors as { slot?: unknown }[] | undefined) ?? []) {
-    if (typeof need.slot !== 'string' || !/^[a-z][a-z0-9]*$/.test(need.slot)) {
-      throw new Error(`connector slot "${String(need.slot)}" is invalid`);
+  for (const id of (m.recommends as unknown[] | undefined) ?? []) {
+    if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id)) {
+      throw new Error(`"recommends" holds an invalid connector id: ${String(id)}`);
     }
   }
   if (m.sandbox !== undefined && m.sandbox !== 'core' && m.sandbox !== 'own') {
@@ -292,9 +288,7 @@ export function parseAppManifest(value: unknown): AppManifest {
 export function consentedFacts(manifest: AppManifest): string[] {
   const facts: string[] = [];
   for (const u of manifest.uses ?? []) facts.push(`uses:${u}`);
-  for (const c of manifest.connectors ?? []) {
-    facts.push(`connector:${c.slot}:${JSON.stringify(c.tools)}${c.required ? ':required' : ''}`);
-  }
+  for (const id of manifest.recommends ?? []) facts.push(`recommends:${id}`);
   for (const n of manifest.disclosures.network) facts.push(`network:${n}`);
   for (const p of manifest.disclosures.pathsOutsideDataRoot) facts.push(`path:${p}`);
   for (const f of manifest.formats ?? []) {

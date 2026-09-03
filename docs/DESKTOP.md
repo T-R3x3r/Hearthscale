@@ -101,13 +101,17 @@ turn with more than one child on the log, so no reply is ever lost. A
 confirmation appears only when a rewind would hide more than the reply being
 regenerated, and it says "will no longer show", never "delete".
 
-**D11. Connector bindings are visible and switchable per app.** A binding
-carries a `disabled` flag, absent while enabled; a disabled binding contributes
-no tools to the app. The
-bindings ride the existing connector payload and one route toggles one slot.
-The user switches a binding from the app's settings page and from the
-composer's `+` menu, which lists the app's slots with the same switches. The
-app still never receives the connector list.
+**D11. A connector attaches to an app; there are no slots.** A slot's only
+payoff was name stability across a swap, which is not what the model is for.
+The user attaches an installed connector to an app from the app's settings
+page — that click is the consent, so there is no bind card — and each
+attachment carries a `disabled` flag, absent while enabled, switchable from
+the page and from the composer's `+` menu. An attachment contributes every
+pinned tool of its connector, named `<connector>_<tool>`; a disabled one
+contributes none. A manifest may name `recommends` — a hint the page offers,
+carrying no behaviour. An app still never receives the connector list, and
+revoking its permissions leaves its attachments alone: a connector the user
+chose is a setting, not a grant.
 
 **D12. The Permissions surface.** Grants group by app. `fs.read`/`fs.write`
 subjects are **Local files**; `origin.read` subjects are **Websites**;
@@ -353,14 +357,12 @@ Websites state on a fresh profile and light mode.
 
 ### Slice 4 — Connectors and the per-app page
 
-**Bindings on the wire.** Bindings live in `<data>/connector-grants.json` as
-`{ app, slot, connector, tools }` and never reach a client; `bindingFor` and
-`bindingsOf` (`connectors.ts:623`) are in-process only. Add `disabled?: boolean`
-to `ConnectorBinding` and `bindings: ConnectorBinding[]` to
-`ConnectorSupervisor.info()`. Add `PATCH /connector/binding/:app/:slot
-{ disabled }` and `DELETE /connector/binding/:app/:slot`. A disabled binding
-yields no tools when the app's tool set is composed; the app's agent sees the
-slot as empty. Lift the 2 s connectors poll so the per-app page shares it.
+**Attachments on the wire.** They live in `<data>/connector-grants.json` as
+`{ app, connector, disabled? }` and ride `ConnectorSupervisor.info()` as
+`bindings`. `PUT /connector/attach/:app/:connector` attaches,
+`DELETE` detaches and `PATCH { disabled }` switches. `setAttached` is the one
+writer. A disabled attachment yields no tools when the app's tool set is
+composed. Lift the 2 s connectors poll so the per-app page shares it.
 
 **Honest revoke (D18).** `apps.revoke` (`apps.ts:435-444`) loops
 `grants.list()` and drops only Grant records. `AppSupervisorOptions` already
@@ -379,9 +381,10 @@ About — the `disclosureLines`, and for a disabled app an Enable button at the
 foot, which lets the separate enable overlay (563-647) be deleted with its
 inline gold gradient; (3) Permissions — the app's skip toggle,
 `GrantGroups({ appId })`, and "Revoke every permission of this app"; (4)
-Connectors — one row per declared slot (slot, label, purpose are on the
-wire) with the bound connector, the pinned tool count, an **enabled switch**
-and an Unbind action; not rendered for plugins, which cannot consume; (5)
+Connectors — one row per attached connector with its pinned tool count, an
+**enabled switch** and a Detach action, and an **Attach a connector** picker on
+the section heading listing what is installed and not yet attached; not
+rendered for plugins, which cannot consume; (5)
 Publishes — for a plugin, the connector it provides, its state and the apps
 bound to it; (6) Schedules — the app's rows, read-only; (7) Archive — arrives
 in slice 9; (8) Sessions and Danger — count and bytes, "Delete every session
@@ -392,8 +395,8 @@ of this app" over `DELETE /session?app=` (`server.ts:333`), and Disable.
 no renderer; the page ships without it and its slot is between About and
 Permissions when the first app declares it.
 
-**Verify.** Chat's page lists the `browser` slot with its bound connector.
-Switch it off and confirm the next turn has no browser tools; switch it on and
+**Verify.** Chat's page lists the browser as attached. Switch it off and
+confirm the next turn has no browser tools; switch it on and
 they return without a new bind card. Unbind and confirm the bind card appears
 again on the next start. The browser's page shows its published connector and
 that chat binds it. Remove a test app and confirm both its grants and its
@@ -849,11 +852,11 @@ path goes to the platform, which re-resolves it and raises the `root` card
 offering read or read-and-write (`PLATFORM.md` §4.3). A folder is a larger
 authority than one named file, so it asks.
 
-**Connectors.** A submenu with one row per declared slot of the app — label,
-bound connector, and the same enabled switch the per-app page has (slice 4)
-— and a last row, **Manage connectors**, that opens the app's settings page.
-This is the app's binding set, reachable from any of its sessions; nothing is
-per session.
+**Connectors.** A submenu with one row per attached connector of the app — its
+name, its tool count and the same enabled switch the per-app page has — and a
+last row, **Manage connectors**, that opens the app's settings page. This is
+the app's attachment set, reachable from any of its sessions; nothing is per
+session.
 
 **Verify.** Pick two files: both chips appear, both reach the model, the
 grant list shows two labelled read grants. Pick a folder: the root card

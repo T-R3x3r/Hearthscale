@@ -47,12 +47,7 @@ module.exports = defineApp({
         'session',
       );
       a.tools.use(...fileRefs, ...(shellRef ? [shellRef] : []), imageRef);
-      a.tools.connector('browser');
+      a.tools.connectors();
     });
-
-    // The bind card is the consent for the browser slot; an unanswered or
-    // refused card just leaves the slot empty until the next start. The
-    // agent must not wait on it, so the request rides past activation.
-    void ctx.connectors.request('browser', 'Browse the web in front of you, signed in as you');
   },
 });

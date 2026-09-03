@@ -69,7 +69,7 @@ import {
   listSessions,
   patchProject,
   patchSession,
-  setBindingDisabled,
+  setConnectorDisabled,
   revokeApp,
   subscribeEvents,
 } from '../api.ts';
@@ -434,14 +434,8 @@ export function Shell() {
     void listConnectors()
       .then(setConnectors)
       .catch(() => {});
-  const slots = apps.find((a) => a.manifest.id === selAppId)?.manifest.connectors ?? [];
-  const slotBinding = (slot: string) => {
-    for (const c of connectors) {
-      const b = c.bindings.find((x) => x.app === selAppId && x.slot === slot);
-      if (b) return { binding: b, connector: c };
-    }
-    return null;
-  };
+  /** The connectors attached to the open app, each with its switch. */
+  const attachedConnectors = connectors.filter((c) => c.bindings.some((b) => b.app === selAppId));
 
   const panel = mem.panel ?? PANEL_DEFAULT;
   const patchPanel = (patch: Partial<PanelState>) =>
@@ -1112,7 +1106,6 @@ export function Shell() {
                             <GlobalAskBody
                               ask={globalAsk}
                               onAnswer={(answer) => void answerAsk(globalAsk.id, answer)}
-                              onInstall={() => openSettings('connectors')}
                             />
                           ) : null
                         }
@@ -1411,51 +1404,41 @@ export function Shell() {
               void pickFolder();
             }}
           />
-          {slots.length > 0 && (
-            <>
-              <MDivider />
-              <MSub icon={<PlugGlyph size={14} />} label="Connectors">
-                {slots.map((slot) => {
-                  const bound = slotBinding(slot.slot);
-                  const off = bound?.binding.disabled === true;
-                  return (
-                    <MItem
-                      key={slot.slot}
-                      label={slot.label}
-                      sub={bound ? bound.connector.config.id : 'Not bound'}
-                      onClick={
-                        bound
-                          ? () =>
-                              void setBindingDisabled(selAppId, slot.slot, !off).then(
-                                refreshConnectors,
-                              )
-                          : undefined
-                      }
-                      trailing={
-                        <span
-                          className="hs-tog"
-                          data-on={bound && !off ? 'true' : 'false'}
-                          style={bound ? undefined : { opacity: 0.45 }}
-                        >
-                          <i />
-                        </span>
-                      }
-                    />
-                  );
-                })}
-                <MDivider />
+          <MDivider />
+          <MSub icon={<PlugGlyph size={14} />} label="Connectors">
+            {attachedConnectors.map((c) => {
+              const off = c.bindings.find((b) => b.app === selAppId)?.disabled === true;
+              const pinned = c.tools.filter((t) => t.pinned).length;
+              return (
                 <MItem
-                  label="Manage connectors"
-                  onClick={() => {
-                    const app = selAppId;
-                    const first = slots[0]?.slot;
-                    closeMenus();
-                    openSettings(`p-${app}`, first ? `slot-${first}` : null);
-                  }}
+                  key={c.config.id}
+                  label={c.config.id}
+                  sub={`${pinned} tool${pinned === 1 ? '' : 's'}`}
+                  onClick={() =>
+                    void setConnectorDisabled(selAppId, c.config.id, !off).then(refreshConnectors)
+                  }
+                  trailing={
+                    <span className="hs-tog" data-on={off ? 'false' : 'true'}>
+                      <i />
+                    </span>
+                  }
                 />
-              </MSub>
-            </>
-          )}
+              );
+            })}
+            {attachedConnectors.length === 0 && (
+              <MItem label="Nothing attached" sub="Attach one in settings" />
+            )}
+            <MDivider />
+            <MItem
+              label="Manage connectors"
+              onClick={() => {
+                const app = selAppId;
+                const first = attachedConnectors[0]?.config.id;
+                closeMenus();
+                openSettings(`p-${app}`, first ? `connector-${first}` : null);
+              }}
+            />
+          </MSub>
         </MenuSurface>
       )}
 
@@ -1513,17 +1496,15 @@ function AskButton({
   );
 }
 
-/** The server-scope cards: a protected read, a connector bind with its
+/** The server-scope cards: a protected read, a connector tool set with its
  *  choices and token costs, tools awaiting acceptance, a login naming its
  *  issuer and port. Core-drawn, outside every app realm. */
 function GlobalAskBody({
   ask,
   onAnswer,
-  onInstall,
 }: {
   ask: Ask;
   onAnswer: (answer: AskAnswer) => void;
-  onInstall: () => void;
 }) {
   const mono: CSSProperties = {
     fontFamily: 'var(--font-mono)',
@@ -1536,42 +1517,6 @@ function GlobalAskBody({
   const row: CSSProperties = { display: 'flex', justifyContent: 'flex-end', gap: 8 };
   const text: CSSProperties = { fontSize: 13, color: 'var(--text)', lineHeight: 1.6 };
 
-  if (ask.kind === 'connector.bind') {
-    const app = ask.principal.kind === 'app' ? ask.principal.id : 'An app';
-    return (
-      <>
-        <span style={text}>
-          <b>{app}</b> asks for a connector for its <span style={mono}>{ask.facts.slot}</span> slot.{' '}
-          {ask.facts.purpose}
-        </span>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {(ask.facts.choices ?? []).map((choice) => (
-            <span
-              key={choice.connector}
-              className="hs-glassbtn hs-hovink"
-              onClick={() => onAnswer({ allow: true, connector: choice.connector })}
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                padding: '7px 12px',
-                borderRadius: 8,
-                fontSize: 12.5,
-                cursor: 'pointer',
-                userSelect: 'none',
-              }}
-            >
-              <b>{choice.connector}</b>
-              <span style={{ color: 'var(--mut)' }}>~{choice.tokenCost} tokens</span>
-            </span>
-          ))}
-        </div>
-        <div style={row}>
-          <AskButton label="Not now" onClick={() => onAnswer({ allow: false })} />
-          <AskButton label="Install one…" onClick={onInstall} />
-        </div>
-      </>
-    );
-  }
 
   if (ask.kind === 'connector.tools') {
     return (
