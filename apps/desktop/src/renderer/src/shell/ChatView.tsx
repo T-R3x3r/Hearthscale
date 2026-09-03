@@ -28,24 +28,33 @@ import { IMAGE_MARKER, isTreeEntry } from '@hearthscale/contract';
 import type { Ask, ChatMessage, PlatformEvent, SessionEntry } from '@hearthscale/contract';
 import {
   AttachPlusGlyph,
+  BackGlyph,
+  CheckGlyph,
   ChevronDownGlyph,
   ChevronRightGlyph,
+  ClockGlyph,
   CloseGlyph,
+  CodeGlyph,
   CopyGlyph,
+  CursorGlyph,
   DocGlyph,
   EditGlyph,
   EyeGlyph,
   ForkGlyph,
+  GlobeGlyph,
+  GoGlyph,
+  HammerGlyph,
   ImageGlyph,
+  KeyboardGlyph,
   LiveStatus,
   LockClosedGlyph,
   PencilGlyph,
   RetryGlyph,
+  ScrollGlyph,
+  SearchGlyph,
   SendGlyph,
   ShellConfirm,
   TerminalGlyph,
-  ThinkGlyph,
-  TuneGlyph,
   UnknownPart,
 } from '@hearthscale/ui';
 import {
@@ -263,47 +272,169 @@ function TurnRail({
 
 /** The core tools by verb: what they read as while running and once done,
  *  and the mark beside the phrase. An app tool reads by its own name. */
-const VERBS: Record<string, { doing: string; done: string; icon: ReactNode }> = {
+interface ToolWords {
+  doing: string;
+  done: string;
+  icon: ReactNode;
+}
+
+/** The core kit, by tool name. */
+const CORE: Record<string, ToolWords> = {
   read: { doing: 'Reading', done: 'Read', icon: <EyeGlyph size={13} /> },
   write: { doing: 'Writing', done: 'Wrote', icon: <PencilGlyph size={13} /> },
-  edit: { doing: 'Editing', done: 'Edited', icon: <PencilGlyph size={13} /> },
+  edit: { doing: 'Editing', done: 'Edited', icon: <EditGlyph size={13} /> },
   bash: { doing: 'Running', done: 'Ran', icon: <TerminalGlyph size={13} /> },
   create_image: { doing: 'Creating', done: 'Created', icon: <ImageGlyph size={13} /> },
 };
 
-/** A verb and a subject: the file's name for a file tool, the program for
- *  a shell command, nothing when the call names neither. */
-function toolPhrase(name: string, args: string, done: boolean): { text: string; icon: ReactNode } {
-  const verb = VERBS[name];
-  const subject = subjectOf(name, args);
-  if (!verb) {
-    return { text: subject ? `${name} ${subject}` : name, icon: <TuneGlyph size={13} /> };
+/** The browser connector's tools, by the part after the connector's name.
+ *  The manifest titles are noun phrases, so the tense lives here. */
+const BROWSER: Record<string, ToolWords> = {
+  navigate: { doing: 'Opening', done: 'Opened', icon: <GoGlyph size={13} /> },
+  search: { doing: 'Searching for', done: 'Searched for', icon: <SearchGlyph size={13} /> },
+  show: { doing: 'Showing', done: 'Showed', icon: <EyeGlyph size={13} /> },
+  go_back: { doing: 'Going back', done: 'Went back', icon: <BackGlyph size={13} /> },
+  state: { doing: 'Reading the page', done: 'Read the page', icon: <GlobeGlyph size={13} /> },
+  click: { doing: 'Clicking', done: 'Clicked', icon: <CursorGlyph size={13} /> },
+  input: { doing: 'Typing', done: 'Typed', icon: <KeyboardGlyph size={13} /> },
+  send_keys: { doing: 'Pressing', done: 'Pressed', icon: <KeyboardGlyph size={13} /> },
+  scroll: { doing: 'Scrolling', done: 'Scrolled', icon: <ScrollGlyph size={13} /> },
+  find_text: { doing: 'Finding', done: 'Found', icon: <SearchGlyph size={13} /> },
+  search_page: {
+    doing: 'Searching the page for',
+    done: 'Searched the page for',
+    icon: <SearchGlyph size={13} />,
+  },
+  find_elements: { doing: 'Listing', done: 'Listed', icon: <SearchGlyph size={13} /> },
+  dropdown_options: {
+    doing: 'Reading the options of',
+    done: 'Read the options of',
+    icon: <ChevronDownGlyph size={13} />,
+  },
+  select_dropdown: { doing: 'Choosing', done: 'Chose', icon: <CheckGlyph size={13} /> },
+  extract: { doing: 'Reading the page', done: 'Read the page', icon: <DocGlyph size={13} /> },
+  evaluate: {
+    doing: 'Running a script on the page',
+    done: 'Ran a script on the page',
+    icon: <CodeGlyph size={13} />,
+  },
+  wait: { doing: 'Waiting', done: 'Waited', icon: <ClockGlyph size={13} /> },
+  screenshot: { doing: 'Capturing', done: 'Captured', icon: <ImageGlyph size={13} /> },
+  close: { doing: 'Closing the tab', done: 'Closed the tab', icon: <CloseGlyph size={13} /> },
+};
+
+/** A connector's tools arrive as `<connector>_<tool>`; an unknown one reads
+ *  as its own name in words under the generic mark. */
+function wordsFor(name: string): ToolWords {
+  const core = CORE[name];
+  if (core) return core;
+  const cut = name.indexOf('_');
+  const rest = cut > 0 ? name.slice(cut + 1) : name;
+  if (cut > 0 && name.slice(0, cut) === 'browser') {
+    const known = BROWSER[rest];
+    if (known) return known;
   }
-  const word = done ? verb.done : verb.doing;
-  return { text: subject ? `${word} ${subject}` : word, icon: verb.icon };
+  const words = rest.replace(/_/g, ' ');
+  const plain = words.charAt(0).toUpperCase() + words.slice(1);
+  return { doing: plain, done: plain, icon: <HammerGlyph size={13} /> };
 }
 
+/** A verb and a subject: the file's name for a file tool, the program for a
+ *  shell command, the site or the query for a browser call. */
+function toolPhrase(name: string, args: string, done: boolean): { text: string; icon: ReactNode } {
+  const words = wordsFor(name);
+  const subject = subjectOf(name, args);
+  const word = done ? words.done : words.doing;
+  return { text: subject ? `${word} ${subject}` : word, icon: words.icon };
+}
+
+function argsOf(args: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(args);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+const SUBJECT_KEYS = ['url', 'query', 'text', 'selector', 'label', 'path'];
+const SUBJECT_MAX = 42;
+
 function subjectOf(name: string, args: string): string | null {
-  const raw = pathOf(args);
-  if (!raw) return null;
-  if (name === 'bash') return raw.trim().split(/\s+/)[0] ?? null;
+  const parsed = argsOf(args);
+  if (name === 'bash') {
+    const command = parsed.command;
+    return typeof command === 'string' ? (command.trim().split(/\s+/)[0] ?? null) : null;
+  }
+  for (const key of SUBJECT_KEYS) {
+    const value = parsed[key];
+    if (typeof value !== 'string' || !value.trim()) continue;
+    if (key === 'path') return baseNameOf(value);
+    const shown = key === 'url' ? value.replace(/^https?:\/\//, '').replace(/\/$/, '') : value;
+    return shown.length > SUBJECT_MAX ? `${shown.slice(0, SUBJECT_MAX)}…` : shown;
+  }
+  return null;
+}
+
+function baseNameOf(path: string): string {
   return (
-    raw
+    path
       .replace(/[\\/]+$/, '')
       .split(/[\\/]/)
-      .pop() || raw
+      .pop() || path
   );
 }
 
-function pathOf(args: string): string | null {
-  try {
-    const parsed = JSON.parse(args) as { path?: unknown; command?: unknown };
-    if (typeof parsed.path === 'string') return parsed.path;
-    if (typeof parsed.command === 'string') return parsed.command;
-    return null;
-  } catch {
-    return null;
+/** What a settled turn did, counted by kind: "Read 3 files and ran a
+ *  command". Files count once however many calls touched them. */
+type ToolAction = 'read' | 'edit' | 'command' | 'browse' | 'image' | 'other';
+
+function actionOf(name: string): ToolAction {
+  if (name === 'read') return 'read';
+  if (name === 'write' || name === 'edit') return 'edit';
+  if (name === 'bash') return 'command';
+  if (name === 'create_image') return 'image';
+  return name.startsWith('browser_') ? 'browse' : 'other';
+}
+
+const ACTION_NOUN: Record<ToolAction, { verb: string; one: string; many: string }> = {
+  read: { verb: 'Read', one: 'file', many: 'files' },
+  edit: { verb: 'Changed', one: 'file', many: 'files' },
+  command: { verb: 'Ran', one: 'command', many: 'commands' },
+  browse: { verb: 'Browsed', one: 'time', many: 'times' },
+  image: { verb: 'Made', one: 'image', many: 'images' },
+  other: { verb: 'Used', one: 'tool', many: 'tools' },
+};
+
+function turnSummary(tools: ToolItem[]): string {
+  const order: ToolAction[] = [];
+  const counts = new Map<ToolAction, number>();
+  const subjects = new Map<ToolAction, Set<string>>();
+  for (const tool of tools) {
+    const action = actionOf(tool.name);
+    if (!counts.has(action)) order.push(action);
+    counts.set(action, (counts.get(action) ?? 0) + 1);
+    if (action === 'read' || action === 'edit') {
+      const subject = subjectOf(tool.name, tool.arguments);
+      if (subject) {
+        const seen = subjects.get(action) ?? new Set<string>();
+        seen.add(subject);
+        subjects.set(action, seen);
+      }
+    }
   }
+  const parts = order.map((action) => {
+    const noun = ACTION_NOUN[action];
+    const distinct = subjects.get(action)?.size;
+    const n = distinct && distinct > 0 ? distinct : (counts.get(action) ?? 0);
+    return `${noun.verb} ${n} ${n === 1 ? noun.one : noun.many}`;
+  });
+  const lowered = parts.map((part, i) =>
+    i === 0 ? part : part.charAt(0).toLowerCase() + part.slice(1),
+  );
+  if (lowered.length < 2) return lowered[0] ?? '';
+  if (lowered.length === 2) return lowered.join(' and ');
+  return `${lowered.slice(0, -1).join(', ')}, and ${lowered.at(-1)}`;
 }
 
 function folderOf(path: string): string {
@@ -915,8 +1046,8 @@ export function ChatView(props: ChatViewProps) {
 
   const runningTool = [...liveTools].reverse().find((t) => !t.done);
   const activity = runningTool
-    ? toolPhrase(runningTool.name, runningTool.arguments, false)
-    : { text: 'Thinking', icon: <ThinkGlyph size={13} /> };
+    ? { ...toolPhrase(runningTool.name, runningTool.arguments, false), dots: false }
+    : { text: 'Thinking', icon: undefined, dots: true };
 
   const toggleWorked = useCallback(
     (id: string) => setOpenWorked((m) => ({ ...m, [id]: !m[id] })),
@@ -1064,6 +1195,7 @@ export function ChatView(props: ChatViewProps) {
             {running && !streamText && !ask && (
               <LiveStatus
                 icon={activity.icon}
+                dots={activity.dots}
                 label={activity.text}
                 meta={turnStart !== null && <Elapsed since={turnStart} />}
               />
@@ -1636,7 +1768,7 @@ const AssistantTurn = memo(function AssistantTurn({
             style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
           >
             <span style={{ fontSize: 13.5, color: 'var(--mut)', userSelect: 'none' }}>
-              Worked · {tools.length} {tools.length === 1 ? 'step' : 'steps'}
+              {turnSummary(tools)}
             </span>
             <ChevronRightGlyph
               size={10}
@@ -1802,27 +1934,30 @@ function ToolLine({
         onClick={onToggle}
         style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
       >
-        {tool.isError ? (
-          <svg
-            width={10}
-            height={10}
-            viewBox="0 0 10 10"
-            style={{ color: 'var(--bad)', flex: 'none' }}
-          >
-            <path
-              d="M0.8 0.8l8.4 8.4M9.2 0.8 0.8 9.2"
-              stroke="currentColor"
-              strokeWidth={1.4}
-              fill="none"
-            />
-          </svg>
-        ) : (
-          <ChevronRightGlyph
-            size={10}
-            style={{ color: 'var(--dim)', transform: open ? 'rotate(90deg)' : undefined }}
-          />
-        )}
-        <span style={{ fontSize: 12, color: 'var(--mut)', userSelect: 'none' }}>{phrase.text}</span>
+        <span
+          style={{
+            display: 'grid',
+            placeItems: 'center',
+            width: 14,
+            color: tool.isError ? 'var(--bad)' : 'var(--dim)',
+            flex: 'none',
+          }}
+        >
+          {phrase.icon}
+        </span>
+        <span
+          style={{
+            fontSize: 12,
+            color: tool.isError ? 'var(--bad)' : 'var(--mut)',
+            userSelect: 'none',
+          }}
+        >
+          {phrase.text}
+        </span>
+        <ChevronRightGlyph
+          size={10}
+          style={{ color: 'var(--dim)', transform: open ? 'rotate(90deg)' : undefined }}
+        />
         {tool.ms !== undefined && tool.done && (
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)' }}>
             {tool.ms >= 1000 ? `${(tool.ms / 1000).toFixed(1)}s` : `${tool.ms}ms`}

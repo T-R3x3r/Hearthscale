@@ -60,7 +60,7 @@ Scopes:
 | `hs-jump`                                | scroll-to-latest                                         |
 | `hs-chat-bubble`, `hs-system-message`    | a user bubble, a system note                             |
 | `hs-live`, `hs-shimmer`, `hs-shimmer-hi` | the live status line, its swept phrase, the bright layer |
-| `hs-typing-dots`                         | the product typing mark                                  |
+| `hs-dots`                                | three rising dots after a live phrase with no subject    |
 
 ## Product components (`packages/ui/src`)
 

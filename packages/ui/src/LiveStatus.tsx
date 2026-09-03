@@ -13,6 +13,8 @@ export interface LiveStatusProps {
   icon?: ReactNode;
   /** What is happening, with its subject. */
   label: string;
+  /** Three rising dots after the label, for a phrase with no subject. */
+  dots?: boolean;
   /** Elapsed time or a step count; ticks without touching the label. */
   meta?: ReactNode;
   /** Paints the phrase in the failure colour and stops the sweep. */
@@ -20,7 +22,7 @@ export interface LiveStatusProps {
 }
 
 /** @category Chat */
-export function LiveStatus({ icon, label, meta, failed }: LiveStatusProps) {
+export function LiveStatus({ icon, label, dots, meta, failed }: LiveStatusProps) {
   const phrase = (
     <>
       {icon && (
@@ -30,7 +32,16 @@ export function LiveStatus({ icon, label, meta, failed }: LiveStatusProps) {
           {icon}
         </span>
       )}
-      <span style={{ whiteSpace: 'nowrap' }}>{label}</span>
+      <span style={{ whiteSpace: 'nowrap' }}>
+        {label}
+        {dots && (
+          <span className="hs-dots" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+        )}
+      </span>
     </>
   );
   return (

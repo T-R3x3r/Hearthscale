@@ -155,9 +155,19 @@ export const EyeGlyph = glyph(
 export const TerminalGlyph = glyph(
   'M3 4h14v12H3V4Zm2.6 2.6L5 7.8l2.2 2.2L5 12.2l1.6 1.2 3.2-3.4-3.2-3.4Zm4.4 6.2h5v1.6h-5v-1.6Z',
 );
-/** Thinking: a plate with three punched dots. @category Icons */
-export const ThinkGlyph = glyph(
-  'M10 2.5a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15ZM6.3 8.9a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Zm3.7 0a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Zm3.7 0a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Z',
+/** Generic tool use. @category Icons */
+export const HammerGlyph = glyph(
+  'M3.5 6.2 9.5 2.8 11.6 6.4 5.6 9.8ZM7.6 8.3 9.4 7.3 14.8 16.5 13 17.5Z',
+);
+/** Code, or a script run against a page. @category Icons */
+export const CodeGlyph = glyph(
+  'M12.4 4.4 18 10l-5.6 5.6-1.7-1.7L14.6 10l-3.9-3.9 1.7-1.7ZM7.6 4.4 2 10l5.6 5.6 1.7-1.7L5.4 10l3.9-3.9-1.7-1.7Z',
+);
+/** A pointer: clicking something on a page. @category Icons */
+export const CursorGlyph = glyph('M5.4 2.6 14.2 11.4H9.6l2.3 4.8-2 .9-2.3-4.8-2.2 2.3V2.6Z');
+/** Scrolling a page. @category Icons */
+export const ScrollGlyph = glyph(
+  'M10 2.8 14 6.8H6l4-4ZM5.6 9.2h8.8v1.6H5.6V9.2ZM10 17.2 6 13.2h8l-4 4Z',
 );
 /** An image: a frame with a punched horizon and sun. @category Icons */
 export const ImageGlyph = glyph(

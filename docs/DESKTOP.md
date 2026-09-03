@@ -500,10 +500,15 @@ props `label`, `icon`, `failed`, `role="status"`. Not `WorkingStatus`: it
 wraps `HearthPulse`, whose bars are hard-coded gold; it stays for the
 surfaces that want the mark.
 
-**Icons.** Add `EyeGlyph` (read), `TerminalGlyph` (run), `BrainGlyph`
-(thinking) and `ImageGlyph` (create_image) to `shell-icons.tsx`, registered
-in `.design-sync/config.json`. Write and edit use `PencilGlyph`; anything
-unmapped uses `TuneGlyph`.
+**Icons.** Every tool the transcript can show carries its own mark, in the
+solid-mark set and registered in `.design-sync/config.json`: `EyeGlyph` (read),
+`PencilGlyph` (write), `EditGlyph` (edit), `TerminalGlyph` (run) and
+`ImageGlyph` (create_image) for the core kit. A connector's tools arrive as
+`<connector>_<tool>` and resolve on the part after the connector's name, so the
+browser family gets `GoGlyph`, `SearchGlyph`, `GlobeGlyph`, `CursorGlyph`,
+`KeyboardGlyph`, `ScrollGlyph`, `CodeGlyph` and the rest. An unknown tool reads
+as its own name in words under `HammerGlyph`. The thinking line carries no mark
+at all — a mark in that column always means a tool ran.
 
 **The transcript.** Delete the indicator block at `ChatView.tsx:825-842` (a
 6 px `var(--accent)` dot on `hsWork`) and the running tool-line dot at
@@ -521,7 +526,12 @@ and `ChatView.tsx:506-521` already builds `liveTools` from it. The gate at
 so two marks can pulse at once; exclude it.
 
 **The caret.** Delete `.hs-caret` and its comment block (`theme.css:685-703`)
-and the caret span in the transcript. `Worked · N steps` stays.
+and the caret span in the transcript.
+
+**The settled turn** says what it did, counted by kind: "Read 3 files",
+"Changed 2 files and ran a command", "Browsed 4 times". Files count once
+however many calls touched them. Two parts join with "and", three or more with
+commas and a final "and".
 
 **Verify.** Send a prompt that reads a file: "Reading store.ts" with the eye
 mark, the sweep runs without the text moving, the seconds tick, and exactly
@@ -842,7 +852,6 @@ at the Connectors section.
 | Contrast, accent picker, density, window materials                         | The theme system is decided; row heights are tokenised.                                                                                                                                                      |
 | Cross-surface unread state                                                 | A second paired surface ships; it needs a read cursor per surface and session.                                                                                                                               |
 | Bulk session `PATCH`                                                       | Moving more than about twenty sessions at once feels slow.                                                                                                                                                   |
-| Sentence-style step summaries replacing "Worked · N steps"                 | After the verb table settles; it shares the same mapping.                                                                                                                                                    |
 | Project memory                                                             | The account-wide memory app (`PLATFORM.md` §11).                                                                                                                                                             |
 
 Rejected, not deferred: nested projects, cross-app projects, two-step chord
