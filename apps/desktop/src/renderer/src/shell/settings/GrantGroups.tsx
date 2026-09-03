@@ -186,7 +186,7 @@ export function GrantGroups({ appId, reveal }: { appId?: string; reveal?: string
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <SettingsSearch
         value={filter}
         placeholder="Filter by app, folder or site"
@@ -205,7 +205,17 @@ export function GrantGroups({ appId, reveal }: { appId?: string; reveal?: string
           g.other.length > 0 && `${g.other.length} other`,
         ].filter(Boolean);
         return (
-          <div key={g.id} style={{ display: 'flex', flexDirection: 'column' }}>
+          <div
+            key={g.id}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              padding: '2px 12px 4px',
+              borderRadius: 12,
+              background: 'var(--card)',
+              border: '1px solid var(--cardb)',
+            }}
+          >
             <div
               className="hs-hovbox"
               onClick={() => setOpen((m) => ({ ...m, [g.id]: !g.isOpen }))}
@@ -213,8 +223,8 @@ export function GrantGroups({ appId, reveal }: { appId?: string; reveal?: string
                 display: 'flex',
                 alignItems: 'center',
                 gap: 10,
-                height: 36,
-                margin: '6px -8px 0',
+                height: 40,
+                margin: '0 -8px',
                 padding: '0 8px',
                 borderRadius: 8,
                 cursor: 'pointer',
