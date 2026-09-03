@@ -52,6 +52,7 @@ import { cors } from 'hono/cors';
 import { streamSSE, stream as streamBody } from 'hono/streaming';
 import {
   PLATFORM_API,
+  type AppLeftover,
   type AskAnswer,
   type ChatMessage,
   type ConnectorConfig,
@@ -356,7 +357,10 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   app.delete('/session', async (c) => {
     const appId = c.req.query('app');
     if (!appId) return c.json({ error: 'app is required' }, 400);
-    const doomed = store.list({ app: appId });
+    const doomed = [
+      ...store.list({ app: appId, archived: false }),
+      ...store.list({ app: appId, archived: true }),
+    ];
     for (const row of doomed) {
       await stopTurn(row.id);
       await store.delete(row.id);
@@ -973,6 +977,50 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (!path || !isDir) return c.json({ error: 'no such folder' }, 404);
     void broker.ask('root', { kind: 'app', id }, { path, want: 'fs.read', shape: 'folder' });
     return c.json({ asked: true }, 202);
+  });
+
+  // What apps whose folders are gone still hold on this machine. Nothing
+  // acts on this list by itself.
+  app.get('/app/leftover', async (c) => {
+    const out: AppLeftover[] = [];
+    for (const id of apps.leftoverIds()) {
+      const rows = [
+        ...store.list({ app: id, archived: false }),
+        ...store.list({ app: id, archived: true }),
+      ];
+      out.push({
+        id,
+        consented: apps.consented(id),
+        grants: options.grants
+          .list()
+          .filter((g) => g.principal.kind === 'app' && g.principal.id === id).length,
+        connectors: options.connectors.bindingsFor(id).length,
+        sessions: rows.length,
+        bytes: rows.reduce((n, r) => n + r.bytes, 0),
+        data: await apps.hasAppData(id),
+        trusted: options.trust.get().apps.includes(id),
+      });
+    }
+    return c.json(out);
+  });
+
+  app.delete('/app/leftover/:id', async (c) => {
+    const id = c.req.param('id');
+    // A folder that came back between the render and the click makes this a
+    // live app again, and a live app is not removed here.
+    if (apps.record(id)) return c.json({ error: 'the app is installed again' }, 409);
+    const rows = [
+      ...store.list({ app: id, archived: false }),
+      ...store.list({ app: id, archived: true }),
+    ];
+    for (const row of rows) {
+      await stopTurn(row.id);
+      await store.delete(row.id);
+      bus.emit({ type: 'session/deleted', sessionId: row.id });
+    }
+    await apps.removeLeftover(id);
+    bumpCatalog();
+    return c.json({ removed: true, sessions: rows.length });
   });
 
   app.get('/app', (c) => c.json(apps.catalog()));

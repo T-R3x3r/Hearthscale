@@ -171,6 +171,24 @@ export interface AppManifest {
   dev?: { watch?: string[] };
 }
 
+/** State an app left behind after its folder went: the machine still holds
+ *  its consent record, its grants and its conversations, and no UI reaches
+ *  them until it is removed. */
+export interface AppLeftover {
+  id: string;
+  /** Whether `<data>/apps.json` still holds a consent record. */
+  consented: boolean;
+  grants: number;
+  connectors: number;
+  /** Every session of the app, archived ones included. */
+  sessions: number;
+  bytes: number;
+  /** Whether `<data>/app-data/<id>` still exists. */
+  data: boolean;
+  /** Whether the app is named in the skip-approvals list. */
+  trusted: boolean;
+}
+
 /** One app as `GET /app` lists it. */
 export interface AppCatalogEntry {
   manifest: AppManifest;

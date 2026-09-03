@@ -260,6 +260,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       log: localLog,
       emit: (event) => bus.emit(event),
       connectors,
+      trust,
       sandbox,
       scheduler,
       projects,

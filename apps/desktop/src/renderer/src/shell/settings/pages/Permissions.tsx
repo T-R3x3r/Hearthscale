@@ -5,22 +5,32 @@
  * so it works unchanged against a remote platform.
  */
 import { useEffect, useState } from 'react';
-import type { GrantCapability, SandboxCapabilities, TrustState } from '@hearthscale/contract';
+import type {
+  AppLeftover,
+  GrantCapability,
+  SandboxCapabilities,
+  TrustState,
+} from '@hearthscale/contract';
 import {
   PlusGlyph,
   SettingsButton,
   SettingsSection,
   SettingsSelect,
   SettingsTitle,
+  ShellConfirm,
   ToggleRow,
+  TrashGlyph,
 } from '@hearthscale/ui';
+import { formatBytes } from '../format.ts';
 import {
   addGrant,
   getHello,
   getTrust,
   listApps,
+  listLeftovers,
   listReaderClaims,
   promoteReader,
+  removeLeftover,
   request,
   setTrust,
   type ReaderClaim,
@@ -147,6 +157,7 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
       <GrantGroups key={granted} reveal={reveal} />
 
       <ReadersSection />
+      <LeftoverSection />
     </>
   );
 }
@@ -154,6 +165,83 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
 /** File-format readers apps contribute, and which app is promoted to serve
  *  every app's reads of an extension (§7.10). A reader serves only its own
  *  app until promoted here; promotion is revocable. */
+/** What apps whose folders are gone still hold. Nothing here is touched
+ *  until the user asks: an app whose folder merely moved keeps its work. */
+function LeftoverSection() {
+  const [rows, setRows] = useState<AppLeftover[]>([]);
+  const [doomed, setDoomed] = useState<AppLeftover | null>(null);
+  const refresh = () =>
+    void listLeftovers()
+      .then(setRows)
+      .catch(() => setRows([]));
+  useEffect(refresh, []);
+  if (rows.length === 0) return null;
+  return (
+    <>
+      <SettingsSection>Left behind</SettingsSection>
+      <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 2 }}>
+        Apps that are no longer installed, and what this machine still holds for them.
+      </span>
+      {rows.map((row) => {
+        const held = [
+          row.sessions > 0 &&
+            `${row.sessions} conversation${row.sessions === 1 ? '' : 's'} · ${formatBytes(row.bytes)}`,
+          row.grants > 0 && `${row.grants} grant${row.grants === 1 ? '' : 's'}`,
+          row.connectors > 0 && `${row.connectors} connector${row.connectors === 1 ? '' : 's'}`,
+          row.data && 'app data',
+          row.trusted && 'a skip-approvals entry',
+        ].filter(Boolean);
+        return (
+          <div
+            key={row.id}
+            className="hs-setrow"
+            data-row={`leftover-${row.id}`}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 14,
+              padding: '12px 2px',
+              borderBottom: '1px solid var(--line)',
+            }}
+          >
+            <span
+              style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}
+            >
+              <span style={{ fontSize: 13.5, color: 'var(--text)' }}>{row.id}</span>
+              <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+                No folder on disk. Still holds {held.length ? held.join(', ') : 'a consent record'}.
+              </span>
+            </span>
+            <SettingsButton
+              danger
+              icon={<TrashGlyph size={13} />}
+              label="Remove"
+              onClick={() => setDoomed(row)}
+            />
+          </div>
+        );
+      })}
+      {doomed && (
+        <ShellConfirm
+          title={`Remove ${doomed.id} and everything it left?`}
+          body={
+            doomed.sessions > 0
+              ? `${doomed.sessions} conversation${doomed.sessions === 1 ? '' : 's'} (${formatBytes(doomed.bytes)}) go with it, and they cannot be recovered.`
+              : 'Its grants, connectors and app data go with it.'
+          }
+          action={`Remove ${doomed.id}`}
+          onConfirm={() => {
+            const id = doomed.id;
+            setDoomed(null);
+            void removeLeftover(id).then(refresh);
+          }}
+          onCancel={() => setDoomed(null)}
+        />
+      )}
+    </>
+  );
+}
+
 function ReadersSection() {
   const [claims, setClaims] = useState<ReaderClaim[]>([]);
   const refresh = () => void listReaderClaims().then(setClaims);

@@ -24,6 +24,7 @@ import {
   ToggleRow,
   TrashGlyph,
 } from '@hearthscale/ui';
+import { formatBytes } from '../format.ts';
 import {
   deleteSessionsOfApp,
   disableApp,
@@ -49,9 +50,6 @@ const STATE: Record<AppCatalogEntry['state'], [string, string]> = {
   'needs-review': ['Needs review', 'var(--warn)'],
   quarantined: ['Quarantined', 'var(--bad)'],
 };
-
-const formatBytes = (n: number) =>
-  n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toFixed(1)} MB`;
 
 export function AppPage({
   app,

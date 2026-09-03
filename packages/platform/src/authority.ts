@@ -13,6 +13,7 @@ export type AuthorityEvent =
   | 'grant.revoked'
   | 'skip.changed'
   | 'app.enabled'
+  | 'app.removed'
   | 'app.disabled'
   | 'app.dev-linked'
   | 'connector.installed'

@@ -11,7 +11,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { fork, type ChildProcess } from 'node:child_process';
 import { existsSync, watch } from 'node:fs';
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -45,6 +45,7 @@ import type { ConsentBroker } from './consent.ts';
 import type { CoreSandbox } from './sandbox.ts';
 import type { Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
+import type { TrustStore } from './trust.ts';
 import type { ProjectStore } from './projects.ts';
 import type { InferencePlane } from './inference.ts';
 import { LocalLog } from './logs.ts';
@@ -142,6 +143,7 @@ export interface AppSupervisorOptions {
   log: LocalLog;
   emit: (event: PlatformEvent) => void;
   connectors: ConnectorSupervisor;
+  trust: TrustStore;
   sandbox: CoreSandbox;
   scheduler: Scheduler;
   projects: ProjectStore;
@@ -404,6 +406,56 @@ export class AppSupervisor {
       ui: record.ui,
       ...(record.error && { error: record.error }),
     }));
+  }
+
+  /** Ids the machine still holds state for with no folder to run. */
+  leftoverIds(): string[] {
+    const held = new Set<string>(Object.keys(this.state));
+    for (const b of this.options.connectors.list().flatMap((c) => c.bindings)) held.add(b.app);
+    for (const g of this.options.grants.list()) {
+      if (g.principal.kind === 'app') held.add(g.principal.id);
+    }
+    for (const id of this.options.trust.get().apps) held.add(id);
+    for (const id of this.records.keys()) held.delete(id);
+    return [...held].sort();
+  }
+
+  /** Drops everything one absent app left: its consent record, its grants,
+   *  its attachments, its skip entry, its data folder and its sessions.
+   *  Only ever from an explicit request — never on a timer or at boot,
+   *  because an app whose folder merely moved must keep its work. */
+  async removeLeftover(id: string): Promise<boolean> {
+    if (this.records.has(id)) return false;
+    const principal: Principal = { kind: 'app', id };
+    for (const grant of this.options.grants.list()) {
+      if (grant.principal.kind === 'app' && grant.principal.id === id) {
+        await this.options.grants.revoke(principal, grant.capability, grant.subject);
+      }
+    }
+    await this.options.connectors.detachApp(id);
+    const trust = this.options.trust.get();
+    if (trust.apps.includes(id)) {
+      await this.options.trust.set({ ...trust, apps: trust.apps.filter((a) => a !== id) });
+    }
+    delete this.state[id];
+    await this.persist();
+    await rm(join(this.options.appDataDir, id), { recursive: true, force: true });
+    await this.options.authority.append('app.removed', id, { app: id });
+    this.options.emit({ type: 'app/changed', app: id });
+    this.options.emit({ type: 'grant/changed' });
+    return true;
+  }
+
+  /** Whether the consent record survives for an id. */
+  consented(id: string): boolean {
+    return this.state[id] !== undefined;
+  }
+
+  /** Whether the app-data folder survives for an id. */
+  async hasAppData(id: string): Promise<boolean> {
+    return stat(join(this.options.appDataDir, id))
+      .then(() => true)
+      .catch(() => false);
   }
 
   record(id: string): AppRecord | null {

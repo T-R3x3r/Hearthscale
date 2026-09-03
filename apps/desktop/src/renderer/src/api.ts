@@ -7,6 +7,7 @@
  */
 import type {
   AppCatalogEntry,
+  AppLeftover,
   Ask,
   AskAnswer,
   ConnectorConfig,
@@ -64,6 +65,11 @@ export const patchSession = (
 ) => api<SessionSummary>(`/session/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 
 export const getSession = (id: string) => api<SessionSummary>(`/session/${id}`);
+
+export const listLeftovers = () => api<AppLeftover[]>('/app/leftover');
+
+export const removeLeftover = (id: string) =>
+  api<{ removed: boolean; sessions: number }>(`/app/leftover/${id}`, { method: 'DELETE' });
 
 export const listApps = () => api<AppCatalogEntry[]>('/app');
 
