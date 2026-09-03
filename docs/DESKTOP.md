@@ -32,7 +32,9 @@ connector's own page is `Settings / Connectors / <id>`, its middle crumb
 returns to the list, and the page itself carries no back link. A page shows a
 title and nothing under it; a section shows a heading and nothing under it; a
 row shows a second line only when that line is data (a schedule's last run),
-never an explanation — an explanation goes behind a `HelpTip` or nowhere.
+never an explanation — an explanation goes behind a `HelpTip` or nowhere,
+and the tip lays out to its own words (up to 340 px wide), not to the mark it
+hangs from. Section headings carry no marks: icons belong to the nav alone.
 Enumerations are joined with commas ("2 folders, 6 sites"), never with a
 middle dot. The reason is structural as well as the UX: an app
 realm is a native `WebContentsView` that paints above the DOM, so no DOM
@@ -251,11 +253,11 @@ gold. `ToggleRow` keeps one thing from `SettingRow` — the `comingSoon` prop
 and its dim, non-responding treatment (`SettingRow.tsx:10-13`), the product's
 way of showing a designed-but-unbuilt row.
 
-**A row says what it is in its label.** A second line under a label is the
-exception, kept only where the consequence matters (a skip-approvals toggle);
-anything else that needs saying goes behind `HelpTip`. `SettingsSection` owns
-the separation between sections — a 1 px `--cardb` rule with 40 px above and
-24 px below — and takes an `action` on the heading and the topic's mark. A
+**A row says what it is in its label.** A second line under a label is data
+or nothing; anything else that needs saying goes behind `HelpTip`.
+`SettingsSection` owns the separation between sections — a 1 px `--cardb`
+rule with 40 px above and 24 px below — and takes an `action` on the heading;
+it carries no mark. A
 row's hairline is drawn between two rows (`.hs-setrow + .hs-setrow`), never
 under the last one, so a section rule is never doubled. One `SettingsSearch`
 on the shell's address-field recipe — placeholder centred, sliding left on
@@ -349,8 +351,13 @@ then **Access**, grouped by app: a header with the logo, the display name, a
 count ("2 folders, 3 sites") and a collapse chevron; inside, the app's skip
 toggle, then the sub-lists, which fold away (animated, the sidebar's grid
 fold) while the skip is on and return when it is off — the app's own page
-folds its lists and its revoke button the same way. A sub-list's caption is
-plain sentence-case text with no count. One 24 px line per grant: glyph, subject, chip,
+folds its lists and its revoke button the same way. A group is drawn only once
+the skip state is known, so opening a page shows the fold settled rather than
+playing the collapse. A sub-list's caption is plain sentence-case text with no
+count. One 24 px line per grant: the site's own favicon (fetched from the site
+once by the main process, kept under `<userData>/favicons`, the globe when a
+site offers none) or the machine's own icon for the path (the folder glyph when
+it has none), then subject, chip,
 date, and a Revoke button on hover or focus. The subject is truncated in the
 middle (drive root, ellipsis, last two segments; `~` for home; mono); an
 origin drops its scheme. The grant label is the row's `title`, not a second
@@ -360,8 +367,8 @@ matches app name, path and origin, hides empty groups and expands groups with
 hits. The React key stays the composite of principal, capability and
 subject.
 
-"Grant a folder" sits on the filter's line, at its end; the picker opens above
-the groups. Both require an explicit app — the route defaults the app to
+"Grant a folder" sits on the filter's line, at its end, as a plain button
+rather than the page's primary; the picker opens above the groups. Both require an explicit app — the route defaults the app to
 `chat` (`server.ts:584`) and the picker to the first app, and both invented
 defaults go. The Websites list gets an honest empty line on a fresh install.
 
@@ -506,12 +513,16 @@ the pointer and a little more once picked; a tile deepens under the pointer.
 The built-in look is the first tile with both folders null.
 
 **Making one (D14).** The last tile in the grid is a maker: two empty orbs, each
-with its scheme's mark and a plus. It opens a picker with a hue, saturation and lightness strip per
-scheme, so light and dark are chosen independently, and every change paints
-the shell behind the sheet without writing anything. While a draft is open the
-maker's orbs wear the draft's colours and the selection ring, and no other orb
-does; Cancel, a pick anywhere else, or a press outside the maker abandons the
-draft and puts the saved look back. Save writes a real colourway folder to
+with its scheme's mark and a plus. Picking one opens the picker — hue,
+saturation and lightness strips — on that scheme alone, starting from the
+built-in accent; the other orb is picked after, and the picker moves between
+the two by clicking them, the orb being edited wearing the ring. Only the
+schemes picked so far preview on the shell, so a light pick leaves the dark
+scheme on its saved colourway, and the scheme tiles keep the draft alive so it
+can be seen in both. No other orb carries a ring while a draft is open. Save
+needs a name and both colours; Cancel, a pick on another colourway, or a press
+anywhere else abandons the draft and puts the saved look back. Save writes a
+real colourway folder to
 `<shared>/themes/<name>/`:
 `manifest.json`, `light.css` and `dark.css`, on the same selector and token
 set a hand-authored one uses, so the loader cannot tell them apart. The
@@ -525,9 +536,12 @@ folder. A
 colourway only recolours: no radius, no spacing, no layout. A full theme
 editor over the whole palette is part of the undecided theme system.
 
-**Glass opacity.** The blur and alpha of every glass surface become two
-tokens (`theme.css:530-531` and the eight inline `backdropFilter` uses in the
-shell); one slider (40–100 %) writes `glass` into `appearance.json`.
+**Glass opacity.** One slider (40–100 %) writes `glass` into
+`appearance.json`, and every glass surface follows the factor it becomes: the
+sheet (`--glass`), menus and cards (`--tipbg`), the inner window (`--wino`
+over `--win`, opaque at the designed look and thinning below it) and the film
+the composer and the panel float on (`--pane`, thinning below and thickening
+above).
 
 **Typography.** Interface size and chat text size, each a small stepper with a
 preview line, written into `appearance.json` as `uiSize` and `chatSize` and
@@ -562,16 +576,25 @@ props `label`, `icon`, `failed`, `role="status"`. Not `WorkingStatus`: it
 wraps `HearthPulse`, whose bars are hard-coded gold; it stays for the
 surfaces that want the mark.
 
-**Icons.** Every tool the transcript can show carries its own mark, in the
-solid-mark set and registered in `.design-sync/config.json`: `EyeGlyph` (read),
-`PencilGlyph` (write), `EditGlyph` (edit), `TerminalGlyph` (run) and
-`ImageGlyph` (create_image) for the core kit. A connector's tools arrive as
-`<connector>_<tool>` and resolve on the part after the connector's name, so the
-browser family gets `GoGlyph`, `SearchGlyph`, `GlobeGlyph`, `CursorGlyph`,
-`KeyboardGlyph`, `ScrollGlyph`, `CodeGlyph` and the rest. An unknown tool reads
-as its own name in words under `HammerGlyph`. The thinking line wears
-`BrainGlyph`. These tool marks are the transcript's own vocabulary; the
-interface's marks are a separate table.
+**Icons.** The transcript's marks come from Lucide (ISC) through `ChatIcon`
+in `packages/ui/src/chat-icons.tsx`, 16 px at a 1.8 stroke, in a 24 px well —
+the set T3 Code's transcript uses: eye (read, show, the page's state),
+square-pen (write, edit), terminal (run), image, globe (navigate, web search),
+mouse-pointer-click, keyboard, move-vertical (scroll), search (find),
+chevron-down, check, code, clock, camera and x for the browser family; wrench
+for an unknown tool, hammer for a summary of mixed work, circle-alert for a
+failed call, brain for thinking. A connector's tools arrive as
+`<connector>_<tool>` and resolve on the part after the connector's name. These
+tool marks are the transcript's own vocabulary; the interface's marks are a
+separate table.
+
+**The turn's time.** Every assistant turn opens with a time line under a
+hairline: "Working for 38s" ticking while it runs, "Worked for 9m 51s" once it
+has settled — the span from the prompt to the last entry before the next
+prompt, carried by the first reply after it. Step rows and the summary row are
+24 px tall with 13.5 px words; the summary row wears the one kind's mark (or
+the hammer), toggles the steps, and carries no chevron; a step row's chevron
+opens its arguments and result.
 
 **The transcript.** Delete the indicator block at `ChatView.tsx:825-842` (a
 6 px `var(--accent)` dot on `hsWork`) and the running tool-line dot at

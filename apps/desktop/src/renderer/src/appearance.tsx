@@ -35,14 +35,14 @@ export function useAppearance(): LiveAppearance {
 
 const load = (folder: string | null) => (folder ? window.hearthscale.loadColourway(folder) : null);
 
-/** Applies a draft colourway to both schemes in place without writing
- *  anything, so a pick can be seen before it is kept. `null` returns to the
- *  saved preference. */
-export function previewColourway(draft: Colourway | null): void {
+/** Applies a draft colourway to the schemes it names, in place and without
+ *  writing anything, so a pick can be seen before it is kept. A scheme the
+ *  draft leaves null shows the saved preference. */
+export function previewColourway(draft: { light: Colourway | null; dark: Colourway | null }): void {
   current = {
     prefs: current.prefs,
-    light: draft ?? load(current.prefs.light),
-    dark: draft ?? load(current.prefs.dark),
+    light: draft.light ?? load(current.prefs.light),
+    dark: draft.dark ?? load(current.prefs.dark),
   };
   for (const listener of listeners) listener();
 }

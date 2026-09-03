@@ -14,7 +14,6 @@ import {
   SettingsSelect,
   SettingsTitle,
   TrashGlyph,
-  UiIcon,
 } from '@hearthscale/ui';
 import { connectorAction, listConnectors, removeConnector, upsertConnector } from '../../../api.ts';
 import { ConnectorMark } from '../ConnectorMark.tsx';
@@ -155,7 +154,7 @@ export function ConnectorsPage({
         {notice && <span style={{ fontSize: 12.5, color: 'var(--bad)' }}>{notice}</span>}
         {c.error && <span style={{ fontSize: 12.5, color: 'var(--bad)' }}>{c.error}</span>}
 
-        <SettingsSection icon={<UiIcon name="about" />}>Information</SettingsSection>
+        <SettingsSection>Information</SettingsSection>
         <FactRow label="Transport" value={c.config.transport.kind} />
         <FactRow label={c.config.transport.kind === 'http' ? 'URL' : 'Runs'} value={where(c)} />
         <FactRow
@@ -170,7 +169,7 @@ export function ConnectorsPage({
           />
         )}
 
-        <SettingsSection icon={<UiIcon name="connectors" />}>Tools</SettingsSection>
+        <SettingsSection>Tools</SettingsSection>
         {accepted.length === 0 && (
           <span style={{ fontSize: 13, color: 'var(--dim)', padding: '8px 2px' }}>
             None accepted yet.
@@ -180,7 +179,7 @@ export function ConnectorsPage({
           <ToolRow key={t.name} name={t.name} description={t.description} />
         ))}
 
-        <SettingsSection icon={<UiIcon name="general" />}>Manage</SettingsSection>
+        <SettingsSection>Manage</SettingsSection>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '4px 0' }}>
           {(c.state === 'disabled' || c.state === 'failed') && (
             <SettingsButton
@@ -246,9 +245,7 @@ export function ConnectorsPage({
         .filter(([, rows]) => rows.length > 0)
         .map(([title, rows], group) => (
           <div key={title} style={{ display: 'contents' }}>
-            <SettingsSection first={group === 0} icon={<UiIcon name="connectors" />}>
-              {title}
-            </SettingsSection>
+            <SettingsSection first={group === 0}>{title}</SettingsSection>
             {rows.map((c) => {
               const used = usedBy(c);
               return (
@@ -304,7 +301,7 @@ export function ConnectorsPage({
           </div>
         ))}
 
-      <SettingsSection icon={<UiIcon name="connectors" />}>Install a connector</SettingsSection>
+      <SettingsSection>Install a connector</SettingsSection>
       <div
         data-row="install"
         style={{

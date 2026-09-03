@@ -339,7 +339,7 @@ export function RightPanel({
             position: 'relative',
             flex: 1,
             minWidth: 300,
-            background: 'var(--hov)',
+            background: 'var(--pane)',
             backdropFilter: 'blur(14px) saturate(1.35)',
             WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
             borderLeft: '1px solid var(--tipline)',

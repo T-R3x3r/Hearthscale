@@ -73,13 +73,10 @@ export function SettingsTitle({ title }: { title: string }) {
  *  @category Settings */
 export function SettingsSection({
   children,
-  icon,
   first,
   action,
 }: {
   children: ReactNode;
-  /** The section's mark, the same glyph the nav uses for the topic. */
-  icon?: ReactNode;
   first?: boolean;
   action?: ReactNode;
 }) {
@@ -98,16 +95,7 @@ export function SettingsSection({
         borderTop: first ? undefined : '1px solid var(--cardb)',
       }}
     >
-      <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-        {icon && (
-          <span
-            style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)', flex: 'none' }}
-          >
-            {icon}
-          </span>
-        )}
-        {children}
-      </span>
+      <span>{children}</span>
       {action && (
         <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 400 }}>
           {action}
@@ -133,7 +121,10 @@ export function HelpTip({ text }: { text: string }) {
       }}
     >
       <HelpGlyph size={13} />
-      <Tip style={{ top: 20, left: -8, whiteSpace: 'normal', maxWidth: 260 }} title={text} />
+      <Tip
+        style={{ top: 20, left: -8, whiteSpace: 'normal', width: 'max-content', maxWidth: 340 }}
+        title={text}
+      />
     </span>
   );
 }

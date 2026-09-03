@@ -16,6 +16,7 @@ import {
   ipcMain,
   nativeImage,
   nativeTheme,
+  net,
   screen,
   session,
   shell,
@@ -264,6 +265,42 @@ async function start(): Promise<void> {
     if (isDir) return folderImage(path);
     const icon = await app.getFileIcon(path, { size: 'normal' });
     return icon.isEmpty() ? null : icon.toDataURL();
+  });
+
+  // A site's own favicon, fetched from the site once and kept on disk as the
+  // data URL a row draws. A site that offers none is not asked again while
+  // the app runs.
+  const faviconDir = join(app.getPath('userData'), 'favicons');
+  const faviconMisses = new Set<string>();
+  ipcMain.handle('hs:favicon', async (_event, origin: string) => {
+    let site: URL;
+    try {
+      site = new URL(origin);
+    } catch {
+      return null;
+    }
+    if (!/^https?:$/.test(site.protocol) || faviconMisses.has(site.host)) return null;
+    const file = join(faviconDir, `${site.host}.txt`);
+    try {
+      return await readFile(file, 'utf8');
+    } catch {
+      // Not fetched yet.
+    }
+    try {
+      const res = await net.fetch(`${site.origin}/favicon.ico`, {
+        signal: AbortSignal.timeout(4000),
+      });
+      const type = (res.headers.get('content-type') ?? '').split(';')[0].trim();
+      if (!res.ok || !type.startsWith('image/')) throw new Error(type);
+      const bytes = Buffer.from(await res.arrayBuffer());
+      const url = `data:${type};base64,${bytes.toString('base64')}`;
+      await mkdir(faviconDir, { recursive: true });
+      await writeFile(file, url);
+      return url;
+    } catch {
+      faviconMisses.add(site.host);
+      return null;
+    }
   });
 
   // The panel's browser hands a page to the machine's own browser. Only

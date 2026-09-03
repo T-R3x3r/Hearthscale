@@ -119,9 +119,9 @@ export function AppPage({
           }}
         >
           {id === 'chat' ? (
-            <Mark width={30} height={23} />
+            <Mark width={38} height={29} />
           ) : (
-            <UiIcon name={plugin ? 'plugin' : 'app'} size={24} />
+            <UiIcon name={plugin ? 'plugin' : 'app'} size={34} />
           )}
         </span>
         <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
@@ -164,7 +164,7 @@ export function AppPage({
         <span style={{ fontSize: 12.5, color: 'var(--bad)', margin: '6px 0 0' }}>{app.error}</span>
       )}
 
-      <SettingsSection icon={<UiIcon name="about" />}>Information</SettingsSection>
+      <SettingsSection>Information</SettingsSection>
       <FactRow label="Kind" value={plugin ? 'Plugin' : 'App'} />
       <FactRow label="Version" value={app.manifest.version} />
       <FactRow label="State" value={<span style={{ color: stateColor }}>{stateLabel}</span>} />
@@ -192,17 +192,17 @@ export function AppPage({
         </div>
       )}
 
-      {app.state === 'enabled' && (
+      {app.state === 'enabled' && trust && (
         <>
-          <SettingsSection icon={<UiIcon name="permissions" />}>Permissions</SettingsSection>
+          <SettingsSection>Permissions</SettingsSection>
           <ToggleRow
             title="Skip approvals"
-            on={trust?.global || (trust?.apps.includes(id) ?? false)}
+            on={trust.global || trust.apps.includes(id)}
             onFlip={() => void flipSkip()}
           />
           <div
             className="hs-fold"
-            data-open={trust?.global || trust?.apps.includes(id) ? 'false' : 'true'}
+            data-open={trust.global || trust.apps.includes(id) ? 'false' : 'true'}
           >
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <GrantGroups key={grantsKey} appId={id} />
@@ -246,7 +246,6 @@ export function AppPage({
                 />
               ) : undefined
             }
-            icon={<UiIcon name="connectors" />}
           >
             Connectors
           </SettingsSection>
@@ -309,7 +308,7 @@ export function AppPage({
 
       {plugin && app.manifest.publishes && (
         <>
-          <SettingsSection icon={<UiIcon name="publishes" />}>Publishes</SettingsSection>
+          <SettingsSection>Publishes</SettingsSection>
           <FactRow label="Connector" value={app.manifest.publishes.connector} />
           <FactRow
             label="State"
@@ -335,7 +334,7 @@ export function AppPage({
           />
           {published && (
             <>
-              <SettingsSection icon={<UiIcon name="connectors" />}>Tools</SettingsSection>
+              <SettingsSection>Tools</SettingsSection>
               {published.tools
                 .filter((t) => t.pinned)
                 .map((t) => (
@@ -348,7 +347,7 @@ export function AppPage({
 
       {schedules.length > 0 && (
         <>
-          <SettingsSection icon={<UiIcon name="schedules" />}>Schedules</SettingsSection>
+          <SettingsSection>Schedules</SettingsSection>
           {schedules.map((row) => (
             <InfoRow
               key={row.id}
@@ -367,7 +366,7 @@ export function AppPage({
       {!plugin && app.state === 'enabled' && (
         <>
           <ArchiveSection app={id} />
-          <SettingsSection icon={<UiIcon name="sessions" />}>Sessions</SettingsSection>
+          <SettingsSection>Sessions</SettingsSection>
           <InfoRow
             title="Conversations"
             help="Stored on this machine, in the platform's session log."

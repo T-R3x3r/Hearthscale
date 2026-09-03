@@ -58,6 +58,7 @@ interface Window {
     realmHide(app: string): void;
     fileIcon(path: string, isDir: boolean): Promise<string | null>;
     folderIcon(): Promise<string | null>;
+    favicon(origin: string): Promise<string | null>;
     onPanelStep(fn: (direction: 'back' | 'forward') => void): () => void;
     onCaptionHover(fn: (index: number) => void): void;
     onMaximized(fn: (maximized: boolean) => void): void;

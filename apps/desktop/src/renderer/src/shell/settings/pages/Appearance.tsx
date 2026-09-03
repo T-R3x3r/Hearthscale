@@ -1,9 +1,10 @@
 /**
  * Scheme, colourway, glass and text sizes. A scheme tile draws the shell in
  * that palette; a colourway tile shows its two palettes as orbs, each
- * picked on its own. A colourway in the making shows on the maker tile's
- * orbs and closes, unsaved, on any click outside it. Every change applies
- * in place.
+ * picked on its own. A colourway in the making is picked one scheme at a
+ * time on the maker tile's orbs, previews only the schemes it has picked,
+ * survives a change of scheme, and closes unsaved on a press anywhere else.
+ * Every change applies in place.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -15,7 +16,6 @@ import {
   SettingsTitle,
   SunGlyph,
   TrashGlyph,
-  UiIcon,
 } from '@hearthscale/ui';
 import { hex, parseHex, validColourwayName, type Hsl } from '../../../../../shared/colourway.ts';
 import {
@@ -550,21 +550,20 @@ const rowStyle = {
   padding: '13px 2px',
 } as const;
 
+type Scheme = 'light' | 'dark';
+
+/** A colourway in the making: an accent per scheme once that scheme's orb
+ *  has been picked, and which of the two the picker is on. */
 interface Draft {
   name: string;
-  light: Hsl;
-  dark: Hsl;
+  light: Hsl | null;
+  dark: Hsl | null;
+  editing: Scheme;
 }
 
-/** A new draft starts on the built-in accent, so the first move is a nudge
- *  rather than a blank slate. */
-function newDraft(): Draft {
-  return {
-    name: '',
-    light: parseHex(BUILT_IN.light.accent),
-    dark: parseHex(BUILT_IN.dark.accent),
-  };
-}
+/** A scheme's accent starts on the built-in one, so the first move is a
+ *  nudge rather than a blank slate. */
+const startAccent = (scheme: Scheme) => parseHex(BUILT_IN[scheme].accent);
 
 export function AppearancePage() {
   const { prefs, light: lightWay, dark: darkWay } = useAppearance();
@@ -581,36 +580,44 @@ export function AppearancePage() {
   const light = paletteOf('light', lightWay);
   const dark = paletteOf('dark', darkWay);
 
+  // The sheets a draft would write, with the built-in accent standing in for
+  // a scheme not yet picked; only picked schemes are previewed.
+  const sheetsOf = (d: Draft) =>
+    window.hearthscale.previewColourwayCss(
+      d.name || 'Draft',
+      hex(d.light ?? startAccent('light')),
+      hex(d.dark ?? startAccent('dark')),
+    );
+  const preview = draft ? sheetsOf(draft) : null;
   // Every change to a draft paints the shell behind the sheet; nothing is
   // written until Save, and leaving the draft puts the saved look back.
-  const preview = draft
-    ? window.hearthscale.previewColourwayCss(
-        draft.name || 'Draft',
-        hex(draft.light),
-        hex(draft.dark),
-      )
-    : null;
   const setDraft = (next: Draft | null) => {
     setDraftState(next);
-    previewColourway(
-      next
-        ? window.hearthscale.previewColourwayCss(
-            next.name || 'Draft',
-            hex(next.light),
-            hex(next.dark),
-          )
-        : null,
-    );
+    const sheets = next ? sheetsOf(next) : null;
+    previewColourway({
+      light: next?.light && sheets ? sheets : null,
+      dark: next?.dark && sheets ? sheets : null,
+    });
   };
   const cancelDraft = () => setDraft(null);
+  /** Opens the maker on one scheme, or moves the picker to it. */
+  const draftScheme = (scheme: Scheme) =>
+    setDraft({
+      name: draft?.name ?? '',
+      light: draft?.light ?? null,
+      dark: draft?.dark ?? null,
+      [scheme]: draft?.[scheme] ?? startAccent(scheme),
+      editing: scheme,
+    });
   const pick = (patch: Parameters<typeof applyAppearance>[0]) => {
     if (draft) cancelDraft();
     applyAppearance(patch);
   };
 
-  // The maker is its tile and its card; a press anywhere else abandons the
-  // draft.
-  const maker = useRef<(HTMLElement | null)[]>([null, null]);
+  // The maker is its tile and its card, and the scheme tiles belong with it
+  // so a draft can be seen in both schemes; a press anywhere else abandons
+  // the draft.
+  const maker = useRef<(HTMLElement | null)[]>([null, null, null]);
   const drafting = draft !== null;
   useEffect(() => {
     if (!drafting) return;
@@ -621,8 +628,9 @@ export function AppearancePage() {
     document.addEventListener('mousedown', onPress);
     return () => document.removeEventListener('mousedown', onPress);
   }, [drafting]);
+  const complete = draft !== null && draft.light !== null && draft.dark !== null;
   const saveDraft = () => {
-    if (!draft || !validColourwayName(draft.name)) return;
+    if (!draft || !draft.light || !draft.dark || !validColourwayName(draft.name)) return;
     const folder = window.hearthscale.saveColourway(
       draft.name.trim(),
       hex(draft.light),
@@ -648,11 +656,12 @@ export function AppearancePage() {
     <>
       <SettingsTitle title="Appearance" />
       <span data-row="scheme" style={{ display: 'contents' }}>
-        <SettingsSection first icon={<UiIcon name="appearance" />}>
-          Colour scheme
-        </SettingsSection>
+        <SettingsSection first>Colour scheme</SettingsSection>
       </span>
       <div
+        ref={(el) => {
+          maker.current[2] = el;
+        }}
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(3, 1fr)',
@@ -673,7 +682,6 @@ export function AppearancePage() {
       </div>
 
       <SettingsSection
-        icon={<UiIcon name="appearance" />}
         action={
           <SettingsButton
             icon={<FolderGlyph size={13} />}
@@ -762,16 +770,18 @@ export function AppearancePage() {
             maker.current[0] = el;
           }}
         >
-          {preview ? (
-            <>
-              <Orb p={paletteOf('light', preview)} scheme="light" selected onPick={() => {}} />
-              <Orb p={paletteOf('dark', preview)} scheme="dark" selected onPick={() => {}} />
-            </>
-          ) : (
-            <>
-              <EmptyOrb scheme="light" onPick={() => setDraft(newDraft())} />
-              <EmptyOrb scheme="dark" onPick={() => setDraft(newDraft())} />
-            </>
+          {(['light', 'dark'] as const).map((s) =>
+            draft?.[s] && preview ? (
+              <Orb
+                key={s}
+                p={paletteOf(s, preview)}
+                scheme={s}
+                selected={draft.editing === s}
+                onPick={() => draftScheme(s)}
+              />
+            ) : (
+              <EmptyOrb key={s} scheme={s} onPick={() => draftScheme(s)} />
+            ),
           )}
         </ColourwayTile>
       </div>
@@ -812,29 +822,31 @@ export function AppearancePage() {
             />
             <span style={{ flex: 1 }} />
             <SettingsButton label="Cancel" onClick={cancelDraft} />
-            <SettingsButton strong label="Save colourway" onClick={saveDraft} />
+            <span style={{ opacity: complete && validColourwayName(draft.name) ? 1 : 0.45 }}>
+              <SettingsButton strong label="Save colourway" onClick={saveDraft} />
+            </span>
           </span>
-          <div style={{ display: 'flex', gap: 22 }}>
-            <AccentPicker
-              title="Light"
-              value={draft.light}
-              onChange={(light) => setDraft({ ...draft, light })}
-            />
-            <AccentPicker
-              title="Dark"
-              value={draft.dark}
-              onChange={(dark) => setDraft({ ...draft, dark })}
-            />
-          </div>
-          {!validColourwayName(draft.name) && (
-            <span style={{ fontSize: 12, color: 'var(--bad)' }}>
-              A name is needed, and it becomes the folder's name.
+          <AccentPicker
+            title={draft.editing === 'light' ? 'Light' : 'Dark'}
+            value={draft[draft.editing] ?? startAccent(draft.editing)}
+            onChange={(accent) => setDraft({ ...draft, [draft.editing]: accent })}
+          />
+          {(!validColourwayName(draft.name) || !complete) && (
+            <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+              {[
+                !validColourwayName(draft.name) &&
+                  "A name is needed, and it becomes the folder's name.",
+                !complete &&
+                  `Pick the ${draft.light ? 'dark' : 'light'} orb too, so both schemes have a colour.`,
+              ]
+                .filter(Boolean)
+                .join(' ')}
             </span>
           )}
         </div>
       )}
 
-      <SettingsSection icon={<UiIcon name="appearance" />}>Glass</SettingsSection>
+      <SettingsSection>Glass</SettingsSection>
       <div className="hs-setrow" data-row="glass" style={rowStyle}>
         <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Glass opacity</span>
         <span
@@ -859,7 +871,7 @@ export function AppearancePage() {
         />
       </div>
 
-      <SettingsSection icon={<UiIcon name="appearance" />}>Typography</SettingsSection>
+      <SettingsSection>Typography</SettingsSection>
       <div className="hs-setrow" data-row="uisize" style={rowStyle}>
         <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Interface size</span>
         <Stepper

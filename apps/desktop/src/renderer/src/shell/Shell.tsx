@@ -871,7 +871,7 @@ export function Shell() {
               position: 'relative',
               height: '100%',
               borderRadius: 12,
-              background: 'var(--win)',
+              background: 'color-mix(in srgb, var(--win) calc(var(--wino) * 100%), transparent)',
               border: '1px solid var(--winb)',
               boxShadow: 'var(--wshadow)',
               overflow: 'hidden',

@@ -79,6 +79,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
     ipcRenderer.invoke('hs:file-icon', path, isDir),
   /** The face an unremarkable folder wears on this machine. */
   folderIcon: (): Promise<string | null> => ipcRenderer.invoke('hs:folder-icon'),
+  /** A site's favicon as a data URL; null when the site offers none. */
+  favicon: (origin: string): Promise<string | null> => ipcRenderer.invoke('hs:favicon', origin),
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
   /** Whether the persistent profile is signed in to an origin — any

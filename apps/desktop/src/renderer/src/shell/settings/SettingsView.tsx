@@ -216,7 +216,6 @@ export function SettingsView(props: {
               placeItems: 'center',
               width: 22,
               height: 22,
-              transform: 'translateY(-1px)',
               color: 'var(--text)',
             }}
           >

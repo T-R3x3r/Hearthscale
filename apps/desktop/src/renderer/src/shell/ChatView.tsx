@@ -28,35 +28,21 @@ import { IMAGE_MARKER, isTreeEntry } from '@hearthscale/contract';
 import type { Ask, ChatMessage, PlatformEvent, SessionEntry } from '@hearthscale/contract';
 import {
   AttachPlusGlyph,
-  BackGlyph,
-  BrainGlyph,
-  CheckGlyph,
+  ChatIcon,
   ChevronDownGlyph,
   ChevronRightGlyph,
-  ClockGlyph,
   CloseGlyph,
-  CodeGlyph,
   CopyGlyph,
-  CursorGlyph,
   DocGlyph,
   EditGlyph,
-  EyeGlyph,
   ForkGlyph,
-  GlobeGlyph,
-  GoGlyph,
-  HammerGlyph,
-  ImageGlyph,
-  KeyboardGlyph,
   LiveStatus,
   LockClosedGlyph,
-  PencilGlyph,
   RetryGlyph,
-  ScrollGlyph,
-  SearchGlyph,
   SendGlyph,
   ShellConfirm,
-  TerminalGlyph,
   UnknownPart,
+  type ChatIconName,
 } from '@hearthscale/ui';
 import {
   answerAsk,
@@ -276,52 +262,48 @@ function TurnRail({
 interface ToolWords {
   doing: string;
   done: string;
-  icon: ReactNode;
+  icon: ChatIconName;
 }
 
 /** The core kit, by tool name. */
 const CORE: Record<string, ToolWords> = {
-  read: { doing: 'Reading', done: 'Read', icon: <EyeGlyph size={13} /> },
-  write: { doing: 'Writing', done: 'Wrote', icon: <PencilGlyph size={13} /> },
-  edit: { doing: 'Editing', done: 'Edited', icon: <EditGlyph size={13} /> },
-  bash: { doing: 'Running', done: 'Ran', icon: <TerminalGlyph size={13} /> },
-  create_image: { doing: 'Creating', done: 'Created', icon: <ImageGlyph size={13} /> },
+  read: { doing: 'Reading', done: 'Read', icon: 'eye' },
+  write: { doing: 'Writing', done: 'Wrote', icon: 'pen' },
+  edit: { doing: 'Editing', done: 'Edited', icon: 'pen' },
+  bash: { doing: 'Running', done: 'Ran', icon: 'terminal' },
+  create_image: { doing: 'Creating', done: 'Created', icon: 'image' },
 };
 
 /** The browser connector's tools, by the part after the connector's name.
  *  The manifest titles are noun phrases, so the tense lives here. */
 const BROWSER: Record<string, ToolWords> = {
-  navigate: { doing: 'Opening', done: 'Opened', icon: <GoGlyph size={13} /> },
-  search: { doing: 'Searching for', done: 'Searched for', icon: <SearchGlyph size={13} /> },
-  show: { doing: 'Showing', done: 'Showed', icon: <EyeGlyph size={13} /> },
-  go_back: { doing: 'Going back', done: 'Went back', icon: <BackGlyph size={13} /> },
-  state: { doing: 'Reading the page', done: 'Read the page', icon: <GlobeGlyph size={13} /> },
-  click: { doing: 'Clicking', done: 'Clicked', icon: <CursorGlyph size={13} /> },
-  input: { doing: 'Typing', done: 'Typed', icon: <KeyboardGlyph size={13} /> },
-  send_keys: { doing: 'Pressing', done: 'Pressed', icon: <KeyboardGlyph size={13} /> },
-  scroll: { doing: 'Scrolling', done: 'Scrolled', icon: <ScrollGlyph size={13} /> },
-  find_text: { doing: 'Finding', done: 'Found', icon: <SearchGlyph size={13} /> },
-  search_page: {
-    doing: 'Searching the page for',
-    done: 'Searched the page for',
-    icon: <SearchGlyph size={13} />,
-  },
-  find_elements: { doing: 'Listing', done: 'Listed', icon: <SearchGlyph size={13} /> },
+  navigate: { doing: 'Opening', done: 'Opened', icon: 'globe' },
+  search: { doing: 'Searching for', done: 'Searched for', icon: 'globe' },
+  show: { doing: 'Showing', done: 'Showed', icon: 'eye' },
+  go_back: { doing: 'Going back', done: 'Went back', icon: 'back' },
+  state: { doing: 'Reading the page', done: 'Read the page', icon: 'eye' },
+  click: { doing: 'Clicking', done: 'Clicked', icon: 'click' },
+  input: { doing: 'Typing', done: 'Typed', icon: 'keyboard' },
+  send_keys: { doing: 'Pressing', done: 'Pressed', icon: 'keyboard' },
+  scroll: { doing: 'Scrolling', done: 'Scrolled', icon: 'scroll' },
+  find_text: { doing: 'Finding', done: 'Found', icon: 'search' },
+  search_page: { doing: 'Searching the page for', done: 'Searched the page for', icon: 'search' },
+  find_elements: { doing: 'Listing', done: 'Listed', icon: 'search' },
   dropdown_options: {
     doing: 'Reading the options of',
     done: 'Read the options of',
-    icon: <ChevronDownGlyph size={13} />,
+    icon: 'chevron-down',
   },
-  select_dropdown: { doing: 'Choosing', done: 'Chose', icon: <CheckGlyph size={13} /> },
-  extract: { doing: 'Reading the page', done: 'Read the page', icon: <DocGlyph size={13} /> },
+  select_dropdown: { doing: 'Choosing', done: 'Chose', icon: 'check' },
+  extract: { doing: 'Reading the page', done: 'Read the page', icon: 'eye' },
   evaluate: {
     doing: 'Running a script on the page',
     done: 'Ran a script on the page',
-    icon: <CodeGlyph size={13} />,
+    icon: 'code',
   },
-  wait: { doing: 'Waiting', done: 'Waited', icon: <ClockGlyph size={13} /> },
-  screenshot: { doing: 'Capturing', done: 'Captured', icon: <ImageGlyph size={13} /> },
-  close: { doing: 'Closing the tab', done: 'Closed the tab', icon: <CloseGlyph size={13} /> },
+  wait: { doing: 'Waiting', done: 'Waited', icon: 'clock' },
+  screenshot: { doing: 'Capturing', done: 'Captured', icon: 'camera' },
+  close: { doing: 'Closing the tab', done: 'Closed the tab', icon: 'x' },
 };
 
 /** A connector's tools arrive as `<connector>_<tool>`; an unknown one reads
@@ -337,12 +319,16 @@ function wordsFor(name: string): ToolWords {
   }
   const words = rest.replace(/_/g, ' ');
   const plain = words.charAt(0).toUpperCase() + words.slice(1);
-  return { doing: plain, done: plain, icon: <HammerGlyph size={13} /> };
+  return { doing: plain, done: plain, icon: 'wrench' };
 }
 
 /** A verb and a subject: the file's name for a file tool, the program for a
  *  shell command, the site or the query for a browser call. */
-function toolPhrase(name: string, args: string, done: boolean): { text: string; icon: ReactNode } {
+function toolPhrase(
+  name: string,
+  args: string,
+  done: boolean,
+): { text: string; icon: ChatIconName } {
   const words = wordsFor(name);
   const subject = subjectOf(name, args);
   const word = done ? words.done : words.doing;
@@ -407,6 +393,22 @@ const ACTION_NOUN: Record<ToolAction, { verb: string; one: string; many: string 
   other: { verb: 'Used', one: 'tool', many: 'tools' },
 };
 
+const ACTION_ICON: Record<ToolAction, ChatIconName> = {
+  read: 'eye',
+  edit: 'pen',
+  command: 'terminal',
+  browse: 'globe',
+  image: 'image',
+  other: 'wrench',
+};
+
+/** One kind of work wears its own mark; mixed work wears the hammer. */
+function summaryIcon(tools: ToolItem[]): ChatIconName {
+  const kinds = new Set(tools.map((tool) => actionOf(tool.name)));
+  const [only] = kinds;
+  return kinds.size === 1 && only ? ACTION_ICON[only] : 'hammer';
+}
+
 function turnSummary(tools: ToolItem[]): string {
   const order: ToolAction[] = [];
   const counts = new Map<ToolAction, number>();
@@ -462,6 +464,8 @@ interface ShellMsg {
   text: string;
   tools: ToolItem[];
   running: boolean;
+  /** How long the work after the prompt took, on the first reply after it. */
+  workedMs?: number;
   /** Set when the row is an app-written entry the host renders. */
   appEntry?: { kind: string; app: string; data: unknown; context?: string };
 }
@@ -533,14 +537,25 @@ export interface ChatViewProps {
 function turnsFromEntries(entries: SessionEntry[]): ShellMsg[] {
   const turns: ShellMsg[] = [];
   const results = new Map<string, { result: string; isError: boolean }>();
+  // A prompt's work ends with the last reply, result or app entry before
+  // the next prompt.
+  const workEnd = new Map<string, string>();
+  let prompt: string | null = null;
   for (const e of entries) {
     if (e.type === 'tool_result') results.set(e.callId, { result: e.result, isError: e.isError });
+    if (e.type === 'user') prompt = e.id;
+    else if (prompt && (e.type === 'assistant' || e.type === 'tool_result' || e.type === 'app')) {
+      workEnd.set(prompt, e.at);
+    }
   }
+  let workedMs: number | undefined;
   for (const e of entries) {
     if (e.type === 'user') {
       const lines: string[] = [];
       for (const p of e.parts) if (p.kind === 'file') lines.push(`Attached: ${p.name}`);
       for (const p of e.parts) if (p.kind === 'text') lines.push(p.text);
+      const end = workEnd.get(e.id);
+      workedMs = end ? Math.max(0, Date.parse(end) - Date.parse(e.at)) : undefined;
       turns.push({
         id: e.id,
         role: 'user',
@@ -558,6 +573,7 @@ function turnsFromEntries(entries: SessionEntry[]): ShellMsg[] {
         parentId: e.parentId,
         text,
         running: false,
+        ...(workedMs !== undefined && { workedMs }),
         tools: (e.toolCalls ?? []).map((call) => ({
           callId: call.id,
           name: call.name,
@@ -567,6 +583,7 @@ function turnsFromEntries(entries: SessionEntry[]): ShellMsg[] {
           result: results.get(call.id)?.result,
         })),
       });
+      workedMs = undefined;
     } else if (e.type === 'app') {
       turns.push({
         id: e.id,
@@ -1042,7 +1059,7 @@ export function ChatView(props: ChatViewProps) {
   const runningTool = [...liveTools].reverse().find((t) => !t.done);
   const activity = runningTool
     ? toolPhrase(runningTool.name, runningTool.arguments, false)
-    : { text: 'Thinking', icon: <BrainGlyph size={13} /> };
+    : { text: 'Thinking', icon: 'brain' as ChatIconName };
 
   const toggleWorked = useCallback(
     (id: string) => setOpenWorked((m) => ({ ...m, [id]: !m[id] })),
@@ -1099,6 +1116,7 @@ export function ChatView(props: ChatViewProps) {
     return (
       <AssistantTurn
         turn={turn}
+        startedAt={turn.running ? turnStart : null}
         sessionId={props.sessionId ?? ''}
         workedOpen={openWorked[turn.id] ?? false}
         onToggleWorked={toggleWorked}
@@ -1184,11 +1202,7 @@ export function ChatView(props: ChatViewProps) {
             )}
 
             {running && !streamText && !ask && (
-              <LiveStatus
-                icon={activity.icon}
-                label={activity.text}
-                meta={turnStart !== null && <Elapsed since={turnStart} />}
-              />
+              <LiveStatus icon={<ChatIcon name={activity.icon} />} label={activity.text} />
             )}
 
             {turnError && <ErrorCard error={turnError} />}
@@ -1348,7 +1362,7 @@ function Composer({
         position: 'relative',
         zIndex: 1,
         borderRadius: 12,
-        background: 'var(--hov)',
+        background: 'var(--pane)',
         backdropFilter: 'blur(14px) saturate(1.35)',
         WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
         border: '1px solid var(--tipline)',
@@ -1713,11 +1727,14 @@ const UserBubble = memo(function UserBubble({
   );
 });
 
-/** An assistant turn: running turns show live tool lines; settled turns
- *  fold them into one "Worked" line above the reply. Memoized — settled
- *  turns keep stable props, so streaming re-renders only the live turn. */
+/** An assistant turn under its time line — "Working for" ticking while it
+ *  runs, "Worked for" once it has settled. Running turns show live tool
+ *  lines; settled turns fold them under one summary row above the reply.
+ *  Memoized — settled turns keep stable props, so streaming re-renders only
+ *  the live turn. */
 const AssistantTurn = memo(function AssistantTurn({
   turn,
+  startedAt,
   sessionId,
   workedOpen,
   onToggleWorked,
@@ -1726,6 +1743,8 @@ const AssistantTurn = memo(function AssistantTurn({
   onFork,
 }: {
   turn: ShellMsg;
+  /** When the live turn started; null for a settled one. */
+  startedAt: number | null;
   sessionId: string;
   workedOpen: boolean;
   onToggleWorked: (id: string) => void;
@@ -1735,8 +1754,29 @@ const AssistantTurn = memo(function AssistantTurn({
   onFork: (() => void) | null;
 }) {
   const tools = turn.tools;
+  const timed = turn.running ? startedAt !== null : turn.workedMs !== undefined;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+      {timed && (
+        <div
+          style={{
+            padding: '4px 4px 8px',
+            borderBottom: '1px solid var(--line)',
+            fontSize: 13.5,
+            color: 'var(--mut)',
+            fontVariantNumeric: 'tabular-nums',
+            userSelect: 'none',
+          }}
+        >
+          {turn.running ? (
+            <>
+              Working for <Elapsed since={startedAt!} />
+            </>
+          ) : (
+            `Worked for ${formatElapsed(turn.workedMs!)}`
+          )}
+        </div>
+      )}
       {tools.length > 0 && turn.running && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 7, margin: '6px 0 2px' }}>
           {tools.map((tool) => (
@@ -1755,30 +1795,46 @@ const AssistantTurn = memo(function AssistantTurn({
           <div
             className="hs-work"
             onClick={() => onToggleWorked(turn.id)}
-            style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              minHeight: 24,
+              margin: '0 -4px',
+              padding: '0 4px',
+              cursor: 'pointer',
+            }}
           >
+            <span
+              style={{
+                display: 'grid',
+                placeItems: 'center',
+                width: 24,
+                height: 24,
+                color: 'var(--dim)',
+                flex: 'none',
+              }}
+            >
+              <ChatIcon name={summaryIcon(tools)} />
+            </span>
             <span style={{ fontSize: 13.5, color: 'var(--mut)', userSelect: 'none' }}>
               {turnSummary(tools)}
             </span>
-            <ChevronRightGlyph
-              size={10}
-              style={{ color: 'var(--dim)', transform: workedOpen ? 'rotate(90deg)' : undefined }}
-            />
           </div>
           {workedOpen && (
             <div
               style={{
                 position: 'relative',
-                padding: '0 0 0 14px',
+                padding: '0 0 0 28px',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 7,
+                gap: 4,
               }}
             >
               <span
                 style={{
                   position: 'absolute',
-                  left: 4,
+                  left: 11,
                   top: 2,
                   bottom: 2,
                   width: 2,
@@ -1878,19 +1934,20 @@ function ToolLine({
   if (!tool.done) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 24 }}>
           <span
             style={{
               display: 'grid',
               placeItems: 'center',
-              width: 14,
+              width: 24,
+              height: 24,
               color: 'var(--dim)',
               flex: 'none',
             }}
           >
-            {phrase.icon}
+            <ChatIcon name={phrase.icon} />
           </span>
-          <span style={{ fontSize: 12, color: 'var(--mut)' }}>{phrase.text}…</span>
+          <span style={{ fontSize: 13.5, color: 'var(--mut)' }}>{phrase.text}…</span>
         </div>
         {tool.output && (
           <pre
@@ -1922,22 +1979,31 @@ function ToolLine({
       <div
         className="hs-work"
         onClick={onToggle}
-        style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          minHeight: 24,
+          margin: '0 -4px',
+          padding: '0 4px',
+          cursor: 'pointer',
+        }}
       >
         <span
           style={{
             display: 'grid',
             placeItems: 'center',
-            width: 14,
+            width: 24,
+            height: 24,
             color: tool.isError ? 'var(--bad)' : 'var(--dim)',
             flex: 'none',
           }}
         >
-          {phrase.icon}
+          <ChatIcon name={tool.isError ? 'alert' : phrase.icon} />
         </span>
         <span
           style={{
-            fontSize: 12,
+            fontSize: 13.5,
             color: tool.isError ? 'var(--bad)' : 'var(--mut)',
             userSelect: 'none',
           }}
@@ -1945,7 +2011,7 @@ function ToolLine({
           {phrase.text}
         </span>
         <ChevronRightGlyph
-          size={10}
+          size={11}
           style={{ color: 'var(--dim)', transform: open ? 'rotate(90deg)' : undefined }}
         />
         {tool.ms !== undefined && tool.done && (
@@ -1958,7 +2024,7 @@ function ToolLine({
         <div
           style={{
             position: 'relative',
-            padding: '0 0 0 14px',
+            padding: '0 0 0 28px',
             display: 'flex',
             flexDirection: 'column',
             gap: 6,
@@ -1967,7 +2033,7 @@ function ToolLine({
           <span
             style={{
               position: 'absolute',
-              left: 4,
+              left: 11,
               top: 2,
               bottom: 2,
               width: 2,

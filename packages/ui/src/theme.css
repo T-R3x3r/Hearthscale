@@ -174,6 +174,14 @@
     var(--glassrgb) /
       calc(var(--glassa) * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * (1 - var(--glassa)))
   );
+  /* The inner window's own opacity, and the film the composer and the panel
+     float on: both thin out below the designed look, and the film thickens
+     above it. */
+  --wino: calc(1 + min(0, var(--gs)) * 0.6);
+  --panergb: 150 158 175;
+  --pane: rgb(
+    var(--panergb) / calc(0.13 * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * 0.3)
+  );
   --gloss: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.07),
@@ -288,6 +296,10 @@
     );
   --glassrgb: 250 251 252;
   --glassa: 0.4;
+  --panergb: 120 127 145;
+  --pane: rgb(
+    var(--panergb) / calc(0.12 * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * 0.3)
+  );
   --gloss: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.55),
@@ -496,6 +508,13 @@
 }
 .hs-turn:hover .hs-abar {
   opacity: 1;
+}
+.hs-work {
+  border-radius: 6px;
+  transition: background 0.12s;
+}
+.hs-work:hover {
+  background: var(--hov);
 }
 .hs-work:hover span,
 .hs-work:hover svg {

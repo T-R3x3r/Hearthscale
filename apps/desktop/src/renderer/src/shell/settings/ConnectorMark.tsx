@@ -24,14 +24,14 @@ export function ConnectorMark({
         background: 'var(--hov)',
         boxShadow: 'inset 0 1px 0 var(--glossline), inset 0 0 0 1px var(--cardb)',
         color: 'var(--mut)',
-        fontSize: Math.round(size * 0.42),
+        fontSize: Math.round(size * 0.5),
         fontWeight: 620,
         textTransform: 'uppercase',
         flex: 'none',
       }}
     >
       {connector.config.transport.kind === 'app' ? (
-        <UiIcon name="publishes" size={Math.round(size * 0.45)} />
+        <UiIcon name="publishes" size={Math.round(size * 0.55)} />
       ) : (
         connector.config.id.slice(0, 1)
       )}

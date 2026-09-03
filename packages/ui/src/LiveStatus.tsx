@@ -25,7 +25,7 @@ export function LiveStatus({ icon, label, meta, failed }: LiveStatusProps) {
     <>
       {icon && (
         <span
-          style={{ display: 'grid', placeItems: 'center', width: 14, height: 14, flex: 'none' }}
+          style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, flex: 'none' }}
         >
           {icon}
         </span>
@@ -40,10 +40,10 @@ export function LiveStatus({ icon, label, meta, failed }: LiveStatusProps) {
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: 8,
-        margin: '6px 0 2px',
-        fontSize: 12,
-        lineHeight: '18px',
+        gap: 6,
+        margin: '4px 0 2px',
+        fontSize: 13.5,
+        lineHeight: '24px',
       }}
     >
       <span className="hs-shimmer" style={failed ? { color: 'var(--bad)' } : undefined}>

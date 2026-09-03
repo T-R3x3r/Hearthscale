@@ -23,6 +23,8 @@ import {
   ToggleRow,
 } from '@hearthscale/ui';
 import { getTrust, listApps, listGrants, revokeGrant, setTrust } from '../../api.ts';
+import { baseName, SystemIcon } from '../../fileIcons.tsx';
+import { SiteIcon } from '../../siteIcons.tsx';
 import { grantRowId } from './search.ts';
 
 const ROWS_SHOWN = 8;
@@ -177,7 +179,10 @@ export function GrantGroups({
     return g ? <div style={{ display: 'flex', flexDirection: 'column' }}>{lists(g)}</div> : null;
   }
 
-  const skipped = (id: string) => trust?.global || (trust?.apps.includes(id) ?? false);
+  // A group's fold is drawn in its settled position: it appears only once the
+  // skip state is known, so opening the page never plays the collapse.
+  if (!trust) return null;
+  const skipped = (id: string) => trust.global || trust.apps.includes(id);
   const body = (g: (typeof groups)[number]) => (
     <>
       {g.entry && (
@@ -292,8 +297,26 @@ function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
         padding: '0 2px',
       }}
     >
-      <span style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)', flex: 'none' }}>
-        {site ? <GlobeGlyph size={14} /> : <FolderGlyph size={14} />}
+      <span
+        style={{
+          display: 'grid',
+          placeItems: 'center',
+          width: 16,
+          height: 16,
+          color: 'var(--mut)',
+          flex: 'none',
+        }}
+      >
+        {site ? (
+          <SiteIcon origin={grant.subject} size={16} fallback={<GlobeGlyph size={14} />} />
+        ) : (
+          <SystemIcon
+            path={grant.subject}
+            isDir={!/\.[^.]+$/.test(baseName(grant.subject))}
+            size={16}
+            fallback={<FolderGlyph size={14} />}
+          />
+        )}
       </span>
       <span
         style={{

@@ -229,6 +229,7 @@ export {
 
 export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
 export { UiIcon, setUiIcons, type UiIconName, type UiIconSet } from './ui-icons.js';
+export { ChatIcon, type ChatIconName } from './chat-icons.js';
 export { ShellConfirm, type ShellConfirmProps } from './ShellConfirm.js';
 export { ShellTextSheet, type ShellTextSheetProps } from './ShellTextSheet.js';
 export {

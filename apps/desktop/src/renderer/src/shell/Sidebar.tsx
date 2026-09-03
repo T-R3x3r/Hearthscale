@@ -454,7 +454,7 @@ export function Sidebar(props: SidebarProps) {
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: 4,
+            gap: 2,
             paddingBottom: 64,
             WebkitMaskImage:
               'linear-gradient(180deg,#000 calc(100% - 64px),transparent calc(100% - 12px))',
@@ -474,7 +474,7 @@ export function Sidebar(props: SidebarProps) {
                   display: 'grid',
                   placeItems: 'center',
                   width: 38,
-                  height: 34,
+                  height: 29,
                   borderRadius: 8,
                   color: 'var(--text)',
                   cursor: active ? undefined : 'pointer',

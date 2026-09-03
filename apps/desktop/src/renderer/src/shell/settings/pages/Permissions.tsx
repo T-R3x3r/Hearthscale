@@ -20,7 +20,6 @@ import {
   ShellConfirm,
   ToggleRow,
   TrashGlyph,
-  UiIcon,
 } from '@hearthscale/ui';
 import { formatBytes } from '../format.ts';
 import {
@@ -75,9 +74,7 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
   return (
     <>
       <SettingsTitle title="Permissions" />
-      <SettingsSection first icon={<UiIcon name="permissions" />}>
-        The sandbox
-      </SettingsSection>
+      <SettingsSection first>The sandbox</SettingsSection>
       {sandbox && (
         <div
           className="hs-setrow"
@@ -114,7 +111,7 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
         onFlip={() => void flipGlobal()}
       />
 
-      <SettingsSection icon={<UiIcon name="permissions" />}>
+      <SettingsSection>
         <span data-row="access">Access</span>
       </SettingsSection>
       {picking && (
@@ -136,7 +133,6 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
           action: (
             <span data-row="grant" style={{ display: 'flex' }}>
               <SettingsButton
-                strong
                 icon={<PlusGlyph size={13} />}
                 label="Grant a folder"
                 onClick={() => setPicking(true)}
@@ -168,7 +164,7 @@ function LeftoverSection({ onRemoved }: { onRemoved: () => void }) {
   if (rows.length === 0) return null;
   return (
     <>
-      <SettingsSection icon={<UiIcon name="archive" />}>Left behind</SettingsSection>
+      <SettingsSection>Left behind</SettingsSection>
       {rows.map((row) => {
         const held = [
           row.sessions > 0 &&
@@ -240,7 +236,7 @@ function ReadersSection() {
   return (
     <>
       <span data-row="readers" style={{ display: 'contents' }}>
-        <SettingsSection icon={<UiIcon name="about" />}>File readers</SettingsSection>
+        <SettingsSection>File readers</SettingsSection>
       </span>
       {claims.map((claim) => (
         <div

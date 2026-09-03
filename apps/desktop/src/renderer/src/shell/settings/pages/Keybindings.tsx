@@ -9,7 +9,6 @@ import {
   SettingsSearch,
   SettingsSection,
   SettingsTitle,
-  UiIcon,
 } from '@hearthscale/ui';
 import {
   bindingOf,
@@ -216,7 +215,7 @@ export function KeybindingsPage() {
           </div>
         );
       })}
-      <SettingsSection icon={<UiIcon name="keybindings" />}>Composer</SettingsSection>
+      <SettingsSection>Composer</SettingsSection>
       <InfoRow title="Send message" value="Enter" />
       <InfoRow title="New line" value="Shift+Enter" />
       <span style={{ fontSize: 12, color: 'var(--dim)', marginTop: 14 }}>

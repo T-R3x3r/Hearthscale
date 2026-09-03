@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import type { SessionSummary } from '@hearthscale/contract';
-import { SettingsButton, SettingsSection, TrashGlyph, UiIcon } from '@hearthscale/ui';
+import { SettingsButton, SettingsSection, TrashGlyph } from '@hearthscale/ui';
 import { deleteSession, listSessions, patchSession } from '../../api.ts';
 
 export function ArchiveSection({ app }: { app: string }) {
@@ -17,7 +17,7 @@ export function ArchiveSection({ app }: { app: string }) {
 
   return (
     <>
-      <SettingsSection icon={<UiIcon name="archive" />}>Archive</SettingsSection>
+      <SettingsSection>Archive</SettingsSection>
       {rows.length === 0 && (
         <span style={{ fontSize: 13, color: 'var(--dim)', padding: '10px 2px' }}>
           Nothing archived.
