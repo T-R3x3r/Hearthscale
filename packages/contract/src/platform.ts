@@ -361,6 +361,20 @@ export interface SessionSummary {
   rank: number;
 }
 
+/** A project: one folder under its app's workspace, and the instructions
+ *  its sessions read. Which sessions belong to it is their filing entry. */
+export interface ProjectRecord {
+  id: string;
+  app: string;
+  name: string;
+  instructions: string;
+  /** Manual sidebar order, highest first. */
+  rank: number;
+  createdAt: string;
+  /** The folder on the platform machine; null when the app has no workspace. */
+  folder: string | null;
+}
+
 // ---------- Events ----------
 
 /** Everything the one event stream carries. Durable frames are `entry`
@@ -394,6 +408,7 @@ export type PlatformEvent =
   | { type: 'app/disabled'; app: string }
   | { type: 'app/changed'; app: string }
   | { type: 'grant/changed' }
+  | { type: 'project/changed' }
   | { type: 'connector/status'; connector: string; state: ConnectorState; error?: string }
   /** An install-wide reader promotion changed: the readers settings row
    *  refetches which app serves which extension. */

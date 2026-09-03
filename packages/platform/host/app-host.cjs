@@ -402,10 +402,10 @@ handlers.set('tool.cancel', ({ callId }) => {
   return {};
 });
 
-handlers.set('prompt.evaluate', async ({ name, sessionId }) => {
+handlers.set('prompt.evaluate', async ({ name, sessionId, workspace, project }) => {
   const layer = dynamicLayers.get(name);
   if (!layer) return { text: '' };
-  const text = await layer({ sessionId });
+  const text = await layer({ sessionId, workspace, project });
   return { text: typeof text === 'string' ? text : '' };
 });
 

@@ -45,6 +45,7 @@ import type { ConsentBroker } from './consent.ts';
 import type { CoreSandbox } from './sandbox.ts';
 import type { Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
+import type { ProjectStore } from './projects.ts';
 import type { InferencePlane } from './inference.ts';
 import { LocalLog } from './logs.ts';
 import { HostRpc, type RpcHandler } from './host-rpc.ts';
@@ -143,6 +144,7 @@ export interface AppSupervisorOptions {
   connectors: ConnectorSupervisor;
   sandbox: CoreSandbox;
   scheduler: Scheduler;
+  projects: ProjectStore;
 }
 
 export class AppSupervisor {
@@ -174,7 +176,47 @@ export class AppSupervisor {
     await loadSkills(this.options.userSkillsDir, this.userSkills);
     for (const skill of this.userSkills.values()) this.skillHandles.set(skill.handle, skill.path);
     await this.scanAll();
+    for (const record of this.records.values()) {
+      if (record.enabled) await this.ensureWorkspace(record);
+    }
     this.watchAppsDir();
+  }
+
+  /** The folder an app with projects works in: `~/Hearthscale/<App name>/`. */
+  workspaceRoot(id: string): string | null {
+    const record = this.records.get(id);
+    if (!record?.manifest.projects) return null;
+    return join(homedir(), 'Hearthscale', record.manifest.name);
+  }
+
+  private async ensureWorkspace(record: AppRecord): Promise<void> {
+    const root = this.workspaceRoot(record.manifest.id);
+    if (root) await mkdir(root, { recursive: true });
+  }
+
+  private projectOf(sessionId: string) {
+    const summary = this.options.store.summary(sessionId);
+    return summary?.project ? this.options.projects.get(summary.project) : null;
+  }
+
+  /** Where a session's shell runs: its project's folder inside the app's
+   *  workspace, or the workspace itself when the session is loose. A root
+   *  other than the workspace is used as given. */
+  private sessionCwd(appId: string, root: string, sessionId: string): string {
+    const workspace = this.workspaceRoot(appId);
+    if (!workspace || resolve(root) !== resolve(workspace)) return root;
+    const project = this.projectOf(sessionId);
+    return project ? join(workspace, project.name) : workspace;
+  }
+
+  /** What a prompt layer learns about the session it renders for. */
+  private sessionContext(appId: string, sessionId: string) {
+    const workspace = this.workspaceRoot(appId);
+    const project = this.projectOf(sessionId);
+    return {
+      workspace: workspace ? (project ? join(workspace, project.name) : workspace) : null,
+      project: project ? { name: project.name, instructions: project.instructions } : null,
+    };
   }
 
   private async loadUserLayers(): Promise<void> {
@@ -396,6 +438,7 @@ export class AppSupervisor {
     this.state[id] = { enabled: true, facts };
     await this.persist();
     await this.mintDisclosureGrants(record);
+    await this.ensureWorkspace(record);
     await this.options.authority.append('app.enabled', record.manifest.name, { app: id });
     this.options.emit({ type: 'app/enabled', app: id });
   }
@@ -633,7 +676,11 @@ export class AppSupervisor {
           let text = layer.text ?? '';
           if (layer.dynamic) {
             const evaluated = await host.rpc
-              .call<{ text: string }>('prompt.evaluate', { name: layer.name, sessionId })
+              .call<{ text: string }>('prompt.evaluate', {
+                name: layer.name,
+                sessionId,
+                ...this.sessionContext(id, sessionId),
+              })
               .catch(() => ({ text: '' }));
             text = evaluated.text;
           }
@@ -893,7 +940,17 @@ export class AppSupervisor {
     on('tools.shell', (params: { root: string }) => {
       if (!uses.has('exec')) throw new Error('capability.denied: exec');
       const subject = this.rootSubject(principal, params.root);
-      host.coreTools.set('bash', this.buildBashTool(subject, id));
+      const base = this.buildBashTool(subject, id);
+      // The tool is built per call: a session inside a project runs in the
+      // project's folder, which is minted again if the user removed it.
+      host.coreTools.set('bash', {
+        ...base,
+        execute: async (args, run) => {
+          const cwd = this.sessionCwd(id, subject, run.sessionId);
+          await mkdir(cwd, { recursive: true });
+          return this.buildBashTool(cwd, id).execute(args, run);
+        },
+      });
       return { name: 'bash' };
     });
 

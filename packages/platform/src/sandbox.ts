@@ -189,10 +189,29 @@ export class CoreSandbox {
    *  needs to enter and read the cwd). The grant is scoped to the cwd —
    *  fast for a project folder, slow only for a whole-home root. */
   private grantCwd(cwd: string): void {
+    this.cwds.add(cwd);
     if (this.session.read.has(cwd) && this.session.write.has(cwd)) return;
     this.session.read.add(cwd);
     this.session.write.add(cwd);
     this.dirty = true;
+  }
+
+  /** Working trees granted so far. A tree renamed or removed since its
+   *  grant is dropped before the next stamp: the ACL library recreates a
+   *  missing granted path as an empty file. */
+  private readonly cwds = new Set<string>();
+
+  private async pruneCwds(): Promise<void> {
+    for (const dir of this.cwds) {
+      const exists = await stat(dir)
+        .then(() => true)
+        .catch(() => false);
+      if (exists) continue;
+      this.cwds.delete(dir);
+      this.session.read.delete(dir);
+      this.session.write.delete(dir);
+      this.dirty = true;
+    }
   }
 
   private async ensureSession(cwd?: string): Promise<void> {
@@ -202,6 +221,7 @@ export class CoreSandbox {
       await mkdir(cwd, { recursive: true }).catch(() => {});
       this.grantCwd(cwd);
     }
+    await this.pruneCwds();
     const next = this.ensureChain.then(async () => {
       if (this.initialized && !this.dirty) return;
       await mkdir(this.tempDir, { recursive: true });

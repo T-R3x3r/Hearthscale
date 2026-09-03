@@ -20,6 +20,7 @@ import type {
   Ask,
   AskAnswer,
   PlatformEvent,
+  ProjectRecord,
   SessionSummary,
 } from '@hearthscale/contract';
 import {
@@ -28,6 +29,8 @@ import {
   AttachPlusGlyph,
   ChevronDownGlyph,
   CloudGlyph,
+  DocGlyph,
+  FolderGlyph,
   GearGlyph,
   LaptopGlyph,
   Mark,
@@ -40,6 +43,8 @@ import {
   PencilGlyph,
   PinGlyph,
   PlugGlyph,
+  PlusGlyph,
+  ShellTextSheet,
   SideNarrowGlyph,
   SideWideGlyph,
   Tip,
@@ -48,12 +53,16 @@ import {
 } from '@hearthscale/ui';
 import {
   answerAsk,
+  createProject,
   createSession,
+  deleteProject,
   deleteSession,
   getHello,
   getSession,
   listApps,
+  listProjects,
   listSessions,
+  patchProject,
   patchSession,
   revokeApp,
   subscribeEvents,
@@ -111,6 +120,23 @@ export function Shell() {
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [menuSession, setMenuSession] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [projects, setProjects] = useState<ProjectRecord[]>([]);
+  const [openProjects, setOpenProjects] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('shell:openProjects') ?? '{}') as Record<
+        string,
+        boolean
+      >;
+    } catch {
+      return {};
+    }
+  });
+  const [menuProject, setMenuProject] = useState<string | null>(null);
+  const [renamingProject, setRenamingProject] = useState<string | null>(null);
+  const [creatingProject, setCreatingProject] = useState<string | null>(null);
+  const [instructionsFor, setInstructionsFor] = useState<string | null>(null);
+  /** The project a session started from the sidebar is born into. */
+  const [pendingProject, setPendingProject] = useState<string | null>(null);
   /** Sessions with a turn running, from hello and the stream. */
   const [running, setRunning] = useState<Set<string>>(() => new Set());
   /** Sessions whose turn finished while another was on screen — this
@@ -182,6 +208,11 @@ export function Shell() {
         if (event.type === 'session/deleted') {
           setSessions((rows) => rows.filter((r) => r.id !== event.sessionId));
           setUnread((s) => dropFrom(s, event.sessionId));
+        }
+        if (event.type === 'project/changed') {
+          void listProjects()
+            .then(setProjects)
+            .catch(() => {});
         }
         if (
           event.type === 'app/enabled' ||
@@ -260,6 +291,7 @@ export function Shell() {
         try {
           const list = await refreshSessions();
           setApps(await listApps());
+          setProjects(await listProjects());
           setRunning(new Set((await getHello()).running ?? []));
           setUnread((s) => new Set([...s].filter((id) => list.some((row) => row.id === id))));
           const chatSessions = list.filter((s) => s.app === 'chat');
@@ -285,6 +317,9 @@ export function Shell() {
   useEffect(() => {
     localStorage.setItem('shell:unread', JSON.stringify([...unread]));
   }, [unread]);
+  useEffect(() => {
+    localStorage.setItem('shell:openProjects', JSON.stringify(openProjects));
+  }, [openProjects]);
 
   // The session switch is a clean cut for the panel too: suppress its
   // width and mount animations for one frame around the change.
@@ -304,7 +339,8 @@ export function Shell() {
           name: a.manifest.contributes?.main?.title ?? a.manifest.name,
           logo:
             a.manifest.id === 'chat' ? <Mark width={18} height={14} /> : <PlugGlyph size={18} />,
-          hasSessions: Boolean(a.manifest.agent),
+          sessions: a.manifest.sessions ?? null,
+          projects: a.manifest.projects === true,
         })),
     [apps],
   );
@@ -318,6 +354,7 @@ export function Shell() {
         setMenuSession(null);
         setMenuApp(null);
         setMenuFile(null);
+        setMenuProject(null);
       }, 140);
       return { ...m, closing: true };
     });
@@ -464,7 +501,7 @@ export function Shell() {
   const shellApp = shellApps.find((p) => p.id === selAppId);
   const appName = shellApp?.name ?? selAppId;
   const appLogo = shellApp?.logo;
-  const appHasSessions = shellApp?.hasSessions ?? false;
+  const appHasSessions = shellApp?.sessions === 'many';
 
   const openSession = (id: string) => {
     const s = sessions.find((x) => x.id === id);
@@ -497,15 +534,18 @@ export function Shell() {
 
   // Starting a session is an intent, not a record: nothing is written
   // until the first message, so an abandoned one leaves no trace.
-  const newSession = (appId: string) => {
+  const newSession = (appId: string, project: string | null = null) => {
     setSelAppId(appId);
     setSelSession(null);
+    setPendingProject(project);
     setOpenLists((m) => ({ ...m, [appId]: true }));
+    if (project) setOpenProjects((m) => ({ ...m, [project]: true }));
   };
 
   const ensureSession = async () => {
     if (selSession) return selSession;
-    const s = await createSession(selAppId);
+    const s = await createSession(selAppId, pendingProject);
+    setPendingProject(null);
     await refreshSessions();
     // What the unsaved screen carried — model, panel — is
     // the new session's, so the send that creates it changes nothing.
@@ -615,6 +655,32 @@ export function Shell() {
               onPin={(id, pinned) => void patchSession(id, { pinned })}
               selectedApp={selAppId}
               openLists={openLists}
+              projects={projects}
+              openProjects={openProjects}
+              menuProject={menuProject}
+              onToggleProject={(id) => setOpenProjects((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
+              onAppPlus={(id, e) => {
+                setMenuApp(id);
+                openMenu('app-plus', e);
+              }}
+              onProjectMenu={(id, e) => {
+                setMenuProject(id);
+                openMenu('project', e);
+              }}
+              renamingProject={renamingProject}
+              onRenameProject={(id, name) => {
+                setRenamingProject(null);
+                void patchProject(id, { name });
+              }}
+              onRenameProjectCancel={() => setRenamingProject(null)}
+              creatingProject={creatingProject}
+              onCreateProject={(app, name) => {
+                setCreatingProject(null);
+                void createProject(app, name).then((p) =>
+                  setOpenProjects((m) => ({ ...m, [p.id]: true })),
+                );
+              }}
+              onCreateProjectCancel={() => setCreatingProject(null)}
               menuApp={menuApp}
               menuSession={menuSession}
               onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
@@ -925,6 +991,91 @@ export function Shell() {
           />
         </MenuSurface>
       )}
+
+      {menu?.key === 'app-plus' && menuApp && (
+        <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
+          <MItem
+            icon={<PlusGlyph size={14} />}
+            label="New session"
+            onClick={() => {
+              const id = menuApp;
+              closeMenus();
+              newSession(id);
+            }}
+          />
+          <MItem
+            icon={<FolderGlyph size={14} />}
+            label="New project"
+            onClick={() => {
+              const id = menuApp;
+              closeMenus();
+              setOpenLists((m) => ({ ...m, [id]: true }));
+              setCreatingProject(id);
+            }}
+          />
+        </MenuSurface>
+      )}
+
+      {menu?.key === 'project' && menuProject && (
+        <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
+          <MItem
+            icon={<PencilGlyph size={14} />}
+            label="Rename"
+            onClick={() => {
+              const id = menuProject;
+              closeMenus();
+              setRenamingProject(id);
+            }}
+          />
+          <MItem
+            icon={<DocGlyph size={14} />}
+            label="Instructions"
+            onClick={() => {
+              const id = menuProject;
+              closeMenus();
+              setInstructionsFor(id);
+            }}
+          />
+          <MItem
+            icon={<FolderGlyph size={14} />}
+            label="Open folder"
+            onClick={() => {
+              const folder = projects.find((p) => p.id === menuProject)?.folder;
+              closeMenus();
+              if (folder) void window.hearthscale.openPath(folder);
+            }}
+          />
+          <MDivider />
+          <MItem
+            danger
+            icon={<TrashGlyph size={14} />}
+            label="Delete project"
+            onClick={() => {
+              const id = menuProject;
+              closeMenus();
+              void deleteProject(id);
+            }}
+          />
+        </MenuSurface>
+      )}
+
+      {instructionsFor &&
+        (() => {
+          const project = projects.find((p) => p.id === instructionsFor);
+          return project ? (
+            <ShellTextSheet
+              title={`Instructions for ${project.name}`}
+              hint="Every conversation in this project reads this before it starts."
+              placeholder="What the assistant should know or do in this project…"
+              initial={project.instructions}
+              onSave={(text) => {
+                setInstructionsFor(null);
+                void patchProject(project.id, { instructions: text });
+              }}
+              onCancel={() => setInstructionsFor(null)}
+            />
+          ) : null;
+        })()}
 
       {menu?.key === 'file' && menuFile && (
         <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>

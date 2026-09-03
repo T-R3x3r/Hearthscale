@@ -141,6 +141,12 @@ export interface AppManifest {
   disclosures: AppDisclosures;
   /** One app, one agent; present when the app runs sessions. */
   agent?: { name: string; description?: string };
+  /** A session list, or exactly one session; absent means the app has no
+   *  sessions. */
+  sessions?: 'many' | 'one';
+  /** Projects — folders under the app's workspace that hold sessions;
+   *  allowed only with `sessions: 'many'`. */
+  projects?: boolean;
   tools?: AppToolDecl[];
   contributes?: AppContributes;
   uses?: AppCapability[];
@@ -248,6 +254,18 @@ export function parseAppManifest(value: unknown): AppManifest {
   }
   if (m.sandbox === 'own' && !(m.uses as string[] | undefined)?.includes('exec')) {
     throw new Error(`"sandbox": "own" requires "uses" to include "exec"`);
+  }
+  if (m.sessions !== undefined && m.sessions !== 'many' && m.sessions !== 'one') {
+    throw new Error('"sessions" must be "many" or "one"');
+  }
+  if (m.projects !== undefined && typeof m.projects !== 'boolean') {
+    throw new Error('"projects" must be a boolean');
+  }
+  if (m.projects === true && m.sessions !== 'many') {
+    throw new Error('"projects" requires "sessions": "many"');
+  }
+  if (m.agent !== undefined && m.sessions === undefined) {
+    throw new Error('an "agent" requires "sessions"');
   }
   if (m.publishes !== undefined) {
     const p = m.publishes as { connector?: unknown };

@@ -20,6 +20,7 @@ Scopes:
 | `hs-shell`                                         | the frame root carrying the shell token set                   |
 | `hs-side`                                          | the sidebar column                                            |
 | `hs-plugrow`                                       | one app row in the sidebar                                    |
+| `hs-projrow`, `hs-flap`                            | a project row in the sidebar, the folder flap that leans open |
 | `hs-sess`, `hs-sessrow`, `hs-stitle`               | a session list, one session row, its title                    |
 | `hs-rowact`                                        | the actions that appear on a hovered row                      |
 | `hs-pinned`                                        | the pin mark on a pinned session row                          |
@@ -30,6 +31,7 @@ Scopes:
 | `hs-scroll`                                        | a scroll container with the shell's scrollbar                 |
 | `hs-menu`, `hs-mitem`                              | a floating menu surface and one item                          |
 | `hs-confirm`                                       | a confirmation dialog over the shell                          |
+| `hs-sheet-shell`                                   | a small text sheet over the shell                             |
 | `hs-tip`, `hs-tipwrap`                             | a tooltip and the element that anchors one                    |
 | `hs-tog`                                           | a toggle switch                                               |
 | `hs-in`, `hs-ta`, `hs-ph-icon`                     | a text input, a textarea, a placeholder with a leading icon   |

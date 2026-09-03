@@ -203,6 +203,23 @@ export function SessionStatusGlyph({
     </svg>
   );
 }
+/** A project: a folder whose front flap leans open with its list. The
+ *  root carries `data-open`; the flap's motion is the `hs-flap` rule.
+ *  @category Icons */
+export function ProjectGlyph({ open, size = 16, style }: GlyphProps & { open: boolean }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      data-open={open ? 'true' : 'false'}
+      style={{ flex: 'none', ...style }}
+    >
+      <path d="M3 5h5.2l1.5 1.8H17v9.7H3V5Z" fill="currentColor" opacity={0.55} />
+      <path className="hs-flap" d="M3 8.6h14v7.9H3V8.6Z" fill="currentColor" />
+    </svg>
+  );
+}
 /** File-tree twisty. @category Icons */
 export const TreeChevronGlyph = glyph('M7.1 4.6 12.5 10l-5.4 5.4-1.5-1.5L9.5 10 5.6 6.1l1.5-1.5Z');
 

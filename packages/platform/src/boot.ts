@@ -30,6 +30,7 @@ import type { PlatformServer } from './server.ts';
 import { Scheduler } from './scheduler.ts';
 import { SurfaceStore } from './surfaces.ts';
 import { TrustStore } from './trust.ts';
+import { ProjectStore } from './projects.ts';
 
 /** The discovery file, `<data>/hearthp.json`. The token is not in it: the
  *  local surface reads that from the keychain. */
@@ -116,7 +117,11 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     const surfaces = new SurfaceStore(join(dataRoot, 'surfaces.json'));
     const grants = new GrantStore(join(dataRoot, 'grants.json'));
     const trust = new TrustStore(join(dataRoot, 'trust.json'));
-    await Promise.all([surfaces.load(), grants.load(), trust.load()]);
+    const projects = new ProjectStore(
+      join(dataRoot, 'projects.json'),
+      (app) => appsRef?.workspaceRoot(app) ?? null,
+    );
+    await Promise.all([surfaces.load(), grants.load(), trust.load(), projects.load()]);
 
     // The desktop that supervises the daemon pairs itself at first start;
     // every later surface pairs with a ticket (Slice 6).
@@ -257,6 +262,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       connectors,
       sandbox,
       scheduler,
+      projects,
     });
     appsRef = apps;
     // A connector's state change reaches every app bound to it, so a
@@ -302,6 +308,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       authority,
       bus,
       store,
+      projects,
       dataRoot,
       denyRead,
       instanceId,

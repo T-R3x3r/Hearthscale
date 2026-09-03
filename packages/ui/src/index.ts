@@ -194,6 +194,7 @@ export {
   ImageGlyph,
   ForkGlyph,
   SessionStatusGlyph,
+  ProjectGlyph,
   CopyGlyph,
   CloseGlyph,
   GlobeGlyph,
@@ -218,6 +219,7 @@ export {
 
 export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
 export { ShellConfirm, type ShellConfirmProps } from './ShellConfirm.js';
+export { ShellTextSheet, type ShellTextSheetProps } from './ShellTextSheet.js';
 export {
   MenuSurface,
   MItem,

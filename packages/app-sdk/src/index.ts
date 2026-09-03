@@ -90,6 +90,12 @@ export interface ToolDecl {
 
 export interface PromptContext {
   sessionId: string;
+  /** The folder the session's shell runs in; null for an app without a
+   *  workspace. */
+  workspace: string | null;
+  /** The project the session belongs to, with the instructions every
+   *  session in it reads. */
+  project: { name: string; instructions: string } | null;
 }
 
 /** Composes the app's agent. `tools` and `prompt` accept a function of the

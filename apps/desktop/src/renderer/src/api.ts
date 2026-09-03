@@ -15,6 +15,7 @@ import type {
   GrantCapability,
   PlatformEvent,
   PlatformHello,
+  ProjectRecord,
   SessionEntry,
   SessionSummary,
   TrustState,
@@ -83,8 +84,21 @@ export const callApp = (id: string, name: string, body?: unknown) =>
     body: JSON.stringify({ name, body: body ?? null }),
   });
 
-export const createSession = (app?: string) =>
-  api<SessionSummary>('/session', { method: 'POST', body: JSON.stringify({ app }) });
+export const createSession = (app: string, project: string | null) =>
+  api<SessionSummary>('/session', { method: 'POST', body: JSON.stringify({ app, project }) });
+
+export const listProjects = (app?: string) =>
+  api<ProjectRecord[]>(app ? `/project?app=${encodeURIComponent(app)}` : '/project');
+
+export const createProject = (app: string, name: string) =>
+  api<ProjectRecord>('/project', { method: 'POST', body: JSON.stringify({ app, name }) });
+
+export const patchProject = (
+  id: string,
+  body: { name?: string; instructions?: string; rank?: number },
+) => api<ProjectRecord>(`/project/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+
+export const deleteProject = (id: string) => api(`/project/${id}`, { method: 'DELETE' });
 
 /** One declared or created trigger, as the settings list shows it. */
 export interface ScheduleRow {

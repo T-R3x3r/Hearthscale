@@ -82,6 +82,7 @@ import { freeBytes } from './storage.ts';
 import type { SessionLogStore } from '@hearthscale/agent';
 import type { SurfaceStore } from './surfaces.ts';
 import type { TrustStore } from './trust.ts';
+import type { ProjectStore } from './projects.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -132,6 +133,7 @@ export interface ServerOptions {
   authority: AuthorityLog;
   bus: EventBus;
   store: SessionLogStore;
+  projects: ProjectStore;
   dataRoot: string;
   /** The deny-read set, applied to `/fs/*` like to every tool. */
   denyRead: string[];
@@ -315,12 +317,31 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   );
 
   app.post('/session', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { app?: string };
+    const body = (await c.req.json().catch(() => ({}))) as { app?: string; project?: unknown };
     const appId = body.app ?? 'chat';
     if (!apps.record(appId)) {
       return c.json({ error: `no app "${appId}"` }, 400);
     }
+    const project =
+      body.project === undefined || body.project === null
+        ? null
+        : typeof body.project === 'string'
+          ? options.projects.get(body.project)
+          : null;
+    if (body.project !== undefined && body.project !== null && project?.app !== appId) {
+      return c.json({ error: 'no such project' }, 400);
+    }
     const id = await store.create(appId);
+    if (project) {
+      const entry = await store.append(id, {
+        type: 'filing',
+        project: project.id,
+        pinned: false,
+        archived: false,
+        rank: Date.now(),
+      } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+      emitEntry(id, entry);
+    }
     bus.emit({ type: 'session/created', sessionId: id });
     return c.json(store.summary(id), 201);
   });
@@ -853,6 +874,74 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     apps.noticeConnectorChanged(appId, slot);
     bumpCatalog();
     return c.json({ unbound: true });
+  });
+
+  // ---- Projects: a folder per project under the app's workspace ---------
+
+  app.get('/project', (c) => c.json(options.projects.list(c.req.query('app'))));
+
+  app.post('/project', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { app?: unknown; name?: unknown };
+    if (typeof body.app !== 'string' || typeof body.name !== 'string') {
+      return c.json({ error: 'app and name are required' }, 400);
+    }
+    if (!apps.workspaceRoot(body.app)) {
+      return c.json({ error: `the app "${body.app}" does not support projects` }, 400);
+    }
+    try {
+      const project = await options.projects.create(body.app, body.name.trim());
+      bus.emit({ type: 'project/changed' });
+      return c.json(project, 201);
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  app.patch('/project/:id', async (c) => {
+    const id = c.req.param('id');
+    if (!options.projects.get(id)) return c.json({ error: 'no such project' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      name?: unknown;
+      instructions?: unknown;
+      rank?: unknown;
+    };
+    try {
+      if (typeof body.name === 'string') await options.projects.rename(id, body.name.trim());
+      const patch: { instructions?: string; rank?: number } = {};
+      if (typeof body.instructions === 'string') patch.instructions = body.instructions;
+      if (typeof body.rank === 'number' && Number.isFinite(body.rank)) patch.rank = body.rank;
+      const project = Object.keys(patch).length
+        ? await options.projects.update(id, patch)
+        : options.projects.get(id);
+      bus.emit({ type: 'project/changed' });
+      return c.json(project);
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  // Members go loose — one filing entry each — and the folder stays.
+  app.delete('/project/:id', async (c) => {
+    const id = c.req.param('id');
+    const project = options.projects.get(id);
+    if (!project) return c.json({ error: 'no such project' }, 404);
+    for (const archived of [false, true]) {
+      for (const summary of store.list({ app: project.app, archived })) {
+        if (summary.project !== id) continue;
+        const entry = await store.append(summary.id, {
+          type: 'filing',
+          project: null,
+          pinned: summary.pinned,
+          archived: summary.archived,
+          rank: summary.rank,
+        } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+        emitEntry(summary.id, entry);
+        bus.emit({ type: 'session/updated', sessionId: summary.id });
+      }
+    }
+    await options.projects.delete(id);
+    bus.emit({ type: 'project/changed' });
+    return c.json({ deleted: true });
   });
 
   app.get('/app', (c) => c.json(apps.catalog()));
