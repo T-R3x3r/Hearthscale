@@ -143,9 +143,10 @@ async function start(): Promise<void> {
   // which mangles argv entries containing spaces.
   process.env.HEARTHSCALE_DATA_DIR = dataDir;
   process.env.HEARTHSCALE_SHARED_DIR = sharedDir;
-  // The colourways that ship with the app, beside the user's own.
+  // The colourways and fonts that ship with the app, beside the user's own.
   const bundledThemes = join(import.meta.dirname, '../../resources/themes');
   process.env.HEARTHSCALE_BUNDLED_THEMES_DIR = bundledThemes;
+  process.env.HEARTHSCALE_BUNDLED_FONTS_DIR = join(import.meta.dirname, '../../resources/fonts');
 
   // The window paints its background before the renderer resolves the
   // palette; matching it here is what keeps the first frame from flashing

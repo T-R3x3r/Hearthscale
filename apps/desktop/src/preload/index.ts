@@ -34,6 +34,7 @@ const themeDirs = [themesDir, process.env.HEARTHSCALE_BUNDLED_THEMES_DIR ?? ''];
 const iconsDir = join(sharedDir, 'icons');
 const fontsDir = join(sharedDir, 'fonts');
 if (sharedDir) for (const dir of [iconsDir, fontsDir]) mkdirSync(dir, { recursive: true });
+const fontDirs = [fontsDir, process.env.HEARTHSCALE_BUNDLED_FONTS_DIR ?? ''];
 
 interface OverlayGeometry {
   getTitlebarAreaRect: () => DOMRect;
@@ -165,10 +166,11 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** The drop-in folders for icon sets and fonts. */
   iconsDir,
   fontsDir,
-  listIconSets: () => listSets(iconsDir),
-  loadIconSet: (folder: string) => loadIconSet(iconsDir, folder),
-  listFontSets: () => listSets(fontsDir),
-  loadFontSet: (folder: string) => loadFontSet(fontsDir, folder),
+  listIconSets: () => listSets([iconsDir]),
+  loadIconSet: (folder: string) => loadIconSet([iconsDir], folder),
+  /** The user's fonts first, then the ones that ship with the app. */
+  listFontSets: () => listSets(fontDirs),
+  loadFontSet: (folder: string) => loadFontSet(fontDirs, folder),
   /** Writes a colourway folder from one accent per scheme — the same three
    *  files a hand-authored one holds. Returns the folder name. */
   saveColourway: (name: string, lightAccent: string, darkAccent: string): string => {

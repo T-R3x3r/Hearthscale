@@ -287,7 +287,9 @@ stack, an optional `mono` stack, and `faces` naming font files beside it
 with their family, weight and style — which the shell registers as
 `@font-face` and applies through `--font-app` and `--font-mono`. The
 Appearance page's **Interface** section lists Default plus whatever the two
-folders hold, each picked on its own and applied live, written to
+folders hold — and, for fonts, the one folder that ships with the app:
+**System**, the platform's own interface and monospace faces on every OS —
+each picked on its own and applied live, written to
 `appearance.json` as `icons` and `font` (folder names, or null); its
 buttons open the folders. A theme brings its icons and fonts by dropping such
 folders in on install. The wordmark is set in `--font-brand`, the product's

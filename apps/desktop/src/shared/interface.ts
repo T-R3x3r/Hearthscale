@@ -5,9 +5,10 @@
  * out keeps the built-in mark. A font is a folder under
  * `<shared>/fonts/<name>/` holding `manifest.json` — `name`, the `app`
  * stack, an optional `mono` stack, and `faces` naming the font files beside
- * it with their family, weight and style. Only the built-in set and stack
- * live in the code; everything else arrives as a folder, dropped in by hand
- * or by a theme on install.
+ * it with their family, weight and style. Folders are looked up in each
+ * directory given, in order: the user's own first, then what ships with the
+ * app. Only the built-in set and stack live in the code; everything else
+ * arrives as a folder, dropped in by hand or by a theme on install.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -45,15 +46,33 @@ function manifestName(dir: string): string | null {
   }
 }
 
-/** The folders under `dir` that carry a named manifest. */
-export function listSets(dir: string): string[] {
-  try {
-    return readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && manifestName(join(dir, entry.name)))
-      .map((entry) => entry.name);
-  } catch {
-    return [];
+/** The folders across `dirs` that carry a named manifest, the first
+ *  directory winning a name that appears in several. */
+export function listSets(dirs: string[]): string[] {
+  const seen = new Set<string>();
+  for (const dir of dirs) {
+    if (!dir) continue;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && !seen.has(entry.name) && manifestName(join(dir, entry.name))) {
+        seen.add(entry.name);
+      }
+    }
   }
+  return [...seen];
+}
+
+/** The first directory holding a folder of that name with a manifest. */
+function dirOf(dirs: string[], folder: string): string | null {
+  for (const dir of dirs) {
+    if (dir && manifestName(join(dir, folder))) return join(dir, folder);
+  }
+  return null;
 }
 
 const FONT_MIME: Record<string, string> = {
@@ -63,10 +82,10 @@ const FONT_MIME: Record<string, string> = {
   '.otf': 'font/otf',
 };
 
-export function loadIconSet(dir: string, folder: string): IconSetData | null {
-  const base = join(dir, folder);
-  const name = manifestName(base);
-  if (!name) return null;
+export function loadIconSet(dirs: string[], folder: string): IconSetData | null {
+  const base = dirOf(dirs, folder);
+  const name = base && manifestName(base);
+  if (!base || !name) return null;
   const icons: Record<string, string> = {};
   for (const file of readdirSync(base)) {
     if (extname(file) !== '.svg') continue;
@@ -76,8 +95,9 @@ export function loadIconSet(dir: string, folder: string): IconSetData | null {
   return { folder, name, icons };
 }
 
-export function loadFontSet(dir: string, folder: string): FontSetData | null {
-  const base = join(dir, folder);
+export function loadFontSet(dirs: string[], folder: string): FontSetData | null {
+  const base = dirOf(dirs, folder);
+  if (!base) return null;
   let manifest: {
     name?: unknown;
     app?: unknown;

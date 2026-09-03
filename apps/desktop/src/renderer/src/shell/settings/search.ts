@@ -57,14 +57,14 @@ const FIXED: SettingsHit[] = [
     page: 'appearance',
     title: 'Icon set',
     sub: 'Default, or a set from the icons folder',
-    keywords: 'icons glyphs lucide',
+    keywords: 'icons glyphs marks',
   },
   {
     id: 'font',
     page: 'appearance',
     title: 'Font',
     sub: 'Default, or a font from the fonts folder',
-    keywords: 'typeface typography segoe helvetica',
+    keywords: 'typeface typography',
   },
   {
     id: 'glass',
