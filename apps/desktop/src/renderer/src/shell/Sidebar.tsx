@@ -4,8 +4,19 @@
  * sessions follow the projects. Wide 236px ↔ rail 60px; the shell root's
  * data-collapsed drives the width transition. App rows never navigate —
  * sessions do; rail icons navigate directly.
+ *
+ * Rows select: a plain click opens one, Shift extends, Ctrl toggles. A
+ * selection drags — hand-rolled on mouse events, so a row that leaves the
+ * rendered window mid-drag changes nothing — onto a project, the app row,
+ * or between two rows.
  */
-import { useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
 import type { ProjectRecord, SessionSummary } from '@hearthscale/contract';
 import {
   DotsGlyph,
@@ -26,12 +37,21 @@ export interface ShellApp {
   projects: boolean;
 }
 
+/** Where a drag lands: a project files the rows, the app row un-files
+ *  them, a slot between two rows of one list re-ranks them there. */
+export type DropTarget =
+  | { kind: 'project'; id: string }
+  | { kind: 'app'; id: string }
+  | { kind: 'between'; project: string | null; above: string | null; below: string | null };
+
 export interface SidebarProps {
   collapsed: boolean;
   apps: ShellApp[];
   sessions: SessionSummary[];
   projects: ProjectRecord[];
   selectedSession: string | null;
+  /** The selected rows; the open session is among them. */
+  selected: Set<string>;
   selectedApp: string | null;
   openLists: Record<string, boolean>;
   openProjects: Record<string, boolean>;
@@ -41,13 +61,23 @@ export interface SidebarProps {
   onToggleList: (appId: string) => void;
   onToggleProject: (id: string) => void;
   onOpenApp: (appId: string) => void;
-  onOpenSession: (id: string) => void;
+  /** A click on a session row with its modifiers and the app's visible
+   *  session order, which a Shift range spans. */
+  onSessionClick: (id: string, mods: { shift: boolean; ctrl: boolean }, order: string[]) => void;
+  /** Makes one row the whole selection without opening it. */
+  onSelectRow: (id: string) => void;
   onNewSession: (appId: string, project: string | null) => void;
   /** The app row's `+` for an app with projects: opens the choice. */
   onAppPlus: (appId: string, e: ReactMouseEvent<HTMLElement>) => void;
   onAppMenu: (appId: string, e: ReactMouseEvent<HTMLElement>) => void;
   onSessionMenu: (id: string, e: ReactMouseEvent<HTMLElement>) => void;
   onProjectMenu: (id: string, e: ReactMouseEvent<HTMLElement>) => void;
+  onDragging: (active: boolean) => void;
+  /** The dragged rows in their visible order, and where they landed. */
+  onDrop: (ids: string[], target: DropTarget) => void;
+  onSelectionMove: (appId: string, e: ReactMouseEvent<HTMLElement>) => void;
+  onSelectionArchive: () => void;
+  onSelectionDelete: () => void;
   /** Sessions with a turn running; sessions whose turn finished unseen. */
   running: Set<string>;
   unread: Set<string>;
@@ -68,11 +98,32 @@ export interface SidebarProps {
 
 const SESSION_ROW = 29;
 const PROJECT_ROW = 31;
+const BAR_ROW = 28;
+const DRAG_ARM_PX = 4;
+const SPRING_MS = 600;
+const EDGE_SCROLL_PX = 24;
 
 type Row =
   | { kind: 'new-project'; app: string }
   | { kind: 'project'; project: ProjectRecord; open: boolean; count: number }
-  | { kind: 'session'; session: SessionSummary; inProject: boolean };
+  | { kind: 'session'; session: SessionSummary; list: string | null };
+
+interface DragOver {
+  key: string;
+  target: DropTarget;
+  /** The row an insertion line sits on, and which edge. */
+  rowId?: string;
+  ins?: 'before' | 'after';
+}
+
+interface DragState {
+  app: string;
+  ids: string[];
+  label: string;
+  x: number;
+  y: number;
+  over: DragOver | null;
+}
 
 function RowAction({
   tight,
@@ -89,6 +140,7 @@ function RowAction({
     <span
       className="hs-rowact hs-hovink"
       data-open={open ? 'true' : 'false'}
+      onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
         onClick(e);
@@ -131,6 +183,7 @@ function NameField({
       defaultValue={initial}
       placeholder={placeholder}
       onFocus={(e) => e.currentTarget.select()}
+      onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
@@ -177,15 +230,17 @@ export function Sidebar(props: SidebarProps) {
         const open = props.openProjects[project.id] ?? false;
         rows.push({ kind: 'project', project, open, count: members.length });
         if (open)
-          for (const session of members) rows.push({ kind: 'session', session, inProject: true });
+          for (const session of members) rows.push({ kind: 'session', session, list: project.id });
       }
     }
     for (const session of sessions.filter((s) => !s.project).sort(byRank)) {
-      rows.push({ kind: 'session', session, inProject: false });
+      rows.push({ kind: 'session', session, list: null });
     }
     return rows;
   };
   const heightOf = (row: Row) => (row.kind === 'session' ? SESSION_ROW : PROJECT_ROW);
+  const sessionOrder = (rows: Row[]) =>
+    rows.flatMap((r) => (r.kind === 'session' ? [r.session.id] : []));
 
   // The DOM is the first thing to break at about 5,000 rows, so a long
   // block renders only the window the scroll position shows, with spacers
@@ -226,6 +281,154 @@ export function Sidebar(props: SidebarProps) {
       total,
     };
   };
+
+  // ---- Drag. The press is remembered; a move past the arming distance
+  // starts the drag, so an unarmed release is an ordinary click. Every
+  // listener sits on the document, and the pointer leaving the document,
+  // the window losing focus, or Escape cancels the gesture.
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const pressRef = useRef<{ x: number; y: number; id: string; app: string } | null>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const rowsRef = useRef(new Map<string, Row[]>());
+  const springTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollDir = useRef(0);
+  const scrollLoop = useRef<number | null>(null);
+
+  const updateDrag = (next: DragState | null) => {
+    dragRef.current = next;
+    setDrag(next);
+  };
+
+  const targetAt = (x: number, y: number, state: DragState): DragOver | null => {
+    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop]');
+    if (!el || el.dataset.dropApp !== state.app) return null;
+    const drop = el.dataset.drop ?? '';
+    if (drop.startsWith('project:')) {
+      const id = drop.slice('project:'.length);
+      return { key: drop, target: { kind: 'project', id } };
+    }
+    if (drop.startsWith('app:')) {
+      return { key: drop, target: { kind: 'app', id: state.app } };
+    }
+    const rowId = drop.slice('row:'.length);
+    if (state.ids.includes(rowId)) return null;
+    const rows = rowsRef.current.get(state.app) ?? [];
+    const row = rows.find((r) => r.kind === 'session' && r.session.id === rowId);
+    if (!row || row.kind !== 'session') return null;
+    const list = rows.flatMap((r) =>
+      r.kind === 'session' && r.list === row.list && !state.ids.includes(r.session.id)
+        ? [r.session.id]
+        : [],
+    );
+    const rect = el.getBoundingClientRect();
+    const ins: 'before' | 'after' = y < rect.top + rect.height / 2 ? 'before' : 'after';
+    const idx = list.indexOf(rowId);
+    const above = ins === 'before' ? (list[idx - 1] ?? null) : rowId;
+    const below = ins === 'before' ? rowId : (list[idx + 1] ?? null);
+    return {
+      key: `${drop}:${ins}`,
+      target: { kind: 'between', project: row.list, above, below },
+      rowId,
+      ins,
+    };
+  };
+
+  const endDrag = (drop: boolean) => {
+    const state = dragRef.current;
+    document.removeEventListener('mousemove', onDragMove);
+    document.removeEventListener('mouseup', onDragUp);
+    document.removeEventListener('keydown', onDragKey);
+    document.documentElement.removeEventListener('mouseleave', onDragCancel);
+    window.removeEventListener('blur', onDragCancel);
+    pressRef.current = null;
+    if (springTimer.current) clearTimeout(springTimer.current);
+    springTimer.current = null;
+    if (scrollLoop.current !== null) cancelAnimationFrame(scrollLoop.current);
+    scrollLoop.current = null;
+    scrollDir.current = 0;
+    if (!state) return;
+    document.body.style.userSelect = '';
+    document.body.style.cursor = '';
+    propsRef.current.onDragging(false);
+    updateDrag(null);
+    if (drop && state.over) propsRef.current.onDrop(state.ids, state.over.target);
+  };
+
+  const onDragCancel = () => endDrag(false);
+  const onDragUp = () => endDrag(true);
+  const onDragKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') endDrag(false);
+  };
+
+  const onDragMove = (e: MouseEvent) => {
+    const press = pressRef.current;
+    if (!press) return;
+    let state = dragRef.current;
+    if (!state) {
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_ARM_PX) return;
+      const p = propsRef.current;
+      const order = sessionOrder(rowsRef.current.get(press.app) ?? []);
+      const carried = p.selected.has(press.id)
+        ? order.filter((id) => p.selected.has(id))
+        : [press.id];
+      if (!p.selected.has(press.id)) p.onSelectRow(press.id);
+      const title = p.sessions.find((s) => s.id === press.id)?.title ?? '';
+      state = {
+        app: press.app,
+        ids: carried,
+        label: carried.length > 1 ? `${carried.length} sessions` : title,
+        x: e.clientX,
+        y: e.clientY,
+        over: null,
+      };
+      document.body.style.userSelect = 'none';
+      document.body.style.cursor = 'grabbing';
+      p.onDragging(true);
+      const tick = () => {
+        const container = scrollRef.current;
+        if (container && scrollDir.current) container.scrollTop += scrollDir.current * 6;
+        scrollLoop.current = requestAnimationFrame(tick);
+      };
+      scrollLoop.current = requestAnimationFrame(tick);
+    }
+    const over = targetAt(e.clientX, e.clientY, state);
+    if (over?.key !== state.over?.key) {
+      if (springTimer.current) clearTimeout(springTimer.current);
+      springTimer.current = null;
+      if (over?.target.kind === 'project') {
+        const id = over.target.id;
+        springTimer.current = setTimeout(() => {
+          const p = propsRef.current;
+          if (!(p.openProjects[id] ?? false)) p.onToggleProject(id);
+        }, SPRING_MS);
+      }
+    }
+    const container = scrollRef.current;
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      scrollDir.current =
+        e.clientY < rect.top + EDGE_SCROLL_PX
+          ? -1
+          : e.clientY > rect.bottom - EDGE_SCROLL_PX
+            ? 1
+            : 0;
+    }
+    updateDrag({ ...state, x: e.clientX, y: e.clientY, over });
+  };
+
+  const pressRow = (e: ReactMouseEvent<HTMLElement>, id: string, app: string) => {
+    if (e.button !== 0 || props.renaming === id) return;
+    pressRef.current = { x: e.clientX, y: e.clientY, id, app };
+    document.addEventListener('mousemove', onDragMove);
+    document.addEventListener('mouseup', onDragUp);
+    document.addEventListener('keydown', onDragKey);
+    document.documentElement.addEventListener('mouseleave', onDragCancel);
+    window.addEventListener('blur', onDragCancel);
+  };
+
+  useEffect(() => () => endDrag(false), []);
 
   if (props.collapsed) {
     return (
@@ -307,14 +510,31 @@ export function Sidebar(props: SidebarProps) {
     );
   }
 
-  const renderSession = (s: SessionSummary, inProject: boolean) => {
-    const selected = props.selectedSession === s.id;
+  const overKey = drag?.over?.key ?? null;
+  const dropOutline = { boxShadow: 'inset 0 0 0 1px var(--mut)' };
+
+  const renderSession = (
+    s: SessionSummary,
+    list: string | null,
+    appId: string,
+    order: string[],
+  ) => {
+    const open = props.selectedSession === s.id;
+    const picked = props.selected.size > 1 && props.selected.has(s.id);
     const sMenuOpen = props.menuSession === s.id;
+    const dragged = drag?.ids.includes(s.id) ?? false;
+    const ins = drag?.over?.rowId === s.id ? drag.over.ins : undefined;
     return (
       <div key={s.id} style={{ display: 'flex', height: SESSION_ROW, alignItems: 'flex-start' }}>
         <div
-          className={`hs-sessrow hs-hovbox-ink${selected || sMenuOpen ? ' hs-boxsel' : ''}`}
-          onClick={() => props.onOpenSession(s.id)}
+          className={`hs-sessrow hs-hovbox-ink${open || picked || sMenuOpen ? ' hs-boxsel' : ''}`}
+          data-drop={`row:${s.id}`}
+          data-drop-app={appId}
+          data-ins={ins}
+          onMouseDown={(e) => pressRow(e, s.id, appId)}
+          onClick={(e) =>
+            props.onSessionClick(s.id, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }, order)
+          }
           style={{
             position: 'relative',
             flex: 1,
@@ -327,7 +547,8 @@ export function Sidebar(props: SidebarProps) {
             cursor: 'pointer',
             userSelect: 'none',
             minWidth: 0,
-            marginLeft: inProject ? 14 : 0,
+            marginLeft: list ? 14 : 0,
+            opacity: dragged ? 0.45 : undefined,
           }}
         >
           <span
@@ -390,6 +611,7 @@ export function Sidebar(props: SidebarProps) {
             <span
               className="hs-hovink"
               title={s.pinned ? 'Unpin' : 'Pin'}
+              onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
                 props.onPin(s.id, !s.pinned);
@@ -408,6 +630,7 @@ export function Sidebar(props: SidebarProps) {
             </span>
             <span
               className="hs-hovink"
+              onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
                 props.onSessionMenu(s.id, e);
@@ -434,13 +657,16 @@ export function Sidebar(props: SidebarProps) {
   const renderProject = (row: Extract<Row, { kind: 'project' }>, appId: string) => {
     const { project, open, count } = row;
     const pMenuOpen = props.menuProject === project.id;
+    const over = overKey === `project:${project.id}`;
     return (
       <div
         key={project.id}
         style={{ display: 'flex', height: PROJECT_ROW, alignItems: 'flex-start' }}
       >
         <div
-          className={`hs-projrow hs-hovbox-ink${pMenuOpen ? ' hs-boxsel' : ''}`}
+          className={`hs-projrow hs-hovbox-ink${pMenuOpen || over ? ' hs-boxsel' : ''}`}
+          data-drop={`project:${project.id}`}
+          data-drop-app={appId}
           onClick={() => props.onToggleProject(project.id)}
           style={{
             position: 'relative',
@@ -456,6 +682,7 @@ export function Sidebar(props: SidebarProps) {
             cursor: 'pointer',
             userSelect: 'none',
             minWidth: 0,
+            ...(over ? dropOutline : {}),
           }}
         >
           <span
@@ -555,6 +782,54 @@ export function Sidebar(props: SidebarProps) {
     </div>
   );
 
+  /** The bar under an app's block while more than one of its rows is
+   *  selected: the count and what the selection can do. */
+  const renderBar = (app: ShellApp, count: number) => {
+    const action = (
+      label: string,
+      onClick: (e: ReactMouseEvent<HTMLElement>) => void,
+      danger?: boolean,
+    ) => (
+      <span
+        className="hs-hovink"
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick(e);
+        }}
+        style={{
+          padding: '0 4px',
+          color: danger ? 'var(--bad)' : 'var(--mut)',
+          cursor: 'pointer',
+          userSelect: 'none',
+        }}
+      >
+        {label}
+      </span>
+    );
+    return (
+      <div
+        key="bar"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          height: BAR_ROW,
+          marginTop: 2,
+          marginLeft: -12,
+          padding: '0 0 0 4px',
+          fontSize: 11.5,
+          color: 'var(--mut)',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <span style={{ flex: 1, fontWeight: 600 }}>{count} selected</span>
+        {app.projects && action('Move to', (e) => props.onSelectionMove(app.id, e))}
+        {action('Archive', () => props.onSelectionArchive())}
+        {action('Delete', () => props.onSelectionDelete(), true)}
+      </div>
+    );
+  };
+
   return (
     <div
       style={{
@@ -587,12 +862,18 @@ export function Sidebar(props: SidebarProps) {
         {props.apps.map((p) => {
           const listed = p.sessions === 'many';
           const rows = rowsOf(p);
+          rowsRef.current.set(p.id, rows);
+          const order = sessionOrder(rows);
+          const picked = order.filter((id) => props.selected.has(id)).length;
           const open = props.openLists[p.id] ?? false;
           const menuOpen = props.menuApp === p.id;
+          const over = overKey === `app:${p.id}`;
           return (
             <div key={p.id} style={{ display: 'contents' }}>
               <div
-                className={`hs-plugrow hs-hovbox${menuOpen ? ' hs-boxsel' : ''}`}
+                className={`hs-plugrow hs-hovbox${menuOpen || over ? ' hs-boxsel' : ''}`}
+                data-drop={`app:${p.id}`}
+                data-drop-app={p.id}
                 onClick={() => (listed ? props.onToggleList(p.id) : props.onOpenApp(p.id))}
                 style={{
                   position: 'relative',
@@ -608,6 +889,7 @@ export function Sidebar(props: SidebarProps) {
                   cursor: 'pointer',
                   userSelect: 'none',
                   flex: 'none',
+                  ...(over ? dropOutline : {}),
                 }}
               >
                 <span
@@ -665,7 +947,7 @@ export function Sidebar(props: SidebarProps) {
                               .slice(start, end)
                               .map((row) =>
                                 row.kind === 'session'
-                                  ? renderSession(row.session, row.inProject)
+                                  ? renderSession(row.session, row.list, p.id, order)
                                   : row.kind === 'project'
                                     ? renderProject(row, p.id)
                                     : renderNewProject(row.app),
@@ -673,6 +955,7 @@ export function Sidebar(props: SidebarProps) {
                             {end < rows.length && (
                               <div style={{ height: total - tops[end], flex: 'none' }} />
                             )}
+                            {picked > 1 && renderBar(p, picked)}
                           </>
                         );
                       })()}
@@ -720,6 +1003,31 @@ export function Sidebar(props: SidebarProps) {
           Plugin Marketplace
         </div>
       </div>
+      {drag && (
+        <div
+          style={{
+            position: 'fixed',
+            left: drag.x + 12,
+            top: drag.y + 12,
+            zIndex: 90,
+            pointerEvents: 'none',
+            maxWidth: 220,
+            padding: '5px 10px',
+            borderRadius: 7,
+            background: 'var(--tipbg)',
+            border: '1px solid var(--tipline)',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.3)',
+            fontSize: 12,
+            fontWeight: 600,
+            color: 'var(--text)',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {drag.label}
+        </div>
+      )}
     </div>
   );
 }

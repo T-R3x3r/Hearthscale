@@ -609,6 +609,28 @@
 .hs-shell[data-vswitch='true'] .hs-rpanel {
   transition: none;
 }
+/* A shell drag — a sidebar row or the panel edge — keeps the pointer
+   out of the panel's guest, which would otherwise swallow it. */
+.hs-shell[data-rdrag='true'] webview,
+.hs-shell[data-sdrag='true'] webview {
+  pointer-events: none;
+}
+/* The insertion line a sidebar drag shows between two rows. */
+.hs-sessrow[data-ins]::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.hs-sessrow[data-ins='before']::before {
+  top: -1px;
+}
+.hs-sessrow[data-ins='after']::before {
+  bottom: -1px;
+}
 .hs-shell[data-vswitch='true'] .hs-rview,
 .hs-shell[data-vswitch='true'] .hs-ptab {
   animation: none;

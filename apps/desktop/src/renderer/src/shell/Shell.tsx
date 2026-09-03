@@ -44,6 +44,7 @@ import {
   PinGlyph,
   PlugGlyph,
   PlusGlyph,
+  ShellConfirm,
   ShellTextSheet,
   SideNarrowGlyph,
   SideWideGlyph,
@@ -71,7 +72,7 @@ import { AppMainView } from './AppMainView.tsx';
 import { useBrowserDriver } from '../browserDriver.tsx';
 import { ChatView } from './ChatView.tsx';
 import { PANEL_DEFAULT, RightPanel, newTabId, type PanelState } from './RightPanel.tsx';
-import { Sidebar, type ShellApp } from './Sidebar.tsx';
+import { Sidebar, type DropTarget, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
 import {
   bindingOf,
@@ -157,6 +158,12 @@ export function Shell() {
   const [settings, setSettings] = useState<{ page: string; query: string } | null>(null);
   const lastSettingsPage = useRef('general');
   const [rdrag, setRdrag] = useState(false);
+  const [sdrag, setSdrag] = useState(false);
+  /** The selected sidebar rows and the row a Shift range starts from. */
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string[] | null>(null);
+  const [menuMoveApp, setMenuMoveApp] = useState<string | null>(null);
   const [vswitch, setVswitch] = useState(false);
 
   const menuTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -355,6 +362,7 @@ export function Shell() {
         setMenuApp(null);
         setMenuFile(null);
         setMenuProject(null);
+        setMenuMoveApp(null);
       }, 140);
       return { ...m, closing: true };
     });
@@ -510,6 +518,125 @@ export function Shell() {
     if (s) setSelAppId(s.app);
   };
 
+  const selectOnly = (id: string | null) => {
+    setSelected(new Set(id ? [id] : []));
+    setAnchor(id);
+  };
+
+  // A plain click opens one row; Shift spans from the anchor over the
+  // app's visible order; Ctrl toggles one. Both modifiers stay inside the
+  // anchor's app — a row of another app starts a fresh selection.
+  const clickSession = (id: string, mods: { shift: boolean; ctrl: boolean }, order: string[]) => {
+    const app = sessions.find((s) => s.id === id)?.app;
+    const anchorApp = anchor ? sessions.find((s) => s.id === anchor)?.app : undefined;
+    const sameApp = anchorApp !== undefined && anchorApp === app;
+    if (mods.shift && anchor && sameApp) {
+      const a = order.indexOf(anchor);
+      const b = order.indexOf(id);
+      if (a >= 0 && b >= 0) {
+        setSelected(new Set(order.slice(Math.min(a, b), Math.max(a, b) + 1)));
+        return;
+      }
+    }
+    if (mods.ctrl && sameApp) {
+      setSelected((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+      setAnchor(id);
+      return;
+    }
+    selectOnly(id);
+    openSession(id);
+  };
+
+  // A selection outlives its rows only as long as they exist.
+  useEffect(() => {
+    setSelected((prev) => {
+      const next = new Set([...prev].filter((id) => sessions.some((s) => s.id === id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [sessions]);
+
+  useEffect(() => {
+    if (selected.size < 2) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') selectOnly(selSessionRef.current);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected.size]);
+
+  const selectedIds = () => sessions.filter((s) => selected.has(s.id)).map((s) => s.id);
+
+  // A drop is one PATCH per row. Between two rows the rank is spread
+  // evenly inside the gap; when the gap cannot hold distinct values the
+  // whole list is re-ranked with integer spacing.
+  const dropSessions = async (ids: string[], target: DropTarget) => {
+    if (target.kind === 'project') {
+      for (const id of ids) await patchSession(id, { project: target.id });
+      return;
+    }
+    if (target.kind === 'app') {
+      for (const id of ids) await patchSession(id, { project: null });
+      return;
+    }
+    const rankOf = (id: string | null) =>
+      id ? (sessions.find((s) => s.id === id)?.rank ?? null) : null;
+    const above = rankOf(target.above);
+    const below = rankOf(target.below);
+    const n = ids.length;
+    let ranks: number[];
+    if (above !== null && below !== null) {
+      const step = (above - below) / (n + 1);
+      ranks = ids.map((_, k) => above - step * (k + 1));
+    } else if (above !== null) ranks = ids.map((_, k) => above - 60_000 * (k + 1));
+    else if (below !== null) ranks = ids.map((_, k) => below + 60_000 * (n - k));
+    else ranks = ids.map((_, k) => Date.now() - k);
+    const distinct = ranks.every(
+      (r, k) =>
+        (k === 0 || ranks[k - 1] > r) &&
+        (above === null || r < above) &&
+        (below === null || r > below),
+    );
+    if (distinct) {
+      for (const [k, id] of ids.entries()) {
+        await patchSession(id, { project: target.project, rank: ranks[k] });
+      }
+      return;
+    }
+    const app = sessions.find((s) => s.id === ids[0])?.app;
+    const list = sortSessions(
+      sessions.filter(
+        (s) => s.app === app && (s.project ?? null) === target.project && !ids.includes(s.id),
+      ),
+    ).map((s) => s.id);
+    const at = target.below ? list.indexOf(target.below) : list.length;
+    const order = [...list.slice(0, at), ...ids, ...list.slice(at)];
+    for (const [k, id] of order.entries()) {
+      await patchSession(id, { project: target.project, rank: (order.length - k) * 1000 });
+    }
+  };
+
+  const archiveSelection = () => {
+    const ids = selectedIds();
+    selectOnly(selSession && !ids.includes(selSession) ? selSession : null);
+    for (const id of ids) void patchSession(id, { archived: true });
+  };
+
+  const deleteSelection = async (ids: string[]) => {
+    for (const id of ids) await deleteSession(id);
+    const list = await refreshSessions();
+    if (selSession && ids.includes(selSession)) {
+      const remaining = list.filter((s) => s.app === selAppId);
+      const next = remaining.length ? remaining[0].id : null;
+      setSelSession(next);
+      selectOnly(next);
+    } else selectOnly(selSession);
+  };
+
   // A session made a moment ago — a fork — may not have reached the list
   // through the stream yet; fetch it so the switch never lands on nothing.
   const openCreated = async (id: string) => {
@@ -530,6 +657,7 @@ export function Shell() {
     setSelAppId(appId);
     const list = sessions.filter((s) => s.app === appId);
     setSelSession(list.length ? list[0].id : null);
+    selectOnly(list.length ? list[0].id : null);
   };
 
   // Starting a session is an intent, not a record: nothing is written
@@ -568,6 +696,7 @@ export function Shell() {
       className="hs-shell"
       data-collapsed={collapsed ? 'true' : 'false'}
       data-rdrag={rdrag ? 'true' : 'false'}
+      data-sdrag={sdrag ? 'true' : 'false'}
       data-vswitch={vswitch ? 'true' : 'false'}
       onClick={closeMenus}
       style={{
@@ -644,6 +773,17 @@ export function Shell() {
               apps={shellApps}
               sessions={sessions}
               selectedSession={selSession}
+              selected={selected}
+              onSessionClick={clickSession}
+              onSelectRow={selectOnly}
+              onDragging={setSdrag}
+              onDrop={(ids, target) => void dropSessions(ids, target)}
+              onSelectionMove={(appId, e) => {
+                setMenuMoveApp(appId);
+                openMenu('move', e);
+              }}
+              onSelectionArchive={archiveSelection}
+              onSelectionDelete={() => setDeleting(selectedIds())}
               running={running}
               unread={unread}
               renaming={renaming}
@@ -685,7 +825,6 @@ export function Shell() {
               menuSession={menuSession}
               onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
               onOpenApp={openApp}
-              onOpenSession={openSession}
               onNewSession={newSession}
               onAppMenu={(id, e) => {
                 setMenuApp(id);
@@ -1076,6 +1215,50 @@ export function Shell() {
             />
           ) : null;
         })()}
+
+      {menu?.key === 'move' && menuMoveApp && (
+        <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
+          {projects
+            .filter((p) => p.app === menuMoveApp)
+            .map((p) => (
+              <MItem
+                key={p.id}
+                icon={<FolderGlyph size={14} />}
+                label={p.name}
+                onClick={() => {
+                  const ids = selectedIds();
+                  closeMenus();
+                  selectOnly(selSession);
+                  for (const id of ids) void patchSession(id, { project: p.id });
+                }}
+              />
+            ))}
+          <MDivider />
+          <MItem
+            label="No project"
+            onClick={() => {
+              const ids = selectedIds();
+              closeMenus();
+              selectOnly(selSession);
+              for (const id of ids) void patchSession(id, { project: null });
+            }}
+          />
+        </MenuSurface>
+      )}
+
+      {deleting && (
+        <ShellConfirm
+          title={`Delete ${deleting.length} sessions?`}
+          body="They are gone for good, with everything they did."
+          action={`Delete ${deleting.length} sessions`}
+          onConfirm={() => {
+            const ids = deleting;
+            setDeleting(null);
+            void deleteSelection(ids);
+          }}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
 
       {menu?.key === 'file' && menuFile && (
         <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
