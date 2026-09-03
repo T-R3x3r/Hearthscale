@@ -4,7 +4,7 @@
  * change applies in place.
  */
 import type { ReactNode } from 'react';
-import { SectionTitle, SettingsButton, SettingsTitle } from '@hearthscale/ui';
+import { SettingsSection, SettingsButton, SettingsTitle } from '@hearthscale/ui';
 import {
   BUILT_IN,
   CHAT_SIZE,
@@ -261,7 +261,7 @@ export function AppearancePage() {
         sub="How the shell looks. A colourway recolours it; the scheme picks its light or dark palette."
       />
       <span data-row="scheme" style={{ display: 'contents' }}>
-        <SectionTitle first>Colour scheme</SectionTitle>
+        <SettingsSection first>Colour scheme</SettingsSection>
       </span>
       <div
         style={{
@@ -284,7 +284,7 @@ export function AppearancePage() {
       </div>
 
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }} data-row="colourway">
-        <SectionTitle>Colourways</SectionTitle>
+        <SettingsSection>Colourways</SettingsSection>
         <span style={{ flex: 1 }} />
         <span style={{ alignSelf: 'flex-end', marginBottom: 2 }}>
           <SettingsButton
@@ -350,7 +350,7 @@ export function AppearancePage() {
         ))}
       </div>
 
-      <SectionTitle>Glass</SectionTitle>
+      <SettingsSection>Glass</SettingsSection>
       <div className="hs-setrow" data-row="glass" style={rowStyle}>
         <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={{ fontSize: 13.5, color: 'var(--text)' }}>Glass opacity</span>
@@ -380,7 +380,7 @@ export function AppearancePage() {
         />
       </div>
 
-      <SectionTitle>Typography</SectionTitle>
+      <SettingsSection>Typography</SettingsSection>
       <div className="hs-setrow" data-row="uisize" style={rowStyle}>
         <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={{ fontSize: 13.5, color: 'var(--text)' }}>Interface size</span>

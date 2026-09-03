@@ -239,6 +239,15 @@ gold. `ToggleRow` keeps one thing from `SettingRow` — the `comingSoon` prop
 and its dim, non-responding treatment (`SettingRow.tsx:10-13`), the product's
 way of showing a designed-but-unbuilt row.
 
+**A row says what it is in its label.** A second line under a label is the
+exception, kept only where the consequence matters (a skip-approvals toggle);
+anything else that needs saying goes behind `HelpTip`. `SettingsSection` owns
+the separation between sections — a 1 px `--cardb` rule with 40 px above and
+24 px below — and takes an `action` on the heading. One `SettingsSearch` and
+one `SettingsSelect` serve the whole surface; no native `<select>` and no
+borrowed address-bar recipe remain in settings. Every destructive action
+carries a mark as well as the failure colour.
+
 **Delete the inert toggle machinery.** `readTogs`, `TOG_DEFAULTS` and the
 `shell:toggles` `localStorage` write (`SettingsModal.tsx:73-85`) are read by
 nothing. The three General rows (launch at login, start minimized, automatic

@@ -4,7 +4,9 @@
  * settings page. Inline-style on the shell token set; renders inside
  * `.hs-shell`.
  */
-import type { ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { HelpGlyph, ChevronDownGlyph, SearchGlyph } from './shell-icons.js';
+import { MenuSurface, MItem, Tip, type MenuAnchor } from './ShellMenu.js';
 
 /** A section label in the settings nav. @category Settings */
 export function NavHeader({ children }: { children: ReactNode }) {
@@ -67,18 +69,166 @@ export function SettingsTitle({ title, sub }: { title: string; sub: string }) {
   );
 }
 
-/** A section heading inside a page. @category Settings */
-export function SectionTitle({ children, first }: { children: ReactNode; first?: boolean }) {
+/** A section heading inside a page, with the rule that separates it from
+ *  the section above. `action` sits at its end, on the heading's line.
+ *  @category Settings */
+export function SettingsSection({
+  children,
+  first,
+  action,
+}: {
+  children: ReactNode;
+  first?: boolean;
+  action?: ReactNode;
+}) {
   return (
-    <span
+    <div
       style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
         fontSize: 15,
         fontWeight: 620,
         color: 'var(--text)',
-        margin: first ? '4px 0 2px' : '22px 0 2px',
+        margin: first ? '4px 0 6px' : '40px 0 6px',
+        paddingTop: first ? undefined : 24,
+        borderTop: first ? undefined : '1px solid var(--cardb)',
       }}
     >
-      {children}
+      <span>{children}</span>
+      {action && (
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 400 }}>
+          {action}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A question mark whose tip carries an explanation a label cannot. Used
+ *  where the row's name genuinely does not say enough. @category Settings */
+export function HelpTip({ text }: { text: string }) {
+  return (
+    <span
+      className="hs-tipwrap"
+      style={{
+        position: 'relative',
+        display: 'inline-grid',
+        placeItems: 'center',
+        color: 'var(--dim)',
+        cursor: 'help',
+        verticalAlign: 'middle',
+      }}
+    >
+      <HelpGlyph size={13} />
+      <Tip style={{ top: 20, left: -8, whiteSpace: 'normal', maxWidth: 260 }} title={text} />
+    </span>
+  );
+}
+
+/** The settings surface's one search field, on the shell's glass.
+ *  @category Settings */
+export function SettingsSearch({
+  value,
+  placeholder,
+  onChange,
+  style,
+}: {
+  value: string;
+  placeholder: string;
+  onChange: (value: string) => void;
+  style?: CSSProperties;
+}) {
+  return (
+    <span
+      className="hs-glassbtn"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        height: 32,
+        padding: '0 11px',
+        borderRadius: 9,
+        ...style,
+      }}
+    >
+      <SearchGlyph size={13} style={{ color: 'var(--dim)', flex: 'none' }} />
+      <input
+        className="hs-in"
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        style={{
+          flex: 1,
+          minWidth: 0,
+          border: 'none',
+          outline: 'none',
+          background: 'transparent',
+          fontSize: 12.5,
+          color: 'var(--text)',
+        }}
+      />
+    </span>
+  );
+}
+
+/** Directly under the control, whose wrapper is the positioned ancestor. */
+const UNDER: MenuAnchor = { key: 'select', left: 0, top: 34, right: 0, bottom: 0, closing: false };
+
+/** A picker on the shell's own menu, in place of a native select.
+ *  @category Settings */
+export function SettingsSelect<T extends string>({
+  value,
+  options,
+  onPick,
+  minWidth = 180,
+}: {
+  value: T;
+  options: { value: T; label: string; sub?: string }[];
+  onPick: (value: T) => void;
+  minWidth?: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const current = options.find((o) => o.value === value);
+  return (
+    <span style={{ position: 'relative', flex: 'none' }}>
+      <span
+        className="hs-glassbtn hs-hovink"
+        onClick={() => setOpen((shown) => !shown)}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          height: 30,
+          padding: '0 10px',
+          borderRadius: 8,
+          fontSize: 12.5,
+          color: 'var(--text)',
+          cursor: 'pointer',
+          userSelect: 'none',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {current?.label ?? value}
+        <ChevronDownGlyph size={11} style={{ color: 'var(--dim)', flex: 'none' }} />
+      </span>
+      {open && (
+        <MenuSurface anchor={UNDER} onDismiss={() => setOpen(false)} minWidth={minWidth}>
+          {options.map((option) => (
+            <MItem
+              key={option.value}
+              label={option.label}
+              {...(option.sub && { sub: option.sub })}
+              checked={option.value === value}
+              onClick={() => {
+                setOpen(false);
+                onPick(option.value);
+              }}
+            />
+          ))}
+        </MenuSurface>
+      )}
     </span>
   );
 }
@@ -90,13 +240,17 @@ export function ToggleRow({
   id,
   title,
   sub,
+  help,
   on,
   onFlip,
   comingSoon,
 }: {
   id?: string;
   title: string;
-  sub: string;
+  /** Only where the label cannot carry the meaning on its own. */
+  sub?: string;
+  /** An explanation behind a question mark, for the same case. */
+  help?: string;
   on: boolean;
   onFlip?: () => void;
   comingSoon?: boolean;
@@ -115,8 +269,11 @@ export function ToggleRow({
       }}
     >
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <span style={{ fontSize: 13.5, color: 'var(--text)' }}>{title}</span>
-        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{sub}</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>{title}</span>
+          {help && <HelpTip text={help} />}
+        </span>
+        {sub && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{sub}</span>}
       </span>
       <span
         className="hs-tog"
@@ -135,11 +292,15 @@ export function InfoRow({
   id,
   title,
   sub,
+  help,
   value,
 }: {
   id?: string;
   title: string;
-  sub: string;
+  /** Only where the label cannot carry the meaning on its own. */
+  sub?: string;
+  /** An explanation behind a question mark, for the same case. */
+  help?: string;
   value: ReactNode;
 }) {
   return (
@@ -155,8 +316,11 @@ export function InfoRow({
       }}
     >
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-        <span style={{ fontSize: 13.5, color: 'var(--text)' }}>{title}</span>
-        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{sub}</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>{title}</span>
+          {help && <HelpTip text={help} />}
+        </span>
+        {sub && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{sub}</span>}
       </span>
       <span style={{ fontSize: 12, color: 'var(--mut)', flex: 'none' }}>{value}</span>
     </div>
@@ -197,11 +361,14 @@ export function ModeChip({
 /** A glass action button on a settings page; `strong` is the primary. @category Settings */
 export function SettingsButton({
   label,
+  icon,
   strong,
   danger,
   onClick,
 }: {
   label: string;
+  /** A mark before the label; every destructive action carries one. */
+  icon?: ReactNode;
   strong?: boolean;
   /** Painted in the destructive colour. */
   danger?: boolean;
@@ -212,6 +379,9 @@ export function SettingsButton({
       className={strong ? 'hs-glassbtn hs-hovink' : 'hs-glassbtn'}
       onClick={onClick}
       style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 7,
         padding: '5px 14px',
         borderRadius: 8,
         fontSize: 12.5,
@@ -223,6 +393,7 @@ export function SettingsButton({
         alignSelf: 'flex-start',
       }}
     >
+      {icon}
       {label}
     </span>
   );

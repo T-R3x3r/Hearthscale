@@ -5,7 +5,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { isPlugin } from '@hearthscale/contract';
 import type { AppCatalogEntry, ConnectorInfo } from '@hearthscale/contract';
-import { SettingsTitle, SettingsButton } from '@hearthscale/ui';
+import { SettingsButton, SettingsSelect, SettingsTitle } from '@hearthscale/ui';
 import { connectorAction, listConnectors, removeConnector, upsertConnector } from '../../../api.ts';
 
 export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
@@ -241,14 +241,15 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
             value={draft.id}
             onChange={(e) => setDraft({ ...draft, id: e.target.value })}
           />
-          <select
-            style={field}
+          <SettingsSelect
             value={draft.kind}
-            onChange={(e) => setDraft({ ...draft, kind: e.target.value as 'stdio' | 'http' })}
-          >
-            <option value="stdio">command (stdio)</option>
-            <option value="http">url (http)</option>
-          </select>
+            options={[
+              { value: 'stdio', label: 'command (stdio)' },
+              { value: 'http', label: 'url (http)' },
+            ]}
+            onPick={(kind) => setDraft({ ...draft, kind })}
+            minWidth={170}
+          />
           {draft.kind === 'stdio' ? (
             <input
               style={{ ...field, flex: 1 }}

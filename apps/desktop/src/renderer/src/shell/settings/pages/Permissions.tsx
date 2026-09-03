@@ -6,7 +6,14 @@
  */
 import { useEffect, useState } from 'react';
 import type { GrantCapability, SandboxCapabilities, TrustState } from '@hearthscale/contract';
-import { SectionTitle, SettingsButton, SettingsTitle, ToggleRow } from '@hearthscale/ui';
+import {
+  PlusGlyph,
+  SettingsButton,
+  SettingsSection,
+  SettingsSelect,
+  SettingsTitle,
+  ToggleRow,
+} from '@hearthscale/ui';
 import {
   addGrant,
   getHello,
@@ -60,7 +67,7 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
         title="Permissions"
         sub="What runs without asking, and who may read what. Every silent call is still recorded."
       />
-      <SectionTitle first>The sandbox</SectionTitle>
+      <SettingsSection first>The sandbox</SettingsSection>
       {sandbox && (
         <div
           data-row="sandbox"
@@ -106,16 +113,27 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
         onFlip={() => void flipGlobal()}
       />
 
-      <span data-row="access" style={{ display: 'contents' }}>
-        <SectionTitle>Access</SectionTitle>
-      </span>
+      <SettingsSection
+        action={
+          picking ? undefined : (
+            <span data-row="grant" style={{ display: 'flex' }}>
+              <SettingsButton
+                strong
+                icon={<PlusGlyph size={13} />}
+                label="Grant a folder"
+                onClick={() => setPicking(true)}
+              />
+            </span>
+          )
+        }
+      >
+        <span data-row="access">Access</span>
+      </SettingsSection>
       <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>
         Grouped by the app that holds the grant. A grant covers the path and everything below it.
       </span>
-      <GrantGroups key={granted} reveal={reveal} />
-
-      <div data-row="grant" style={{ padding: '14px 2px 4px' }}>
-        {picking ? (
+      {picking && (
+        <div style={{ padding: '10px 2px 4px' }}>
           <FolderPicker
             apps={apps}
             onDone={() => {
@@ -124,10 +142,9 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
             }}
             onCancel={() => setPicking(false)}
           />
-        ) : (
-          <SettingsButton strong label="Grant a folder…" onClick={() => setPicking(true)} />
-        )}
-      </div>
+        </div>
+      )}
+      <GrantGroups key={granted} reveal={reveal} />
 
       <ReadersSection />
     </>
@@ -146,7 +163,7 @@ function ReadersSection() {
   return (
     <>
       <span data-row="readers" style={{ display: 'contents' }}>
-        <SectionTitle>File readers</SectionTitle>
+        <SettingsSection>File readers</SettingsSection>
       </span>
       <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 6 }}>
         An app reads its own files with its reader. Promote one to read an extension for every app.
@@ -173,26 +190,15 @@ function ReadersSection() {
                 : `${claim.apps.join(', ')} — own reads only`}
             </span>
           </span>
-          <select
+          <SettingsSelect
             value={claim.promoted ?? ''}
-            onChange={(e) => void promoteReader(claim.ext, e.target.value || null).then(refresh)}
-            style={{
-              padding: '4px 10px',
-              borderRadius: 8,
-              fontSize: 12,
-              background: 'var(--glass)',
-              color: 'var(--text)',
-              border: '1px solid var(--tipline)',
-              flex: 'none',
-            }}
-          >
-            <option value="">Own reads only</option>
-            {claim.apps.map((app) => (
-              <option key={app} value={app}>
-                {app} serves every app
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: 'Own reads only' },
+              ...claim.apps.map((app) => ({ value: app, label: `${app} serves every app` })),
+            ]}
+            onPick={(next) => void promoteReader(claim.ext, next || null).then(refresh)}
+            minWidth={200}
+          />
         </div>
       ))}
     </>
@@ -305,26 +311,15 @@ function FolderPicker({
         ))}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <select
-          className="hs-in"
+        <SettingsSelect
           value={app}
-          onChange={(e) => setApp(e.target.value)}
-          style={{
-            fontSize: 12,
-            background: 'var(--hov)',
-            border: '1px solid var(--tipline)',
-            borderRadius: 6,
-            color: app ? 'var(--text)' : 'var(--mut)',
-            padding: '4px 6px',
-          }}
-        >
-          <option value="">Grant to which app…</option>
-          {apps.map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: '', label: 'Grant to which app' },
+            ...apps.map((a) => ({ value: a, label: a })),
+          ]}
+          onPick={setApp}
+          minWidth={170}
+        />
         <span style={{ flex: 1 }} />
         <SettingsButton label="Cancel" onClick={onCancel} />
         <span style={{ display: 'flex', gap: 8, opacity: app ? 1 : 0.45 }}>

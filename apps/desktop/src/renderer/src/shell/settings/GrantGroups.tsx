@@ -17,8 +17,8 @@ import {
   GlobeGlyph,
   Mark,
   PackageGlyph,
-  SearchGlyph,
   SettingsButton,
+  SettingsSearch,
   ToggleRow,
 } from '@hearthscale/ui';
 import { getTrust, listApps, listGrants, revokeGrant, setTrust } from '../../api.ts';
@@ -187,31 +187,12 @@ export function GrantGroups({ appId, reveal }: { appId?: string; reveal?: string
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <span
-        className="hs-url"
-        style={{
-          position: 'relative',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 7,
-          height: 30,
-          padding: '0 10px',
-          margin: '8px 0 6px',
-          borderRadius: 8,
-          border: '1px solid var(--tipline)',
-          boxSizing: 'border-box',
-          maxWidth: 360,
-        }}
-      >
-        <SearchGlyph size={12} style={{ color: 'var(--dim)' }} />
-        <input
-          className="hs-in hs-urlin"
-          placeholder="Filter by app, folder or site"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-        <span className="hs-urlph hs-ph-icon">Filter by app, folder or site</span>
-      </span>
+      <SettingsSearch
+        value={filter}
+        placeholder="Filter by app, folder or site"
+        onChange={setFilter}
+        style={{ margin: '8px 0 6px', maxWidth: 360 }}
+      />
       {groups.length === 0 && (
         <span style={{ fontSize: 13, color: 'var(--mut)', padding: '10px 2px' }}>
           {q ? `Nothing matches “${filter.trim()}”.` : 'Nothing granted yet.'}

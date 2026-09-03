@@ -20,13 +20,12 @@ export function ProvidersPage({ bundle }: { bundle: TierBundle | null }) {
       <InfoRow
         id="device"
         title="This device"
-        sub="Local runtime — models run on your hardware"
         value={
           bundle ? `${localCount} model${localCount === 1 ? '' : 's'} installed` : 'Not reachable'
         }
       />
       {cloudProviders.map((p) => (
-        <InfoRow key={p} title={p} sub="Cloud models in the picker" value="Connected" />
+        <InfoRow key={p} title={p} value="Connected" />
       ))}
     </>
   );

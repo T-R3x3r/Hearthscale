@@ -13,12 +13,14 @@ import type {
 } from '@hearthscale/contract';
 import {
   InfoRow,
+  LockClosedGlyph,
   Mark,
   PackageGlyph,
   PlugGlyph,
-  SectionTitle,
   SettingsButton,
+  SettingsSection,
   ToggleRow,
+  TrashGlyph,
 } from '@hearthscale/ui';
 import {
   deleteSessionsOfApp,
@@ -176,7 +178,7 @@ export function AppPage({
         <span style={{ fontSize: 12.5, color: 'var(--bad)', margin: '6px 0 0' }}>{app.error}</span>
       )}
 
-      <SectionTitle>About</SectionTitle>
+      <SettingsSection>About</SettingsSection>
       <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 2 }}>
         {app.state === 'enabled'
           ? 'What you agreed to when you enabled it.'
@@ -208,7 +210,7 @@ export function AppPage({
 
       {app.state === 'enabled' && (
         <>
-          <SectionTitle>Permissions</SectionTitle>
+          <SettingsSection>Permissions</SettingsSection>
           <ToggleRow
             title="Skip approvals"
             sub={`Every action of ${app.manifest.name} runs without asking`}
@@ -219,6 +221,7 @@ export function AppPage({
           <div style={{ padding: '12px 2px 0' }}>
             <SettingsButton
               danger
+              icon={<LockClosedGlyph size={13} />}
               label="Revoke every permission of this app"
               onClick={() =>
                 void revokeApp(id).then(() => {
@@ -233,7 +236,7 @@ export function AppPage({
 
       {!plugin && (app.manifest.connectors ?? []).length > 0 && (
         <>
-          <SectionTitle>Connectors</SectionTitle>
+          <SettingsSection>Connectors</SettingsSection>
           <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 2 }}>
             The slots this app declares and what fills them. A slot switched off contributes no
             tools.
@@ -299,7 +302,7 @@ export function AppPage({
 
       {plugin && app.manifest.publishes && (
         <>
-          <SectionTitle>Publishes</SectionTitle>
+          <SettingsSection>Publishes</SettingsSection>
           <InfoRow
             title={app.manifest.publishes.connector}
             sub={
@@ -327,7 +330,7 @@ export function AppPage({
 
       {schedules.length > 0 && (
         <>
-          <SectionTitle>Schedules</SectionTitle>
+          <SettingsSection>Schedules</SettingsSection>
           {schedules.map((row) => (
             <InfoRow
               key={row.id}
@@ -346,19 +349,21 @@ export function AppPage({
       {!plugin && app.state === 'enabled' && (
         <>
           <ArchiveSection app={id} />
-          <SectionTitle>Sessions</SectionTitle>
+          <SettingsSection>Sessions</SettingsSection>
           <InfoRow
             title="Conversations"
-            sub="Stored on this machine, in the platform's session log"
+            help="Stored on this machine, in the platform's session log."
             value={`${sessions.length} session${sessions.length === 1 ? '' : 's'} · ${formatBytes(bytes)}`}
           />
           <div style={{ display: 'flex', gap: 8, padding: '12px 2px 0' }}>
             <SettingsButton
               danger
+              icon={<TrashGlyph size={13} />}
               label="Delete every session of this app"
               onClick={() => void deleteSessionsOfApp(id).then(refresh)}
             />
             <SettingsButton
+              icon={<LockClosedGlyph size={13} />}
               label={`Disable ${app.manifest.name}`}
               onClick={() => void disableApp(id).then(onAppsChanged)}
             />
@@ -368,6 +373,7 @@ export function AppPage({
       {plugin && app.state === 'enabled' && (
         <div style={{ padding: '18px 2px 0' }}>
           <SettingsButton
+            icon={<LockClosedGlyph size={13} />}
             label={`Disable ${app.manifest.name}`}
             onClick={() => void disableApp(id).then(onAppsChanged)}
           />

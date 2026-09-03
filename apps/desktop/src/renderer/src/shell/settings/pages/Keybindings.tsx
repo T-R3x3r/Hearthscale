@@ -3,7 +3,13 @@
  * combination, done. A clash blocks the save and offers one remedy inline.
  */
 import { useEffect, useState } from 'react';
-import { InfoRow, SearchGlyph, SectionTitle, SettingsButton, SettingsTitle } from '@hearthscale/ui';
+import {
+  InfoRow,
+  SettingsButton,
+  SettingsSearch,
+  SettingsSection,
+  SettingsTitle,
+} from '@hearthscale/ui';
 import {
   bindingOf,
   COMMANDS,
@@ -73,31 +79,12 @@ export function KeybindingsPage() {
         sub="Shortcuts across the shell. Click a key to change it; a change applies at once."
       />
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '2px 0 6px' }}>
-        <span
-          className="hs-url"
-          style={{
-            position: 'relative',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 7,
-            height: 30,
-            padding: '0 10px',
-            borderRadius: 8,
-            border: '1px solid var(--tipline)',
-            boxSizing: 'border-box',
-            flex: 1,
-            maxWidth: 360,
-          }}
-        >
-          <SearchGlyph size={12} style={{ color: 'var(--dim)' }} />
-          <input
-            className="hs-in hs-urlin"
-            placeholder="Filter shortcuts"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-          <span className="hs-urlph hs-ph-icon">Filter shortcuts</span>
-        </span>
+        <SettingsSearch
+          value={filter}
+          placeholder="Filter shortcuts"
+          onChange={setFilter}
+          style={{ flex: 1, maxWidth: 360 }}
+        />
         <span style={{ flex: 1 }} />
         {changed && <SettingsButton label="Reset all to defaults" onClick={resetAllBindings} />}
       </div>
@@ -232,9 +219,9 @@ export function KeybindingsPage() {
           </div>
         );
       })}
-      <SectionTitle>Composer</SectionTitle>
-      <InfoRow title="Send message" sub="A newline needs the modifier" value="Enter" />
-      <InfoRow title="New line" sub="Inside the message" value="Shift+Enter" />
+      <SettingsSection>Composer</SettingsSection>
+      <InfoRow title="Send message" value="Enter" />
+      <InfoRow title="New line" value="Shift+Enter" />
       <span style={{ fontSize: 12, color: 'var(--dim)', marginTop: 14 }}>
         Stored in keybindings.json in the shared folder. A change made there by hand applies at the
         next launch.

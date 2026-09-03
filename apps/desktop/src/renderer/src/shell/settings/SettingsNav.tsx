@@ -12,7 +12,7 @@ import {
   NavRow,
   PackageGlyph,
   PlugGlyph,
-  SearchGlyph,
+  SettingsSearch,
 } from '@hearthscale/ui';
 import { CORE_PAGES } from './corePages.tsx';
 
@@ -130,31 +130,12 @@ export function SettingsNav(props: {
         padding: '6px 0 12px 10px',
       }}
     >
-      <span
-        className="hs-url"
-        style={{
-          position: 'relative',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 7,
-          height: 30,
-          padding: '0 10px',
-          margin: '0 4px 8px 0',
-          borderRadius: 8,
-          border: '1px solid var(--tipline)',
-          boxSizing: 'border-box',
-          flex: 'none',
-        }}
-      >
-        <SearchGlyph size={12} style={{ color: 'var(--dim)' }} />
-        <input
-          className="hs-in hs-urlin"
-          placeholder="Search settings"
-          value={props.query}
-          onChange={(e) => props.onQuery(e.target.value)}
-        />
-        <span className="hs-urlph hs-ph-icon">Search settings</span>
-      </span>
+      <SettingsSearch
+        value={props.query}
+        placeholder="Search settings"
+        onChange={props.onQuery}
+        style={{ margin: '0 4px 8px 0', flex: 'none' }}
+      />
       <div
         className="hs-scroll"
         style={{

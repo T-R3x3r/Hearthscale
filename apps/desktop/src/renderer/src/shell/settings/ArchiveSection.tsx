@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import type { SessionSummary } from '@hearthscale/contract';
-import { SectionTitle, SettingsButton } from '@hearthscale/ui';
+import { SettingsButton, SettingsSection, TrashGlyph } from '@hearthscale/ui';
 import { deleteSession, listSessions, patchSession } from '../../api.ts';
 
 export function ArchiveSection({ app }: { app: string }) {
@@ -17,7 +17,7 @@ export function ArchiveSection({ app }: { app: string }) {
 
   return (
     <>
-      <SectionTitle>Archive</SectionTitle>
+      <SettingsSection>Archive</SettingsSection>
       <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 2 }}>
         Archived conversations stay in the log and still answer their schedules. Restoring one puts
         it back in the sidebar.
@@ -66,6 +66,7 @@ export function ArchiveSection({ app }: { app: string }) {
           />
           <SettingsButton
             danger
+            icon={<TrashGlyph size={13} />}
             label="Delete"
             onClick={() => void deleteSession(s.id).then(refresh)}
           />
