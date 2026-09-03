@@ -36,60 +36,79 @@ function paletteOf(scheme: 'light' | 'dark', colourway: Colourway | null): Palet
 }
 
 function ShellPreview({ p, clip }: { p: Palette; clip?: string }) {
-  const bar = (width: string, top: number) => (
+  // The window's own proportions: a grab bar across the top, the sidebar
+  // under it with no fill of its own, and the main surface inset beside it.
+  const BAR = 11;
+  const SIDE = '27%';
+  const bar = (left: number, top: number, width: number, colour: string, opacity: number) => (
     <div
       style={{
         position: 'absolute',
-        left: 10,
+        left,
         top,
         width,
-        height: 4,
-        borderRadius: 2,
-        background: p.mut,
-        opacity: 0.55,
+        height: 3,
+        borderRadius: 1.5,
+        background: colour,
+        opacity,
       }}
     />
   );
   return (
     <div style={{ position: 'absolute', inset: 0, background: p.bg, clipPath: clip }}>
-      <div
-        style={{
-          position: 'absolute',
-          left: 8,
-          top: 16,
-          bottom: 8,
-          width: '24%',
-          borderRadius: 4,
-          background: p.win,
-          opacity: 0.7,
-        }}
-      >
-        {bar('60%', 8)}
-        {bar('75%', 18)}
-        {bar('50%', 28)}
+      <div style={{ position: 'absolute', left: 7, top: 4, display: 'flex', gap: 1 }}>
+        {[3, 5, 4, 6].map((h, i) => (
+          <span
+            key={i}
+            style={{ width: 1.5, height: h, borderRadius: 0.75, background: p.accent }}
+          />
+        ))}
       </div>
+      {bar(17, 5, 16, p.text, 0.75)}
+
+      <div style={{ position: 'absolute', left: 0, top: BAR, bottom: 0, width: SIDE }}>
+        {bar(7, 4, 14, p.text, 0.7)}
+        {bar(11, 13, 20, p.mut, 0.5)}
+        {bar(11, 20, 15, p.mut, 0.5)}
+        {bar(11, 27, 18, p.mut, 0.5)}
+      </div>
+
       <div
         style={{
           position: 'absolute',
-          left: 'calc(24% + 14px)',
-          right: 8,
-          top: 16,
-          bottom: 8,
-          borderRadius: 6,
+          left: `calc(${SIDE} + 4px)`,
+          right: 6,
+          top: BAR,
+          bottom: 6,
+          borderRadius: 7,
           background: p.win,
           border: `1px solid ${p.winb}`,
           boxSizing: 'border-box',
+          overflow: 'hidden',
         }}
       >
-        {bar('55%', 12)}
-        {bar('38%', 22)}
+        {bar(9, 9, 26, p.text, 0.8)}
+        {bar(9, 16, 44, p.mut, 0.55)}
+        {bar(9, 23, 36, p.mut, 0.55)}
         <div
           style={{
             position: 'absolute',
-            left: 10,
-            right: 10,
-            bottom: 8,
-            height: 16,
+            right: 8,
+            top: 34,
+            width: 30,
+            height: 11,
+            borderRadius: 4,
+            background: p.capt,
+            opacity: 0.5,
+          }}
+        />
+        <div
+          style={{
+            position: 'absolute',
+            left: 8,
+            right: 8,
+            bottom: 7,
+            height: 15,
             borderRadius: 5,
             border: `1px solid ${p.winb}`,
           }}
