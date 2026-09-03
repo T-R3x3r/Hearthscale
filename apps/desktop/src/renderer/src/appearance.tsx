@@ -29,6 +29,17 @@ export function useAppearance(): LiveAppearance {
   return useSyncExternalStore(subscribe, () => current);
 }
 
+/** Applies a colourway in place without writing anything, so a pick can be
+ *  seen before it is kept. `null` returns to the saved preference. */
+export function previewColourway(draft: Colourway | null): void {
+  current = {
+    prefs: current.prefs,
+    colourway:
+      draft ?? (current.prefs.theme ? window.hearthscale.loadColourway(current.prefs.theme) : null),
+  };
+  for (const listener of listeners) listener();
+}
+
 /** Persists the changed fields and applies them in place. `theme: null` is
  *  the built-in look. */
 export function applyAppearance(patch: Partial<Prefs>): void {

@@ -3,8 +3,15 @@
  * that palette; a colourway tile shows its two palettes as swatches. Every
  * change applies in place.
  */
-import type { ReactNode } from 'react';
-import { SettingsSection, SettingsButton, SettingsTitle } from '@hearthscale/ui';
+import { useState, type ReactNode } from 'react';
+import {
+  PlusGlyph,
+  SettingsSection,
+  SettingsButton,
+  SettingsTitle,
+  TrashGlyph,
+} from '@hearthscale/ui';
+import { hex, parseHex, validColourwayName, type Hsl } from '../../../../../shared/colourway.ts';
 import {
   BUILT_IN,
   CHAT_SIZE,
@@ -13,7 +20,7 @@ import {
   themeColor,
   type Colourway,
 } from '../../../../../shared/palette.ts';
-import { applyAppearance, useAppearance } from '../../../appearance.tsx';
+import { applyAppearance, previewColourway, useAppearance } from '../../../appearance.tsx';
 
 type Palette = (typeof BUILT_IN)['dark'];
 
@@ -175,18 +182,166 @@ function Tile({
   );
 }
 
-function Swatch({ p }: { p: Palette }) {
+/** One scheme's accent as the shell paints it, under a glass highlight. */
+function Swatch({ colour, size = 54 }: { colour: string; size?: number }) {
   return (
     <span
       style={{
-        width: 44,
-        height: 44,
+        position: 'relative',
+        width: size,
+        height: size,
         borderRadius: '50%',
-        background: `linear-gradient(135deg, ${p.accent}, ${p.bg} 72%)`,
-        boxShadow: `inset 0 0 0 1px ${p.winb}`,
+        background: colour,
+        boxShadow:
+          'inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.18)',
+        overflow: 'hidden',
+        flex: 'none',
+      }}
+    >
+      <span
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'radial-gradient(120% 90% at 30% 0%, rgba(255,255,255,.45) 0%, rgba(255,255,255,0) 55%)',
+        }}
+      />
+    </span>
+  );
+}
+
+/** Which half of a colourway is which: light on the left, dark on the right. */
+function SchemeMark() {
+  return (
+    <span
+      style={{
+        width: 15,
+        height: 15,
+        borderRadius: '50%',
+        background: 'linear-gradient(90deg, #f4f4f6 0 50%, #17171b 50% 100%)',
+        boxShadow: 'inset 0 0 0 1px var(--cardb)',
         flex: 'none',
       }}
     />
+  );
+}
+
+/** The two orbs a colourway tile shows, with the light/dark mark between. */
+function Orbs({ lightColour, darkColour }: { lightColour: string; darkColour: string }) {
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        background: 'var(--hov)',
+      }}
+    >
+      <Swatch colour={lightColour} />
+      <SchemeMark />
+      <Swatch colour={darkColour} />
+    </div>
+  );
+}
+
+/** A thin strip whose gradient names the channel; a click sets it. */
+function Strip({
+  gradient,
+  value,
+  max,
+  onPick,
+}: {
+  gradient: string;
+  value: number;
+  max: number;
+  onPick: (next: number) => void;
+}) {
+  const set = (e: { currentTarget: HTMLElement; clientX: number }) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    onPick(Math.min(max, Math.max(0, ((e.clientX - box.left) / box.width) * max)));
+  };
+  return (
+    <span
+      onMouseDown={(e) => {
+        set(e);
+        const strip = e.currentTarget;
+        const move = (ev: MouseEvent) => set({ currentTarget: strip, clientX: ev.clientX });
+        const up = () => {
+          document.removeEventListener('mousemove', move);
+          document.removeEventListener('mouseup', up);
+        };
+        document.addEventListener('mousemove', move);
+        document.addEventListener('mouseup', up);
+      }}
+      style={{
+        position: 'relative',
+        display: 'block',
+        height: 12,
+        borderRadius: 6,
+        background: gradient,
+        boxShadow: 'inset 0 0 0 1px var(--cardb)',
+        cursor: 'pointer',
+      }}
+    >
+      <span
+        style={{
+          position: 'absolute',
+          left: `${(value / max) * 100}%`,
+          top: -2,
+          width: 6,
+          height: 16,
+          marginLeft: -3,
+          borderRadius: 3,
+          background: 'var(--win)',
+          boxShadow: '0 0 0 1px rgba(0,0,0,.35)',
+        }}
+      />
+    </span>
+  );
+}
+
+/** Hue, saturation and lightness for one scheme's accent. */
+function AccentPicker({
+  title,
+  value,
+  onChange,
+}: {
+  title: string;
+  value: Hsl;
+  onChange: (next: Hsl) => void;
+}) {
+  const full = { ...value, s: 100, l: 50 };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minWidth: 0 }}>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+        <Swatch colour={hex(value)} size={30} />
+        <span style={{ fontSize: 12.5, color: 'var(--text)', fontWeight: 600 }}>{title}</span>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5, color: 'var(--dim)' }}>
+          {hex(value)}
+        </span>
+      </span>
+      <Strip
+        gradient="linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)"
+        value={value.h}
+        max={360}
+        onPick={(h) => onChange({ ...value, h })}
+      />
+      <Strip
+        gradient={`linear-gradient(90deg,${hex({ ...value, s: 0 })},${hex({ ...value, s: 100 })})`}
+        value={value.s}
+        max={100}
+        onPick={(sat) => onChange({ ...value, s: sat })}
+      />
+      <Strip
+        gradient={`linear-gradient(90deg,#000,${hex(full)},#fff)`}
+        value={value.l}
+        max={100}
+        onPick={(l) => onChange({ ...value, l })}
+      />
+    </div>
   );
 }
 
@@ -253,14 +408,63 @@ const rowStyle = {
   borderBottom: '1px solid var(--line)',
 } as const;
 
+interface Draft {
+  name: string;
+  light: Hsl;
+  dark: Hsl;
+}
+
+/** A new draft starts on the built-in accent, so the first move is a nudge
+ *  rather than a blank slate. */
+function newDraft(): Draft {
+  return {
+    name: '',
+    light: parseHex(BUILT_IN.light.accent),
+    dark: parseHex(BUILT_IN.dark.accent),
+  };
+}
+
 export function AppearancePage() {
   const { prefs, colourway } = useAppearance();
-  const folders = window.hearthscale.listColourways();
+  const [draft, setDraftState] = useState<Draft | null>(null);
+  const [made, setMade] = useState(0);
+  const mine = new Set(window.hearthscale.userColourways());
+  const folders = ((): string[] => {
+    void made;
+    return window.hearthscale.listColourways();
+  })();
   const colourways = folders
     .map((folder) => window.hearthscale.loadColourway(folder))
     .filter((c): c is Colourway => c !== null);
   const light = paletteOf('light', colourway);
   const dark = paletteOf('dark', colourway);
+
+  // Every change to a draft paints the shell behind the sheet; nothing is
+  // written until Save, and leaving the draft puts the saved look back.
+  const setDraft = (next: Draft | null) => {
+    setDraftState(next);
+    previewColourway(
+      next
+        ? window.hearthscale.previewColourwayCss(
+            next.name || 'Draft',
+            hex(next.light),
+            hex(next.dark),
+          )
+        : null,
+    );
+  };
+  const cancelDraft = () => setDraft(null);
+  const saveDraft = () => {
+    if (!draft || !validColourwayName(draft.name)) return;
+    const folder = window.hearthscale.saveColourway(
+      draft.name.trim(),
+      hex(draft.light),
+      hex(draft.dark),
+    );
+    setDraftState(null);
+    setMade((n) => n + 1);
+    applyAppearance({ theme: folder });
+  };
 
   const scheme = (id: 'system' | 'light' | 'dark', label: string, preview: ReactNode) => (
     <Tile
@@ -302,19 +506,19 @@ export function AppearancePage() {
         {scheme('dark', 'Dark', <ShellPreview p={dark} />)}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }} data-row="colourway">
-        <SettingsSection>Colourways</SettingsSection>
-        <span style={{ flex: 1 }} />
-        <span style={{ alignSelf: 'flex-end', marginBottom: 2 }}>
-          <SettingsButton
-            label="Add colourway…"
-            onClick={() => void window.hearthscale.openPath(window.hearthscale.themesDir)}
-          />
-        </span>
-      </div>
+      <SettingsSection>
+        <span data-row="colourway">Colourways</span>
+      </SettingsSection>
       <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>
-        A recolour of the shell with a light and a dark palette. Drop a folder holding
-        manifest.json, light.css and dark.css into the themes folder to add one.
+        A recolour of the shell with a light and a dark palette. Make one from a colour, or drop a
+        folder holding manifest.json, light.css and dark.css into{' '}
+        <span
+          onClick={() => void window.hearthscale.openPath(window.hearthscale.themesDir)}
+          style={{ color: 'var(--accent)', cursor: 'pointer' }}
+        >
+          the themes folder
+        </span>
+        .
       </span>
       <div
         style={{
@@ -329,20 +533,7 @@ export function AppearancePage() {
           selected={prefs.theme === null}
           onClick={() => applyAppearance({ theme: null })}
         >
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 14,
-              background: 'var(--hov)',
-            }}
-          >
-            <Swatch p={BUILT_IN.light} />
-            <Swatch p={BUILT_IN.dark} />
-          </div>
+          <Orbs lightColour={BUILT_IN.light.accent} darkColour={BUILT_IN.dark.accent} />
         </Tile>
         {colourways.map((c) => (
           <Tile
@@ -351,23 +542,136 @@ export function AppearancePage() {
             selected={prefs.theme === c.folder}
             onClick={() => applyAppearance({ theme: c.folder })}
           >
-            <div
-              style={{
-                position: 'absolute',
-                inset: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 14,
-                background: 'var(--hov)',
-              }}
-            >
-              <Swatch p={paletteOf('light', c)} />
-              <Swatch p={paletteOf('dark', c)} />
-            </div>
+            <Orbs
+              lightColour={paletteOf('light', c).accent}
+              darkColour={paletteOf('dark', c).accent}
+            />
+            {mine.has(c.folder) && (
+              <span
+                className="hs-hovink"
+                title={`Remove ${c.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (prefs.theme === c.folder) applyAppearance({ theme: null });
+                  window.hearthscale.deleteColourway(c.folder);
+                  setMade((n) => n + 1);
+                }}
+                style={{
+                  position: 'absolute',
+                  right: 5,
+                  top: 5,
+                  display: 'grid',
+                  placeItems: 'center',
+                  width: 22,
+                  height: 22,
+                  borderRadius: 7,
+                  background: 'var(--tipbg)',
+                  color: 'var(--bad)',
+                  cursor: 'pointer',
+                }}
+              >
+                <TrashGlyph size={12} />
+              </span>
+            )}
           </Tile>
         ))}
+        <Tile label="New colourway" selected={false} onClick={() => setDraft(newDraft())}>
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10,
+              background: 'var(--hov)',
+            }}
+          >
+            <span
+              style={{
+                display: 'grid',
+                placeItems: 'center',
+                width: 54,
+                height: 54,
+                borderRadius: '50%',
+                color: 'var(--mut)',
+                boxShadow: 'inset 0 0 0 1px var(--cardb)',
+              }}
+            >
+              <PlusGlyph size={20} />
+            </span>
+            <SchemeMark />
+            <span
+              style={{
+                display: 'grid',
+                placeItems: 'center',
+                width: 54,
+                height: 54,
+                borderRadius: '50%',
+                color: 'var(--mut)',
+                boxShadow: 'inset 0 0 0 1px var(--cardb)',
+              }}
+            >
+              <PlusGlyph size={20} />
+            </span>
+          </div>
+        </Tile>
       </div>
+      {draft && (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+            margin: '4px 0 8px',
+            padding: 16,
+            borderRadius: 12,
+            background: 'var(--card)',
+            border: '1px solid var(--cardb)',
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <input
+              className="hs-in"
+              autoFocus
+              value={draft.name}
+              placeholder="Name"
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              style={{
+                width: 200,
+                height: 30,
+                padding: '0 10px',
+                borderRadius: 8,
+                background: 'var(--hov)',
+                border: '1px solid var(--tipline)',
+                outline: 'none',
+                fontSize: 13,
+                color: 'var(--text)',
+              }}
+            />
+            <span style={{ flex: 1 }} />
+            <SettingsButton label="Cancel" onClick={cancelDraft} />
+            <SettingsButton strong label="Save colourway" onClick={saveDraft} />
+          </span>
+          <div style={{ display: 'flex', gap: 22 }}>
+            <AccentPicker
+              title="Light"
+              value={draft.light}
+              onChange={(light) => setDraft({ ...draft, light })}
+            />
+            <AccentPicker
+              title="Dark"
+              value={draft.dark}
+              onChange={(dark) => setDraft({ ...draft, dark })}
+            />
+          </div>
+          {!validColourwayName(draft.name) && (
+            <span style={{ fontSize: 12, color: 'var(--bad)' }}>
+              A name is needed, and it becomes the folder's name.
+            </span>
+          )}
+        </div>
+      )}
 
       <SettingsSection>Glass</SettingsSection>
       <div className="hs-setrow" data-row="glass" style={rowStyle}>

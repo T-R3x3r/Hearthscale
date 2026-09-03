@@ -61,7 +61,15 @@ interface Window {
       folder: string,
     ): { folder: string; name: string; light: string; dark: string } | null;
     listColourways(): string[];
+    userColourways(): string[];
     themesDir: string;
+    saveColourway(name: string, lightAccent: string, darkAccent: string): string;
+    deleteColourway(folder: string): void;
+    previewColourwayCss(
+      name: string,
+      lightAccent: string,
+      darkAccent: string,
+    ): { folder: string; name: string; light: string; dark: string };
     setAppearance(next: {
       scheme: 'system' | 'light' | 'dark';
       theme: string | null;

@@ -463,13 +463,27 @@ process's frame colour resolver (`themeColor`) reads the stylesheet for the
 resolved scheme. `listThemes` merges `<shared>/themes` with the bundled
 folder `apps/desktop/resources/themes/`, which ships three read-only
 colourways beside the built-in Hearthscale look — a warm, a cool and a green
-one, each a token-only pair. A colourway tile shows two swatch circles (the
-`--bg` and `--accent` of each palette, read through `themeColor`), the name,
-and a Dark/Light badge is not needed because a colourway has both. The built-in
+one, each a token-only pair. A colourway tile shows the accent of each
+palette as two large glass orbs with a light/dark mark between them, and the
+name; no Dark/Light badge is needed because a colourway has both. The built-in
 look is the first tile with the theme set to null. The selected tile takes a
-2 px accent ring — a selection, which is what the accent is for. "Add
-colourway" opens the themes folder. There is no "Create"; a full theme editor
-is part of the undecided theme system.
+2 px accent ring — a selection, which is what the accent is for.
+
+**Making one (D14).** The last tile in the grid is a maker: two empty orbs and
+a plus. It opens a picker with a hue, saturation and lightness strip per
+scheme, so light and dark are chosen independently, and every change paints
+the shell behind the sheet without writing anything — Cancel puts the saved
+look back. Save writes a real colourway folder to `<shared>/themes/<name>/`:
+`manifest.json`, `light.css` and `dark.css`, on the same selector and token
+set a hand-authored one uses, so the loader cannot tell them apart. The
+generator is `apps/desktop/src/shared/colourway.ts`: the three bundled
+colourways are one palette with the hue rotated, so every token sits at a
+fixed lightness with a saturation that is a fixed share of the accent's, and a
+seed plus that ladder reproduces one to within about two lightness points. A
+colourway the user made carries a remove control; a bundled one does not.
+Hand-authoring still works and the helper line still opens the folder. A
+colourway only recolours: no radius, no spacing, no layout. A full theme
+editor over the whole palette is part of the undecided theme system.
 
 **Glass opacity.** The blur and alpha of every glass surface become two
 tokens (`theme.css:530-531` and the eight inline `backdropFilter` uses in the
@@ -480,9 +494,8 @@ preview line, written into `appearance.json` as `uiSize` and `chatSize` and
 applied as two tokens on the shell root.
 
 **Not on the page.** Contrast (needs colour math over every token; nothing to
-hang it on until themes are decided), accent picker (the accent belongs to the
-colourway), density (row heights are inline numbers across three files and are
-a separate cleanup), window materials.
+hang it on until themes are decided), density (row heights are inline numbers
+across three files and are a separate cleanup), window materials.
 
 **Verify.** Set System and change the Windows theme; the frame and the shell
 follow live. Pick a bundled colourway, then switch scheme, and confirm both
@@ -858,7 +871,7 @@ at the Connectors section.
 | App-declared settings fields (`contributes.settings`)                      | The first app declares it. The contract field exists (`app.ts:65`) and canon decides it (`PLATFORM.md` §7.2); nothing produces or renders it. Its slot is between About and Permissions on the per-app page. |
 | Running or unread roll-up on a collapsed project row                       | D8 says a project shows its folder only. Revisit if a running session inside a closed folder gets lost. The data is already in Shell.                                                                        |
 | Full themes (radius, shadows, icons, glass, everything) and a theme editor | The theme system in `SOMEDAY.md` is decided. The Appearance page then gains its section.                                                                                                                     |
-| Contrast, accent picker, density, window materials                         | The theme system is decided; row heights are tokenised.                                                                                                                                                      |
+| Contrast, density, window materials                                        | The theme system is decided; row heights are tokenised.                                                                                                                                                      |
 | Cross-surface unread state                                                 | A second paired surface ships; it needs a read cursor per surface and session.                                                                                                                               |
 | Bulk session `PATCH`                                                       | Moving more than about twenty sessions at once feels slow.                                                                                                                                                   |
 | Project memory                                                             | The account-wide memory app (`PLATFORM.md` §11).                                                                                                                                                             |

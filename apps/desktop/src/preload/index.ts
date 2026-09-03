@@ -5,7 +5,7 @@
  * appearance and keybinding controls the settings surface needs. Everything else the renderer does goes over that
  * HTTP API, exactly like every other surface.
  */
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
@@ -15,6 +15,7 @@ import {
   readAppearance,
   type Appearance,
 } from '../shared/appearance.ts';
+import { generateColourway } from '../shared/colourway.ts';
 import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
 
 // Where the session server listens and the keychain token that speaks to
@@ -146,8 +147,31 @@ contextBridge.exposeInMainWorld('hearthscale', {
   loadColourway: (folder: string) => loadColourway(themeDirs, folder),
   /** Every loadable colourway folder, the user's first, then the bundled. */
   listColourways: () => listColourways(themeDirs),
+  /** Only the folders in the user's themes folder, which may be removed. */
+  userColourways: () => listColourways([themesDir]),
   /** The user's colourway folder, where a new one is dropped. */
   themesDir,
+  /** Writes a colourway folder from one accent per scheme — the same three
+   *  files a hand-authored one holds. Returns the folder name. */
+  saveColourway: (name: string, lightAccent: string, darkAccent: string): string => {
+    const folder = name.trim();
+    const dir = join(themesDir, folder);
+    const made = generateColourway(folder, lightAccent, darkAccent);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'manifest.json'), made.manifest);
+    writeFileSync(join(dir, 'light.css'), made.light);
+    writeFileSync(join(dir, 'dark.css'), made.dark);
+    return folder;
+  },
+  /** Removes a colourway folder. Only the user's own folder is reachable. */
+  deleteColourway: (folder: string): void => {
+    rmSync(join(themesDir, folder), { recursive: true, force: true });
+  },
+  /** The two sheets a colourway would hold, without writing anything. */
+  previewColourwayCss: (name: string, lightAccent: string, darkAccent: string) => {
+    const made = generateColourway(name, lightAccent, darkAccent);
+    return { folder: name, name, light: made.light, dark: made.dark };
+  },
   /** Writes the machine-shared appearance preference; the caller applies it
    *  in place. `theme: null` selects the built-in look. */
   setAppearance: (next: Appearance): void => {

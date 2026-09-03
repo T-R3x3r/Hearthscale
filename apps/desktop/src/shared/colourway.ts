@@ -1,0 +1,241 @@
+/**
+ * Generating a colourway from one accent per scheme. The three bundled
+ * colourways are the same palette with the hue rotated: every token sits at
+ * a fixed lightness with a saturation that is a fixed share of the accent's,
+ * so a seed plus that ladder reproduces one. The output is the same three
+ * files a hand-authored colourway holds — `manifest.json`, `light.css` and
+ * `dark.css` — on the same selector and token set.
+ */
+
+export interface Hsl {
+  h: number;
+  s: number;
+  l: number;
+}
+
+/** One token's place on the ladder: its lightness, and its saturation as a
+ *  share of the accent's. */
+interface Step {
+  l: number;
+  s: number;
+}
+
+const LADDER: Record<'light' | 'dark', Record<string, Step>> = {
+  light: {
+    bg: { l: 94, s: 0.47 },
+    win: { l: 98.5, s: 0.43 },
+    card: { l: 97, s: 0.68 },
+    winb: { l: 87, s: 0.46 },
+    cardb: { l: 87, s: 0.46 },
+    line: { l: 92, s: 0.48 },
+    text: { l: 10, s: 0.49 },
+    mut: { l: 35, s: 0.26 },
+    dim: { l: 53, s: 0.2 },
+    capt: { l: 73, s: 0.27 },
+  },
+  dark: {
+    bg: { l: 3.5, s: 0.5 },
+    win: { l: 6.5, s: 0.41 },
+    card: { l: 8.5, s: 0.41 },
+    winb: { l: 16, s: 0.38 },
+    cardb: { l: 16, s: 0.38 },
+    line: { l: 12, s: 0.39 },
+    text: { l: 93, s: 0.46 },
+    mut: { l: 63, s: 0.22 },
+    dim: { l: 42, s: 0.16 },
+    capt: { l: 27, s: 0.24 },
+  },
+};
+
+export function parseHex(hex: string): Hsl {
+  const clean = hex.replace('#', '');
+  const to = (i: number) => parseInt(clean.slice(i, i + 2), 16) / 255;
+  const [r, g, b] = [to(0), to(2), to(4)];
+  const mx = Math.max(r, g, b);
+  const mn = Math.min(r, g, b);
+  const l = (mx + mn) / 2;
+  const d = mx - mn;
+  let h = 0;
+  let s = 0;
+  if (d) {
+    s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    if (mx === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (mx === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+  }
+  return { h, s: s * 100, l: l * 100 };
+}
+
+function rgb({ h, s, l }: Hsl): [number, number, number] {
+  const sat = Math.min(100, Math.max(0, s)) / 100;
+  const lig = Math.min(100, Math.max(0, l)) / 100;
+  const c = (1 - Math.abs(2 * lig - 1)) * sat;
+  const hp = (((h % 360) + 360) % 360) / 60;
+  const x = c * (1 - Math.abs((hp % 2) - 1));
+  const m = lig - c / 2;
+  const table: [number, number, number][] = [
+    [c, x, 0],
+    [x, c, 0],
+    [0, c, x],
+    [0, x, c],
+    [x, 0, c],
+    [c, 0, x],
+  ];
+  const [r, g, b] = table[Math.floor(hp) % 6];
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+
+export function hex(c: Hsl): string {
+  return `#${rgb(c)
+    .map((n) => n.toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+function triplet(c: Hsl): string {
+  return rgb(c).join(' ');
+}
+
+function rgba(c: Hsl, alpha: number): string {
+  const [r, g, b] = rgb(c);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/** The blob stack behind the shell: the accent hue at four sizes, faint. */
+function blobs(seed: Hsl, scheme: 'light' | 'dark'): string {
+  const strong = scheme === 'light' ? 1 : 0.32;
+  const layer = (
+    size: string,
+    at: string,
+    tint: Hsl,
+    peak: number,
+    mid: number,
+  ) => `    radial-gradient(
+      ${size} at ${at},
+      ${rgba(tint, +(peak * strong).toFixed(3))} 0%,
+      ${rgba(tint, +(mid * strong).toFixed(3))} 40%,
+      ${rgba(tint, 0)} 85%
+    )`;
+  const light = { ...seed, l: scheme === 'light' ? 68 : 60, s: Math.min(100, seed.s + 15) };
+  const warm = { ...seed, h: seed.h - 8, l: scheme === 'light' ? 60 : 54 };
+  const pale = { ...seed, h: seed.h + 10, l: scheme === 'light' ? 72 : 62 };
+  return [
+    layer('460px 360px', '2% 0%', light, 0.55, 0.3),
+    layer('480px 600px', '9% 50%', warm, 0.3, 0.16),
+    layer('560px 200px', '62% 0%', pale, 0.4, 0.2),
+    layer('420px 460px', '2% 102%', light, 0.3, 0.14),
+  ].join(',\n');
+}
+
+/** The accent's own gradient: near-white through the accent into its shade.
+ *  Identical in both schemes, as the bundled colourways are. */
+function accentGradient(seed: Hsl, muted: boolean): string {
+  const stop = (l: number, s: number) => hex({ ...seed, s: muted ? s * 0.55 : s, l });
+  return `radial-gradient(
+    95% 130% at 50% 96%,
+    ${stop(89, Math.min(100, seed.s * 0.6))} 0%,
+    ${stop(75, Math.min(100, seed.s * 0.95))} 22%,
+    ${stop(61, Math.min(100, seed.s + 10))} 48%,
+    ${stop(50, Math.min(100, seed.s + 14))} 72%,
+    ${stop(40, Math.min(100, seed.s + 8))} 100%
+  )`;
+}
+
+function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
+  const step = LADDER[scheme];
+  const at = (token: string): Hsl => ({
+    h: seed.h,
+    s: seed.s * step[token].s,
+    l: step[token].l,
+  });
+  const light = scheme === 'light';
+  // The ink a translucent surface tints with: the text end of the ladder in
+  // light, the paper end in dark.
+  const ink = light ? { ...seed, s: seed.s * 0.5, l: 16 } : { ...seed, s: seed.s * 0.45, l: 79 };
+  const glass = light ? { ...seed, s: seed.s * 0.5, l: 96.5 } : { ...seed, s: seed.s * 0.45, l: 7 };
+  const tip = light ? { ...seed, s: seed.s * 0.4, l: 98 } : { ...seed, s: seed.s * 0.5, l: 10 };
+  const accent = light
+    ? { ...seed, l: Math.min(seed.l, 52) }
+    : { ...seed, l: Math.max(seed.l, 58) };
+  const white = { h: seed.h, s: 0, l: 100 };
+
+  const lines = [
+    `--bg: ${hex(at('bg'))};`,
+    `--fadeL:\n${blobs(seed, scheme)};`,
+    `--glassrgb: ${triplet(glass)};`,
+    `--glassa: ${light ? 0.42 : 0.44};`,
+    `--gloss: linear-gradient(\n    180deg,\n    ${rgba(light ? white : ink, light ? 0.55 : 0.08)},\n    ${rgba(light ? white : ink, light ? 0.2 : 0.02)} 140px,\n    ${rgba(light ? white : ink, 0)} 45%\n  );`,
+    `--glossline: ${rgba(light ? white : ink, light ? 0.75 : 0.12)};`,
+    `--text: ${hex(at('text'))};`,
+    `--mut: ${hex(at('mut'))};`,
+    `--dim: ${hex(at('dim'))};`,
+    `--capt: ${hex(at('capt'))};`,
+    `--win: ${hex(at('win'))};`,
+    `--winb: ${hex(at('winb'))};`,
+    `--line: ${hex(at('line'))};`,
+    `--card: ${hex(at('card'))};`,
+    `--cardb: ${hex(at('cardb'))};`,
+    `--sline: ${light ? rgba(ink, 0.11) : hex(at('cardb'))};`,
+    `--hov: ${rgba(accent, light ? 0.12 : 0.13)};`,
+    `--act: ${light ? rgba(white, 0.55) : rgba(accent, 0.2)};`,
+    `--btnhov: ${rgba(accent, 0.2)};`,
+    `--scroll: ${rgba(ink, light ? 0.18 : 0.16)};`,
+    `--scrollhov: ${rgba(ink, 0.34)};`,
+    `--accent: ${hex(accent)};`,
+    `--accent-grad: ${accentGradient(seed, false)};`,
+    `--accent-grad-off: ${accentGradient(seed, true)};`,
+    `--accent-shadow:\n    inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),\n    0 2px 8px ${rgba(accent, 0.35)};`,
+    `--bubu: ${hex({ ...seed, s: seed.s * 0.45, l: light ? 11 : 96 })};`,
+    `--bubut: ${hex({ ...seed, s: seed.s * 0.4, l: light ? 97 : 7 })};`,
+    `--buba: ${hex({ ...seed, s: seed.s * 0.45, l: light ? 93 : 10 })};`,
+    `--bubat: ${hex(at('text'))};`,
+    `--tiprgb: ${triplet(tip)};`,
+    `--tipa: ${light ? 0.86 : 0.32};`,
+    `--tipline: ${rgba(ink, light ? 0.12 : 0.16)};`,
+    `--glimmer: ${rgba(light ? white : ink, light ? 0.95 : 0.5)};`,
+    `--barbg: ${rgba(light ? at('capt') : at('bg'), light ? 0.3 : 0.32)};`,
+    light
+      ? `--wshadow: 0 2px 8px ${rgba(ink, 0.08)}, -8px 10px 48px ${rgba(ink, 0.12)};`
+      : '--wshadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.45);',
+    ...(light ? [] : ['--grain: 0.02;']),
+  ];
+
+  return `/* ${name}, ${scheme}: generated from one accent. Token values only. */
+.hs-app[data-theme] .hs-shell {
+${lines.map((l) => `  ${l}`).join('\n')}
+}
+`;
+}
+
+export interface GeneratedColourway {
+  manifest: string;
+  light: string;
+  dark: string;
+}
+
+/** The three files a colourway folder holds, from a name and one accent
+ *  per scheme. */
+export function generateColourway(
+  name: string,
+  lightAccent: string,
+  darkAccent: string,
+): GeneratedColourway {
+  return {
+    manifest: `${JSON.stringify({ name }, null, 0)}\n`,
+    light: sheet(parseHex(lightAccent), 'light', name),
+    dark: sheet(parseHex(darkAccent), 'dark', name),
+  };
+}
+
+/** A colourway name is its folder name, so it must be one both Windows and
+ *  POSIX accept. */
+export function validColourwayName(name: string): boolean {
+  return (
+    name === name.trim() &&
+    name.length > 0 &&
+    name.length <= 40 &&
+    !name.endsWith('.') &&
+    /^[^<>:"/\\|?*]+$/.test(name) &&
+    ![...name].some((c) => c.charCodeAt(0) < 32)
+  );
+}
