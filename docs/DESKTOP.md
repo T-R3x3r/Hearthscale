@@ -247,10 +247,20 @@ way of showing a designed-but-unbuilt row.
 exception, kept only where the consequence matters (a skip-approvals toggle);
 anything else that needs saying goes behind `HelpTip`. `SettingsSection` owns
 the separation between sections — a 1 px `--cardb` rule with 40 px above and
-24 px below — and takes an `action` on the heading. One `SettingsSearch` and
-one `SettingsSelect` serve the whole surface; no native `<select>` and no
-borrowed address-bar recipe remain in settings. Every destructive action
-carries a mark as well as the failure colour.
+24 px below — and takes an `action` on the heading and the topic's mark. A
+row's hairline is drawn between two rows (`.hs-setrow + .hs-setrow`), never
+under the last one, so a section rule is never doubled. One `SettingsSearch`
+on the shell's address-field recipe — placeholder centred, sliding left on
+focus — and one `SettingsSelect` serve the whole surface; no native `<select>`
+remains in settings. Every destructive action carries a mark as well as the
+failure colour.
+
+**One table of interface marks (`packages/ui/src/ui-icons.tsx`).** Every place
+the interface names a topic — a nav row, a section heading, an app or plugin
+kind — draws `UiIcon` by role, and `setUiIcons` swaps some or all of the set in
+one call, which is where a theme's icons would land. The transcript's tool
+marks are not in it. A theme already reaches the typeface: the shell reads
+`--font-app` and `--font-mono`, and a colourway sheet may set them.
 
 **Delete the inert toggle machinery.** `readTogs`, `TOG_DEFAULTS` and the
 `shell:toggles` `localStorage` write (`SettingsModal.tsx:73-85`) are read by
@@ -472,14 +482,18 @@ process's frame colour resolver (`themeColor`) reads the stylesheet for the
 resolved scheme. `listThemes` merges `<shared>/themes` with the bundled
 folder `apps/desktop/resources/themes/`, which ships three read-only
 colourways beside the built-in Hearthscale look — a warm, a cool and a green
-one, each a token-only pair. A colourway tile shows the accent of each
-palette as two large glass orbs with a light/dark mark between them, and the
-name; no Dark/Light badge is needed because a colourway has both. The built-in
-look is the first tile with the theme set to null. The selected tile takes a
-2 px accent ring — a selection, which is what the accent is for.
+one, each a token-only pair. **Light and dark are chosen independently**: the
+preference holds one colourway folder per scheme (`light`, `dark`), the theme
+root takes either sheet on its own, the window frame follows the scheme's own
+colourway, and hearthd resolves the same two folders. A colourway tile shows
+two orbs, each fading from the palette's accent through its window into its
+background, with a sun or a moon at the corner naming the scheme; each orb is
+picked on its own, so Ember's dark may sit beside Moss's light. Only the orb
+carries the selection ring — a selection, which is what the accent is for —
+never the tile. The built-in look is the first tile with both folders null.
 
-**Making one (D14).** The last tile in the grid is a maker: two empty orbs and
-a plus. It opens a picker with a hue, saturation and lightness strip per
+**Making one (D14).** The last tile in the grid is a maker: two empty orbs, each
+with its scheme's mark and a plus. It opens a picker with a hue, saturation and lightness strip per
 scheme, so light and dark are chosen independently, and every change paints
 the shell behind the sheet without writing anything — Cancel puts the saved
 look back. Save writes a real colourway folder to `<shared>/themes/<name>/`:
@@ -538,8 +552,9 @@ solid-mark set and registered in `.design-sync/config.json`: `EyeGlyph` (read),
 `<connector>_<tool>` and resolve on the part after the connector's name, so the
 browser family gets `GoGlyph`, `SearchGlyph`, `GlobeGlyph`, `CursorGlyph`,
 `KeyboardGlyph`, `ScrollGlyph`, `CodeGlyph` and the rest. An unknown tool reads
-as its own name in words under `HammerGlyph`. The thinking line carries no mark
-at all — a mark in that column always means a tool ran.
+as its own name in words under `HammerGlyph`. The thinking line wears
+`BrainGlyph`. These tool marks are the transcript's own vocabulary; the
+interface's marks are a separate table.
 
 **The transcript.** Delete the indicator block at `ChatView.tsx:825-842` (a
 6 px `var(--accent)` dot on `hsWork`) and the running tool-line dot at
