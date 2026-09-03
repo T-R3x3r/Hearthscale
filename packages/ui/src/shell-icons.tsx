@@ -181,7 +181,7 @@ export function SessionStatusGlyph({
       <circle
         cx={7}
         cy={7}
-        r={4.5}
+        r={2.6}
         fill="none"
         stroke="var(--capt)"
         strokeWidth={1.1}
@@ -191,11 +191,11 @@ export function SessionStatusGlyph({
         className="hs-spin"
         cx={7}
         cy={7}
-        r={4.5}
+        r={2.6}
         fill="none"
         stroke="var(--mut)"
         strokeWidth={1.1}
-        strokeDasharray="7.1 21.2"
+        strokeDasharray="3.7 12.6"
         strokeLinecap="round"
         style={fade(state === 'working')}
       />
@@ -203,8 +203,8 @@ export function SessionStatusGlyph({
     </svg>
   );
 }
-/** A project: a folder whose front flap leans open with its list. The
- *  root carries `data-open`; the flap's motion is the `hs-flap` rule.
+/** A project: an angled folder whose tab hinges open with its list. The
+ *  root carries `data-open`; the tab's motion is the `hs-flap` rule.
  *  @category Icons */
 export function ProjectGlyph({ open, size = 16, style }: GlyphProps & { open: boolean }) {
   return (
@@ -215,8 +215,8 @@ export function ProjectGlyph({ open, size = 16, style }: GlyphProps & { open: bo
       data-open={open ? 'true' : 'false'}
       style={{ flex: 'none', ...style }}
     >
-      <path d="M3 5h5.2l1.5 1.8H17v9.7H3V5Z" fill="currentColor" opacity={0.55} />
-      <path className="hs-flap" d="M3 8.6h14v7.9H3V8.6Z" fill="currentColor" />
+      <path d="M2.6 6.9h14.8l-1.4 9.5H4L2.6 6.9Z" fill="currentColor" />
+      <path className="hs-flap" d="M2.6 4.2h6.4l1.7 3.2H2.6V4.2Z" fill="currentColor" />
     </svg>
   );
 }

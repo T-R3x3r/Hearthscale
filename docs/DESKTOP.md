@@ -647,7 +647,7 @@ session that is not selected, cleared in `openSession`, persisted to
 the listed ids.
 
 **Glyph.** `SessionStatusGlyph` in `shell-icons.tsx`, 14 px, three states:
-rest — an empty ring, radius 4.5, stroke 1.1, `var(--capt)`; working — the
+rest — an empty ring, radius 2.6, stroke 1.1, `var(--capt)`; working — the
 ring plus a 90-degree arc in `var(--mut)` rotating with a new `hs-spin`
 keyframe, 0.9 s linear; unread — a filled dot, radius 2.6, `var(--text)`,
 cross-fading over about 140 ms. `StatusDot` and `PinnedIcon` are gold and are
@@ -655,8 +655,9 @@ not reused.
 
 **Sidebar.** Delete the guide line — the absolutely positioned span at
 `Sidebar.tsx:280-291` (`left: 10`, `width: 2`, `var(--sline)`); leave the
-marketplace foot (405-430) alone. Every session row gets a 16 px leading glyph
-well centred on the 28 px row (`Sidebar.tsx:307`; the windowing pitch `ROW =
+marketplace foot (405-430) alone. Every session row gets a 20 px leading glyph
+well centred on the 28 px row, its left edge on the app row's logo box so the
+mark, the folder and the app logo share one column (`Sidebar.tsx:307`; the windowing pitch `ROW =
 29` at line 76 is 28 plus the 1 px gap at 276, and neither changes). Title
 padding drops from 8 to 4. The well always renders.
 

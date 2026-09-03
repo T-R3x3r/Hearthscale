@@ -547,6 +547,7 @@ export function Sidebar(props: SidebarProps) {
             cursor: 'pointer',
             userSelect: 'none',
             minWidth: 0,
+            gap: 2,
             marginLeft: list ? 14 : 0,
             opacity: dragged ? 0.45 : undefined,
           }}
@@ -555,7 +556,7 @@ export function Sidebar(props: SidebarProps) {
             style={{
               display: 'grid',
               placeItems: 'center',
-              width: 16,
+              width: 20,
               height: 28,
               marginLeft: 4,
               flex: 'none',
@@ -674,7 +675,7 @@ export function Sidebar(props: SidebarProps) {
             height: 30,
             display: 'flex',
             alignItems: 'center',
-            gap: 6,
+            gap: 2,
             borderRadius: 6,
             fontSize: 12.5,
             fontWeight: 600,
@@ -689,7 +690,7 @@ export function Sidebar(props: SidebarProps) {
             style={{
               display: 'grid',
               placeItems: 'center',
-              width: 16,
+              width: 20,
               height: 30,
               marginLeft: 4,
               flex: 'none',
@@ -707,7 +708,7 @@ export function Sidebar(props: SidebarProps) {
           ) : (
             <span
               className="hs-stitle"
-              style={{ flex: 1, padding: '0 2px', whiteSpace: 'nowrap', overflow: 'hidden' }}
+              style={{ flex: 1, padding: '0 4px', whiteSpace: 'nowrap', overflow: 'hidden' }}
             >
               {project.name}
               {!open && count > 0 && (
@@ -753,7 +754,7 @@ export function Sidebar(props: SidebarProps) {
           height: 30,
           display: 'flex',
           alignItems: 'center',
-          gap: 6,
+          gap: 2,
           borderRadius: 6,
           minWidth: 0,
         }}
@@ -762,7 +763,7 @@ export function Sidebar(props: SidebarProps) {
           style={{
             display: 'grid',
             placeItems: 'center',
-            width: 16,
+            width: 20,
             height: 30,
             marginLeft: 4,
             flex: 'none',
@@ -815,7 +816,6 @@ export function Sidebar(props: SidebarProps) {
           alignItems: 'center',
           height: BAR_ROW,
           marginTop: 2,
-          marginLeft: -12,
           padding: '0 0 0 4px',
           fontSize: 11.5,
           color: 'var(--mut)',
@@ -935,7 +935,7 @@ export function Sidebar(props: SidebarProps) {
                         position: 'relative',
                         display: 'flex',
                         flexDirection: 'column',
-                        padding: '2px 0 8px 18px',
+                        padding: '0 0 8px 6px',
                       }}
                     >
                       {(() => {
