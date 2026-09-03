@@ -765,7 +765,6 @@ function descHash(description: string): string {
   return createHash('sha256').update(description).digest('hex');
 }
 
-
 function is401(e: unknown): boolean {
   return (
     typeof e === 'object' && e !== null && 'code' in e && (e as { code?: unknown }).code === 401

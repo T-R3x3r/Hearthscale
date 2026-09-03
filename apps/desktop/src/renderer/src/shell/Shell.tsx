@@ -1499,13 +1499,7 @@ function AskButton({
 /** The server-scope cards: a protected read, a connector tool set with its
  *  choices and token costs, tools awaiting acceptance, a login naming its
  *  issuer and port. Core-drawn, outside every app realm. */
-function GlobalAskBody({
-  ask,
-  onAnswer,
-}: {
-  ask: Ask;
-  onAnswer: (answer: AskAnswer) => void;
-}) {
+function GlobalAskBody({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: AskAnswer) => void }) {
   const mono: CSSProperties = {
     fontFamily: 'var(--font-mono)',
     fontSize: 11.5,
@@ -1516,7 +1510,6 @@ function GlobalAskBody({
   };
   const row: CSSProperties = { display: 'flex', justifyContent: 'flex-end', gap: 8 };
   const text: CSSProperties = { fontSize: 13, color: 'var(--text)', lineHeight: 1.6 };
-
 
   if (ask.kind === 'connector.tools') {
     return (
