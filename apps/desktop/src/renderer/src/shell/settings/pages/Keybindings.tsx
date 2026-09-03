@@ -75,10 +75,7 @@ export function KeybindingsPage() {
 
   return (
     <>
-      <SettingsTitle
-        title="Keybindings"
-        sub="Shortcuts across the shell. Click a key to change it; a change applies at once."
-      />
+      <SettingsTitle title="Keybindings" />
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '2px 0 6px' }}>
         <SettingsSearch
           value={filter}

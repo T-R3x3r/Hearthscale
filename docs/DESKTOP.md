@@ -26,7 +26,15 @@ it; `Ctrl+,` opens it; Escape leaves it (after clearing the search field if it
 has text). In the mode the sidebar becomes the settings nav — a search field on
 top, then the sections **Settings**, **Apps** and **Plugins**, and a
 left-aligned **← Back** in the foot slot — and the body becomes one centred
-column under a breadcrumb. The reason is structural as well as the UX: an app
+column under a breadcrumb. The breadcrumb's header carries the same hairline
+the chat header does, and it is the only way back from a detail page: a
+connector's own page is `Settings / Connectors / <id>`, its middle crumb
+returns to the list, and the page itself carries no back link. A page shows a
+title and nothing under it; a section shows a heading and nothing under it; a
+row shows a second line only when that line is data (a schedule's last run),
+never an explanation — an explanation goes behind a `HelpTip` or nowhere.
+Enumerations are joined with commas ("2 folders, 6 sites"), never with a
+middle dot. The reason is structural as well as the UX: an app
 realm is a native `WebContentsView` that paints above the DOM, so no DOM
 overlay can cover it, while replacing the body subtree unmounts it.
 
@@ -336,24 +344,26 @@ the app group — empty today; its presence is a bug signal, not a fallback.
 files" list (888-942), which renders an origin grant as "read · chat" with a
 URL in the path slot.
 
-**Page.** Title; the sandbox block unchanged; the global skip toggle alone;
+**Page.** Title; the sandbox's status sentence; the global skip toggle alone;
 then **Access**, grouped by app: a header with the logo, the display name, a
-count ("2 folders · 3 sites") and a collapse chevron; inside, the app's skip
-toggle, then the sub-lists. One 24 px line per grant: glyph, subject, chip,
+count ("2 folders, 3 sites") and a collapse chevron; inside, the app's skip
+toggle, then the sub-lists, which fold away (animated, the sidebar's grid
+fold) while the skip is on and return when it is off — the app's own page
+folds its lists and its revoke button the same way. A sub-list's caption is
+plain sentence-case text with no count. One 24 px line per grant: glyph, subject, chip,
 date, and a Revoke button on hover or focus. The subject is truncated in the
 middle (drive root, ellipsis, last two segments; `~` for home; mono); an
 origin drops its scheme. The grant label is the row's `title`, not a second
 line. Each sub-list shows at most eight rows, then "Show all (N)". Groups past
 the first six collapse by default. One filter field at the head of Access
 matches app name, path and origin, hides empty groups and expands groups with
-hits. State once under the caption that a grant covers everything below the
-path (`GrantStore.covers` is an inside-path test). The React key stays the
-composite of principal, capability and subject.
+hits. The React key stays the composite of principal, capability and
+subject.
 
-Keep "Grant a folder" and the picker at the foot; make both require an
-explicit app — the route defaults the app to `chat` (`server.ts:584`) and the
-picker to the first app, and both invented defaults go. The Websites list gets
-an honest empty line on a fresh install.
+"Grant a folder" sits on the filter's line, at its end; the picker opens above
+the groups. Both require an explicit app — the route defaults the app to
+`chat` (`server.ts:584`) and the picker to the first app, and both invented
+defaults go. The Websites list gets an honest empty line on a fresh install.
 
 Extract `GrantGroups({ appId? })`: with no id it renders every group; with an
 id it renders one app's sub-lists bare. Slice 4 reuses it.
@@ -384,8 +394,9 @@ at `Shell.tsx:759`.
 **The Connectors page** stays the home of MCP and first-party connectors that
 every app can use. It lists one row per connector — a mark, the name, the tool
 count, which apps have it attached, and its state — grouped by origin:
-installed by you, or published by one of your apps. A row opens its own page
-with an information table (transport, where it runs, tools and token cost, the
+installed by you, or published by one of your apps. A row opens its own page,
+`connectors/<id>`, which the breadcrumb names and walks back from, holding
+an information table (transport, where it runs, tools and token cost, the
 apps using it), the tools it offers with their descriptions, and install,
 login, reconnect, disconnect and remove gathered under Manage. A connector
 ships no image, so its initial stands for it and one an app publishes takes the
@@ -490,13 +501,18 @@ two orbs, each fading from the palette's accent through its window into its
 background, with a sun or a moon at the corner naming the scheme; each orb is
 picked on its own, so Ember's dark may sit beside Moss's light. Only the orb
 carries the selection ring — a selection, which is what the accent is for —
-never the tile. The built-in look is the first tile with both folders null.
+never the tile; the ring stands 5 px off the orb. An orb grows a little under
+the pointer and a little more once picked; a tile deepens under the pointer.
+The built-in look is the first tile with both folders null.
 
 **Making one (D14).** The last tile in the grid is a maker: two empty orbs, each
 with its scheme's mark and a plus. It opens a picker with a hue, saturation and lightness strip per
 scheme, so light and dark are chosen independently, and every change paints
-the shell behind the sheet without writing anything — Cancel puts the saved
-look back. Save writes a real colourway folder to `<shared>/themes/<name>/`:
+the shell behind the sheet without writing anything. While a draft is open the
+maker's orbs wear the draft's colours and the selection ring, and no other orb
+does; Cancel, a pick anywhere else, or a press outside the maker abandons the
+draft and puts the saved look back. Save writes a real colourway folder to
+`<shared>/themes/<name>/`:
 `manifest.json`, `light.css` and `dark.css`, on the same selector and token
 set a hand-authored one uses, so the loader cannot tell them apart. The
 generator is `apps/desktop/src/shared/colourway.ts`: the three bundled
@@ -504,7 +520,8 @@ colourways are one palette with the hue rotated, so every token sits at a
 fixed lightness with a saturation that is a fixed share of the accent's, and a
 seed plus that ladder reproduces one to within about two lightness points. A
 colourway the user made carries a remove control; a bundled one does not.
-Hand-authoring still works and the helper line still opens the folder. A
+Hand-authoring still works and the section's "Themes folder" button opens the
+folder. A
 colourway only recolours: no radius, no spacing, no layout. A full theme
 editor over the whole palette is part of the undecided theme system.
 

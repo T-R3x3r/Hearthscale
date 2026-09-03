@@ -1,8 +1,10 @@
 /**
  * The inner window in settings mode: a breadcrumb in the header slot the
  * chat header uses, then one centred column holding the page — or, while
- * the search field has text, the result list. Escape clears the search
- * first and leaves the mode second.
+ * the search field has text, the result list. A page id of the form
+ * `connectors/<id>` is one connector's own page, and the breadcrumb walks
+ * back to the list. Escape clears the search first and leaves the mode
+ * second.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { AppCatalogEntry, TierBundle } from '@hearthscale/contract';
@@ -90,6 +92,13 @@ export function SettingsView(props: {
   };
 
   const app = appOfPage(props.page, props.apps);
+  const [root, connector] = props.page.split('/');
+  /** The crumbs after "Settings": each but the last leads to its page. */
+  const trail: { name: string; page?: string }[] = props.hits
+    ? [{ name: 'Search' }]
+    : connector
+      ? [{ name: 'Connectors', page: 'connectors' }, { name: connector }]
+      : [{ name: pageName(props.page, props.apps) }];
   const body = props.hits ? (
     <>
       <span style={{ fontSize: 18, fontWeight: 620, color: 'var(--text)' }}>Search</span>
@@ -136,8 +145,12 @@ export function SettingsView(props: {
     <KeybindingsPage />
   ) : props.page === 'providers' ? (
     <ProvidersPage bundle={props.bundle} />
-  ) : props.page === 'connectors' ? (
-    <ConnectorsPage apps={props.apps} />
+  ) : root === 'connectors' ? (
+    <ConnectorsPage
+      apps={props.apps}
+      openId={connector ?? null}
+      onOpen={(id) => props.onPage(id ? `connectors/${id}` : 'connectors')}
+    />
   ) : props.page === 'permissions' ? (
     <PermissionsPage reveal={flash} />
   ) : props.page === 'schedules' ? (
@@ -149,7 +162,6 @@ export function SettingsView(props: {
   return (
     <>
       <div
-        className="hs-setrow"
         style={{
           position: 'relative',
           zIndex: 20,
@@ -159,6 +171,7 @@ export function SettingsView(props: {
           height: 46,
           flex: 'none',
           padding: '0 12px 0 8px',
+          borderBottom: '1px solid var(--line)',
         }}
       >
         <span
@@ -215,29 +228,44 @@ export function SettingsView(props: {
             Settings
           </span>
         </span>
-        <span
-          style={{
-            fontSize: 18.5,
-            fontWeight: 620,
-            color: 'var(--dim)',
-            transform: 'scaleY(1.12)',
-          }}
-        >
-          /
-        </span>
-        <span
-          style={{
-            fontSize: 15.5,
-            fontWeight: 620,
-            color: 'var(--text)',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            minWidth: 0,
-          }}
-        >
-          {props.hits ? 'Search' : pageName(props.page, props.apps)}
-        </span>
+        {trail.map((crumb, i) => (
+          <span key={crumb.name} style={{ display: 'contents' }}>
+            <span
+              style={{
+                fontSize: 18.5,
+                fontWeight: 620,
+                color: 'var(--dim)',
+                transform: 'scaleY(1.12)',
+              }}
+            >
+              /
+            </span>
+            <span
+              className={crumb.page ? 'hs-hovbox' : undefined}
+              onClick={crumb.page ? () => props.onPage(crumb.page!) : undefined}
+              style={{
+                fontSize: 15.5,
+                fontWeight: 620,
+                color: i === trail.length - 1 ? 'var(--text)' : 'var(--mut)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                minWidth: 0,
+                ...(crumb.page && {
+                  height: 30,
+                  lineHeight: '30px',
+                  margin: '0 -6px',
+                  padding: '0 6px',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                }),
+              }}
+            >
+              {crumb.name}
+            </span>
+          </span>
+        ))}
       </div>
       <div
         ref={scrollRef}

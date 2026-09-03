@@ -1,10 +1,13 @@
 /**
  * Scheme, colourway, glass and text sizes. A scheme tile draws the shell in
- * that palette; a colourway tile shows its two palettes as swatches. Every
- * change applies in place.
+ * that palette; a colourway tile shows its two palettes as orbs, each
+ * picked on its own. A colourway in the making shows on the maker tile's
+ * orbs and closes, unsaved, on any click outside it. Every change applies
+ * in place.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  FolderGlyph,
   MoonGlyph,
   PlusGlyph,
   SettingsButton,
@@ -249,6 +252,8 @@ function Orb({
 }) {
   return (
     <span
+      className="hs-orb"
+      data-sel={selected ? 'true' : 'false'}
       onClick={(e) => {
         e.stopPropagation();
         onPick();
@@ -261,11 +266,10 @@ function Orb({
         borderRadius: '50%',
         background: `linear-gradient(135deg, ${p.accent} 0%, ${p.win} 52%, ${p.bg} 100%)`,
         boxShadow: selected
-          ? `inset 0 1.5px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16), 0 0 0 3px var(--card), 0 0 0 5px var(--accent)`
+          ? `inset 0 1.5px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16), 0 0 0 5px var(--card), 0 0 0 7px var(--accent)`
           : 'inset 0 1.5px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16), 0 2px 8px rgba(0,0,0,.18)',
         cursor: selected ? undefined : 'pointer',
         flex: 'none',
-        transition: 'box-shadow 0.12s',
       }}
     >
       <span
@@ -304,7 +308,7 @@ function EmptyOrb({ scheme, onPick }: { scheme: 'light' | 'dark'; onPick: () => 
     <span
       onClick={onPick}
       title={scheme === 'light' ? 'Pick a light colour' : 'Pick a dark colour'}
-      className="hs-hovink"
+      className="hs-orb hs-hovink"
       style={{
         position: 'relative',
         display: 'grid',
@@ -345,13 +349,17 @@ function ColourwayTile({
   label,
   children,
   corner,
+  tileRef,
 }: {
   label: string;
   children: ReactNode;
   corner?: ReactNode;
+  tileRef?: (el: HTMLDivElement | null) => void;
 }) {
   return (
     <div
+      ref={tileRef}
+      className="hs-waytile"
       style={{
         position: 'relative',
         display: 'flex',
@@ -575,6 +583,13 @@ export function AppearancePage() {
 
   // Every change to a draft paints the shell behind the sheet; nothing is
   // written until Save, and leaving the draft puts the saved look back.
+  const preview = draft
+    ? window.hearthscale.previewColourwayCss(
+        draft.name || 'Draft',
+        hex(draft.light),
+        hex(draft.dark),
+      )
+    : null;
   const setDraft = (next: Draft | null) => {
     setDraftState(next);
     previewColourway(
@@ -588,6 +603,24 @@ export function AppearancePage() {
     );
   };
   const cancelDraft = () => setDraft(null);
+  const pick = (patch: Parameters<typeof applyAppearance>[0]) => {
+    if (draft) cancelDraft();
+    applyAppearance(patch);
+  };
+
+  // The maker is its tile and its card; a press anywhere else abandons the
+  // draft.
+  const maker = useRef<(HTMLElement | null)[]>([null, null]);
+  const drafting = draft !== null;
+  useEffect(() => {
+    if (!drafting) return;
+    const onPress = (e: MouseEvent) => {
+      const inside = maker.current.some((el) => el?.contains(e.target as Node));
+      if (!inside) setDraft(null);
+    };
+    document.addEventListener('mousedown', onPress);
+    return () => document.removeEventListener('mousedown', onPress);
+  }, [drafting]);
   const saveDraft = () => {
     if (!draft || !validColourwayName(draft.name)) return;
     const folder = window.hearthscale.saveColourway(
@@ -613,10 +646,7 @@ export function AppearancePage() {
 
   return (
     <>
-      <SettingsTitle
-        title="Appearance"
-        sub="How the shell looks. A colourway recolours it; the scheme picks its light or dark palette."
-      />
+      <SettingsTitle title="Appearance" />
       <span data-row="scheme" style={{ display: 'contents' }}>
         <SettingsSection first icon={<UiIcon name="appearance" />}>
           Colour scheme
@@ -642,20 +672,18 @@ export function AppearancePage() {
         {scheme('dark', 'Dark', <ShellPreview p={dark} />)}
       </div>
 
-      <SettingsSection icon={<UiIcon name="appearance" />}>
+      <SettingsSection
+        icon={<UiIcon name="appearance" />}
+        action={
+          <SettingsButton
+            icon={<FolderGlyph size={13} />}
+            label="Themes folder"
+            onClick={() => void window.hearthscale.openPath(window.hearthscale.themesDir)}
+          />
+        }
+      >
         <span data-row="colourway">Colourways</span>
       </SettingsSection>
-      <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>
-        A recolour of the shell with a light and a dark palette. Make one from a colour, or drop a
-        folder holding manifest.json, light.css and dark.css into{' '}
-        <span
-          onClick={() => void window.hearthscale.openPath(window.hearthscale.themesDir)}
-          style={{ color: 'var(--accent)', cursor: 'pointer' }}
-        >
-          the themes folder
-        </span>
-        .
-      </span>
       <div
         style={{
           display: 'grid',
@@ -668,14 +696,14 @@ export function AppearancePage() {
           <Orb
             p={BUILT_IN.light}
             scheme="light"
-            selected={prefs.light === null}
-            onPick={() => applyAppearance({ light: null })}
+            selected={!draft && prefs.light === null}
+            onPick={() => pick({ light: null })}
           />
           <Orb
             p={BUILT_IN.dark}
             scheme="dark"
-            selected={prefs.dark === null}
-            onPick={() => applyAppearance({ dark: null })}
+            selected={!draft && prefs.dark === null}
+            onPick={() => pick({ dark: null })}
           />
         </ColourwayTile>
         {colourways.map((c) => (
@@ -717,24 +745,41 @@ export function AppearancePage() {
             <Orb
               p={paletteOf('light', c)}
               scheme="light"
-              selected={prefs.light === c.folder}
-              onPick={() => applyAppearance({ light: c.folder })}
+              selected={!draft && prefs.light === c.folder}
+              onPick={() => pick({ light: c.folder })}
             />
             <Orb
               p={paletteOf('dark', c)}
               scheme="dark"
-              selected={prefs.dark === c.folder}
-              onPick={() => applyAppearance({ dark: c.folder })}
+              selected={!draft && prefs.dark === c.folder}
+              onPick={() => pick({ dark: c.folder })}
             />
           </ColourwayTile>
         ))}
-        <ColourwayTile label="New colourway">
-          <EmptyOrb scheme="light" onPick={() => setDraft(newDraft())} />
-          <EmptyOrb scheme="dark" onPick={() => setDraft(newDraft())} />
+        <ColourwayTile
+          label={draft?.name.trim() || 'New colourway'}
+          tileRef={(el) => {
+            maker.current[0] = el;
+          }}
+        >
+          {preview ? (
+            <>
+              <Orb p={paletteOf('light', preview)} scheme="light" selected onPick={() => {}} />
+              <Orb p={paletteOf('dark', preview)} scheme="dark" selected onPick={() => {}} />
+            </>
+          ) : (
+            <>
+              <EmptyOrb scheme="light" onPick={() => setDraft(newDraft())} />
+              <EmptyOrb scheme="dark" onPick={() => setDraft(newDraft())} />
+            </>
+          )}
         </ColourwayTile>
       </div>
       {draft && (
         <div
+          ref={(el) => {
+            maker.current[1] = el;
+          }}
           style={{
             display: 'flex',
             flexDirection: 'column',
@@ -791,12 +836,7 @@ export function AppearancePage() {
 
       <SettingsSection icon={<UiIcon name="appearance" />}>Glass</SettingsSection>
       <div className="hs-setrow" data-row="glass" style={rowStyle}>
-        <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>Glass opacity</span>
-          <span style={{ fontSize: 12, color: 'var(--mut)' }}>
-            How solid menus, cards and the sheet are. {GLASS.default}% is the designed look.
-          </span>
-        </span>
+        <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Glass opacity</span>
         <span
           style={{
             fontFamily: 'var(--font-mono)',
@@ -821,12 +861,7 @@ export function AppearancePage() {
 
       <SettingsSection icon={<UiIcon name="appearance" />}>Typography</SettingsSection>
       <div className="hs-setrow" data-row="uisize" style={rowStyle}>
-        <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>Interface size</span>
-          <span style={{ fontSize: 12, color: 'var(--mut)' }}>
-            Everything outside the conversation, as a share of the designed size
-          </span>
-        </span>
+        <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Interface size</span>
         <Stepper
           value={prefs.uiSize}
           min={UI_SIZE.min}
@@ -837,10 +872,7 @@ export function AppearancePage() {
         />
       </div>
       <div className="hs-setrow" data-row="chatsize" style={rowStyle}>
-        <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>Chat text size</span>
-          <span style={{ fontSize: 12, color: 'var(--mut)' }}>The conversation body text</span>
-        </span>
+        <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Chat text size</span>
         <Stepper
           value={prefs.chatSize}
           min={CHAT_SIZE.min}

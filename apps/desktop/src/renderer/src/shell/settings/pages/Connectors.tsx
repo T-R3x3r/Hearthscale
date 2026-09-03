@@ -1,12 +1,13 @@
 /**
  * The connector registry: one row per server, grouped by where it came
- * from, with a detail view carrying its information table and its actions.
+ * from, and one connector's own page carrying its information table and
+ * its actions. Which page shows is the caller's, so the breadcrumb can
+ * name it.
  */
 import { useEffect, useState, type CSSProperties } from 'react';
 import { isPlugin } from '@hearthscale/contract';
 import type { AppCatalogEntry, ConnectorInfo } from '@hearthscale/contract';
 import {
-  BackGlyph,
   ChevronRightGlyph,
   SettingsButton,
   SettingsSection,
@@ -19,10 +20,18 @@ import { connectorAction, listConnectors, removeConnector, upsertConnector } fro
 import { ConnectorMark } from '../ConnectorMark.tsx';
 import { FactRow, ToolRow } from '../Facts.tsx';
 
-export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
+export function ConnectorsPage({
+  apps,
+  openId,
+  onOpen,
+}: {
+  apps: AppCatalogEntry[];
+  /** The connector whose own page shows; null for the list. */
+  openId: string | null;
+  onOpen: (id: string | null) => void;
+}) {
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [draft, setDraft] = useState({
     id: '',
@@ -123,6 +132,7 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
         : publisher(c.config.transport.app);
 
   const open = connectors.find((c) => c.config.id === openId) ?? null;
+  if (openId && connectors.length === 0) return null;
   if (open) {
     const c = open;
     const pending = c.tools.filter((t) => !t.pinned);
@@ -131,24 +141,6 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
     const used = usedBy(c);
     return (
       <>
-        <span
-          className="hs-hovink"
-          onClick={() => setOpenId(null)}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 7,
-            alignSelf: 'flex-start',
-            marginBottom: 14,
-            fontSize: 12.5,
-            color: 'var(--mut)',
-            cursor: 'pointer',
-            userSelect: 'none',
-          }}
-        >
-          <BackGlyph size={13} />
-          Connectors
-        </span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <ConnectorMark connector={c} />
           <span style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -168,7 +160,7 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
         <FactRow label={c.config.transport.kind === 'http' ? 'URL' : 'Runs'} value={where(c)} />
         <FactRow
           label="Tools"
-          value={`${accepted.length} accepted · ~${c.tokenCost} tokens in a prompt`}
+          value={`${accepted.length} accepted, about ${c.tokenCost} tokens in a prompt`}
         />
         <FactRow label="Used by" value={used.length ? used.join(', ') : 'No app has it attached'} />
         {pending.length > 0 && (
@@ -234,7 +226,7 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
             icon={<TrashGlyph size={13} />}
             label="Remove"
             onClick={() =>
-              void act(c.config.id, () => removeConnector(c.config.id)).then(() => setOpenId(null))
+              void act(c.config.id, () => removeConnector(c.config.id)).then(() => onOpen(null))
             }
           />
           {busy === c.config.id && <span style={{ fontSize: 12, color: 'var(--mut)' }}>…</span>}
@@ -245,18 +237,14 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
 
   return (
     <>
-      <SettingsTitle
-        title="Connectors"
-        sub="Servers installed once, then attached to the apps that may use them."
-      />
+      <SettingsTitle title="Connectors" />
       {notice && <span style={{ fontSize: 12.5, color: 'var(--bad)' }}>{notice}</span>}
       {connectors.length === 0 && (
         <p style={{ fontSize: 13, color: 'var(--mut)' }}>Nothing installed yet.</p>
       )}
-      {GROUPS.map(([title, pick], group) => {
-        const rows = connectors.filter(pick);
-        if (rows.length === 0) return null;
-        return (
+      {GROUPS.map(([title, pick]) => [title, connectors.filter(pick)] as const)
+        .filter(([, rows]) => rows.length > 0)
+        .map(([title, rows], group) => (
           <div key={title} style={{ display: 'contents' }}>
             <SettingsSection first={group === 0} icon={<UiIcon name="connectors" />}>
               {title}
@@ -268,7 +256,7 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
                   key={c.config.id}
                   className="hs-hovbox"
                   data-row={`c-${c.config.id}`}
-                  onClick={() => setOpenId(c.config.id)}
+                  onClick={() => onOpen(c.config.id)}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -302,7 +290,7 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
                         textOverflow: 'ellipsis',
                       }}
                     >
-                      {c.tools.filter((t) => t.pinned).length} tools ·{' '}
+                      {c.tools.filter((t) => t.pinned).length} tools,{' '}
                       {used.length ? `used by ${used.join(', ')}` : 'not attached to any app'}
                     </span>
                   </span>
@@ -314,8 +302,7 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
               );
             })}
           </div>
-        );
-      })}
+        ))}
 
       <SettingsSection icon={<UiIcon name="connectors" />}>Install a connector</SettingsSection>
       <div

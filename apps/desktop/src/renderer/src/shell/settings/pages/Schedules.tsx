@@ -25,10 +25,7 @@ export function SchedulesPage() {
 
   return (
     <>
-      <SettingsTitle
-        title="Schedules"
-        sub="What runs on a timer, even with no window open. The result arrives as a notification."
-      />
+      <SettingsTitle title="Schedules" />
       {rows.length === 0 && (
         <span style={{ fontSize: 13, color: 'var(--mut)', padding: '10px 2px' }}>
           No schedules yet.
@@ -49,7 +46,7 @@ export function SchedulesPage() {
           <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
             <span style={{ fontSize: 13, color: 'var(--text)' }}>
               {row.app}
-              {row.heartbeat ? ' · heartbeat' : ''}
+              {row.heartbeat ? ' (heartbeat)' : ''}
             </span>
             <span
               style={{

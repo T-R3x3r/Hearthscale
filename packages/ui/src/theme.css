@@ -449,20 +449,45 @@
     transition: none;
   }
 }
-.hs-sess {
+.hs-sess,
+.hs-fold {
   display: grid;
   grid-template-rows: 1fr;
   transition: grid-template-rows 0.16s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.hs-sess[data-open='false'] {
+.hs-sess[data-open='false'],
+.hs-fold[data-open='false'] {
   grid-template-rows: 0fr;
 }
-.hs-sess > div {
+.hs-sess > div,
+.hs-fold > div {
+  min-height: 0;
+  overflow: hidden;
   opacity: 1;
   transition: opacity 0.16s;
 }
-.hs-sess[data-open='false'] > div {
+.hs-sess[data-open='false'] > div,
+.hs-fold[data-open='false'] > div {
   opacity: 0;
+}
+/* A colourway's tile deepens under the pointer; its orbs grow a little
+ * when hovered and a little more once picked. */
+.hs-waytile {
+  transition: background 0.12s;
+}
+.hs-waytile:hover {
+  background: color-mix(in srgb, var(--card) 90%, #000);
+}
+.hs-orb {
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.hs-orb:hover {
+  transform: scale(1.05);
+}
+.hs-orb[data-sel='true'] {
+  transform: scale(1.08);
 }
 
 .hs-turn .hs-abar {

@@ -18,10 +18,6 @@ export function ArchiveSection({ app }: { app: string }) {
   return (
     <>
       <SettingsSection icon={<UiIcon name="archive" />}>Archive</SettingsSection>
-      <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 2 }}>
-        Archived conversations stay in the log and still answer their schedules. Restoring one puts
-        it back in the sidebar.
-      </span>
       {rows.length === 0 && (
         <span style={{ fontSize: 13, color: 'var(--dim)', padding: '10px 2px' }}>
           Nothing archived.
@@ -55,8 +51,8 @@ export function ArchiveSection({ app }: { app: string }) {
               {new Date(s.updatedAt).toLocaleDateString(undefined, {
                 month: 'short',
                 day: 'numeric',
-              })}{' '}
-              · {s.entries} entries
+              })}
+              , {s.entries} entries
             </span>
           </span>
           <SettingsButton

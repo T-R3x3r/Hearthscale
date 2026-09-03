@@ -59,13 +59,12 @@ export function NavRow({
   );
 }
 
-/** A page's title and one-line description. @category Settings */
-export function SettingsTitle({ title, sub }: { title: string; sub: string }) {
+/** A page's title. @category Settings */
+export function SettingsTitle({ title }: { title: string }) {
   return (
-    <>
-      <span style={{ fontSize: 18, fontWeight: 620, color: 'var(--text)' }}>{title}</span>
-      <span style={{ fontSize: 13, color: 'var(--mut)', marginBottom: 14 }}>{sub}</span>
-    </>
+    <span style={{ fontSize: 18, fontWeight: 620, color: 'var(--text)', marginBottom: 14 }}>
+      {title}
+    </span>
   );
 }
 

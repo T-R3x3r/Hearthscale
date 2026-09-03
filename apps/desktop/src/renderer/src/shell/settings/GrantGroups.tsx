@@ -5,7 +5,8 @@
  * capability with no home of its own, so a grant can never vanish from the
  * surface. `reader` grants are homed in the readers section and `schedule`
  * grants on the app's own page. Without `appId` the groups render with
- * headers, a filter and collapse; with it, one app's sub-lists render bare.
+ * headers, a filter and collapse, and an app's lists fold away while its
+ * approvals are skipped; with it, one app's sub-lists render bare.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { isPlugin } from '@hearthscale/contract';
@@ -43,7 +44,16 @@ function shortPath(path: string): string {
 const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-export function GrantGroups({ appId, reveal }: { appId?: string; reveal?: string | null }) {
+export function GrantGroups({
+  appId,
+  reveal,
+  action,
+}: {
+  appId?: string;
+  reveal?: string | null;
+  /** A control on the filter's line, at its end. */
+  action?: ReactNode;
+}) {
   const [grants, setGrants] = useState<Grant[]>([]);
   const [trust, setTrustState] = useState<TrustState | null>(null);
   const [apps, setApps] = useState<AppCatalogEntry[]>([]);
@@ -119,18 +129,8 @@ export function GrantGroups({ appId, reveal }: { appId?: string; reveal?: string
     if (rows.length === 0 && (!empty || q)) return null;
     return (
       <div key={key} style={{ display: 'flex', flexDirection: 'column' }}>
-        <span
-          style={{
-            padding: '12px 2px 4px',
-            fontFamily: 'var(--font-mono)',
-            fontSize: 10.5,
-            letterSpacing: '0.08em',
-            textTransform: 'uppercase',
-            color: 'var(--dim)',
-          }}
-        >
+        <span style={{ padding: '12px 2px 4px', fontSize: 12, color: 'var(--mut)' }}>
           {caption}
-          {rows.length > 0 && ` · ${rows.length}`}
         </span>
         {rows.length === 0 && (
           <span style={{ fontSize: 12.5, color: 'var(--dim)', padding: '4px 2px 6px' }}>
@@ -157,16 +157,8 @@ export function GrantGroups({ appId, reveal }: { appId?: string; reveal?: string
     );
   };
 
-  const body = (g: (typeof groups)[number]) => (
+  const lists = (g: (typeof groups)[number]) => (
     <>
-      {g.entry && !appId && (
-        <ToggleRow
-          title="Skip approvals"
-          sub={`Every action of ${g.name} runs without asking`}
-          on={trust?.global || (trust?.apps.includes(g.id) ?? false)}
-          onFlip={() => void flipSkip(g.id)}
-        />
-      )}
       {list(g.id, 'local', 'Local files', g.local, g.revealed, 'No folders or files granted.')}
       {list(
         g.id,
@@ -182,17 +174,33 @@ export function GrantGroups({ appId, reveal }: { appId?: string; reveal?: string
 
   if (appId) {
     const g = groups[0];
-    return g ? <div style={{ display: 'flex', flexDirection: 'column' }}>{body(g)}</div> : null;
+    return g ? <div style={{ display: 'flex', flexDirection: 'column' }}>{lists(g)}</div> : null;
   }
+
+  const skipped = (id: string) => trust?.global || (trust?.apps.includes(id) ?? false);
+  const body = (g: (typeof groups)[number]) => (
+    <>
+      {g.entry && (
+        <ToggleRow title="Skip approvals" on={skipped(g.id)} onFlip={() => void flipSkip(g.id)} />
+      )}
+      <div className="hs-fold" data-open={g.entry && skipped(g.id) ? 'false' : 'true'}>
+        <div style={{ display: 'flex', flexDirection: 'column' }}>{lists(g)}</div>
+      </div>
+    </>
+  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <SettingsSearch
-        value={filter}
-        placeholder="Filter by app, folder or site"
-        onChange={setFilter}
-        style={{ margin: '8px 0 6px', maxWidth: 360 }}
-      />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '8px 0 6px' }}>
+        <SettingsSearch
+          value={filter}
+          placeholder="Filter by app, folder or site"
+          onChange={setFilter}
+          style={{ flex: 1, maxWidth: 360 }}
+        />
+        <span style={{ flex: 1 }} />
+        {action}
+      </div>
       {groups.length === 0 && (
         <span style={{ fontSize: 13, color: 'var(--mut)', padding: '10px 2px' }}>
           {q ? `Nothing matches “${filter.trim()}”.` : 'Nothing granted yet.'}
@@ -246,7 +254,7 @@ export function GrantGroups({ appId, reveal }: { appId?: string; reveal?: string
                 {g.name}
               </span>
               <span style={{ fontSize: 12, color: 'var(--mut)' }}>
-                {counts.length ? counts.join(' · ') : 'nothing granted'}
+                {counts.length ? counts.join(', ') : 'nothing granted'}
               </span>
               <span style={{ flex: 1 }} />
               <span style={{ color: 'var(--dim)', display: 'grid', placeItems: 'center' }}>

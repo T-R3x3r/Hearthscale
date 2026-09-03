@@ -1602,7 +1602,7 @@ function FilesTab({
                   }}
                 >
                   <span style={{ fontSize: 12, color: 'var(--mut)' }}>
-                    {fileKind(preview.path)} · {fileSize(preview.size)}
+                    {fileKind(preview.path)}, {fileSize(preview.size)}
                   </span>
                   <button
                     className="hs-glassbtn"

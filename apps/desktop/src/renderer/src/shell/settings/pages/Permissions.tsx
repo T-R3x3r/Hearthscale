@@ -74,10 +74,7 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
 
   return (
     <>
-      <SettingsTitle
-        title="Permissions"
-        sub="What runs without asking, and who may read what. Every silent call is still recorded."
-      />
+      <SettingsTitle title="Permissions" />
       <SettingsSection first icon={<UiIcon name="permissions" />}>
         The sandbox
       </SettingsSection>
@@ -93,10 +90,6 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
           }}
         >
           <span style={{ fontSize: 13, color: 'var(--text)' }}>{sandbox.status}</span>
-          <span style={{ fontSize: 12, color: 'var(--mut)' }}>
-            reads {sandbox.fsRead} · writes {sandbox.fsWrite} · network {sandbox.net} · processes{' '}
-            {sandbox.process}
-          </span>
           {!enforced && (
             <SettingsButton
               strong
@@ -117,35 +110,13 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
       <ToggleRow
         id="skip"
         title="Skip approvals for every app"
-        sub={
-          enforced
-            ? 'Every mutating and outbound action runs without asking — including shell commands'
-            : 'Every mutating and outbound action runs without asking — on this machine that includes unsandboxed shell commands'
-        }
         on={trust?.global ?? false}
         onFlip={() => void flipGlobal()}
       />
 
-      <SettingsSection
-        icon={<UiIcon name="permissions" />}
-        action={
-          picking ? undefined : (
-            <span data-row="grant" style={{ display: 'flex' }}>
-              <SettingsButton
-                strong
-                icon={<PlusGlyph size={13} />}
-                label="Grant a folder"
-                onClick={() => setPicking(true)}
-              />
-            </span>
-          )
-        }
-      >
+      <SettingsSection icon={<UiIcon name="permissions" />}>
         <span data-row="access">Access</span>
       </SettingsSection>
-      <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>
-        Grouped by the app that holds the grant. A grant covers the path and everything below it.
-      </span>
       {picking && (
         <div style={{ padding: '10px 2px 4px' }}>
           <FolderPicker
@@ -158,7 +129,22 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
           />
         </div>
       )}
-      <GrantGroups key={granted} reveal={reveal} />
+      <GrantGroups
+        key={granted}
+        reveal={reveal}
+        {...(!picking && {
+          action: (
+            <span data-row="grant" style={{ display: 'flex' }}>
+              <SettingsButton
+                strong
+                icon={<PlusGlyph size={13} />}
+                label="Grant a folder"
+                onClick={() => setPicking(true)}
+              />
+            </span>
+          ),
+        })}
+      />
 
       <ReadersSection />
       <LeftoverSection onRemoved={() => setGranted((n) => n + 1)} />
@@ -183,13 +169,10 @@ function LeftoverSection({ onRemoved }: { onRemoved: () => void }) {
   return (
     <>
       <SettingsSection icon={<UiIcon name="archive" />}>Left behind</SettingsSection>
-      <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 2 }}>
-        Apps that are no longer installed, and what this machine still holds for them.
-      </span>
       {rows.map((row) => {
         const held = [
           row.sessions > 0 &&
-            `${row.sessions} conversation${row.sessions === 1 ? '' : 's'} · ${formatBytes(row.bytes)}`,
+            `${row.sessions} conversation${row.sessions === 1 ? '' : 's'} (${formatBytes(row.bytes)})`,
           row.grants > 0 && `${row.grants} grant${row.grants === 1 ? '' : 's'}`,
           row.connectors > 0 && `${row.connectors} connector${row.connectors === 1 ? '' : 's'}`,
           row.data && 'app data',
@@ -258,9 +241,6 @@ function ReadersSection() {
     <>
       <span data-row="readers" style={{ display: 'contents' }}>
         <SettingsSection icon={<UiIcon name="about" />}>File readers</SettingsSection>
-      </span>
-      <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 6 }}>
-        An app reads its own files with its reader. Promote one to read an extension for every app.
       </span>
       {claims.map((claim) => (
         <div

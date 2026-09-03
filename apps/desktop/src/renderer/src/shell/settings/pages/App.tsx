@@ -128,24 +128,11 @@ export function AppPage({
           <span style={{ fontSize: 18, fontWeight: 620, color: 'var(--text)' }}>
             {app.manifest.name}
           </span>
-          <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>
-            {plugin ? 'Plugin' : 'App'} · version {app.manifest.version} ·{' '}
-            <span style={{ color: stateColor }}>{stateLabel}</span>
-          </span>
+          {app.manifest.description && (
+            <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>{app.manifest.description}</span>
+          )}
         </span>
       </div>
-      {app.manifest.description && (
-        <span style={{ fontSize: 13, color: 'var(--mut)', marginBottom: 4 }}>
-          {app.manifest.description}
-        </span>
-      )}
-      {plugin && app.manifest.publishes && (
-        <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>
-          A plugin has no window of its own. It publishes the{' '}
-          <span style={{ fontFamily: 'var(--font-mono)' }}>{app.manifest.publishes.connector}</span>{' '}
-          connector that your apps bind to.
-        </span>
-      )}
       {app.state === 'needs-review' && (
         <div
           style={{
@@ -210,23 +197,29 @@ export function AppPage({
           <SettingsSection icon={<UiIcon name="permissions" />}>Permissions</SettingsSection>
           <ToggleRow
             title="Skip approvals"
-            sub={`Every action of ${app.manifest.name} runs without asking`}
             on={trust?.global || (trust?.apps.includes(id) ?? false)}
             onFlip={() => void flipSkip()}
           />
-          <GrantGroups key={grantsKey} appId={id} />
-          <div style={{ padding: '12px 2px 0' }}>
-            <SettingsButton
-              danger
-              icon={<LockClosedGlyph size={13} />}
-              label="Revoke every permission of this app"
-              onClick={() =>
-                void revokeApp(id).then(() => {
-                  setGrantsKey((n) => n + 1);
-                  refresh();
-                })
-              }
-            />
+          <div
+            className="hs-fold"
+            data-open={trust?.global || trust?.apps.includes(id) ? 'false' : 'true'}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <GrantGroups key={grantsKey} appId={id} />
+              <div style={{ padding: '12px 2px 0' }}>
+                <SettingsButton
+                  danger
+                  icon={<LockClosedGlyph size={13} />}
+                  label="Revoke every permission of this app"
+                  onClick={() =>
+                    void revokeApp(id).then(() => {
+                      setGrantsKey((n) => n + 1);
+                      refresh();
+                    })
+                  }
+                />
+              </div>
+            </div>
           </div>
         </>
       )}
@@ -257,10 +250,6 @@ export function AppPage({
           >
             Connectors
           </SettingsSection>
-          <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 2 }}>
-            What this app may reach beyond your own machine. A connector switched off contributes no
-            tools; detaching it removes them for good.
-          </span>
           {attached.length === 0 && (
             <span style={{ fontSize: 13, color: 'var(--dim)', padding: '10px 2px' }}>
               {(app.manifest.recommends ?? []).length > 0
@@ -293,7 +282,7 @@ export function AppPage({
                   </span>
                   <span style={{ fontSize: 12, color: 'var(--mut)' }}>
                     {pinned} tool{pinned === 1 ? '' : 's'}
-                    {off ? ' · off' : ''}
+                    {off ? ', switched off' : ''}
                   </span>
                 </span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 'none' }}>
@@ -382,7 +371,7 @@ export function AppPage({
           <InfoRow
             title="Conversations"
             help="Stored on this machine, in the platform's session log."
-            value={`${sessions.length} session${sessions.length === 1 ? '' : 's'} · ${formatBytes(bytes)}`}
+            value={`${sessions.length} session${sessions.length === 1 ? '' : 's'} (${formatBytes(bytes)})`}
           />
           <div style={{ display: 'flex', gap: 8, padding: '12px 2px 0' }}>
             <SettingsButton

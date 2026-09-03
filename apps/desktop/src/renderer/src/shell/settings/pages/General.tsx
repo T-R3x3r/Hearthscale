@@ -5,7 +5,7 @@ import { SettingsTitle, ToggleRow } from '@hearthscale/ui';
 export function GeneralPage() {
   return (
     <>
-      <SettingsTitle title="General" sub="Behavior of the desktop client." />
+      <SettingsTitle title="General" />
       <ToggleRow id="launch" title="Launch at startup" on={false} comingSoon />
       <ToggleRow id="minimized" title="Start minimized" on={false} comingSoon />
       <ToggleRow id="updates" title="Automatic updates" on={false} comingSoon />

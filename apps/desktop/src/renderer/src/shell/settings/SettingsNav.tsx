@@ -28,6 +28,8 @@ export function SettingsNav(props: {
       <UiIcon name="app" size={size} />
     );
   const show = (page: string) => !props.visiblePages || props.visiblePages.has(page);
+  /** The list page a detail page such as `connectors/<id>` belongs to. */
+  const root = props.page.split('/')[0];
   const appRows = props.apps.filter((a) => !isPlugin(a.manifest) && show(`p-${a.manifest.id}`));
   const pluginRows = props.apps.filter((a) => isPlugin(a.manifest) && show(`p-${a.manifest.id}`));
   const coreRows = CORE_PAGES.filter((p) => show(p.id));
@@ -79,7 +81,7 @@ export function SettingsNav(props: {
             gap: 4,
           }}
         >
-          {coreRows.map((p) => rail(p.id, p.name, <>{p.icon}</>, props.page === p.id))}
+          {coreRows.map((p) => rail(p.id, p.name, <>{p.icon}</>, root === p.id))}
           {[...appRows, ...pluginRows].map((a) =>
             rail(
               `p-${a.manifest.id}`,
@@ -146,7 +148,7 @@ export function SettingsNav(props: {
             key={p.id}
             icon={p.icon}
             name={p.name}
-            selected={props.page === p.id}
+            selected={root === p.id}
             onClick={() => props.onPage(p.id)}
           />
         ))}

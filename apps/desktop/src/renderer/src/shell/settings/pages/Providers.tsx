@@ -13,10 +13,7 @@ export function ProvidersPage({ bundle }: { bundle: TierBundle | null }) {
 
   return (
     <>
-      <SettingsTitle
-        title="Providers"
-        sub="Where models come from — local runtime and installed providers."
-      />
+      <SettingsTitle title="Providers" />
       <InfoRow
         id="device"
         title="This device"
