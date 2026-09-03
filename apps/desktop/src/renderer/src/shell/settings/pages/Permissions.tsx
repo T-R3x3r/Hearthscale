@@ -157,7 +157,7 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
       <GrantGroups key={granted} reveal={reveal} />
 
       <ReadersSection />
-      <LeftoverSection />
+      <LeftoverSection onRemoved={() => setGranted((n) => n + 1)} />
     </>
   );
 }
@@ -167,7 +167,7 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
  *  app until promoted here; promotion is revocable. */
 /** What apps whose folders are gone still hold. Nothing here is touched
  *  until the user asks: an app whose folder merely moved keeps its work. */
-function LeftoverSection() {
+function LeftoverSection({ onRemoved }: { onRemoved: () => void }) {
   const [rows, setRows] = useState<AppLeftover[]>([]);
   const [doomed, setDoomed] = useState<AppLeftover | null>(null);
   const refresh = () =>
@@ -226,14 +226,17 @@ function LeftoverSection() {
           title={`Remove ${doomed.id} and everything it left?`}
           body={
             doomed.sessions > 0
-              ? `${doomed.sessions} conversation${doomed.sessions === 1 ? '' : 's'} (${formatBytes(doomed.bytes)}) go with it, and they cannot be recovered.`
+              ? `${doomed.sessions} conversation${doomed.sessions === 1 ? '' : 's'} (${formatBytes(doomed.bytes)}) ${doomed.sessions === 1 ? 'goes' : 'go'} with it, and cannot be recovered.`
               : 'Its grants, connectors and app data go with it.'
           }
           action={`Remove ${doomed.id}`}
           onConfirm={() => {
             const id = doomed.id;
             setDoomed(null);
-            void removeLeftover(id).then(refresh);
+            void removeLeftover(id).then(() => {
+              refresh();
+              onRemoved();
+            });
           }}
           onCancel={() => setDoomed(null)}
         />
