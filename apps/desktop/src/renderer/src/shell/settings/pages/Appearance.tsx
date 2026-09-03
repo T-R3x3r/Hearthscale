@@ -1,5 +1,5 @@
 /**
- * Scheme, colourway, glass and text sizes. A scheme tile draws the shell in
+ * Scheme, colourway, icon set, font, glass and text sizes. A scheme tile draws the shell in
  * that palette; a colourway tile shows its two palettes as orbs, each
  * picked on its own. A colourway in the making is picked one scheme at a
  * time on the maker tile's orbs, previews only the schemes it has picked,
@@ -13,6 +13,7 @@ import {
   PlusGlyph,
   SettingsButton,
   SettingsSection,
+  SettingsSelect,
   SettingsTitle,
   SunGlyph,
   TrashGlyph,
@@ -845,6 +846,32 @@ export function AppearancePage() {
           )}
         </div>
       )}
+
+      <SettingsSection>Interface</SettingsSection>
+      <div className="hs-setrow" data-row="icons" style={rowStyle}>
+        <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Icon set</span>
+        <SettingsSelect
+          value={prefs.icons}
+          options={[
+            { value: 'hearthscale', label: 'Hearthscale', sub: 'The solid marks' },
+            { value: 'lucide', label: 'Lucide', sub: 'The stroked set T3 Code uses' },
+          ]}
+          onPick={(icons) => applyAppearance({ icons })}
+          minWidth={230}
+        />
+      </div>
+      <div className="hs-setrow" data-row="font" style={rowStyle}>
+        <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Font</span>
+        <SettingsSelect
+          value={prefs.font}
+          options={[
+            { value: 'hearthscale', label: 'Hearthscale', sub: 'Helvetica and JetBrains Mono' },
+            { value: 'system', label: 'System', sub: 'Segoe UI and Consolas, as T3 Code' },
+          ]}
+          onPick={(font) => applyAppearance({ font })}
+          minWidth={230}
+        />
+      </div>
 
       <SettingsSection>Glass</SettingsSection>
       <div className="hs-setrow" data-row="glass" style={rowStyle}>

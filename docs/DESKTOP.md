@@ -267,10 +267,17 @@ failure colour.
 
 **One table of interface marks (`packages/ui/src/ui-icons.tsx`).** Every place
 the interface names a topic — a nav row, a section heading, an app or plugin
-kind — draws `UiIcon` by role, and `setUiIcons` swaps some or all of the set in
+kind — draws `UiIcon` by role, and every glyph in `shell-icons.tsx` names its
+counterpart in a second set, so `setIconSet` swaps the whole vocabulary in
 one call, which is where a theme's icons would land. The transcript's tool
 marks are not in it. A theme already reaches the typeface: the shell reads
-`--font-app` and `--font-mono`, and a colourway sheet may set them.
+`--font-app` and `--font-mono`, and a colourway sheet may set them. The
+Appearance page's **Interface** section picks both live: the icon set (the
+shell's solid marks, or Lucide as T3 Code draws it) and the font stack (the
+designed Helvetica and JetBrains Mono, or the system stack T3 Code uses:
+Segoe UI on Windows with the system monospace), written to `appearance.json`
+as `icons` and `font`. The window's caption glyphs, the session status mark
+and the brand belong to no set.
 
 **Delete the inert toggle machinery.** `readTogs`, `TOG_DEFAULTS` and the
 `shell:toggles` `localStorage` write (`SettingsModal.tsx:73-85`) are read by

@@ -53,6 +53,20 @@ const FIXED: SettingsHit[] = [
     keywords: 'theme color palette accent',
   },
   {
+    id: 'icons',
+    page: 'appearance',
+    title: 'Icon set',
+    sub: 'The solid marks or Lucide',
+    keywords: 'icons glyphs lucide',
+  },
+  {
+    id: 'font',
+    page: 'appearance',
+    title: 'Font',
+    sub: 'The designed stack or the system one',
+    keywords: 'typeface typography segoe helvetica',
+  },
+  {
     id: 'glass',
     page: 'appearance',
     title: 'Glass opacity',

@@ -27,6 +27,8 @@ interface Window {
       glass: number;
       uiSize: number;
       chatSize: number;
+      icons: 'hearthscale' | 'lucide';
+      font: 'hearthscale' | 'system';
     };
     colourways: {
       light: { folder: string; name: string; light: string; dark: string } | null;
@@ -82,6 +84,8 @@ interface Window {
       glass: number;
       uiSize: number;
       chatSize: number;
+      icons: 'hearthscale' | 'lucide';
+      font: 'hearthscale' | 'system';
     }): void;
     setZoom(factor: number): void;
     zoomFactor(): number;
