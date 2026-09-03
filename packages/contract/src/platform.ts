@@ -327,6 +327,22 @@ export type SessionEntry =
   | SettingsEntry
   | PartEntry;
 
+/** The entry kinds that hang in the branch tree and move the leaf; every
+ *  other kind — title, filing, settings, leaf, part — sits beside it. */
+const TREE_ENTRY_TYPES: ReadonlySet<SessionEntry['type']> = new Set<SessionEntry['type']>([
+  'user',
+  'assistant',
+  'consent',
+  'tool_result',
+  'compaction',
+  'app',
+  'repair',
+]);
+
+export function isTreeEntry(entry: SessionEntry): boolean {
+  return TREE_ENTRY_TYPES.has(entry.type);
+}
+
 /** Line 1 of every session file. A different `v` is refused with a visible
  *  error and the file left untouched — the one loud break. */
 export interface SessionHeader {

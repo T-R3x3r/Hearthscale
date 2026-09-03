@@ -226,6 +226,15 @@ async function start(): Promise<void> {
   // resolves to an empty string on success, an error message otherwise.
   ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));
 
+  // The composer's pickers: files to ride with a message, or one folder to
+  // offer the app as a root. An empty list is a cancelled dialog.
+  ipcMain.handle('hs:pick', async (_event, kind: 'files' | 'folder') => {
+    const result = await dialog.showOpenDialog(win, {
+      properties: kind === 'files' ? ['openFile', 'multiSelections'] : ['openDirectory'],
+    });
+    return result.canceled ? [] : result.filePaths;
+  });
+
   // The icon the machine itself shows for a thing, so a PDF or an archive
   // in this app looks like the one in the file manager.
   //

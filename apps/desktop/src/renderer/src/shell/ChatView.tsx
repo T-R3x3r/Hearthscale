@@ -24,7 +24,7 @@ import {
 } from '@assistant-ui/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { IMAGE_MARKER } from '@hearthscale/contract';
+import { IMAGE_MARKER, isTreeEntry } from '@hearthscale/contract';
 import type { Ask, ChatMessage, PlatformEvent, SessionEntry } from '@hearthscale/contract';
 import {
   AttachPlusGlyph,
@@ -386,6 +386,8 @@ export interface ChatViewProps {
   model?: string;
   contextTokens: number;
   onCtxClick: (e: ReactMouseEvent<HTMLElement>) => void;
+  /** The composer's `+`: attachments and the app's connectors. */
+  onPlusClick: (e: ReactMouseEvent<HTMLElement>) => void;
   onContextPct: (pct: number) => void;
   /** A server-scope ask with no session of its own — a connector bind from
    *  settings, a deny-read a file panel raised — rendered inline in the
@@ -663,7 +665,14 @@ export function ChatView(props: ChatViewProps) {
 
   /** The branch tip as this view knows it; a send names it so a tip moved
    *  by another surface is refused rather than built on. */
-  const leafId = () => (entries.length ? entries[entries.length - 1].id : '');
+  // The tip the server compares against: the last tree entry, since a
+  // title or filing entry lands beside the branch without moving it.
+  const leafId = () => {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (isTreeEntry(entries[i])) return entries[i].id;
+    }
+    return '';
+  };
 
   const post = async (id: string, text: string, attach: string[], expectedLeaf: string) => {
     const shown = [...attach.map((p) => `Attached: ${baseName(p)}`), text]
@@ -1162,6 +1171,7 @@ export function ChatView(props: ChatViewProps) {
                   if (props.sessionId) void abortTurn(props.sessionId);
                 }}
                 onCtxClick={props.onCtxClick}
+                onPlusClick={props.onPlusClick}
                 messages={chatMessages}
                 contextTokens={props.contextTokens}
               />
@@ -1194,6 +1204,7 @@ function Composer({
   running,
   onStop,
   onCtxClick,
+  onPlusClick,
   messages,
   contextTokens,
 }: {
@@ -1205,6 +1216,7 @@ function Composer({
   running: boolean;
   onStop: () => void;
   onCtxClick: (e: ReactMouseEvent<HTMLElement>) => void;
+  onPlusClick: (e: ReactMouseEvent<HTMLElement>) => void;
   messages: ChatMessage[];
   contextTokens: number;
 }) {
@@ -1307,6 +1319,8 @@ function Composer({
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 8px 8px' }}>
         <span
           className="hs-hovink"
+          title="Attach"
+          onClick={onPlusClick}
           style={{
             display: 'grid',
             placeItems: 'center',

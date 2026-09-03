@@ -931,7 +931,8 @@ export class AppSupervisor {
     on('tools.file', (params: { root: string }) => {
       if (!uses.has('tools.file')) throw new Error('capability.denied: tools.file');
       const subject = this.rootSubject(principal, params.root);
-      for (const tool of fileTools(subject, this.readerResolver(id))) {
+      const kit = fileTools(subject, this.readerResolver(id), () => this.grantedRoots(id));
+      for (const tool of kit) {
         host.coreTools.set(tool.definition.name, tool);
       }
       return ['read', 'write', 'edit'].map((name) => ({ name }));
@@ -1404,6 +1405,20 @@ export class AppSupervisor {
    *  other extension falls through to the core text and PDF paths. A
    *  reader failure is the reader's, never the calling app's — the core
    *  answers with the reason and raises one notification. */
+  /** The trees an app's file tools reach beyond their root: every folder
+   *  or file the user granted it. */
+  private grantedRoots(id: string): string[] {
+    return this.options.grants
+      .list()
+      .filter(
+        (g) =>
+          g.principal.kind === 'app' &&
+          g.principal.id === id &&
+          (g.capability === 'fs.read' || g.capability === 'fs.write'),
+      )
+      .map((g) => g.subject);
+  }
+
   private readerResolver(readingApp: string): ReaderResolver {
     return async (ext, filePath) => {
       const owner = this.readerOwner(readingApp, ext);

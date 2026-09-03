@@ -14,25 +14,11 @@ import type {
   SessionHeader,
   SessionSummary,
 } from '@hearthscale/contract';
+import { isTreeEntry } from '@hearthscale/contract';
 import { shortId, uuidv7 } from './ids.ts';
 import { SessionIndex, type EntryRow, type SessionRow } from './index-db.ts';
 import { appendLine, createLog, openLog, readEntryAt, sessionFilePath } from './jsonl.ts';
 import { Sequence } from './seq.ts';
-
-/** A tree entry, as opposed to the out-of-tree kinds. */
-const TREE_TYPES = new Set([
-  'user',
-  'assistant',
-  'consent',
-  'tool_result',
-  'compaction',
-  'app',
-  'repair',
-]);
-
-export function isTreeEntry(entry: SessionEntry): boolean {
-  return TREE_TYPES.has(entry.type);
-}
 
 interface Loaded {
   header: SessionHeader;

@@ -6,7 +6,12 @@
  * around every menu dismisses on mouse-leave. Requires an `.hs-shell`
  * token scope.
  */
-import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import {
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
 
 export interface MenuAnchor {
   key: string;
@@ -90,6 +95,7 @@ export function MItem({
   selected,
   danger,
   onClick,
+  trailing,
 }: {
   icon?: ReactNode;
   label: string;
@@ -99,6 +105,8 @@ export function MItem({
   selected?: boolean;
   danger?: boolean;
   onClick?: () => void;
+  /** What sits at the row's end: a switch, a chevron. */
+  trailing?: ReactNode;
 }) {
   return (
     <div
@@ -151,6 +159,70 @@ export function MItem({
             fill="currentColor"
           />
         </svg>
+      )}
+      {trailing}
+    </div>
+  );
+}
+
+/** A row that opens a flyout to its right while hovered. The flyout is a
+ *  DOM child of the row, so the surface's leave-dismissal covers it too.
+ *  @category Overlays */
+export function MSub({
+  icon,
+  label,
+  minWidth = 220,
+  children,
+}: {
+  icon?: ReactNode;
+  label: string;
+  minWidth?: number;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      style={{ position: 'relative' }}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <MItem
+        icon={icon}
+        label={label}
+        selected={open}
+        onClick={() => setOpen(true)}
+        trailing={
+          <svg
+            width={12}
+            height={12}
+            viewBox="0 0 20 20"
+            style={{ flex: 'none', color: 'var(--dim)' }}
+          >
+            <path d="M7.5 4.5 13 10l-5.5 5.5-1.4-1.4L10.2 10 6.1 5.9Z" fill="currentColor" />
+          </svg>
+        }
+      />
+      {open && (
+        <div style={{ position: 'absolute', left: '100%', top: -6, paddingLeft: 2 }}>
+          <div
+            className="hs-menu"
+            style={{
+              minWidth,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 2,
+              padding: 6,
+              borderRadius: 12,
+              background: 'var(--tipbg)',
+              backdropFilter: 'blur(14px) saturate(1.35)',
+              WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+              border: '1px solid var(--tipline)',
+              boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
+            }}
+          >
+            {children}
+          </div>
+        </div>
       )}
     </div>
   );

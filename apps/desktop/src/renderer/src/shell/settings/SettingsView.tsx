@@ -22,6 +22,8 @@ import { SchedulesPage } from './pages/Schedules.tsx';
 export function SettingsView(props: {
   page: string;
   query: string;
+  /** A `data-row` to scroll to and flash once the page is up. */
+  reveal: string | null;
   /** The search results while the query has text; null otherwise. */
   hits: SettingsHit[] | null;
   apps: AppCatalogEntry[];
@@ -71,6 +73,9 @@ export function SettingsView(props: {
       shown?.classList.remove('hs-flash');
     };
   }, [flash]);
+  useEffect(() => {
+    if (props.reveal) setFlash(props.reveal);
+  }, [props.reveal]);
 
   // Each page starts at its top; the column is one element across pages.
   const scrollRef = useRef<HTMLDivElement | null>(null);

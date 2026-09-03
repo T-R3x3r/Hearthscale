@@ -223,6 +223,7 @@ export { ShellTextSheet, type ShellTextSheetProps } from './ShellTextSheet.js';
 export {
   MenuSurface,
   MItem,
+  MSub,
   MDivider,
   MSection,
   Tip,

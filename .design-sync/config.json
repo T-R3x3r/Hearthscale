@@ -86,6 +86,7 @@
     "ModeChip": "src/settings.tsx",
     "MonoLabel": "src/Typography.tsx",
     "MSection": "src/ShellMenu.tsx",
+    "MSub": "src/ShellMenu.tsx",
     "NavHeader": "src/settings.tsx",
     "NavRow": "src/settings.tsx",
     "NewChatIcon": "src/icons.tsx",

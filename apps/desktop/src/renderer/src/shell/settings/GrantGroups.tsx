@@ -32,7 +32,8 @@ const principalId = (g: Grant) => (g.principal.kind === 'app' ? g.principal.id :
 /** The profile folder collapses to `~`; a long path keeps its root and its
  *  last two segments. */
 function shortPath(path: string): string {
-  const home = path.replace(/^([A-Za-z]:\\Users\\[^\\]+|\/Users\/[^/]+|\/home\/[^/]+)/, '~');
+  const root = window.hearthscale.home;
+  const home = path.startsWith(root) ? `~${path.slice(root.length)}` : path;
   const sep = home.includes('\\') ? '\\' : '/';
   const parts = home.split(sep).filter(Boolean);
   if (home.length <= 44 || parts.length <= 3) return home;

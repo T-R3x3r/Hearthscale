@@ -6,6 +6,7 @@
  * HTTP API, exactly like every other surface.
  */
 import { writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import {
@@ -63,9 +64,14 @@ contextBridge.exposeInMainWorld('hearthscale', {
   token: conn.token,
   /** The OS family, for the grab bar's per-OS layout. */
   platform: process.platform,
+  /** The user's home folder, which paths on screen collapse to `~`. */
+  home: homedir(),
   /** Opens a file with the OS default application. Resolves to an empty
    *  string on success, an error message otherwise. */
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),
+  /** The system open dialog: several files, or one folder. Empty when
+   *  cancelled. */
+  pick: (kind: 'files' | 'folder'): Promise<string[]> => ipcRenderer.invoke('hs:pick', kind),
   /** The machine's own icon for a file, as a data URL; null when the
    *  system offers none. */
   fileIcon: (path: string, isDir: boolean): Promise<string | null> =>

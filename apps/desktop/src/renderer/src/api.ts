@@ -100,6 +100,9 @@ export const patchProject = (
 
 export const deleteProject = (id: string) => api(`/project/${id}`, { method: 'DELETE' });
 
+export const attachRoot = (app: string, path: string) =>
+  api(`/app/${app}/root`, { method: 'POST', body: JSON.stringify({ path }) });
+
 /** One declared or created trigger, as the settings list shows it. */
 export interface ScheduleRow {
   id: string;

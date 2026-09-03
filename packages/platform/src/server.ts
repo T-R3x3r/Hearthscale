@@ -42,7 +42,7 @@
  */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { open as openFile, readFile, readdir, realpath } from 'node:fs/promises';
+import { open as openFile, readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, parse, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
@@ -942,6 +942,25 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     await options.projects.delete(id);
     bus.emit({ type: 'project/changed' });
     return c.json({ deleted: true });
+  });
+
+  // A folder handed to an app from the composer: a larger authority than
+  // one named file, so the app's root card asks and the answer records the
+  // grant (§4.3).
+  app.post('/app/:id/root', async (c) => {
+    const id = c.req.param('id');
+    if (!apps.record(id)) return c.json({ error: `no app "${id}"` }, 400);
+    const body = (await c.req.json().catch(() => ({}))) as { path?: unknown };
+    if (typeof body.path !== 'string') return c.json({ error: 'path is required' }, 400);
+    const path = await realpath(resolve(body.path)).catch(() => null);
+    const isDir = path
+      ? await stat(path)
+          .then((s) => s.isDirectory())
+          .catch(() => false)
+      : false;
+    if (!path || !isDir) return c.json({ error: 'no such folder' }, 404);
+    void broker.ask('root', { kind: 'app', id }, { path, want: 'fs.read', shape: 'folder' });
+    return c.json({ asked: true }, 202);
   });
 
   app.get('/app', (c) => c.json(apps.catalog()));

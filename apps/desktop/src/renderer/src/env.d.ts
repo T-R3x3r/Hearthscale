@@ -29,7 +29,9 @@ interface Window {
     };
     colourway: { folder: string; name: string; light: string; dark: string } | null;
     platform: string;
+    home: string;
     openPath(path: string): Promise<string>;
+    pick(kind: 'files' | 'folder'): Promise<string[]>;
     openExternal(url: string): Promise<void>;
     browserAuthenticated(origin: string): Promise<boolean>;
     browserCapture(webContentsId: number): Promise<string | null>;

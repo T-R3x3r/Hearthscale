@@ -19,6 +19,7 @@ import type {
   AppCatalogEntry,
   Ask,
   AskAnswer,
+  ConnectorInfo,
   PlatformEvent,
   ProjectRecord,
   SessionSummary,
@@ -38,6 +39,7 @@ import {
   MenuSurface,
   MItem,
   MSection,
+  MSub,
   PanelClosedGlyph,
   PanelOpenGlyph,
   PencilGlyph,
@@ -54,6 +56,7 @@ import {
 } from '@hearthscale/ui';
 import {
   answerAsk,
+  attachRoot,
   createProject,
   createSession,
   deleteProject,
@@ -61,10 +64,12 @@ import {
   getHello,
   getSession,
   listApps,
+  listConnectors,
   listProjects,
   listSessions,
   patchProject,
   patchSession,
+  setBindingDisabled,
   revokeApp,
   subscribeEvents,
 } from '../api.ts';
@@ -155,7 +160,12 @@ export function Shell() {
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
   const [globalAsk, setGlobalAsk] = useState<Ask | null>(null);
   const [ctxPct, setCtxPct] = useState(0);
-  const [settings, setSettings] = useState<{ page: string; query: string } | null>(null);
+  const [settings, setSettings] = useState<{
+    page: string;
+    query: string;
+    reveal: string | null;
+  } | null>(null);
+  const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const lastSettingsPage = useRef('general');
   const [rdrag, setRdrag] = useState(false);
   const [sdrag, setSdrag] = useState(false);
@@ -380,14 +390,14 @@ export function Shell() {
 
   // Settings is a mode of the window: the sidebar becomes its nav and the
   // body its pages. The gear reopens the page last visited.
-  const openSettings = (page?: string) => {
+  const openSettings = (page?: string, reveal: string | null = null) => {
     if (page) lastSettingsPage.current = page;
-    setSettings({ page: lastSettingsPage.current, query: '' });
+    setSettings({ page: lastSettingsPage.current, query: '', reveal });
   };
   const closeSettings = () => setSettings(null);
   const setSettingsPage = (page: string) => {
     lastSettingsPage.current = page;
-    setSettings({ page, query: '' });
+    setSettings({ page, query: '', reveal: null });
   };
   const setSettingsQuery = (query: string) => setSettings((s) => (s ? { ...s, query } : s));
   const settingsIndex = useSettingsIndex(apps, settings !== null);
@@ -409,6 +419,29 @@ export function Shell() {
       if (attached.includes(path)) return m;
       return { ...m, [memKey]: { ...cur, attached: [...attached, path] } };
     });
+
+  const pickFiles = async () => {
+    for (const path of await window.hearthscale.pick('files')) attachFile(path);
+  };
+  // A folder is a larger authority than one file: the platform raises the
+  // app's root card, and the answer records the grant.
+  const pickFolder = async () => {
+    const [path] = await window.hearthscale.pick('folder');
+    if (path) await attachRoot(selAppId, path);
+  };
+
+  const refreshConnectors = () =>
+    void listConnectors()
+      .then(setConnectors)
+      .catch(() => {});
+  const slots = apps.find((a) => a.manifest.id === selAppId)?.manifest.connectors ?? [];
+  const slotBinding = (slot: string) => {
+    for (const c of connectors) {
+      const b = c.bindings.find((x) => x.app === selAppId && x.slot === slot);
+      if (b) return { binding: b, connector: c };
+    }
+    return null;
+  };
 
   const panel = mem.panel ?? PANEL_DEFAULT;
   const patchPanel = (patch: Partial<PanelState>) =>
@@ -856,6 +889,7 @@ export function Shell() {
               <SettingsView
                 page={settings.page}
                 query={settings.query}
+                reveal={settings.reveal}
                 hits={settingsHits}
                 apps={apps}
                 bundle={bundle}
@@ -1066,6 +1100,10 @@ export function Shell() {
                         model={mem.model ?? session?.model}
                         contextTokens={contextTokens}
                         onCtxClick={(e) => openMenu('ctx', e)}
+                        onPlusClick={(e) => {
+                          refreshConnectors();
+                          openMenu('plus', e);
+                        }}
                         onOpenSession={(id) => void openCreated(id)}
                         forkedFrom={forkedFrom}
                         onContextPct={setCtxPct}
@@ -1355,6 +1393,72 @@ export function Shell() {
         </MenuSurface>
       )}
 
+      {menu?.key === 'plus' && (
+        <MenuSurface anchor={menu} dir="up" onDismiss={closeMenus} minWidth={210}>
+          <MItem
+            icon={<DocGlyph size={14} />}
+            label="Attach files"
+            onClick={() => {
+              closeMenus();
+              void pickFiles();
+            }}
+          />
+          <MItem
+            icon={<FolderGlyph size={14} />}
+            label="Attach external folder"
+            onClick={() => {
+              closeMenus();
+              void pickFolder();
+            }}
+          />
+          {slots.length > 0 && (
+            <>
+              <MDivider />
+              <MSub icon={<PlugGlyph size={14} />} label="Connectors">
+                {slots.map((slot) => {
+                  const bound = slotBinding(slot.slot);
+                  const off = bound?.binding.disabled === true;
+                  return (
+                    <MItem
+                      key={slot.slot}
+                      label={slot.label}
+                      sub={bound ? bound.connector.config.id : 'Not bound'}
+                      onClick={
+                        bound
+                          ? () =>
+                              void setBindingDisabled(selAppId, slot.slot, !off).then(
+                                refreshConnectors,
+                              )
+                          : undefined
+                      }
+                      trailing={
+                        <span
+                          className="hs-tog"
+                          data-on={bound && !off ? 'true' : 'false'}
+                          style={bound ? undefined : { opacity: 0.45 }}
+                        >
+                          <i />
+                        </span>
+                      }
+                    />
+                  );
+                })}
+                <MDivider />
+                <MItem
+                  label="Manage connectors"
+                  onClick={() => {
+                    const app = selAppId;
+                    const first = slots[0]?.slot;
+                    closeMenus();
+                    openSettings(`p-${app}`, first ? `slot-${first}` : null);
+                  }}
+                />
+              </MSub>
+            </>
+          )}
+        </MenuSurface>
+      )}
+
       {menu?.key === 'ctx' && (
         <MenuSurface anchor={menu} align="right" dir="up" onDismiss={closeMenus} minWidth={0}>
           <div
@@ -1525,6 +1629,31 @@ function GlobalAskBody({
         <div style={row}>
           <AskButton label="Deny" onClick={() => onAnswer({ allow: false })} />
           <AskButton strong label="Link it" onClick={() => onAnswer({ allow: true })} />
+        </div>
+      </>
+    );
+  }
+
+  if (ask.kind === 'root' && ask.facts.shape === 'folder' && ask.facts.path) {
+    const path = ask.facts.path;
+    const app = ask.principal.kind === 'app' ? ask.principal.id : 'The app';
+    return (
+      <>
+        <span style={text}>
+          <b>{app}</b> would work in <span style={mono}>{path}</span>. Read lets it look at
+          everything inside; read and write lets it change files there.
+        </span>
+        <div style={row}>
+          <AskButton label="Deny" onClick={() => onAnswer({ allow: false })} />
+          <AskButton
+            label="Read"
+            onClick={() => onAnswer({ allow: true, grant: { path, capability: 'fs.read' } })}
+          />
+          <AskButton
+            strong
+            label="Read and write"
+            onClick={() => onAnswer({ allow: true, grant: { path, capability: 'fs.write' } })}
+          />
         </div>
       </>
     );

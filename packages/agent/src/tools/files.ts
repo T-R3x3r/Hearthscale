@@ -36,9 +36,14 @@ export function resolvePath(cwd: string, path: string): string {
  *  a path. */
 export const FILE_TOKEN = /^file:([0-9a-f]{8})$/;
 
-async function resolveTarget(root: string, path: string, run: ToolRun): Promise<string> {
+async function resolveTarget(
+  root: string,
+  path: string,
+  run: ToolRun,
+  roots?: () => string[],
+): Promise<string> {
   const token = FILE_TOKEN.exec(path.trim());
-  if (!token) return confine(root, path);
+  if (!token) return confine(root, path, roots);
   const resolved = await run.resolve(token[1]);
   if (!resolved) throw new Error(`no attached file ${path.trim()}`);
   return resolved;
@@ -57,9 +62,10 @@ export type ReaderResolver = (
  *  a path outside it is refused before the gate ever sees the call. A
  *  broad root (the home folder the chat app disclosed at enable) makes
  *  the kit as wide as the grant, never wider. A reader resolver, when
- *  passed, serves extensions no core reader claims. */
-export function fileTools(root: string, readers?: ReaderResolver): Tool[] {
-  return [readTool(root, readers), writeTool(root), editTool(root)];
+ *  passed, serves extensions no core reader claims; `roots`, when passed,
+ *  names the further trees the user granted, which the kit reaches too. */
+export function fileTools(root: string, readers?: ReaderResolver, roots?: () => string[]): Tool[] {
+  return [readTool(root, readers, roots), writeTool(root, roots), editTool(root, roots)];
 }
 
 /** Extracts PDF text page by page with the read caps (§7.10): dispatch on
@@ -97,9 +103,9 @@ async function readPdf(bytes: Buffer, offset?: number, limit?: number): Promise<
   return out;
 }
 
-function confine(root: string, path: string): string {
+function confine(root: string, path: string, roots?: () => string[]): string {
   const resolved = resolvePath(root, path);
-  if (!isInside(resolved, root)) {
+  if (!isInside(resolved, root) && !(roots?.() ?? []).some((r) => isInside(resolved, r))) {
     throw new Error(`${path} is outside the granted root ${root}`);
   }
   return resolved;
@@ -113,7 +119,7 @@ async function atomicWrite(target: string, data: string | Buffer): Promise<void>
   await rename(temp, target);
 }
 
-function readTool(root: string, readers?: ReaderResolver): Tool {
+function readTool(root: string, readers?: ReaderResolver, roots?: () => string[]): Tool {
   return {
     definition: {
       name: 'read',
@@ -136,7 +142,7 @@ function readTool(root: string, readers?: ReaderResolver): Tool {
     outbound: false,
     async execute(args, run: ToolRun) {
       const { path, offset, limit } = args as { path: string; offset?: number; limit?: number };
-      const target = await resolveTarget(root, path, run);
+      const target = await resolveTarget(root, path, run, roots);
       const bytes = await readFile(target);
       // A registered reader for the extension answers before the text/PDF
       // path; a core reader (PDF) always wins its extension (§7.10).
@@ -193,7 +199,7 @@ function readTool(root: string, readers?: ReaderResolver): Tool {
   };
 }
 
-function writeTool(root: string): Tool {
+function writeTool(root: string, roots?: () => string[]): Tool {
   return {
     definition: {
       name: 'write',
@@ -212,7 +218,7 @@ function writeTool(root: string): Tool {
     outbound: false,
     async execute(args) {
       const { path, content } = args as { path: string; content: string };
-      const target = confine(root, path);
+      const target = confine(root, path, roots);
       await mkdir(dirname(target), { recursive: true });
       await atomicWrite(target, content);
       return `Wrote ${Buffer.byteLength(content)} bytes to ${target}`;
@@ -220,7 +226,7 @@ function writeTool(root: string): Tool {
   };
 }
 
-function editTool(root: string): Tool {
+function editTool(root: string, roots?: () => string[]): Tool {
   return {
     definition: {
       name: 'edit',
@@ -250,7 +256,7 @@ function editTool(root: string): Tool {
     outbound: false,
     async execute(args) {
       const { path, edits } = args as { path: string; edits: Edit[] };
-      const target = confine(root, path);
+      const target = confine(root, path, roots);
       const { bom, text } = stripBom(await readFile(target, 'utf8'));
       const ending = detectLineEnding(text);
       const edited = applyEdits(normalizeToLF(text), edits, path);
