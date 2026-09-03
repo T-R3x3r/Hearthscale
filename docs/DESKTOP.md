@@ -372,8 +372,14 @@ and call it from `revoke` before the authority append. Then wire **Remove app**
 at `Shell.tsx:759`.
 
 **The Connectors page** stays the home of MCP and first-party connectors that
-every app can use: install, login, reconnect, disconnect, and each connector's
-state, publisher and the apps bound to it.
+every app can use. It lists one row per connector — a mark, the name, the tool
+count, which apps have it attached, and its state — grouped by origin:
+installed by you, or published by one of your apps. A row opens its own page
+with an information table (transport, where it runs, tools and token cost, the
+apps using it), the tools it offers with their descriptions, and install,
+login, reconnect, disconnect and remove gathered under Manage. A connector
+ships no image, so its initial stands for it and one an app publishes takes the
+plug; no category taxonomy is invented, because no field carries one.
 
 **The per-app page** replaces the body at `SettingsModal.tsx:487-557`.
 Sections: (1) header — logo, name, version, state chip, description; (2)
