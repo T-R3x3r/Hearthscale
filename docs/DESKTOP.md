@@ -266,18 +266,33 @@ remains in settings. Every destructive action carries a mark as well as the
 failure colour.
 
 **One table of interface marks (`packages/ui/src/ui-icons.tsx`).** Every place
-the interface names a topic — a nav row, a section heading, an app or plugin
-kind — draws `UiIcon` by role, and every glyph in `shell-icons.tsx` names its
-counterpart in a second set, so `setIconSet` swaps the whole vocabulary in
-one call, which is where a theme's icons would land. The transcript's tool
-marks are not in it. A theme already reaches the typeface: the shell reads
-`--font-app` and `--font-mono`, and a colourway sheet may set them. The
-Appearance page's **Interface** section picks both live: the icon set (the
-shell's solid marks, or Lucide as T3 Code draws it) and the font stack (the
-designed Helvetica and JetBrains Mono, or the system stack T3 Code uses:
-Segoe UI on Windows with the system monospace), written to `appearance.json`
-as `icons` and `font`. The window's caption glyphs, the session status mark
-and the brand belong to no set.
+the interface names a topic — a nav row, an app or plugin kind — draws
+`UiIcon` by role. The transcript's tool marks are not in it.
+
+**Icon sets and fonts are drop-in folders.** The only icon set and the only
+font stack in the code are the shell's own, shown as **Default**. Every glyph
+in `shell-icons.tsx` has a role name, and an icon set is a folder under
+`<shared>/icons/<name>/` holding `manifest.json` (`{ "name" }`) and one
+monochrome SVG per role it covers, named `<role>.svg`; each is drawn as a
+mask in the text colour, and a role the folder leaves out keeps the built-in
+mark. The roles: help, person, gear, dots, kebab, plus, pin, pencil, archive,
+trash, chevron-right, chevron-down, laptop, cloud, check, side-wide,
+side-narrow, panel-closed, panel-open, market, folder, doc, back, forward,
+reload, expand, search, go, send, retry, edit, attach-plus, lock-closed,
+lock-open, palette, keyboard, package, plug, clock, eye, terminal, brain, sun,
+moon, chat, hammer, code, cursor, scroll, image, fork, tree-chevron,
+project-open, project-closed, tune, copy, close, globe. A font is a folder
+under `<shared>/fonts/<name>/` holding `manifest.json` — `name`, the `app`
+stack, an optional `mono` stack, and `faces` naming font files beside it
+with their family, weight and style — which the shell registers as
+`@font-face` and applies through `--font-app` and `--font-mono`. The
+Appearance page's **Interface** section lists Default plus whatever the two
+folders hold, each picked on its own and applied live, written to
+`appearance.json` as `icons` and `font` (folder names, or null); its
+buttons open the folders. A theme brings its icons and fonts by dropping such
+folders in on install. The wordmark is set in `--font-brand`, the product's
+own face, and never follows the interface font; the window's caption glyphs,
+the session status mark and the brand have no role in any set.
 
 **Delete the inert toggle machinery.** `readTogs`, `TOG_DEFAULTS` and the
 `shell:toggles` `localStorage` write (`SettingsModal.tsx:73-85`) are read by

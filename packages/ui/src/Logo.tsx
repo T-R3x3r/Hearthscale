@@ -77,6 +77,7 @@ export function StackedLockup({ scale = 1 }: StackedLockupProps) {
           fontSize: 24 * scale,
           fontWeight: 600,
           letterSpacing: '-0.015em',
+          fontFamily: 'var(--font-brand)',
           lineHeight: 1,
         }}
       >
@@ -121,6 +122,7 @@ export function Lockup({ markOnly = false }: LockupProps) {
             fontSize: 16.5,
             fontWeight: 600,
             letterSpacing: '-0.015em',
+            fontFamily: 'var(--font-brand)',
           }}
         >
           Hearthscale

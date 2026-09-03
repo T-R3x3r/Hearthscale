@@ -27,8 +27,8 @@ interface Window {
       glass: number;
       uiSize: number;
       chatSize: number;
-      icons: 'hearthscale' | 'lucide';
-      font: 'hearthscale' | 'system';
+      icons: string | null;
+      font: string | null;
     };
     colourways: {
       light: { folder: string; name: string; light: string; dark: string } | null;
@@ -70,6 +70,20 @@ interface Window {
     listColourways(): string[];
     userColourways(): string[];
     themesDir: string;
+    iconsDir: string;
+    fontsDir: string;
+    listIconSets(): string[];
+    loadIconSet(
+      folder: string,
+    ): { folder: string; name: string; icons: Record<string, string> } | null;
+    listFontSets(): string[];
+    loadFontSet(folder: string): {
+      folder: string;
+      name: string;
+      app: string;
+      mono: string | null;
+      faces: { family: string; weight: number; style: string; url: string }[];
+    } | null;
     saveColourway(name: string, lightAccent: string, darkAccent: string): string;
     deleteColourway(folder: string): void;
     previewColourwayCss(
@@ -84,8 +98,8 @@ interface Window {
       glass: number;
       uiSize: number;
       chatSize: number;
-      icons: 'hearthscale' | 'lucide';
-      font: 'hearthscale' | 'system';
+      icons: string | null;
+      font: string | null;
     }): void;
     setZoom(factor: number): void;
     zoomFactor(): number;

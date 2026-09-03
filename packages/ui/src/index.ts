@@ -212,7 +212,7 @@ export {
   TurnMark,
   type GlyphProps,
   setIconSet,
-  type IconSet,
+  type IconSvgs,
 } from './shell-icons.js';
 
 export {

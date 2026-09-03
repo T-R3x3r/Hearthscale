@@ -51,8 +51,8 @@ export function readAppearance(sharedDir: string, dataDir: string): Appearance {
     glass: clamped(merged.glass, GLASS),
     uiSize: clamped(merged.uiSize, UI_SIZE),
     chatSize: clamped(merged.chatSize, CHAT_SIZE),
-    icons: merged.icons === 'lucide' ? 'lucide' : 'hearthscale',
-    font: merged.font === 'system' ? 'system' : 'hearthscale',
+    icons: folder(merged.icons),
+    font: folder(merged.font),
   };
 }
 

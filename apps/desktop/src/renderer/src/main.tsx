@@ -2,16 +2,26 @@ import { StrictMode, useEffect, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { setIconSet, ThemeRoot } from '@hearthscale/ui';
 import '@hearthscale/ui/ui.css';
-import { FONTS, GLASS } from '../../shared/palette.ts';
-import { useAppearance } from './appearance.tsx';
+import { GLASS } from '../../shared/palette.ts';
+import { useAppearance, type LiveAppearance } from './appearance.tsx';
 import { Shell } from './shell/Shell.tsx';
 
+/** The @font-face rules a drop-in font's files need before its stack applies. */
+function fontFaces(font: NonNullable<LiveAppearance['font']>): string {
+  return font.faces
+    .map(
+      (face) =>
+        `@font-face{font-family:${JSON.stringify(face.family)};font-weight:${face.weight};font-style:${face.style};src:url(${JSON.stringify(face.url)})}`,
+    )
+    .join('\n');
+}
+
 function App() {
-  const { prefs, light, dark } = useAppearance();
+  const { prefs, light, dark, icons, font } = useAppearance();
   useEffect(() => {
     window.hearthscale.setZoom(prefs.uiSize / 100);
   }, [prefs.uiSize]);
-  useEffect(() => setIconSet(prefs.icons), [prefs.icons]);
+  useEffect(() => setIconSet(icons?.icons ?? null), [icons]);
   // The glass factor runs -1..1 around the designed look at the range's
   // default; the shell's surface tokens read it.
   const glassFactor = (prefs.glass - GLASS.default) / (GLASS.max - GLASS.default);
@@ -24,11 +34,12 @@ function App() {
           height: '100vh',
           '--gs': String(glassFactor),
           '--chat-size': `${prefs.chatSize}px`,
-          '--font-app': FONTS[prefs.font].app,
-          '--font-mono': FONTS[prefs.font].mono,
+          ...(font && { '--font-app': font.app }),
+          ...(font?.mono && { '--font-mono': font.mono }),
         } as CSSProperties
       }
     >
+      {font && font.faces.length > 0 && <style>{fontFaces(font)}</style>}
       <Shell />
     </ThemeRoot>
   );

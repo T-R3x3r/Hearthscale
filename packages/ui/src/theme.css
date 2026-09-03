@@ -50,6 +50,8 @@
   /* The product's stack: native UI font, not the marketing serif/grotesk. */
   --font-app: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  /* The wordmark's face: the product's own, whatever the interface is set in. */
+  --font-brand: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
 
 .hs-app {

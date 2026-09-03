@@ -56,14 +56,14 @@ const FIXED: SettingsHit[] = [
     id: 'icons',
     page: 'appearance',
     title: 'Icon set',
-    sub: 'The solid marks or Lucide',
+    sub: 'Default, or a set from the icons folder',
     keywords: 'icons glyphs lucide',
   },
   {
     id: 'font',
     page: 'appearance',
     title: 'Font',
-    sub: 'The designed stack or the system one',
+    sub: 'Default, or a font from the fonts folder',
     keywords: 'typeface typography segoe helvetica',
   },
   {

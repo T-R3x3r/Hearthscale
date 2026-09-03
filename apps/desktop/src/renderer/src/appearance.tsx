@@ -8,6 +8,8 @@ import { useSyncExternalStore } from 'react';
 
 type Prefs = Window['hearthscale']['appearance'];
 type Colourway = NonNullable<Window['hearthscale']['colourways']['light']>;
+type IconSetData = NonNullable<ReturnType<Window['hearthscale']['loadIconSet']>>;
+type FontSetData = NonNullable<ReturnType<Window['hearthscale']['loadFontSet']>>;
 
 export interface LiveAppearance {
   prefs: Prefs;
@@ -15,12 +17,23 @@ export interface LiveAppearance {
   light: Colourway | null;
   /** The colourway the dark scheme wears; null for the built-in look. */
   dark: Colourway | null;
+  /** The drop-in icon set in front of the built-in marks; null for none. */
+  icons: IconSetData | null;
+  /** The drop-in font the interface is set in; null for the built-in stack. */
+  font: FontSetData | null;
 }
+
+const loadIcons = (folder: string | null) =>
+  folder ? window.hearthscale.loadIconSet(folder) : null;
+const loadFont = (folder: string | null) =>
+  folder ? window.hearthscale.loadFontSet(folder) : null;
 
 let current: LiveAppearance = {
   prefs: window.hearthscale.appearance,
   light: window.hearthscale.colourways.light,
   dark: window.hearthscale.colourways.dark,
+  icons: loadIcons(window.hearthscale.appearance.icons),
+  font: loadFont(window.hearthscale.appearance.font),
 };
 const listeners = new Set<() => void>();
 
@@ -40,7 +53,7 @@ const load = (folder: string | null) => (folder ? window.hearthscale.loadColourw
  *  draft leaves null shows the saved preference. */
 export function previewColourway(draft: { light: Colourway | null; dark: Colourway | null }): void {
   current = {
-    prefs: current.prefs,
+    ...current,
     light: draft.light ?? load(current.prefs.light),
     dark: draft.dark ?? load(current.prefs.dark),
   };
@@ -52,6 +65,12 @@ export function previewColourway(draft: { light: Colourway | null; dark: Colourw
 export function applyAppearance(patch: Partial<Prefs>): void {
   const prefs = { ...current.prefs, ...patch };
   window.hearthscale.setAppearance(prefs);
-  current = { prefs, light: load(prefs.light), dark: load(prefs.dark) };
+  current = {
+    prefs,
+    light: load(prefs.light),
+    dark: load(prefs.dark),
+    icons: loadIcons(prefs.icons),
+    font: loadFont(prefs.font),
+  };
   for (const listener of listeners) listener();
 }

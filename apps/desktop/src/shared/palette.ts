@@ -6,24 +6,6 @@
  */
 export type Scheme = 'system' | 'light' | 'dark';
 
-/** The two interface icon sets: the shell's own solid marks, or Lucide. */
-export type IconSet = 'hearthscale' | 'lucide';
-
-/** The two font stacks: the designed one, or the system stack T3 Code
- *  uses (Segoe UI on Windows, with the system's monospace). */
-export type FontStack = 'hearthscale' | 'system';
-
-export const FONTS: Record<FontStack, { app: string; mono: string }> = {
-  hearthscale: {
-    app: "-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif",
-    mono: "'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace",
-  },
-  system: {
-    app: "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif",
-    mono: "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
-  },
-};
-
 export interface Appearance {
   scheme: Scheme;
   /** The colourway folder whose light palette the light scheme wears, or
@@ -37,10 +19,12 @@ export interface Appearance {
   uiSize: number;
   /** The conversation body text size, in pixels. */
   chatSize: number;
-  /** Which set every interface glyph is drawn from. */
-  icons: IconSet;
-  /** Which font stack the interface and its code are set in. */
-  font: FontStack;
+  /** The drop-in icon set's folder under `<shared>/icons`, or null for
+   *  the built-in marks. */
+  icons: string | null;
+  /** The drop-in font's folder under `<shared>/fonts`, or null for the
+   *  built-in stack. */
+  font: string | null;
 }
 
 /** One colourway: a display name and a token stylesheet per scheme. */

@@ -580,6 +580,8 @@ export function AppearancePage() {
     .filter((c): c is Colourway => c !== null);
   const light = paletteOf('light', lightWay);
   const dark = paletteOf('dark', darkWay);
+  const iconSets = window.hearthscale.listIconSets();
+  const fontSets = window.hearthscale.listFontSets();
 
   // The sheets a draft would write, with the built-in accent standing in for
   // a scheme not yet picked; only picked schemes are previewed.
@@ -847,29 +849,50 @@ export function AppearancePage() {
         </div>
       )}
 
-      <SettingsSection>Interface</SettingsSection>
+      <SettingsSection
+        action={
+          <>
+            <SettingsButton
+              icon={<FolderGlyph size={13} />}
+              label="Icons folder"
+              onClick={() => void window.hearthscale.openPath(window.hearthscale.iconsDir)}
+            />
+            <SettingsButton
+              icon={<FolderGlyph size={13} />}
+              label="Fonts folder"
+              onClick={() => void window.hearthscale.openPath(window.hearthscale.fontsDir)}
+            />
+          </>
+        }
+      >
+        Interface
+      </SettingsSection>
       <div className="hs-setrow" data-row="icons" style={rowStyle}>
         <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Icon set</span>
         <SettingsSelect
-          value={prefs.icons}
+          value={prefs.icons ?? ''}
           options={[
-            { value: 'hearthscale', label: 'Hearthscale', sub: 'The solid marks' },
-            { value: 'lucide', label: 'Lucide', sub: 'The stroked set T3 Code uses' },
+            { value: '', label: 'Default' },
+            ...iconSets.map((f) => ({
+              value: f,
+              label: window.hearthscale.loadIconSet(f)?.name ?? f,
+            })),
           ]}
-          onPick={(icons) => applyAppearance({ icons })}
-          minWidth={230}
+          onPick={(icons) => applyAppearance({ icons: icons || null })}
         />
       </div>
       <div className="hs-setrow" data-row="font" style={rowStyle}>
         <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Font</span>
         <SettingsSelect
-          value={prefs.font}
+          value={prefs.font ?? ''}
           options={[
-            { value: 'hearthscale', label: 'Hearthscale', sub: 'Helvetica and JetBrains Mono' },
-            { value: 'system', label: 'System', sub: 'Segoe UI and Consolas, as T3 Code' },
+            { value: '', label: 'Default' },
+            ...fontSets.map((f) => ({
+              value: f,
+              label: window.hearthscale.loadFontSet(f)?.name ?? f,
+            })),
           ]}
-          onPick={(font) => applyAppearance({ font })}
-          minWidth={230}
+          onPick={(font) => applyAppearance({ font: font || null })}
         />
       </div>
 

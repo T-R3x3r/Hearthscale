@@ -16,6 +16,7 @@ import {
   type Appearance,
 } from '../shared/appearance.ts';
 import { generateColourway } from '../shared/colourway.ts';
+import { listSets, loadFontSet, loadIconSet } from '../shared/interface.ts';
 import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
 
 // Where the session server listens and the keychain token that speaks to
@@ -28,6 +29,11 @@ const dataDir = process.env.HEARTHSCALE_DATA_DIR ?? '';
 const appearance = readAppearance(sharedDir, dataDir);
 const themesDir = join(sharedDir, 'themes');
 const themeDirs = [themesDir, process.env.HEARTHSCALE_BUNDLED_THEMES_DIR ?? ''];
+// The drop-in folders exist from the first run, so the buttons that open
+// them always have somewhere to go.
+const iconsDir = join(sharedDir, 'icons');
+const fontsDir = join(sharedDir, 'fonts');
+if (sharedDir) for (const dir of [iconsDir, fontsDir]) mkdirSync(dir, { recursive: true });
 
 interface OverlayGeometry {
   getTitlebarAreaRect: () => DOMRect;
@@ -156,6 +162,13 @@ contextBridge.exposeInMainWorld('hearthscale', {
   userColourways: () => listColourways([themesDir]),
   /** The user's colourway folder, where a new one is dropped. */
   themesDir,
+  /** The drop-in folders for icon sets and fonts. */
+  iconsDir,
+  fontsDir,
+  listIconSets: () => listSets(iconsDir),
+  loadIconSet: (folder: string) => loadIconSet(iconsDir, folder),
+  listFontSets: () => listSets(fontsDir),
+  loadFontSet: (folder: string) => loadFontSet(fontsDir, folder),
   /** Writes a colourway folder from one accent per scheme — the same three
    *  files a hand-authored one holds. Returns the folder name. */
   saveColourway: (name: string, lightAccent: string, darkAccent: string): string => {
