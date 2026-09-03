@@ -4,24 +4,16 @@
  */
 import type { ReactNode } from 'react';
 import type { AppCatalogEntry } from '@hearthscale/contract';
-import {
-  ClockGlyph,
-  GearGlyph,
-  KeyboardGlyph,
-  LockClosedGlyph,
-  PackageGlyph,
-  PaletteGlyph,
-  PlugGlyph,
-} from '@hearthscale/ui';
+import { UiIcon } from '@hearthscale/ui';
 
 export const CORE_PAGES: { id: string; name: string; icon: ReactNode }[] = [
-  { id: 'general', name: 'General', icon: <GearGlyph size={14} /> },
-  { id: 'appearance', name: 'Appearance', icon: <PaletteGlyph size={14} /> },
-  { id: 'keys', name: 'Keybindings', icon: <KeyboardGlyph size={14} /> },
-  { id: 'providers', name: 'Providers', icon: <PackageGlyph size={14} /> },
-  { id: 'connectors', name: 'Connectors', icon: <PlugGlyph size={14} /> },
-  { id: 'permissions', name: 'Permissions', icon: <LockClosedGlyph size={14} /> },
-  { id: 'schedules', name: 'Schedules', icon: <ClockGlyph size={14} /> },
+  { id: 'general', name: 'General', icon: <UiIcon name="general" /> },
+  { id: 'appearance', name: 'Appearance', icon: <UiIcon name="appearance" /> },
+  { id: 'keys', name: 'Keybindings', icon: <UiIcon name="keybindings" /> },
+  { id: 'providers', name: 'Providers', icon: <UiIcon name="providers" /> },
+  { id: 'connectors', name: 'Connectors', icon: <UiIcon name="connectors" /> },
+  { id: 'permissions', name: 'Permissions', icon: <UiIcon name="permissions" /> },
+  { id: 'schedules', name: 'Schedules', icon: <UiIcon name="schedules" /> },
 ];
 
 export function appOfPage(page: string, apps: AppCatalogEntry[]): AppCatalogEntry | null {

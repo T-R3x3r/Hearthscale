@@ -16,15 +16,16 @@ import {
   InfoRow,
   LockClosedGlyph,
   Mark,
-  PackageGlyph,
-  PlugGlyph,
   SettingsButton,
   SettingsSection,
   SettingsSelect,
   ToggleRow,
   TrashGlyph,
+  UiIcon,
 } from '@hearthscale/ui';
 import { formatBytes } from '../format.ts';
+import { ConnectorMark } from '../ConnectorMark.tsx';
+import { FactRow, ToolRow } from '../Facts.tsx';
 import {
   deleteSessionsOfApp,
   disableApp,
@@ -108,21 +109,19 @@ export function AppPage({
           style={{
             display: 'grid',
             placeItems: 'center',
-            width: 44,
-            height: 44,
-            borderRadius: 11,
+            width: 52,
+            height: 52,
+            borderRadius: 14,
             background: 'var(--hov)',
-            boxShadow: 'inset 0 1px 0 var(--glossline)',
+            boxShadow: 'inset 0 1px 0 var(--glossline), inset 0 0 0 1px var(--cardb)',
             color: 'var(--text)',
             flex: 'none',
           }}
         >
           {id === 'chat' ? (
-            <Mark width={26} height={20} />
-          ) : plugin ? (
-            <PlugGlyph size={22} />
+            <Mark width={30} height={23} />
           ) : (
-            <PackageGlyph size={22} />
+            <UiIcon name={plugin ? 'plugin' : 'app'} size={24} />
           )}
         </span>
         <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
@@ -178,26 +177,24 @@ export function AppPage({
         <span style={{ fontSize: 12.5, color: 'var(--bad)', margin: '6px 0 0' }}>{app.error}</span>
       )}
 
-      <SettingsSection>About</SettingsSection>
-      <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 2 }}>
-        {app.state === 'enabled'
-          ? 'What you agreed to when you enabled it.'
-          : 'What enabling it allows.'}
-      </span>
-      {disclosureLines(app).map((line) => (
-        <span
-          key={line}
-          className="hs-setrow"
-          style={{
-            fontSize: 13,
-            color: 'var(--text)',
-            padding: '9px 2px',
-            borderBottom: '1px solid var(--line)',
-          }}
-        >
-          {line}
-        </span>
-      ))}
+      <SettingsSection icon={<UiIcon name="about" />}>Information</SettingsSection>
+      <FactRow label="Kind" value={plugin ? 'Plugin' : 'App'} />
+      <FactRow label="Version" value={app.manifest.version} />
+      <FactRow label="State" value={<span style={{ color: stateColor }}>{stateLabel}</span>} />
+      <FactRow
+        label="Sandbox"
+        value={app.manifest.sandbox === 'own' ? 'Its own' : 'The core sandbox'}
+      />
+      <FactRow
+        label={app.state === 'enabled' ? 'Agreed to' : 'Would allow'}
+        value={
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {disclosureLines(app).map((line) => (
+              <span key={line}>{line}</span>
+            ))}
+          </span>
+        }
+      />
       {app.state === 'found' && (
         <div style={{ padding: '12px 2px 0' }}>
           <SettingsButton
@@ -210,7 +207,7 @@ export function AppPage({
 
       {app.state === 'enabled' && (
         <>
-          <SettingsSection>Permissions</SettingsSection>
+          <SettingsSection icon={<UiIcon name="permissions" />}>Permissions</SettingsSection>
           <ToggleRow
             title="Skip approvals"
             sub={`Every action of ${app.manifest.name} runs without asking`}
@@ -256,6 +253,7 @@ export function AppPage({
                 />
               ) : undefined
             }
+            icon={<UiIcon name="connectors" />}
           >
             Connectors
           </SettingsSection>
@@ -284,42 +282,35 @@ export function AppPage({
                   alignItems: 'center',
                   gap: 14,
                   padding: '12px 2px',
-                  borderBottom: '1px solid var(--line)',
                 }}
               >
-                <span
-                  style={{
-                    display: 'grid',
-                    placeItems: 'center',
-                    width: 18,
-                    color: 'var(--mut)',
-                    flex: 'none',
-                  }}
-                >
-                  <PlugGlyph size={15} />
-                </span>
+                <ConnectorMark connector={c} />
                 <span
                   style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}
                 >
-                  <span style={{ fontSize: 13.5, color: 'var(--text)' }}>{c.config.id}</span>
+                  <span style={{ fontSize: 13.5, fontWeight: 620, color: 'var(--text)' }}>
+                    {c.config.id}
+                  </span>
                   <span style={{ fontSize: 12, color: 'var(--mut)' }}>
                     {pinned} tool{pinned === 1 ? '' : 's'}
                     {off ? ' · off' : ''}
                   </span>
                 </span>
-                <SettingsButton
-                  icon={<CloseGlyph size={11} />}
-                  label="Detach"
-                  onClick={() => void detachConnector(id, c.config.id).then(refreshConnectors)}
-                />
-                <span
-                  className="hs-tog"
-                  data-on={off ? 'false' : 'true'}
-                  onClick={() =>
-                    void setConnectorDisabled(id, c.config.id, !off).then(refreshConnectors)
-                  }
-                >
-                  <i />
+                <span style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 'none' }}>
+                  <SettingsButton
+                    icon={<CloseGlyph size={11} />}
+                    label="Detach"
+                    onClick={() => void detachConnector(id, c.config.id).then(refreshConnectors)}
+                  />
+                  <span
+                    className="hs-tog"
+                    data-on={off ? 'false' : 'true'}
+                    onClick={() =>
+                      void setConnectorDisabled(id, c.config.id, !off).then(refreshConnectors)
+                    }
+                  >
+                    <i />
+                  </span>
                 </span>
               </div>
             );
@@ -329,35 +320,46 @@ export function AppPage({
 
       {plugin && app.manifest.publishes && (
         <>
-          <SettingsSection>Publishes</SettingsSection>
-          <InfoRow
-            title={app.manifest.publishes.connector}
-            sub={
-              published
-                ? published.bindings.length
-                  ? `Bound by ${[...new Set(published.bindings.map((b) => b.app))].join(', ')}`
-                  : 'No app binds it yet'
-                : 'Not registered — enable the plugin'
-            }
+          <SettingsSection icon={<UiIcon name="publishes" />}>Publishes</SettingsSection>
+          <FactRow label="Connector" value={app.manifest.publishes.connector} />
+          <FactRow
+            label="State"
             value={
               published ? (
                 <span
                   style={{ color: published.state === 'connected' ? 'var(--ok)' : 'var(--mut)' }}
                 >
-                  {published.state.replace(/_/g, ' ')} ·{' '}
-                  {published.tools.filter((t) => t.pinned).length} tools
+                  {published.state.replace(/_/g, ' ')}
                 </span>
               ) : (
-                '—'
+                'Not registered — enable the plugin'
               )
             }
           />
+          <FactRow
+            label="Attached to"
+            value={
+              published?.bindings.length
+                ? [...new Set(published.bindings.map((b) => b.app))].join(', ')
+                : 'No app yet'
+            }
+          />
+          {published && (
+            <>
+              <SettingsSection icon={<UiIcon name="connectors" />}>Tools</SettingsSection>
+              {published.tools
+                .filter((t) => t.pinned)
+                .map((t) => (
+                  <ToolRow key={t.name} name={t.name} description={t.description} />
+                ))}
+            </>
+          )}
         </>
       )}
 
       {schedules.length > 0 && (
         <>
-          <SettingsSection>Schedules</SettingsSection>
+          <SettingsSection icon={<UiIcon name="schedules" />}>Schedules</SettingsSection>
           {schedules.map((row) => (
             <InfoRow
               key={row.id}
@@ -376,7 +378,7 @@ export function AppPage({
       {!plugin && app.state === 'enabled' && (
         <>
           <ArchiveSection app={id} />
-          <SettingsSection>Sessions</SettingsSection>
+          <SettingsSection icon={<UiIcon name="sessions" />}>Sessions</SettingsSection>
           <InfoRow
             title="Conversations"
             help="Stored on this machine, in the platform's session log."

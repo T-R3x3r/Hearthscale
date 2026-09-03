@@ -155,6 +155,18 @@ export const EyeGlyph = glyph(
 export const TerminalGlyph = glyph(
   'M3 4h14v12H3V4Zm2.6 2.6L5 7.8l2.2 2.2L5 12.2l1.6 1.2 3.2-3.4-3.2-3.4Zm4.4 6.2h5v1.6h-5v-1.6Z',
 );
+/** Thinking: two lobes. @category Icons */
+export const BrainGlyph = glyph(
+  'M9.2 3.4a3 3 0 0 0-3 2.4 3 3 0 0 0-2.1 3.9 3 3 0 0 0 .6 5 3 3 0 0 0 4.5 1.4V3.4ZM10.8 3.4v12.7a3 3 0 0 0 4.5-1.4 3 3 0 0 0 .6-5 3 3 0 0 0-2.1-3.9 3 3 0 0 0-3-2.4Z',
+);
+/** The light scheme. @category Icons */
+export const SunGlyph = glyph(
+  'M10 6.2a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6ZM9.2 2h1.6v2.6H9.2V2Zm0 13.4h1.6V18H9.2v-2.6ZM2 9.2h2.6v1.6H2V9.2Zm13.4 0H18v1.6h-2.6V9.2ZM4.3 5.4l1.1-1.1 1.9 1.9-1.1 1.1-1.9-1.9Zm8.4 8.4 1.1-1.1 1.9 1.9-1.1 1.1-1.9-1.9Zm1.9-9.5 1.1 1.1-1.9 1.9-1.1-1.1 1.9-1.9ZM5.4 15.7l-1.1-1.1 1.9-1.9 1.1 1.1-1.9 1.9Z',
+);
+/** The dark scheme. @category Icons */
+export const MoonGlyph = glyph('M12 2.5A7.5 7.5 0 1 0 17.5 12 5.8 5.8 0 0 1 12 2.5Z');
+/** A conversation. @category Icons */
+export const ChatGlyph = glyph('M3 4.5h14v9H10.6L7 16.6v-3.1H3v-9Z');
 /** Generic tool use. @category Icons */
 export const HammerGlyph = glyph(
   'M3.5 6.2 9.5 2.8 11.6 6.4 5.6 9.8ZM7.6 8.3 9.4 7.3 14.8 16.5 13 17.5Z',

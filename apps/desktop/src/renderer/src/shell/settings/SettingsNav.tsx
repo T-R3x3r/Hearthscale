@@ -5,15 +5,7 @@
  */
 import { isPlugin } from '@hearthscale/contract';
 import type { AppCatalogEntry } from '@hearthscale/contract';
-import {
-  BackGlyph,
-  Mark,
-  NavHeader,
-  NavRow,
-  PackageGlyph,
-  PlugGlyph,
-  SettingsSearch,
-} from '@hearthscale/ui';
+import { BackGlyph, Mark, NavHeader, NavRow, SettingsSearch, UiIcon } from '@hearthscale/ui';
 import { CORE_PAGES } from './corePages.tsx';
 
 export function SettingsNav(props: {
@@ -31,9 +23,9 @@ export function SettingsNav(props: {
     a.manifest.id === 'chat' ? (
       <Mark width={size} height={Math.round(size * 0.78)} />
     ) : isPlugin(a.manifest) ? (
-      <PlugGlyph size={size} />
+      <UiIcon name="plugin" size={size} />
     ) : (
-      <PackageGlyph size={size} />
+      <UiIcon name="app" size={size} />
     );
   const show = (page: string) => !props.visiblePages || props.visiblePages.has(page);
   const appRows = props.apps.filter((a) => !isPlugin(a.manifest) && show(`p-${a.manifest.id}`));

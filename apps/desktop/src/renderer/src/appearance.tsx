@@ -1,22 +1,26 @@
 /**
  * The renderer's live appearance: the preference the preload read at boot,
- * with the selected colourway loaded. A change writes the shared file — the
- * main process watches it to recolour the window frame — and re-renders the
- * theme root, so switching anything never reloads the window.
+ * with the colourway each scheme wears loaded. A change writes the shared
+ * file — the main process watches it to recolour the window frame — and
+ * re-renders the theme root, so switching anything never reloads the window.
  */
 import { useSyncExternalStore } from 'react';
 
 type Prefs = Window['hearthscale']['appearance'];
-type Colourway = NonNullable<Window['hearthscale']['colourway']>;
+type Colourway = NonNullable<Window['hearthscale']['colourways']['light']>;
 
 export interface LiveAppearance {
   prefs: Prefs;
-  colourway: Colourway | null;
+  /** The colourway the light scheme wears; null for the built-in look. */
+  light: Colourway | null;
+  /** The colourway the dark scheme wears; null for the built-in look. */
+  dark: Colourway | null;
 }
 
 let current: LiveAppearance = {
   prefs: window.hearthscale.appearance,
-  colourway: window.hearthscale.colourway,
+  light: window.hearthscale.colourways.light,
+  dark: window.hearthscale.colourways.dark,
 };
 const listeners = new Set<() => void>();
 
@@ -29,25 +33,25 @@ export function useAppearance(): LiveAppearance {
   return useSyncExternalStore(subscribe, () => current);
 }
 
-/** Applies a colourway in place without writing anything, so a pick can be
- *  seen before it is kept. `null` returns to the saved preference. */
+const load = (folder: string | null) => (folder ? window.hearthscale.loadColourway(folder) : null);
+
+/** Applies a draft colourway to both schemes in place without writing
+ *  anything, so a pick can be seen before it is kept. `null` returns to the
+ *  saved preference. */
 export function previewColourway(draft: Colourway | null): void {
   current = {
     prefs: current.prefs,
-    colourway:
-      draft ?? (current.prefs.theme ? window.hearthscale.loadColourway(current.prefs.theme) : null),
+    light: draft ?? load(current.prefs.light),
+    dark: draft ?? load(current.prefs.dark),
   };
   for (const listener of listeners) listener();
 }
 
-/** Persists the changed fields and applies them in place. `theme: null` is
- *  the built-in look. */
+/** Persists the changed fields and applies them in place. A null folder is
+ *  the built-in look for that scheme. */
 export function applyAppearance(patch: Partial<Prefs>): void {
   const prefs = { ...current.prefs, ...patch };
   window.hearthscale.setAppearance(prefs);
-  current = {
-    prefs,
-    colourway: prefs.theme ? window.hearthscale.loadColourway(prefs.theme) : null,
-  };
+  current = { prefs, light: load(prefs.light), dark: load(prefs.dark) };
   for (const listener of listeners) listener();
 }

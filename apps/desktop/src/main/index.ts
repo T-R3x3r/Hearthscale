@@ -158,8 +158,9 @@ async function start(): Promise<void> {
           ? 'dark'
           : 'light'
         : appearance.scheme;
-    const colourway = appearance.theme
-      ? loadColourway([join(sharedDir, 'themes'), bundledThemes], appearance.theme)
+    const folder = appearance[scheme];
+    const colourway = folder
+      ? loadColourway([join(sharedDir, 'themes'), bundledThemes], folder)
       : null;
     const css = colourway?.[scheme];
     return {

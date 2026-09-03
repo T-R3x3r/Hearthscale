@@ -6,10 +6,10 @@ export interface ThemeRootProps {
   children?: ReactNode;
   /** `system` follows the OS setting; `light`/`dark` pin the palette. */
   theme?: ThemePreference;
-  /** A colourway's two token stylesheets. The one for the resolved scheme
-   *  is injected after the base theme so its rules win the cascade at
-   *  equal specificity. */
-  palettes?: { light: string; dark: string };
+  /** A token stylesheet per scheme, from whichever colourway each scheme
+   *  wears. The one for the resolved scheme is injected after the base theme
+   *  so its rules win the cascade at equal specificity. */
+  palettes?: { light?: string; dark?: string };
   className?: string;
   style?: CSSProperties;
 }
@@ -62,7 +62,7 @@ export function ThemeRoot({
       data-theme={resolved}
       style={style}
     >
-      {palettes ? <style>{palettes[resolved]}</style> : null}
+      {palettes?.[resolved] ? <style>{palettes[resolved]}</style> : null}
       {children}
     </div>
   );

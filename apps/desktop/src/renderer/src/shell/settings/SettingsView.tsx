@@ -149,6 +149,7 @@ export function SettingsView(props: {
   return (
     <>
       <div
+        className="hs-setrow"
         style={{
           position: 'relative',
           zIndex: 20,
@@ -158,7 +159,6 @@ export function SettingsView(props: {
           height: 46,
           flex: 'none',
           padding: '0 12px 0 8px',
-          borderBottom: '1px solid var(--line)',
         }}
       >
         <span

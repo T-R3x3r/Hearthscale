@@ -880,7 +880,7 @@ export function Sidebar(props: SidebarProps) {
                   display: 'flex',
                   alignItems: 'center',
                   gap: 10,
-                  height: 34,
+                  height: 32,
                   padding: '0 10px',
                   borderRadius: 8,
                   fontSize: 12.5,
@@ -935,6 +935,7 @@ export function Sidebar(props: SidebarProps) {
                         position: 'relative',
                         display: 'flex',
                         flexDirection: 'column',
+                        marginTop: -3,
                         padding: '0 0 8px 6px',
                       }}
                     >

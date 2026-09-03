@@ -8,8 +8,11 @@ export type Scheme = 'system' | 'light' | 'dark';
 
 export interface Appearance {
   scheme: Scheme;
-  /** A colourway folder name, or null for the built-in look. */
-  theme: string | null;
+  /** The colourway folder whose light palette the light scheme wears, or
+   *  null for the built-in look. */
+  light: string | null;
+  /** The same for the dark scheme; the two are chosen independently. */
+  dark: string | null;
   /** How solid the frosted surfaces are, in percent; 70 is the designed look. */
   glass: number;
   /** The interface size, in percent of the designed size. */

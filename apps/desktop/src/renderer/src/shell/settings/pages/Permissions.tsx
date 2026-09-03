@@ -20,6 +20,7 @@ import {
   ShellConfirm,
   ToggleRow,
   TrashGlyph,
+  UiIcon,
 } from '@hearthscale/ui';
 import { formatBytes } from '../format.ts';
 import {
@@ -77,16 +78,18 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
         title="Permissions"
         sub="What runs without asking, and who may read what. Every silent call is still recorded."
       />
-      <SettingsSection first>The sandbox</SettingsSection>
+      <SettingsSection first icon={<UiIcon name="permissions" />}>
+        The sandbox
+      </SettingsSection>
       {sandbox && (
         <div
+          className="hs-setrow"
           data-row="sandbox"
           style={{
             display: 'flex',
             flexDirection: 'column',
             gap: 6,
             padding: '10px 2px 14px',
-            borderBottom: '1px solid var(--line)',
           }}
         >
           <span style={{ fontSize: 13, color: 'var(--text)' }}>{sandbox.status}</span>
@@ -124,6 +127,7 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
       />
 
       <SettingsSection
+        icon={<UiIcon name="permissions" />}
         action={
           picking ? undefined : (
             <span data-row="grant" style={{ display: 'flex' }}>
@@ -178,7 +182,7 @@ function LeftoverSection({ onRemoved }: { onRemoved: () => void }) {
   if (rows.length === 0) return null;
   return (
     <>
-      <SettingsSection>Left behind</SettingsSection>
+      <SettingsSection icon={<UiIcon name="archive" />}>Left behind</SettingsSection>
       <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 2 }}>
         Apps that are no longer installed, and what this machine still holds for them.
       </span>
@@ -201,7 +205,6 @@ function LeftoverSection({ onRemoved }: { onRemoved: () => void }) {
               alignItems: 'center',
               gap: 14,
               padding: '12px 2px',
-              borderBottom: '1px solid var(--line)',
             }}
           >
             <span
@@ -254,7 +257,7 @@ function ReadersSection() {
   return (
     <>
       <span data-row="readers" style={{ display: 'contents' }}>
-        <SettingsSection>File readers</SettingsSection>
+        <SettingsSection icon={<UiIcon name="about" />}>File readers</SettingsSection>
       </span>
       <span style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 6 }}>
         An app reads its own files with its reader. Promote one to read an extension for every app.
@@ -268,7 +271,6 @@ function ReadersSection() {
             alignItems: 'center',
             gap: 14,
             padding: '11px 2px',
-            borderBottom: '1px solid var(--line)',
           }}
         >
           <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>

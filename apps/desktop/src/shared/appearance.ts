@@ -43,10 +43,11 @@ export function readAppearance(sharedDir: string, dataDir: string): Appearance {
     ...readJson(join(dataDir, 'appearance.json')),
   };
   const scheme = merged.scheme;
-  const theme = merged.theme;
+  const folder = (v: unknown) => (typeof v === 'string' && v.length > 0 ? v : null);
   return {
     scheme: scheme === 'light' || scheme === 'dark' ? scheme : 'system',
-    theme: typeof theme === 'string' && theme.length > 0 ? theme : null,
+    light: folder(merged.light),
+    dark: folder(merged.dark),
     glass: clamped(merged.glass, GLASS),
     uiSize: clamped(merged.uiSize, UI_SIZE),
     chatSize: clamped(merged.chatSize, CHAT_SIZE),

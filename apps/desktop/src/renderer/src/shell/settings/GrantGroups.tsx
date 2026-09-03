@@ -282,7 +282,6 @@ function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
         gap: 10,
         height: 30,
         padding: '0 2px',
-        borderBottom: '1px solid var(--line)',
       }}
     >
       <span style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)', flex: 'none' }}>

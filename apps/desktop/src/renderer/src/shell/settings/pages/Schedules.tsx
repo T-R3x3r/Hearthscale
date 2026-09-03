@@ -44,7 +44,6 @@ export function SchedulesPage() {
             alignItems: 'center',
             gap: 14,
             padding: '11px 2px',
-            borderBottom: '1px solid var(--line)',
           }}
         >
           <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>

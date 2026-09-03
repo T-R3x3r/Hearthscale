@@ -29,6 +29,7 @@ import type { Ask, ChatMessage, PlatformEvent, SessionEntry } from '@hearthscale
 import {
   AttachPlusGlyph,
   BackGlyph,
+  BrainGlyph,
   CheckGlyph,
   ChevronDownGlyph,
   ChevronRightGlyph,
@@ -1040,8 +1041,8 @@ export function ChatView(props: ChatViewProps) {
 
   const runningTool = [...liveTools].reverse().find((t) => !t.done);
   const activity = runningTool
-    ? { ...toolPhrase(runningTool.name, runningTool.arguments, false), dots: false }
-    : { text: 'Thinking', icon: undefined, dots: true };
+    ? toolPhrase(runningTool.name, runningTool.arguments, false)
+    : { text: 'Thinking', icon: <BrainGlyph size={13} /> };
 
   const toggleWorked = useCallback(
     (id: string) => setOpenWorked((m) => ({ ...m, [id]: !m[id] })),
@@ -1185,7 +1186,6 @@ export function ChatView(props: ChatViewProps) {
             {running && !streamText && !ask && (
               <LiveStatus
                 icon={activity.icon}
-                dots={activity.dots}
                 label={activity.text}
                 meta={turnStart !== null && <Elapsed since={turnStart} />}
               />

@@ -8,14 +8,16 @@ import type { AppCatalogEntry, ConnectorInfo } from '@hearthscale/contract';
 import {
   BackGlyph,
   ChevronRightGlyph,
-  PlugGlyph,
   SettingsButton,
   SettingsSection,
   SettingsSelect,
   SettingsTitle,
   TrashGlyph,
+  UiIcon,
 } from '@hearthscale/ui';
 import { connectorAction, listConnectors, removeConnector, upsertConnector } from '../../../api.ts';
+import { ConnectorMark } from '../ConnectorMark.tsx';
+import { FactRow, ToolRow } from '../Facts.tsx';
 
 export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
@@ -108,29 +110,6 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
     ['Published by an app', (c) => c.config.transport.kind === 'app'],
   ];
 
-  /** A connector ships no image, so its initial on the shell's own plate
-   *  stands for it; one an app publishes takes the plug instead. */
-  const Mark = ({ c }: { c: ConnectorInfo }) => (
-    <span
-      style={{
-        display: 'grid',
-        placeItems: 'center',
-        width: 30,
-        height: 30,
-        borderRadius: 9,
-        background: 'var(--hov)',
-        boxShadow: 'inset 0 0 0 1px var(--cardb)',
-        color: 'var(--mut)',
-        fontSize: 13,
-        fontWeight: 620,
-        textTransform: 'uppercase',
-        flex: 'none',
-      }}
-    >
-      {c.config.transport.kind === 'app' ? <PlugGlyph size={14} /> : c.config.id.slice(0, 1)}
-    </span>
-  );
-
   /** The apps that have this connector attached, by their own names. */
   const usedBy = (c: ConnectorInfo) =>
     c.bindings.map((b) => apps.find((a) => a.manifest.id === b.app)?.manifest.name ?? b.app);
@@ -150,24 +129,6 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
     const accepted = c.tools.filter((t) => t.pinned);
     const isHttp = c.config.transport.kind === 'http';
     const used = usedBy(c);
-    const fact = (label: string, value: string) => (
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'baseline',
-          gap: 16,
-          padding: '9px 2px',
-          borderBottom: '1px solid var(--line)',
-        }}
-      >
-        <span style={{ width: 130, flex: 'none', fontSize: 12.5, color: 'var(--mut)' }}>
-          {label}
-        </span>
-        <span style={{ flex: 1, fontSize: 12.5, color: 'var(--text)', wordBreak: 'break-all' }}>
-          {value}
-        </span>
-      </div>
-    );
     return (
       <>
         <span
@@ -189,7 +150,7 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
           Connectors
         </span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Mark c={c} />
+          <ConnectorMark connector={c} />
           <span style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <span style={{ fontSize: 18, fontWeight: 620, color: 'var(--text)' }}>
               {c.config.id}
@@ -202,50 +163,32 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
         {notice && <span style={{ fontSize: 12.5, color: 'var(--bad)' }}>{notice}</span>}
         {c.error && <span style={{ fontSize: 12.5, color: 'var(--bad)' }}>{c.error}</span>}
 
-        <SettingsSection>Information</SettingsSection>
-        {fact('Transport', c.config.transport.kind)}
-        {fact(c.config.transport.kind === 'http' ? 'URL' : 'Runs', where(c))}
-        {fact('Tools', `${accepted.length} accepted · ~${c.tokenCost} tokens in a prompt`)}
-        {fact('Used by', used.length ? used.join(', ') : 'No app has it attached')}
-        {pending.length > 0 &&
-          fact(
-            'Waiting on you',
-            `${pending.length} new tool${pending.length === 1 ? '' : 's'}: ${pending.map((t) => t.name).join(', ')}`,
-          )}
+        <SettingsSection icon={<UiIcon name="about" />}>Information</SettingsSection>
+        <FactRow label="Transport" value={c.config.transport.kind} />
+        <FactRow label={c.config.transport.kind === 'http' ? 'URL' : 'Runs'} value={where(c)} />
+        <FactRow
+          label="Tools"
+          value={`${accepted.length} accepted · ~${c.tokenCost} tokens in a prompt`}
+        />
+        <FactRow label="Used by" value={used.length ? used.join(', ') : 'No app has it attached'} />
+        {pending.length > 0 && (
+          <FactRow
+            label="Waiting on you"
+            value={`${pending.length} new tool${pending.length === 1 ? '' : 's'}: ${pending.map((t) => t.name).join(', ')}`}
+          />
+        )}
 
-        <SettingsSection>Tools</SettingsSection>
+        <SettingsSection icon={<UiIcon name="connectors" />}>Tools</SettingsSection>
         {accepted.length === 0 && (
           <span style={{ fontSize: 13, color: 'var(--dim)', padding: '8px 2px' }}>
             None accepted yet.
           </span>
         )}
         {accepted.map((t) => (
-          <div
-            key={t.name}
-            style={{
-              display: 'flex',
-              alignItems: 'baseline',
-              gap: 12,
-              padding: '8px 2px',
-              borderBottom: '1px solid var(--line)',
-            }}
-          >
-            <span
-              style={{
-                width: 150,
-                flex: 'none',
-                fontFamily: 'var(--font-mono)',
-                fontSize: 11.5,
-                color: 'var(--text)',
-              }}
-            >
-              {t.name}
-            </span>
-            <span style={{ flex: 1, fontSize: 12, color: 'var(--mut)' }}>{t.description}</span>
-          </div>
+          <ToolRow key={t.name} name={t.name} description={t.description} />
         ))}
 
-        <SettingsSection>Manage</SettingsSection>
+        <SettingsSection icon={<UiIcon name="general" />}>Manage</SettingsSection>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '4px 0' }}>
           {(c.state === 'disabled' || c.state === 'failed') && (
             <SettingsButton
@@ -315,7 +258,9 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
         if (rows.length === 0) return null;
         return (
           <div key={title} style={{ display: 'contents' }}>
-            <SettingsSection first={group === 0}>{title}</SettingsSection>
+            <SettingsSection first={group === 0} icon={<UiIcon name="connectors" />}>
+              {title}
+            </SettingsSection>
             {rows.map((c) => {
               const used = usedBy(c);
               return (
@@ -335,7 +280,7 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
                     userSelect: 'none',
                   }}
                 >
-                  <Mark c={c} />
+                  <ConnectorMark connector={c} />
                   <span
                     style={{
                       flex: 1,
@@ -372,7 +317,7 @@ export function ConnectorsPage({ apps }: { apps: AppCatalogEntry[] }) {
         );
       })}
 
-      <SettingsSection>Install a connector</SettingsSection>
+      <SettingsSection icon={<UiIcon name="connectors" />}>Install a connector</SettingsSection>
       <div
         data-row="install"
         style={{

@@ -141,8 +141,11 @@ contextBridge.exposeInMainWorld('hearthscale', {
   },
   /** The appearance preference as the files hold it at boot. */
   appearance,
-  /** The selected colourway's palettes, read from disk. */
-  colourway: appearance.theme ? loadColourway(themeDirs, appearance.theme) : null,
+  /** The colourway each scheme wears, read from disk. */
+  colourways: {
+    light: appearance.light ? loadColourway(themeDirs, appearance.light) : null,
+    dark: appearance.dark ? loadColourway(themeDirs, appearance.dark) : null,
+  },
   /** A colourway by folder name, for switching in place. */
   loadColourway: (folder: string) => loadColourway(themeDirs, folder),
   /** Every loadable colourway folder, the user's first, then the bundled. */

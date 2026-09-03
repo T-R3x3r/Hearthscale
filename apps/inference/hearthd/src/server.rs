@@ -382,7 +382,8 @@ fn read_json_file(path: &std::path::Path) -> serde_json::Value {
 async fn local_appearance() -> Response {
     let shared = crate::paths::shared_dir();
     let mut scheme = "system".to_string();
-    let mut theme_name: Option<String> = None;
+    let mut light_name: Option<String> = None;
+    let mut dark_name: Option<String> = None;
     for path in [
         shared.join("appearance.json"),
         crate::paths::data_dir().join("appearance.json"),
@@ -393,19 +394,22 @@ async fn local_appearance() -> Response {
                 scheme = s.to_string();
             }
         }
-        if let Some(t) = v.get("theme") {
-            theme_name = t.as_str().map(String::from);
+        if let Some(t) = v.get("light") {
+            light_name = t.as_str().map(String::from);
+        }
+        if let Some(t) = v.get("dark") {
+            dark_name = t.as_str().map(String::from);
         }
     }
-    let theme = theme_name.and_then(|folder| {
-        let dir = shared.join("themes").join(&folder);
-        let manifest = read_json_file(&dir.join("manifest.json"));
-        let name = manifest.get("name")?.as_str()?.to_string();
-        let light = std::fs::read_to_string(dir.join("light.css")).ok()?;
-        let dark = std::fs::read_to_string(dir.join("dark.css")).ok()?;
-        Some(json!({ "name": name, "light": light, "dark": dark }))
-    });
-    Json(json!({ "scheme": scheme, "theme": theme })).into_response()
+    // Each scheme wears its own colourway's sheet for that scheme.
+    let sheet = |folder: Option<String>, file: &str| -> Option<String> {
+        let dir = shared.join("themes").join(folder?);
+        read_json_file(&dir.join("manifest.json")).get("name")?.as_str()?;
+        std::fs::read_to_string(dir.join(file)).ok()
+    };
+    let light = sheet(light_name, "light.css");
+    let dark = sheet(dark_name, "dark.css");
+    Json(json!({ "scheme": scheme, "light": light, "dark": dark })).into_response()
 }
 
 /// The plugin catalog as the shell UI needs it: raw manifests, enabled

@@ -74,10 +74,13 @@ export function SettingsTitle({ title, sub }: { title: string; sub: string }) {
  *  @category Settings */
 export function SettingsSection({
   children,
+  icon,
   first,
   action,
 }: {
   children: ReactNode;
+  /** The section's mark, the same glyph the nav uses for the topic. */
+  icon?: ReactNode;
   first?: boolean;
   action?: ReactNode;
 }) {
@@ -96,7 +99,16 @@ export function SettingsSection({
         borderTop: first ? undefined : '1px solid var(--cardb)',
       }}
     >
-      <span>{children}</span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+        {icon && (
+          <span
+            style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)', flex: 'none' }}
+          >
+            {icon}
+          </span>
+        )}
+        {children}
+      </span>
       {action && (
         <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 400 }}>
           {action}
@@ -127,8 +139,8 @@ export function HelpTip({ text }: { text: string }) {
   );
 }
 
-/** The settings surface's one search field, on the shell's glass.
- *  @category Settings */
+/** The settings surface's search field: the shell's address-field recipe,
+ *  whose placeholder sits centred and slides left on focus. @category Settings */
 export function SettingsSearch({
   value,
   placeholder,
@@ -142,33 +154,28 @@ export function SettingsSearch({
 }) {
   return (
     <span
-      className="hs-glassbtn"
+      className="hs-url"
       style={{
+        position: 'relative',
         display: 'flex',
         alignItems: 'center',
-        gap: 8,
-        height: 32,
-        padding: '0 11px',
-        borderRadius: 9,
+        gap: 7,
+        height: 30,
+        padding: '0 10px',
+        borderRadius: 8,
+        border: '1px solid var(--tipline)',
+        boxSizing: 'border-box',
         ...style,
       }}
     >
-      <SearchGlyph size={13} style={{ color: 'var(--dim)', flex: 'none' }} />
+      <SearchGlyph size={12} style={{ color: 'var(--dim)', flex: 'none' }} />
       <input
-        className="hs-in"
-        value={value}
+        className="hs-in hs-urlin"
         placeholder={placeholder}
+        value={value}
         onChange={(e) => onChange(e.target.value)}
-        style={{
-          flex: 1,
-          minWidth: 0,
-          border: 'none',
-          outline: 'none',
-          background: 'transparent',
-          fontSize: 12.5,
-          color: 'var(--text)',
-        }}
       />
+      <span className="hs-urlph hs-ph-icon">{placeholder}</span>
     </span>
   );
 }
@@ -264,7 +271,6 @@ export function ToggleRow({
         alignItems: 'center',
         gap: 14,
         padding: '13px 2px',
-        borderBottom: '1px solid var(--line)',
         opacity: comingSoon ? 0.45 : undefined,
       }}
     >
@@ -312,7 +318,6 @@ export function InfoRow({
         alignItems: 'center',
         gap: 14,
         padding: '13px 2px',
-        borderBottom: '1px solid var(--line)',
       }}
     >
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -390,7 +395,7 @@ export function SettingsButton({
         cursor: 'pointer',
         userSelect: 'none',
         flex: 'none',
-        alignSelf: 'flex-start',
+        width: 'fit-content',
       }}
     >
       {icon}

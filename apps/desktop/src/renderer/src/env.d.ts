@@ -22,12 +22,16 @@ interface Window {
     token: string;
     appearance: {
       scheme: 'system' | 'light' | 'dark';
-      theme: string | null;
+      light: string | null;
+      dark: string | null;
       glass: number;
       uiSize: number;
       chatSize: number;
     };
-    colourway: { folder: string; name: string; light: string; dark: string } | null;
+    colourways: {
+      light: { folder: string; name: string; light: string; dark: string } | null;
+      dark: { folder: string; name: string; light: string; dark: string } | null;
+    };
     platform: string;
     home: string;
     openPath(path: string): Promise<string>;
@@ -72,7 +76,8 @@ interface Window {
     ): { folder: string; name: string; light: string; dark: string };
     setAppearance(next: {
       scheme: 'system' | 'light' | 'dark';
-      theme: string | null;
+      light: string | null;
+      dark: string | null;
       glass: number;
       uiSize: number;
       chatSize: number;

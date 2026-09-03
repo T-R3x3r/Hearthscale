@@ -5,11 +5,14 @@
  */
 import { useState, type ReactNode } from 'react';
 import {
+  MoonGlyph,
   PlusGlyph,
-  SettingsSection,
   SettingsButton,
+  SettingsSection,
   SettingsTitle,
+  SunGlyph,
   TrashGlyph,
+  UiIcon,
 } from '@hearthscale/ui';
 import { hex, parseHex, validColourwayName, type Hsl } from '../../../../../shared/colourway.ts';
 import {
@@ -43,78 +46,95 @@ function paletteOf(scheme: 'light' | 'dark', colourway: Colourway | null): Palet
 }
 
 function ShellPreview({ p, clip }: { p: Palette; clip?: string }) {
-  // The window's own proportions: a grab bar across the top, the sidebar
-  // under it with no fill of its own, and the main surface inset beside it.
-  const BAR = 11;
-  const SIDE = '27%';
-  const bar = (left: number, top: number, width: number, colour: string, opacity: number) => (
+  // The window's own layout: an empty grab bar, the sidebar's rows with no
+  // fill of their own, the main surface inset beside them, and the panel
+  // column at the right edge.
+  const BAR = 9;
+  const SIDE = '25%';
+  const RIGHT = '21%';
+  const bar = (
+    left: number | string,
+    top: number,
+    width: number | string,
+    colour: string,
+    opacity: number,
+    height = 3,
+  ) => (
     <div
       style={{
         position: 'absolute',
         left,
         top,
         width,
-        height: 3,
-        borderRadius: 1.5,
+        height,
+        borderRadius: height / 2,
         background: colour,
         opacity,
       }}
     />
   );
+  const pill = (top: number, width: number, hollow: boolean) => (
+    <div
+      style={{
+        position: 'absolute',
+        left: 7,
+        top,
+        width,
+        height: 6,
+        borderRadius: 3,
+        background: hollow ? 'transparent' : p.mut,
+        opacity: hollow ? 0.9 : 0.35,
+        boxShadow: hollow ? `inset 0 0 0 1px ${p.winb}` : undefined,
+      }}
+    />
+  );
   return (
     <div style={{ position: 'absolute', inset: 0, background: p.bg, clipPath: clip }}>
-      <div style={{ position: 'absolute', left: 7, top: 4, display: 'flex', gap: 1 }}>
-        {[3, 5, 4, 6].map((h, i) => (
-          <span
-            key={i}
-            style={{ width: 1.5, height: h, borderRadius: 0.75, background: p.accent }}
-          />
-        ))}
-      </div>
-      {bar(17, 5, 16, p.text, 0.75)}
-
       <div style={{ position: 'absolute', left: 0, top: BAR, bottom: 0, width: SIDE }}>
-        {bar(7, 4, 14, p.text, 0.7)}
-        {bar(11, 13, 20, p.mut, 0.5)}
-        {bar(11, 20, 15, p.mut, 0.5)}
-        {bar(11, 27, 18, p.mut, 0.5)}
+        {pill(4, 26, false)}
+        {pill(14, 30, true)}
+        {pill(24, 22, false)}
+        {pill(34, 28, false)}
+        {pill(44, 18, true)}
+        {pill(54, 24, false)}
       </div>
 
       <div
         style={{
           position: 'absolute',
-          left: `calc(${SIDE} + 4px)`,
-          right: 6,
+          left: `calc(${SIDE} + 3px)`,
+          right: `calc(${RIGHT} + 8px)`,
           top: BAR,
-          bottom: 6,
-          borderRadius: 7,
+          bottom: 5,
+          borderRadius: 6,
           background: p.win,
           border: `1px solid ${p.winb}`,
           boxSizing: 'border-box',
           overflow: 'hidden',
         }}
       >
-        {bar(9, 9, 26, p.text, 0.8)}
-        {bar(9, 16, 44, p.mut, 0.55)}
-        {bar(9, 23, 36, p.mut, 0.55)}
+        {bar(8, 8, 28, p.text, 0.85, 4)}
+        {bar(8, 16, '58%', p.mut, 0.5)}
+        {bar(8, 22, '44%', p.mut, 0.5)}
         <div
           style={{
             position: 'absolute',
-            right: 8,
-            top: 34,
-            width: 30,
-            height: 11,
+            right: 7,
+            top: 31,
+            width: '34%',
+            height: 12,
             borderRadius: 4,
             background: p.capt,
-            opacity: 0.5,
+            opacity: 0.55,
           }}
         />
+        {bar(8, 50, '50%', p.mut, 0.4)}
         <div
           style={{
             position: 'absolute',
-            left: 8,
-            right: 8,
-            bottom: 7,
+            left: 7,
+            right: 7,
+            bottom: 6,
             height: 15,
             borderRadius: 5,
             border: `1px solid ${p.winb}`,
@@ -132,6 +152,35 @@ function ShellPreview({ p, clip }: { p: Palette; clip?: string }) {
             }}
           />
         </div>
+      </div>
+
+      <div
+        style={{
+          position: 'absolute',
+          right: 5,
+          top: BAR,
+          bottom: 5,
+          width: RIGHT,
+          borderRadius: 6,
+          background: p.win,
+          border: `1px solid ${p.winb}`,
+          boxSizing: 'border-box',
+        }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            left: 5,
+            right: 5,
+            top: 8,
+            height: 9,
+            borderRadius: 4,
+            background: p.capt,
+            opacity: 0.5,
+          }}
+        />
+        {bar(5, 24, '70%', p.mut, 0.4)}
+        {bar(5, 30, '55%', p.mut, 0.4)}
       </div>
     </div>
   );
@@ -182,67 +231,143 @@ function Tile({
   );
 }
 
-/** One scheme's accent as the shell paints it, under a glass highlight. */
-function Swatch({ colour, size = 54 }: { colour: string; size?: number }) {
+/** One scheme's palette as an orb: its accent fading through its window
+ *  into its background, the way the shell wears them, with the scheme's mark
+ *  at the corner. A selected orb carries the ring; nothing else does. */
+function Orb({
+  p,
+  scheme,
+  selected,
+  onPick,
+  size = 66,
+}: {
+  p: Palette;
+  scheme: 'light' | 'dark';
+  selected: boolean;
+  onPick: () => void;
+  size?: number;
+}) {
   return (
     <span
+      onClick={(e) => {
+        e.stopPropagation();
+        onPick();
+      }}
+      title={scheme === 'light' ? 'Light' : 'Dark'}
       style={{
         position: 'relative',
         width: size,
         height: size,
         borderRadius: '50%',
-        background: colour,
-        boxShadow:
-          'inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.18)',
-        overflow: 'hidden',
+        background: `linear-gradient(135deg, ${p.accent} 0%, ${p.win} 52%, ${p.bg} 100%)`,
+        boxShadow: selected
+          ? `inset 0 1.5px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16), 0 0 0 3px var(--card), 0 0 0 5px var(--accent)`
+          : 'inset 0 1.5px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16), 0 2px 8px rgba(0,0,0,.18)',
+        cursor: selected ? undefined : 'pointer',
         flex: 'none',
+        transition: 'box-shadow 0.12s',
       }}
     >
       <span
         style={{
           position: 'absolute',
           inset: 0,
+          borderRadius: '50%',
           background:
-            'radial-gradient(120% 90% at 30% 0%, rgba(255,255,255,.45) 0%, rgba(255,255,255,0) 55%)',
+            'radial-gradient(120% 90% at 30% 0%, rgba(255,255,255,.4) 0%, rgba(255,255,255,0) 55%)',
         }}
       />
+      <span
+        style={{
+          position: 'absolute',
+          right: -3,
+          bottom: -3,
+          display: 'grid',
+          placeItems: 'center',
+          width: 22,
+          height: 22,
+          borderRadius: '50%',
+          background: 'var(--tipbg)',
+          boxShadow: 'inset 0 0 0 1px var(--cardb)',
+          color: 'var(--mut)',
+        }}
+      >
+        {scheme === 'light' ? <SunGlyph size={12} /> : <MoonGlyph size={12} />}
+      </span>
     </span>
   );
 }
 
-/** Which half of a colourway is which: light on the left, dark on the right. */
-function SchemeMark() {
+/** An empty orb: the maker's target for one scheme. */
+function EmptyOrb({ scheme, onPick }: { scheme: 'light' | 'dark'; onPick: () => void }) {
   return (
     <span
+      onClick={onPick}
+      title={scheme === 'light' ? 'Pick a light colour' : 'Pick a dark colour'}
+      className="hs-hovink"
       style={{
-        width: 15,
-        height: 15,
+        position: 'relative',
+        display: 'grid',
+        placeItems: 'center',
+        width: 66,
+        height: 66,
         borderRadius: '50%',
-        background: 'linear-gradient(90deg, #f4f4f6 0 50%, #17171b 50% 100%)',
+        color: 'var(--mut)',
         boxShadow: 'inset 0 0 0 1px var(--cardb)',
+        cursor: 'pointer',
         flex: 'none',
       }}
-    />
+    >
+      <PlusGlyph size={22} />
+      <span
+        style={{
+          position: 'absolute',
+          right: -3,
+          bottom: -3,
+          display: 'grid',
+          placeItems: 'center',
+          width: 22,
+          height: 22,
+          borderRadius: '50%',
+          background: 'var(--tipbg)',
+          boxShadow: 'inset 0 0 0 1px var(--cardb)',
+          color: 'var(--dim)',
+        }}
+      >
+        {scheme === 'light' ? <SunGlyph size={12} /> : <MoonGlyph size={12} />}
+      </span>
+    </span>
   );
 }
 
-/** The two orbs a colourway tile shows, with the light/dark mark between. */
-function Orbs({ lightColour, darkColour }: { lightColour: string; darkColour: string }) {
+/** A colourway: its name over two orbs, each picked on its own. */
+function ColourwayTile({
+  label,
+  children,
+  corner,
+}: {
+  label: string;
+  children: ReactNode;
+  corner?: ReactNode;
+}) {
   return (
     <div
       style={{
-        position: 'absolute',
-        inset: 0,
+        position: 'relative',
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
+        flexDirection: 'column',
         gap: 10,
-        background: 'var(--hov)',
+        padding: '18px 8px 10px',
+        borderRadius: 10,
+        background: 'var(--card)',
+        outline: '1px solid var(--cardb)',
+        outlineOffset: -1,
+        userSelect: 'none',
       }}
     >
-      <Swatch colour={lightColour} />
-      <SchemeMark />
-      <Swatch colour={darkColour} />
+      <div style={{ display: 'flex', justifyContent: 'center', gap: 22 }}>{children}</div>
+      <span style={{ fontSize: 12.5, color: 'var(--mut)', textAlign: 'center' }}>{label}</span>
+      {corner}
     </div>
   );
 }
@@ -317,7 +442,16 @@ function AccentPicker({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minWidth: 0 }}>
       <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-        <Swatch colour={hex(value)} size={30} />
+        <span
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: '50%',
+            background: hex(value),
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16)',
+            flex: 'none',
+          }}
+        />
         <span style={{ fontSize: 12.5, color: 'var(--text)', fontWeight: 600 }}>{title}</span>
         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5, color: 'var(--dim)' }}>
           {hex(value)}
@@ -384,6 +518,7 @@ function Stepper({
     <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       {button('−', value - step, value - step >= min)}
       <span
+        className="hs-setrow"
         style={{
           minWidth: 46,
           textAlign: 'center',
@@ -405,7 +540,6 @@ const rowStyle = {
   alignItems: 'center',
   gap: 14,
   padding: '13px 2px',
-  borderBottom: '1px solid var(--line)',
 } as const;
 
 interface Draft {
@@ -425,7 +559,7 @@ function newDraft(): Draft {
 }
 
 export function AppearancePage() {
-  const { prefs, colourway } = useAppearance();
+  const { prefs, light: lightWay, dark: darkWay } = useAppearance();
   const [draft, setDraftState] = useState<Draft | null>(null);
   const [made, setMade] = useState(0);
   const mine = new Set(window.hearthscale.userColourways());
@@ -436,8 +570,8 @@ export function AppearancePage() {
   const colourways = folders
     .map((folder) => window.hearthscale.loadColourway(folder))
     .filter((c): c is Colourway => c !== null);
-  const light = paletteOf('light', colourway);
-  const dark = paletteOf('dark', colourway);
+  const light = paletteOf('light', lightWay);
+  const dark = paletteOf('dark', darkWay);
 
   // Every change to a draft paints the shell behind the sheet; nothing is
   // written until Save, and leaving the draft puts the saved look back.
@@ -463,7 +597,7 @@ export function AppearancePage() {
     );
     setDraftState(null);
     setMade((n) => n + 1);
-    applyAppearance({ theme: folder });
+    applyAppearance({ light: folder, dark: folder });
   };
 
   const scheme = (id: 'system' | 'light' | 'dark', label: string, preview: ReactNode) => (
@@ -484,7 +618,9 @@ export function AppearancePage() {
         sub="How the shell looks. A colourway recolours it; the scheme picks its light or dark palette."
       />
       <span data-row="scheme" style={{ display: 'contents' }}>
-        <SettingsSection first>Colour scheme</SettingsSection>
+        <SettingsSection first icon={<UiIcon name="appearance" />}>
+          Colour scheme
+        </SettingsSection>
       </span>
       <div
         style={{
@@ -506,7 +642,7 @@ export function AppearancePage() {
         {scheme('dark', 'Dark', <ShellPreview p={dark} />)}
       </div>
 
-      <SettingsSection>
+      <SettingsSection icon={<UiIcon name="appearance" />}>
         <span data-row="colourway">Colourways</span>
       </SettingsSection>
       <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>
@@ -528,94 +664,74 @@ export function AppearancePage() {
           margin: '8px 0 6px',
         }}
       >
-        <Tile
-          label="Hearthscale"
-          selected={prefs.theme === null}
-          onClick={() => applyAppearance({ theme: null })}
-        >
-          <Orbs lightColour={BUILT_IN.light.accent} darkColour={BUILT_IN.dark.accent} />
-        </Tile>
+        <ColourwayTile label="Hearthscale">
+          <Orb
+            p={BUILT_IN.light}
+            scheme="light"
+            selected={prefs.light === null}
+            onPick={() => applyAppearance({ light: null })}
+          />
+          <Orb
+            p={BUILT_IN.dark}
+            scheme="dark"
+            selected={prefs.dark === null}
+            onPick={() => applyAppearance({ dark: null })}
+          />
+        </ColourwayTile>
         {colourways.map((c) => (
-          <Tile
+          <ColourwayTile
             key={c.folder}
             label={c.name}
-            selected={prefs.theme === c.folder}
-            onClick={() => applyAppearance({ theme: c.folder })}
+            corner={
+              mine.has(c.folder) ? (
+                <span
+                  className="hs-hovink"
+                  title={`Remove ${c.name}`}
+                  onClick={() => {
+                    applyAppearance({
+                      ...(prefs.light === c.folder && { light: null }),
+                      ...(prefs.dark === c.folder && { dark: null }),
+                    });
+                    window.hearthscale.deleteColourway(c.folder);
+                    setMade((n) => n + 1);
+                  }}
+                  style={{
+                    position: 'absolute',
+                    right: 5,
+                    top: 5,
+                    display: 'grid',
+                    placeItems: 'center',
+                    width: 22,
+                    height: 22,
+                    borderRadius: 7,
+                    background: 'var(--tipbg)',
+                    color: 'var(--bad)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <TrashGlyph size={12} />
+                </span>
+              ) : undefined
+            }
           >
-            <Orbs
-              lightColour={paletteOf('light', c).accent}
-              darkColour={paletteOf('dark', c).accent}
+            <Orb
+              p={paletteOf('light', c)}
+              scheme="light"
+              selected={prefs.light === c.folder}
+              onPick={() => applyAppearance({ light: c.folder })}
             />
-            {mine.has(c.folder) && (
-              <span
-                className="hs-hovink"
-                title={`Remove ${c.name}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (prefs.theme === c.folder) applyAppearance({ theme: null });
-                  window.hearthscale.deleteColourway(c.folder);
-                  setMade((n) => n + 1);
-                }}
-                style={{
-                  position: 'absolute',
-                  right: 5,
-                  top: 5,
-                  display: 'grid',
-                  placeItems: 'center',
-                  width: 22,
-                  height: 22,
-                  borderRadius: 7,
-                  background: 'var(--tipbg)',
-                  color: 'var(--bad)',
-                  cursor: 'pointer',
-                }}
-              >
-                <TrashGlyph size={12} />
-              </span>
-            )}
-          </Tile>
+            <Orb
+              p={paletteOf('dark', c)}
+              scheme="dark"
+              selected={prefs.dark === c.folder}
+              onPick={() => applyAppearance({ dark: c.folder })}
+            />
+          </ColourwayTile>
         ))}
-        <Tile label="New colourway" selected={false} onClick={() => setDraft(newDraft())}>
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 10,
-              background: 'var(--hov)',
-            }}
-          >
-            <span
-              style={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 54,
-                height: 54,
-                borderRadius: '50%',
-                color: 'var(--mut)',
-                boxShadow: 'inset 0 0 0 1px var(--cardb)',
-              }}
-            >
-              <PlusGlyph size={20} />
-            </span>
-            <SchemeMark />
-            <span
-              style={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 54,
-                height: 54,
-                borderRadius: '50%',
-                color: 'var(--mut)',
-                boxShadow: 'inset 0 0 0 1px var(--cardb)',
-              }}
-            >
-              <PlusGlyph size={20} />
-            </span>
-          </div>
-        </Tile>
+        <ColourwayTile label="New colourway">
+          <EmptyOrb scheme="light" onPick={() => setDraft(newDraft())} />
+          <EmptyOrb scheme="dark" onPick={() => setDraft(newDraft())} />
+        </ColourwayTile>
       </div>
       {draft && (
         <div
@@ -673,7 +789,7 @@ export function AppearancePage() {
         </div>
       )}
 
-      <SettingsSection>Glass</SettingsSection>
+      <SettingsSection icon={<UiIcon name="appearance" />}>Glass</SettingsSection>
       <div className="hs-setrow" data-row="glass" style={rowStyle}>
         <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={{ fontSize: 13.5, color: 'var(--text)' }}>Glass opacity</span>
@@ -703,7 +819,7 @@ export function AppearancePage() {
         />
       </div>
 
-      <SettingsSection>Typography</SettingsSection>
+      <SettingsSection icon={<UiIcon name="appearance" />}>Typography</SettingsSection>
       <div className="hs-setrow" data-row="uisize" style={rowStyle}>
         <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={{ fontSize: 13.5, color: 'var(--text)' }}>Interface size</span>

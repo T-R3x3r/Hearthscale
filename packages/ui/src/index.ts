@@ -191,6 +191,10 @@ export {
   EyeGlyph,
   TerminalGlyph,
   HammerGlyph,
+  BrainGlyph,
+  SunGlyph,
+  MoonGlyph,
+  ChatGlyph,
   CodeGlyph,
   CursorGlyph,
   ScrollGlyph,
@@ -224,6 +228,7 @@ export {
 } from './settings.js';
 
 export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
+export { UiIcon, setUiIcons, type UiIconName, type UiIconSet } from './ui-icons.js';
 export { ShellConfirm, type ShellConfirmProps } from './ShellConfirm.js';
 export { ShellTextSheet, type ShellTextSheetProps } from './ShellTextSheet.js';
 export {

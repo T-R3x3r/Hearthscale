@@ -7,7 +7,7 @@ import { useAppearance } from './appearance.tsx';
 import { Shell } from './shell/Shell.tsx';
 
 function App() {
-  const { prefs, colourway } = useAppearance();
+  const { prefs, light, dark } = useAppearance();
   useEffect(() => {
     window.hearthscale.setZoom(prefs.uiSize / 100);
   }, [prefs.uiSize]);
@@ -17,7 +17,7 @@ function App() {
   return (
     <ThemeRoot
       theme={prefs.scheme}
-      palettes={colourway ? { light: colourway.light, dark: colourway.dark } : undefined}
+      palettes={{ ...(light && { light: light.light }), ...(dark && { dark: dark.dark }) }}
       style={
         {
           height: '100vh',
