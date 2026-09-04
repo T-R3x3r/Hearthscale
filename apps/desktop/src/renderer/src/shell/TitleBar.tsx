@@ -169,7 +169,7 @@ export function TitleBar({
         <HelpGlyph size={20} />
       </UtilityButton>
       <UtilityButton label="Profile">
-        <PersonGlyph size={18.8} style={{ transform: 'translateY(0.4px)' }} />
+        <PersonGlyph size={18.5} style={{ transform: 'translateY(0.4px)' }} />
       </UtilityButton>
       <UtilityButton label="Settings" active={settingsOpen} onClick={onSettings}>
         <GearGlyph size={18} />
