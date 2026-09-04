@@ -160,15 +160,16 @@ export function TitleBar({
         </div>
       )}
       <span style={{ flex: 1 }} />
-      {/* The three marks fill their 24-unit boxes unevenly, so each takes
-          the size that makes them read as one weight, and the profile mark,
-          whose path stops short of its box's foot, drops to sit on the same
-          baseline as the other two. */}
+      {/* The three marks fill their 24-unit boxes unevenly: the circle
+          overshoots to read as the hexagon's size, and the profile mark's
+          path is a unit shorter than the hexagon's, so its box is a unit
+          larger and drops by half that unit, putting its ink on the same top
+          and bottom as the settings mark. */}
       <UtilityButton label="Help">
         <HelpGlyph size={20} />
       </UtilityButton>
       <UtilityButton label="Profile">
-        <PersonGlyph size={17} style={{ transform: 'translateY(1.5px)' }} />
+        <PersonGlyph size={19} style={{ transform: 'translateY(0.4px)' }} />
       </UtilityButton>
       <UtilityButton label="Settings" active={settingsOpen} onClick={onSettings}>
         <GearGlyph size={18} />
