@@ -161,12 +161,14 @@ export function TitleBar({
       )}
       <span style={{ flex: 1 }} />
       {/* The three marks fill their 24-unit boxes unevenly, so each takes
-          the size that makes them read as one weight. */}
+          the size that makes them read as one weight, and the profile mark,
+          whose path stops short of its box's foot, drops to sit on the same
+          baseline as the other two. */}
       <UtilityButton label="Help">
         <HelpGlyph size={20} />
       </UtilityButton>
       <UtilityButton label="Profile">
-        <PersonGlyph size={17} />
+        <PersonGlyph size={17} style={{ transform: 'translateY(1.5px)' }} />
       </UtilityButton>
       <UtilityButton label="Settings" active={settingsOpen} onClick={onSettings}>
         <GearGlyph size={18} />
