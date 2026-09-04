@@ -1,6 +1,6 @@
 import { SearchGlyph } from '@hearthscale/ui';
 
-// Search — solid-mark glyph in the shell's icon vocabulary.
+// Search — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

@@ -1,6 +1,6 @@
 import { SendGlyph } from '@hearthscale/ui';
 
-// Composer send — solid-mark glyph in the shell's icon vocabulary.
+// Composer send — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

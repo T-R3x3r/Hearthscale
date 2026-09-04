@@ -121,6 +121,16 @@ them in the light colorway. The big shell surfaces (Shell, Sidebar,
 TitleBar, ChatView, RightPanel, SettingsModal) stay app-side composition;
 only the reusable vocabulary lives in the package.
 
+## Re-sync 2026-09-04 — the shell's icons are Remix Icon
+
+The hand-drawn solid-mark set in `shell-icons.tsx` was replaced by Remix
+Icon (https://remixicon.com/, Apache-2.0), fill variants with line variants
+for arrows, chevrons, folders and search; the four sidebar and panel
+rectangles stayed. Each glyph names its Remix icon and
+`scripts/remix-icons.mjs` writes the path table from the `remixicon`
+package. The preview files describe their glyph as a Remix Icon. The
+transcript's tool marks (`chat-icons.tsx`) are a separate vocabulary.
+
 ## Re-sync risks
 
 - **Drift between the apps and `packages/ui`** is prevented only by code

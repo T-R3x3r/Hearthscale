@@ -144,8 +144,9 @@ export {
 } from './icons.js';
 
 /* The shell surface: the desktop client's glass shell primitives. The
-   solid-mark glyphs are its icon vocabulary; the popup primitives carry
-   the two frost recipes. All of it renders inside `.hs-shell`. */
+   Remix Icon glyphs (https://remixicon.com/) are its icon vocabulary; the
+   popup primitives carry the two frost recipes. All of it renders inside
+   `.hs-shell`. */
 export {
   HelpGlyph,
   PersonGlyph,

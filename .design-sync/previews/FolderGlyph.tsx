@@ -1,6 +1,6 @@
 import { FolderGlyph } from '@hearthscale/ui';
 
-// File-tree folder — solid-mark glyph in the shell's icon vocabulary.
+// File-tree folder — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

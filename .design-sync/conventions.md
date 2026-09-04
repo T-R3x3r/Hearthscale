@@ -49,11 +49,23 @@ The full vocabulary — use these names exactly:
 Four helper classes ship too: `hs-gold-text` (gradient text), `chat-markdown`
 (assistant prose), `hs-stream-tail` and `hs-caret` (the streaming caret).
 
+### Icons
+
+Every icon in the product is a **Remix Icon** — https://remixicon.com/
+(Apache-2.0). The shell's vocabulary is `packages/ui/src/shell-icons.tsx`,
+where each glyph names its icon by the name shown on remixicon.com; the
+paths come from the `remixicon` package through `scripts/remix-icons.mjs`.
+Fill variants throughout, line variants for arrows and chevrons, folders and
+search. A new mark is picked on remixicon.com and named there; nothing is
+drawn by hand. The four sidebar and panel marks are the shell's own
+rectangles, and the window's caption glyphs, the session status mark and
+the brand are not icons.
+
 ### The shell scope
 
 The desktop shell is a second, complete palette on the `.hs-shell` class —
 glass over a colour-blob field, with a solid inner window floating on it. It
-is what the shell primitives (`MenuSurface`, `Tip`, the solid-mark glyphs)
+is what the shell primitives (`MenuSurface`, `Tip`, the Remix Icon glyphs)
 read, so a preview that uses them wraps its stage in a `.hs-shell` div. A
 community theme restyles the product by overriding these, and nothing else:
 

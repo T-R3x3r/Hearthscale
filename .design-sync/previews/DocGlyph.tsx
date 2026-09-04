@@ -1,6 +1,6 @@
 import { DocGlyph } from '@hearthscale/ui';
 
-// File-tree document — solid-mark glyph in the shell's icon vocabulary.
+// File-tree document — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

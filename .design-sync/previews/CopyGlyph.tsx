@@ -1,6 +1,6 @@
 import { CopyGlyph } from '@hearthscale/ui';
 
-// Copy a user message — solid-mark glyph in the shell's icon vocabulary.
+// Copy a user message — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

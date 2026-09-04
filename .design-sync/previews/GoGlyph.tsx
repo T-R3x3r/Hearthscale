@@ -1,6 +1,6 @@
 import { GoGlyph } from '@hearthscale/ui';
 
-// Go to address — solid-mark glyph in the shell's icon vocabulary.
+// Go to address — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

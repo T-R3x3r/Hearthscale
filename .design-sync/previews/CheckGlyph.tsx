@@ -1,6 +1,6 @@
 import { CheckGlyph } from '@hearthscale/ui';
 
-// Confirmation tick — solid-mark glyph in the shell's icon vocabulary.
+// Confirmation tick — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

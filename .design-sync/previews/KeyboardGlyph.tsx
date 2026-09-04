@@ -1,6 +1,6 @@
 import { KeyboardGlyph } from '@hearthscale/ui';
 
-// Keybinding settings — solid-mark glyph in the shell's icon vocabulary.
+// Keybinding settings — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

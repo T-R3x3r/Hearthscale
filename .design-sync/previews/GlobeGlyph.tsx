@@ -1,6 +1,6 @@
 import { GlobeGlyph } from '@hearthscale/ui';
 
-// Browser globe — solid-mark glyph in the shell's icon vocabulary.
+// Browser globe — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

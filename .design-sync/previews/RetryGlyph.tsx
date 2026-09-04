@@ -1,6 +1,6 @@
 import { RetryGlyph } from '@hearthscale/ui';
 
-// Regenerate a turn — solid-mark glyph in the shell's icon vocabulary.
+// Regenerate a turn — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

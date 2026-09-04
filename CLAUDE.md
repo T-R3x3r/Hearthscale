@@ -49,7 +49,9 @@ in place.
 
 `web/brand/` holds the brand assets; the shipped site is `apps/landing`. The
 design vocabulary's source of truth is `.design-sync/`; `packages/ui`
-implements it and is the only source of UI components.
+implements it and is the only source of UI components. Every icon comes from
+Remix Icon (https://remixicon.com/), named in `packages/ui/src/shell-icons.tsx`,
+never drawn by hand.
 
 **Three documents are canon**: `docs/PLATFORM.md` (the platform plan, dated
 decisions, the build order, what is open), `docs/DESKTOP.md` (the desktop

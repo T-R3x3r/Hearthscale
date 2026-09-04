@@ -1,6 +1,6 @@
 import { ArchiveGlyph } from '@hearthscale/ui';
 
-// Archive — solid-mark glyph in the shell's icon vocabulary.
+// Archive — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

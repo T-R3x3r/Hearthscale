@@ -1,6 +1,6 @@
 import { ExpandGlyph } from '@hearthscale/ui';
 
-// Panel full-width — solid-mark glyph in the shell's icon vocabulary.
+// Panel full-width — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

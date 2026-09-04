@@ -1,6 +1,6 @@
 import { PlugGlyph } from '@hearthscale/ui';
 
-// Provider integration — solid-mark glyph in the shell's icon vocabulary.
+// Provider integration — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

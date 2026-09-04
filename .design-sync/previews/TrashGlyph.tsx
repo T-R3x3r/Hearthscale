@@ -1,6 +1,6 @@
 import { TrashGlyph } from '@hearthscale/ui';
 
-// Delete — solid-mark glyph in the shell's icon vocabulary.
+// Delete — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

@@ -20,7 +20,7 @@ Scopes:
 | `hs-shell`                                         | the frame root carrying the shell token set                   |
 | `hs-side`                                          | the sidebar column                                            |
 | `hs-plugrow`                                       | one app row in the sidebar                                    |
-| `hs-projrow`, `hs-flap`                            | a project row in the sidebar, the folder flap that leans open |
+| `hs-projrow`                                       | a project row in the sidebar                                  |
 | `hs-sess`, `hs-sessrow`, `hs-stitle`               | a session list, one session row, its title                    |
 | `hs-rowact`                                        | the actions that appear on a hovered row                      |
 | `hs-pinned`                                        | the pin mark on a pinned session row                          |

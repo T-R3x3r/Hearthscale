@@ -1,6 +1,6 @@
 import { PlusGlyph } from '@hearthscale/ui';
 
-// New session, new tab — solid-mark glyph in the shell's icon vocabulary.
+// New session, new tab — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

@@ -1,6 +1,6 @@
 import { MarketGlyph } from '@hearthscale/ui';
 
-// Community marketplace — solid-mark glyph in the shell's icon vocabulary.
+// Community marketplace — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

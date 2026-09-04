@@ -269,9 +269,18 @@ failure colour.
 the interface names a topic — a nav row, an app or plugin kind — draws
 `UiIcon` by role. The transcript's tool marks are not in it.
 
-**Icon sets and fonts are drop-in folders.** The only icon set and the only
-font stack in the code are the shell's own, shown as **Default**. Every glyph
-in `shell-icons.tsx` has a role name, and an icon set is a folder under
+**The icons are Remix Icon.** The built-in set, shown as **Default**, is
+Remix Icon — https://remixicon.com/ (Apache-2.0): fill variants throughout,
+line variants for arrows and chevrons, folders and search, and the four
+sidebar and panel marks the shell's own rectangles. Each glyph in
+`packages/ui/src/shell-icons.tsx` names its icon by its remixicon.com name,
+and `scripts/remix-icons.mjs` writes the path table from the `remixicon`
+package before every build. Every mark the product adds is picked on
+remixicon.com and named there; nothing is drawn by hand.
+
+**Icon sets and fonts are drop-in folders.** The only font stack in the code
+is the shell's own, shown as **Default**. Every glyph in `shell-icons.tsx`
+has a role name, and an icon set is a folder under
 `<shared>/icons/<name>/` holding `manifest.json` (`{ "name" }`) and one
 monochrome SVG per role it covers, named `<role>.svg`; each is drawn as a
 mask in the text colour, and a role the folder leaves out keeps the built-in

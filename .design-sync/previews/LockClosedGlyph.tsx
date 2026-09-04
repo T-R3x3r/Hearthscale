@@ -1,6 +1,6 @@
 import { LockClosedGlyph } from '@hearthscale/ui';
 
-// Access locked down — solid-mark glyph in the shell's icon vocabulary.
+// Access locked down — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

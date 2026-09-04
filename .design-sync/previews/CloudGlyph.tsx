@@ -1,6 +1,6 @@
 import { CloudGlyph } from '@hearthscale/ui';
 
-// Cloud model — solid-mark glyph in the shell's icon vocabulary.
+// Cloud model — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',
