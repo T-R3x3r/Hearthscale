@@ -290,7 +290,9 @@ side-narrow, panel-closed, panel-open, market, folder, doc, back, forward,
 reload, expand, search, go, send, retry, edit, attach-plus, lock-closed,
 lock-open, palette, keyboard, package, plug, clock, eye, terminal, brain, sun,
 moon, chat, hammer, code, cursor, scroll, image, fork, tree-chevron,
-project-open, project-closed, tune, copy, close, globe. A font is a folder
+project-open, project-closed, project-open-empty, project-closed-empty (a
+project with no sessions is drawn in outline), tune, copy, close, globe. A
+font is a folder
 under `<shared>/fonts/<name>/` holding `manifest.json` — `name`, the `app`
 stack, an optional `mono` stack, and `faces` naming font files beside it
 with their family, weight and style — which the shell registers as

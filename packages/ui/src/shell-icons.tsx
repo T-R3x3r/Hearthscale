@@ -108,7 +108,7 @@ function glyph(role: string, d: string) {
 /** Help. @category Icons */
 export const HelpGlyph = remix('help', 'question-fill');
 /** Profile. @category Icons */
-export const PersonGlyph = remix('person', 'user-3-fill');
+export const PersonGlyph = remix('person', 'user-fill');
 /** Settings. @category Icons */
 export const GearGlyph = remix('gear', 'settings-fill');
 /** Horizontal overflow. @category Icons */
@@ -221,12 +221,28 @@ export const CloseGlyph = remix('close', 'close-line', 12);
 /** Browser globe. @category Icons */
 export const GlobeGlyph = remix('globe', 'global-line');
 
-const ProjectOpenGlyph = remix('project-open', 'folder-open-fill');
-const ProjectClosedGlyph = remix('project-closed', 'folder-fill');
+const PROJECT = {
+  open: remix('project-open', 'folder-open-fill'),
+  closed: remix('project-closed', 'folder-fill'),
+  emptyOpen: remix('project-open-empty', 'folder-open-line'),
+  emptyClosed: remix('project-closed-empty', 'folder-line'),
+};
 
-/** A project folder, open with its list or closed. @category Icons */
-export function ProjectGlyph({ open, size = 16, style }: GlyphProps & { open: boolean }) {
-  const Glyph = open ? ProjectOpenGlyph : ProjectClosedGlyph;
+/** A project folder, open with its list or closed; one with no sessions
+ *  inside is drawn in outline. @category Icons */
+export function ProjectGlyph({
+  open,
+  empty,
+  size = 16,
+  style,
+}: GlyphProps & { open: boolean; empty: boolean }) {
+  const Glyph = empty
+    ? open
+      ? PROJECT.emptyOpen
+      : PROJECT.emptyClosed
+    : open
+      ? PROJECT.open
+      : PROJECT.closed;
   return <Glyph size={size} {...(style && { style })} />;
 }
 

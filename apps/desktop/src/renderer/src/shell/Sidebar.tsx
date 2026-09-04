@@ -696,7 +696,7 @@ export function Sidebar(props: SidebarProps) {
               flex: 'none',
             }}
           >
-            <ProjectGlyph open={open} size={16} />
+            <ProjectGlyph open={open} empty={count === 0} size={16} />
           </span>
           {props.renamingProject === project.id ? (
             <NameField
@@ -770,7 +770,7 @@ export function Sidebar(props: SidebarProps) {
             color: 'var(--mut)',
           }}
         >
-          <ProjectGlyph open={false} size={16} />
+          <ProjectGlyph open={false} empty size={16} />
         </span>
         <NameField
           bold
