@@ -270,9 +270,9 @@ the interface names a topic — a nav row, an app or plugin kind — draws
 `UiIcon` by role. The transcript's tool marks are not in it.
 
 **The icons are Remix Icon.** The built-in set, shown as **Default**, is
-Remix Icon — https://remixicon.com/ (Apache-2.0): fill variants throughout,
-line variants for arrows and chevrons, folders and search, and the four
-sidebar and panel marks the shell's own rectangles. Each glyph in
+Remix Icon — https://remixicon.com/ (Apache-2.0): fill variants by default,
+line variants where a lighter mark reads better, and the four sidebar and
+panel marks the shell's own rectangles. Each glyph in
 `packages/ui/src/shell-icons.tsx` names its icon by its remixicon.com name,
 and `scripts/remix-icons.mjs` writes the path table from the `remixicon`
 package before every build. Every mark the product adds is picked on

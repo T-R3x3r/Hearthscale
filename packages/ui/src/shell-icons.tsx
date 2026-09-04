@@ -2,8 +2,9 @@
  * The shell's icon vocabulary. The built-in set is Remix Icon
  * (https://remixicon.com/, Apache-2.0): each glyph names its Remix icon,
  * whose path `remix-paths.ts` holds on the 24-unit viewBox. Fill variants
- * throughout; line variants for arrows and chevrons, folders and search.
- * The four sidebar and panel marks are the shell's own rectangles. Every
+ * by default; line variants where a lighter mark reads better, and the
+ * names below are the record of which. The four sidebar and panel marks
+ * are the shell's own rectangles. Every
  * glyph has a role name, and a drop-in set — a folder of monochrome SVGs
  * named by role — replaces the marks it covers through `setIconSet`, each
  * SVG drawn as a mask in the text colour. The window's caption glyphs, the
@@ -107,7 +108,7 @@ function glyph(role: string, d: string) {
 /** Help. @category Icons */
 export const HelpGlyph = remix('help', 'question-fill');
 /** Profile. @category Icons */
-export const PersonGlyph = remix('person', 'user-fill');
+export const PersonGlyph = remix('person', 'user-3-fill');
 /** Settings. @category Icons */
 export const GearGlyph = remix('gear', 'settings-fill');
 /** Horizontal overflow. @category Icons */
@@ -129,9 +130,9 @@ export const ChevronRightGlyph = remix('chevron-right', 'arrow-right-s-line');
 /** Disclosure, open; dropdowns. @category Icons */
 export const ChevronDownGlyph = remix('chevron-down', 'arrow-down-s-line');
 /** Local device model. @category Icons */
-export const LaptopGlyph = remix('laptop', 'computer-fill');
+export const LaptopGlyph = remix('laptop', 'cpu-line');
 /** Cloud model. @category Icons */
-export const CloudGlyph = remix('cloud', 'cloud-fill');
+export const CloudGlyph = remix('cloud', 'cloud-line');
 /** Confirmation tick. @category Icons */
 export const CheckGlyph = remix('check', 'check-fill');
 /** Sidebar expanded. @category Icons */
@@ -178,7 +179,7 @@ export const LockOpenGlyph = remix('lock-open', 'lock-unlock-fill');
 /** Appearance settings. @category Icons */
 export const PaletteGlyph = remix('palette', 'palette-fill');
 /** Keybinding settings. @category Icons */
-export const KeyboardGlyph = remix('keyboard', 'keyboard-fill');
+export const KeyboardGlyph = remix('keyboard', 'keyboard-box-fill');
 /** Plugin package. @category Icons */
 export const PackageGlyph = remix('package', 'box-3-fill');
 /** Provider integration. @category Icons */
@@ -218,10 +219,10 @@ export const CopyGlyph = remix('copy', 'file-copy-fill', 13);
 /** Close cross, as the tab closers draw it. @category Icons */
 export const CloseGlyph = remix('close', 'close-line', 12);
 /** Browser globe. @category Icons */
-export const GlobeGlyph = remix('globe', 'global-fill');
+export const GlobeGlyph = remix('globe', 'global-line');
 
-const ProjectOpenGlyph = remix('project-open', 'folder-open-line');
-const ProjectClosedGlyph = remix('project-closed', 'folder-line');
+const ProjectOpenGlyph = remix('project-open', 'folder-open-fill');
+const ProjectClosedGlyph = remix('project-closed', 'folder-fill');
 
 /** A project folder, open with its list or closed. @category Icons */
 export function ProjectGlyph({ open, size = 16, style }: GlyphProps & { open: boolean }) {

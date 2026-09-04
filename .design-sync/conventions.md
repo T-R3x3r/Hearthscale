@@ -55,8 +55,9 @@ Every icon in the product is a **Remix Icon** — https://remixicon.com/
 (Apache-2.0). The shell's vocabulary is `packages/ui/src/shell-icons.tsx`,
 where each glyph names its icon by the name shown on remixicon.com; the
 paths come from the `remixicon` package through `scripts/remix-icons.mjs`.
-Fill variants throughout, line variants for arrows and chevrons, folders and
-search. A new mark is picked on remixicon.com and named there; nothing is
+Fill variants by default, line variants where a lighter mark reads better;
+the names in `shell-icons.tsx` are the record of which. A new mark is picked
+on remixicon.com and named there; nothing is
 drawn by hand. The four sidebar and panel marks are the shell's own
 rectangles, and the window's caption glyphs, the session status mark and
 the brand are not icons.
