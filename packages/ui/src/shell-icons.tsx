@@ -108,7 +108,7 @@ function glyph(role: string, d: string) {
 /** Help. @category Icons */
 export const HelpGlyph = remix('help', 'question-fill');
 /** Profile. @category Icons */
-export const PersonGlyph = remix('person', 'user-fill');
+export const PersonGlyph = remix('person', 'user-3-fill');
 /** Settings. @category Icons */
 export const GearGlyph = remix('gear', 'settings-fill');
 /** Horizontal overflow. @category Icons */
