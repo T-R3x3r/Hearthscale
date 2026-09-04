@@ -25,13 +25,11 @@ const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties;
 
 function UtilityButton({
   label,
-  size,
   active,
   onClick,
   children,
 }: {
   label: string;
-  size: number;
   /** Lit while the surface the button opens is showing. */
   active?: boolean;
   onClick?: () => void;
@@ -48,7 +46,6 @@ function UtilityButton({
         width: 34,
         height: 34,
         cursor: 'pointer',
-        fontSize: size,
         color: active ? 'var(--text)' : undefined,
         ...noDrag,
       }}
@@ -163,13 +160,15 @@ export function TitleBar({
         </div>
       )}
       <span style={{ flex: 1 }} />
-      <UtilityButton label="Help" size={18}>
-        <HelpGlyph size={18} />
+      {/* The three marks fill their 24-unit boxes unevenly, so each takes
+          the size that makes them read as one weight. */}
+      <UtilityButton label="Help">
+        <HelpGlyph size={20} />
       </UtilityButton>
-      <UtilityButton label="Profile" size={19}>
-        <PersonGlyph size={19} />
+      <UtilityButton label="Profile">
+        <PersonGlyph size={17} />
       </UtilityButton>
-      <UtilityButton label="Settings" size={18} active={settingsOpen} onClick={onSettings}>
+      <UtilityButton label="Settings" active={settingsOpen} onClick={onSettings}>
         <GearGlyph size={18} />
       </UtilityButton>
       {isMac ? (
