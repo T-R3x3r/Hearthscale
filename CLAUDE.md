@@ -57,8 +57,11 @@ never drawn by hand.
 decisions, the build order, what is open), `docs/DESKTOP.md` (the desktop
 client plan: the shell, its settings, sidebar and transcript, and the platform
 pieces those need) and `docs/SOMEDAY.md` (deferred ideas with their triggers).
-Nothing else in `docs/` exists. A decision that is in neither plan is not
-decided.
+`docs/launch/` holds the pre-launch plan: its README is the build order, its
+numbered files are the category plans, and `OPEN-QUESTIONS.md` is what the
+user must still decide. It proposes; nothing in it is decided until a slice
+lands and writes its canon changes into the three documents. Nothing else in
+`docs/` exists. A decision that is in neither plan is not decided.
 
 **Pricing and legal are the open areas** and must not be assumed. Everything
 `PLATFORM.md` decides is settled — follow it rather than re-deciding.

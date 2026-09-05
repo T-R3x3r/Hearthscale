@@ -18,8 +18,8 @@ open and what is blocked on a human. [`docs/DESKTOP.md`](docs/DESKTOP.md) is
 the desktop client plan: the shell, its settings surface, sidebar and
 transcript, and the platform pieces those need, with its own dated decisions
 and build order. [`docs/SOMEDAY.md`](docs/SOMEDAY.md) holds deferred ideas
-with the trigger that would move each into a plan. Nothing else in `docs/`
-exists, and a decision that is in neither plan is not decided. The
+with the trigger that would move each into a plan. [`docs/launch/`](docs/launch/) holds the pre-launch plan: a build order, eleven
+category plans, the open questions and their research — proposals, decided only when a slice lands its canon changes. Nothing else in `docs/` exists, and a decision that is in neither plan is not decided. The
 design vocabulary's source of truth is [`.design-sync/`](.design-sync/);
 [`packages/ui`](packages/ui/src) implements it.
 
@@ -138,7 +138,7 @@ examples/
 tools/
   create-hearthscale-app/
                The scaffolder: the smallest app that runs.
-docs/          PLATFORM.md, DESKTOP.md and SOMEDAY.md. Nothing else.
+docs/          PLATFORM.md, DESKTOP.md, SOMEDAY.md and launch/ (the pre-launch plan and its research). Nothing else.
 web/brand/     Brand assets: the mark, the icon set, and the scripts that regenerate them.
 infra/caddy/   The public router container for the site and the api.
 .design-sync/  The design system's vocabulary and conventions — the source of truth.
@@ -211,8 +211,10 @@ user-facing surface.
   platform decision goes to `PLATFORM.md` (strike it from §14); a client
   decision goes to `DESKTOP.md` §1; where a client decision changes a
   `PLATFORM.md` reference table, that table gets a one-line pointer. A
-  deferred idea goes to `docs/SOMEDAY.md` with its trigger. No other planning
-  documents are created.
+  deferred idea goes to `docs/SOMEDAY.md` with its trigger. The pre-launch
+  plan in `docs/launch/` proposes; a proposal becomes a decision only when the
+  slice that builds it writes the change into one of those three files, dated.
+  No other planning documents are created.
 - **Brand changes go through `web/brand/`**: everything visual is regenerable
   from `web/brand/mark.svg` plus the two gradient stops.
 - **`packages/contract` is hand-mirrored in Rust.** The TypeScript shapes in
