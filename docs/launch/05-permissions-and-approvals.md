@@ -23,8 +23,9 @@ code. Every path is relative to `C:\Users\Bebob\Dropbox\Coding_Projects\Hearthsc
 
 Sources: `_research/codebase-permissions.md` (the whole file, in particular §§3, 4,
 6, 7, 9, 10), `_research/codebase-canon-digest.md` §5 and §12, `_research/ext-lmstudio-approvals.md`
-§§2, 3, 5, and `_research/codebase-desktop-shell.md` §§5.4, 5.5, 6.4. Every line
-reference below was re-read in the repository.
+§§2, 3, 5, `_research/ext-sandbox-mac-linux.md` §§0-4 and 6, and
+`_research/codebase-desktop-shell.md` §§5.4, 5.5, 6.4. Every line reference below
+was re-read in the repository.
 
 ### The mechanism today
 
@@ -43,8 +44,9 @@ Canon `PLATFORM.md` §4.4 fixes a seven-step ladder and one switch:
 `ConsentBroker.gateFor` (`packages/platform/src/consent.ts:153-233`) implements
 it. The gate is built per turn at `packages/platform/src/server.ts:1724` with
 `cwd = homedir()` and is the single seam the agent loop calls before every tool
-body (`packages/agent/src/loop.ts:158`). The state is
-`TrustState { global: boolean; apps: string[] }`
+body (`packages/agent/src/loop.ts:158`). It is already asynchronous
+(`consent.ts:155`), which is what lets a decision await something slower than a
+comparison. The state is `TrustState { global: boolean; apps: string[] }`
 (`packages/contract/src/platform.ts:52-56`), stored in `<data>/trust.json` by
 `TrustStore` (`packages/platform/src/trust.ts`), read live through
 `skipCovers(appId)`, written through `PUT /trust`
@@ -137,7 +139,10 @@ principal-scoped, deduped, revocable, listed on `GET /grant` and logged. The
 deny-read set is computed once at boot (`deny-read.ts:11-59`) and applied in the
 gate, `/fs/list`, `/fs/read` and the sandbox policy. Cards render core-computed
 facts and keep app prose separate. `POST /ask/:id` re-resolves any riding path on
-the daemon.
+the daemon. Compaction already shows how a second, non-transcript model call is
+made and recorded: the utility model, the same `InferenceProvider.complete`, a
+prompt built in process, and an entry naming the model it used
+(`packages/agent/src/compaction.ts:86-101`).
 
 ### What is missing
 
@@ -149,7 +154,7 @@ the daemon.
   principle 2.
 - `consent.ts:170` returns `{ run: true, by: 'grant' }` for **every** connector
   tool before the mutating test. No connector tool ever asks, at any setting. On
-  Windows `canFenceConnectors()` is false (`sandbox.ts:170-172`), so a
+  Windows `canFenceConnectors()` is false (`sandbox.ts:170-171`), so a
   third-party MCP server has neither a fence nor a card.
 - Canon §4.5's unattended behaviour. `consent.ts:73-96` has no attached-surface
   check, raises no notification and caps nothing; an unattended turn parks ten
@@ -166,10 +171,8 @@ the daemon.
   and the deny-read test only when a path resolved (`consent.ts:163`), and
   `pathOf` (`consent.ts:239-246`) resolves a path for `read`, `write` and `edit`
   and for nothing else. A `bash` command carries no path. Where §9 enforces, the
-  sandbox policy carries both lists instead (`sandbox.ts:255-261`:
-  `denyWrite = [dataRoot, appsDir]`, `denyRead` from the same set); where it
-  reports `none`, nothing carries them for a command. This is the permissions
-  digest's finding 9, and it decides how the floor may be printed — see D-4.
+  sandbox policy carries both lists instead (`sandbox.ts:259-261`); where it
+  reports `none`, nothing carries them for a command.
 - **A third shell card shape nothing has classified.** `sandbox.ts:415-425`
   raises `sandbox.violation` with facts `{ tool: 'bash', command, notPreChecked: true }`
   — no `paths`, no `hosts` — for any command that passes the 10 s quiet wall.
@@ -189,54 +192,83 @@ the daemon.
 - **`schedule` has no level semantics at all.** The first runtime
   `schedule.create` raises a card and mints a `schedule` grant
   (`apps.ts:1250-1265`) with no `sessionId` and no `signal`.
+- **The fence is Windows-only, and off Windows the probe says otherwise.**
+  `probeNow`'s non-Windows branch (`sandbox.ts:140-156`) runs a dependency check
+  and then reports `enforced` for all four fields without ever initialising, so a
+  Linux machine whose AppArmor policy blocks the user namespaces bubblewrap needs
+  reports "Enforced through bubblewrap and seccomp" while every wrapped command
+  fails to start. Two more holes sit behind it: `SandboxManager.initialize` is
+  called with one argument (`sandbox.ts:229`), so the log monitor that feeds the
+  violation store on macOS and Linux never runs and no filesystem denial there
+  ever reaches a card; and the stderr fallback (`sandbox.ts:365`) matches
+  `EACCES|EPERM|Permission denied|…` but not Linux's `EROFS` / "Read-only file
+  system", which is what a denied write says under a read-only bind mount. The
+  Permissions page compounds it: the "Set up (administrator)" button is drawn on
+  any machine that is not enforcing (`Permissions.tsx:90-97`) while
+  `setupWindowsSandbox` refuses off Windows (`sandbox.ts:502`).
 
 ## What we copy, and from whom
 
 Everything in quotation marks was fetched from the named URL by
-`_research/ext-lmstudio-approvals.md`; the placement claim is marked inferred
-there and is repeated as inferred here.
+`_research/ext-lmstudio-approvals.md` or `_research/ext-sandbox-mac-linux.md`; a
+placement claim marked inferred there is repeated as inferred here.
 
 **LM Studio Bionic 1.1.0** (2026-08-27) — <https://lmstudio.ai/changelog/bionic-v1.1.0>
 and <https://lmstudio.ai/blog/how-auto-review-works>. This is the system Simon
-means. Changelog, verbatim: "Composer controls for **disabled, manual review,
-auto review, and allow-all** shell modes."
+means, and it is copied in both halves. Changelog, verbatim: "Composer controls
+for **disabled, manual review, auto review, and allow-all** shell modes."
 
 Copied: the **placement** (a control on the message box, not a settings-only
 switch — inferred from "Composer controls for … shell modes" plus "Bionic's
 command approval menu"); the **shape** (a small number of named levels rather
 than a checkbox matrix); the **plain-noun naming** with no scare words; the
-**hard ceiling printed with the picker** — "If a command is too destructive … we
-never run it, even if the user explicitly allows it."
+**hard ceiling printed with the picker**; and the **Auto Review pipeline itself**
+— a deterministic Shell Judge that approves known-safe command shapes, then a
+reviewer turn when the judge abstains, scoring risk, authorisation and
+correctness on three separate axes. Three of its rules are copied verbatim:
+reject unknown AST shapes rather than guessing; reject every environment-variable
+assignment ("`GIT_EXTERNAL_DIFF='touch /tmp/pwned #'`"); and "we never tell the
+model if a command is rejected. We always fall back to the human."
 
-Adapted: Bionic's levels gate the shell only, with MCP tools on a separate
-per-tool grant. Hearthscale's level gates every tool class, because the core
-already computes `mutating` and `outbound` for every tool and one dial over both
-is simpler than two dials.
+Adapted, in four places. Bionic's levels gate the shell only, with MCP tools on a
+separate per-tool grant; Hearthscale's level gates every tool class, because the
+core already computes `mutating` and `outbound` for every tool and one dial over
+both is simpler than two dials. Bionic parses two grammars; Hearthscale parses
+one, because every platform runs bash — Git Bash on Windows, `/bin/bash`
+elsewhere (`packages/agent/src/tools/shell.ts:10-11, 26-48`) — so there is no
+PowerShell parser and no second rule table. Bionic's `too_destructive` verdict
+never runs, "even if the user explicitly allows it"; here it falls back to the
+human, because a model's verdict is not enforcement and the things that cannot be
+talked past must be the ones the machine holds — the deny list, the deny-read set
+and the fence. And Bionic runs its reviewer as a companion session joined at sync
+points; Hearthscale has no turn checkpoints, so the verdict rides the call's own
+`consent` entry instead.
 
 Not copied: Bionic's fourth level, **Disabled**, which removes the shell tool
 from the model entirely. Hearthscale has no level that takes a tool away,
 because the tool set is resolved from the app's manifest at the turn boundary
 and a level that edited it would be a second place a capability lives beside the
 manifest and the grant list. A user who wants an app without a shell installs an
-app without a shell. That sentence is dated in the `DESKTOP.md` D19 change below,
-because `packages/ui/src/Composer.tsx:14-18`'s "There is no 'off'" is a
-design-system assertion and not a decision.
+app without a shell. `packages/ui/src/Composer.tsx:14-18`'s "There is no 'off'"
+is a design-system assertion in code, and the sentence above is the decision.
 
-Not copied: the Auto Review pipeline. **Open question 9** puts that decline to
-Simon, because it is this plan's largest departure from his own words. Bionic
-parses each command to an AST (mvdan/sh, BSD-3-Clause, <https://github.com/mvdan/sh>;
-PowerShell's own parser, MIT), extracts a `ShellCapability`, matches it against a
-rule DSL, and falls back to a reviewer subagent scoring risk, authorisation and
-correctness. That is 11,651 tests of machinery to reach a claimed 82 %
-auto-approval. Hearthscale already owns the deterministic half in a stronger
-form: the sandbox's **quiet tier** (`PLATFORM.md` §9) is enforcement, not
-analysis, so it cannot be talked past. Building a second, weaker analyser beside
-it fails principle 5.
+Not copied: Bionic's 11,651-test rule table as a launch deliverable. The judge
+ships with a small table of read-only shapes and abstains on everything else,
+because an abstention costs one small model call and a wrong rule costs a silent
+approval.
 
-Three Bionic rules are recorded here for the day a reviewer ever lands: reject
-unknown AST shapes rather than guessing; reject every environment-variable
-assignment; and "we never tell the model if a command is rejected. We always fall
-back to the human."
+**Anthropic's sandbox runtime** — `@anthropic-ai/sandbox-runtime`, Apache-2.0,
+already a dependency (`packages/platform/package.json:13`,
+`apps/desktop/package.json:29`) and already the whole of §9's Windows
+enforcement. Simon's words for the macOS and Linux fences are "the same way
+claude code does it", and this package is literally that: it is the mechanism
+Claude Code's own sandboxed Bash tier uses. Copied by depending on it, not by
+forking it — `sandbox-exec` with a Seatbelt profile generated per command on
+macOS, bubblewrap with `--unshare-net` and a vendored seccomp filter on Linux,
+one proxy pair for the domain allow-list on both. The two profile generators are
+2,541 lines that cannot be separated from the 13,376-line `dist` around them, and
+two of the binaries cannot be rebuilt from source we hold
+(`_research/ext-sandbox-mac-linux.md` §5).
 
 **Codex CLI** — <https://learn.chatgpt.com/docs/agent-approvals-security>. Copied
 the conceptual split, verbatim: "Sandbox Mode defines *what operations are
@@ -251,13 +283,14 @@ design below.
 structural idea: a published list headed *"Actions no mode auto-approves"*, and
 the rule "Deny rules block in every mode, including `bypassPermissions`."
 Hearthscale states its floor in the picker itself rather than only in a document,
-and states the floor's own limit in the same place (D-4).
+and states the floor's own limit in the same place.
 
 **Cursor** — <https://cursor.com/docs/agent/security/run-modes>. Copied nothing
 in mechanism. Taken as evidence: Cursor's earlier command **denylist** was
 publicly broken (<https://www.backslash.security/blog/cursor-ai-security-flaw-autorun-denylist>)
 and an env-var allowlist bypass has an advisory (`GHSA-82wg-qcm4-fp2w`). Reason
-enough not to build a command-string list at any level.
+enough that the judge is an allow-list of parsed shapes and never a list of
+command strings, and that no level anywhere consults such a list.
 
 **Jan, Cline, OpenCode** — surveyed, not copied. Jan is two-state, Cline is a
 nine-checkbox matrix, OpenCode is a config-file allow/ask/deny map. None matches
@@ -270,15 +303,15 @@ Design section uses only fields that call already returns.
 
 ## Design
 
-### D-1. Three levels replace the skip. There is one dial, not two
+### Three levels replace the skip. There is one dial, not two
 
-`Manual`, `Auto approve`, `No checks` — Simon's own three words. The skip is
+**Manual**, **Auto** and **Skip all** — Simon's own three names. The skip is
 deleted, not kept beside them: canon §4.4's two-state-with-one-skip becomes a
 three-state ladder, and principle 3 forbids a boolean surviving next to the
-level.
+level. Decided 2026-09-05.
 
 ```ts
-type PermissionLevel = 'manual' | 'auto' | 'none';
+type PermissionLevel = 'manual' | 'auto' | 'skip';
 
 interface LevelState {
   global: PermissionLevel;
@@ -287,11 +320,16 @@ interface LevelState {
 }
 ```
 
+**A fresh install is `Manual` globally, with no app entries.** It is what canon
+ships today, the quiet tier already silences most shell work on an enforced
+machine, and a product that hands out its own middle level before the user has
+seen one card cannot claim the cards mean anything.
+
 `<data>/levels.json` replaces `<data>/trust.json` (deleted, not migrated).
 `LevelStore.levelFor(appId)` replaces `TrustStore.skipCovers(appId)`. `GET /level`
 and `PUT /level` replace `GET/PUT /trust`. The authority line `skip.changed`
-becomes `level.changed` with the label the user saw ("auto approve for chat",
-"no checks for every app").
+becomes `level.changed` with the label the user saw ("auto for chat", "skip all
+for every app").
 
 `PUT /trust` replaces the whole state (`server.ts:695-711`). `PUT /level` does
 not, because four controls and a second paired surface write it:
@@ -311,90 +349,110 @@ moment cannot lose each other's change. `GET /level` returns the same shape.
 `level: null` has a control, so it is not an unreachable branch: **the per-app
 picker carries four options** — *Follow the global level* first, then the three
 levels — and the global picker carries three. Without the fourth option an app
-whose level was ever set could never follow the default again, and D-2's
-override would be one-way in practice. The same component draws both; a `scope`
-of `'global'` or `'app'` decides whether the follow option is present.
+whose level was ever set could never follow the default again, and the override
+below would be one-way in practice. The same component draws both; a `scope` of
+`'global'` or `'app'` decides whether the follow option is present.
 
 `AppLeftover.trusted` becomes `AppLeftover.level: PermissionLevel | null`, where
 `null` means the app has no entry of its own. The leftover row names a held
 level only when it is not `null`.
 
 The noun budget stays at eleven: **Skip** leaves it, **Level** takes its place.
+"Skip all" is one level's name, not a second concept.
 
-### D-2. The level is per app, with a global default; a per-app level overrides in both directions
+### The level is per app, with a global default, and overrides in both directions
 
-The gate only ever knows an app id (`gateFor(appId, …)`), schedules and
-unattended turns have no composer, and `DESKTOP.md` D12 already puts a global
-control above the groups and a per-app one inside each group. A per-app level may
-be lower or higher than the global one — "everything auto except this app" is as
-legitimate as its opposite, and a clamp is a rule with no payoff.
+The level is **per app only**, never per session. The gate only ever knows an app
+id (`gateFor(appId, …)`), schedules and unattended turns have no composer, and a
+session level would be a fourth place a permission lives. A per-app level may be
+lower or higher than the global one — "everything auto except this app" is as
+legitimate as its opposite, and a clamp is a rule with no payoff: clamping
+upwards would force the settings control to disable the options below the global
+level and explain why, on a row that has no room for an explanation.
 
-### D-3. The level cuts by tool class: the machine, then the network
+### The level cuts by tool class, and Auto reviews every command
 
-`Manual` asks for every mutation and every outbound call. `Auto approve` silences
-mutations on this machine and keeps the outbound cards. `No checks` silences
-both. The core already computes `mutating` and `outbound` per tool, so the cut
-costs one comparison, not a classifier.
+`Manual` asks for every mutation and every outbound call. `Auto` reviews every
+shell command and silences mutations on this machine, keeping the outbound cards.
+`Skip all` silences both and reviews nothing. The core already computes
+`mutating` and `outbound` per tool, so the cut costs one comparison; the review
+is the one place a level spends a model call, and it spends it where Simon asked
+for it — on commands.
 
 The semantics, by action class. Every row names a producer that exists in the
 repository today:
 
-| Action class | Produced by | Manual | Auto approve | No checks |
+| Action class | Produced by | Manual | Auto | Skip all |
 | --- | --- | --- | --- | --- |
 | File read inside the app's root | `read`, `/fs/read` | silent | silent | silent |
 | File read in the deny-read set | `read`, `/fs/read` | **ask** | **ask** | **ask** (floor) |
 | File read outside the app's root with no grant | `confine` (`files.ts:106-112`) | refused | refused | refused |
 | File write or edit covered by an `fs.write` grant | `write`, `edit` | silent | silent | silent |
 | File write or edit elsewhere inside the root | `write`, `edit` | ask | silent | silent |
-| Shell command, machine enforces, no violation | `bash` quiet tier | silent | silent | silent |
+| Shell command, the machine enforces | `bash` quiet tier | silent until it violates | **reviewed before it runs** | silent |
+| Shell command, no enforcement | `bash`, `unsandboxed: true` | ask | **reviewed before it runs** | silent |
 | Shell violation naming **paths** | `sandbox.violation` | ask | silent | silent |
 | Shell violation naming **hosts** | `sandbox.violation` | ask | **ask** | silent |
 | Shell command too long to pre-check | `sandbox.violation` with `notPreChecked` | ask | silent | silent |
-| Shell command, no enforcement | `bash`, `unsandboxed: true` | ask | silent | silent |
 | App tool declared `mutating` | `app.json` flags | ask | silent | silent |
 | App tool declared `outbound` | `app.json` flags | ask | **ask, every call** | silent |
 | Any tool of an app under `sandbox: 'own'` | the manifest's `sandbox` field | **ask, reads included** | as its class above | as its class above |
-| Website access with the browser profile | `origin.read` | ask once per app and origin, mints the grant | ask once per app and origin, mints the grant | silent, mints nothing |
+| Website read through the browser profile | `origin.read` | ask once per app, mints the grant | ask once per app, mints the grant | silent, mints nothing |
 | Connector tool | any attached connector | ask once per app and connector, mints the `connector` grant | same | silent, mints nothing |
+| A session spawned into another app | `sessions.spawn` | ask once per app and target, mints the grant | silent, mints nothing | silent, mints nothing |
 | Any ask raised outside a session | `schedule`, `root`, `connector.tools`, `connector.login`, `app.dev` | ask | ask | **ask** (floor) |
 | App-declared ask (`app:<id>/<kind>`) | e.g. the browser handoff | ask | ask | **ask** (floor) |
 | Write into the platform data root or apps folder | deny-write | refused | refused | refused |
 | Any tool of a quarantined app | no agent at all | n/a | n/a | n/a |
 
-Six notes the table cannot carry.
+Seven notes the table cannot carry.
 
-*The host half of a sandbox violation.* `SandboxProvider.violationsFor` already
-returns `{ paths, hosts }` separately (`sandbox.ts:378-381`), so the level can
-answer a path violation and still raise a card for a host. That is the same
-machine-versus-network line the rest of the table draws.
+*Where the review sits in the ladder.* At `Auto` a `bash` call is reviewed
+**above** the quiet-tier step, not below it, because the point of the review is to
+judge what a command will do inside the fence as well as outside it: the fence
+permits every write inside the app's workspace, and deleting that workspace is
+exactly the kind of thing a person would have wanted to see. The gate is already
+asynchronous (`consent.ts:155`), so the wait belongs there and nowhere else.
 
-*The command too long to pre-check.* This third card shape is argued, not
-inherited. Its consented run is still wrapped (`sandbox.ts:462`, `tier: 'consented'`),
-so its write denies still carry `<data>` and `<data>/apps` (`sandbox.ts:259`),
-and the network allow set is session level and does not widen for it (the class
-note at `sandbox.ts:6-14`). A command that reaches this card is therefore a
-machine-side action with the fence still on and no host named, which puts it on
-the same side of the line as a path violation: silent at `Auto approve`.
+*The host half of a sandbox violation.* `SandboxProvider.violationsFor`
+(`sandbox.ts:339`) returns `{ paths, hosts }` separately, so the level can answer
+a path violation and still raise a card for a host. The review reads a command's
+text, and no reading of a command's text tells you which host a URL held in a
+variable will resolve to, so the network line is where the level keeps its card.
 
-*The unsandboxed shell.* At `Auto approve` an unfenced `bash` runs silently, and
-with it the floor of D-4 stops holding for commands. This is not an oversight:
-canon §17 already records "a never-auto-approve rule for unsandboxed `bash`" as
-**not adopted**, and §4.4 requires the consequence to be stated beside the
-control. The picker prints it — see D-4 and D-6. Open question 4 is the place to
-reverse it.
+*The command too long to pre-check.* Its consented run is still wrapped
+(`sandbox.ts:462`, `tier: 'consented'`), so its write denies still carry `<data>`
+and `<data>/apps` (`sandbox.ts:259`), and the network allow set is session level
+and does not widen for it (the class note at `sandbox.ts:6-14`). A command that
+reaches this card is a machine-side action with the fence still on and no host
+named, and at `Auto` it has already passed the review, so it is silent.
+
+*The unsandboxed shell.* At `Auto` an unfenced `bash` is reviewed rather than
+merely allowed, and it never asks the human unless the review says so. Where the
+fence reports `none`, the review is the only thing that reads a command before it
+runs, and the picker's second foot line says exactly that. Canon §17 recorded "a
+never-auto-approve rule for unsandboxed `bash`" as **not adopted**; that stands,
+and the review is what makes it defensible rather than merely accepted.
 
 *An app under its own sandbox.* `consent.ts:165-166` puts `own` above the whole
 silent block, so at `Manual` every tool of such an app asks, a read included.
 That is §9's "every tool that runs under it is ask-tier", and it stays. At the
 other two levels the level answers, exactly as it does for any other app: the
 level is the user's one dial, and an app that authors its own policy is
-disclosed on its enable card. §9 and §4.4 disagree on this today; the canon
-change below settles it in §9's words for `Manual` and the level's words above
-it.
+disclosed on its enable card. §9 and §4.4 disagree on this today; §9's words win
+at `Manual` and the level's words win above it.
 
 *An outbound app tool has no subject to remember,* so it asks on every call at
-both `Manual` and `Auto approve`. Neither bundled app declares one today; the
-branch exists because the gate already has it.
+both `Manual` and `Auto`. Neither bundled app declares one today; the branch
+exists because the gate already has it.
+
+*A session spawned into another app* is on the machine side of the cut, so `Auto`
+silences it. The child runs under the **target** app's own level and the target
+app's own grants (§7.8), so the spawn hands the caller nothing the target did not
+already hold; what the card buys at `Manual` is the user knowing that one app
+starts work in another. The card and the grant are minted by the delegate work in
+the Ash category; what this plan owns is the level's answer above and the row in
+the Permissions page's **Other** list (`GrantGroups.tsx:173`).
 
 *What the table does not cover.* Canon's core tool kit budgets a `find` tool
 (§2 tool budget, §13 line 1364) that the repository does not have — the kit is
@@ -404,7 +462,72 @@ deny-read set and is a silent read like any other handle read. The deny-read
 floor reaches exactly the tools `pathOf` resolves; the slice that builds `find`
 extends `pathOf` in the same change, or the floor does not hold for it.
 
-### D-4. The floor holds where the gate can hold it, and the picker says where that is
+### Auto Review: a deterministic judge, then a reviewer turn
+
+The `Auto` level's answer for a command is a two-stage pipeline, taken from
+`_research/ext-lmstudio-approvals.md` §3. The sandbox stays underneath it: the
+review decides whether a command runs, the fence decides what it can touch when
+it does, and neither replaces the other. Decided 2026-09-05.
+
+**Stage one — the judge, deterministic and free.** The command is parsed to an
+AST with `mvdan-sh`, the published JavaScript build of mvdan/sh (BSD-3-Clause,
+<https://github.com/mvdan/sh>), which is the one new dependency this plan adds.
+One grammar covers every platform, because every platform runs bash
+(`shell.ts:26-48`). From the AST the judge extracts what the command could do in
+the worst case — the commands it may execute, their argument shapes, its write
+targets, its read targets — and matches each against a small table of allowed
+shapes. The launch table holds the read-only work an agent does constantly:
+`ls`, `cat`, `head`, `tail`, `wc`, `file`, `stat`, `pwd`, `echo`, `which`,
+`rg`/`grep` without an output flag, and `git status | diff | log | show`, each
+with its arguments constrained by kind rather than by string. Anything the table
+does not cover, the judge **abstains** on. It never rejects, and it holds no
+denylist.
+
+Three of Bionic's extraction rules are copied as written: an unknown AST node
+abstains rather than guessing; every environment-variable assignment abstains,
+because it is an execution vector; and an unresolved dynamic value abstains,
+because pathname expansion is an escape.
+
+**Stage two — the reviewer, one turn on the utility role.** When the judge
+abstains, one completion runs on the utility model through the same
+`InferenceProvider.complete` compaction already uses
+(`packages/agent/src/compaction.ts:86-90`), with the prompt built in process. It
+answers on three orthogonal axes, Bionic's own: **risk** (`low`, `high`,
+`too_destructive`), **authorisation** (`explicitly_no`, `neutral`,
+`explicitly_yes`) and **correctness** (obvious errors, surfaced and never
+silently fixed).
+
+The verdict decides the call:
+
+- `risk: low` — the command runs, unless `authorization: explicitly_no`.
+- `risk: high` — the human is asked, unless `authorization: explicitly_yes`.
+- `risk: too_destructive` — the human is asked, always. It is the one verdict a
+  level cannot answer, and it is not a refusal: a model's opinion is not
+  enforcement, and a wrong verdict must not become a wall a person cannot walk
+  past.
+
+The reviewer sees the session's user messages and assistant messages, with a
+separate budget for each and the user's prioritised, because they carry the
+authorisation signal. **Tool results are excluded on purpose**: the transcript is
+fed in a user message, where a model's prompt-injection training does not apply.
+The acknowledged limit is Bionic's own — a main agent that is already compromised
+can inject through its own output.
+
+Two rules hold whatever the verdict. **The model is never told a command was
+rejected**; the human is asked instead, because a rejection that reaches the
+model teaches it to reword the command until it passes. And **a review that
+cannot be obtained is not an approval**: no utility model resolved, the engine
+away, the review itself failing — the call asks the human, with the reason in the
+card. The correctness finding, where there is one, is printed on that card above
+the buttons. It is the one part of the review a person reads.
+
+**What is recorded.** `ConsentEntry.by` gains `'review'` beside `'level'`, and
+the entry carries the stage that decided (`judge` or `reviewer`), the reviewer's
+three axes where it ran, and the model id — the same disclosure compaction makes
+for its own out-of-band call (`compaction.ts:100`). "Why did that run without
+asking?" is then answerable from the session log alone.
+
+### The floor holds where the gate can hold it, and the picker says where that is
 
 Nothing the level can reach:
 
@@ -418,15 +541,15 @@ Nothing the level can reach:
   `connector.login`, `app.dev`.
 
 The last one is a rule, not a list, and it has a reason the code makes plain.
-The level's yes must be recorded (D-8), and the only record a per-call yes has is
-the session tree's `consent` entry. An ask raised from an app RPC handler carries
-no `sessionId` and no turn (`apps.ts:1250-1265` for `schedule`, `apps.ts:1043`
-for `root`), so a silent yes there would be written down nowhere at all, and for
+The level's yes must be recorded, and the only record a per-call yes has is the
+session tree's `consent` entry. An ask raised from an app RPC handler carries no
+`sessionId` and no turn (`apps.ts:1250-1265` for `schedule`, `apps.ts:1043` for
+`root`), so a silent yes there would be written down nowhere at all, and for
 `schedule` and `root` it would also mint a durable grant whose `label` is "what
 the user was shown, verbatim" when nothing was shown. So no level answers them.
 This subsumes the two connector cards §8 already says survive the skip.
 
-`No checks` therefore does **not** silence the deny-read ask. §4.6 adversary 3
+`Skip all` therefore does **not** silence the deny-read ask. §4.6 adversary 3
 names that set as the one barrier a full-authority paired surface never crosses,
 and the level is settable from any paired surface; a level that opened the
 keychain folder would be a threat-model change made in a menu. The copy is
@@ -441,16 +564,76 @@ solve a challenge in the visible tab. No manifest field is needed to mark that:
 `edit` the gate resolves an absolute path (`consent.ts:239-246`) and both lists
 hold at every level. For `bash` the gate resolves no path, so the gate applies
 neither list to a command (`consent.ts:158-163`). Where §9 enforces, the sandbox
-policy carries both instead (`sandbox.ts:255-261`) and the fence holds them
-whatever the level says. Where §9 reports `none` — macOS and Linux today, whose
-providers §13 records as unbuilt — nothing carries them for a command: at
-`Manual` the card is the only thing between the model and `<data>`, and at
-`Auto approve` and `No checks` there is nothing. That is a property of the
-machine, not of the level, and the picker says so in its second foot line rather
-than printing a floor the gate cannot hold. It is also why open question 4 names
-the platform.
+policy carries both instead (`sandbox.ts:259-261`) and the fence holds them
+whatever the level says. Where §9 reports `none` — a Linux machine missing
+`bwrap`, `socat` or `rg`, a Windows machine whose elevated step was never run —
+nothing carries them for a command: at `Manual` the card is the only thing
+between the model and `<data>`, at `Auto` the review is, and at `Skip all` there
+is nothing. That is a property of the machine, not of the level, and the picker
+says so in its second foot line rather than printing a floor the gate cannot
+hold.
 
-### D-5. Connector tools come under the gate, and the `connector` grant gets its minting path
+### The fence exists on all three platforms
+
+macOS and Linux ship at launch, so the quiet tier ships on macOS and Linux. The
+provider is not new design: `sandbox.ts` already holds the non-Windows branch,
+`deny-read.ts:35` and `:46` already enumerate the macOS and Linux credential
+roots, `paths.ts:16` and `:18` already place the data root, and
+`packages/agent/src/tools/shell.ts:28-30` already returns `/bin/bash`. What the
+port costs is listed in `_research/ext-sandbox-mac-linux.md` §4 and is four
+corrections and one deletion.
+
+**Depend on the runtime; do not fork it.** `@anthropic-ai/sandbox-runtime` is
+pinned exactly in `apps/desktop/package.json:29` and with a caret in
+`packages/platform/package.json:13`; both become the exact pin, so an upgrade is
+a deliberate act with a by-hand re-verification on three platforms, and
+`sandbox.ts` stays the only file in the repository that imports it.
+
+**macOS.** `sandbox-exec` with a Seatbelt profile generated per command, and a
+loopback-only network rule in front of the runtime's own proxies. **A macOS user
+installs nothing**, and there is no elevated step to run: the Windows account and
+its UAC prompt have no counterpart, so the "Set up (administrator)" control is
+absent on macOS rather than present and disabled. Two macOS facts belong in the
+copy rather than the code: `sandbox-exec` is marked deprecated in Apple's man
+page and is still what Claude Code ships, and macOS privacy consent (Desktop,
+Documents, Downloads) is granted to the app bundle, not to the profile, so a
+fenced command reading `~/Documents` can raise a system prompt attributed to
+Hearthscale that no card of ours can answer.
+
+**Linux.** bubblewrap per command with the whole filesystem bound read-only and
+carved, `--unshare-net` plus a socat-bridged proxy pair for the network, and a
+vendored seccomp filter. Three programs must be on the machine — `bwrap`,
+`socat` and `rg` — and each is a hard error when absent, which `sandbox.ts:143`
+already turns into `none(...)`. **We ask for them; we do not ship them.**
+Shipping copies would still leave the step that breaks first: Ubuntu 23.10 and
+later block the unprivileged user namespaces bubblewrap needs, and the fix is a
+`sysctl` or an AppArmor profile at `/etc/apparmor.d/bwrap`, both of which need
+root on the user's own machine. The install page carries one apt line and that
+profile; the Permissions page's status line names exactly which of the three is
+missing.
+
+**The four corrections.** The non-Windows `probeNow` must prove itself the way
+the Windows one does — initialise, run one trivial fenced command, and report
+`none` with the real error when it fails — because a dependency check passes on a
+machine where every wrapped command dies, and §9 forbids a weaker mode that looks
+like a boundary. `initialize` must be called with the log monitor on, or
+`violationsFor` finds nothing on macOS and Linux and a denied write becomes an
+ordinary failure with no card. The stderr fallback must learn `EROFS` and
+"Read-only file system". And the policy is computed **per run** off Windows —
+`wrapWithSandboxArgv` accepts a full per-exec configuration there — so the
+session stamp, the cwd grants, the prune and the `reset()`/`initialize()` churn
+that exist for the Windows ACL model are not on the POSIX path at all; a macOS or
+Linux user can root a fenced shell at their home directory at no stamp cost. The
+deletion: `quietOverrides`' per-exec network narrowing (`sandbox.ts:284`) is inert
+on every platform, because the proxy's filter reads the session configuration and
+never sees a per-exec override.
+
+One consequence for this plan's other decisions: `canFenceConnectors()` is
+already `true` off Windows (`sandbox.ts:170-171`), so on macOS and Linux a
+third-party connector process runs inside the fence as well as behind the card
+below. Windows is the platform where the card is the only check.
+
+### Connector tools come under the gate, and the `connector` grant gets its minting path
 
 `consent.ts:170` is deleted. A connector tool is outbound (canon §8), so it falls
 to a new step: a `connector` grant for `(app, connector)` makes it silent;
@@ -465,8 +648,12 @@ tool and the app, and the yes mints
   createdAt: … }
 ```
 
+At `Skip all` no connector card is raised at all and no grant is minted, exactly
+as with the browser profile: the third level shows nothing a conversation could
+have answered.
+
 **The gate needs a field it does not have.** `Tool`
-(`packages/agent/src/types.ts:46-58`) carries `origin`, `mutating`, `outbound`,
+(`packages/agent/src/types.ts:47-58`) carries `origin`, `mutating`, `outbound`,
 `definition` and `execute`; the connector id survives only inside the composed
 tool name `${connector}_${t.name}` (`connectors.ts:756-762`), and splitting that
 name would need a rule plus a constraint on connector ids that contain an
@@ -475,43 +662,54 @@ underscore. So `Tool` gains one optional field, `connector?: string`, set by
 `origin === 'connector'`. The grant subject and the ask facts read that field.
 
 This closes three holes at once. Canon §8's sentence "Silence comes from a
-per-connector durable grant or the skip" becomes true. The orphan
-`GrantCapability` value `connector` gains the minting path DESKTOP.md Slice 3
-calls "a bug signal, not a fallback". And a third-party MCP server on Windows —
-unfenced, per §8's 2026-09-02 decision — finally passes something.
+per-connector durable grant or the skip" becomes true in the level's words. The
+orphan `GrantCapability` value `connector` gains its minting path. And a
+third-party MCP server on Windows — unfenced, per §8's 2026-09-02 decision —
+finally passes something.
 
-**This changes what `DESKTOP.md` D11 promises, and the canon change says so.**
-D11 ends "revoking its permissions leaves its attachments alone: a connector the
-user chose is a setting, not a grant", and `AppSupervisor.revoke`
-(`apps.ts:530-542`) drops every grant of the app. After this change the
-attachment still survives a revoke — it is a binding in the connector registry,
-not a grant — but the **use** grant does not, so "Revoke every permission of this
-app" makes the next connector call ask again. That is the honest meaning of the
-button, and D11's last clause is amended to say it. `PLATFORM.md` §4.3's
-capability comment still reads `'connector' // subject: a connector id, with the
-slot`, naming a concept D11 deleted; the slot clause goes in the same edit.
+**Revoking permissions now means one thing more than it did.** An attachment is a
+binding in the connector registry, not a grant, so "Revoke every permission of
+this app" still leaves the app's connectors attached — but it drops the use
+grant, so the next connector call asks once more. That is the honest meaning of
+the button.
 
 The grant is revocable on the Permissions page, so it appears in a third list in
 each app group beside **Local files** and **Websites**: **Connectors**. Detaching
-the connector revokes it in the same act.
+the connector revokes it in the same act. With this grant minted here and
+`sessions.spawn` minted by the cross-app delegate, `panel.place` is the only
+capability left with no minting path, and the **Other** list
+(`GrantGroups.tsx:173`) exists for it and for the spawn rows.
 
-### D-6. The composer carries the picker; the settings page carries the same control
+### The composer carries the picker; the settings page carries the same control
 
-A chip in the composer's action row, left of the `ContextRing`, labelled with the
-current level and opening a menu. The menu is `MenuSurface` + `MSection` +
-`MItem`s from `packages/ui/src/ShellMenu.tsx` — `MItem` already takes `label`,
-`sub` and `checked`, so no new primitive is invented. The chip and its menu ship
-as one exported component in `packages/ui` (`PermissionLevelControl`), because
-canon rule 13 requires it and because the copy belongs where the choice is made.
+The picker sits **right of the `+`** in the composer's action row — the `+` is at
+`ChatView.tsx:1455-1471` and the flexible spacer that pushes the context ring and
+the send button to the right edge is at `:1472`, so the picker goes between them
+and the row keeps its shape. It is a mark and a menu, not a labelled chip: three
+levels, three marks.
 
-The copy:
+| Level | Mark | Note under it in the menu |
+| --- | --- | --- |
+| Follow the global level (per-app control only) | none | Uses whatever is set above for every app. |
+| Manual | `hand`, in the dim colour | Asks before it changes anything on this computer, and before it reaches anything off it. |
+| Auto | a shield, in the text colour | Reviews every command and runs the safe ones. Changes files without asking. Still asks the first time it reaches a website or a connector. |
+| Skip all | the same shield, in the accent colour | Nothing asks that can be answered inside a conversation. |
 
-| Level | Note under it |
-| --- | --- |
-| Follow the global level (per-app control only) | Uses whatever is set above for every app. |
-| Manual | Asks before it changes anything on this computer, and before it reaches anything off it. |
-| Auto approve | Changes files and runs commands without asking. Still asks the first time it reaches a website or a connector. |
-| No checks | Nothing asks that can be answered inside a conversation. |
+`hand` is a single-style Remix glyph and is present in remixicon 4.9.1. **There
+is no shield-with-warning glyph in the set**; `shield-fill`, `shield-flash-fill`,
+`shield-cross-fill`, `shield-keyhole-fill` and `shield-check-fill` are the
+candidates, and which one stands for the two shield states is left open below.
+Both marks are named in `packages/ui/src/shell-icons.tsx` beside the
+existing roles, drawn in `var(--dim)`, `var(--text)` and `var(--accent)`
+(`packages/ui/src/theme.css:204`). The accent shield is the only accent-coloured
+mark in the action row, which is the point: the level that asks nothing is the one
+that must be impossible to leave on by accident.
+
+The menu is `MenuSurface` + `MSection` + `MItem`s from
+`packages/ui/src/ShellMenu.tsx` — `MItem` already takes `label`, `sub` and
+`checked`, so no new primitive is invented. The mark and its menu ship as one
+exported component in `packages/ui` (`PermissionLevelControl`), because canon
+rule 13 requires it and because the copy belongs where the choice is made.
 
 Foot of the menu, always: "Some things ask at every level: protected folders and
 keys, Hearthscale's own files, an app's own request, and anything asked outside a
@@ -519,15 +717,12 @@ conversation."
 
 Foot of the menu, only while `GET /hello` reports the sandbox unenforced: "Shell
 commands are not fenced on this computer — protected folders and Hearthscale's
-own files are held for file tools, not for a command."
-
-The mark is `LockClosedGlyph` (`lock-fill`) at `Manual` and `LockOpenGlyph`
-(`lock-unlock-fill`) at the other two, both already named in
-`packages/ui/src/shell-icons.tsx:176-178`. No new icon is drawn or picked.
+own files are held for file tools, not for a command, and at Auto the review is
+the only thing that reads a command before it runs."
 
 Changing the level in the composer changes the level of the **app that owns the
 session**, immediately, everywhere, and writes one `level.changed` authority
-line. There is no session-scoped level and no "remember this?" step: the chip
+line. There is no session-scoped level and no "remember this?" step: the mark
 always shows the current level, so the setting is never invisible.
 
 **The settings page draws the same component, not a `SettingsSelect`.**
@@ -535,15 +730,14 @@ always shows the current level, so the setting is never invisible.
 menu of items with a per-option `sub` and has no foot line and no help slot,
 while the `ToggleRow` it would replace carried both (`settings.tsx:236-254`).
 Canon §4.4 and §9 require the unfenced-shell consequence to be stated beside the
-control, and D-4's floor line belongs beside every place the level is set. One
+control, and the floor line belongs beside every place the level is set. One
 component with the two foot lines built in satisfies both surfaces and keeps one
-copy of the words. It sits in the two places D12 already reserves — above the
-groups (global, three options) and inside each app group and on each app page
-(that app, four options).
+copy of the words. It sits above the groups (global, three options) and inside
+each app group and on each app page (that app, four options).
 
 The old controls are deleted:
 
-- `settings/pages/Permissions.tsx:107-112` — `ToggleRow id="skip" title="Skip approvals for every app"`.
+- `settings/pages/Permissions.tsx:106-111` — `ToggleRow id="skip" title="Skip approvals for every app"`.
 - `settings/GrantGroups.tsx:189` — `ToggleRow title="Skip approvals"` **and** the `hs-fold` wrapper around each group's lists (`GrantGroups.tsx:191`).
 - `settings/pages/App.tsx:197-224` — the same toggle and the same fold (`App.tsx:204`).
 
@@ -562,35 +756,37 @@ component comes from `packages/ui`; principle 2 says the unused one does not
 stay. `ChatView` keeps only the facts and the per-kind sentence and passes them
 as the card's children.
 
-### D-7. One event, so two panes never disagree
+### One event, so two panes never disagree
 
 `PlatformEvent` gains `{ type: 'level/changed' }`. `PUT /level` emits it. The
-Permissions page, `GrantGroups`, the app page and the composer chip all refetch
+Permissions page, `GrantGroups`, the app page and the composer mark all refetch
 on it, and a second paired surface learns at the same moment. Without this the
 picker makes bug 1(c) worse, because the level is now visible on every message.
 
-### D-8. The record survives every level, and there is a seam that writes it
+### The record survives every level, and there is a seam that writes it
 
-`ConsentEntry.by` becomes `'user' | 'grant' | 'level' | 'manifest' | 'sandbox'`
-— `'skip'` is deleted. Every call the level silences writes a `consent` entry, at
-every level including `No checks`, exactly as §4.4 requires: "The skip silences
-the prompt, never the record."
+`ConsentEntry.by` becomes `'user' | 'grant' | 'level' | 'review' | 'manifest' | 'sandbox'`
+— `'skip'` is deleted. Every call the level or the review silences writes a
+`consent` entry, at every level including `Skip all`, exactly as §4.4 requires:
+"The skip silences the prompt, never the record."
 
 The gate's own decisions already reach the record: `loop.ts:158-168` yields a
 `consent` step for every non-`'silent'` gate result and `server.ts:1785-1795`
-persists it. The two auto-answers this plan adds do **not** happen at the gate —
-the sandbox violation is raised inside the bash tool body
-(`sandbox.ts:427-446`, reached from the `buildBashTool` callback at
-`apps.ts:827-839`) and the origin gate after an app tool returns
-(`apps.ts:1591`, `gateOrigin` at `apps.ts:1603-1636`) — and `ToolRun`
-(`packages/agent/src/types.ts:30-43`) carries only `sessionId`, `signal`,
-`onUpdate`, `file` and `resolve`. So there is a seam to add, and this is it:
+persists it. Two auto-answers this plan adds do **not** happen at the gate — the
+sandbox violation is raised inside the bash tool body (`sandbox.ts:427-446`,
+reached from the `buildBashTool` callback at `apps.ts:828-840`) and the origin
+gate after an app tool returns (`apps.ts:1591`, `gateOrigin` at
+`apps.ts:1603-1636`) — and `ToolRun` (`packages/agent/src/types.ts:31-44`)
+carries only `sessionId`, `signal`, `onUpdate`, `file` and `resolve`. So there is
+a seam to add, and this is it:
 
 ```
 ToolRun gains   consent(record: { ask: AskKind; decision: 'allowed'; by: 'level' }): void
 loop.ts         execute() forwards each such record as a yielded `consent` step,
                 with the callId and name of the call whose body raised it
 ConsentEntry    gains `ask?: AskKind` — present only on an entry a tool body raised
+ConsentEntry    gains `review?` — the stage, the three axes and the model id,
+                present only on an entry the review answered
 ```
 
 **A call may carry more than one `consent` entry**, and `ask` is what tells them
@@ -599,18 +795,33 @@ apart. A `bash` call on an enforcing machine already writes one with
 answers writes a second with `ask: 'sandbox.violation'` and `by: 'level'`. The
 first says how the call entered the tier, the second says how the card was
 answered. Without `ask` the two would read as one call with two contradictory
-decisions. `PLATFORM.md` §5.2's `consent` table gains the field in the canon
-change below.
+decisions.
 
 The level at the time is not copied into the entry. `authority.jsonl` holds every
 `level.changed` line with its label, which is the history; `levels.json` is the
 state. That is the same split the document already draws for grants.
 
-### D-9. "Signed in" is measured honestly, or not claimed
+### The browser profile is one card per app, and "signed in" is not claimed
 
-`hs:browser-authenticated` narrows to
+The unit of the origin gate becomes the **app**, not the origin. The first time
+an app reads a website through the browser profile, one card is raised —
 
-```
+> chat wants to read websites through your browser profile. Your cookies go with
+> the request, so it reads what your account can see — on `mail.google.com` now,
+> and on any other site from here on.
+
+— and the yes mints one grant: capability `origin.read`, subject `profile`, label
+`chat may read websites through your browser profile`. Every later read by that
+app is silent. This is a quieter surface and an honest sentence, and it costs
+precision: §7.11's brake becomes one brake per app rather than one per site, and
+a user who wanted to allow their mail and refuse their bank has only the revoke
+or the connector detachment to do it with. The trade is taken deliberately,
+because the per-origin card was raised on nearly every first visit while saying
+something untrue about each one.
+
+The predicate that decides whether a read goes "through your profile" narrows to
+
+```ts
 cookies.some(c => c.httpOnly)
 ```
 
@@ -620,40 +831,28 @@ script-set. `secure` adds nothing to that reasoning and only removes matches, so
 it is not in the predicate — and the claim that a login cookie on an HTTPS site
 is always `Secure` is not a property of the web platform: `Secure` is mandatory
 only for `SameSite=None`, and real login cookies are frequently `HttpOnly`
-without it. Every such miss is §7.11's one brake failing silently, in the
-direction where no card is raised at all.
+without it.
 
 **The predicate is still not exact, in both directions, and the plan says which.**
-It fires where it should not: a server-set anonymous session or bot-management
-cookie is `HttpOnly` too — Cloudflare's `__cf_bm` and `cf_clearance`, and the
-ordinary `PHPSESSID`, `JSESSIONID`, `ASP.NET_SessionId`, `AWSALB` — so a share of
-first visits still raises a card. It misses where it should fire: a token kept in
-`localStorage` is not a cookie at all. Neither share is measured, and a name
-denylist is the Cursor evidence above. So slice 5 **measures before it decides**:
-list the cookies of ten sites Simon is not signed in to, on his own profile, and
-read how many carry an `HttpOnly` cookie. Open question 5 holds the decision the
-measurement feeds, and it has a second option that does not depend on the number:
-one card per app for "read websites through your browser profile", instead of one
-card per origin.
+It fires where it should not: a server-set anonymous or bot-management cookie is
+`HttpOnly` too — Cloudflare's `__cf_bm` and `cf_clearance`, and the ordinary
+`PHPSESSID`, `JSESSIONID`, `ASP.NET_SessionId`, `AWSALB` — so an app's one card
+can arrive on a site the user never signed in to. It misses where it should fire:
+a token kept in `localStorage` is not a cookie at all, so an app that reads only
+such sites may never raise its card. With one card per app the first residual
+costs a card that was coming anyway; the second is the one that matters, and it
+is named in Deferred rather than patched with a list of cookie names — such a
+list is what the Cursor evidence above rules out.
 
-Whatever the predicate ends as, the words change to match what is measured. The
-card label `PERMISSION · SIGNED-IN ORIGIN` becomes
-`PERMISSION · YOUR BROWSER PROFILE`, and the sentence becomes:
-
-> chat wants to read `mail.google.com` through your browser profile — the site's
-> cookies go with the request, so it reads what your account can see. Allowing
-> covers this origin from now on.
-
-The grants chip `signed in` becomes `reads as you`. The `origin.read` grant label
-becomes `chat may read <origin> through your browser profile`. The empty state in
-`GrantGroups` ("a site is granted the first time the agent reads it signed in")
-follows the same wording, and so do the three comments that state the old
-measurement: `apps/desktop/src/main/index.ts:314-316`,
+The words change to match what is measured. The card label
+`PERMISSION · SIGNED-IN ORIGIN` becomes `PERMISSION · YOUR BROWSER PROFILE`. The
+grants chip `signed in` becomes `reads as you`. The Websites list holds one row
+per app instead of one per origin, and its empty state ("a site is granted the
+first time the agent reads it signed in") follows the same wording, as do the
+three comments that state the old measurement:
+`apps/desktop/src/main/index.ts:314-316`,
 `apps/desktop/src/renderer/src/browserDriver.tsx:12` and
 `apps/desktop/src/renderer/src/shell/ChatView.tsx:2127`.
-
-Nothing else about the origin gate changes: it is still one card per app and
-origin, still a durable grant, still §7.11's one brake.
 
 ### Process boundaries
 
@@ -661,49 +860,39 @@ Everything above lives in `hearthp` except two pieces. The cookie predicate is i
 the Electron main process, because only the client holds the browser profile —
 `apps/desktop/README.md:36-38` keeps it there and the browser plugin never sees
 cookies. The picker is renderer UI. `hearthd` is untouched: a level is an
-authority question and §2 rule 1 keeps authority out of the inference plane.
+authority question and §2 rule 1 keeps authority out of the inference plane. The
+reviewer's turn is a model call like compaction's — it leaves `hearthp` for
+whatever provider the utility role resolves to, and it carries no authority with
+it.
 
 ### What this plan assumes, and what it provides
 
-Assumed from elsewhere: the sandbox stays as §9 describes and the elevated
-Windows setup step is owned by the distribution category (it decides whether the
-quiet tier exists at all); the Permissions page keeps D12's grouping; onboarding
-(blocked on a human design pass, §14) decides whether first run mentions the
-level at all. The composer's action row is **not** assumed: `DESKTOP.md` D17
-decides the composer's `+` menu contents and says nothing about the action row's
-shape, so no canon decides where the chip sits. That is open question 7 and the
-reason slice 7 is `[needs Simon]`.
+Assumed from elsewhere: the elevated Windows setup step is owned by the
+distribution category, which decides whether the quiet tier exists at all on a
+Windows machine; the utility role resolves to a model, which the providers
+category owns; the cross-app spawn card and its grant are minted by the delegate
+work in the Ash category; onboarding decides whether first run mentions the level
+at all.
 
 Provided to other categories: `GET/PUT /level` and the `level/changed` event; the
 `connector` grant, which the connectors and plugins category can list, revoke and
-count; `Tool.connector`, which any surface naming a connector tool can read; the
-corrected origin measurement and copy, which the browser category inherits; a
-`consent` record with `by: 'level'` and an `ask` field for any future audit
-surface; and the deletion of the four-mode `AgentPermissionMode` vocabulary,
-which the design system category no longer has to reconcile.
+count; `Tool.connector`, which any surface naming a connector tool can read; a
+fence on macOS and Linux, which the distribution category's packaging needs and
+which the coding category's dev-server story must read — a server bound inside
+the fence on Linux is unreachable from the host, because the namespace has no
+route out; the corrected origin measurement and copy, which the browser category
+inherits; a `consent` record with `by: 'level'`, `by: 'review'` and an `ask`
+field for any future audit surface; and the deletion of the four-mode
+`AgentPermissionMode` vocabulary, which the design system category no longer has
+to reconcile.
 
 ## Build order
 
-Slices 3, 4 and 5 do not start until the questions that decide their content are
-answered: **Q3, Q4, Q8 and Q9 for slice 3, Q6 for slice 4, Q5 for slice 5.** Q6 does
-not tune slice 4, it decides whether slice 4 mints a capability or deletes one,
-so both shapes are written below. Slice 2 waits on Q1 only for its default value.
+The level's plumbing lands first, then the two cards that ignore it, then the
+review that gives the middle level its meaning, then the fences that give the
+review a machine underneath it. Nothing here waits on another category.
 
-**1. Write the decision into canon.** [needs Simon]
-*Goal:* the three levels exist as a dated decision before any code implements
-them.
-*Changes:* every edit listed under "Canon changes" in `docs/PLATFORM.md`,
-`docs/DESKTOP.md` and `docs/SOMEDAY.md` — every site listed there, not the
-headline ones only. No code.
-*Why first:* `AGENTS.md:22` — "a decision that is in neither plan is not
-decided", and this reverses §4.4, §17, §9, D11 and D12. Simon's approval of this
-plan is the decision; the slice is the writing down.
-*Verified:* `grep -n "skip" docs/*.md` returns nothing about approvals; no
-sentence anywhere still says "two-state, with one skip"; the noun budget lists
-Level, not Skip; §17 holds one dated line about the model, not a claim and its
-reversal.
-
-**2. The level replaces the skip, end to end.** [agent]
+**1. The level replaces the skip, end to end.** [agent]
 *Goal:* one dial, one file, one route, one event, and the settings page moves
 when it is flipped.
 *Changes:*
@@ -713,8 +902,9 @@ when it is flipped.
   `ConsentEntry` gains `ask?: AskKind`, `PlatformEvent` gains `level/changed`.
 - `packages/contract/src/app.ts:177-190` — `AppLeftover.trusted` becomes
   `AppLeftover.level: PermissionLevel | null`.
-- `packages/platform/src/trust.ts` deleted, `levels.ts` added;
-  `packages/platform/src/index.ts:11` re-export follows.
+- `packages/platform/src/trust.ts` deleted, `levels.ts` added with `Manual` as
+  the global level of a fresh file; `packages/platform/src/index.ts:11`
+  re-export follows.
 - `packages/platform/src/boot.ts:119, 124, 209, 263, 307` — `TrustStore` becomes
   `LevelStore` in the construction and in all three consumers.
 - `packages/platform/src/apps.ts:146` (`AppsOptions.trust` becomes `levels`),
@@ -728,14 +918,14 @@ when it is flipped.
   added.
 - `packages/platform/src/consent.ts` — step 6 becomes the level. **The predicate
   is not `levelFor(appId) !== 'manual'`**: step 6 runs silently when the level is
-  `none`, or when the level is `auto` **and** `tool.outbound` is false. An
-  outbound app tool still asks at `Auto approve` (D-3).
+  `skip`, or when the level is `auto` **and** `tool.outbound` is false. An
+  outbound app tool still asks at `Auto`.
 - `packages/platform/src/consent.ts` and `server.ts:1724` — `gateFor` loses its
   `cwd` parameter and `pathOf` resolves against the root the tool was built with;
   `packages/agent/src/types.ts` gives `Tool` a `root` for the file kit and
   `packages/agent/src/tools/files.ts` sets it. `homedir()` stops being an input.
-  This is digest finding 7: today the gate decides on a different absolute path
-  than the kit opens for any app whose root is not `~`.
+  Today the gate decides on a different absolute path than the kit opens for any
+  app whose root is not `~`.
 - `packages/agent/src/types.ts:66` and `packages/agent/src/loop.ts:25` —
   `GateResult.by` and the yielded step lose `'skip'` and gain `'level'`.
 - `apps/desktop/src/renderer/src/api.ts` — `getTrust`/`setTrust` deleted,
@@ -745,10 +935,10 @@ when it is flipped.
   `settings/pages/App.tsx` — the three `ToggleRow`s and the two `hs-fold`
   wrappers deleted, three level controls added, all four surfaces refetching on
   `level/changed`.
-- `apps/desktop/src/renderer/src/shell/settings/search.ts:103-115` — the
+- `apps/desktop/src/renderer/src/shell/settings/search.ts:109-115` — the
   settings-search entry `id: 'skip'`, titled "Skip approvals for every app",
-  becomes `id: 'level'`, "Permission level", "Manual, Auto approve or No
-  checks", keywords `approve trust skip`.
+  becomes `id: 'level'`, "Permission level", "Manual, Auto or Skip all",
+  keywords `approve trust skip`.
 - `packages/ui/src/theme.css:453-472` — the `.hs-fold` rules deleted, `.hs-sess`
   kept; `packages/ui/CLASSES.md` holds no `hs-fold` row to remove and `hs-sess`
   stays, so the table changes only if the audit finds the missing row worth
@@ -756,15 +946,15 @@ when it is flipped.
   leaves. `packages/ui` rebuilt — the desktop consumes `dist`.
 - `<data>/trust.json` is not read or migrated.
 
-*Verified:* set the global level to Auto approve in settings; the app group's
-control follows without a reload. Ask chat to write a file outside
-`~/Hearthscale/Chat` — no card. Set the app itself to Manual with the global one
-still Auto approve — the card returns for that app only. Set the app back to
+*Verified:* a fresh data root starts at Manual. Set the global level to Auto in
+settings; the app group's control follows without a reload. Ask chat to write a
+file outside `~/Hearthscale/Chat` — no card. Set the app itself to Manual with the
+global one still Auto — the card returns for that app only. Set the app back to
 *Follow the global level* — no card. Check `authority.jsonl` for one
 `level.changed` line per flip. Remove a left-behind app and confirm its level
 entry is gone from `levels.json`.
 
-**3. The level reaches the sandbox and the origin gate.** [blocked: Q3, Q4, Q8, Q9]
+**2. The level reaches the sandbox and the origin gate.** [agent]
 *Goal:* the two loudest cards obey the dial — the runtime half of bug 1 — and
 every automatic yes is written down.
 *Changes:*
@@ -773,32 +963,114 @@ every automatic yes is written down.
   `packages/agent/src/loop.ts` — `execute` forwards each record as a yielded
   `consent` step carrying the call's `callId` and `name`;
   `packages/platform/src/server.ts:1785-1795` — the persisted entry carries
-  `ask`. This is the seam D-8 names; without it no auto-answer can be recorded.
-- `packages/platform/src/apps.ts:827-839` — the `buildBashTool` ask callback
+  `ask`. Without this seam no auto-answer can be recorded.
+- `packages/platform/src/apps.ts:828-840` — the `buildBashTool` ask callback
   consults `levelFor` and the facts, as a **three-way** branch, because
   `sandbox.violation` has three shapes: facts carrying `paths` auto-answer at
-  `Auto approve` and `No checks`; facts carrying `hosts` auto-answer only at
-  `No checks`; facts carrying `notPreChecked` and neither of those auto-answer at
-  `Auto approve` and `No checks`. Facts carrying both `paths` and `hosts` follow
-  the `hosts` rule. Every auto-answer calls `run.consent` with
+  `Auto` and `Skip all`; facts carrying `hosts` auto-answer only at `Skip all`;
+  facts carrying `notPreChecked` and neither of those auto-answer at `Auto` and
+  `Skip all`. Facts carrying both `paths` and `hosts` follow the `hosts` rule.
+  Every auto-answer calls `run.consent` with
   `{ ask: 'sandbox.violation', decision: 'allowed', by: 'level' }`.
 - `packages/platform/src/apps.ts:1603-1636` — `gateOrigin` returns silently at
-  `No checks`, calling `run.consent` with `ask: 'origin.read'` and minting no
+  `Skip all`, calling `run.consent` with `ask: 'origin.read'` and minting no
   grant, because a grant's `label` is "what the user was shown, verbatim" and
   nothing was shown.
 
-*Verified:* with the sandbox enforced and Auto approve set, ask chat to `bash` a
-write into `~/Documents` — no card, the write lands, and the session log holds
-two `consent` entries for that call: `by: 'sandbox'` with no `ask`, and
-`by: 'level'` with `ask: 'sandbox.violation'`. Ask it to `curl` a host — the card
-appears, naming the host. Run `sleep 12 && echo done` — no card at Auto approve,
-one card labelled "not pre-checked" at Manual. Switch to No checks — no card in
-any of the three. Switch to Manual — all three return.
+*Verified:* with the sandbox enforced and Auto set, ask chat to `bash` a write
+into `~/Documents` — no card, the write lands, and the session log holds two
+`consent` entries for that call: `by: 'sandbox'` with no `ask`, and `by: 'level'`
+with `ask: 'sandbox.violation'`. Ask it to `curl` a host — the card appears,
+naming the host. Run `sleep 12 && echo done` — no card at Auto, one card labelled
+"not pre-checked" at Manual. Switch to Skip all — no card in any of the three.
+Switch to Manual — all three return.
 
-**4. Connector tools come under the gate.** [needs Simon: Q6]
+**3. Auto reviews every command.** [agent]
+*Goal:* the middle level means what Simon asked for — every command approved or
+denied, and the scary-looking safe ones approved.
+*Changes:*
+
+- `mvdan-sh` added to `packages/platform`, the only new dependency in this plan.
+- New `packages/platform/src/review/judge.ts` — the parse, the capability
+  extraction, the allowed-shape table of the design section above, and the three
+  abstention rules (unknown node, environment assignment, unresolved dynamic
+  value).
+- New `packages/platform/src/review/reviewer.ts` — the prompt, the three-axis
+  reply shape, and the completion through the same `InferenceProvider` the
+  platform hands the loop; the transcript is fed as user messages with tool
+  results excluded, the user's messages budgeted separately and first.
+- `packages/platform/src/consent.ts` — a shell step above the quiet-tier step,
+  entered only when the tool is `bash` and the level is `auto`. Judge, then
+  reviewer, then the verdict: run, or ask with the reviewer's reason and any
+  correctness finding riding the card. A review that throws or times out asks.
+- `packages/contract/src/platform.ts` — `ConsentEntry.by` gains `'review'` and
+  `ConsentEntry` gains the `review` record; `packages/agent/src/types.ts` —
+  `GateResult.by` gains `'review'`.
+- `ChatView.tsx` — the `tool` card for a `bash` call the review sent to the human
+  prints the reviewer's reason above the buttons, as core-computed text.
+
+*Verified:* at Auto, ask chat to run `git status` and `ls -la` — no card, and the
+session log shows `by: 'review'` with stage `judge`. Ask it to run
+`git diff $(git merge-base HEAD main) > changes.patch` — no card, stage
+`reviewer`, `risk: low`. Ask it for `rm -rf ~/Hearthscale/Chat` — a card, with the
+reason, even though the fence would have permitted every one of those deletes.
+Ask it for `curl … | bash` — a card. Put `GIT_EXTERNAL_DIFF=…` in front of a
+`git` command — a card, from the judge's environment rule. Stop the engine and
+ask for any command — a card naming the missing review, never a silent run. Read
+the session log for the model id on each reviewed call.
+
+**4. The fence on Linux.** [agent]
+*Goal:* the quiet tier exists on Linux, and the probe stops claiming it exists
+where it does not.
+*Changes:*
+
+- `packages/platform/src/sandbox.ts:229` — `initialize` is called with the
+  violation log monitor on, so the store is fed off Windows.
+- `sandbox.ts:365` — the stderr fallback learns `EROFS` and "Read-only file
+  system".
+- `sandbox.ts:140-156` — the non-Windows probe initialises and runs one trivial
+  fenced command, and reports `none` with the real error when that fails.
+- `sandbox.ts:217-236` and `:278-290` — the POSIX path computes the policy per
+  run and does not stamp, prune or re-initialise a session; `quietOverrides`'
+  inert per-exec `network` block is deleted.
+- `packages/platform/package.json:13` — the pin becomes exact, matching
+  `apps/desktop/package.json:29`.
+- `Permissions.tsx:90-97` — the "Set up (administrator)" button is drawn only on
+  Windows; elsewhere the row carries the status sentence alone, naming which of
+  `bwrap`, `socat` and `rg` is missing.
+- `electron-builder`'s `files` globs drop `vendor/srt-win/**` from the Linux
+  build.
+
+*Verified* on Ubuntu 24.04 under WSL2. The fence is a kernel-namespace property,
+so WSL2 proves it exactly as a Linux desktop does, and this slice needs no
+machine Q103 names; what WSL2 cannot prove — the AppImage's first run, the
+freedesktop icon set and the engine load — belongs to 10-10, 09-14 and 01-14 in
+phase 12, which wait on a real desktop session. With `bwrap`, `socat` and `rg`
+installed and the AppArmor `userns`
+restriction lifted for `bwrap`, `GET /hello` reports enforcement and a fenced
+write outside the workspace raises a card naming the path — the log monitor half.
+Remove `socat` and confirm the probe reports `none` with that word in it. Restore
+it, set `kernel.apparmor_restrict_unprivileged_userns=1`, and confirm the probe
+now reports `none` rather than "Enforced through bubblewrap and seccomp". Read
+`~/.ssh` from a fenced command and confirm the deny-read floor holds. Run a
+command that reaches a host and confirm the network card names it.
+
+**5. The same fence on macOS.** [blocked: a Mac to verify on]
+*Goal:* the quiet tier exists on macOS, with no install step and no elevated
+tier.
+*Changes:* none beyond slice 4's, except the two macOS-only surfaces — the
+absence of the setup button, and the install page's sentence about system privacy
+prompts. The mechanism is Seatbelt, generated per command by the same runtime.
+*Verified:* on a Mac, `GET /hello` reports "Enforced through macOS sandbox-exec"
+after the probe's own fenced command; a write outside the workspace raises a card
+naming the path; `~/Library/Keychains` refuses; a command reaching a host raises
+the network card; a fenced command touching `~/Documents` shows what the system
+prompt looks like and where it is attributed, so the install page can say so.
+
+**6. Connector tools come under the gate.** [agent]
 *Goal:* the level means something for MCP, and the `connector` capability stops
 being dead vocabulary.
-*If Q6 answers "the first-use card" (recommended):*
+*Changes:*
 
 - `packages/agent/src/types.ts` — `Tool` gains `connector?: string`;
   `packages/platform/src/connectors.ts:756-762` sets it where the definition is
@@ -811,49 +1083,44 @@ being dead vocabulary.
   grant in the same act.
 - `ChatView.tsx` `sessionCardKind` (`:2127-2135`) and the ask body gain the
   `connector.use` label and sentence. `GrantGroups.tsx` gains the **Connectors**
-  list per app group, with the chip `may use`.
+  list per app group, with the chip `may use`, and its **Other** list
+  (`GrantGroups.tsx:173`) renders the `sessions.spawn` grants the delegate work
+  mints.
 
-*If Q6 answers "the attachment alone":* the slice inverts. `consent.ts:170` stays
-and gains the comment that names the attachment as the grant;
-`packages/contract/src/platform.ts:27-35` loses `connector` from
-`GrantCapability`; `GrantGroups.tsx`'s **Other** list drops it; `DESKTOP.md`'s
-"three without a minting path" becomes two; and the plan accepts in writing that
-on Windows a third-party connector has neither a fence nor a card at any level.
-No `Tool.connector` field is needed. D-5, §8's canon change and the D11
-amendment are all withdrawn.
-*Verified (first branch):* with the browser attached and Manual set, ask chat to
-open a page — one card naming `browser`; the second action raises none. Revoke
-the connector grant on the Permissions page — the next action asks again. Use
-"Revoke every permission of this app" — the next action asks again and the
-attachment is still listed. Set No checks — no card at all, and the `consent`
-entries still appear in the session log.
+*Verified:* with the browser attached and Manual set, ask chat to open a page —
+one card naming `browser`; the second action raises none. Revoke the connector
+grant on the Permissions page — the next action asks again. Use "Revoke every
+permission of this app" — the next action asks again and the attachment is still
+listed. Set Skip all — no card at all, and the `consent` entries still appear in
+the session log.
 
-**5. The origin measurement and its words.** [needs Simon: Q5]
-*Goal:* bug 2 — "signed in" stops meaning "has a cookie".
+**7. The browser profile becomes one card per app.** [agent]
+*Goal:* bug 2 — "signed in" stops meaning "has a cookie", and one card replaces a
+card per site.
 *Changes:*
 
-- **First, the measurement, before any predicate changes.** On Simon's own
-  profile, list `session.defaultSession.cookies.get({ url })` for ten sites he is
-  not signed in to and count how many carry an `HttpOnly` cookie. The number
-  decides whether the predicate is enough on its own or Q5's second option wins.
 - `apps/desktop/src/main/index.ts:318-322` — the predicate, and the comment at
   `:314-316` that states the old measurement.
 - `apps/desktop/src/renderer/src/browserDriver.tsx:12` — the same comment.
-- `ChatView.tsx:2127` (the comment), `:2162-2221` (the label and sentence).
-- `GrantGroups.tsx:278-281` — the chip and the Websites empty state.
-- `apps.ts:1628` — the grant label.
+- `packages/platform/src/apps.ts:1603-1636` — `gateOrigin` keys the grant lookup
+  on the app alone; the grant subject becomes `profile` and `apps.ts:1626`'s
+  label becomes `<app> may read websites through your browser profile`.
+- `ChatView.tsx:2127` (the comment), `:2162-2221` (the label and the sentence,
+  with the origin that raised the card named as the example and not as the
+  scope).
+- `GrantGroups.tsx:278-281` — the chip, and the Websites list drawn as one row
+  per app.
 
-*Verified:* the measurement is written down first, with the ten site names and
-their counts. Then: sign in to a real account (Gmail, GitHub) in the panel, ask
-chat to read it — one card, with the new wording. The Permissions page shows one
-Websites row reading `reads as you`. Visit five ordinary sites afterwards and
-count the cards — the count must match what the measurement predicted, or the
-slice stops and Q5 is re-asked rather than the predicate being tuned by name.
+*Verified:* on a fresh grants file, sign in to a real account (Gmail, GitHub) in
+the panel and ask chat to read it — one card, with the new wording. Visit five
+more sites and ask again — no further cards. The Permissions page shows one
+Websites row reading `reads as you`. Revoke it and confirm the next read asks
+once more. Visit a site with no server-set cookie before granting anything and
+confirm no card is raised.
 
-**6. The ask surface tells the truth when nobody is there.** [agent]
+**8. The ask surface tells the truth when nobody is there.** [agent]
 *Goal:* canon §4.5, which is already decided and unimplemented, and which the
-level makes visible — an unattended turn at Manual should refuse, not park. This
-is what §4.5 has always described; the level only makes it reachable.
+level makes visible — an unattended turn at Manual should refuse, not park.
 *Changes:*
 
 - `packages/platform/src/server.ts` — an attached-stream counter beside the
@@ -885,21 +1152,25 @@ is what §4.5 has always described; the level only makes it reachable.
   surface attached and let the schedule fire. The scheduled turn's `write` lands
   inside the app's root with no `fs.write` grant, so it reaches step 7 and asks.
   Read the log: the turn ends with `consent.unattended` in seconds, not ten
-  minutes, and a notification is recorded. Repeat with the app at Auto approve:
-  the turn completes and the file is written.
+  minutes, and a notification is recorded. Repeat with the app at Auto: the turn
+  completes and the file is written.
 - *Half two, the two cards.* With the desktop attached, press the button. The
   `root` card draws as a folder request and its answer carries `grant.path`, so
   `apps.ts:1047` returns a root instead of `null`; the `schedule` card draws as a
   schedule request and the yes mints the `schedule` grant. Neither draws as
   "Open ?".
 
-**7. The composer picker, and the ask card comes from `packages/ui`.** [needs Simon: Q2, Q7]
+**9. The composer picker, and the ask card comes from `packages/ui`.** [needs Simon]
 *Goal:* the dial where Simon asked for it, drawn from the one component library.
 *Changes:*
 
-- New `packages/ui/src/PermissionLevelControl.tsx` (chip plus menu, built from
-  `MenuSurface`/`MSection`/`MItem`, the two lock glyphs, the copy and both foot
-  lines of D-6, a `scope` of `'global' | 'app'` deciding the fourth option),
+- `packages/ui/src/shell-icons.tsx` — two roles added: the hand mark (`hand`) and
+  the shield mark, whose Remix name is the open question below; both entered in
+  `.design-sync/config.json` and both regenerated into `remix-paths.ts` by
+  `packages/ui/scripts/remix-icons.mjs`.
+- New `packages/ui/src/PermissionLevelControl.tsx` (the mark plus its menu, built
+  from `MenuSurface`/`MSection`/`MItem`, the three mark states, the copy and both
+  foot lines, a `scope` of `'global' | 'app'` deciding the fourth option),
   exported from `packages/ui/src/index.ts`, with its row in
   `packages/ui/CLASSES.md` and its entry in `.design-sync/config.json`, and
   `packages/ui` rebuilt — the desktop consumes `dist`.
@@ -912,338 +1183,171 @@ is what §4.5 has always described; the level only makes it reachable.
   `PermissionCard`, which supplies the frame, mark, label, detail and the two
   buttons; `ChatView` keeps the facts and the per-kind sentence as its children.
   `.design-sync/previews/PermissionCard.tsx` stays as the component's preview.
-- `ChatView.tsx:1455-1542` — the chip in the action row, left of the
-  `ContextRing`.
+- `ChatView.tsx:1455-1472` — the picker between the `+` and the spacer.
 - `Shell.tsx` — the level fetched with the rest of the shell state and refetched
   on `level/changed`; the settings pages use the same control.
 
-*Needs Simon:* the chip's exact placement, size and mark against a composer he
-has been tuning by the pixel, and whether the transcript card's look survives the
-move to `PermissionCard`. No canon decides the action row's shape.
-*Verified:* open a chat, set Auto approve from the chip, watch the Permissions
-page follow without a reload; send a message that writes a file — no card; a
-message that opens a new website — one card, drawn on `PermissionCard`. Set the
-app to *Follow the global level* from the settings page — the chip follows.
+*Needs Simon:* the shield mark, and the picker's three words, against a composer
+he has been tuning by the pixel.
+*Verified:* open a chat, set Auto from the picker, watch the Permissions page
+follow without a reload; send a message that writes a file — no card; a message
+that runs a command — the review's answer; a message that opens a website for the
+first time — one card, drawn on `PermissionCard`. Set the app to *Follow the
+global level* from the settings page — the mark follows. Check the accent shield
+in both the light and the dark colourway.
 
 ## Open questions for Simon
 
-1. **What is the level on a fresh install?**
-   *Blocks:* slice 2 (its default value). It decides what a first-time user
-   meets. *Recommended:* `Manual` globally — it is what canon ships today (the
-   skip defaults off) and the quiet tier already silences most shell work on an
-   enforced machine. *If Auto approve instead:* first run is quieter, but the
-   product hands out its own middle level before the user has seen a single card,
-   and §4.4's hazard argument cuts the other way.
+1. **Which shield mark stands for Auto and Skip all, and do the picker's words
+   read Manual / Auto / Skip all?**
+   *Why it matters:* the ask names a "warning shield", and remixicon 4.9.1 has no
+   shield-with-warning glyph. Verified present: `shield-fill`,
+   `shield-flash-fill`, `shield-cross-fill`, `shield-keyhole-fill`,
+   `shield-check-fill`. The level's words are printed in the menu and in the
+   settings search entry, so they are product copy and not internal names.
+   *Recommended:* `shield-flash-fill` for both shield states — one glyph, two
+   colours, so the difference between the middle level and the last one is the
+   accent and nothing else — with the words exactly Manual, Auto and Skip all.
+   *Otherwise:* two different shield glyphs make the levels legible without
+   colour, at the cost of the accent no longer being the whole signal; any other
+   three words are a straight substitution in one component.
+   *Blocks:* slice 9.
 
-2. **Is the level ever per session, or only per app?**
-   *Blocks:* slice 7. Simon asked for it "in composer", which reads as per
-   conversation. *Recommended:* per app only. The gate knows an app, schedules
-   and unattended turns have no composer, and a session level is a fourth place a
-   permission can live. *If per session:* `gateFor` already carries `sessionId`,
-   so it is reachable — but the settings page can no longer show the truth for a
-   running conversation, and the level has to be stored per session somewhere.
+2. **Which Mac verifies the macOS fence?**
+   *Why it matters:* nothing about macOS needs a Mac to build — the runtime is a
+   dependency and the packaging runner is Apple's — but the fence, the deny-read
+   floor over a real Keychain, the violation card and the system privacy prompt
+   all need one to verify, and verification by hand on the real machine is the
+   only kind there is. **The Linux half splits, and only one half sits here.**
+   The fence is a kernel-namespace property, so Ubuntu 24.04 under WSL2 proves
+   it exactly as a Linux desktop does and slice 4 needs no machine. What WSL2
+   cannot prove is a desktop session: the AppImage's first run, the freedesktop
+   icon set and the engine loading on a real GPU are plan 10's, plan 09's and
+   plan 01's phase-12 work, and those wait on the Ubuntu 24.04 desktop Q103
+   names.
+   *Recommended:* any Apple-silicon Mac on the current macOS, borrowed for a
+   week; the macOS checklist above is an evening's work once one is in the room.
+   *Otherwise:* macOS ships with the provider reporting `none`, which means every
+   shell command asks at Manual and the review is the only thing above them at
+   Auto — a worse product on a platform we are claiming.
+   *Blocks:* slice 5.
 
-3. **May `No checks` silence the deny-read ask?**
-   *Blocks:* slice 3, and the D-3 row. *Recommended:* no. §4.6 adversary 3 makes
-   that set the one barrier a paired remote surface never crosses, and the level
-   is settable from any paired surface. *If yes:* §4.6 needs a dated amendment,
-   and "No checks" becomes literally true at the cost of a keychain read that no
-   card ever names.
+## What the older documents say that this plan supersedes
 
-4. **May `Auto approve` run an unsandboxed shell command silently — and on which
-   platforms does that ship?**
-   *Blocks:* slice 3, the D-3 row "Shell command, no enforcement", and the first
-   Deferred entry. §13 records the macOS and Linux providers as unbuilt and
-   reporting `none`, so on every non-Windows machine `Auto approve` and
-   `No checks` mean the same thing for `bash` **on the day this lands**, and D-4's
-   floor stops holding for commands there (the deny list and the deny-read set
-   never reach a `bash` call in the gate). *Recommended:* yes, with the
-   consequence printed in the picker's second foot line and accepted as a dated
-   decision rather than a deferral — this is what §17 already decided for the
-   skip, and a command denylist is ruled out by the Cursor evidence. *If no:*
-   `Auto approve` keeps the unsandboxed card where §9 reports `none`, the middle
-   level is worth little on two of three platforms, §17's "not adopted" line
-   needs a second dated reversal, and the D-3 row becomes `ask | ask | silent`.
-   Either answer must also say **which platforms launch ships**, because that is
-   what turns this from a deferral into a decision.
-
-5. **What word replaces "signed in", and is the unit the origin or the profile?**
-   *Blocks:* slice 5. *Recommended:* measure first (slice 5's first step), then
-   keep one card per origin on `httpOnly` alone, with the card saying "through
-   your browser profile — the site's cookies go with the request" and the chip
-   saying `reads as you`. *Second option, which does not depend on the
-   measurement:* one card per **app** — "chat may read websites through your
-   browser profile" — minting one grant instead of one per origin. That is a
-   quieter surface and an honest sentence, at the cost of a coarser brake on
-   §7.11. *Either way:* the residual is stated in both directions — an
-   `HttpOnly` anonymous or bot-management cookie still raises a card, and a token
-   in `localStorage` still raises none.
-
-6. **Does a connector's first use raise a card, or is the attachment alone the grant?**
-   *Blocks:* slice 4 entirely — the two answers are opposite changes to different
-   files, so the slice is written twice above. *Recommended:* the first-use card,
-   one per app and connector, minting the `connector` grant. It makes §8 true,
-   gives the orphan capability a minting path, and puts one check in front of an
-   unfenced third-party MCP server on Windows. It also changes what "Revoke every
-   permission of this app" does, and D11's last clause is amended to say so.
-   *If the attachment alone:* delete `connector` from `GrantCapability` instead,
-   and accept that on Windows a third-party connector has neither a fence nor a
-   card at any level.
-
-7. **Where does the chip sit, and what is its mark?**
-   *Blocks:* slice 7. No canon decides the composer's action row — D17 decides
-   the `+` menu only — so this is undecided rather than inherited.
-   *Recommended:* left of the `ContextRing`, closed lock at Manual and open lock
-   at the other two, both already named in `shell-icons.tsx`. *If three distinct
-   marks:* one new Remix Icon pick, named in `shell-icons.tsx`, with the
-   `.design-sync` entry and the rebuild that goes with it.
-
-8. **May an app's level be lower than the global one?**
-   *Blocks:* slice 3 (whether the sandbox and origin auto-answers read the app's
-   level or the stricter of the two) and slice 2's control shape.
-   *Recommended:* yes — a plain override in both directions, so "everything auto
-   except this app" is expressible. *If clamped upwards only:* the settings
-   control has to disable the options below the global level and say why, which
-   is an explanation on a row that D1 does not allow.
-
-9. **Do we build a command reviewer at all?**
-   *Blocks:* slice 3 — if yes, the middle level means something different for
-   `bash` and the three-way branch is written against a reviewer's verdict rather
-   than the fence's facts. This is the plan's largest departure from Simon's own
-   words ("modelled after LM studios system from the blog"), so it is asked
-   plainly. *Recommended:* no. The quiet sandbox tier is the deterministic half
-   already and it enforces rather than analyses, so it cannot be talked past;
-   building a second, weaker analyser beside it fails principle 5. *If yes:* it
-   becomes its own slice after slice 3, its parser is a new dependency (mvdan/sh,
-   BSD-3-Clause, or PowerShell's own parser, MIT — both new to the project), and
-   Bionic's three rules above are its starting constraints.
-
-## Canon changes
-
-Every site that names the skip or that this plan falsifies, with its replacement
-text, so slice 1 has something to check against. Twenty-two in `PLATFORM.md`,
-five in `DESKTOP.md`, three in `SOMEDAY.md`.
+The statements below become false when this plan lands. They are listed with
+where they sit, so that whoever keeps those documents knows what is struck; this
+plan proposes no replacement wording, because it is itself the record of the
+decision.
 
 ### `docs/PLATFORM.md`
 
-**§2 rule 2** (line 108) — replace the last clause. From: "…unless a durable grant
-the user created covers it or the user has set the skip (§4.4)." To: "…unless a
-durable grant the user created covers it or the app's permission level covers it
-(§4.4)."
-
-**§2, the noun budget** — replace `Skip` with `Level`. The budget stays at eleven:
-App, Session, Entry, Tool, Ask, Grant, Principal, Connector, Event, **Level**,
-Run.
-
-**§3, the full-authority surface** (line 296) — "grants folders, binds
-connectors, sets the skip" becomes "grants folders, binds connectors, sets the
-permission level".
-
-**§3, the authority log list** (line 356) — "Pairing, unpairing, grant, revoke,
-skip set, app enabled…" becomes "…grant, revoke, level set, app enabled…".
-
-**§4.3, the capability comment** (line 334) — `| 'connector' // subject: a
-connector id, with the slot` becomes `| 'connector' // subject: a connector id`.
-D11 deleted the slot; the grant D-5 mints has no slot in it.
-
-**§4.4, the opening** (lines 364-365) — replace "So the model is two-state, with
-one skip." with: "So the model is three levels — **Manual**, **Auto approve**,
-**No checks** — set per app with a global default, and the level is the only
-dial. Manual asks for every mutation and every outbound call. Auto approve
-silences mutations on this machine and keeps the outbound cards. No checks
-silences both. Decided 2026-09-05."
-
-**§4.4, the ladder** (line 376) — step 6 becomes "6. the app's level covers it
-(its own, then the global) -> runs silently".
-
-**§4.4, the deny-list bullet** (line 385) — after "holds regardless of the
-level", add the limit: "The gate applies it to the tools that resolve a path —
-`read`, `write`, `edit`. A shell command carries no path, so under an enforced
-sandbox (§9) the policy's own `denyWrite` holds it, and on a machine that
-reports `none` nothing holds it but the card."
-
-**§4.4, the skip paragraph** (lines 388-394) — delete it entirely and replace with
-the level paragraph: the level is set from any paired surface and from the
-composer; it is per app with a global default and a per-app level overrides in
-both directions; `Auto approve` silences an unsandboxed `bash` on a machine
-without enforcement (§9) and the control says so beside itself; `No checks` never
-silences the deny-read ask, the deny list, a schema failure, an app-declared ask,
-or **any ask raised outside a session** (`schedule`, `root`, `connector.tools`,
-`connector.login`, `app.dev`), because a level's yes must be recordable and only
-a session carries the record. Add the action-class table of D-3, including the
-`notPreChecked` row and the `sandbox: 'own'` row.
-
-**§4.4, the record sentence** (line 399) — `by: 'grant' | 'skip' | 'manifest' |
-'sandbox'` becomes `by: 'grant' | 'level' | 'manifest' | 'sandbox'`. The
-following sentence becomes "The level silences the prompt, never the record." Add:
-"A call may carry more than one `consent` entry — the gate's, and one for a card
-raised inside the tool body — told apart by the entry's `ask`."
-
-**§4.5, the unattended bullet** — delete the last sentence, "Today the loop awaits
-a consent with no deadline, which holds a headless session forever." It is
-already false: `consent.ts:23` has held `ASK_DEADLINE_MS = 10 * 60_000` since the
-broker was written. §15 rule 20 makes a stale status note a defect in its own
-right. The rest of the bullet is what slice 6 implements, unchanged.
-
-**§4.5, ask kinds** — replace the list with the shipped set: `tool`, `root`,
-`sandbox.violation`, `origin.read`, `connector.use`, `connector.tools`,
-`connector.login`, `schedule`, `app.dev`, plus app-defined kinds. Delete
-`connector.bind` (D11 deleted the bind card), `reader.promote` (a settings
-select), `surface.pair` (its own confirm route) and `manifest.review` (the enable
-card). Add: "An app-defined kind never auto-answers at any level."
-
-**§4.6** — add one sentence to the adversary-3 paragraph: "No permission level
-crosses the deny-read set; a level set from a remote surface cannot open it."
-
-**§5.2, the `consent` table** (line 547) — the `by` column becomes
-`'user' | 'grant' | 'level' | 'manifest' | 'sandbox'`, correcting the existing
-omission of `'sandbox'` at the same time, and the row gains `ask?` — the kind of
-the card an automatic yes answered, absent on a gate decision.
-
-**§7.8, `sessions.spawn`** (line 1058) — "the target app's skip applies to it like
-to any of its turns" becomes "the target app's level applies to it like to any of
-its turns".
-
-**§7.11** — replace "The first read of an authenticated origin asks once per
-origin" with: "The first read of an origin whose profile holds a server-set
-cookie (`HttpOnly`) asks once per origin and per app, and is recorded as a grant;
-the card names the browser profile, not a claim about the account."
-
-**§8** (line 1552) — "Silence comes from a per-connector durable grant or the
-skip" becomes "Silence comes from a per-connector durable grant or the level. The
-first tool call of a connector an app has not used raises one `connector.use`
-card and the yes mints that grant (`connector`, subject the connector id)." Keep
-the two cards that survive every level, and change "survive the skip" to "survive
-every level". At line 1540, "it asks unless the skip is set" becomes "it asks
-unless the app's level covers it".
-
-**§9, the shell** (line 1701) — "unless the skip is set, which the settings page
-says beside the switch" becomes "unless the level is Auto approve or No checks,
-which the picker says beside the level, together with what the fence does not
-hold on this machine".
-
-**§9, `sandbox: 'own'`** (lines 1703-1705) — "every tool that runs under it is
-ask-tier" becomes "every tool that runs under it is ask-tier at **Manual**, reads
-included; at Auto approve and No checks the app's level answers it like any other
-call". This settles the §9/§4.4 conflict the code has been resolving on its own
-(`consent.ts:165-166`).
-
-**§13, build status** (line 2029) — "the skip in `trust.json` read inside the
-decision of §4.4" becomes "the level in `levels.json` read inside the decision of
-§4.4".
-
-**§16, the walkthrough** (line 2151) — "send mail → a card, unless the skip is
-set" becomes "send mail → a card, unless the app's level covers it".
-
-**§17** — **rewrite the existing bullet** at lines 2324-2326, not only add beside
-it. Its resolution clause ("Not adopted: approvals are two-state with one skip,
-and the consequences are written in §4.4 and §9") becomes false the day this
-lands, and §15 rule 20 makes a note that contradicts its subject a defect. One
-dated line replaces both: "**A one-shot egress card after reading untrusted
-content**, and a never-auto-approve rule for unsandboxed `bash`. Not adopted;
-re-examined 2026-09-05 when approvals became three levels — Manual, Auto approve,
-No checks, per app with a global default, replacing the skip and `trust.json`,
-which are deleted rather than kept beside them. `Auto approve` still runs an
-unsandboxed `bash` silently, and the picker says so beside the level (§4.4, §9)."
+- **§2 rule 2** (`:107-108`) — "unless a durable grant the user created covers it
+  or the user has set the skip (§4.4)".
+- **§2, the noun budget** — the noun `Skip`.
+- **§3, the full-authority surface** (`:296`) — "grants folders, binds
+  connectors, sets the skip".
+- **§3, the authority log** (`:355-356`) — "Pairing, unpairing, grant, revoke,
+  skip set, app enabled…".
+- **§4.3, the capability comment** (`:334`) — "`'connector' // subject: a
+  connector id, with the slot`". The slot was already deleted by `DESKTOP.md`
+  D11; the grant minted here has none.
+- **§4.4, the opening** (`:364-365`) — "So the model is two-state, with one
+  skip."
+- **§4.4, the ladder** (`:376`) — step 6, "the skip is set (per app, then
+  global)".
+- **§4.4, the deny-list bullet** (`:383-385`) — "holds regardless of the skip",
+  which says nothing about a shell command carrying no path.
+- **§4.4, the skip paragraph** (`:388-397`) — the whole of it, including "It is
+  honest about one consequence: on a machine without sandbox enforcement (§9) the
+  skip also silences unsandboxed `bash`, and the settings page says so beside the
+  switch" and "An automatic classifier that approves on the user's behalf is a
+  later idea (`SOMEDAY.md`), not this."
+- **§4.4, the record sentence** (`:398-399`) — "`by: 'grant' | 'skip' |
+  'manifest' | 'sandbox'`. The skip silences the prompt, never the record."
+- **§4.5, the unattended bullet** — "Today the loop awaits a consent with no
+  deadline, which holds a headless session forever", already false at
+  `consent.ts:23`.
+- **§4.5, the ask kinds** — the list names `connector.bind`, `reader.promote`,
+  `surface.pair` and `manifest.review`, none of which is raised, and does not
+  name `connector.use`.
+- **§5.2, the `consent` row** (`:547`) — "`by: 'user' | 'grant' | 'skip' |
+  'manifest'`", which omits `'sandbox'` as well.
+- **§7.8** (`:1058`) — "the target app's skip applies to it like to any of its
+  turns".
+- **§7.11** — "The first read of an authenticated origin asks once per origin".
+- **§8** (`:1540`, `:1552`) — "it asks unless the skip is set" and "Silence comes
+  from a per-connector durable grant or the skip. Two cards survive the skip".
+- **§9, the bundled provider** (`:1621`) — "Linux bubblewrap plus seccomp, with
+  static binaries bundled so no `apt install` is asked of the user". Only the
+  seccomp filter is vendored; `bwrap`, `socat` and `rg` are resolved from `PATH`
+  and each is a hard error when absent.
+- **§9, the shell** (`:1699-1702`) — "unless the skip is set, which the settings
+  page says beside the switch".
+- **§9, `sandbox: 'own'`** (`:1703-1706`) — "every tool that runs under it is
+  ask-tier", stated without a level.
+- **§13, build status** (`:2029`) — "the skip in `trust.json`"; and Slice 5's
+  record that the macOS and Linux providers are unbuilt and report `none`.
+- **§16, the walkthrough** (`:2151`) — "send mail → a card, unless the skip is
+  set".
+- **§17** (`:2323-2326`) — "Not adopted: approvals are two-state with one skip,
+  and the consequences are written in §4.4 and §9."
 
 ### `docs/DESKTOP.md`
 
-**D11, the last clause** (lines 114-125) — "revoking its permissions leaves its
-attachments alone: a connector the user chose is a setting, not a grant" becomes:
-"revoking its permissions leaves its attachments alone — a connector the user
-chose is a setting, not a grant — but it does drop the app's `connector` use
-grant, so the next call of that connector's tools asks once more." Only if Q6
-answers "the first-use card"; the other answer leaves D11 as written.
-
-**D12** (line 131) — replace the last two sentences. From: "The global skip toggle
-stays above the groups; each app's skip is in its group." To: "The global
-permission level stays above the groups; each app's level is in its group and on
-its page, with a fourth option that follows the global one. Nothing folds: the
-grant list is the answer to 'what did I allow', and a level never hides it.
-`connector` grants render as a **Connectors** list beside Local files and
-Websites."
-
-**The Permissions page description** (lines 377-390) — three edits in one place:
-"the three without a minting path (`connector`, `sessions.spawn`, `panel.place`)"
-becomes "the two without a minting path (`sessions.spawn`, `panel.place`)"; "the
-global skip toggle alone" becomes "the global permission level alone"; "the app's
-skip toggle, then the sub-lists, which fold away … while the skip is on and
-return when it is off — the app's own page folds its lists and its revoke button
-the same way. A group is drawn only once the skip state is known…" becomes "the
-app's permission level, then the sub-lists, which never fold".
-
-**The per-app page** (line 451) — "(3) Permissions — the app's skip toggle,
-`GrantGroups({ appId })`…" becomes "(3) Permissions — the app's permission level,
-`GrantGroups({ appId })`…".
-
-**New D19. The permission level lives in the composer.** "A chip in the composer's
-action row shows the level of the app that owns the session and opens a menu of
-the three levels, each with one line saying what it does, a foot line naming what
-asks at every level, and a second foot line, on a machine with no fence, naming
-what the fence does not hold. Changing it changes the app's level everywhere at
-once and writes one authority line. There is no session-only level. The chip and
-its menu are one `packages/ui` component, used in the composer and on both
-settings surfaces; the marks are the existing closed and open locks. The
-transcript's permission card is `packages/ui`'s `PermissionCard`, not a copy in
-the shell. Decided 2026-09-05."
+- **D11, the last clause** (`:123-125`) — "revoking its permissions leaves its
+  attachments alone: a connector the user chose is a setting, not a grant".
+- **D12** (`:131`) — "The global skip toggle stays above the groups; each app's
+  skip is in its group."
+- **The Permissions page description** (`:374-390`) — "the three without a
+  minting path (`connector`, `sessions.spawn`, `panel.place`) in an **Other**
+  sub-list"; "the global skip toggle alone"; and "the app's skip toggle, then the
+  sub-lists, which fold away … while the skip is on and return when it is off".
+- **The per-app page** (`:451`) — "(3) Permissions — the app's skip toggle".
 
 ### `docs/SOMEDAY.md`
 
-**An automatic approval classifier** (line 25) — the entry opens "Approvals are
-two-state with one skip", which the amendment must name and replace: "Approvals
-are three levels — Manual, Auto approve, No checks." Keep the trigger ("a local
-model small enough to run beside the chat model and good enough to be trusted
-with it"), but amend the body: the classifier is no longer described as "the way
-to make the middle ground safe", because the middle ground now exists without
-one. It becomes: a classifier would let Auto approve reach the calls that still
-ask. **Not fired.**
-
-**New entry — a per-session permission level.** "The level is per app. A
-conversation that should run at a different level than the rest of its app has no
-way to say so. _Trigger:_ a task that needs a different level for one
-conversation, often enough to be named."
-
-**New entry — durable sandbox path approvals.** "An approved sandbox violation
-widens the session's fence for the daemon's life (`sandbox.ts:445` calls
-`approve`, which adds to `CoreSandbox.session.read`, `.write` and `.hosts` at
-`sandbox.ts:176-186`); it is not a grant, not in the authority log and not on the
-Permissions page. At `Manual` a human at least saw the card that widened it. At
-`Auto approve` and `No checks` the level answers the card, so the fence widens
-with no card, no grant and no authority line — only the `consent` entry in the
-session log records that anything happened. _Trigger:_ a user at Manual approving
-the same path on more than a few days."
+- **An automatic approval classifier** (`:25-30`) — "Approvals are two-state with
+  one skip (`PLATFORM.md` §4.4)… A classifier model that decides on the user's
+  behalf — with the skip's authority and a record of every decision — is the way
+  to make the middle ground safe." Both halves are false: the middle ground
+  exists, and the thing that decides on the user's behalf is built here.
 
 ## Deferred
 
-- **A command analyser (Bionic's Shell Judge).** The quiet sandbox tier is the
-  deterministic half already, and it enforces rather than analyses. Its old
-  trigger — "shipping a platform where §9 reports `none`" — is already met, since
-  §13 records the macOS and Linux providers as unbuilt, so this is **not** a
-  deferral until the platforms ship: it is open question 4's dated decision, and
-  it must be written as one. Open question 9 asks whether the analyser is built
-  at all. *Trigger, if 4 and 9 both decline it:* a measured rate of shell cards
-  on a non-Windows machine high enough that `Auto approve` is unusable there.
-- **An approval classifier.** SOMEDAY's trigger is unchanged and unfired.
+- **A per-session permission level.** The level is per app. A conversation that
+  should run at a different level than the rest of its app has no way to say so.
+  *Trigger:* a task that needs a different level for one conversation, often
+  enough to be named.
+- **Durable grants for sandbox path approvals.** An approved sandbox violation
+  widens the session's fence for the daemon's life (`sandbox.ts:445` calls
+  `approve`, which adds to `CoreSandbox.session.read`, `.write` and `.hosts` at
+  `sandbox.ts:176-186`); it is not a grant, not in the authority log and not on
+  the Permissions page. At `Manual` a human at least saw the card that widened
+  it; above it the level answers, and only the `consent` entry records that
+  anything happened. *Trigger:* a user at Manual approving the same path on more
+  than a few days.
+- **A judge rule table as wide as Bionic's.** The judge ships with the read-only
+  shapes and abstains on the rest, at one small model call each. *Trigger:* a
+  measured share of commands reaching the reviewer large enough to make a turn
+  feel slow, with those commands naming the rules worth writing.
 - **A per-tool "always allow".** It would add a fourth place a permission lives.
   *Trigger:* a shipped app tool declared `outbound` that asks on every call.
-- **Durable grants for sandbox path approvals.** *Trigger:* as in the new SOMEDAY
-  entry.
-- **Deleting `sessions.spawn` and `panel.place` from `GrantCapability`.** This
-  plan gives `connector` its minting path and leaves the other two, which the
-  apps category owns. *Trigger:* the router app (`sessions.spawn`) and an app
-  placing a panel in another app's window (`panel.place`), or a decision that
-  neither ships.
-- **A better sign-in measurement than `httpOnly`.** A token in `localStorage` is
-  missed, and a server-set anonymous or bot-management cookie is caught.
-  *Trigger:* a site Simon is signed into that raises no card, or one he is not
-  that raises one — which slice 5's measurement will already have counted.
-- **A deny-read floor for a `find` tool.** Canon budgets `find` in the core kit
-  and the repository does not have it; `pathOf` resolves `read`, `write` and
-  `edit` only, so the floor would not reach it. *Trigger:* the slice that builds
-  `find`, which extends `pathOf` in the same change.
-- **macOS and Linux sandbox providers.** Not this category. Without them the
-  `Auto approve` line about the unfenced shell, and the second foot line about
-  what the floor does not hold, are the only honest answers on those platforms.
+- **Deleting `panel.place` from `GrantCapability`.** `connector` gains its
+  minting path here and `sessions.spawn` gains one with the cross-app delegate,
+  leaving one orphan. *Trigger:* an app placing a panel in another app's window,
+  or a decision that none ever will.
+- **A better browser-profile measurement than `httpOnly`.** A token in
+  `localStorage` is not a cookie, so an app that reads only such sites raises no
+  card at all. *Trigger:* a site Simon is signed into that the agent reads
+  without ever having asked.
+- **Whether a listing may draw thumbnails** — the right panel's files tab, the
+  sidebar. It is a permissions question, not a display one: `GET /fs/list` gates
+  only on `denyRead` while `GET /fs/read` refuses anything outside the root set,
+  so a listing that drew content would render pictures the platform would refuse
+  to open. Plan 08 gives `SystemIcon` a `thumbnail` prop and passes it from
+  `FileChip`'s callers only. *Trigger:* a user who asks to see pictures in a
+  file listing, at which point the listing needs a read decision of its own.
 - **A level shown per turn in the transcript.** The `consent` entry records how
-  each call was decided, and now which card an automatic yes answered, but
-  nothing draws it. *Trigger:* a user asking "why did that run without asking?".
+  each call was decided, which card an automatic yes answered, and what the
+  review said, but nothing draws it. *Trigger:* a user asking "why did that run
+  without asking?".

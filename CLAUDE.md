@@ -37,9 +37,9 @@ project before adding or writing your own.
 
 ## Context
 
-Branch **`feat/greenfield`** — a solo rebuild that **does not merge to `main`**
-during the trial. `main` still carries the pre-greenfield product; none of it
-exists here. There are no CI workflows, so nothing is checked automatically.
+Branch **`feat/greenfield`** — a solo rebuild that **merges to `main` once the
+launch plan in `docs/launch/` is built**, and not before. `main` still carries
+the pre-greenfield product; none of it exists here. There are no CI workflows, so nothing is checked automatically.
 
 **Two workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui` and
 `packages/*`. `apps/inference` is a separate Cargo workspace that no pnpm

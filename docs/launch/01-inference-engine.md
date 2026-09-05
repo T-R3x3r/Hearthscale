@@ -34,7 +34,7 @@ against the tree at `f7fbde2`.
 
 | Piece | File | What it does today |
 | --- | --- | --- |
-| Catalog | `manifest.rs:43-45` | `include_str!("../manifest.json")` — the model set is compiled into the binary. Three rows: `qwen3-4b` (chat), `qwen3-0.6b` (utility), `sd15` (image). |
+| Catalogue | `manifest.rs:43-45` | `include_str!("../manifest.json")` — the model set is compiled into the binary. Three rows: `qwen3-4b` (chat), `qwen3-0.6b` (utility), `sd15` (image). |
 | Engines | `engine.rs:16`, `sd.rs:14` | `LLAMA_TAG = "b10453"` and `SD_TAG = "master-820-de298c2"`, pinned as GitHub release zips with sha256, downloaded on first run into `engines\llama-b10453-<backend>\`. Nothing ships in an installer; `tauri.conf.json` has `bundle.active: false`. |
 | Spawn | `engine.rs:105-148` | One `llama-server.exe` child per resident model: `-m <gguf> -a <id> --host 127.0.0.1 --port <free> -c <ctx> -ngl 999 --jinja`, stdout and stderr to `Stdio::null()`, health polled 600 × 200 ms. |
 | Residency | `state.rs:19-28, 153-256` | `Slot { Cold, Downloading, Loading, Resident { proc, last_used, active } }`; `evict_to_fit` sums the hand-written `vram_bytes` of resident slots against `probe.vram_bytes - 1 GiB` and evicts least-recently-used idle slots. |
@@ -75,7 +75,7 @@ Numbered from the two codebase digests; each is repaired by a named slice below.
    `assistant` entry records `hearthd:loopback` whatever model ran
    (`server.ts:1776, 1830, 1859`), contradicting `PLATFORM.md` §5.2 and §10.
 2. **Context budgets use the wrong window.** Always the first chat model's
-   catalog claim, never the resolved model's, never the engine's effective
+   catalogue claim, never the resolved model's, never the engine's effective
    value (`inference.ts:184`), against §10's explicit sentence.
 3. **Overflow is detected by matching prose** — `/context size|exceed_context/i`
    (`server.ts:1813`) — against §10's "a structured code … never a match on the
@@ -147,65 +147,50 @@ datacenter engines, a 1–4B tier and "detecting and tunneling existing runtimes
 | --- | --- | --- | --- |
 | **llama.cpp** (`ggml-org/llama.cpp`) | MIT | The engine binaries themselves, and — new since `hearthd` was written — **router mode** (`--models-dir`, `--models-preset`, `--models-max`, `--no-models-autoload`, `GET /models`, `POST /models/load\|unload`, `GET /models/sse`), **`--fit`** automatic memory fitting (on by default, 1024 MiB margin), **`llama-fit-params`** as a pre-load estimator, `--cache-ram`, and the `libmtmd` multimodal content parts. | `--tools` and `--mcp-servers-config`: a filesystem path that bypasses our permission model. Both stay off. `--sleep-idle-seconds`: the engine's idle sleep knows nothing about provenance or pinning, and two unload mechanisms for one job is one too many — D3's sweeper is the only one. |
 | **stable-diffusion.cpp** (`leejet`) | MIT | The `sd-cli` child-process model we already use, widened to the Vulkan, CPU and macOS-arm64 builds that now exist. It is also the only realistic local **video** runtime (Wan 2.2, LTX-2.5). | The `sd-server` variant and the `diffusion-rs` crate: 11k downloads, no benefit over a child process. |
-| **whisper.cpp** (`ggml-org`) | MIT | Only if open question 12's bake-off chooses it: `whisper-server` as a third engine arm, launched with `--request-path /v1/audio --inference-path /transcriptions` so it is literally OpenAI-shaped. The CPU zip is 8.4 MB against 671 MB for the CUDA one. **It publishes no macOS CLI or server and no Windows arm64 asset**, so choosing it means transcription is absent on two of the four platforms until someone builds it from source. | The CUDA build, `whisper-rs` in-process FFI (it would put a C++ crash inside the daemon), the built-in Silero VAD (dictation starts and stops on a press and needs no VAD), and Parakeet until its CC-BY-4.0 attribution is decided. |
+| **whisper.cpp** (`ggml-org`) | MIT | **Nothing at launch: no transcription engine ships** (decided 2026-09-05). Kept for the day voice returns: `whisper-server` launched with `--request-path /v1/audio --inference-path /transcriptions`, which is literally OpenAI-shaped, and an 8.4 MB CPU zip against 671 MB for the CUDA one. It publishes no macOS CLI or server and no Windows arm64 asset, so it would cost two of the four platforms. | Everything, at launch. When voice returns: not the CUDA build, not `whisper-rs` in-process FFI (it would put a C++ crash inside the daemon), not the built-in Silero VAD, and not Parakeet. |
 | **LM Studio** — `lmstudio-js`, `lms` | **MIT**, © 2025 Element Labs Inc. / © 2024 LM Studio. The desktop app and `llmster` are closed; the docs repo has no LICENCE, so its prose is not reusable. | Read for exact names, types, defaults and bounds, then **re-implemented in Rust**: the five-field public load contract (`context_length`, `eval_batch_size`, `flash_attention`, `num_experts`, `offload_kv_cache_to_gpu`), `echo_load_config`, the library layout `<publisher>/<model>/<file>`, one document carrying library **and** `loaded_instances`, the `variants`/`selected_variant` and `model@quant` shape, `capabilities` as data on the model, JIT loading with idle TTL and auto-evict, **provenance decides lifetime** (a model the user loaded is permanent; a model an app caused to load is disposable), `--estimate-only` before a load, the engine record `{ name, version, engine, platform, cpu, gpu, supportedModelFormatNames }` with an engine selection map — which we key by engine kind rather than by format, for D4's reason — the `lms runtime survey` incompatibility enum, and the declarative `dependencies: [{ key, condition }]` that greys a field out until its prerequisite holds. | `model.yaml` / modelyaml.org (Draft status, a third-party spec inside our data model); presets published to a hub; the ~60-knob settings panel in full; speculative decoding at launch (LM Studio still marks all of it `@experimental`); multiple loaded instances of one model; "Serve on Local Network" (our remote path is iroh with pairing, not an open bind). |
-| **Ollama** | MIT | Two ideas and one probe: `keep_alive` semantics (a duration, `0` to unload now, negative to pin), the OOM ladder (retry once with a smaller context, then evict all and retry once), and the universal detection recipe — `GET http://127.0.0.1:11434/api/tags` with a ~500 ms timeout, honouring `OLLAMA_HOST`. | Its registry, its Modelfile, its blob store, and its `findRunnerToUnload` ordering. Plain LRU by last use is easier to explain and no worse. |
+| **Ollama** | MIT | Two ideas: `keep_alive` semantics (a duration, `0` to unload now, negative to pin), and the OOM ladder (retry once with a smaller context, then evict all and retry once). The detection probe itself is category 02's, not this plan's — D1. | Its registry, its Modelfile, its blob store, and its `findRunnerToUnload` ordering. Plain LRU by last use is easier to explain and no worse. |
 | **LM Studio Bionic** | Closed | The **idea only**: one setting picks a model that processes images for a text-only primary. Shipped 2026-08-27 in Bionic 1.1.0 ("Vision subagents for letting text-only models understand images"), in the same release as images in tool-call results. | Any code. |
 | **opencode-eyesight**, **pi-image-subagent** (MIT), **Open WebUI issue #16864** | MIT / a proposal | The mechanism of the same idea, verified in readable code: fire only when the active model lacks vision; use the accompanying user text as context; cache per image + context + model; cap the description; a reprocess action. | Open WebUI's code (its own licence and stack), and the "tell the model images are transcribed" nudge, which invites more image-returning tool calls. |
 | **Kokoro-82M** (Apache-2.0) on **sherpa-onnx** (Apache-2.0) | Apache-2.0 | The text-to-speech pair, if and when speech ships. | `OHF-Voice/piper1-gpl` — **GPL-3.0**; it must not be linked into a proprietary desktop app. Piper *voices* played through sherpa-onnx are fine. |
-| **MLX / mlx-lm** | MIT | Nothing yet. Measured: MLX beats llama.cpp Metal 1.4–3× on generation and Apple's own M5 figures show 4.06× time-to-first-token — but prefill is MLX's weak spot, the API is still moving, and driving it means either a Python runtime or an unofficial Rust binding. | Everything, at launch — **this is Simon's bullet and the plan answers it against him, so it is open question 11, not a settled no.** See Deferred for the recommended trigger. |
+| **MLX / mlx-lm** | MIT | Nothing yet. Measured: MLX beats llama.cpp Metal 1.4–3× on generation and Apple's own M5 figures show 4.06× time-to-first-token — but prefill is MLX's weak spot, the API is still moving, and driving it means either a Python runtime or an unofficial Rust binding. | Everything, at launch. **Decided 2026-09-05: no MLX at launch.** llama.cpp `bin-macos-arm64` with Metal is the Apple silicon engine, and MLX stays in Deferred behind the sharper trigger written there. This is Simon's own bullet and the answer is against it, so it is written plainly rather than left as a silent no. |
 
 Verified against primary sources by the researchers: every llama.cpp flag,
 route and asset name; the LM Studio field names, defaults and bounds; the
-Ollama API and scheduler; the whisper.cpp Windows zip contents; the **engine**
-licences. Inferred and marked as such by them: that llama.cpp's router mode
-covers our supervisor's whole job; that Qwen3-ASR inside `llama-server` could
-replace whisper.cpp; that Bionic uses no structured caption schema.
+Ollama API and scheduler; the **engine** licences. Inferred and marked as such
+by them: that llama.cpp's router mode covers our supervisor's whole job; that
+Bionic uses no structured caption schema.
 
-**Model weights carry their own licences, and none of them is checked yet.**
-The table above covers the binaries we ship; it says nothing about the weights a
-curated catalog names, and that a Hearthscale release may redistribute or fetch
-for a user. Every curated row needs its weight licence read and recorded before it
-ships: `hearthscale/qwen3-4b` and the utility model, `ggml-org/gemma-3-4b-it`
-(a gated repository under its publisher's own terms), the vision model,
-`stable-diffusion-v1-5/sd-1-5` (a RAIL-family licence with use restrictions),
-and whichever transcription weights open question 12 chooses. Two things must be
-decided per row and neither may be assumed: whether we may redistribute the file
-in a release, and whether the licence restricts what a user may do with the
-output. **Licensing is a legal question and legal is an open area** — the rows
-land in the catalog only after Simon answers, and until then slice 13's tier
-contents cannot be filled in. Category 10 ships the third-party licence notices
-for the engine binaries and the curated weights with the installer, and names
-them on the About surface.
+**No licence gate stands in front of a slice.** Every engine binary above is
+MIT, the curated weights ship as the catalogue names them, and category 10 ships
+the third-party licence notices for both with the installer and names them on
+the About surface. No row waits for a review.
 
 ---
 
 ## Design
 
-### D1. `hearthd` stays the engine. Ollama and LM Studio are read, never depended on.
+### D1. `hearthd` stays the engine. Ollama and LM Studio are read by `hearthp`, never by `hearthd`.
 
-`hearthd` is the native engine and the only inference plane. A running Ollama
-(`127.0.0.1:11434`, honouring `OLLAMA_HOST`) or LM Studio (`127.0.0.1:1234`) is
-**detected, listed and proxied**, and manages its own memory. This costs a few
-dozen lines, gives an existing user their library on day one, and never makes
-our product depend on another vendor's daemon. We never install, start, stop or
-load models in them.
+`hearthd` is the native engine and the only inference plane this plan builds. A
+running Ollama (`127.0.0.1:11434`, honouring `OLLAMA_HOST`) or LM Studio
+(`127.0.0.1:1234`) is **detected, listed and proxied — in `hearthp`, by
+category 02**, and it is usable the moment it is found, with no enabling click:
+it is loopback, the user's own software and the user's own weights. `hearthd`
+has no runtime probe, no merged external catalogue and no `GET /local/runtimes`.
+One router, one id namespace, one answer to "where did this turn run". We never
+install, start, stop or load models in another vendor's daemon.
 
 **An external runtime is outside the gate, and the product says so in words.**
 D3's gate governs the models `hearthd` loaded and nothing else. Ollama and LM
 Studio hold the same device on their own schedule: they can take memory
 `hearthd` had just fitted a model into, and they can start a load while a render
-holds the device. We do not arbitrate that and we do not pretend to. The Compute
-page and the dashboard's Surfaces page carry the sentence — *"Ollama manages its
-own memory; Hearthscale does not plan around it"* — beside every external row,
-and a turn on an external model that fails for want of memory reports the
-runtime's own message under `upstream_unavailable`. The honest scope of Simon's
-"the compute is never overloaded" is the models this product loaded.
-
-**Detection is not a background timer.** The probe runs when the dashboard or
-the desktop's Compute page opens, and again when a proxied request to a runtime
-fails; a failure marks that runtime absent, drops its rows and emits
-`catalog/changed`. Nothing polls another vendor's daemon on a clock.
+holds the device. We do not arbitrate that and we do not pretend to. The
+client's Providers page carries the sentence — *"Ollama manages its own memory;
+Hearthscale does not plan around it"* — beside every external row, and a turn on
+an external model that fails for want of memory reports the runtime's own
+message under `upstream_unavailable`. The honest scope of Simon's "the compute
+is never overloaded" is the models this product loaded.
 
 ### D2. One `llama-server` in router mode replaces the supervisor.
 
@@ -292,7 +277,7 @@ Pseudo code, the whole of it:
 ```
 on generation request for model M:      # carrying sessionKey K only if D9
                                         # chose the pinned slot
-  row = catalog[M]                       or 404 model_unknown
+  row = catalogue[M]                       or 404 model_unknown
   if row.location != 'device':           proxy to row.provider; return
   if gpu.state != open:                  no_capacity(holder = the render job,
                                                      its id and its progress)
@@ -343,8 +328,6 @@ endpoints are `/models`, `/models/load|unload`, `/models` (download), `DELETE
 `sd-cli`'s own message mapped to `no_capacity`. This is why `vram_bytes` leaves
 `manifest.rs` completely and why nothing replaces `probe.rs`.
 
-CPU engines (transcription, speech) never take the GPU gate.
-
 **The OOM ladder never overrides a number the user set.** It retries only where
 the context was left unset for `--fit` to choose. A `contextLength` set as a
 per-model default or sent on the request, which does not fit, answers
@@ -364,8 +347,8 @@ from LM Studio's shape:
       "build": "b10816", "upstreamTag": "v0.4.0",
       "platform": "win32", "cpu": { "arch": "x64" },
       "gpu": { "make": null, "framework": "Vulkan" },
-      "formats": ["gguf"], "roles": ["text", "vision", "transcription"],
-      "root": "programs",                       // programs | data
+      "formats": ["gguf"], "roles": ["text", "vision"],
+      "root": "bundle",                         // bundle | data
       "path": "llama.cpp-b10816-win-x64-vulkan",
       "sha256": "…", "bytes": 36700160 } ],
   "selected": { "llama.cpp": "llama.cpp-win-x64-vulkan@b10816",
@@ -374,11 +357,13 @@ from LM Studio's shape:
 
 **`selected` is keyed by engine kind, not by format.** A model's `model.json`
 carries `engine`, and that name picks the row: `llama.cpp` and
-`stable-diffusion.cpp` today, `whisper.cpp` only if open question 12's bake-off
-adds it. One engine kind can serve several formats and several roles —
-`llama.cpp` runs GGUF text, GGUF vision and (if that bake-off says so) GGUF
-transcription — so keying
-by format would need one entry per format for the same choice. `build` is the
+`stable-diffusion.cpp`, which are the two kinds that ship. One engine kind can
+serve several formats and several roles — `llama.cpp` runs GGUF text and GGUF
+vision — so keying by format would need one entry per format for the same
+choice. **A new runtime is one more row and one more `selected` key**, per
+platform, plus the file-extension rule in D5 that points a model at it: adding
+`whisper.cpp`, or any engine after it, costs an entry in `engines.json`, not a
+redesign. `build` is the
 upstream build id llama.cpp actually publishes (`b10816`), and `upstreamTag` is
 its semver pointer tag (`v0.4.0`, whose only asset is a `nightly-tag.txt` naming
 the build). We publish no version number of our own for someone else's binary.
@@ -399,41 +384,53 @@ recorded act — the user picking another row, or the installer's first-run
 selection on a fresh install. A silent descent to another backend would be a
 fallback branch keeping a broken selection alive, which rule 3 forbids.
 
-**What ships in the installer, and what downloads.** The installer carries the
-default engine set for the platform, because a first run must work offline and
-because the defaults are small. **A shipped engine is a program, so it is
-installed with the programs**: `%LOCALAPPDATA%\Programs\Hearthscale\Inference\engines\`
-and the OS equivalents, per §3.5, so `--uninstall` takes it away with everything
-else it installed. Only an **optional pack the user chose to download** — the
-CUDA and ROCm packs — lands in the data root, beside `engines.json`, because an
-uninstaller never touches a data root (§3.5) and 645 MB left behind for ever is
-the exact defect that sentence was written about. `engines.json` records both
-roots, each row carrying `root: "programs" | "data"`, and `selected` may name a
-row in either. One row per platform per role, and the roles a platform cannot
-serve are named rather than left blank:
+**What ships in the installer, and what downloads** (decided 2026-09-05, Q99).
+The installer carries the default engine set for the platform, because a first
+run must work offline and because the defaults are small. **A shipped engine
+lives inside the app bundle**: `resources/inference/engines/`, staged as
+`extraResources` and signed in the same pass as everything else in the tree, so
+there is one installer, one signed set, and no program folder of its own — plan
+10 owns the packaging and deletes the three program folders §3.5 names. Only an
+**optional pack the user chose to download** — the CUDA and ROCm packs — lands
+in the data root, beside `engines.json`, because an uninstaller never touches a
+data root and 645 MB left behind for ever is the exact defect that rule was
+written about. `engines.json` records both roots, each row carrying
+`root: "bundle" | "data"`, and `selected` may name a row in either.
 
-| Platform | Text (llama.cpp) | Image (stable-diffusion.cpp) | Transcription |
-| --- | --- | --- | --- |
-| Windows x64 | Vulkan 35 MB, in the installer; CUDA 12.4 + cudart **645 MB** as an offered pack when the survey finds an NVIDIA GPU | Vulkan 39 MB, in the installer | through llama.cpp if open question 12 chooses Qwen3-ASR; otherwise `whisper-bin-x64.zip` 8.4 MB in the installer |
-| Windows arm64 | CPU arm64 12 MB, in the installer. **No Vulkan arm64 build exists**; `llama-b*-bin-win-opencl-adreno-arm64.zip` (13 MB) is the only accelerated option and it is Adreno-only | **none — no arm64 `sd-cli` asset exists.** Image generation does not exist on this platform | through llama.cpp only. **whisper.cpp publishes no Windows arm64 asset** |
-| macOS arm64 | macOS arm64 with Metal 11 MB, in the installer | macOS arm64 50 MB, in the installer | through llama.cpp only. **whisper.cpp publishes no macOS CLI or server** — only an xcframework, which means building from source |
-| Linux x64 | Vulkan 34 MB, in the installer; ROCm 218 MB as an offered pack when the survey finds an AMD GPU | Vulkan 46 MB, in the installer | through llama.cpp, or `whisper-bin-ubuntu-x64.tar.gz` 9.5 MB |
+**All four rows ship at launch** (decided 2026-09-05: Windows, macOS and Linux
+are launch platforms). One row per platform per role, and the roles a platform
+cannot serve are named rather than left blank:
+
+| Platform | Text (llama.cpp) | Image (stable-diffusion.cpp) |
+| --- | --- | --- |
+| Windows x64 | Vulkan 35 MB, in the installer; CUDA 12.4 + cudart **645 MB** as an offered pack when the survey finds an NVIDIA GPU | Vulkan 39 MB, in the installer |
+| Windows arm64 | CPU arm64 12 MB, in the installer. **No Vulkan arm64 build exists**; `llama-b*-bin-win-opencl-adreno-arm64.zip` (13 MB) is the only accelerated option and it is Adreno-only | **none — no arm64 `sd-cli` asset exists.** Image generation does not exist on this platform |
+| macOS arm64 | macOS arm64 with Metal 11 MB, in the installer | macOS arm64 50 MB, in the installer |
+| Linux x64 | Vulkan 34 MB, in the installer; ROCm 218 MB as an offered pack when the survey finds an AMD GPU | Vulkan 46 MB, in the installer |
+
+There is no transcription column, because **no transcription engine ships** —
+D11. When one does, it is one more engine kind, one more row per platform, and
+a third column.
 
 **Four rows is the whole list. macOS x64 and Linux arm64 are out of scope**, and
 the installer says so rather than offering an install that surveys incompatible:
 Intel Macs are behind Apple's own transition and the Metal engine is arm64 only,
 and an arm64 Linux desktop is not a machine this product is built for, though
-llama.cpp and whisper.cpp both publish assets for it. They return when open
-question 7 says a platform ships, not before.
+llama.cpp publishes assets for it. Both are in Deferred with their trigger.
 
-**A missing engine arm is stated, never discovered.** The catalog refuses to
+**The engines belong to the server side of the product.** There are two install
+shapes: the all-in-one download (client, `hearthp` and `hearthd`), which carries
+the engine set once, and a Hearthscale Server download, which carries it alone
+if Q114 answers yes. Category 10 owns which installers exist and what each is
+called.
+
+**A missing engine arm is stated, never discovered.** The catalogue refuses to
 offer a model whose engine does not exist on this machine: `GET /control/models`
 marks the row `state: "unavailable"` with `reason: "engine_absent"` and the
 engine kind, `POST /local/models/pull` refuses it with the same code, Discover
-greys it with the reason, the Runtime page lists the roles this platform has and
-the roles it does not, and the composer's microphone button is absent — not
-disabled — where no transcription engine exists. This is the repair for today's
-defect 10, where a Vulkan machine downloads a CUDA-only image model.
+greys it with the reason, and the Runtime page lists the roles this platform has
+and the roles it does not. This is the repair for today's defect 10, where a
+Vulkan machine downloads a CUDA-only image model.
 
 **Engines move with the app version. There is no second update channel.** The
 engine set and the optional packs are part of the release's signed set, agreed
@@ -467,7 +464,6 @@ cheap idea:
       gemma-3-4b-it-Q4_K_M.gguf
       mmproj-model-f16.gguf                              projector beside its weights
       model.json
-    ggml-org\qwen3-asr-0.6b\Qwen3-ASR-0.6B-Q8_0.gguf + model.json
     stable-diffusion-v1-5\sd-1-5\v1-5-pruned-emaonly.safetensors + model.json
     .partial\<sha256>.part                               resumable, hashed before it lands
   providers.json         cloud upstreams; keys live in the OS keychain
@@ -480,11 +476,8 @@ cheap idea:
 
 The layout under `models\` is the router's own: one GGUF per file at the top of
 a model directory, a projector whose file name starts with `mmproj`, and shards
-named `…-00001-of-000NN.gguf`. The one directory whisper.cpp would need,
-`ggml-small.bin`, appears only if open question 12's bake-off chooses it. The
-`ggml-silero-v6.2.0.bin` VAD model appears nowhere at all: the user starts and
-stops dictation, so nothing has to detect speech, and the Silero file belongs to
-hands-free voice, which is Deferred.
+named `…-00001-of-000NN.gguf`. No transcription weights appear anywhere: none
+ships, and a model whose engine kind is absent is refused rather than stored.
 
 `model.json`, one per model directory, is the row and its defaults:
 
@@ -503,9 +496,9 @@ hands-free voice, which is Deferred.
 **One number, one meaning, and the two are never confused.**
 `maxContextLength` is what the weights support, read from the model's own
 metadata and shown in My models — LM Studio's `max_context_length`.
-`defaults.load.contextLength` is the value this catalog asks the engine to
-allocate, and it is the single catalog default in D8's ladder; resolved against
-the user's own default it becomes `plannedContextLength` on the catalog row.
+`defaults.load.contextLength` is the value this catalogue asks the engine to
+allocate, and it is the single catalogue default in D8's ladder; resolved against
+the user's own default it becomes `plannedContextLength` on the catalogue row.
 What the engine actually allocated is neither: it is `instance.contextLength` on
 the loaded row, and that is the number §10 calls the effective value.
 
@@ -513,22 +506,22 @@ the loaded row, and that is the number §10 calls the effective value.
 sampling default stored on the engine would have no reader, and a field with no
 reader is dead surface under rule 2.
 
-`toolCallFormat` is not here and not in the catalog row: it has two declarations
+`toolCallFormat` is not here and not in the catalogue row: it has two declarations
 and no reader today, and this plan gates tools on `capabilities.tools`. One
 field, one meaning. We keep our own file rather than adopting `model.yaml`: it
 is a Draft third-party spec, and every field we need is already ours.
 
-**`catalog.json` has one home: the release.** It ships beside the engines in the
-programs root and is read from there; nothing fetches it and nothing caches it,
-because a catalog served from our origin would be the second update channel D4
+**`catalog.json` has one home: the release.** It ships beside the engines inside
+the app bundle and is read from there; nothing fetches it and nothing caches it,
+because a catalogue served from our origin would be the second update channel D4
 rules out and would put the curated set on a cadence the signed set does not
 cover. A new curated model is an app update, exactly like a new engine build.
 
 **A model is a file set, not a file, and every file carries a hash.** Simon's
 bullet says the downloads are "also not text models", and the shapes differ: a
 vision model is weights plus an `mmproj` projector, a large GGUF is a numbered
-shard set, a diffusion model is a `.safetensors`, a whisper model is a
-`ggml-*.bin`. So `files[]` carries every part with its own `sha256` and
+shard set, and a diffusion model is a `.safetensors`. So `files[]` carries every
+part with its own `sha256` and
 `part: weights | projector | shard | vae`, the pull is one job over the set,
 and the row reaches `present` only when every file has landed and verified.
 
@@ -545,13 +538,14 @@ against the live API, because no research digest covers the Hugging Face API.
 **Which engine runs a discovered file** is decided by its name and extension,
 and by nothing else: `*.gguf` → `llama.cpp`; a sibling whose name starts with
 `mmproj` is that model's projector and is pulled with it; `…-00001-of-000NN.gguf`
-pulls the whole shard set; `*.safetensors` and `*.ckpt` → `stable-diffusion.cpp`;
-`ggml-*.bin` → `whisper.cpp`, and only where that engine arm exists. A repository
-that holds no file this machine's engines can run is shown in Discover with that
-sentence and no download button — not hidden, because a user who searched for it
-deserves the reason.
+pulls the whole shard set; `*.safetensors` and `*.ckpt` →
+`stable-diffusion.cpp`. Every other extension names no engine this machine has.
+A repository that holds no file this machine's engines can run is shown in
+Discover with that sentence and no download button — not hidden, because a user
+who searched for it deserves the reason. A new engine kind adds one line to this
+rule and nothing else.
 
-### D6. One catalog document, states included
+### D6. One catalogue document, states included
 
 `GET /control/bundle`, `GET /control/downloads` and the separate `ModelStatus`
 list are deleted and replaced by one document — LM Studio's
@@ -569,7 +563,7 @@ list are deleted and replaced by one document — LM Studio's
     "plannedContextLength": 16384,             // the resolved load config's value
     "capabilities": { "vision": false, "tools": true },
     "location": "device",                   // device | external | remote | cloud
-    "provider": "hearthd:device",           // recorded on every turn
+    "provider": "hearthd",                  // recorded on every turn
     "state": "resident",                    // absent|downloading|present|loading|
                                             // resident|failed|unavailable
     "reason": null,                         // on failed and unavailable: engine_absent,
@@ -588,24 +582,27 @@ row and will ask the engine for. `instance.contextLength` is what the engine
 allocated, present only while the model is loaded, and it is the one §10 calls
 the effective value; `--fit` may have made it smaller than the plan. A row that
 carries neither of the last two has no window, and D13 says what happens then.
-For an external runtime the same two come from that runtime's own answer, and a
-runtime that reports nothing gives a row `unavailable` with `context_unknown`.
-`tokensPerSecond` is the engine's own
+An `external` row is `hearthp`'s, merged on top of this document: the same two
+numbers come from that runtime's own answer, and a runtime that reports nothing
+gives a row `unavailable` with `context_unknown` rather than a window we
+invented. `tokensPerSecond` is the engine's own
 `timings.predicted_per_second` passed through unchanged, so the Loaded page
 reports a measurement rather than a derived number (§15 rule 7).
 
 **Id namespaces**, one scheme the contract, the log and the UI share: a device
 model is `<publisher>/<model>`; an external runtime's is `ollama:<model>` or
 `lmstudio:<model>`; a cloud upstream's is `cloud:<provider>/<model>`; a remote
-engine's ids are its own, disambiguated by `provider`. **Provider ids** are
-`hearthd:device`, `hearthd:remote/<endpointId8>`, `ollama:local`,
-`lmstudio:local`, `cloud:<provider>`. The resolved provider id is written on
-every `assistant` entry, which repairs defect 1.
+engine's ids are its own, disambiguated by `provider`. **Provider ids are one
+path segment**, the shape plan 02's registry owns and splits `<providerId>/<modelId>`
+on: this machine's engine is `hearthd`, a paired remote engine is
+`hearthd-<endpointId8>`, and an external runtime or a cloud upstream is its own
+segment — `ollama`, `lmstudio`, one per configured provider. The resolved
+provider id is written on every `assistant` entry, which repairs defect 1.
 
 ### D7. The `hearthd` HTTP surface, in two planes
 
 The plane split is the security fix and the whole rule: **the contract plane
-reads the catalog and uses models; the local plane changes the host.** The
+reads the catalogue and uses models; the local plane changes the host.** The
 contract plane is served on loopback and to granted iroh peers. The local plane
 is loopback only.
 
@@ -636,7 +633,7 @@ token exists only for a caller on this machine's loopback.
 | Route | Request | Response |
 | --- | --- | --- |
 | `POST /hello` | `{ contractVersion }` | `{ contractVersion, outdated? }` |
-| `GET /control/models` | — | the catalog document of D6 |
+| `GET /control/models` | — | the catalogue document of D6 |
 | `GET /control/events` | SSE | `model/residency`, `download/progress`, `render/progress`, `engine/state`, `catalog/changed` |
 | `GET /control/health` | — | `{ ok, detail, engines: [{ name, version, state }], degraded? }` — real state, not a constant |
 | `GET /control/endpoint` | — | `{ endpointId }` |
@@ -645,7 +642,9 @@ token exists only for a caller on this machine's loopback.
 | `POST /v1/images/generations` | `{ model?, prompt, size?, steps?, seed?, negativePrompt? }` | `{ jobId }`, at once — a render is minutes long and D3 makes it a queued job, so the route answers a job rather than an image and the platform's relay changes with it |
 | `GET /control/renders/:jobId` | — | `{ state: queued\|waiting\|running\|done\|cancelled\|failed, progress, data?: [{ b64Json }], error? }` |
 | `POST /control/renders/:jobId/cancel` | — | `{ cancelled: true }`; the submitter may cancel its own render, which is using a model, not administering the host |
-| `POST /v1/audio/transcriptions` | multipart `file`, `model`, `language?` | `{ text }` |
+
+There is no `POST /v1/audio/transcriptions` either, for the same reason: no
+engine serves it, and it returns with the engine (D11).
 
 **There is no `POST /v1/embeddings`, and the omission is the point.** §14 leaves
 embeddings open and the first memory work decides them; `llama-server` already
@@ -663,12 +662,12 @@ not a second name for it; it does not exist.
 
 | Route | Purpose |
 | --- | --- |
-| `GET /local/host` | endpoint id, version, tier, engines, devices, detected runtimes |
+| `GET /local/host` | endpoint id, version, tier, engines, devices |
 | `GET /local/survey` | hardware and per-engine compatibility, with the reason enum |
 | `GET /local/engines` · `POST /local/engines/install` · `POST /local/engines/select` | the engine set and the engine-kind→engine selection |
 | `GET /local/discover?q=` · `GET /local/discover/:repo` | Hugging Face search and the file/quantisation list for one repo |
 | `POST /local/hf-token` | write-only into the keychain, for gated repos |
-| `POST /local/models/pull` | `{ catalog: id }` or `{ hf: { repo, file } }`; answers 507 with bytes needed and free |
+| `POST /local/models/pull` | `{ catalogue: id }` or `{ hf: { repo, file } }`; answers 507 with bytes needed and free |
 | `POST /local/models/cancel` · `DELETE /local/models/:id` | cancel a download; delete weights from disk |
 | `POST /local/models/load` | `{ id, config? }` → the **resolved** config (LM Studio's `echo_load_config`) |
 | `POST /local/models/unload` | `{ id, force? }`; refuses while busy without `force` |
@@ -676,7 +675,6 @@ not a second name for it; it does not exist.
 | `PUT /local/models/:id/defaults` | per-model load defaults |
 | `GET|PATCH /local/settings` | keepAlive, maxLoaded, port, autostart, JIT on/off |
 | `GET /local/providers` · `PUT /local/providers/:id` · `DELETE` · `POST /local/providers/:id/key` | cloud upstreams; the key is write-only and goes to the keychain |
-| `GET /local/runtimes` | detected Ollama and LM Studio, with their catalogues |
 | `GET /local/surfaces` | **who is using this engine**: each paired platform and each granted peer, with the models each is holding |
 | existing | `/local/appearance`, `/local/grants`, `/local/revoke`, `/local/peers`, `/local/quit`, `/local/account`, `/local/link`, `/local/unlink`, `/local/directory` |
 
@@ -691,7 +689,7 @@ codes `contract_version`, `model_unknown`, `model_unavailable`,
 ### D8. Model settings: five, then the advanced set, and where each lives
 
 Prediction settings travel with the task, load settings travel with the model,
-and both may be baked into the catalog entry. LM Studio reached this split by
+and both may be baked into the catalogue entry. LM Studio reached this split by
 removing load parameters from its preset format afterwards; we take it now.
 
 `hearthd` therefore stores **load** settings only. Sampling passes through in
@@ -700,15 +698,16 @@ the request body untouched and is `hearthp`'s business.
 Public five, on `POST /local/models/load` and in `defaults.load`:
 `contextLength`, `gpuOffload` (`0..1 | "off" | "max"`), `flashAttention`,
 `kvCacheOnGpu`, `evalBatchSize`. Resolution order: engine default →
-`defaults.load` in the model's own `model.json`, which is the catalog default →
+`defaults.load` in the model's own `model.json`, which is the catalogue default →
 the user's per-model default → the request. The resolved set comes back in the
 response, and the `contextLength` in it is what the engine allocated, which is
 the value that appears as `instance.contextLength`.
 
 Simon's bullet asks for "all the settings that LM Studio has for models", and
-this is twelve of roughly sixty. The reduction is deliberate — LM Studio itself
-publishes five and hides the rest — but it is his bullet, so open question 13
-asks him to confirm it rather than the plan deciding it for him.
+this is twelve of roughly sixty. **Twelve is the decided set** (2026-09-05): the
+five above in the open, the seven below behind one disclosure, and a thirteenth
+only when something cannot be done without it. The reduction is deliberate — LM
+Studio itself publishes five and hides the rest.
 
 Advanced, behind one disclosure: `kCacheQuant`, `vCacheQuant`, `cpuThreads`,
 `parallel`, `keepInMemory`, `mmap`, `seed`. `vCacheQuant` without
@@ -755,7 +754,7 @@ second turn of a long session, measured on Simon's machine.
 
 ### D10. The vision model for a text-only primary
 
-The catalog gains `role: "vision"` and `capabilities.vision`. When a `user`
+The catalogue gains `role: "vision"` and `capabilities.vision`. When a `user`
 entry carries an image part and the **resolved** chat model has
 `capabilities.vision === false`, `hearthp` calls the vision model once and
 replaces the image part with a fenced description:
@@ -786,7 +785,7 @@ on.** Three cases, one shape: the image part is replaced by
 derived and untrusted like any description, the disclosure holds the reason
 rather than a description, and the reprocess action stays. The reasons are
 `vision_model_absent` (no model has `role: "vision"` on this machine, and the
-Compute page says the same), `engine_failed` (the vision call returned an
+client's Providers page says the same), `engine_failed` (the vision call returned an
 error), and `timed_out` (the vision call hit the idle deadline). No invented
 caption is ever written, because a caption the model believes and the user never
 sees is worse than a stated gap.
@@ -801,13 +800,25 @@ colour is that pixel" and "read the third row of this table" cannot be answered
 from a description, and no description length fixes it. The disclosure carries
 one sentence in that case — *"This model cannot see images; it read a
 description written by <model>. Ask on a model that sees images for anything
-that needs the pixels themselves."* — and the Compute page names which models
-see images, so the honest answer is one click away.
+that needs the pixels themselves."* — and the client's Providers page names
+which models see images, so the honest answer is one click away.
 
-### D11. Where voice lives — the answer to Simon's question
+### D11. No voice at launch, and where it goes when it returns
 
-**The microphone is the client's, the model is `hearthd`'s, the turn is
-`hearthp`'s.**
+**Decided 2026-09-05: no transcription engine ships, so there is no voice
+capability at launch.** No engine arm, no transcription weights, no
+`POST /v1/audio/transcriptions`, no microphone button in the composer and no
+`dictation.toggle` command. Half a voice feature — a button that asks a route
+nothing serves — would be the stub rule 2 forbids, and an engine chosen without
+a listening test would be a quality claim nobody has measured. Adding a runtime
+later costs one row in `engines.json`, one line in D5's extension rule and one
+role: the design below is what that day builds, and Deferred carries its
+trigger.
+
+Simon's question — *"local voice mode (where should i live? hearthd or
+hearthp?)"* — is answered even though nothing is built, because the answer
+decides where the seam goes: **the microphone is the client's, the model is
+`hearthd`'s, the turn is `hearthp`'s.**
 
 - **Capture** is the renderer: `getUserMedia({ audio: { channelCount: 1,
   echoCancellation: true, noiseSuppression: true, autoGainControl: true } })`,
@@ -817,61 +828,35 @@ see images, so the honest answer is one click away.
   API to non-Chrome shells, and it would not be local anyway.
 - **The model** is `hearthd`'s, because it owns download, sha256 verification,
   residency and the engine binaries, and because "`hearthd` owns every model" is
-  a one-sentence rule worth keeping. A third engine arm runs
-  `whisper-server -m ggml-small.bin --request-path /v1/audio
-  --inference-path /transcriptions`, and `hearthd` proxies
-  `POST /v1/audio/transcriptions` byte for byte. **No VAD flag and no Silero
-  model**: the user starts and stops dictation, so nothing has to detect speech,
-  and a VAD model shipped for nothing is a download for a capability nothing
-  calls. It returns with hands-free voice.
+  a one-sentence rule worth keeping. Two arms are candidates and a listening
+  test picks one: `whisper-server` as a third engine kind, or an ASR model
+  inside the router. **Not Voxtral on the GPU** — it adds no binary but costs
+  about 3 GB of resident VRAM beside the chat model, the exact resource this
+  whole plan protects.
 - **Orchestration** is `hearthp`'s: it stores the recording in
   `sessions/<id>/files/` under the artifact budget (§10 already decides this),
   calls the route, and hands the text back.
 
-**Not Voxtral on the GPU** — that much is decided. Voxtral inside `llama-server`
-adds no binary but costs about 3 GB of resident VRAM beside the chat model, the
-exact resource this whole plan is protecting.
-
-**Which of the two remaining arms ships is open question 12, and the bake-off
-is a listening test.** Whisper small is ~470 MB on a CPU engine of 8.4 MB, and a
-machine that can host a 20B model transcribes far faster than real time on its
-CPU cores — but whisper.cpp publishes no macOS CLI or server and no Windows
-arm64 asset, so choosing it removes transcription from two of the four platforms
-in D4's table. `ggml-org/Qwen3-ASR-0.6B-GGUF` inside the router removes an
-engine, a per-OS binary set and a download, and covers all four platforms, but
-the research marks its quality as inferred and not measured. **The method is a
-listening test**: the same twenty recordings from Simon's own microphone — quiet
-room, background music, a technical vocabulary, an accent, and one recording at
-arm's length — transcribed by both arms, read side by side, judged on word error
-rate by eye and on how the errors read. The recommended default is Qwen3-ASR
-inside the router, because it is one engine rather than two; a clear loss in the
-listening test buys whisper.cpp and its two-platform cost.
-
-**Launch voice is press-to-talk dictation into the composer.** Press the
-microphone button or the dictation key, speak, press again, and the text appears
-in the composer for the user to edit before sending. No VAD, no turn detection,
-no speech output, no latency budget to defend. With a local 20B model the
-time-to-first-token alone
-can exceed the whole 800 ms conversational budget on mid-tier hardware; a
-hands-free promise we cannot keep is worse than no promise. Bionic — the app
-Simon named — ships dictation for the same reason, and spent five releases
-polishing the waveform meter, which says how much of the felt quality is the
-meter rather than the model.
-
-A model-only capability raises no consent card (§7.9), so transcription asks
-nothing. The operating-system microphone permission is the client's, and it is
-asked once by the platform's own dialog.
+The shape is press-to-talk into the composer, not hands-free: with a local 20B
+model the time-to-first-token alone can exceed the whole 800 ms conversational
+budget on mid-tier hardware, and a promise we cannot keep is worse than no
+promise. A model-only capability raises no consent card (§7.9), so transcription
+would ask nothing; the operating-system microphone permission is the client's.
 
 ### D12. The dashboard — the LM Studio-shaped surface
 
 `PLATFORM.md` §1 already places it: "An icon in the desktop's top row, beside
 help, opens the server app's dashboard." That icon is built, from Remix Icon,
 named in `packages/ui/src/shell-icons.tsx` like every other mark, and never
-drawn by hand. The settings-page mark is a second, separate change: the closed
-`UiIconName` union in `packages/ui/src/ui-icons.tsx` loses `providers` and gains
-`compute`, with its glyph beside it. It opens the local dashboard window; when
-the engine is a different machine, the desktop's Compute page names that machine
-instead, because a dashboard is a local surface.
+drawn by hand. It opens the local dashboard window; when the engine is a
+different machine, the client's Providers page names that machine instead,
+because a dashboard is a local surface.
+
+**Every expert control lives here and nowhere else.** A first run picks nothing:
+it surveys the machine, takes the tier it offers, and never asks about a model,
+a quantisation or a context size. The dashboard is a separate surface a person
+opens on purpose. That is the whole of the promise change, and the older §1
+sentence it replaces is listed at the end of this plan.
 
 Pages, drawn from `packages/ui`:
 
@@ -882,23 +867,40 @@ Pages, drawn from `packages/ui`:
 | **Loaded** | What is resident now, with its resolved load config, the context length the engine allocated, the engine's own tokens per second, a keep-alive countdown, a pin toggle and Stop (which refuses while busy). Any render holding the device is a row here too, with its progress and a cancel. |
 | **Runtime** | The engine set with the root each engine lives in, the hardware survey with reasons, the engine-kind→engine selection, the optional CUDA pack, and Update. |
 | **Local API** | The loopback endpoint, the one bearer token with a copy button and a line saying it works on this machine only, JIT loading, keep-alive, maximum loaded models, and one line naming the platform's own OpenAI endpoint. |
-| **Surfaces** | Who consumes this engine: each paired platform and each granted peer, the models each holds, and Revoke. Any detected Ollama or LM Studio is listed below them with the sentence that it manages its own memory and is not planned around. |
-| **Account** | Unchanged; category 03 owns whether it stays. |
+| **Surfaces** | Who consumes this engine: each paired platform and each granted peer, the models each holds, and Revoke. External runtimes are not listed here — they are `hearthp`'s, and they appear on the client's Providers page (D1). |
+| **Account** | Kept, with `hearthd`'s own linking client behind it — "Each program links its own identity", below. |
 
-The desktop client's `Providers` page becomes **Compute** and stays read-only,
-as `DESKTOP.md` requires: this computer, or the machine the engine runs on, plus
-any detected Ollama or LM Studio and any cloud upstream, each with its model
-count. The chat header chip keeps its "runs locally / runs in the cloud" tip.
-The expert surface is the dashboard; the client stays a place where models are
-disclosed, not configured.
+The desktop client's settings page **keeps the name `Providers`**. Category 02
+owns it and it is read-write for cloud and subscription upstreams only; every
+`hearthd` row on it is **read-only** — it names this computer, or the machine
+the engine runs on, plus any detected external runtime and any cloud upstream,
+each with its model count, and nothing on it changes a model, an engine or a
+load setting. The chat header chip keeps its "runs locally / runs in the cloud"
+tip. The expert surface is the dashboard; the client stays a place where models
+are disclosed, not configured.
+
+**Each program links its own identity, and one machine needs no account at
+all.** `hearthd` keeps `link.rs` and its own `device-token.json`
+(`apps/inference/hearthd/src/link.rs:18`), because a device token is bound to
+the key that signed for it and a GPU box has no `hearthp` to link on its behalf.
+Both programs store the same record `{ token, api }` and present the token only
+to that origin; `kind` is `'platform' | 'inference'` and the program that links
+chooses it, never the user. On one machine `hearthp` and `hearthd` find each
+other over loopback with **no account and no sign-in** — that path must never
+grow one. An account buys exactly one thing: a **remote** engine, found through
+the directory instead of a hand-copied ticket. Both may be present at once, and
+they are two rows — `hearthd` and `hearthd-<endpointId8>` — in one
+merged catalogue, so a user can hold local and remote compute together and a
+role default may name either. The dashboard's Account card points at the origin
+category 03 decides, never at the deleted `app.hearthscale.com`.
 
 ### D13. What the TypeScript client becomes
 
 `packages/platform/src/inference.ts` is rewritten, not extended:
 
-- A **catalog subscription** over `GET /control/events` replaces the
-  cache-forever `ensure()`. A restarted `hearthd`, a new download or a new
-  external runtime appears without restarting `hearthp`.
+- A **catalogue subscription** over `GET /control/events` replaces the
+  cache-forever `ensure()`. A restarted `hearthd`, a new download or a model
+  that has just loaded appears without restarting `hearthp`.
 - **`resolve(roleOrId, appId)` → `{ providerId, model }`** replaces the "first
   chat model" rule, and `runSessionTurn` resolves once per turn **before the
   first token**, then writes the real provider id on the entry.
@@ -940,13 +942,14 @@ disclosed, not configured.
 - The desktop renderer's direct fetch of `127.0.0.1:7283` is deleted; the model
   list arrives on `GET /hello` and the relayed `GET /inference/models`, exactly
   as §10 and §12 say it must.
-- **`ctx.models` is implemented or deleted, and open question 8 decides which.**
-  It is declared in `packages/app-sdk/src/index.ts` with no handler in
-  `packages/platform/host/app-host.cjs`, while §10 says apps reach models
-  through it and nothing else. Implemented, it is `list`, `complete` and
-  `cancel` on the app host against this resolver, with the app id as the
-  resolver's second argument. Deleted, §10's sentence goes with it in the same
-  commit. It does not stay declared and unreachable.
+- **`ctx.models` is deleted, with §10's sentence, in the same commit.** It is
+  declared at `packages/app-sdk/src/index.ts:190-194` with no handler in
+  `packages/platform/host/app-host.cjs`, and an app that called a model outside
+  a session would have no entry to record the call in, which breaks §5.2's
+  per-turn disclosure. `AppModel`, `AppProvider` and the manifest fields go with
+  it. It does not stay declared and unreachable. This is the one part of the
+  plan Simon has not confirmed — see the open question — and it is applied
+  provisionally.
 
 ### D14. Deleted and replaced
 
@@ -956,14 +959,14 @@ disclosed, not configured.
 | `state.rs`: `Slot`, `evict_to_fit`, `VRAM_RESERVE`, `ensure_resident`'s spawn path | the router client, the TTL sweeper, the GPU gate |
 | `engine.rs`: `LLAMA_TAG`, the `Backend` enum, per-model spawn, the health poll, `free_port` | `engines.json`, one router child |
 | `manifest.rs`: `include_str!`, `vram_bytes` for text models, `plugin_extensions`, `enabled_plugins`, `PluginManifestFile`, `PluginModelEntry` | `catalog.json` + `model.json` |
-| `server.rs`: `/control/bundle`, `/control/downloads`, `/local/plugins`, `/local/plugins/{id}/{file}`; `/control/{load,evict,pull,provider/key}` from the shared router | the catalog document, the event stream, the local plane |
+| `server.rs`: `/control/bundle`, `/control/downloads`, `/local/plugins`, `/local/plugins/{id}/{file}`; `/control/{load,evict,pull,provider/key}` from the shared router | the catalogue document, the event stream, the local plane |
 | `apps/inference/shell/ui/src/plugins.tsx` (the `new Function` runtime, the `controlUrl` hand-out) | nothing — §17 reversed in-process `require` plugins; §12 says the `controlUrl` hand-out goes |
 | `contract/src/control.ts`: `TierBundle`, `DownloadProgress`, `ModelStatus.progress` | `ModelCatalog` and `CatalogModel` |
-| `contract/src/app.ts`: `AppModel`, `AppProvider`, `AppManifest.models/providers`, their `app.schema.json` entries and the two enable-card lines | nothing; see open question 8 |
+| `contract/src/app.ts`: `AppModel`, `AppProvider`, `AppManifest.models/providers`, their `app.schema.json` entries and the two enable-card lines | nothing; an app declares no model |
 | `inference.ts`: `HEARTHSCALE_CTX`, the constant `providerId`, the forever cache | the resolver and the subscription |
 | `apps.ts`'s `.catch(() => 16_384)` and `Shell.tsx`'s `?? 16384` | the row's `plannedContextLength` before a load and `instance.contextLength` after it, and `model_unavailable` when it carries neither |
 | `ChatView.tsx`'s `JSON.stringify(messages).length / 4` ring | `usage.prompt_tokens` on the `assistant` entry plus the since-estimate (§15 rule 10) |
-| `app-sdk`'s unhandled `ctx.models` — implemented on the app host, or deleted with §10's sentence | open question 8 decides which |
+| `app-sdk`'s unhandled `ctx.models` | nothing; §10's sentence goes in the same commit |
 | `sd.rs`: the CUDA-only skip, the shared `%TEMP%` file name | the Vulkan/CPU/macOS builds and a per-request temp name |
 | The `CorsLayer::permissive()` management hole | a bearer token and an origin allowlist |
 
@@ -973,30 +976,31 @@ disclosed, not configured.
 | --- | --- |
 | Model weights, engine binaries, downloads, residency, the GPU gate, cloud upstream keys | `hearthd` |
 | Role resolution, per-turn provider disclosure, context budgets, compaction, the image-description path, session files | `hearthp` |
-| Microphone capture, the composer, the model chip, the Compute page, the dashboard icon | the desktop client |
+| The composer, the model chip, the Providers page, the dashboard icon | the desktop client |
 | Model management, discovery, engine selection, load defaults, connected surfaces | the dashboard (the server app) |
 
 ### D16. What this plan assumes, and what it provides
 
-**Assumes from other categories:** 02 decides who may add a cloud upstream and
-what the client's model chip offers; 03 owns accounts, pairing and whether the
-dashboard's Account card stays; 08 owns the settings-page copy for Compute; 09
-owns the design vocabulary the two new marks are reviewed against, while this
-plan lands them in `packages/ui` with their `.design-sync/config.json` and
+**Assumes from other categories:** 02 owns the `Providers` page, the external
+runtime probe and its merged rows, who may add a cloud upstream and what the
+client's model chip offers; 03 owns the account, the directory and the origin
+the dashboard's Account card points at; 08 owns the settings-page copy; 09 owns
+the design vocabulary the dashboard mark is reviewed against, while this plan
+lands it in `packages/ui` with its `.design-sync/config.json` and
 `packages/ui/CLASSES.md` rows; 10 owns the installer that carries the engine
-binaries into the programs root, the third-party licence notices for those
-binaries and for any curated weights, the signing that makes them run without a
-SmartScreen wall, the onboarding step that offers the bundle choice, and the
-update channel.
+binaries inside the app bundle, the third-party licence notices for those
+binaries and the curated weights, the signing that makes them run without a
+SmartScreen wall, and the update channel; 12 owns the onboarding step that
+offers the surveyed tier this plan computes.
 
-**Provides to other categories:** a catalog with per-model capabilities,
+**Provides to other categories:** a catalogue with per-model capabilities,
 `maxContextLength` and the allocated `instance.contextLength`; a real provider
 id per turn (02's disclosure, 04's transcript); the `model/residency`
 `PlatformEvent` frame and the SSE that feeds it (08's loading states);
 structured error codes (04's compaction and retry path); `capabilities.tools` as
-the honest input to any per-model tool gating (04); the transcription route (the
-composer's microphone); the vision description path (04's transcript
-rendering).
+the honest input to any per-model tool gating (04); the vision description path
+(04's transcript rendering); the surveyed tier and the pull job behind it (12's
+onboarding).
 
 ---
 
@@ -1007,20 +1011,25 @@ does everything it did before. Verification is by hand, on Simon's machine,
 through the real product — the desktop chat window, the dashboard window, and
 `hearthscale doctor`.
 
-**A slice whose scope is one of the open questions below is tagged
-`[needs Simon]`, and every open question names the slices it blocks.** No tagged
-slice starts before its question is answered, because an agent that starts one
-builds the wrong scope rather than a smaller one. Only slices 2, 3, 4, 9 and 11
-are decided end to end today.
+**Every slice below is decided except slice 12, which waits on the one open
+question, and slice 14, which waits on hardware to verify on.** A slice tagged
+`[needs Simon]` does not start, because an agent that starts one builds the
+wrong scope rather than a smaller one; a slice tagged `[blocked]` waits on
+something outside the project.
 
-**1. Engine artefacts and the hardware survey — [needs Simon: question 6]**
+**There is no slice 8, no slice 10 and no slice 15.** External-runtime discovery
+is category 02's (D1), dictation does not ship (D11), and speech output is in
+Deferred with it; the remaining numbers are left where they were so that the
+other plans' references to them still land. The order ends at 14.
+
+**1. Engine artefacts and the hardware survey — [agent]**
 Goal: engines become versioned, surveyed, selectable artefacts.
 Changes: new `engines.rs`; `engine.rs` loses `LLAMA_TAG` and the `Backend`
 enum's asset tables; `engines.json` recording every engine, the root it lives in
 and `selected`; the survey and its status enum; `GET /local/survey`,
 `GET /local/engines`, `POST /local/engines/{install,select}`; llama.cpp moves to
-a current pinned build, installed under
-`%LOCALAPPDATA%\Programs\Hearthscale\Inference\engines\`, with an optional pack
+a current pinned build, staged into the packaged bundle at
+`resources/inference/engines/` (Q99), with an optional CUDA or ROCm pack
 downloading into the data root. `probe.rs` stays until slice 2: `daemon.rs`,
 `engine.rs`, `sd.rs`, `state.rs` and `server.rs` all read it, and a slice that
 does not compile is not a slice.
@@ -1058,8 +1067,8 @@ turn while a model loads does not overcommit; an idle model unloads after ten
 minutes and the next turn reloads it; the second turn of a long session reaches
 its first token measurably sooner than the first, and the number is recorded.
 
-**3. The catalog, the two planes and the TypeScript client — [agent]**
-Goal: one catalog document, push instead of polling, a management plane a web
+**3. The catalogue, the two planes and the TypeScript client — [agent]**
+Goal: one catalogue document, push instead of polling, a management plane a web
 page cannot reach, and a client that reads all of it. **One slice, because the
 routes and their only callers cannot move apart** — `inference.ts:173`,
 `server.ts:302` and `Shell.tsx:322-327` are the whole readership of
@@ -1117,12 +1126,12 @@ the device and see it fail at once with `no_capacity` naming the job and its
 progress, then succeed after the render ends; submit two renders and see the
 second queue rather than run.
 
-**5. Downloads, disk and delete — [needs Simon: questions 2, 9 and 13]**
+**5. Downloads, disk and delete — [agent]**
 Goal: no unconsented 7 GB, and a library the user controls.
-Changes: `catalog.json` is read from the programs root and never fetched;
+Changes: `catalog.json` is read from the app bundle and never fetched;
 `daemon.rs`'s unconditional first-run download is deleted, and **a first run
-downloads nothing at all until slice 13's tier decision lands** — a fresh
-install has its engines, an empty library and a page that says so; resumable
+downloads nothing at all until slice 13's tiers exist** — a fresh install has
+its engines, an empty library and a page that says so; resumable
 `.partial` downloads with pause, cancel and delete; the free-disk check on every
 pull; a failed download resets the row to `absent` and says why; a pull is one
 job over the whole `files[]` set and the row reaches `present` only when every
@@ -1136,7 +1145,7 @@ numbered shard and verifies each; deleting a model frees the disk and the row
 goes back to `absent`; a corrupted `.part` is caught by hash and re-fetched,
 never loaded.
 
-**6. Load settings and per-model defaults — [needs Simon: question 13]**
+**6. Load settings and per-model defaults — [agent]**
 Goal: LM Studio's settings, in the order LM Studio learned to give them.
 Changes: `LoadConfig` (the public five, then the advanced set); resolution
 engine default → `defaults.load` → the user's per-model default → the request;
@@ -1150,50 +1159,31 @@ returns a message that names the reason; loading the same model at
 own tokens per second fall on the Loaded page — the setting is observable
 because that number is reported, not because it is felt.
 
-**7. The dashboard — [needs Simon: questions 1, 2 and 10]**
+**7. The dashboard — [agent]**
 Goal: the surface Simon described, built from `packages/ui`.
 Changes: `apps/inference/shell/ui` rebuilt as Discover, My models, Loaded,
 Runtime, Local API, Surfaces, Account; `GET /local/discover*`,
-`GET /local/surfaces`, `GET|PATCH /local/settings`, `POST /local/hf-token`; the
-Loaded page's tokens-per-second and allocated-context readouts. The marks, in
-one commit: a new dashboard mark in `packages/ui/src/shell-icons.tsx`, picked
-and named on remixicon.com; the `UiIconName` union in
-`packages/ui/src/ui-icons.tsx` losing `providers` and gaining `compute` with its
-glyph beside it; both entered in `.design-sync/config.json` with their
-`@category` tag and in `packages/ui/CLASSES.md`; `packages/ui` rebuilt, because
-the desktop consumes `packages/ui/dist`; the settings nav label; the desktop's
-top-row icon. This plan lands them and category 09 reviews them against the
-vocabulary.
+`GET /local/surfaces`, `GET|PATCH /local/settings`, `POST /local/hf-token` for
+gated repositories, written into the keychain and never read back; the library
+built by scanning `models/<publisher>/<name>/` so a hand-dropped GGUF with a
+`model.json` appears with no UI at all; the Loaded page's tokens-per-second and
+allocated-context readouts. One mark, in the same commit: a new dashboard mark
+in `packages/ui/src/shell-icons.tsx`, picked and named on remixicon.com, entered
+in `.design-sync/config.json` with its `@category` tag and in
+`packages/ui/CLASSES.md`, with `packages/ui` rebuilt because the desktop
+consumes `packages/ui/dist`; then the desktop's top-row icon. This plan lands it
+and category 09 reviews it against the vocabulary.
 Verify: search "qwen3" in Discover, download a quantisation, see it in My
 models, load it, see it in Loaded with its keep-alive counting down and the
 engine's tokens per second moving while a turn runs, use it in the desktop chat,
-and see the desktop appear in Surfaces holding it; the settings nav shows the
-Compute mark, not the old package glyph.
-
-**8. Ollama and LM Studio — [needs Simon: question 3]**
-Goal: an existing user's library appears, and we depend on neither.
-Changes: a 500 ms probe of `127.0.0.1:11434` (honouring `OLLAMA_HOST`) and
-`127.0.0.1:1234`, run when the dashboard or the Compute page opens and when a
-proxied request fails, never on a timer; `POST /api/show` for Ollama's context
-length, template and capabilities, and `GET /api/v0/models` for LM Studio's
-`max_context_length` and `state`; **a runtime that reports no context length
-gives a row `unavailable` with `reason: "context_unknown"` that cannot be
-chosen**, because a window we invented is the invented default rule 3 forbids;
-their catalogues merged as `location: "external"` with
-`provider: "ollama:local"` / `"lmstudio:local"`; chat proxied to their
-OpenAI-compatible routes; `GET /local/runtimes`; the sentence on Compute and
-Surfaces that the runtime manages its own memory and is not planned around.
-Verify: with Ollama running, its models appear in the desktop chip under a
-heading that is not "on this device", each carrying the context length
-`/api/show` reported; a turn on one records `ollama:local` on the entry; a long
-session on an Ollama model compacts on a device model, and the Loaded page shows
-that device model loading for the compaction; stopping Ollama makes the next
-turn on one of its models fail with `upstream_unavailable`, and its rows leave
-the list on the next catalog read without breaking a `hearthd` turn.
+and see the desktop appear in Surfaces holding it; drop a GGUF and a `model.json`
+into the library folder by hand and see the row appear; paste a Hugging Face
+token and pull a gated repository, and confirm no surface can read the token
+back.
 
 **9. Vision for a text-only primary — [agent]**
 Goal: Simon's Bionic idea, honestly rendered.
-Changes: a `vision` role model with its `mmproj` in the catalog;
+Changes: a `vision` role model with its `mmproj` in the catalogue;
 `capabilities.vision`; multimodal content parts accepted on
 `/v1/chat/completions`; the describe-and-replace path in `hearthp` with the
 cache, the 512-token cap, the ten-image cap, serial description and the
@@ -1208,378 +1198,217 @@ vision model deleted the entry reads "could not be described:
 vision_model_absent" and the turn still completes; eleven images describe ten
 and name the cap.
 
-**10. Voice dictation — [needs Simon: questions 4 and 12]**
-Goal: press-to-talk into the composer.
-Changes: the transcription arm question 12 chose — a `whisper.cpp` engine arm,
-or Qwen3-ASR through the router — and a `transcribe` role;
-`POST /v1/audio/transcriptions` proxied; renderer capture with `getUserMedia`
-and an `AudioWorklet`; a microphone button in the composer beside the `+` menu;
-a `dictation.toggle` command in `COMMANDS`
-(`apps/desktop/src/renderer/src/shell/keybindings.ts`) with one default
-combination — **press to start, press again to stop**, because
-`<shared>/keybindings.json` is a flat map of command id to one canonical
-combination with no keyup half, and inventing one would change the shipped
-keybinding design for a single feature; the recording saved into the session's
-`files/`; the `DESKTOP.md` decision for the composer control lands in the same
-commit.
-Verify: press the key, speak two sentences, press it again, and the text lands
-in the composer within about a second on the desktop; the GPU model stays
-resident throughout; revoking the microphone permission produces a clear message
-and no crash; on a machine with no transcription engine the button is absent
-rather than disabled.
-
 **11. Supervision, logging and the drain — [agent]**
 Goal: §3.3 and §3.4, built.
 Changes: attach-or-spawn against the well-known port, a pid file swept at the
 next start, a Windows Job Object so children die with the daemon, a rotating log
 under the data root, a drain on shutdown, the tray label "Quit Hearthscale
 (inference)", and the version on `/control/health` for the update card.
+`link.rs` and `device-token.json` stay where they are — each program links its
+own identity (D12) — and the Account card's origin follows category 03.
 Verify: two `hearthd` starts leave one daemon; killing the daemon with Task
 Manager and starting it again leaves no stray `llama-server.exe` and no stray
 `sd-cli`; `hearthscale doctor` prints the engine version and the log path; the
 log rotates at its cap.
 
 **12. Cloud upstreams re-homed, and the app-facing model surface settled —
-[needs Simon: question 8]**
+[needs Simon: question 1]**
 Goal: one place a cloud upstream is configured, with the key in the keychain,
 and no declared model surface left unreachable.
 Changes: `providers.json` and `POST /local/providers/:id/key` replace the plugin
 folder scan; `cloud_chat` keeps proxying; the dashboard gains the provider rows;
-per-turn disclosure already carries `cloud:<provider>`; whatever question 8
-decides for `AppModel`, `AppProvider`, `AppManifest.models/providers`, their
-`app.schema.json` entries and the two enable-card lines lands here; and
-`ctx.models` is either implemented on `packages/platform/host/app-host.cjs` as
-`list`, `complete` and `cancel` against D13's resolver, or deleted from
+per-turn disclosure already carries `cloud:<provider>`; `AppModel`,
+`AppProvider`, `AppManifest.models/providers`, their `app.schema.json` entries
+and the two enable-card lines are deleted; and `ctx.models` is deleted from
 `packages/app-sdk/src/index.ts` with §10's sentence in the same commit.
-Needs Simon because "who may add one" is category 02's product decision, §10
-today says only an app may declare one, and deleting `ctx.models` reverses a §10
-sentence.
+Needs Simon because deleting `ctx.models` reverses a §10 paragraph and removes
+the only declared route from an app to a model, and he has asked for that to be
+explained before he decides it.
 Verify: add an upstream with a key on the dashboard, pick its model in chat, and
-see `cloud:<provider>` on the turn and the cloud mark in the chip; and, if
-`ctx.models` is implemented, a real app lists the catalog and completes a turn
-through it, with the app's own id on the entry's provider disclosure.
+see `cloud:<provider>` on the turn and the cloud mark in the chip; an app that
+declares a model fails validation with a message naming the deleted field.
 
-**13. Tier bundles and the reference machines — [needs Simon]**
+**13. Tier bundles — [agent]**
 Goal: what a first run actually downloads.
-Changes: `catalog.json`'s tiers filled in; the survey picks one; onboarding
-offers the choice (§3.5).
-Needs Simon because §14 lists reference machines and tier contents as open, and
-because each curated row's **weight licence** must be read and accepted before a
-release may carry or fetch it, and legal is an open area.
-Verify: a scratch profile first run on the desktop offers the surveyed tier,
-downloads it with progress, and reaches a first reply without a manual step.
+Changes: `catalog.json` gains three tiers keyed on what the survey measures —
+**small** under 8 GB of usable device memory, **mid** 8 to 16 GB, **large**
+above it — each naming curated rows this plan already carries: the utility model
+on every tier; the 4B chat model on small and mid; the 4B chat model plus the
+vision model on mid; the image model added on large, and never on a platform
+whose engine table has no image row. No video model is in any tier. The survey
+picks the tier, `GET /control/models` reports it, and the pull is slice 5's job
+over the whole file set. The reference machines are the machines this product is
+verified on: Simon's Windows desktop, and the Mac and the Linux machine named by
+the hardware question below.
+Verify: a scratch profile first run on the desktop reports the surveyed tier and
+its byte total, pulls it with progress, and reaches a first reply without a
+manual step; a machine with 6 GB of device memory is offered the small tier and
+no image model.
 
-**14. macOS and Linux — [blocked: a Mac and a Linux machine to verify on; needs
-Simon: questions 7 and 11]**
-Goal: the daemon stops being Windows-only.
-Changes: `paths.rs` per platform, naming both roots on each — macOS programs in
-`/Applications/Hearthscale Inference.app` with data in
-`~/Library/Application Support/Hearthscale/inference`; Linux programs in
-`~/.local/lib/hearthscale/inference` with data in
+**14. macOS and Linux — [blocked: a Mac and a Linux machine to verify on]**
+Goal: the daemon stops being Windows-only. The changes need no decision and an
+agent writes them; only the by-hand verification waits on the two machines.
+Changes: `paths.rs` per platform, naming both roots on each — the bundle root is
+the packaged `resources/inference` tree, `Hearthscale.app/Contents/Resources` on
+macOS and the AppImage's mount on Linux, with data in
+`~/Library/Application Support/Hearthscale/inference` and
 `~/.local/share/Hearthscale/inference` — the macOS arm64 and Linux asset tables;
-the `.exe` assumptions removed; Metal through llama.cpp, and MLX only if
-question 11 says so; unified-memory budgeting against total RAM rather than a
-GPU number; the Linux token custody rule, an owner-only file under the data
-root, because a headless box answers no Secret Service.
-Verify: on the Mac, a chat turn, an image and a transcription, with the
-dashboard showing Metal in Runtime; on the Linux box `hearthd` mints its token
-into the owner-only file, `ls -l` shows `0600`, the dashboard's Local API page
-shows that same token, and a request without it gets 401.
-
-**15. Speech output and hands-free — [needs Simon]**
-Goal: the product speaks back, if it should.
-Changes: a `speech` role on Kokoro-82M through sherpa-onnx;
-`POST /v1/audio/speech`; Silero VAD in the renderer for hands-free stop.
-Needs Simon because it is a product judgement, not a technical one, and because
-full-duplex conversation is a hardware-tier promise. **No work starts until he
-answers**; the slice is written down so its shape is known.
-Verify, if it is built: a reply is spoken on the desktop while the model is
-still generating; interrupting by speaking stops playback within about half a
-second; with speech off, nothing loads the speech model at all.
+the `.exe` assumptions removed; **Metal through llama.cpp and no MLX**;
+unified-memory budgeting against total RAM rather than a GPU number; the Linux
+token custody rule, an owner-only file under the data root, because a headless
+box answers no Secret Service.
+Verify: on the Mac, a chat turn and an image render, with the dashboard showing
+Metal in Runtime and the survey naming it compatible; on the Linux box `hearthd`
+mints its token into the owner-only file, `ls -l` shows `0600`, the dashboard's
+Local API page shows that same token, and a request without it gets 401.
 
 ---
 
 ## Open questions for Simon
 
-Each question carries the slices it blocks. A slice whose question is
-unanswered is tagged `[needs Simon]` in the build order and does not start.
+Three questions are open, and each carries what it blocks. A slice whose open
+question is a product or design judgement is tagged `[needs Simon]`; a slice
+waiting on a machine, an account or a certificate is tagged `[blocked]`. Neither
+starts. So question 1 holds slice 12 at `[needs Simon]`, and question 2 holds
+slice 14 at `[blocked: a Mac and a Linux machine to verify on]`.
 
-1. **Do the LM Studio settings reach a user at launch, or only the dashboard's
-   expert pages, and what does §1 promise afterwards?** §1 says today: "they do
-   not pick models, quantizations or context sizes; they install one app and it
-   works." Both answers change that sentence, because the dashboard is a surface
-   of the same product, opened by an icon this plan puts in the desktop's top
-   row: Discover offers a Hugging Face search with a quantisation choice, My
-   models offers a per-model Defaults gear with a context length, and Runtime
-   offers an engine. So this is an amendment to approve, not a choice that
-   leaves §1 alone. Recommended default: **§1 gains a dated amendment** reading
-   *"The default path picks nothing: a first run surveys the machine, takes the
-   bundle it offers, and never asks about a model, a quantization or a context
-   size. The dashboard is a separate surface a person opens on purpose, and
-   everything an expert would change lives there."* The desktop client stays
-   read-only about models (Compute page, chip tip). If you would rather the
-   client itself gained a settings page, §1's first paragraph needs a different
-   amendment and the client grows a surface this plan does not design.
-   *Blocks: slice 7, and the §1 item under Canon changes.*
+1. **Do we delete app-declared models and providers, and `ctx.models` with
+   them?** Nothing produces `AppModel` or `AppProvider`, `hearthd` reads a
+   different folder with a different id namespace than §10 states, and
+   `ctx.models` is declared at `packages/app-sdk/src/index.ts:190-194` with no
+   handler in `packages/platform/host/app-host.cjs`, while §10 says apps reach
+   models through it and nothing else. Rule 2 forbids stubs for capabilities
+   nothing calls, so none of the three can simply stay as it is. Recommended:
+   **delete all of them.** An app that called a model outside a session would
+   have no entry to record the call in, so its inference would never appear in
+   any transcript — that breaks §5.2's per-turn disclosure, which is the rule
+   the whole plane is built around. An app that wants a model asks the user's
+   agent for one instead. The cost is that §10's paragraph about app-declared
+   models and the sentence "apps reach models through `ctx.models`" both go, and
+   an app author gains no way to ship a model of their own until the deferred
+   entry brings one back. If you would rather keep a route from an app to a
+   model, `ctx.models` is implemented on the app host as `list`, `complete` and
+   `cancel` against D13's resolver, every call is recorded on the session it
+   runs in, and only the app declarations are deleted.
+   *Pending: Simon asked for an explanation; the recommended answer is applied
+   provisionally. Blocks: slice 12.*
 
-2. **Is Hugging Face discovery in scope at launch, or curated-only?**
-   Curated-only removes the quantisation problem entirely and makes every new
-   model a Hearthscale release. Recommended default: curated in onboarding, full
-   Hugging Face search in the dashboard, because your bullet asks for it and
-   because it is the difference between a product and an appliance. If
-   curated-only wins, slice 7 loses Discover, slice 5 keeps only the catalog
-   path, and `GET /local/discover*` and `POST /local/hf-token` are not built.
-   *Blocks: slices 5 and 7.*
+2. **Which Mac and which Linux machine is the inference plane verified on?**
+   macOS and Linux ship at launch, and a GitHub Actions runner builds and signs
+   both without anyone owning the hardware — but rule 4 makes verification by
+   hand on the real machine the only kind there is, and nothing on a runner can
+   watch the Metal engine load a model, an AppImage start on a stock desktop, or
+   a token file come out `0600`. Recommended: **any Apple-silicon Mac on the
+   current macOS, borrowed for a week, and Ubuntu 24.04 LTS in a Hyper-V guest
+   as the single reference Linux desktop**, with other distributions listed as
+   "should work, not verified". Otherwise slice 14 ships unverified, which is
+   the one thing this project does not do, or macOS and Linux slip out of the
+   launch after the plans have been written against them.
+   *Blocks: slice 14, and the two non-Windows rows of slice 13's tier check.*
 
-3. **Ollama and LM Studio: read-only detection, or management?** Recommended
-   default: read-only — list, proxy, never install or load. Managing another
-   vendor's daemon means owning its failures, and an external runtime is outside
-   our GPU gate either way (D1). If you want management, it is a second engine
-   surface and roughly doubles slice 8.
-   *Blocks: slice 8.*
-
-4. **Voice at launch: dictation only?** Recommended default: yes — press-to-talk
-   into the composer, nothing more, because a local 20B model's first token can
-   exceed the whole conversational budget on mid-tier hardware and Bionic
-   shipped exactly this. Choosing hands-free adds VAD, a turn detector as a
-   third resident model, text-to-speech, and a latency promise we must defend.
-   *Blocks: slices 10 and 15.*
-
-5. **Video: does any launch bundle carry a video model?** The engine can already
-   do it — `sd-cli` runs Wan 2.2 and LTX-2.5 — but a five-second clip is minutes
-   on consumer hardware and it would be the first feature where local is
-   visibly worse than a cloud service. Recommended default: no video model
-   ships; the capability stays in Deferred with its trigger. If it ships, it is
-   a queued background job with progress and cancel, never a chat-latency call —
-   slice 4's queue is the shape it would use.
-   *Blocks: slice 13 (what a bundle contains). Slice 4 is unaffected.*
-
-6. **CUDA: a 645 MB optional download, or the default for NVIDIA machines?**
-   Recommended default: Vulkan ships in the installer for everyone and CUDA is
-   an offered "make it faster" pack when the survey finds an NVIDIA GPU, so no
-   first run waits on 645 MB. If CUDA becomes the default, the installer grows
-   or the first run gains a long download, and D4's platform table changes.
-   *Blocks: slice 1.*
-
-7. **Which platforms ship at launch?** Today `hearthd` cannot run outside
-   Windows at all. Recommended default: Windows x64 at launch, macOS arm64 in
-   the first update, because the Mac work is blocked on a machine to verify it
-   on; macOS x64 and Linux arm64 are out of scope in either case. If macOS ships
-   at launch, slice 14 moves before slice 7 and needs hardware.
-   *Blocks: slice 14.*
-
-8. **Do we delete app-declared models and providers, and what becomes of
-   `ctx.models`?** Nothing produces `AppModel` or `AppProvider`, `hearthd` reads
-   a different folder with a different id namespace than §10 states, and
-   `ctx.models` is declared in `packages/app-sdk/src/index.ts` with no handler
-   in `packages/platform/host/app-host.cjs` while §10 says apps reach models
-   through it and nothing else. Rule 2 forbids stubs for capabilities nothing
-   calls, so all three cannot simply stay. Recommended default: **delete
-   `AppModel`, `AppProvider` and the manifest fields, and implement `ctx.models`
-   as `list`, `complete` and `cancel` on the app host against D13's resolver** —
-   an app then reaches models the way §10 says, and declares none. Record the
-   deletion in `SOMEDAY.md` with the trigger "the first app that declares its
-   own model or upstream", and re-home cloud upstreams onto `hearthd`'s own
-   configuration. This reverses a §10 paragraph, so it must be written down. If
-   you would rather drop `ctx.models` too, §10's sentence goes in the same
-   commit; if you keep app declarations, slice 12 grows a `PUT /local/app-models`
-   bridge and the enable card keeps its two lines.
-   *Blocks: slice 12, which lands every part of this answer.*
-
-9. **Bring your own model, and gated repositories.** §10 says BYO is "tolerated,
-   not supported". A dropped-in GGUF is invisible today because the library is
-   built from a list. Recommended default: the library is a folder scan, so a
-   file dropped into `models/<publisher>/<name>/` with a `model.json` appears —
-   tolerated, with no UI — and a Hugging Face token for gated repositories is
-   accepted on the dashboard and stored write-only in the keychain. If tokens
-   are out of scope, Llama- and Gemma-class gated repositories cannot be
-   downloaded at all.
-   *Blocks: slices 5 and 7.*
-
-10. **Does the dashboard keep its Account card and `link.rs`?** It points at
-    `https://app.hearthscale.com`, the deleted host, and §11 moves linking into
-    `hearthp`. Recommended default: category 03 decides; until then the card
-    stays and this plan does not touch it. If linking moves first, slice 11
-    deletes `link.rs` and `device-token.json`.
-    *Blocks: slices 7 and 11.*
-
-11. **Does MLX ship on Apple silicon at launch?** Your bullet says "i want mlx
-    support too", and the plan answers it against you, so here is the decision
-    rather than a silent no. Measured: MLX beats llama.cpp's Metal backend
-    1.4–3× on generation, and Apple's own M5 figures show 4.06× time to first
-    token. Against that: prefill is MLX's weak spot, the API is still moving,
-    and reaching it means either shipping a Python runtime inside the app or
-    depending on `mlx-rs`, an unofficial binding over `mlx-c`. Recommended
-    default: **no** — ship llama.cpp `bin-macos-arm64` with Metal, and keep MLX
-    in `SOMEDAY.md` with the trigger already written there. It blocks nothing at
-    launch, because macOS itself is question 7.
-    *Blocks: slice 14, and the MLX trigger in `SOMEDAY.md`.*
-
-12. **Transcription: Qwen3-ASR inside the router, or whisper.cpp as a third
-    engine?** This is the bake-off D11 names, and it is a quality judgement no
-    document can make. `ggml-org/Qwen3-ASR-0.6B-GGUF` inside `llama-server`
-    removes an engine, a per-OS binary set and a separate download, and it works
-    on all four platforms in D4's table. whisper.cpp is the known quantity, but
-    it publishes no macOS CLI or server and no Windows arm64 asset, so choosing
-    it removes transcription from two of those four platforms until someone
-    builds it from source. **The method is a listening test**: twenty recordings
-    from your own microphone — a quiet room, background music, technical
-    vocabulary, an accent, and one at arm's length — transcribed by both arms and
-    read side by side. Recommended default: Qwen3-ASR inside the router, unless
-    the listening test shows a clear loss.
-    *Blocks: slice 10, and it changes D4's platform table and D5's layout.*
-
-13. **Is the settings set the public five plus seven advanced, and no more?**
-    Your bullet asks for "all the settings that LM Studio has for models", which
-    is roughly sixty. This plan ships `contextLength`, `gpuOffload`,
-    `flashAttention`, `kvCacheOnGpu` and `evalBatchSize` in the open, then
-    `kCacheQuant`, `vCacheQuant`, `cpuThreads`, `parallel`, `keepInMemory`,
-    `mmap` and `seed` behind one disclosure — twelve, and LM Studio itself
-    publishes only the first five. Sampling is not on this list at all: it
-    travels in the request body and belongs to `hearthp`, which is why
-    `model.json` carries no `defaults.sampling`. Recommended default: twelve,
-    and a thirteenth is added only when something cannot be done without it.
-    *Blocks: slices 5, 6 and 13.*
+3. **Confirm that no voice capability ships at launch.** Dictation is the only
+   voice shape this product will build, and no transcription engine is chosen,
+   so the first release has **no microphone button, no dictation key and no
+   transcription route** — a consequence neither half states on its own.
+   Recommended: yes — ship no voice, because half of it is a
+   button that asks a route nothing serves, and picking an engine without the
+   listening test would be a quality claim nobody has measured. Otherwise the
+   listening test happens first — twenty recordings from your own microphone,
+   quiet room, background music, technical vocabulary, an accent, one at arm's
+   length — and the winning arm becomes one more row in `engines.json`.
+   *Blocks: nothing in this plan's build order; dictation is in Deferred. It
+   settles the composer's microphone control in categories 04 and 08.*
 
 ---
 
-## Canon changes
+## What the older documents say that this plan supersedes
 
-Every item lands in `docs/PLATFORM.md`, `docs/DESKTOP.md` or `docs/SOMEDAY.md`
-in the same commit as the slice that builds it, dated 2026-09-05, per
-`AGENTS.md:210-215`.
+These statements in the three older documents become false when this plan is
+built. They are listed, not amended: what replaces each is the Design section
+above.
 
-**`PLATFORM.md` §1 — add a dated amendment.** The dashboard this plan builds
-offers a Hugging Face search with a quantisation choice, a per-model context
-length and an engine selection, and it is a surface of the same product, opened
-by an icon in the desktop's top row. §1's sentence — "They do not pick models,
-quantizations or context sizes; they install one app and it works" — cannot
-stand unchanged beside it. Add: *"The default path picks nothing: a first run
-surveys the machine, takes the bundle it offers, and never asks about a model, a
-quantization or a context size. The dashboard is a separate surface a person
-opens on purpose, and everything an expert would change lives there and nowhere
-else."* Open question 1 approves this wording or replaces it; either way §1
-changes, and the plan does not pretend otherwise.
+**`docs/PLATFORM.md` §1, "What Hearthscale is"** — *"They do not pick models,
+quantizations or context sizes; they install one app and it works."* The
+dashboard is a surface of the same product, opened by an icon this plan puts in
+the desktop's top row, and it offers a Hugging Face search with a quantisation
+choice, a per-model context length and an engine selection. What stays true is
+narrower: the default path picks nothing, and the dashboard is a place a person
+opens on purpose.
 
-**`PLATFORM.md` §3.5 — no change, and that is the point.** The shipped engine
-set installs under `%LOCALAPPDATA%\Programs\Hearthscale\Inference\engines\`
-with the programs, so `--uninstall` removes it and "an uninstaller never
-touches a data root" keeps working. Only a downloaded optional pack lives in
-the data root.
+**`docs/PLATFORM.md` §10, first bullet** — *"The core holds one
+`InferenceProvider` per configured inference client and the model catalogue from
+`hearthd`'s control API."* There is one merged catalogue, each row carrying its
+own provider id, and the core resolves a role or an id to a row before the first
+token of a turn.
 
-**`PLATFORM.md` §10 Inference — amend.**
+**`docs/PLATFORM.md` §10** — *"The context length used by budgets is the
+engine's effective value, never the catalogue's claim"* (PLATFORM.md:1742) names
+one number where there are three. A row carries what the weights support, what
+the residency plan resolved and will ask for, and — only while it is loaded —
+what the engine allocated. A row that carries neither of the last two has no
+window at all, and the turn fails rather than composing against a number nobody
+agreed to.
 
-- Replace "The core holds one `InferenceProvider` per configured inference
-  client and the model catalog from `hearthd`'s control API" with: *"The core
-  holds one client per configured inference host and one merged catalog. Each
-  catalog row carries its own provider id, its capabilities, the context length
-  the weights support and, while it is loaded, the context length the engine
-  allocated; the core resolves a role or an id to a row before the first token
-  of a turn and records that provider id on the entry."*
-- Add, beside "the engine's effective value": *"That value is the context length
-  the engine allocated for the loaded instance; before a load it is the context
-  length the residency plan resolved and will ask the engine for. A row that
-  carries neither has no window, and a turn that needs one fails with
-  `model_unavailable` rather than composing against a number nobody agreed
-  to."*
-- Add: *"The `utility` role always resolves to a model on the device. Compaction
-  sends a whole transcript, so it never runs on an external runtime or a cloud
-  upstream as a side effect of a long session; with no device model present,
-  compaction fails."*
-- Add: *"`hearthd` runs one `llama-server` in router mode for every GGUF model.
-  The residency plan is `hearthd`'s — provenance decides lifetime, a model the
-  user loaded is pinned and a model a turn loaded expires on a keep-alive — and
-  the memory arithmetic is the engine's `--fit`, measured against free device
-  memory, never a written estimate."*
-- Add: *"`hearthd` serves two planes. The contract plane reads the catalog,
-  subscribes to events and uses models, and is served on loopback and to granted
-  peers. The local plane changes the host — loads, pulls, deletes, engine
-  selection, keys — and is loopback only. A granted peer may use models, never
-  administer them. There are two principals and the channel decides which one
-  applies: on loopback the principal is one bearer token the operating system
-  holds; over iroh it is the granted endpoint id, and no token is sent."*
-- Add: *"Model kinds are text, vision, image, transcription, embedding and
-  speech. A model kind reaches the product only through a role in the catalog;
-  a new kind is a role and an engine arm, never a new plane."*
-- Add: *"A text-only chat model meets an image through a vision model: the
-  platform replaces the image part with a fenced description, labelled derived
-  and untrusted, naming the model that wrote it. This is the only route to text
-  inside an image (§7.10)."*
-- Replace "Voice is a v0.5 capability" with: *"Voice is dictation the user
-  starts and stops: the microphone is the client's, the model is `hearthd`'s,
-  the turn is `hearthp`'s. Recordings live in `sessions/<id>/files/` under the
-  artifact budget. Hands-free conversation and speech output are not decided."*
-- Delete or amend the app-declared models and providers paragraph, and settle
-  `ctx.models` in the same commit, per open question 8.
-- **Only if D9's bench check rules out the pinned slot**: replace "The
-  generation request carries a stable session key so `hearthd` can pin a session
-  to an engine slot" with *"The prompt cache is the engine's, sized and kept by
-  `hearthd`; a session's prefix is matched, not pinned."* A contract field with
-  no reader would otherwise stay declared, and rule 2 forbids that.
+**`docs/PLATFORM.md` §10, opening** — *"Apps reach models through `ctx.models`
+and nothing else"*, and the whole **"App-declared models are second-class on
+purpose"** bullet with its app-declared cloud providers. `ctx.models`,
+`AppModel`, `AppProvider` and the manifest fields are deleted; an app declares
+no model and reaches none directly. This is the plan's one provisional item —
+see the open question.
 
-**`PLATFORM.md` §6.3 — amend** the inference relay row: `GET /inference/usage`
-is struck; `GET /inference/models` returns the merged catalog; the platform
-subscribes to `hearthd`'s event stream rather than polling and relays load state
-to its own surfaces; and an image request answers a job id, with its progress on
-the event stream, because a render is minutes long.
+**`docs/PLATFORM.md` §10** — *"The generation request carries a stable session
+key so `hearthd` can pin a session to an engine slot"* (PLATFORM.md:1765) is
+true only if slice 2's bench check chooses the pinned slot. If the engine's own
+prompt cache wins, no such field exists and the sentence goes.
 
-**`PLATFORM.md` §6.4 — amend the event list**: `PlatformEvent` gains
-`{ type: 'model/residency'; modelId; state; progress? }`, which is the frame
-§10 already names and no type admitted. `hearthd` emits `model/residency` on
-`GET /control/events` and `hearthp` relays it; there is no second name for it.
+**`docs/PLATFORM.md` §10** — *"Voice is a v0.5 capability; the `parts` shape
+(§5.2) reserves its place"* (PLATFORM.md:1775). No voice capability ships, in
+any version numbered here; the `parts` shape stands for images.
 
-**`PLATFORM.md` §14 Open — strike** "The server app's UI stack (Tauri today)"
-(it stays Tauri, rendering `packages/ui`), and strike "Reference machines and
-tier-bundle contents" once slice 13 lands. Leave "Embeddings: per model or one
-resident small model" open, and note that this plan builds **neither** the
-choice nor the route: `POST /v1/embeddings` lands with the first caller. Leave
-the router taxonomy open.
+**`docs/PLATFORM.md` §10** — nothing in it says where the residency plan's
+memory arithmetic comes from, and this plan makes it the engine's `--fit`,
+measured against free device memory, with no written estimate anywhere; and
+nothing in it splits `hearthd`'s HTTP surface, which this plan divides into a
+contract plane a granted peer may reach and a local plane it may not.
 
-**`PLATFORM.md` §13 Build status — amend**: the §10 remote engine is still
-unverified for want of a second machine; `model/residency` now has both a frame
-in `PlatformEvent` and an emitter in `hearthd`.
+**`docs/PLATFORM.md` §6.3, the relay table** (PLATFORM.md:768) — *"`GET
+/inference/health`, `GET /inference/models`, `GET /inference/usage` (relayed
+from `hearthd`, §10)"*. `/control/usage` does not exist and never did, so the
+`usage` relay is deleted; `/inference/models` returns the merged catalogue; the
+platform subscribes to an event stream instead of polling; and an image request
+answers a job id, because a render is minutes long.
 
-**`DESKTOP.md` §1 — add a dated decision**: *"The `Providers` page is renamed
-**Compute** and stays read-only: it names the machine the engine runs on, any
-detected external runtime and any cloud upstream, with a model count each, and
-it says of an external runtime that it manages its own memory. The top row gains
-an inference mark beside help that opens the inference dashboard when the engine
-is on this computer, and names the machine when it is not."*
+**`docs/PLATFORM.md` §6.4, the event table** (PLATFORM.md:816) lists
+`model/residency` as a server-scope event. No `PlatformEvent` member admits it,
+so the row describes a frame no type has. This plan adds the frame and the
+emitter behind it.
 
-**`DESKTOP.md` D17 — add a dated decision** for the composer control:
-*"The composer carries a microphone button beside the `+` menu. It starts and
-stops dictation, and it is absent — not disabled — on a machine with no
-transcription engine."* And **`DESKTOP.md` D13 — add**: *"`dictation.toggle` is
-a command like any other: one canonical combination, press to start and press
-again to stop. A press-and-hold binding has no expression in
-`<shared>/keybindings.json` and none is invented for it."*
+**`docs/PLATFORM.md` §11** — *"The linking client moves from `hearthd/link.rs`
+into `hearthp`"* (PLATFORM.md:1812). Each program links its own identity: a
+device token is bound to the key that signed for it, and a machine that runs
+only the engine has no `hearthp` to link on its behalf.
 
-**`SOMEDAY.md` Inference — rewrite.** Retire "detecting and tunneling existing
-runtimes (Ollama, LM Studio)": slice 8 builds it. Keep MLX with a sharper
-trigger, which open question 11 confirms or overrides: *"a Mac in the reference
-set and a measured win over llama.cpp's Metal backend on it, prefill included."*
-Keep datacenter engines and the 1–4B tier. Add, each with its trigger:
+**`docs/PLATFORM.md` §14, Open** — *"Reference machines and tier-bundle
+contents"* (PLATFORM.md:2174) and *"The server app's UI stack (Tauri today)"*
+(PLATFORM.md:2183) are no longer open: slice 13 fixes the tiers and the
+reference machines, and the dashboard stays Tauri rendering `packages/ui`.
+*"Embeddings: per model or one resident small model"* (PLATFORM.md:2176) stays
+open, and this plan builds neither the choice nor the route.
 
-- *"Speculative decoding (draft models and multi-token-prediction heads).
-  Trigger: a bundle model publishes MTP heads, or a measured 1.5× on the
-  reference machine."*
-- *"Local video generation. `sd-cli` already runs Wan 2.2 and LTX-2.5. Trigger:
-  a reference machine that renders a five-second clip in under two minutes, and
-  a queued background job surface with progress and cancel."*
-- *"Speech output and hands-free voice. Kokoro-82M on sherpa-onnx, Silero VAD in
-  the renderer, a semantic turn detector as a third resident model. Trigger:
-  dictation shipped and a hardware tier that answers within the conversational
-  budget."*
-- *"App-declared models and cloud upstreams. Trigger: the first app that
-  declares its own model or upstream."* (If open question 8 goes that way.)
-- *"More than one loaded instance of one model, with per-instance configs.
-  Trigger: two apps that need different context lengths for the same weights."*
+**`docs/PLATFORM.md` §13, Build status** — its record of the inference plane is
+overtaken: `probe.rs`, the per-model spawn supervisor, `/control/bundle` and the
+permissive CORS layer are gone, and `model/residency` gains both a type and an
+emitter. The §10 remote engine stays unverified for want of a second machine.
 
-**Fires at launch** from the existing SOMEDAY list, and named here because this
-plan's data root grows: *"Backup, export and delete-everything — trigger: the
-first install by someone outside the project."* A model library of tens of
-gigabytes and a keychain-held engine token both belong in that answer. Category
-10 owns it.
+**`docs/SOMEDAY.md`, "Inference"** — *"Owned by the inference project when it
+resumes"* is false: this plan owns it now. *"MLX on Apple Silicon if it
+measurably beats llama.cpp's Metal backend on the mid tier's reference
+machine"* keeps its shape but gains a sharper test — prefill included, on a Mac
+in the reference set — and the reference set is no longer an open question.
+
+**`docs/DESKTOP.md`** — nothing in it is made false by this plan. The
+`Providers` page keeps its name and stays read-only about every `hearthd` row;
+what changes on that page is category 02's, not this plan's.
 
 ---
 
@@ -1587,15 +1416,16 @@ gigabytes and a keychain-held engine token both belong in that answer. Category
 
 | Left out | Trigger that brings it back |
 | --- | --- |
-| **MLX on Apple silicon** (open question 11) | A Mac in the reference set and a measured win over llama.cpp's Metal backend on it, prefill included. Shipping a Python runtime inside the app to reach `mlx_lm.server` is not acceptable; a Rust binding over `mlx-c` is the only route. |
+| **Voice dictation, and the transcription engine it needs** | Simon asking for voice. D11 holds the whole design; the engine choice is a listening test on twenty of his own recordings — `whisper-server` as a third engine kind against an ASR model inside the router — and whichever wins is one row in `engines.json`, one line in D5's extension rule and one role. |
+| **MLX on Apple silicon** | A measured win over llama.cpp's Metal backend on a Mac in the reference set, prefill included. Shipping a Python runtime inside the app to reach `mlx_lm.server` is not acceptable; a Rust binding over `mlx-c` is the only route. |
+| **macOS x64 and Linux arm64** | A user who asks on hardware we can verify on. The Metal engine is arm64-only, so an Intel Mac would run on CPU alone; an arm64 Linux desktop is not a machine this product is built for, though llama.cpp publishes assets for it. |
 | **Speculative decoding and RoPE overrides** | A bundle model with MTP heads, or a measured 1.5× on the reference machine. Both are experimental in LM Studio's own SDK; prompt caching is the bigger win on a personal machine and ships now. |
 | **Video generation** | A reference machine that renders a five-second clip in under two minutes, plus a queued job surface with progress and cancel. The engine can already do it; no launch bundle carries a model. |
-| **Speech output and hands-free conversation** | Dictation shipped, and a hardware tier that answers inside the conversational budget. |
-| **A semantic turn detector** | Hands-free voice being built at all. |
+| **Speech output and hands-free conversation** | Dictation shipped, and a hardware tier that answers inside the conversational budget. Kokoro-82M on sherpa-onnx is the pair, `POST /v1/audio/speech` the route, and a semantic turn detector a third resident model. |
 | **Multiple loaded instances of one model** | Two consumers needing different load configs for the same weights. LM Studio's `loaded_instances` array is the shape to adopt; one slot per model is simpler and probably right. |
 | **Embeddings as a product capability, and `POST /v1/embeddings` with it** | The first memory work (§10 already says so). `llama-server` serves the route already; `hearthd` proxies it when something calls it, and not before. |
 | **A datacenter engine (vLLM, SGLang)** | The enterprise GPU-server shape, which is a different product. |
-| **`model.yaml` / modelyaml.org adoption** | The LM Studio catalog becoming worth consuming directly, and the spec leaving Draft. |
+| **`model.yaml` / modelyaml.org adoption** | The LM Studio catalogue becoming worth consuming directly, and the spec leaving Draft. |
 | **Per-app model configuration** | Two apps that disagree about a model's settings. It is a new permission surface and needs a product answer about who wins. |
 | **Parakeet for transcription** | A decision that CC-BY-4.0 attribution in an about screen is acceptable. |
 | **A global voice keyboard that types into other applications** | A decision that Hearthscale wants a surface outside its own window; it drags in operating-system accessibility permissions. |

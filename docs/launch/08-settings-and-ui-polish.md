@@ -5,8 +5,9 @@ Category plan for the pre-launch master plan. Written 2026-09-05 against branch
 `C:\Users\Bebob\Dropbox\Coding_Projects\Hearthscale`. Every path below is
 repo-relative to that root unless it is written in full.
 
-This is a plan. It contains no implementation code. Simon reads and amends it
-before any build starts.
+This is a plan. It contains no implementation code. Simon's answers of
+2026-09-05 are folded in: what stands here is decided, and what is still open is
+in one section near the end.
 
 ---
 
@@ -46,8 +47,8 @@ named below.
 hard-coded and each guarded by a length test:
 
 - `coreRows = CORE_PAGES.filter(show)` → header `Settings` (line 145)
-- `appRows` = catalog entries where `!isPlugin(manifest)` → header `Apps` (155)
-- `pluginRows` = catalog entries where `isPlugin(manifest)` → header `Plugins` (165)
+- `appRows` = catalogue entries where `!isPlugin(manifest)` → header `Apps` (155)
+- `pluginRows` = catalogue entries where `isPlugin(manifest)` → header `Plugins` (165)
 
 The collapsed rail (lines 37-113) draws `coreRows` and then
 `[...appRows, ...pluginRows]` as 38×34 icon boxes with **no group boundary of
@@ -83,17 +84,17 @@ group whose rows all filtered out.
 `plugin`, `marketplace`). `publishes`, `connectors` and `plugin` all resolve to
 `PlugGlyph`; `app` and `providers` both resolve to `PackageGlyph`.
 
-Canon fixes the group names. `docs/DESKTOP.md` D1, verbatim:
+The older desktop plan names three sections. `docs/DESKTOP.md:24-28`:
 
 > In the mode the sidebar becomes the settings nav — a search field on top, then
 > the sections **Settings**, **Apps** and **Plugins**, and a left-aligned
 > **← Back** in the foot slot — and the body becomes one centred column under a
 > breadcrumb.
 
-`DESKTOP.md` §3 slice 2 repeats the order: **Settings** (General, Appearance,
+and `docs/DESKTOP.md:325` repeats the order: **Settings** (General, Appearance,
 Keybindings, Providers, Connectors, Permissions, Schedules), then **Apps**, then
-**Plugins**. Simon's regrouping therefore contradicts canon in two places and
-needs a dated amendment, not a silent edit (`AGENTS.md:210-215`).
+**Plugins**. This plan stands on its own and takes nothing from that document;
+the sentences of it that stop being true are listed in the last section but one.
 
 ### Skills
 
@@ -140,15 +141,17 @@ variable-height column against a fixed 52 px plate:
 | one-line description | ~41 | ~5.5 | 0 | 52 |
 | two-line description | ~57 | 0 | ~2.5 | 57 |
 
-The two bundled manifests reproduce it without any edit. Both lengths were
-counted from the files:
+The two app manifests in the tree reproduce it without any edit. Both lengths
+were counted from the files:
 
-- `bundled/chat/app.json` — description 78 characters, one line.
+- Ash's released `app.json` — description 78 characters, one line. Ash installs
+  from the marketplace rather than shipping inside the client, so the header
+  draws whatever the installed manifest holds.
 - `bundled/browser/app.json` — description 200 characters. The text column is
   the 720 px page minus `52 + 14`, about 654 px, so 12.5 px text wraps at
   roughly 110 characters. Browser wraps to two lines.
 
-So stepping Settings ▸ Apps ▸ **Chat** → Plugins ▸ **Browser** moves the name up
+So stepping Settings ▸ Apps ▸ **Ash** → Plugins ▸ **Browser** moves the name up
 about 5.5 px and the plate down about 2.5 px, and pushes every row below down by
 5 px, because the header's height feeds `marginBottom: 6` and then
 `SettingsSection`'s `margin: '40px 0 6px'` plus `paddingTop: 24`
@@ -175,6 +178,26 @@ component is to replace both:
 | column gap | 3 | 1 |
 | bottom margin | 6 | none |
 | second line | only when the manifest has one, wraps freely | always, wraps freely |
+
+### The client draws one app by name
+
+Three places in the settings surface test an app's id against the literal
+`chat` and draw the Hearthscale wordmark for it, and a role glyph for every
+other app:
+
+| place | line | what it draws |
+| --- | --- | --- |
+| the nav row | `SettingsNav.tsx:22-29` | `<Mark>` for `chat`, else the `plugin` or `app` glyph |
+| the App page's plate | `pages/App.tsx:121-125` | the same test, at 38×29 inside the 52 px plate |
+| a grant group's head | `settings/GrantGroups.tsx:256` | the same test, at 16×12 |
+
+Ash installs from the marketplace like any other app, so an id the client knows
+by heart is a false idea: the app the wordmark stands for is one entry in a
+registry anyone can publish to. An app's manifest already declares an icon
+(`packages/contract/src/app.ts:139`) and an app folder may hold `icon.svg`,
+which the platform serves with the rest of the client half
+(`packages/platform/src/server.ts:1121-1128`). Nothing in the desktop reads
+either.
 
 ### The composer, and how attachments are displayed
 
@@ -318,17 +341,18 @@ emits `Attached files, to open with the read tool:` followed by
 **Attachment lifetime.** `Shell.tsx:108-114` holds
 `SessionMemory { draft?, attached?: string[], model?, panel? }`, keyed by
 `selSession ?? \`new:${selAppId}\`` (line 410). It is in memory only, never
-written, never pruned. D15 confines `localStorage` to "one window's view state
-(collapsed sidebar, open projects, unread marks)".
+written, never pruned. The shell's `localStorage` holds one window's view state
+— the collapsed sidebar, the open projects, the unread marks — and nothing a
+session would want back after a restart.
 
 ### The General page
 
 `pages/General.tsx` is 14 lines: a title and three `ToggleRow`s — Launch at
 startup, Start minimized, Automatic updates — all `on={false} comingSoon`,
-writing nothing. `DESKTOP.md` slice 2 keeps them that way:
-
-> The three General rows (launch at login, start minimized, automatic updates)
-> stay as `comingSoon` rows with no state and no write.
+writing nothing (`docs/DESKTOP.md:312` describes the same three rows). Plan 10
+replaces the updates row with an Updates section and owns the title bar's update
+marks with it. This plan touches none of the three rows; it decides which group
+the page sits in and nothing about what the page does.
 
 ### Rules this plan must obey, quoted
 
@@ -347,17 +371,19 @@ From `CLAUDE.md` and `AGENTS.md`:
 5. **Simplest wins.** "Choose the simplest implementation that fully meets the
    current requirement."
 
-And the surface rules: the product is **Hearthscale** everywhere a user or a
-developer sees it; **every UI element comes from `packages/ui`**; **every icon
-comes from Remix Icon (https://remixicon.com/), named in
-`packages/ui/src/shell-icons.tsx`, never drawn by hand**; pricing and legal are
-open and must not be assumed; **a decision in neither canon plan is not decided**.
+And the surface rules (`AGENTS.md:186-196`): the product is **Hearthscale**
+everywhere a user or a developer sees it; **every UI element comes from
+`packages/ui`**; **every icon comes from Remix Icon (https://remixicon.com/),
+named in `packages/ui/src/shell-icons.tsx`, never drawn by hand**.
 
-And the build-order coda from `DESKTOP.md` §2:
+And the rule every slice below obeys: a slice that adds or removes a
+`packages/ui` class or component updates `packages/ui/CLASSES.md` and
+`.design-sync/config.json` in the same commit and rebuilds `packages/ui` — the
+desktop consumes `dist`, not `src`.
 
-> Every slice that adds or removes a `packages/ui` class or component updates
-> `packages/ui/CLASSES.md` and `.design-sync/config.json` in the same commit, and
-> rebuilds `packages/ui` — the desktop consumes `dist`, not `src`.
+The client ships on **Windows, macOS and Linux** at launch. Everything in this
+plan draws the same on all three; the one place a platform decides anything is
+the thumbnail, in decision 11.
 
 ---
 
@@ -371,19 +397,18 @@ https://remixicon.com/, Apache-2.0, vendored as `remixicon@4.9.1` at
 `remix('role', 'name'` and throws if a name does not exist in the package, so a
 wrong name fails the build rather than shipping.
 
-Two marks this plan needs. Both were **verified present** in the vendored
-package:
+The two marks this plan needs are Simon's picks, and both were **verified
+present** in the vendored package:
 
 | purpose | Remix name | file in the package |
 | --- | --- | --- |
-| the Integrations group | `plug-2-fill` | `Others/plug-2-fill.svg` |
-| the Skills row, once plan 04 lands it | `graduation-cap-fill` | `Others/graduation-cap-fill.svg` |
-| a plugin, if `plugin` stops sharing `PlugGlyph` | `puzzle-fill` | `Development/puzzle-fill.svg` |
+| Integrations | `puzzle-fill` | `Development/puzzle-fill.svg` |
+| the Skills row, once plan 04 lands it | `receipt-fill` | `Document/receipt-fill.svg` |
 
-`apps-2-fill`, `sparkling-fill`, `sparkling-2-fill`, `magic-fill`,
-`lightbulb-flash-fill`, `flask-fill`, `stack-fill`, `layout-grid-fill` and
-`links-fill` were also checked and all exist, if Simon prefers one of them.
-Nothing is drawn by hand.
+`plug-2-fill`, `apps-2-fill`, `sparkling-fill`, `magic-fill`,
+`lightbulb-flash-fill`, `stack-fill`, `layout-grid-fill` and `links-fill` were
+also checked and all exist, which is what a later mark is picked from. Nothing
+is drawn by hand.
 
 ### T3 Code — the attachment chip (source read, design adapted)
 
@@ -431,11 +456,9 @@ text*, which is a composer trigger menu, not an attachment display. If a trigger
 menu ships it belongs to plan 04 with skills and commands, and the files above
 are the right thing to copy whole at that point.
 
-**Licence note, inferred not verified:** T3 Code's source sits on this machine as
-a reference checkout. No file from it is copied verbatim into Hearthscale by this
-plan. The chip design is re-implemented against our own tokens. If any later
-plan copies a T3 file byte-for-byte, its licence must be checked first; that
-check is not part of this plan.
+T3 Code's source sits on this machine as a reference checkout. No file from it
+is copied verbatim by this plan: the chip design is re-implemented against our
+own tokens.
 
 ### Electron — the image thumbnail (verified in our own code and in the typings)
 
@@ -450,18 +473,22 @@ call that is already there. Nothing new is added to `package.json`.
 followed by `image && !image.isEmpty()`. Two guards, written by whoever made
 folder icons work on Windows and macOS. A locked, offline or unreadable picture
 is a real case on both, so the file path gets the same two guards and answers
-both the same way — decision 11 states the answer.
+both the same way — decision 11 states the answer. On Linux the folder path
+answers nothing, and `SystemIcon` draws the mark its caller passes as
+`fallback` (`fileIcons.tsx:110`); that is the state today and this plan does not
+change it.
 
 Two facts from `electron@43.4.0`'s own typings
 (`node_modules/.pnpm/electron@43.4.0_supports-color@7.2.0/node_modules/electron/electron.d.ts:9884-9891`),
 both of which the design has to answer:
 
-- **`@platform darwin,win32`.** There is no Linux implementation. Linux is not a
-  shipping platform: plan 10 says "Linux is deferred" and lists AppImage
-  packaging as deferred behind "a user who asks". So every platform this product
-  ships on answers the call, and this plan writes no platform branch — a branch
-  for a platform that does not ship is speculative abstraction under rule 5.
-  The Deferred table carries the row that fires when Linux packaging does.
+- **`@platform darwin,win32`.** There is no Linux implementation, and the client
+  ships on Linux. So the call is made where the platform makes it —
+  `process.platform` is `darwin` or `win32` — and on Linux the association mark
+  answers, which `app.getFileIcon` draws there from the file's MIME type
+  (`electron.d.ts:1180-1183`, "On _Linux_ and _macOS_, icons depend on the
+  application associated with file mime type"). Decision 11 states it as one
+  rule for all three platforms.
 - **"Windows implementation will ignore `size.height` and scale the height
   according to `size.width`."** The answer keeps the picture's own proportions.
   A landscape screenshot comes back wider than it is tall, so how it is drawn
@@ -482,25 +509,26 @@ Simon's ask taken literally. The rule, and today's membership under it:
 | --- | --- | --- |
 | **General** | the client's own pages | General, Appearance, Keybindings, Providers, Permissions, Schedules |
 | **Integrations** | what the user connects | Connectors — and, when plan 04 lands, Skills |
-| **Apps** | the catalog where `!isPlugin(manifest)` | Chat |
-| **Plugins** | the catalog where `isPlugin(manifest)` | Browser |
+| **Apps** | the catalogue where `!isPlugin(manifest)` | whatever the user installed; Ash after onboarding |
+| **Plugins** | the catalogue where `isPlugin(manifest)` | Browser |
 
 The membership is stated as a rule with today's rows under it, so a later page
 is an addition rather than an amendment. Plan 07 adds a **Marketplace** page
-"after Schedules" (`07-plugins-connectors-marketplace.md:632`): it is a client
-page, so it joins **General**, at the position plan 07 names, by carrying
-`group: 'General'` — no canon amendment, no new group.
+after Schedules: it is a client page, so it joins **General**, at the position
+plan 07 names, by carrying `group: 'General'` — no new group, and nothing to
+keep in step.
 
-Providers stays in General, and the reason is the ask, not the page's powers.
-`DESKTOP.md` slice 2's "The `Providers` page stays read-only" no longer holds:
-plan 02's D-numbered Providers decision
-(`02-cloud-subscriptions-model-picker.md:1293`) makes the page read-write — add a
-provider, edit a base URL, enter a key, remove one, re-check one — which is
-plainly something the user connects. What keeps it in General is that Simon's ask
-names Integrations as "(connectors, skills)" and nothing else, and that a provider
-is the client's own engine setting, sat beside Appearance and Keybindings, rather
-than a capability an app reaches through. Open question 2 puts the choice to
-Simon with plan 02's page as the thing being sorted.
+**Providers stays in General**, and the reason is the ask, not the page's
+powers. The page is named **Providers**, plan 02 owns its shape, and it is
+read-write **for cloud and subscription providers only** — add one, edit a base
+URL, enter a key, remove one, re-check one, set a role default. Every `hearthd`
+row on it is read-only: it says what the client is connected to and carries no
+model, engine or load control, because those live in `hearthd`'s own dashboard.
+Plan 03 adds one row, for which computer runs inference, after both. So the page
+is half a connection surface, and it still sits in General: Simon's ask names
+Integrations as "(connectors, skills)" and nothing else, and a provider is the
+client's own engine setting, beside Appearance and Keybindings, rather than a
+capability an app reaches through.
 
 **2. The group is one field on the page record, and the header is a run of equal
 values.** `corePages.tsx` gains one field and nothing else:
@@ -535,15 +563,14 @@ a `group` value missing from the table would drop a page out of the nav with no
 error, and the only reason to build the table is a fifth group nobody has asked
 for — which rule 5 names as speculative abstraction.
 
-**The two catalog headers stay two named constants**, because they are not page
-records: `appRows` and `pluginRows` are the catalog split by `isPlugin`
+**The two catalogue headers stay two named constants**, because they are not page
+records: `appRows` and `pluginRows` are the catalogue split by `isPlugin`
 (`SettingsNav.tsx:155-174`), and the split, not a field, is what names them.
 `SettingsNav.tsx` draws the core runs, then `Apps`, then `Plugins`.
 
 **Deleted in the same change:** the literal `Settings` header at
 `SettingsNav.tsx:145` and the single `coreRows` list it labelled. The `Apps` and
-`Plugins` headers at `:155` and `:165` stay, and the canon sentence is worded to
-say so.
+`Plugins` headers at `:155` and `:165` stay as they are.
 
 **3. The collapsed rail draws hairlines, not labels.** Between two adjacent
 groups that both have rows, the rail draws a 24 px wide, 1 px
@@ -552,13 +579,21 @@ A 60 px rail cannot carry a word, and the marks alone do not say where a group
 ends today. This is the smallest thing that makes the grouping visible in the
 rail, and it uses a token that already exists.
 
-**4. Integrations holds exactly one row until plan 04 lands.** Before: the group
-header **Integrations** and the row **Connectors**. After plan 04: the same
-header, then **Connectors** and **Skills**, with page id `skills` and detail id
-`skills/<name>`. There is no placeholder row, no "coming soon" Skills entry and
-no empty group — rule 2 forbids a stub for a capability nothing calls, and rule 3
-forbids an invented default. A group with no rows draws no header, which is
-already how `visiblePages` hides a filtered group.
+**4. A group with no rows draws nothing, and that is the first-run reading.**
+Integrations holds exactly one row, **Connectors**, until plan 04 lands
+**Skills** beside it with page id `skills` and detail id `skills/<name>`. There
+is no placeholder row, no "coming soon" Skills entry and no empty group — rule 2
+forbids a stub for a capability nothing calls, and rule 3 forbids an invented
+default.
+
+The same rule answers a first run. Ash installs from the marketplace, so on a
+machine where nobody has installed an app yet the catalogue holds the browser and
+the schedules plugin and no app at all: the nav reads **General**,
+**Integrations**, **Plugins**, and the **Apps** header simply does not draw.
+`SettingsNav.tsx:155` already guards each catalogue header with a length test, so
+this is the behaviour the nav has today rather than a case to add. The route to
+an app is plan 07's Marketplace page, which sits in General and is reachable on
+that same first run; the settings nav offers no second one.
 
 **5. The breadcrumb learns two-level pages by rule.** `SettingsView.tsx:95-101`
 is replaced by:
@@ -627,8 +662,9 @@ length. The description becomes the first row of the Information section:
 
 That is where it belongs. The file's own doc comment says "The About list is the
 enable card: the exact facts the user consents to", and a manifest description is
-exactly such a fact. It also keeps D1's rule — "a row shows a second line only
-when that line is data" — because a `FactRow`'s value is data. Browser's
+exactly such a fact. It also keeps the shell's own rule that a row shows a
+second line only when that line is data, because a `FactRow`'s value is data.
+Browser's
 200-character sentence is shown in full for the first time.
 
 **`FactRow` needs one declaration changed to hold a sentence, and no new prop.**
@@ -648,6 +684,16 @@ between the two would be configuration for a case that does not exist: rule 5,
 
 Clamping the description to one line inside the header was rejected: it would
 hide half of the only long description we ship, and show it nowhere else.
+
+**No mark in the client stands for one app by name.** Ash arrives
+from the marketplace like every other app, so `id === 'chat'` stops being a
+thing the client may know. **Deleted** in the slices that touch them: the
+wordmark test in `SettingsNav.tsx:22-29` and the one in `pages/App.tsx:121-125`.
+Every app and plugin wears its role mark — `app` or `plugin` — until an app
+icon has a source the client reads, which new question 2 settles. The same test
+sits a third time on the Permissions page (`settings/GrantGroups.tsx:256`), a
+page this plan does not open; it is named here so the plan that opens it deletes
+it too.
 
 **9. The connector detail page adopts the same header in the same change, and
 moves slightly.** `pages/Connectors.tsx:143-153` builds the same lockup by hand —
@@ -732,12 +778,12 @@ preload, and `packages/ui` may never import Electron (`PLATFORM.md` §12).
   still exactly when it does today.
 
 **Every slice that touches `packages/ui` therefore also touches `CLASSES.md`.**
-The `DESKTOP.md` §2 coda binds "adds or removes a `packages/ui` class **or
-component**", and slice 2 of `DESKTOP.md:247-250` set the precedent — the moved
-row vocabulary landed with "`@category` tags and `CLASSES.md` rows". So
-`SettingsHeader` (slice 1), `FileChip` plus the `.hs-filechip` rule (slice 2) and
-the Integrations glyph (slice 6) each land with a `CLASSES.md` edit, a
-`.design-sync/config.json` edit and a `packages/ui` rebuild in the same commit.
+The rule covers a class **and** a component, and the settings row vocabulary set
+the precedent when it moved into the package with its `@category` tags and its
+`CLASSES.md` rows. So `SettingsHeader` (slice 1), `FileChip` plus the
+`.hs-filechip` rule (slice 2) and the Skills glyph (slice 7) each land with a
+`CLASSES.md` edit, a `.design-sync/config.json` edit and a `packages/ui` rebuild
+in the same commit.
 `FileChip` is added to `componentSrcMap` with a `.design-sync/previews/FileChip.tsx`
 carrying the stories `WithRemove`, `ReadOnly`, `LongName`, `Image` and
 `WideImage`.
@@ -816,19 +862,32 @@ rule below already turns into the association mark. macOS answers for HEIC
 natively, and HEIC is the shape an iPhone photo arrives in, so the set carries it
 and pays one empty call on a Windows machine that lacks the extension.
 
-**An empty answer and a rejected one both fall to the association mark, and that
-is one decision, not a fallback.** The decision is "the chip shows the machine's
-mark for the file, and for a picture the machine's mark is the picture". When the
-shell has no image for a particular file — a zero-byte JPEG, a picture on a
-network share, a HEIC with no provider installed — `hs:file-icon` returns
-`app.getFileIcon` for it. Rule 3 forbids a branch that keeps an old design alive;
-this is one design answered from the best available source, and it is the
+**An empty answer, a rejected one and a platform with no thumbnail service all
+give the association mark, and that is one decision, not a fallback.** The
+decision is "the chip shows the machine's mark for the file, and for a picture
+the machine's mark is the picture, where the machine has one". When the shell
+has no image for a particular file — a zero-byte JPEG, a picture on a network
+share, a HEIC with no provider installed — `hs:file-icon` returns
+`app.getFileIcon` for it. Rule 3 forbids a branch that keeps an old design
+alive; this is one design answered from the best available source, and it is the
 difference between a correct mark and no mark.
+
+**Linux is that same sentence, decided once in the handler.**
+`createThumbnailFromPath` is implemented on macOS and Windows only
+(`electron.d.ts:9889`), so the thumbnail arm runs where `process.platform` is
+`darwin` or `win32` and every Linux answer is the association mark, which
+`app.getFileIcon` draws there from the file's MIME type. It is one test in
+`hs:file-icon`, beside the two guards the folder path already carries, and it is
+not a platform branch keeping a second design alive: the picture is the
+machine's mark for the file wherever the machine draws one. A Linux user
+therefore sees the same chip as a Windows user, with a type mark where a
+Windows user gets a preview; the Deferred table names what would change that.
 
 **The `.catch(() => null)` the folder path uses is copied here, and a rejection
 takes the same answer as an empty image.** `main/index.ts:257-262` already guards
-`createThumbnailFromPath` twice on the platforms this product ships, and a locked,
-offline or unreadable picture is an ordinary case. Without the catch, `hs:file-icon`
+`createThumbnailFromPath` twice on the two platforms that implement it, and a
+locked, offline or unreadable picture is an ordinary case there. Without the
+catch, `hs:file-icon`
 would reject, `fetchIcon`'s own `.catch(() => null)` (`fileIcons.tsx:37-38`) would
 swallow it, and the chip would silently draw `DocGlyph` — the one outcome this
 decision rules out. Catching it in the handler is not a fallback branch keeping an
@@ -953,10 +1012,15 @@ in a user entry.
 Re-posting mints the `fs.read` grant again, which `grants.add` already treats as
 idempotent (`server.ts:1493-1506`), so no card appears.
 
-**15. The chip names its file.** `title` is the absolute path. The composer chip
-passes it; the transcript chip passes it when the part carries `path`. This is
-the smallest way to answer "which `report.pdf` is that", and it uses the same
-native tooltip the composer's `+` button already uses.
+**15. The chip names its file, and a sent chip does nothing else.** `title` is
+the absolute path. The composer chip passes it; the transcript chip passes it
+when the part carries `path`. This is the smallest way to answer "which
+`report.pdf` is that", and it uses the same native tooltip the composer's `+`
+button already uses. **A transcript chip is inert**: it carries no click, no
+pointer cursor and no hover plate, because the right panel does not render for
+an app whose main view is its own (`Shell.tsx:1117`), so a chip that opened a
+file would work inside Ash and do nothing in the next app. `FileChip` therefore
+takes no `onOpen`, and the only control it ever draws is the composer's dismiss.
 
 ### Boundaries
 
@@ -964,8 +1028,9 @@ Everything in this plan is **shell-side**. No route changes, no contract change,
 no `hearthd` change. One main-process handler changes (`hs:file-icon`), with the
 preload signature and its `Window` typing; one new shared module
 (`apps/desktop/src/shared/imageKinds.ts`). Three `packages/ui` additions
-(`SettingsHeader`, `FileChip`, one `UiIconName` member), each with its
-`.design-sync` entry, its `CLASSES.md` row and a `packages/ui` rebuild.
+(`SettingsHeader`, `FileChip`, the `skills` role — a fourth, `integrations`, if
+new question 1 is answered yes), each with its `.design-sync` entry, its
+`CLASSES.md` row and a `packages/ui` rebuild.
 
 ### What this plan assumes from others
 
@@ -976,23 +1041,28 @@ preload signature and its `Window` typing; one new shared module
   convention `skills` / `skills/<name>`. **The shape plan 04 ships today does not
   answer for a settings page**, and slice 7 states the requirement being sent
   back to plan 04 by name.
-- **Plan 02 (providers)** makes the Providers page read-write
-  (`02-cloud-subscriptions-model-picker.md:1293`). That is the page open
-  question 2 is sorting into a group, and it is why the read-only argument for
-  keeping Providers in General is not used.
-- **Plan 10 (distribution and updates)** replaces the General page's automatic-updates
-  row with a real Updates section
-  (`10-distribution-updates-performance.md:1024-1029` amends the same
-  `DESKTOP.md` slice 2 sentence). This plan touches none of the three General
-  rows and does not contest that amendment; the Updates section is a page's
-  contents, and this plan only decides which group the page sits in.
-- **Plan 06 (workspace surfaces)** makes the session's `PanelState` durable
-  (`06-coding-and-workspace-surfaces.md:535`), and **plan 10** decides when a
-  `SessionMemory` entry is dropped (its D-numbered "what the shell keeps per
-  session"). Both act on the object this plan's `SOMEDAY.md` entry describes, so
-  that entry is cut to the half neither of them owns.
-- **No plan is assumed to rename the chat app.** If the app-rename question is
-  answered elsewhere, the App page draws whatever name the manifest carries.
+- **Plan 04 and plan 09 (the transcript's marks)** move the tool marks to Remix
+  line variants in a vocabulary of their own, separately authorable and
+  overridable by the app that draws the transcript. `FileChip` takes its mark as
+  a prop, so an attachment's mark is the machine's picture of a file rather than
+  a role in that vocabulary, and nothing in this plan moves when it changes.
+- **Plan 02 (providers)** owns the Providers page's shape: read-write for cloud
+  and subscription providers, read-only for every `hearthd` row. This plan sorts
+  that page into General and decides nothing about its contents.
+- **Plan 10 (distribution and updates)** replaces the General page's
+  automatic-updates row with an Updates section, and owns the title bar's update
+  marks — the accent-coloured `download-2-fill` left of Help, the progress ring
+  it becomes, the restart mark and its confirmation. This plan adds no title-bar
+  element and touches none of the three General rows.
+- **Plan 07 (marketplace)** puts a Marketplace page in the nav and is where an
+  app comes from, Ash included. This plan's `group` field is how that page joins.
+- **Plan 12 (onboarding)** installs Ash from the marketplace and holds the
+  account step. If the client ever grows an account page, it joins General by
+  carrying the group's words, like any other client page.
+- **Plan 06 (workspace surfaces)** makes the session's `PanelState` durable, and
+  **plan 10** decides when a `SessionMemory` entry is dropped. Both act on the
+  object the Deferred row for a surviving draft describes, so that row is cut to
+  the half neither of them owns.
 
 ### What this plan provides to others
 
@@ -1007,49 +1077,46 @@ preload signature and its `Window` typing; one new shared module
   `schedule/<id>` all need.
 - `SystemIcon`'s `thumbnail` prop and the `thumb:<path>` cache key. **Only
   `FileChip`'s callers pass the prop**; a listing still draws association marks.
-  Whether a listing may ever draw content is a permissions question and belongs
-  to plan 05, which the Deferred table hands over by name.
+  Whether a listing may ever draw content is a permissions question, and plan 05
+  carries it in its own Deferred table with the trigger that would bring it
+  back.
 
 ---
 
 ## Build order
 
-Seven slices. **Three need Simon's judgement before they can start** — slices 1,
-4 and 6 — and each names the question that gates it. **Slice 7 is blocked twice
-over**: on plan 04's route and on Simon's mark choice. Slices 2, 3 and 5 need
-nobody, and are the ones an agent can start today.
+Seven slices, **all seven an agent's**. Slice 7 reads the session-less skills
+listing plan 04 slice 5 builds, so it is sequenced after it rather than blocked
+by it. No slice waits on Simon; one mark inside slice 6 does, and the slice does
+not wait with it.
 
-### 1. Anchor the app page header — [needs Simon: open question 3]
+### 1. Anchor the app page header — [agent]
 
 **Goal.** The app name and its logo sit in the same place for every app and every
 plugin.
 
-Needs Simon first: whether the app description leaves the header or is clamped
-inside it (open question 3). The change list below builds the recommended answer
-— it leaves. The alternative changes `SettingsHeader`'s geometry and the App
-page's Information section, so it cannot be built on spec.
-
 **Changes.**
 - `packages/ui/src/settings.tsx`: add `SettingsHeader`.
 - `packages/ui/src/index.ts`: export it.
-- `packages/ui/CLASSES.md`: the `SettingsHeader` row, per the `DESKTOP.md` §2
-  coda.
+- `packages/ui/CLASSES.md`: the `SettingsHeader` row.
 - `.design-sync/config.json`: add `SettingsHeader` to `componentSrcMap`;
   `.design-sync/previews/SettingsHeader.tsx`: stories `NameOnly`, `WithSub`,
   `LongName`.
 - `apps/desktop/.../settings/Facts.tsx:14`: **delete** `wordBreak: 'break-all'`;
   add `overflowWrap: 'anywhere'`. No signature change, no caller change.
 - `apps/desktop/.../settings/pages/App.tsx`: **delete** the inline header block
-  at lines 106-134; use `SettingsHeader` with the existing 52×52 plate as
-  `plate`; add the Description `FactRow` as the first row of the Information
-  section.
+  at lines 106-134 and, inside it, the `id === 'chat'` wordmark test at
+  `:121-125`; use `SettingsHeader` with the 52×52 plate as `plate`, holding the
+  `app` or `plugin` role mark for every app alike; add the Description `FactRow`
+  as the first row of the Information section.
 - `apps/desktop/.../settings/pages/Connectors.tsx`: **delete** the inline lockup
   at lines 141-152; use `SettingsHeader`.
 - Rebuild `packages/ui`.
 
-**Verified on Simon's machine.** Open Settings ▸ Apps ▸ **Chat**, then Plugins ▸
-**Browser**, then back, several times. The logo plate and the name must not move
-by a pixel, and the "Information" rule must stay at the same height. Browser's
+**Verified on Simon's machine.** Open Settings ▸ Apps ▸ the installed app, then
+Plugins ▸ **Browser**, then back, several times. The logo plate and the name must
+not move by a pixel, and the "Information" rule must stay at the same height.
+Both must draw their role mark, with no wordmark anywhere in the page. Browser's
 full 200-character description must read as a wrapped Description row under
 Information, breaking between words and never inside one. Then open Settings ▸
 **Connectors** ▸ any connector: the mark, the id and the state line must read as
@@ -1091,11 +1158,12 @@ no chip may re-animate on the switch.
 - `apps/desktop/src/shared/imageKinds.ts`: new; the lower-cased extension set
   `png jpg jpeg gif bmp tif tiff webp heic`.
 - `apps/desktop/src/main/index.ts:265-269`: `hs:file-icon` takes a third
-  argument; when it is set and the extension is in `IMAGE_KINDS`, it calls
+  argument; when it is set, the platform is `darwin` or `win32` and the
+  extension is in `IMAGE_KINDS`, it calls
   `createThumbnailFromPath(path, { width: 64, height: 64 })` guarded exactly as
   the folder path is — `.catch(() => null)` then `!image.isEmpty()` — and answers
-  `app.getFileIcon` for an empty or rejected result. Rewrite the existing comment
-  to state all three cases.
+  `app.getFileIcon` for an empty or rejected result and for every Linux ask.
+  Rewrite the existing comment to state the cases.
 - `apps/desktop/src/preload/index.ts:85-87`: `fileIcon(path, isDir, thumbnail)`.
 - `apps/desktop/src/renderer/src/env.d.ts:61`: the same third argument on the
   `Window` typing.
@@ -1114,17 +1182,15 @@ screenshot must be cropped square, not squashed. The PDF must keep the system's
 PDF mark. Attach a second PDF: it must draw the same mark with no new lookup.
 Attach a zero-byte JPEG: it must draw the system's JPEG mark, never a blank or a
 `DocGlyph`. Then open the right panel's files tab on a folder of pictures: its
-rows must still draw association marks, **not** the pictures.
+rows must still draw association marks, **not** the pictures. Repeat the PNG and
+PDF steps on a Mac, where the pictures must appear as they do on Windows, and on
+a Linux machine, where every chip must draw a type mark and none may draw a
+blank.
 
-### 4. The sent prompt shows chips — [needs Simon: open question 4]
+### 4. The sent prompt shows chips — [agent]
 
 **Goal.** An attachment reads as an attachment after it is sent, and survives an
 edit.
-
-Needs Simon first: whether a transcript chip does anything when clicked (open
-question 4). The change list builds the recommended answer — inert, with the path
-in the tooltip. The alternative adds an `onOpen` to `FileChip` and changes the
-attachment decision's canon wording.
 
 **Changes.**
 - `apps/desktop/.../shell/ChatView.tsx`: `ShellMsg.files`; `turnsFromEntries`
@@ -1159,24 +1225,16 @@ needs no breadcrumb work.
 **Changes.**
 - `apps/desktop/.../settings/SettingsView.tsx:95-101`: **delete** the
   `connectors` special case; derive the trail from the split.
-- `docs/DESKTOP.md`: the breadcrumb decision named in Canon changes, in this
-  commit. It is its own entry, not part of the settings-groups decision, because
-  this slice ships before slice 6 and no shipped behaviour may sit outside canon
-  (`AGENTS.md:210-215`).
 
 **Verified.** Settings ▸ **Connectors** ▸ any connector must read
 `Settings / Connectors / <id>`, and the middle crumb must return to the list.
 Every single-level page must read `Settings / <page>`. A search must still read
 `Settings / Search`.
 
-### 6. Four groups in the nav — [needs Simon: open questions 1, 2, 5, 6]
+### 6. Four groups in the nav — [agent]
 
 **Goal.** The settings menu is General, Integrations, Apps, Plugins, in the
 expanded column and in the rail.
-
-Needs Simon first: the group names (open question 1), where Providers sits (open
-question 2), the Integrations mark (open question 5), and whether the collapsed
-rail gets hairlines (open question 6).
 
 **Changes.**
 - `apps/desktop/.../settings/corePages.tsx`: one `group` field on every
@@ -1185,37 +1243,38 @@ rail gets hairlines (open question 6).
 - `apps/desktop/.../settings/SettingsNav.tsx`: walk the visible core rows in
   array order and emit a `NavHeader` whenever a row's `group` differs from the
   previous visible row's, then draw `Apps` and `Plugins`; **delete** the three
-  literal headers and the shared `coreRows`; add the rail hairline between
-  adjacent non-empty groups.
-- `packages/ui/src/ui-icons.tsx`: add the `integrations` member to `UiIconName`
-  and its glyph; `packages/ui/src/shell-icons.tsx`: the new `remix()` role;
-  `packages/ui/CLASSES.md` and `.design-sync/config.json` for the new glyph, plus
-  its preview; rebuild `packages/ui`.
-- `docs/DESKTOP.md`: the canon changes below, in this commit — including the
-  role-list amendment, because a new role is a new SVG an icon-set author must
-  supply.
+  literal headers, the shared `coreRows` and the `id === 'chat'` wordmark test
+  at `:22-29`; add the rail hairline between adjacent non-empty groups.
+
+The `integrations` mark waits on new question 1 — a group header is a word
+today, so a mark has no surface to be drawn on. Nothing else in the slice waits
+with it: if the answer arrives first, the same commit adds the role
+(`puzzle-fill` in `shell-icons.tsx`, the `UiIconName` member, the `CLASSES.md`
+row, the `.design-sync` preview and a `packages/ui` rebuild); if it arrives
+later, that is a one-line follow-up.
 
 **Verified.** Open settings. The column must read **General** (General,
 Appearance, Keybindings, Providers, Permissions, Schedules), **Integrations**
-(Connectors), **Apps** (Chat), **Plugins** (Browser) — four headers, no more, and
-no header repeated. Collapse the sidebar with `Ctrl+B`: the rail must show three
-hairlines and no labels, and every mark must still select its page. Type "colour"
-in the search field: only Appearance must survive, and only the General header
-must draw. Press Escape once to clear the search, once more to leave settings.
+(Connectors), **Apps** (the installed app, or no header at all where none is
+installed), **Plugins** (Browser) — no header repeated and no empty header.
+Collapse the sidebar with `Ctrl+B`: the rail must show a hairline between each
+pair of neighbouring groups and no labels, and every mark must still select its
+page. Type "colour" in the search field: only Appearance must survive, and only
+the General header must draw. Press Escape once to clear the search, once more
+to leave settings.
 
-### 7. Skills joins Integrations — [blocked: plan 04's session-less `/skill` listing; needs Simon: open question 5]
+### 7. Skills joins Integrations — [agent]
 
 **Goal.** Skills is the second row of Integrations.
 
-**What plan 04 must ship for this slice, sent to plan 04 by name.** Plan 04's
-route today is `GET /skill?session=<id>`
-(`04-ash-agent-harness.md:405`), returning
-`{ name, description, source: 'user' | 'app', app? }[]`. **A settings page has no
-session.** This slice needs a session-less listing over the same index — the data
-root's skills and each enabled app's — carrying the same `source` and `app`
-fields, and **reporting a name collision**, because `PLATFORM.md` §7.3 says
+**What this slice reads, built in 04-5.** Plan 04 slice 5 builds one `GET /skill`
+route whose `session` query is optional. **A settings page has no session**, so
+this slice calls it without one and gets the whole index — the data root's skills
+and each enabled app's — every entry carrying `source` and `app`, with a name
+collision reported once in `collisions`, because `PLATFORM.md` §7.3 says
 discovery "warns and keeps the first found" and a settings page is where a user
-would find out which copy won. Handles stay unserved, as plan 04 decides.
+would find out which copy won. Handles stay unserved, as plan 04 decides. This
+slice therefore sits after 04-5 and builds nothing on the platform.
 
 **Changes.**
 - `apps/desktop/.../settings/corePages.tsx`: one entry,
@@ -1226,9 +1285,10 @@ would find out which copy won. Handles stay unserved, as plan 04 decides.
   `root === 'skills' ? <SkillsPage openName={detail} … /> : …`.
 - `apps/desktop/.../settings/search.ts`: generated hits from the skills list.
 - `packages/ui/src/ui-icons.tsx`: the `skills` member;
-  `packages/ui/src/shell-icons.tsx`: its `remix()` role; `packages/ui/CLASSES.md`
-  and `.design-sync/config.json`; rebuild `packages/ui`.
-- `docs/DESKTOP.md`: the role list gains `skills`, in this commit.
+  `packages/ui/src/shell-icons.tsx`: its `remix()` role, `receipt-fill`;
+  `packages/ui/CLASSES.md` and `.design-sync/config.json`; rebuild
+  `packages/ui`. An icon set that draws its own marks supplies one more SVG,
+  named `skills.svg`.
 
 **Verified.** Settings ▸ Integrations ▸ Skills must list the skills under
 `<data>/skills/` and each enabled app's `skills/`, each naming its source, with
@@ -1241,236 +1301,85 @@ name already taken under `<data>/skills/`: the page must say which copy is in us
 
 ## Open questions for Simon
 
-**1. The nav group is called "General" and so is the first page in it. Is that
-acceptable?**
-Blocks: slice 6.
-Why it matters: the column would read "General ▸ General, Appearance, …". It is
-one repeated word at the top of the settings menu, which is the first thing a new
-user reads.
-Recommended default: keep both. It is what the ask says literally, the header is
-12 px semibold with no mark and the row has a mark, and every alternative renames
-something canon already names.
-If Simon decides otherwise: the cheapest change is renaming the *group* to
-**Client**, which reads well against Integrations, Apps and Plugins and touches
-one string; renaming the *page* touches `CORE_PAGES`, `search.ts`'s `FIXED`
-entries and `DESKTOP.md` slice 2.
+Six questions stood here on 2026-09-05 — the group names, where Providers sits,
+whether the app description leaves the header, whether a sent chip is clickable,
+which marks Integrations and Skills wear, and whether the collapsed rail gets
+hairlines. All six are answered, and the Design section states each of them as a
+decision. Two questions are left, and both were raised by those answers.
 
-**2. Does Providers belong in General or in Integrations?**
-Blocks: slice 6.
-Why it matters: **the page is read-write.** Plan 02's Providers decision
-(`02-cloud-subscriptions-model-picker.md:1293`) lets the user add a provider,
-edit a base URL, enter a key, remove one and re-check one. Entering a key for a
-cloud provider is connecting something, which is the definition Integrations
-carries in decision 1. `DESKTOP.md` slice 2's "stays read-only" is the sentence
-plan 02 amends, so it cannot decide this.
-Recommended default: General, on two arguments that survive plan 02. Simon's ask
-names Integrations as "(connectors, skills)" and nothing else; and a provider is
-the client's own engine setting — what answers a prompt — which belongs beside
-Appearance and Keybindings, while Integrations holds what an *app* reaches
-through.
-If Simon decides otherwise: one `group` field changes in `CORE_PAGES`, the
-settings-groups decision's membership sentence changes with it, and slice 6's
-by-hand check moves Providers under Integrations — including the "colour" search
-check, which is unaffected, and the four-header count, which is not.
+**1. Does a settings nav group header carry a mark?**
+Blocks: the `integrations` mark in slice 6. The four groups themselves are
+decided and do not wait for this.
+Why it matters: **Integrations wears `puzzle-fill`, and today nothing would draw
+it.** A group is a header, and `NavHeader` (`packages/ui/src/settings.tsx:12-21`)
+draws 12 px semibold words and no mark; the collapsed rail draws hairlines, not
+labels. A role in `UiIconName` that nothing renders is dead code, which rule 2
+forbids, so the mark needs a surface or it is not added at all.
+Recommended: the header carries one, and all four do — a 14 px mark in the
+header's own ink before its words, General wearing `general`, Integrations
+`puzzle-fill`, Apps `app` and Plugins `plugin`. It gives the chosen mark the
+only surface a group has, it tells the four groups apart at a glance, and it
+costs one optional prop on `NavHeader` and one new role.
+If Simon decides otherwise: headers stay words, no `integrations` role is added,
+the icon-set role list gains nothing in slice 6, and `puzzle-fill` waits for a
+surface that names a mark.
 
-**3. Should the app description leave the header, or be clamped inside it?**
-Blocks: slice 1.
-Why it matters: it decides whether the App page keeps its app-store lockup with a
-truncated sentence, or a clean 52 px lockup with the full sentence one section
-lower.
-Recommended default: it leaves the header and becomes the first Information fact.
-The anchoring is then structural rather than arithmetic, Browser's full
-description becomes readable for the first time, and the change deletes code
-rather than adding geometry.
-If Simon decides otherwise: `SettingsHeader` gains a `sub` on the App page and
-the header is fixed at 62 px with a two-line clamp — which leaves 32 px of air
-under the name of an app that has no description, on top of the 64 px the first
-`SettingsSection` already adds.
-
-**4. Should the transcript's attachment chips do anything when clicked?**
-Blocks: slice 4.
-Why it matters: a chip that opens the file in the right panel's files tab is one
-line of wiring and a real convenience; a chip that looks clickable and is not is
-worse than one that plainly is not.
-Recommended default: inert, with the path in the tooltip. The panel does not
-render for an app whose main view is its own (`Shell.tsx:1117`), so a click would
-work in chat and do nothing elsewhere.
-If Simon decides otherwise: the chip takes an `onOpen` and `ChatView` opens a
-`files` panel tab at the file's folder — and the behaviour must then be described
-in the attachment decision below.
-
-**5. Which Remix mark is Integrations, and which is Skills?**
-Blocks: slices 6 and 7.
-Why it matters: `UiIconName` is the one place the interface names a topic, and
-`plug`, `package` and `apps` are already spoken for. Each new mark is also a new
-role an icon-set author must supply, which is why the role list is amended in the
-same commit.
-Recommended default: Integrations wears `plug-2-fill` (a second plug, so the
-group and the Connectors row read as a family) and Skills wears
-`graduation-cap-fill`. Both were verified present in `remixicon@4.9.1`.
-If Simon decides otherwise: `sparkling-fill`, `magic-fill`,
-`lightbulb-flash-fill`, `puzzle-fill`, `stack-fill`, `links-fill` and
-`apps-2-fill` are all present and are a one-word change in `shell-icons.tsx`. If
-Simon would rather add no role at all, `UiIconName` already aliases `publishes`,
-`connectors` and `plugin` onto `PlugGlyph`, so `integrations` could alias the same
-glyph — no new SVG, no role-list amendment, and the group and its row wear the
-identical mark.
-
-**6. Does the collapsed rail get hairlines, or is the regrouping expanded-only?**
-Blocks: slice 6.
-Why it matters: today the rail is one flat icon column with no boundary at all,
-and four groups make that worse than three.
-Recommended default: three hairlines, no labels. It is one element and one
-existing token.
-If Simon decides otherwise: the rail stays flat and slice 6 loses one block; the
-settings-groups decision then says the grouping is expanded-only, so nobody adds
-it later by accident.
+**2. Does an installed app draw its own icon?** (Q111.)
+Blocks: **04-1, which deletes `AppManifest.icon`.** That slice is in phase 1 and
+slices 1 and 6 of this plan are in phase 10, so an answer that arrives late
+would make this plan re-add a contract field an earlier slice deleted, which
+rule 3 forbids. It also decides what `SettingsHeader`'s plate and the nav row
+hold.
+Why it matters: Ash installs from the marketplace, so no app is known to the
+client by name any more, and every app and plugin — in the nav, on its page and
+in the grant list — wears one of two role marks. A marketplace of apps that all
+look alike is where that ends. The parts exist: the manifest declares `icon`
+(`packages/contract/src/app.ts:139`), an app folder may hold `icon.svg`, and the
+platform serves it with the rest of the client half
+(`packages/platform/src/server.ts:1121-1128`).
+Recommended: yes. The client fetches `/app/<id>/ui/icon.svg` where the manifest
+names an icon and draws it at the plate's size; where the manifest names none,
+the role mark stands. The fetch carries the bearer token every other call
+carries (`apps/desktop/src/renderer/src/api.ts:29-36`), because an `<img src>`
+cannot carry a header, and the answer is held as a data URL, which is how a
+site's favicon is already drawn.
+If Simon decides otherwise: every app wears the `app` or `plugin` mark for good,
+an app's identity inside the client is its name alone, and the marketplace
+decides on its own whether a listing shows a picture.
+The two branches, plainly: **yes** keeps `AppManifest.icon` and the
+`/app/<id>/ui/icon.svg` route, and 04-1 deletes `contributes.toolViews` and
+`contributes.commands` only; **no** lets 04-1 delete all three.
 
 ---
 
-## Canon changes
+## What the older documents say that this plan supersedes
 
-Every change below lands in the same commit as the slice that builds it, per
-`AGENTS.md:210-215` and the note in `MEMORY.md`. All new decisions are dated
-**2026-09-05**. `PLATFORM.md` needs no change; `SOMEDAY.md` gets the two
-additions at the end.
+`docs/DESKTOP.md` is read as history here, and this plan takes nothing from it.
+These are the statements in it that this plan makes false. Nothing in
+`docs/PLATFORM.md` and nothing in `docs/SOMEDAY.md` becomes false: the platform
+facts this plan leans on — §4.3's minted read grant, §5.6's session files,
+§7.3's skill discovery, §12's rule that `packages/ui` never imports Electron —
+all stand as written.
 
-**The new decisions are named, not numbered.** Nine of the eleven launch plans
-add decisions to `docs/DESKTOP.md` §1 and every one of them starts at D19: plans
-02, 03, 07 claim D19-D20, plans 04 and 06 claim D19-D22, plan 10 claims D19-D21,
-and plans 05, 09 and 11 claim D19. A number written into a category plan is a
-number two plans will land on. So this plan's four additions are called by name —
-**the settings groups**, **the settings breadcrumb**, **a settings page header is
-a fixed block** and **an attachment is a chip** — every internal reference uses
-the name, and the number is taken from the master plan's allocation on the day the
-slice lands.
-
-### `docs/DESKTOP.md` §1 — amend D1 (lands with slice 6)
-
-Replace, in D1:
-
-> then the sections **Settings**, **Apps** and **Plugins**, and a left-aligned
-> **← Back** in the foot slot
-
-with:
-
-> then the sections **General**, **Integrations**, **Apps** and **Plugins**, and
-> a left-aligned **← Back** in the foot slot
-
-The rest of D1 stands unchanged, including the structural reason, the breadcrumb
-rule, the `HelpTip` rule and the comma rule.
-
-### `docs/DESKTOP.md` §1 — add **the settings breadcrumb** (lands with slice 5)
-
-> **The settings breadcrumb. (2026-09-05)** The breadcrumb derives a detail
-> page's trail from the page id by splitting on `/`: a page id with a detail
-> reads `Settings / <list> / <detail>`, and one without reads `Settings /
-> <page>`. `connectors/<id>` and `skills/<name>` are the same rule, and no page
-> gets a special case.
-
-It is its own entry, landing with slice 5, because slice 5 ships before slice 6.
-A shipped behaviour with no canon entry, even for one commit, is what
-`AGENTS.md:210-215` forbids.
-
-### `docs/DESKTOP.md` §1 — add **the settings groups** (lands with slice 6)
-
-> **The settings groups. (2026-09-05)** The settings nav has four groups.
-> **General** holds the client's own pages; today those are General, Appearance,
-> Keybindings, Providers, Permissions and Schedules. **Integrations** holds what
-> the user connects; today that is Connectors, and Skills once the platform
-> serves them. **Apps** and **Plugins** hold the catalog, split by `isPlugin`.
-> A group is one field on the page record holding the header's own words, never
-> a hard-coded header and never a second table; the nav walks the visible rows in
-> order and draws a header wherever the field changes, so a group with no rows
-> draws no header, which is how the search filter hides one. The collapsed rail
-> draws a one-pixel `--cardb` rule between two adjacent groups that both have
-> rows, and no labels: a 60 px rail cannot carry a word.
-
-The membership is written as a rule with today's rows named under it, so a new
-client page — plan 07's Marketplace, an account surface — is an addition that
-carries `group: 'General'`, not an amendment to a closed list. Plan 10's Updates
-section and plan 02's read-write Providers change what those pages *do*, which
-this decision does not speak about.
-
-### `docs/DESKTOP.md` §3 slice 2 — amend the nav-order sentence (lands with slice 6)
-
-Replace the sentence naming the nav order —
-"**Settings** (General, Appearance, Keybindings, Providers, Connectors,
-Permissions, Schedules), then **Apps**, then **Plugins**" — with the settings-groups
-membership. Without this edit the build order contradicts D1 and the new decision
-in the same document.
-
-### `docs/DESKTOP.md` §3 slice 2 — amend the icon-set role list (lands with slices 6 and 7)
-
-`DESKTOP.md:287-295` enumerates the role vocabulary in full — "The roles: help,
-person, gear, dots, kebab, plus, pin, pencil, archive, trash, chevron-right,
-chevron-down, … tune, copy, close, globe" — because an icon set supplies one SVG
-per role. A new `remix()` role is therefore a new SVG every icon-set author must
-draw, and that is a canon change, not an implementation detail.
-
-Add **`integrations`** to that list with slice 6, and **`skills`** with slice 7.
-
-If Simon takes open question 5's third option — `integrations` aliases the
-existing `PlugGlyph`, as `publishes`, `connectors` and `plugin` already do — then
-no role is added, this amendment is not made, and slice 6 loses the
-`shell-icons.tsx` line.
-
-### `docs/DESKTOP.md` §1 — add **a settings page header is a fixed block** (lands with slice 1)
-
-> **A settings page header is a fixed block. (2026-09-05)** A page that opens
-> with a mark beside a name uses `SettingsHeader` from `packages/ui`: the mark at
-> its own size, the name on one line and an optional second line, both clamped to
-> one line with an ellipsis. A header's height never varies with the length of
-> either string, because both are clamped to one line, so the rows under it start
-> at the same height on every page in a list. An app's description is not a
-> header line; it is the first fact of the page's Information section, where it
-> wraps.
-
-"A header can never be taller than its mark" is **not** written, because it is
-false on the day it lands: a 24 px mark beside a name and a second line is 41 px
-tall, and the connector page ships a 40 px `ConnectorMark` under a 41 px header.
-The invariant that carries the anchoring is constancy, not shortness — decision 7
-states it and this is the sentence for it.
-
-### `docs/DESKTOP.md` §1 — add **an attachment is a chip** (lands with slice 4)
-
-> **An attachment is a chip, in the composer and in the prompt. (2026-09-05)** An
-> attached file draws as `FileChip`: the file's own mark, its base name
-> ellipsised, its absolute path as the tooltip, and a dismiss control only where
-> removal is possible. The mark is the machine's icon for the file, and for a
-> picture it is the picture; where the machine has no picture, the association
-> mark answers. The composer's chip area is bounded and scrolls; the composer
-> never grows past it. A sent prompt carries its file parts as chips above the
-> bubble and never as the words "Attached:". A prompt of files and no words is
-> valid, and draws chips, no bubble and no Copy action; its rail preview is the
-> first file's name. Edit and Regenerate re-post the prompt's own attachments,
-> down every path including the confirmation, so a rewind never turns a file into
-> prose.
-
-### `docs/SOMEDAY.md` — two additions
-
-> **A draft that survives a restart.** The composer's draft and its attachment
-> list live in `Shell.memory`, in memory only, keyed by session. D15 confines
-> `localStorage` to one window's view state, so a draft that outlives the process
-> needs either an amendment to D15 or a platform-side draft record. _Trigger:_
-> the first time a lost draft costs real work.
-
-The panel half of `SessionMemory` is **not** in that entry: plan 06 makes the
-session's `PanelState` durable
-(`06-coding-and-workspace-surfaces.md:535`), and plan 10's per-session decision
-fixes when a `SessionMemory` entry is dropped. Deferring what two sibling plans
-build in the same release would describe a state that will not exist.
-
-> **Drop a file on the composer.** Attaching is the `+` menu and the files
-> panel today. A drop target on the composer would use
-> `webUtils.getPathForFile` in the preload and the existing `attachFile` path.
-> _Trigger:_ Simon asks, or the files panel gains a drag source.
-
-### What this plan fires or retires in `SOMEDAY.md`
-
-Nothing. The **Themes** entry stays deferred and untouched: this plan adds no
-token, changes no radius, no shadow and no type size, and `D14`'s rule that "the
-page carries no control for them" is unaffected.
+- `docs/DESKTOP.md:24-28` — "the sections **Settings**, **Apps** and
+  **Plugins**". The settings nav has four groups: General, Integrations, Apps
+  and Plugins.
+- `docs/DESKTOP.md:325` — "**Settings** section (General, Appearance,
+  Keybindings, Providers, Connectors, Permissions, Schedules), then **Apps**,
+  then **Plugins**". Connectors leaves that run for Integrations, and Skills
+  joins it there.
+- `docs/DESKTOP.md:31-33` — "a connector's own page is `Settings / Connectors /
+  <id>`", written as the one two-level trail the breadcrumb draws. Every trail
+  is derived from the page id by splitting it, so `skills/<name>` reads the same
+  way with no further rule and no page has a special case.
+- `docs/DESKTOP.md:245` — "The `Providers` page stays read-only." The page is
+  read-write for cloud and subscription providers; only its `hearthd` rows are
+  read-only, and that is what puts it in General on the ask's terms rather than
+  on its powers.
+- `docs/DESKTOP.md:287-295` — the icon-set role list, enumerated in full and
+  ending at "globe". It gains `skills`, and `integrations` as well if new
+  question 1 is answered yes; an icon set that draws its own marks supplies one
+  SVG per added role.
 
 ---
 
@@ -1480,14 +1389,15 @@ page carries no control for them" is unaffected.
 | --- | --- |
 | Chip metrics expressed in `em` so a chip scales with a text-size preference, as T3 does | The shell's type scale becomes tokens (the design-system digest's §12 D). Today `--chat-size` is read at exactly one place, `ChatView.tsx:1869`, and 147 other font sizes in the renderer are literals; a chip that scaled alone would be the only element that did. |
 | `@file` tagging inside the prompt text — T3's `composerTrigger.ts`, `composerInlineTokens.ts`, the `\uFFFC` sentinel, the fuzzy index | Plan 04 decides a composer trigger menu. Those files are then copied whole, as the coding-surfaces digest recommends. |
-| Drag a file onto the composer | See the `SOMEDAY.md` entry above. |
+| Drag a file onto the composer | Simon asks, or the files panel gains a drag source. Attaching is the `+` menu and the files panel today; a drop target would use `webUtils.getPathForFile` in the preload and the existing `attachFile` path. |
 | Pasting a picture into the composer | The first time an image lands in the clipboard and the composer ignores it. It needs a temporary file under the data root and a decision about who deletes it, which is platform work, not display work. |
-| A draft and its attachment list surviving a restart | See the `SOMEDAY.md` entry above. The panel half of `SessionMemory` belongs to plan 06, and when an entry is dropped belongs to plan 10. |
-| Whether a **listing** may draw thumbnails — the right panel's files tab, the sidebar | **Plan 05.** It is a permissions question, not a display one: `GET /fs/list` gates only on `denyRead` while `GET /fs/read` refuses anything outside the root set, so a listing that drew content would render pictures the platform would refuse to open. This plan gives `SystemIcon` the `thumbnail` prop and passes it from `FileChip`'s callers only. |
+| A draft and its attachment list surviving a restart | The first time a lost draft costs real work. The composer's draft and its attachment list live in `Shell.memory`, in memory only, keyed by session, and a draft that outlives the process needs a platform-side record. The panel half of `SessionMemory` belongs to plan 06, and when an entry is dropped belongs to plan 10. |
 | Removing the duplicated `236`/`60` widths from `SettingsNav.tsx:61,119` and `Sidebar.tsx:437,836` | The sidebar width changes. `.hs-side` already sets both, but the inner element's fixed width is what makes the 130 ms collapse animation clip rather than reflow; deleting it is a visual change Simon did not ask for. |
-| Lifting the 2 s connector poll out of `pages/App.tsx:82` so the per-app page shares one | `DESKTOP.md` slice 4 already asked for this and it was not done. It is a performance item, not a settings-layout item, and belongs to whichever plan owns the client's memory and idle budget. |
-| Making the General page's rows do something | **Plan 10 already does, for one of them:** it replaces the automatic-updates row with an Updates section and amends the same `DESKTOP.md` slice 2 sentence (`10-distribution-updates-performance.md:1024-1029`). Launch at startup and Start minimized stay `comingSoon` until a plan claims them. This plan touches none of the three; it only decides which group the page sits in. |
+| Lifting the 2 s connector poll out of `pages/App.tsx:82` so the per-app page shares one | It is a performance item, not a settings-layout item, and belongs to whichever plan owns the client's memory and idle budget. |
+| Making the General page's rows do something | **Plan 10 already does, for one of them:** it replaces the automatic-updates row with an Updates section, and it owns the title bar's update marks with it. Launch at startup and Start minimized stay `comingSoon` until a plan claims them. This plan touches none of the three; it only decides which group the page sits in. |
 | Group labels in the collapsed rail | Nothing. A 60 px rail cannot carry a word, and the hairline answers the same question. |
-| A "Marketplace" row in the nav | Plan 07 adds it, after Schedules (`07-plugins-connectors-marketplace.md:740-747`). It joins by carrying `group: 'General'` — the `group` field this plan adds is the whole seam — and the dead `Plugin Marketplace` row at `Sidebar.tsx:507,1001` is a separate item for whichever plan owns the sidebar foot. |
-| Splitting `plugin` and `connectors` off `PlugGlyph`, and `app` off `PackageGlyph` | A second mark reads wrong beside the first in the four-group nav. `puzzle-fill` and `apps-2-fill` are verified present when it does. |
-| Anything that touches pricing, legal or an account surface | Those are open areas. This plan assumes nothing about them. |
+| A "Marketplace" row in the nav | Plan 07 adds it, after Schedules. It joins by carrying `group: 'General'` — the `group` field this plan adds is the whole seam — and the dead `Plugin Marketplace` row at `Sidebar.tsx:507,1001` is a separate item for whichever plan owns the sidebar foot. |
+| A picture for an attachment on Linux | A Linux user asks, and the freedesktop thumbnail cache under `~/.cache/thumbnails/` proves worth reading. Electron implements `createThumbnailFromPath` on macOS and Windows only (`electron.d.ts:9889`), so a Linux chip draws the file's MIME-type mark. |
+| Splitting `plugin` and `connectors` off `PlugGlyph`, and `app` off `PackageGlyph` | An app that draws its own icon (new question 2) leaves the role marks to the plugins and the connectors, where a second mark then reads right. `apps-2-fill`, `stack-fill` and `links-fill` are verified present when it does; `puzzle-fill` is Integrations' and is not free for it. |
+| An account surface in the client | Plan 12 designs onboarding and its account step by hand. If a page follows, it joins General by carrying the group's words, and this plan needs no change for it. |
+| Anything that touches pricing | Pricing is an open area. This plan assumes nothing about it. |

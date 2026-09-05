@@ -57,6 +57,33 @@ The repository is **private** (`T-R3x3r/Hearthscale`, `gh repo view` reports
 `PRIVATE`). electron-updater's GitHub provider against a private repository
 needs a token on every client, so the release feed cannot be this repository.
 
+### The web pipeline lives on `main`, and this branch deleted it
+
+`feat/greenfield` merges to `main` once the launch plan is built
+(`AGENTS.md:8-9`), and `_research/codebase-main-deploy.md` §0 measured what
+that merge is: `main` is an ancestor of this branch, so the merge is a
+fast-forward of 229 commits and `main`'s tree becomes this tree. The branch
+deleted `.github/workflows/`, the `Dockerfile`, `.dockerignore` and
+`docker-compose.yml`, so on the day the merge lands **no workflow exists, no
+run fails, and `hearthscale.com` keeps serving the pre-greenfield image built
+on 2026-08-12** (digest §5). Restoring those files unchanged does not work
+either — every line below was read from `main`:
+
+- `Dockerfile:46` copies `apps/web/dist`, an app this branch deleted; the site
+  is `apps/landing`.
+- `ci.yml:62` installs Playwright for `@hearthscale/web`, and `pnpm test:e2e`
+  is not a script on this branch.
+- `.dockerignore:7` excludes `*.md`, which would empty the documentation tree
+  plan 11 builds from `apps/landing/docs/*.md` and still build green.
+- `deploy.yml:86-92`'s deny-list excludes `^client/` and `^apps/web/e2e/`,
+  both gone, so after the merge every commit to `apps/desktop` would replace
+  the whole Lightsail service.
+
+What is sound and is not re-decided: the Lightsail container service
+`hearthscale` in `eu-west-2` (`nano`, scale 1), Caddy as the public endpoint on
+`:80`, the Cloudflare Tunnel, PlanetScale Postgres, the `/api/health` check and
+the `production` environment with its secret names (digest §6).
+
 ### The client's own update surface is a dimmed row
 
 `apps/desktop/src/renderer/src/shell/settings/pages/General.tsx` is fourteen
@@ -190,7 +217,9 @@ Micro-optimising React before capping renderer count optimises the wrong term."*
 
 The only performance canon is `PLATFORM.md` §16 Evidence. It carries no idle
 memory row at all — no working set, no per-renderer figure, no floor. There is
-nothing to regress against.
+nothing to regress against, and no comparison either: no reading of T3 Code,
+Claude, Codex or LM Studio Bionic on this machine exists anywhere in the
+repository, so "less memory usage" has neither a floor nor a bar.
 
 ---
 
@@ -203,7 +232,9 @@ config change, not a rewrite
 (<https://www.electron.build/docs/features/auto-update/>). Windows target is
 **NSIS**: Squirrel.Windows is deprecated and unsupported by electron-updater's
 simplified auto-update, and MSIX is for the Microsoft Store, which does its own
-updating (<https://www.electron.build/docs/win/>).
+updating (<https://www.electron.build/docs/win/>). macOS is `dmg` plus `zip`
+and Linux is AppImage — each already that platform's electron-builder default,
+and each with a first-class `electron-updater` path.
 
 **Copied from T3 Code** — the local clone at
 `C:\Users\Bebob\AppData\Local\t3code-src`, the `pingdotgg/t3code` monorepo, MIT,
@@ -216,18 +247,13 @@ pasted, and none of their Effect plumbing comes with it:
 | --- | --- | --- |
 | Build with `--publish never`, upload in a separate CI step | `scripts/build-desktop-artifact.ts`; `softprops/action-gh-release@v3` | the build job never holds a release token |
 | The publish block exists only so electron-builder writes a correct `app-update.yml` and `latest.yml` | same | one source of truth for the feed |
-| Channel is a property of the **version string**, via one regex, applied identically at build and at runtime | `updateChannels.ts`, `build-desktop-artifact.ts`, `/-nightly\.\d{8}\.\d+$/` | a build's channel cannot drift from its config |
-| Discard an offer whose version does not match the selected channel | `handleUpdateAvailable` | a mis-tagged asset can never cross channels |
 | `autoDownload=false` and `autoInstallOnAppQuit=false`; the user presses every button | `DesktopUpdates.ts` | this is what lets a drain run before the restart |
-| One action mutex over check / download / install / channel change | `tryStartUpdateAction` | the four actions can never interleave |
+| One action mutex over check / download / install | `tryStartUpdateAction` | the three actions can never interleave |
 | Pure reducers for the update state, effects kept outside | `updates/updateMachine.ts` | the whole state is one small file with no Electron in it |
-| Force `allowDowngrade` for one check while switching channel | `setChannel` | Nightly → Stable offers the stable build at once, even though it sorts lower |
 | Throttle the download-progress IPC to each 10 % step | `shouldBroadcastDownloadProgress` | a progress bar must not be a message storm |
 | Release `before-quit-for-update` from any quit guard | `DesktopLifecycle.ts` | without it, macOS never relaunches after an update |
 | A mock update server plus an env flag that swaps the feed to `{provider:'generic'}` | `scripts/mock-update-server.ts`, `T3CODE_DESKTOP_MOCK_UPDATES=1` | the only way to verify the flow by hand without cutting a public release |
-| Separate concurrency groups for stable and nightly, `cancel-in-progress: false` | `.github/workflows/release.yml` | a nightly never blocks a tag, and a running publisher is never cancelled |
-| Nightly version = base with the patch bumped, then `-nightly.<YYYYMMDD>.<run>` | `scripts/resolve-nightly-release.ts` | sorts above the last stable and below the next one |
-| Skip the nightly when the last nightly tag's commit is HEAD | `check_changes` job | no build, no release, no CI minutes when nothing changed |
+| One publisher concurrency group, `cancel-in-progress: false` | `.github/workflows/release.yml` | a running publisher is never cancelled |
 | Scope `backgroundThrottling:false` to a consumer, never as a permanent setting | `preview/Manager.ts:654-666` | the exact fix for our headless windows |
 | Sample process metrics **only while a consumer is subscribed** | `DesktopTelemetryPublisher.ts:198` | a metrics poll that always runs is itself a battery bug |
 | `workingSetSize * 1024` for bytes; `getAppMetrics` reports kilobytes | `DesktopTelemetryPublisher.ts:258-262` | the unit trap, in writing |
@@ -240,6 +266,12 @@ pasted, and none of their Effect plumbing comes with it:
   `setDisableDifferentialDownload`; the multi-architecture `latest-mac.yml`
   merge script; the AUR package; npm dist-tags; PR-preview builds; staged
   rollouts (`stagingPercentage`).
+- **The whole nightly apparatus** — the `-nightly.<YYYYMMDD>.<run>` version
+  resolver, the channel regex, the offer guard that discards an off-channel
+  version, the one-check `allowDowngrade` window, the second concurrency group
+  and the "skip when nothing changed" job. Hearthscale ships one release
+  channel, so every one of them would be machinery with no second channel to
+  separate.
 - **The `app-update.yml` `provider:` probe** (`DesktopUpdates.parseAppUpdateYml`).
   T3 needs it because its `-pr.N.M` preview builds are packaged with **no**
   publish block at all, so a shipped T3 build really can have no feed. Every
@@ -256,8 +288,9 @@ pasted, and none of their Effect plumbing comes with it:
   window at line 343). A visible window is not throttled, and
   `backgroundThrottling` already defaults to `true`, so the override would
   exist only to be undone. It also saves no memory, which is the ask.
-- **The sidebar update pill.** Replaced by the surface in D-h, which open
-  question 9 puts in front of Simon.
+- **The sidebar update pill and its toast.** Replaced by the title-bar mark
+  decided below, which is permanent chrome only while there is something to
+  press.
 
 **Verified vs inferred.** Every T3 file, line and behaviour above was read out
 of the clone by the two digests. The 2026 vendor facts — Azure Trusted Signing
@@ -268,6 +301,15 @@ role assignment; the Apple Developer Program at **$99/year** with `notarytool`
 token; EV no longer bypassing SmartScreen since 2024 — come from vendor pages
 checked in September 2026 and **must be re-checked at purchase time**, not
 taken from this document.
+
+**Copied from `_research/ext-sandbox-mac-linux.md` §7-§9** for the two new
+platforms: the `mac` block and its two Electron entitlements, the `afterSign`
+pass over every Mach-O in `Contents/Resources`, the App Store Connect API key
+as the CI notarisation credential, AppImage as electron-builder's Linux
+default, `AppImageUpdater`'s dependence on the `APPIMAGE` environment variable,
+the libfuse2 and `chrome-sandbox` first-run traps, and the runner rates that
+make the macOS leg about ten times the Linux one. Linux has no code signing and
+expects none.
 
 **Signature verification is not a formality.** On Windows electron-updater
 compares the downloaded installer's Authenticode subject against the
@@ -281,45 +323,57 @@ line in the release checklist rather than a shrug.
 
 ## Design
 
-### D-a. The launch download is one signed Windows installer
+### The launch downloads: three installers, one version
 
-**Decision.** Launch ships **one artifact**: `Hearthscale-Setup-<version>-x64.exe`,
-a per-user NSIS installer built by electron-builder, carrying the Electron
-client, `hearthp` bundled into the same tree, `hearthd.exe`, the inference
-dashboard shell, the Windows x64 default engine set and `catalog.json`, the
-`bundled/` apps, `packages/ui/dist` and the shipped colourways and fonts. macOS
-is a later slice; Linux is deferred.
+**Decision.** Launch ships **three artefacts of one version**, built by
+electron-builder from one configuration:
 
-Reasoning: the sandbox provider is Windows-only (`PLATFORM.md` §13 Slice 5 —
-"the macOS and Linux providers report `none` and are unbuilt"), so a macOS
-launch would ship a product where every shell command asks; and rule 4 says
-verification is by hand on the real machine, which for macOS means a Mac that
-does not exist here.
+| Platform | Target | Artefact |
+| --- | --- | --- |
+| Windows x64 | NSIS, per user | `Hearthscale-Setup-<version>-x64.exe` |
+| macOS arm64 | `dmg` to install, `zip` as the update payload | `Hearthscale-<version>-arm64.dmg`, `-arm64-mac.zip` |
+| Linux x64 | AppImage | `Hearthscale-<version>-x86_64.AppImage` |
+
+Each carries the Electron client, `hearthp` bundled into the same tree,
+`hearthd`, the inference dashboard shell, that platform's default engine set
+and `catalog.json`, the bundled apps, `packages/ui/dist` and the shipped
+colourways and fonts.
+
+Three platforms at launch, decided 2026-09-05. The premise that ruled the other
+two out was that their sandbox providers report `none` (`PLATFORM.md` §13 Slice
+5), so every shell command would ask; plan 05 builds both providers over
+`@anthropic-ai/sandbox-runtime`, so the quiet tier exists on all three
+(`_research/ext-sandbox-mac-linux.md` §4). What is left against macOS and Linux
+is hardware to verify on and an Apple membership to hold — an open question
+below, not an engineering one. Nothing else about the client is new work: the
+data roots for both already exist, at `packages/platform/src/paths.ts:9-23` and
+`apps/desktop/src/main/platform/{macos,linux}/index.ts`.
 
 **Deleted and replaced.** `PLATFORM.md` §3.5's family installer — "one
 installer for the family, drawn from `packages/ui`", "the payload is streamed
 from our own origin with our own progress UI", three program folders under
 `%LOCALAPPDATA%\Programs\Hearthscale\{Client,Platform,Inference}`, the same
 binary with `--uninstall`. A bespoke installer costs its own UI, its own
-payload host, its own signature check and its own update protocol; NSIS plus
-electron-updater is the simplest thing that fully meets the requirement, and it
-is what the owner asked for. What survives from §3.5 and stays binding: per-user
-install with no admin prompt except the one elevated sandbox step; one HKCU
-uninstall entry; **the uninstaller never touches a data root and names on
-screen the data it leaves behind and where it is**; one version and one signed
-set for the whole family.
+payload host, its own signature check and its own update protocol;
+electron-builder's own targets plus electron-updater are the simplest thing
+that fully meets the requirement, and it is what the owner asked for. What
+survives from §3.5 and stays binding: per-user install with no admin prompt
+except the one elevated sandbox step; one HKCU uninstall entry; **the
+uninstaller never touches a data root and names on screen the data it leaves
+behind and where it is**; one version and one signed set for the whole family.
 
-Install layout:
+Install layout, on Windows:
 
 ```
 %LOCALAPPDATA%\Programs\Hearthscale\
   Hearthscale.exe                 the client (and the Node that runs everything else)
   hearthscale.cmd                 the CLI shim, on the user PATH
   resources\app.asar              main, preload, renderer
-  resources\app.asar.unpacked\    @napi-rs/keyring*, @anthropic-ai/sandbox-runtime
+  resources\app.asar.unpacked\    @napi-rs/keyring*, @anthropic-ai/sandbox-runtime, @number0/iroh*
   resources\host\app-host.cjs     forked per app; outside the archive (see below)
+  resources\host\iroh-endpoint.cjs  the dialer's worker, named by irohWorkerPath
   resources\ui\                   packages/ui/dist
-  resources\bundled\              bundled/chat, bundled/browser
+  resources\bundled\              the browser, and the schedules plugin
   resources\themes\  resources\fonts\
   resources\icon.ico  resources\icon.png    the window, the tray and the shortcuts
   resources\bin\hearthd.exe
@@ -329,8 +383,17 @@ Install layout:
 %LOCALAPPDATA%\Hearthscale\{desktop,platform,inference}\   data roots, never touched by uninstall
 ```
 
-`main/index.ts:67-68`, `147-149` and `186` change from four-directory climbs
-into the repository to `process.resourcesPath` joins.
+macOS and Linux carry the same `resources` tree — inside
+`Hearthscale.app/Contents/Resources` and inside the AppImage's mount — and
+`process.resourcesPath` resolves all three. `main/index.ts:67-68`, `147-149`
+and `186` change from four-directory climbs into the repository to
+`process.resourcesPath` joins.
+
+**`bundled/` carries the browser and the schedules plugin, and not Ash.** Ash
+is installed from the marketplace during onboarding, so `bundled/chat` is
+deleted by the plan that owns it (04) and the installer never carried it. The
+payload therefore shrinks by one app, and a first run has one enabled app fewer
+than the shell shows today.
 
 **`app-host.cjs` must live outside `app.asar`, and the reason is the permission
 model, not the bundler.** `apps.ts:605-623` forks each app host with
@@ -349,13 +412,16 @@ this failure looks like "every enabled app is silently broken" and nothing else
 in the release script reaches it first.
 
 `@napi-rs/keyring` (with the platform package `@napi-rs/keyring-win32-x64-msvc`
-pnpm places beside it) and `@anthropic-ai/sandbox-runtime` go in `asarUnpack`
-as globs, `**/node_modules/@napi-rs/keyring*/**` and
-`**/node_modules/@anthropic-ai/sandbox-runtime/**` — both carry binaries, and
-the sandbox helper resolves its vendored `srt-win.exe` relative to its own
-`node_modules` location. They are the only two externals of the main bundle
-(`electron.vite.config.ts`); everything else in `@hearthscale/platform` and
-`@hearthscale/agent` is bundled by electron-vite, and the session index is
+pnpm places beside it), `@anthropic-ai/sandbox-runtime` and `@number0/iroh` go
+in `asarUnpack` as globs, `**/node_modules/@napi-rs/keyring*/**`,
+`**/node_modules/@anthropic-ai/sandbox-runtime/**` and
+`**/node_modules/@number0/iroh*/**` — all three carry binaries, and the sandbox
+helper resolves its vendored `srt-win.exe` relative to its own `node_modules`
+location. They are the three externals of the main bundle
+(`electron.vite.config.ts`); `iroh-endpoint.cjs` goes to `resources\host\`
+beside `app-host.cjs` through `extraResources`, and `main/index.ts` passes its
+resolved path as `irohWorkerPath`. Everything else in `@hearthscale/platform`
+and `@hearthscale/agent` is bundled by electron-vite, and the session index is
 `node:sqlite` (`index-db.ts:9`), which is part of the runtime and needs no
 native module.
 
@@ -375,46 +441,60 @@ on uninstall, and **broadcasts `WM_SETTINGCHANGE` with `"Environment"`** from
 the NSIS script, so `hearthscale doctor` and `hearthscale logs` — the one
 diagnostics path canon allows (§3.4) — resolve in a shell opened after the
 install. A shell that was already open keeps its inherited environment; that is
-Windows, not a defect, and Slice 6 verifies both cases so the difference is
-known rather than discovered.
+Windows, not a defect, and the signing slice verifies both cases so the
+difference is known rather than discovered. **Neither a macOS app bundle nor an
+AppImage writes a PATH entry**, and neither may without asking for a directory
+it does not own, so on those two platforms `hearthscale` is the shim inside the
+installed tree and `/docs/install/` prints the one `ln -s` line that puts it on
+PATH for a user who wants it. Plan 11 owns that page.
 
 **The engine set and the dashboard ship in the installer, reconciling plan 01.**
-Plan 01 D4 says the installer carries the platform's default engine set
-"because a first run must work offline", and plan 01's own line 893 assigns
-that installer to this plan. For Windows x64 that is llama.cpp Vulkan (35 MB),
-`sd-cli` Vulkan (39 MB) and `whisper-bin-x64` (8.4 MB), about **82 MB** on top
-of an Electron payload of roughly 120 MB. They land in `resources\inference\`,
-not in a program folder of their own, because D-a deletes the three-folder
-layout; `engines.json` still records `root: "programs"` for them, and the
-`programs` root now resolves to `<resourcesPath>\inference\engines`. Only the
-optional CUDA and ROCm packs a user chooses land in the data root, exactly as
-plan 01 decides. Because the set is versioned with the release and replaced
-whole, an update never re-downloads it; the blockmap delta on a patch release
-is the changed engine files only, and the engines change rarely, so the usual
-patch delta stays a few tens of megabytes.
+Plan 01 decides that the installer carries the platform's default engine set
+"because a first run must work offline", and assigns that installer to this
+plan. From plan 01's engine table: Windows x64 takes llama.cpp Vulkan (35 MB)
+and `sd-cli` Vulkan (39 MB); macOS arm64 takes llama.cpp Metal (11 MB) and
+`sd-cli` macOS arm64 (50 MB); Linux x64 takes llama.cpp Vulkan (34 MB) and
+`sd-cli` Vulkan (46 MB) — each on top of an Electron payload of roughly 120 MB.
+**No transcription engine is in any of them**, because dictation is not a
+launch feature and plan 01 ships no transcription runtime. They land in
+`resources\inference\`, not in a program folder of their own, because the
+three-folder layout is deleted above; `engines.json` still records
+`root: "programs"` for them, and the `programs` root now resolves to
+`<resourcesPath>/inference/engines`. Only the optional CUDA and ROCm packs a
+user chooses land in the data root, exactly as plan 01 decides. Because the set
+is versioned with the release and replaced whole, an update never re-downloads
+it; the blockmap delta on a patch release is the changed engine files only, and
+the engines change rarely, so the usual patch delta stays a few tens of
+megabytes.
 
 The **inference dashboard ships as a second signed program in the same
 installer**: `apps/inference/shell` is built with `bundle.active: false` today,
 so nothing packages it, and plan 01 slice 7 makes it the only surface with
 Discover — without it an installed product has no way to obtain a model at all.
-It costs a second Rust build leg in the release workflow, a second Start-menu
-shortcut, and one line in the signed-set enumeration. One version across both
-legs, as §3.5 requires.
+It costs a second Rust build leg per platform in the release workflow, a second
+Start-menu shortcut, and one line in the signed-set enumeration. One version
+across every leg, as §3.5 requires.
 
-### D-b. The platform stays in the client process, and a tray keeps it serving
+### The platform stays in the client process, and a tray keeps it serving
 
 **Decision.** `hearthp` continues to run inside the Electron main process
 (`main/index.ts:64`), and the client gains a **tray icon** whose menu is "Open
 Hearthscale" and "Quit Hearthscale". `window-all-closed` no longer quits; the
 2000 ms race at `main/index.ts:135-139` is deleted.
 
-**The one tray's label.** §3.3 says "each tray names the program it stops", and
-the wording it gives is "Quit Hearthscale (platform)" — written for a machine
-with two trays, where the parenthesis tells the two apart. Here there is one
-tray and it stops everything: the client, the platform inside it, and `hearthd`
-when this process owns it. "Quit Hearthscale" is therefore the honest label and
-the parenthesis would name one of the three things it stops. The copy is
-Simon's; open question 4 carries it.
+**One tray per installed program, and the launch download installs one
+program.** §3.3's rule is that each tray names the program it stops, and its
+example wording is "Quit Hearthscale (platform)" — written for a machine with
+two trays. The all-in-one download is client, platform and `hearthd` in one
+tree, so it shows **one** tray, and that Quit stops all three; the parenthesis
+would name one of the three things it stops, so the label is "Quit
+Hearthscale". Where a **Hearthscale Server** download is installed beside it on
+one machine, that program owns a second tray and names itself — "Quit
+Hearthscale Server", stopping `hearthd` and the dashboard and nothing else —
+which is §3.3's rule applied, not an exception to it, and the desktop client
+then attaches to that `hearthd` instead of spawning its own. Whether the server
+download exists at launch is an open question below; the client's tray code is
+the same either way, because a tray's label is its own program's name.
 
 Reasoning: the split into a separate daemon process costs one Node process
 floor (~35-45 MB) against an explicit "less memory usage" goal, and buys
@@ -425,36 +505,36 @@ the code does not do is that **closing a window never stops serving**; a tray
 delivers that without a second process. A headless install, which is the one
 deployment that genuinely needs the split, is deferred.
 
-**Canon change** (stated, not silent): §3.5's three installed programs become
-three programs in one installed tree — the client (which hosts the platform),
-`hearthd` and the dashboard shell. §1's "three programs, two downloads" becomes
-"three planes, one download at launch". The split deployment stays canon for
-the headless install. **§3.3's supervision clause is struck and rewritten in
-the same change**: the line "On a local install the desktop client probes
-`hearthp.json`; a live daemon is attached, otherwise the installed `hearthp` is
-spawned and owned" (`PLATFORM.md:207-209`) is no longer true of the shipped
-product, and leaving it beside the new tray sentence would put two opposite
-decisions in canon. The replacement is in Canon changes below.
+So the shipped product is three programs in **one installed tree**: the client,
+which hosts the platform; `hearthd`; and the dashboard shell. The client still
+attaches to a live daemon that `hearthp.json` names — that is how a daemon
+started by hand on a development machine is used — but the installed product
+carries no separate `hearthp` program to spawn. The split deployment survives
+for the headless install, which is deferred.
 
-**The launch build serves loopback only, and this is stated rather than
+**The launch build accepts nothing and dials, and this is stated rather than
 implied.** `main/index.ts:73` starts the platform with `iroh: false`, and plan
-03 keeps it that way — "§2 rule 14 and §13 keep the listener off; this plan
-does not turn it on." So the shipped launch build binds no iroh listener: §6.5
-pairing, paired remote surfaces and the remote-inference path are not in the
-product this installer carries, and the canon change says so. The packaging
-list follows from that: `@number0/iroh` is required only by
-`packages/platform/host/iroh-endpoint.cjs`, which is loaded only when the
-listener binds, so neither is in the payload. The day pairing lands, both enter
-the packaging list and `IrohListener` is given an explicit `workerPath` from
-the resources tree, because the worker path defaults to a file resolved
-relative to the platform **source** (`packages/platform/src/iroh.ts:63-78`) and
-a bundler moves it.
+03 keeps it that way: the shipped build **binds a dialer that advertises no
+ALPN and accepts nothing**. So §6.5 pairing and paired remote surfaces are not
+in the product these installers carry — but plan 03's E7 dials a paired remote
+engine and publishes to `dns.iroh.link`, which is the whole of "a second
+computer serves models".
 
-### D-c. `hearthd` is supervised by the client
+**`@number0/iroh` is therefore in the payload.** A dialer needs the same N-API
+binary an acceptor does, so `@number0/iroh` and its prebuilt binary ship
+unpacked from the asar, `packages/platform/host/iroh-endpoint.cjs` ships in the
+resources tree, and `IrohDialer` is given an **explicit `workerPath`** from
+that tree — the worker path otherwise defaults to a file resolved relative to
+the platform **source** (`packages/platform/src/iroh.ts:63-78`), which a bundler
+moves. Plan 03 slice 6 adds the three entries that make this work in the source
+tree (`apps/desktop/package.json`, the rollup external, and the `?asset`
+import); this plan's slice 4 proves the packaged installer carries them.
+
+### `hearthd` is supervised by the client
 
 **Decision.** At boot, after the platform is up, the client probes
 `GET http://127.0.0.1:7283/control/health` (`server.rs:24`); if nothing answers
-it spawns `resources/bin/hearthd.exe` and owns it, and stops it on the same
+it spawns `resources/bin/hearthd` (`hearthd.exe` on Windows) and owns it, and stops it on the same
 shutdown path. This is §3.3's rule — "The desktop client supervises `hearthd`
 only where the server app is absent" — and without it an installed product has
 no models.
@@ -471,7 +551,7 @@ probing it would spawn a second `hearthd` over a live one at every boot.
 | --- | --- |
 | `/control/health` answers 200 at boot | attach; own nothing; never spawn |
 | the port answers, but not as `hearthd` (no `/control/health`, or a body that is not the health document) | a named error in the log and on the Compute page — "port 7283 is held by another program" — and no spawn, ever |
-| the port is silent | spawn `resources/bin/hearthd.exe`, own the child |
+| the port is silent | spawn `resources/bin/hearthd`, own the child |
 | an owned child exits on its own | restart with backoff 1 s, 2 s, 4 s, 8 s, 16 s, capped at five restarts in ten minutes |
 | the cap is reached | stop restarting; the Compute page's row shows the last exit code and the last line `hearthd` wrote, and a Retry button clears the counter |
 | shutdown, when this process owns it | `POST /local/quit` (`server.rs:47`), wait up to 5 s for the process to exit, then kill |
@@ -484,101 +564,69 @@ verification.
 
 Model files are **not** in the installer: the model bundle is downloaded from
 the dashboard's Discover, so a patch release stays a small delta and the
-blockmap keeps helping. The engine binaries **are** in the installer (D-a),
-which is what plan 01's "a first run must work offline" requires.
+blockmap keeps helping. The engine binaries **are** in the installer, which is
+what plan 01's "a first run must work offline" requires.
 
-### D-d. The feed is a public releases repository on GitHub
+### The feed is a public releases repository on GitHub
 
-**Decision.** Source stays private. A second, **public** repository — proposed
+**Decision.** Source stays private. A second, **public** repository —
 `T-R3x3r/hearthscale-releases`, holding no source, only releases — carries every
-artifact and manifest. `publish` in the electron-builder config is
-`{ provider: 'github', owner, repo: 'hearthscale-releases', releaseType:
-'release' | 'prerelease', channel? }`, and the build always runs
-`--publish never`; a separate workflow step uploads with
-`softprops/action-gh-release@v3` using a fine-grained PAT scoped to
-`contents:write` on the releases repository only.
+artefact and manifest. `publish` in the electron-builder config is
+`{ provider: 'github', owner: 'T-R3x3r', repo: 'hearthscale-releases',
+releaseType: 'release' }`, and the build always runs `--publish never`; a
+separate workflow step uploads with `softprops/action-gh-release@v3` using a
+fine-grained PAT scoped to `contents:write` on the releases repository only.
 
 Reasoning: the GitHub provider against a private repository would require
 shipping a token to every client. A generic provider behind R2 is the
 alternative and stays available as a one-line config change if hosting ever
 moves.
 
-**Canon change.** §3.5's "the payload is streamed from our own origin with our
-own progress UI" is struck; the payload is a GitHub release asset and the
-progress UI is electron-updater's `download-progress` rendered on the General
-page. `SOMEDAY.md`'s "Payload hosting" line retires with it.
+The payload is therefore a GitHub release asset, and the progress UI is
+electron-updater's `download-progress` rendered in the client.
 
 **And the download endpoints go with it.** Moving the payload to a release
 asset makes `apps/api`'s download routes pointless, so rule 2 deletes them in
-the same change rather than leaving them to rot. Canon names them twice —
-`PLATFORM.md:1785` ("the **device directory**, the download endpoints and the
-waitlist") and §12's tree at line 1848 ("api/ the directory service, the
-download endpoints, the waitlist") — and both lines are struck in the Canon
-changes below. **This plan owns the deletion**, because there is no landing
-plan in the set to hand it to: `apps/api/src/routes/downloads.ts`, its
-`app.use('/api', downloadsRouter)` at `app.ts:52`, `config.clientDmgPath` and
-`config.clientWindowsExePath`, and the sign-in branch of
+the same change rather than leaving them to rot: `apps/api/src/routes/downloads.ts`,
+its `app.use('/api', downloadsRouter)` at `app.ts:52`, `config.clientDmgPath`
+and `config.clientWindowsExePath`, and the sign-in branch of
 `apps/landing/src/download.ts` — `useDownloadHref` returns `appHomeHref()` to
 signed-out visitors, which is exactly the session gate a public release asset
-removes. `download.ts` becomes one exported constant, the public release URL,
-and `landingOs()` keeps choosing between the Windows asset and (when macOS
-lands) the macOS one. It lands in Slice 7, with the first real release, so the
-button never points at a page that has no asset.
+removes, and the download is public. `download.ts` becomes the public release
+URLs, with `landingOs()` choosing between the three. It lands with the first
+real release, so the button never points at a page that has no asset.
 
 **The asset-name contract the download page consumes**, so a page and a
 workflow cannot drift:
 
 ```
-https://github.com/<owner>/hearthscale-releases/releases/latest/download/Hearthscale-Setup-x64.exe
+https://github.com/T-R3x3r/hearthscale-releases/releases/latest/download/Hearthscale-Setup-x64.exe
+                                                                        /Hearthscale-arm64.dmg
+                                                                        /Hearthscale-x86_64.AppImage
 ```
 
-— electron-builder's `artifactName` is `Hearthscale-Setup-${version}-${arch}.exe`
-for the versioned asset, and the release step uploads a second copy under the
-unversioned name above so the page needs no API call and no version string.
+— electron-builder's `artifactName` carries the version for the versioned
+asset, and the release step uploads a second copy of each under the
+unversioned name above, so the page needs no API call and no version string.
 
-### D-e. Two channels, decided by the version string
+### One release channel, and one version scheme
 
-**Decision.** Two feeds, `latest` and `nightly`, shown as **Stable** and
-**Nightly**. A build's channel is a property of its version and is computed by
-one regex used identically at build and at runtime:
+**Decision.** One channel. Versions are `x.y.z`, tagged `v<version>` in the
+private repository, and the feed is `latest.yml` with `latest-mac.yml` and
+`latest-linux.yml` beside it — the three files electron-builder writes for one
+default channel, one per platform. **There is no Nightly at launch**: no
+channel setting, no channel chips, no channel key in stored preferences, no
+version regex and no offer guard.
 
-```
-NIGHTLY = /-nightly\.\d{8}\.\d+$/
-channelOf(version) = NIGHTLY.test(version) ? 'nightly' : 'latest'
-```
-
-Stable versions are `x.y.z`, tagged `v<version>`. Nightly versions are the
-current `apps/desktop/package.json` version with the pre-release stripped and
-the patch bumped, then `-nightly.<YYYYMMDD>.<run number>` — so
-`0.1.0` yields `0.1.1-nightly.20260906.14`, which sorts above `0.1.0` and below
-`0.1.1`.
-
-Channel behaviour:
-
-| channel | `autoUpdater.channel` | allowPrerelease | allowDowngrade |
-| --- | --- | --- | --- |
-| latest | `latest` | false | false |
-| nightly | `nightly` | true | true |
-
-Switching to Stable from Nightly forces `allowDowngrade = true` for exactly one
-check and restores it afterwards, so the stable build is offered immediately
-even though it is the lower semver. Every offer is re-checked:
-`channelOf(info.version) !== state.channel` discards it and reports no update.
-
-**Why two channels.** The reason is the ask — "maybe even with a 'nightly'
-pre release version which always gets the latest builds" — and nothing else. A
-retrofit is cheap, not costly: electron-builder writes `latest.yml` for the
-default channel and `<channel>.yml` for any other, so adding `nightly` later
-adds one manifest file and renames nothing already published. The research
-digest's own recommendation is the opposite of shipping both
+Nightly waits because the retrofit is cheap and nothing needs it yet:
+electron-builder writes `latest.yml` for the default channel and
+`<channel>.yml` for any other, so adding one later adds one manifest file and
+renames nothing already published. The research digest recommends the same
 (`_research/ext-t3-updater.md:682` — "Start with one channel. Add `nightly`
-only when someone other than Simon is running builds"), and this plan's own
-SOMEDAY trigger for in-app release notes is "someone other than Simon runs
-Nightly". Open question 8 therefore also asks whether Nightly ships at launch
-or waits; the regex, the offer guard and the channel chips are the same work
-whenever it lands.
+only when someone other than Simon is running builds"). It returns with a
+trigger (Deferred).
 
-### D-f. The update state, and where it lives
+### The update state, and where it lives
 
 **Decision.** One module in the main process, `apps/desktop/src/main/updates.ts`,
 holding a pure reducer over one state object and a thin effect layer over
@@ -592,7 +640,6 @@ type UpdateStatus =
 
 interface UpdateState {
   status: UpdateStatus;
-  channel: 'latest' | 'nightly';   // the feed names; shown as Stable / Nightly
   currentVersion: string;          // app.getVersion()
   availableVersion: string | null;
   downloadedVersion: string | null;
@@ -606,10 +653,10 @@ interface UpdateState {
 }
 ```
 
-`'installing'` and `draining` exist because D-g's sequence has a visible phase
-between the press and the relaunch, and a state that cannot say "a drain is
-running, three turns to go" cannot draw the line the General page is told to
-draw.
+`'installing'` and `draining` exist because the install sequence below has a
+visible phase between the press and the relaunch, and a state that cannot say
+"a drain is running, three turns to go" cannot draw the line the General page
+is told to draw.
 
 Reducers, all `(state, …) => state`, all in one file with no Electron import:
 
@@ -630,7 +677,7 @@ Reducers, all `(state, …) => state`, all in one file with no Electron import:
   `downloaded` with `context: 'install'` and `draining: null`, which is the
   state `hs:update:install` resolves with.
 
-One mutex, `let busy: 'check' | 'download' | 'install' | 'channel' | null`;
+One mutex, `let busy: 'check' | 'download' | 'install' | null`;
 an action that arrives while `busy` is set is ignored. The renderer never sends
 an invalid action because it derives the single available action from the
 status, so no `accepted`/`completed` wrapper is needed.
@@ -662,9 +709,7 @@ body, and nothing about the machine beyond what any HTTPS request carries. §1's
 data and §3.4's "No telemetry, ever" is about measurement; neither is a promise
 of zero network. The General page shows the toggle on the first visit and the
 row above it says when the last check ran, so the behaviour is visible rather
-than hidden. Open question 5 puts the default in front of Simon with the
-alternative, because it is the difference between a product that makes a call
-on first launch and one that does not.
+than hidden.
 
 IPC (`hs:update:*`), all `invoke` except the push:
 
@@ -674,30 +719,15 @@ IPC (`hs:update:*`), all `invoke` except the push:
 | `hs:update:check` | invoke | `UpdateState` |
 | `hs:update:download` | invoke | `UpdateState` |
 | `hs:update:install` | invoke | resolves with `UpdateState` when the install could not start; otherwise the app quits and nothing resolves |
-| `hs:update:channel` | invoke | `UpdateState` (persists, resets, re-checks) |
 | `hs:update:auto` | invoke | `UpdateState` (starts or stops the poll) |
 | `hs:update:changed` | send | `UpdateState`, on every transition |
 
 Storage: `<shared>/updates.json`, beside `appearance.json` and
-`keybindings.json` — this is exactly D15's "machine-wide client preferences
-live in `<shared>/*.json`". **The file holds only the keys the user set**:
-`{ channel?: 'latest' | 'nightly', auto?: boolean }`, each written by the
-action that set it and neither written by the other. Writing both together
-would make the two settings write each other: flipping only the automatic-check
-toggle would pin whichever channel happened to be in effect, and if a build of
-the other channel were then installed directly from the releases page, the
-offer guard `channelOf(info.version) !== state.channel` would discard every
-offer and the row would report "up to date" for ever, with no way back except
-deleting the file.
+`keybindings.json`, which is where machine-wide client preferences live. It
+holds one key, `{ auto?: boolean }`, written by the toggle and by nothing else;
+with the key absent the poll runs, which is the shipped default.
 
-With `channel` absent the channel is `channelOf(app.getVersion())` — the
-running build's own channel, read from the one input that cannot be wrong. That
-is a derived value, not an invented default: a Nightly build installed by hand
-follows Nightly until the user says otherwise. Slice 8 verifies it by
-installing the other channel's build directly from the releases page and
-confirming it still updates.
-
-### D-g. The install sequence drains first
+### The install sequence drains first
 
 **Decision.** Installing is a shutdown, not a kill. The sequence, in the main
 process:
@@ -741,9 +771,10 @@ turns" is a fact in the log rather than an inference.
 The install sequence, in the main process:
 
 ```
-1. status must be 'downloaded'
+1. status must be 'downloaded'; the press is the title bar's restart mark or
+   the General page's Restart button, which are the same action
 2. the renderer shows a ShellConfirm:
-     "Install Hearthscale <v> and restart?"
+     "Hearthscale restarts to install <v>."
      "Running turns finish first, up to 30 seconds. Scheduled turns do not run
       while Hearthscale restarts."
 3. onInstallStart -> status 'installing'; mark quitting; the tray's quit guard
@@ -772,15 +803,44 @@ path in code and not only in prose. This is the one place this plan is
 deliberately better than T3, which shows a confirm and warns that running tasks
 will be interrupted.
 
-### D-h. The surface: the General page, and how a user learns
+### The surface: the title bar acts, the General page settles
 
-**Decision.** The update surface is a section on the existing General settings
-page, built from `packages/ui` components that already exist —
-`SettingsSection`, `InfoRow`, `SettingsButton`, `ToggleRow`, `ModeChip`. No new
-component, and **this section adds no icon role**. (How many roles exist is
-read from `packages/ui/src/shell-icons.tsx`, never carried in prose: a count
-written down is a stale note the moment a mark lands, which §15 rule 20 calls a
-defect.)
+**Decision.** The update surface is **one mark in the title bar**, left of
+Help, plus a section on the General settings page.
+
+**The title bar.** `TitleBar.tsx:168-176` draws Help, Profile and Settings as
+`UtilityButton`s. A fourth `UtilityButton` sits **left of Help** and exists
+only while there is something to press:
+
+| Status | Mark | The press does |
+| --- | --- | --- |
+| `available` | `download-2-fill`, in `--accent` | starts the download |
+| `downloading` | `progress-<n>-fill`, in `--accent`, the frame chosen by `percent` | nothing; it is a readout |
+| `downloaded` | `refresh-fill`, in `--accent` | raises the restart confirmation |
+| every other status | no button at all | — |
+
+`ShellConfirm` draws the confirmation, and confirming runs the install sequence
+above. The mark is the whole announcement: no pill, no toast, no banner, and no
+permanent chrome, because the button is absent whenever nothing is offered.
+
+**The accent colour is deliberate here.** The rule that a mark is never drawn
+in the accent colour governs the session status glyph, whose accent would
+compete with live state; an update mark that is not accented is a mark nobody
+sees, and this one appears only when it has something to say.
+
+That is **three icon roles** in `packages/ui/src/shell-icons.tsx` — the offer,
+the ring and the restart — written as `remix('role', 'name')` calls that
+`packages/ui/scripts/remix-icons.mjs` turns into `remix-paths.ts` entries, plus
+three rows in `.design-sync/config.json`. The ring's role draws one of
+`progress-1-fill` … `progress-8-fill` by `percent`, so the generated table
+gains ten names, all of them present in remixicon 4.9.1. Eight frames means the
+ring moves in eighths — coarser than the 10 % progress IPC, which costs nothing
+and is why no ring is drawn by hand.
+
+**The General page** keeps what a mark cannot say — the current version, a
+manual check, when the last one ran, and the toggle — built from `packages/ui`
+components that already exist: `SettingsSection`, `InfoRow`, `SettingsButton`,
+`ToggleRow`.
 
 ```
 Updates                                                   (SettingsSection)
@@ -792,58 +852,74 @@ Updates                                                   (SettingsSection)
   Finishing 2 turns…                                      shown only in 'installing',
                                                           from `draining`; the count falls
   Check for updates automatically      [ toggle ]         ToggleRow, real state
-  Channel                     [ Stable ][ Nightly ]       two ModeChips
-      Nightly follows the latest build and can switch back to stable at once.
 ```
 
-D1 binds the copy: "a row shows a second line only when that line is data… never
-an explanation". "Checked 4 minutes ago" and "0.1.1" are data. The one
-explanation, on the channel row, is a `HelpTip`, not a second line.
-
-**Discoverability, and it is open.** The recommendation is: while the status is
-`downloaded`, the title bar's Settings mark carries a 6 px `--accent` dot, and
-that is the whole badge — no pill, no toast, no banner. (D8's "never the accent
-colour" governs the session status glyph, not this.) But the part of the ask
-Simon singled out is T3's update flow *from within the app*, and T3's is a
-sidebar pill with a spinner and a percentage plus a toast; a dot on the
-Settings mark means a user who never opens Settings never learns an update is
-ready. **Open question 9 carries the choice**, and Slice 5 waits on the answer.
+The settings copy rule binds it: a row shows a second line only when that line
+is data, never an explanation. "Checked 4 minutes ago" and "0.1.1" are data,
+and no row here needs an explanation.
 
 **No in-app release notes at launch.** The `available` row's version text is a
 link that opens
-`https://github.com/<owner>/hearthscale-releases/releases/tag/v<version>`
+`https://github.com/T-R3x3r/hearthscale-releases/releases/tag/v<version>`
 through the preload's existing `openExternal` member. That page is the release
 the workflow created in the releases repository, and its notes are the body the
-workflow writes (D-j) — not GitHub's generated notes, which would be empty
-because the releases repository holds no source. This deletes T3's whole
-laundering module. Notes return with a trigger (Deferred).
+workflow writes — not GitHub's generated notes, which would be empty because
+the releases repository holds no source. This deletes T3's whole laundering
+module. Notes return with a trigger (Deferred).
 
-**Canon change.** `DESKTOP.md` Slice 2's third `comingSoon` row is replaced by
-this section, and the row is renamed: "Automatic updates" becomes **"Check for
-updates automatically"**, because the product never downloads or installs on its
-own and the old label would be a lie. "Launch at startup" and "Start minimized"
-stay `comingSoon` — autostart defaults are open in §14 and belong to whichever
-plan owns first-run behaviour.
+The General page's third `comingSoon` row is replaced by this section, and it
+is renamed: "Automatic updates" becomes **"Check for updates automatically"**,
+because the product never downloads or installs on its own and the old label
+would be a lie. "Launch at startup" and "Start minimized" stay `comingSoon` —
+autostart defaults are open in §14 and belong to the onboarding plan.
 
-### D-i. Signing
+### Signing
 
-**Decision.** Windows: **Azure Trusted Signing**, individual identity in
-Simon's own name, matching §14's "Signing identity: Individual, in the
-developer's own name, on both platforms". `win.azureSignOptions` with the
-publisher name, endpoint, certificate profile, code-signing account and the
+**Decision.** Both identities are **Individual, in Simon's own name**, matching
+§14's "Signing identity: Individual, in the developer's own name, on both
+platforms". Both accounts are bought.
+
+**Windows: Azure Trusted Signing.** `win.azureSignOptions` with the publisher
+name, endpoint, certificate profile, code-signing account and the
 `AZURE_TENANT_ID` / `AZURE_CLIENT_ID` / `AZURE_CLIENT_SECRET` service-principal
 triple in repository secrets; SHA256 file and timestamp digests;
 `http://timestamp.acs.microsoft.com`. No hardware token, no certificate file in
-CI, ~$9.99/month.
+CI, ~$9.99/month. Enrolment needs a government photo ID and a selfie check, and
+the role assignment has a reported Entra ID P2 licence snag worth expecting.
 
 `win.publisherName` is set **explicitly** to the certificate subject and the
 release checklist verifies it landed in the packaged `resources/app-update.yml`,
 so update signature verification is on and stays on when electron-builder v28
 makes it fail closed.
 
-macOS, when it lands: Developer ID Application, hardened runtime, entitlements,
-`notarytool`, and **both `dmg` and `zip` targets** — Squirrel.Mac cannot read a
-DMG, so the ZIP is the update payload even though users install from the DMG.
+**macOS: Apple Developer Program, $99/year.** §14 already records an Apple
+signing identity in this project, expiring **2027-02-01**, whose private key
+cannot be reissued — so the first macOS step is establishing whether that
+membership is current and that key still exists, not buying one blind, and the
+signing directory is backed up before anything else. What the build needs is a
+Developer ID Application certificate (not Apple Distribution, which is App
+Store only), exported as a `.p12` in repository secrets, and an App Store
+Connect API key
+(`APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`, `APPLE_TEAM_ID`) as
+the notarisation credential, which is the shape meant for CI. `mac.target` is
+**`dmg` and `zip`** — Squirrel.Mac cannot read a DMG, so the ZIP is the update
+payload even though users install from the DMG. `hardenedRuntime: true`,
+`notarize: true`, and two entitlements as the Electron minimum:
+`com.apple.security.cs.allow-jit` and
+`com.apple.security.cs.allow-unsigned-executable-memory`. App Sandbox is not
+enabled: it is a Mac App Store fence and it would break `hearthd` and the
+engines. `disable-library-validation` is tried both ways in the slice and kept
+only if the re-signed third-party `.node` files still refuse to load.
+
+**On macOS, signing is a prerequisite of the updater, not a polish item.**
+Squirrel.Mac verifies the downloaded bundle's signature against the running
+app's before it swaps them, so an unsigned macOS build cannot update itself at
+all. There is also no reputation curve: a notarised Developer ID build is
+trusted from the first download, and stapling makes the check work offline.
+
+**Linux: nothing is signed, and nothing expects it.** AppImage carries no code
+signature; electron-builder's `allowUnverifiedLinuxPackages` is a `deb`/`rpm`
+concern and is one more reason not to be tempted by those targets.
 
 **No graceful fallback.** The release workflow **fails** when signing secrets
 are absent. T3's "sign if the secrets happen to be there" is exactly the
@@ -853,30 +929,76 @@ a developer build, not a release, and it never reaches the feed because
 uploading is a separate step.
 
 **The non-Electron binaries are signed by an explicit pass, not by hope.**
-electron-builder signs the Electron executable and what it packs; `hearthd.exe`,
-`hearthscale-inference.exe` and the engine binaries arrive through
-`extraResources` and are outside that guarantee — which is precisely §15 rule
-13's "a packager's 'sign everything' is scoped to a list you may not be on". So
-an `afterPack` hook runs before the NSIS target is built and signs every `.exe`
+electron-builder signs the Electron executable and what it packs; `hearthd`,
+the dashboard shell and the engine binaries arrive through `extraResources` and
+are outside that guarantee — which is precisely §15 rule 13's "a packager's
+'sign everything' is scoped to a list you may not be on". So on Windows an
+`afterPack` hook runs before the NSIS target is built and signs every `.exe`
 and `.dll` under `resources\bin\` and `resources\inference\engines\` with the
-same Trusted Signing credentials the app is signed with. The engine binaries
-are third-party builds; plan 01 already puts them in "the release's signed set,
-enumerated and verified inside the shipped bundle", so signing them here is
-that decision, carried out.
+same Trusted Signing credentials the app is signed with. **On macOS the same
+pass is an `afterSign` hook over every Mach-O under `Contents/Resources`**, run
+before notarisation, because notarisation fails on any unsigned Mach-O in the
+bundle — that includes `node-pty`'s `spawn-helper`, which must also keep its
+executable bit through packing, and every `.node`, so `asarUnpack` covers
+`**/*.node`. The engine binaries are third-party builds; plan 01 already puts
+them in "the release's signed set, enumerated and verified inside the shipped
+bundle", so signing them here is that decision, carried out.
 
 §15 rule 13 also becomes a checklist line: after every release build, enumerate
-every `.exe`, `.dll` and `.node` inside the shipped bundle with
-`Get-AuthenticodeSignature` and confirm each is Valid.
+every binary inside the shipped bundle and confirm each is signed — with
+`Get-AuthenticodeSignature` on Windows, and on macOS with
+`codesign --verify --deep --strict --verbose=2` on the `.app` plus
+`spctl -a -t exec -vvv`.
 
 **What a signature buys, stated so the by-hand check does not fail on a wrong
 expectation.** Trusted Signing removes the "Unknown publisher" line and puts
 Simon's name on the elevation prompt, which is what §14's chain needs. It does
 **not** buy SmartScreen reputation: since 2024 even an EV certificate no longer
 bypasses the reputation check, so "Windows protected your PC" can still appear
-for a new publisher until installs accumulate. Slice 6's criterion is therefore
-"the publisher name is shown and correct", not "no warning appears".
+for a new publisher until installs accumulate. The Windows signing slice's
+criterion is therefore "the publisher name is shown and correct", not "no
+warning appears".
 
-### D-j. The release pipeline
+### Linux is one AppImage, and its first run has two traps
+
+**Decision.** The Linux target is **AppImage** and nothing else: one file, no
+package manager, no repository to host, and the Linux target with the most
+mature `electron-updater` support. `deb`, `rpm`, `flatpak` and `snap` each add
+a distribution relationship the launch does not want.
+
+Two documented defects hit the first launch, and both are the same restriction
+underneath:
+
+1. **libfuse2 is not installed on a modern Ubuntu desktop.** Without it an
+   AppImage fails with "dlopen(): error loading libfuse.so.2" — `libfuse2` up
+   to Ubuntu 22.04, `libfuse2t64` from 24.04.
+2. **`chrome-sandbox` cannot be SUID inside a FUSE mount**, so Electron falls
+   back to the unprivileged user-namespace sandbox, which Ubuntu 23.10 and
+   later block by default with
+   `apparmor_restrict_unprivileged_userns=1` — the same restriction that stops
+   `bwrap`, and therefore the command sandbox.
+
+**One AppArmor profile in `/etc/apparmor.d/` clears both**, and it is Linux's
+counterpart to the Windows elevated step: it needs root and it is run by the
+user, not by an installer, because an AppImage installs nothing.
+electron-builder's `appArmorProfile` option applies to `deb`/`rpm` only, so on
+AppImage the profile is a file we ship beside the artefact and a documented
+command, not a packaging switch. `/docs/install/` carries that command, the
+`apt` line for `bubblewrap`, `socat` and `ripgrep` that plan 05's provider
+needs, and the libfuse2 line; naming which of them is missing on the machine is
+plan 05's sandbox status, not a surface this plan adds.
+**They are asked for, not vendored**: shipping our own `bwrap` and `socat`
+would still leave the root step, and it adds binaries we cannot rebuild.
+
+**Auto-update is on, and the download page says how.** `AppImageUpdater` finds
+the running file through the `APPIMAGE` environment variable and fails with
+`ERR_UPDATER_OLD_FILE_NOT_FOUND` when it is absent, so a user who extracts the
+AppImage instead of running it has no updater. The download page says "run the
+AppImage; do not extract it", which is one sentence rather than a second code
+path. Desktop-menu integration is likewise the user's `appimaged` or
+AppImageLauncher, and the install page says so.
+
+### The release pipeline
 
 **Decision.** One workflow, `.github/workflows/release.yml`, in the private
 repository, publishing to the public releases repository. It builds and signs
@@ -885,24 +1007,20 @@ and signing only (not tests)".
 
 ```yaml
 on:
-  push:    { tags: ['v*.*.*', '!v*-nightly.*'] }     # stable = push a tag
-  schedule: [{ cron: '38 3 * * *' }]                 # nightly, once a day
+  push:    { tags: ['v*.*.*'] }        # a release is a pushed tag
   workflow_dispatch:
-    inputs: { channel: [stable, nightly], version: string }
+    inputs: { version: string }
 concurrency:
-  group: release-${{ nightly && 'nightly' || 'stable' }}
+  group: release
   cancel-in-progress: false
 ```
 
-Jobs, and SOMEDAY's rule that "'should this run' and 'did it pass' are two jobs,
-never one trigger filter" kept literally:
+Jobs:
 
 ```
-check_changes (schedule only: skip when the last nightly tag's commit is HEAD)
+   preflight (resolve version, tag, release name, commit range)
       |
-   preflight (resolve version, tag, release name, prerelease, commit range)
-      |
-    build  (windows-latest x64)
+    build  (matrix: windows-latest x64 · macos-15 arm64 · ubuntu-22.04 x64)
              pnpm install
              pnpm --filter @hearthscale/ui build
              pnpm --filter @hearthscale/hearthp build      esbuild bundle + hearthscale.cmd
@@ -910,25 +1028,31 @@ check_changes (schedule only: skip when the last nightly tag's commit is HEAD)
              cargo build --release -p hearthd
              cargo tauri build (the dashboard shell)
              node tools/release/stage-inference.mjs        -> apps/desktop/resources/bin, /inference
-             electron-builder --win --x64 --publish never  afterPack signs resources/bin + engines
+             electron-builder --<platform> --publish never  the signing pass runs in the hook
       |
-   release (softprops/action-gh-release@v3, repository: <owner>/hearthscale-releases,
-            prerelease, fail_on_unmatched_files, body written by the workflow)
+   release (softprops/action-gh-release@v3, repository: T-R3x3r/hearthscale-releases,
+            fail_on_unmatched_files, body written by the workflow)
 ```
+
+`ubuntu-22.04` and not `ubuntu-24.04`, so the Linux binaries carry the older
+glibc floor and run on both. The macOS leg is billed at roughly ten times the
+Linux rate — about a dollar a run — which is a fact to know, not a reason to
+choose either way.
 
 **`pnpm --filter @hearthscale/desktop build` is not optional and is the line
 most easily missed.** `apps/desktop`'s only build is `electron-vite build`,
 which writes `out/main`, `out/preload` and `out/renderer`; electron-builder
 packages `out/`, so without it the release carries no bundle or a stale one.
-The `hearthp` esbuild bundle and `hearthscale.cmd` that Slice 4 adds are on the
-same list for the same reason. **The same list is what a local
-`pnpm --filter @hearthscale/desktop package` runs** — the `package` script
-Slice 4 adds calls the same steps in the same order, so the by-hand build and
-the release build cannot diverge.
+The `hearthp` esbuild bundle and `hearthscale.cmd` that the packaging slice
+adds are on the same list for the same reason. **The same list is what a local
+`pnpm --filter @hearthscale/desktop package` runs** — the `package` script the
+packaging slice adds calls the same steps in the same order, so the by-hand
+build and the release build cannot diverge.
 
-Collected assets: `Hearthscale-Setup-<version>-x64.exe` and a copy uploaded as
-`Hearthscale-Setup-x64.exe` for the download page's stable URL, `*.blockmap`,
-`latest.yml` (or `nightly.yml`). The version is stamped from
+Collected assets, per leg: the versioned artefact, a copy under the
+unversioned name for the download page's stable URL, `*.blockmap`, and the
+platform's manifest — `latest.yml`, `latest-mac.yml`, `latest-linux.yml`. The
+version is stamped from
 `apps/desktop/package.json` and written into `apps/inference/hearthd/Cargo.toml`
 and the Tauri config before the cargo builds, so "one version and one signed
 set" (§3.5) holds across the toolchains without a second source of truth.
@@ -939,12 +1063,11 @@ than a path inside the repository.
 **The two-repository mechanics, written out because T3's workflow assumes one
 repository and this design has two:**
 
-- The upload step passes `repository: <owner>/hearthscale-releases` with the
+- The upload step passes `repository: T-R3x3r/hearthscale-releases` with the
   fine-grained PAT; without it `softprops/action-gh-release` publishes to the
   repository the workflow runs in, which is the private one.
 - **Build tags live in the private repository.** `v<version>` is pushed there
-  and is what triggers a stable release; `check_changes` reads the last nightly
-  tag from that same checkout, so `git tag --list` has something to read.
+  and is what triggers a release.
 - The public release is created **against the releases repository's default
   branch head**, with `tag_name: v<version>`. The action creates that tag
   there; it names a commit in the releases repository, not the source commit,
@@ -952,15 +1075,61 @@ repository and this design has two:**
 - **`generate_release_notes` is not used.** It computes notes from the target
   repository's own history, and the releases repository holds no source, so
   every generated note would be empty. The workflow writes the body instead:
-  the version, the date, the channel, and the commit range in the private
-  repository as text. That body is what D-h's version link opens.
+  the version, the date and the commit range in the private repository as
+  text. That body is what the version link in the client opens.
+- The three legs upload into **one** release, so a version is never half
+  published: the `release` job runs once, after the whole matrix.
 
-**Canon change.** `AGENTS.md:12-13` ("There are no CI workflows") stops being
-true and is amended to name this one workflow and say plainly that it runs no
-tests. `PLATFORM.md` §12's repository tree gains `.github/workflows/` and
-`tools/release/`.
+### The web deploy is `main`'s pipeline, restored to the merged tree
 
-### D-k. Verification without cutting a release
+**Decision.** `hearthscale.com` and `apps/api` keep deploying the way they
+already do — a `main` push runs GitHub Actions, which builds the app image and
+replaces the AWS Lightsail container service (`hearthscale`, `eu-west-2`,
+`nano`, scale 1) behind Caddy on `:80` and a Cloudflare Tunnel, against
+PlanetScale Postgres. None of that is re-decided. What this plan owns is
+restoring that pipeline to the tree the merge produces, because the branch
+deleted every file it is made of.
+
+`.github/workflows/deploy.yml` is therefore the **second** workflow in the
+repository, beside the release workflow, and like it it runs no tests: `ci.yml`
+is not restored at all, since this rebuild has none. The rest, from
+`_research/codebase-main-deploy.md` §6:
+
+- **The image builds four packages in order** — `packages/ui`, `packages/db`,
+  `apps/landing` (which includes the documentation build), `apps/api` — never
+  `pnpm -r run build`, which would build the Electron client and the Rust
+  workspace inside an Alpine image.
+- **What the image contains**: `apps/api`'s `dist` and production
+  `node_modules`, which now carry `@hearthscale/ui/dist`, `react` and
+  `react-dom` for the approval page plan 03 builds; and `apps/landing/dist` at
+  `FRONTEND_DIST=/app/public`. No installer, no broker, no `apps/web`.
+- **`.dockerignore` loses its `*.md` line** — the documentation sources are
+  markdown and the build context is where they come from — and gains the
+  branch's large trees: `apps/inference`, `apps/desktop`, `bundled`,
+  `examples`, `tools`, `.design-sync`, `web/brand`.
+- **The `shippable` filter becomes an allow-list** — `apps/api`,
+  `apps/landing`, `packages/db`, `packages/ui`, `infra/caddy`, the Dockerfile,
+  the lockfile — because a Lightsail deployment replaces the entire service and
+  desktop work cannot change the api image. SOMEDAY's rule survives here in the
+  form it was written for: "should this run" and "did it pass" stay two jobs,
+  never one trigger filter.
+- **Deleted with the payload move**: the installer staging step, the two image
+  assertions, the `.release/` block, `CLIENT_DMG_PATH` and
+  `CLIENT_WINDOWS_EXE_PATH`, the broker image, container and `BROKER_UPSTREAM`,
+  and the `INTERNAL_API_SECRET` and `ALLOWED_ORIGINS` names, which existed only
+  for the deleted app-broker pair.
+
+**These files are authored on this branch, before the merge**, and verified
+with `docker compose up --build` — after a fast-forward there is no other
+branch to author them on, and a merged tree with no workflow deploys nothing
+and says nothing. The cutover that follows (the origin the api answers on, the
+Google redirect URI, and whether the production database is migrated through
+`packages/db/drizzle/0010_relay_era_pruned.sql` or replaced) is not this plan's
+to decide: plan 03 owns the origin, and the database call is an open question
+below because it is a one-way step on live data and nothing anywhere decides
+it.
+
+### Verification without cutting a release
 
 **Decision.** `tools/release/mock-update-server.mjs` — a ~150-line static file
 server over a `release-mock/` directory, refusing any path that resolves outside
@@ -974,9 +1143,32 @@ script in `PLATFORM.md` §13) are not tests."** Without it the first proof of th
 update flow would be a public release, and §15 rule 12 already says every
 release step runs against the installed artifact.
 
-### D-l. Performance: measure, then close the unbounded caches
+### Performance: measure against the neighbours, then close the unbounded caches
 
-**Decision.** No optimisation lands before a number exists.
+**Decision.** No optimisation lands before a number exists, and **the number is
+relative**. The target is the Electron apps already on Simon's PC: T3 Code,
+Claude, Codex and LM Studio Bionic, read **idle** — running, no model loaded,
+nothing open — and read again with several sessions each holding an in-app
+browser. Hearthscale is read in the same states, on the same machine, in one
+sitting, and **T3 Code is the bar**: it is the most heavily optimised Electron
+app in the set and the one the ask names.
+
+The comparison is one table, and it goes into `PLATFORM.md` §16 with the
+sitting's date:
+
+| App | State | OS processes | Total working set |
+| --- | --- | --- | --- |
+| T3 Code, Claude, Codex, LM Studio Bionic, Hearthscale | idle | | |
+| the same five | four sessions, each with a browser open | | |
+
+Process count is `tasklist` filtered to each app's own process tree, because
+process count is the term the digest names as dominant and the one a user feels
+as memory. **The release ceiling is written after the sitting, not before it**:
+it takes the form "idle process count and total working set no worse than T3
+Code's, measured in the same sitting", with the measured figures beside it, and
+a build over it does not ship. A number invented before the measurement would
+be a guess with the authority of a rule.
+
 `HEARTHSCALE_METRICS=1` makes the main process append one JSON line every two
 seconds to `<data>/metrics.jsonl`:
 
@@ -1001,20 +1193,23 @@ prices an app host at about 40-60 MB resident, so three enabled apps are
 returns `childPids()` — the pids the app supervisor and the connector
 supervisor already hold (`apps.ts` `child.pid`) — the client adds the `hearthd`
 child it owns, and each sample runs one `tasklist /NH /FO CSV` and keeps the
-rows whose pid is in that set. One shell call per sample, Windows only, which
-is the launch target, and no dependency.
+rows whose pid is in that set. One shell call per sample, Windows only —
+because the measurement sitting and the four apps it compares against are on
+Simon's Windows PC, and no macOS or Linux slice reads it — and no dependency.
 
 No renderer surface, no polling while the flag is off, no dependency. It
 follows the `HEARTHSCALE_SHOT` and `HEARTHSCALE_DRIVE` precedent already in
 `main/index.ts:557-589`.
 
-Six scenarios, run by hand, each recording the table at every checkpoint:
+Seven scenarios, run by hand, each recording the table at every checkpoint:
 
 1. Idle, one minute after boot. **This is the floor**, and it becomes the first
-   memory row §16 has ever had.
+   memory row §16 has ever had. The four neighbour apps are read idle in the
+   same sitting, which is the comparison table above.
 2. Open three apps in turn, then leave all three. Expect three resident realm
    renderers — tests defect 1.
-3. Open six browser tabs, close four. Expect two guests — tests defect 3.
+3. Open six browser tabs in one session, close four. Expect two guests — tests
+   defect 3.
 4. Run a 200-turn session, then reload the shell; compare the shell's working
    set and read `webFrame.getResourceUsage()` on both sides. Tests defect 6 and
    the Blink image cache.
@@ -1026,6 +1221,10 @@ Six scenarios, run by hand, each recording the table at every checkpoint:
    this plan evicts an idle app host**; if scenario 6 says it should, that is a
    named change with a measured reason, and it goes to Simon rather than being
    assumed here.
+7. Four sessions, each holding one open browser tab, left for five minutes.
+   This is the multi-session question the ask puts, and it is the second row of
+   the comparison table: the neighbours are read in their nearest equivalent
+   state in the same sitting.
 
 Then the fixes, in the order the numbers justify:
 
@@ -1036,16 +1235,16 @@ the timer. A realm is closed at once on app disable, revoke or delete. Only
 `webContents.close()` reclaims the process — `removeChildView` and
 `View.setVisible(false)` both leave the renderer alive.
 
-**This is not "safe by contract", and the plan does not claim it is.** §7.8's
-clause — "An app never rigs a runtime capability up out of its Node access — no
-private timer instead of a schedule, no direct OS notification, no own
-transcript store" — governs the app **backend's** Node access; it says nothing
-about a realm persisting its UI state. §7.4 gives an app a `storage` capability
-it *may* use, not a duty to use it. So evicting a realm can lose an app's
-unsaved UI state, and whether that is acceptable is **open question 7**, not a
-guarantee the contract already gives. If the guarantee is wanted, it is a
-contract change with its own §7.4/§7.8 edits, listed under Canon changes — this
-plan does not make it silently.
+**An app you opened does not stay warm, and that is decided rather than
+assumed.** §7.8's clause — "An app never rigs a runtime capability up out of
+its Node access — no private timer instead of a schedule, no direct OS
+notification, no own transcript store" — governs the app **backend's** Node
+access; it says nothing about a realm persisting its UI state, and §7.4 gives
+an app a `storage` capability it *may* use, not a duty to use it. So the
+contract never promised warmth, and this plan does not add the promise: a realm
+is evicted at sixty seconds and an app that keeps state only in its page loses
+it. An app that wants to survive the eviction writes to `storage`, which is
+what the capability is for.
 
 **2. Headless browse windows are reaped, throttled, and a reaped session fails
 loudly.** `backgroundThrottling: false` is removed from the window's
@@ -1145,63 +1344,74 @@ here.
 
 | Concern | Owner |
 | --- | --- |
-| Packaging, signing, artifact naming | the release workflow, over `apps/desktop` |
+| Packaging, signing, artefact naming | the release workflow, over `apps/desktop` |
+| The api image, the site image and the Lightsail deploy | the deploy workflow, over `apps/api` and `apps/landing` |
 | The update state machine, the feed, the install sequence | Electron **main** (`main/updates.ts`) |
-| The update surface, the confirm, the badge | the **renderer** (General page, TitleBar) |
+| The update surface, the confirm, the title-bar mark | the **renderer** (General page, TitleBar) |
 | `stopAccepting()`, the drain, the one shutdown path | `hearthp`, in the main process (`boot.ts`, `server.ts`) |
 | Supervising `hearthd`: the health probe, the restart policy, the stop | Electron **main** |
 | Model files, their downloads, the engine set at runtime | `hearthd` and the dashboard |
 | Realm, guest and headless-window lifetime | Electron main (`realms.ts`, `index.ts`) |
 | The session-log cache | `packages/agent` |
-| The download page's URL and the `apps/api` deletion | this plan, in Slice 7 |
+| The download page's URLs and the `apps/api` download-route deletion | this plan, with the first release |
 
 ### What this plan assumes from other plans, and gives them
 
 **Assumes.**
 
-- **Plan 01 (inference).** It builds `hearthd`, the dashboard and the engine
-  survey; this plan carries all three into the installer, signs them and stamps
-  one version across the toolchains. The engine-set split is settled in D-a and
-  not left to be discovered: the Windows x64 default set and `catalog.json` are
-  in the installer, in `resources\inference\` rather than in a program folder
+- **Plan 01 (inference).** It builds `hearthd`, the dashboard, the engine
+  survey and the per-platform engine tables; this plan carries all of them into
+  the three installers, signs them where a platform has signing, and stamps one
+  version across the toolchains. The engine-set split is settled above and not
+  left to be discovered: each platform's default set and `catalog.json` are in
+  its installer, under `resources/inference/` rather than in a program folder
   of its own, and only the optional CUDA and ROCm packs land in the data root.
-  Plan 01's D16 already assigns "the installer that carries the engine binaries
-  into the programs root" to this plan; D-a is that sentence, made concrete,
-  with the root changed because the programs root it names is deleted.
+  Plan 01 assigns "the installer that carries the engine binaries into the
+  programs root" here; this plan is that sentence made concrete, with the root
+  changed because the programs root it names is deleted.
+- **Plan 05 (permissions).** The macOS and Linux sandbox providers. Without
+  them the two new platforms ship a product where every shell command asks, and
+  the reason those platforms were once out of scope returns.
+- **Plan 03 (account).** `apps/api`'s dependency on `@hearthscale/ui`, `react`
+  and `react-dom`, which is what makes the api image's approval page render;
+  and the live origin the deployed api answers on.
+- **Plan 11 (documentation).** `/docs/install/` carries the Linux `apt` line,
+  the AppArmor profile command, the "run the AppImage, do not extract it"
+  sentence and the `ln -s` line that puts `hearthscale` on PATH on macOS and
+  Linux. Its markdown sources are why `.dockerignore` loses `*.md`.
 - **The settings plan (08)** owns the General page's other two rows and any nav
-  regrouping.
+  regrouping; the design plan (09) owns the icon vocabulary the three update
+  marks join.
 
-**What this plan does not assume, because the owner does not exist.** There is
-no landing plan in the set — plan 11 disowns `download.ts`, `SiteHeader`'s
-links and the `PlanCard` copy as "the site's copy pass and distribution", and
-plan 03 points at "the landing plan" that is not there. So **this plan takes
-the download page's mechanics**: the public release URL, the stable
-unversioned asset name (D-d), the deletion of `apps/api`'s download routes and
-the rewrite of `apps/landing/src/download.ts`. It does not take the marketing
-copy, which is nobody's yet and is not this plan's to write.
+**The download page's mechanics are this plan's; its copy is not.** The public
+release URLs, the stable unversioned asset names, the deletion of `apps/api`'s
+download routes and the rewrite of `apps/landing/src/download.ts` land here.
+The marketing copy — the FAQ, the hero, the steps, the footer — is plan 11's
+copy pass.
 
-**First-run onboarding has no owner either**, and this plan does not invent
-one. §3.5 says the installer ends in a first-run flow and §14 blocks its design
-on a human; plan 01 hands "the onboarding step that offers the bundle choice"
-here. Until an owner exists, the installed product's first run is what the
-client already has: the Permissions page's elevated-sandbox button and the chat
-app's enable card, reached by hand. The installer's last page opens the app and
-says nothing else. That is stated so nobody reads a designed onboarding into
-this plan's scope.
+**Onboarding is plan 12**, designed by hand together with the installer, and it
+is where Ash is installed from the marketplace. This plan therefore packages no
+onboarding flow and no bundled Ash: the installer's last page opens the app,
+and what the app shows on a first run is plan 12's.
 
-**Provides.** A signed Windows installer, which unblocks the elevated sandbox
-step and therefore the quiet tier (§9, §13 Slice 5, §14). A public feed, a
-stable download URL and the asset-name contract. `stopAccepting()` and the
-bounded drain on `platform.close()`, which every future planned restart and
-every tray Quit uses. A measured memory floor in §16, which every plan that
-adds a pane, a realm or a guest is measured against. Realm eviction and
-headless reaping, without which a terminal pane, a PR pane or a diff pane
-compounds an existing leak.
+**Provides.** Three downloads of one version, two of them signed and notarised
+where their platform has signing at all. The Windows one is the signed
+installer that unblocks the elevated sandbox step and therefore the quiet tier
+(§9, §13 Slice 5, §14). A public feed, stable download URLs and the asset-name
+contract. A
+restored deploy pipeline, without which the merge to `main` silently stops
+`hearthscale.com` from ever changing again, and every documentation URL the
+client ships is dead. `stopAccepting()` and the bounded drain on
+`platform.close()`, which every future planned restart and every tray Quit
+uses. A measured memory floor and a comparison against the neighbours in §16,
+which every plan that adds a pane, a realm or a guest is measured against.
+Realm eviction and headless reaping, without which a terminal pane, a PR pane
+or a diff pane compounds an existing leak.
 
 **Deliberately not provided: `build` on `GET /hello`.** Nothing at launch reads
 it: no slice in this plan draws the version-mismatch card, no other plan is
-named as owning that card, and with one
-installer the client and the platform are always the same build, so the card
+named as owning that card, and with one installer per platform the client and
+the platform are always the same build, so the card
 has no case to fire on. Adding the field would be a stub for a capability
 nothing calls (rule 2) and would collide with three written constraints —
 `AGENTS.md:62-63` ("Required fields are never added to existing messages"; the
@@ -1212,8 +1422,9 @@ never connected, and `PlatformHello`'s own comment
 (`packages/contract/src/platform.ts:530-532`), which says the pre-authentication
 answer carries only `api` and `instanceId`, "naming nothing else about the
 install". The case that needs it is a client on a **different machine** from
-the platform — a paired remote surface — and D-b puts pairing outside the
-launch build. So §3.3's `build` clause stays in canon, unbuilt, and the plan
+the platform — a paired remote surface — and this plan's launch build binds no
+iroh **accept** listener, so nothing dials in. So §3.3's `build` clause stays in
+canon, unbuilt, and the plan
 that builds the remote surface builds it: as an optional field in the
 authenticated answer only, with `PLATFORM_API` bumped and every reader updated
 in the same commit if it is ever made required.
@@ -1222,18 +1433,21 @@ in the same commit if it is ever made required.
 
 ## Build order
 
-**Slice 1 — the numbers. [agent]**
-*Goal:* know the floor before changing anything.
+**Slice 1 — the numbers, and the bar. [agent]**
+*Goal:* know the floor, and know where T3 Code stands, before changing
+anything.
 *Changes:* `main/index.ts` gains the `HEARTHSCALE_METRICS` sampler beside the
 existing `HEARTHSCALE_SHOT` block; `startPlatform` returns `childPids()`, which
 the sampler is the only caller of, so the `forks` column can see the app-host
 and connector forks `getAppMetrics` cannot; nothing else.
-*Verified:* run the six scenarios by hand on Simon's machine, read
-`<data>/metrics.jsonl`, and write the idle floor plus the per-realm, per-guest,
-per-headless-window and per-app-host costs into `PLATFORM.md` §16 as new rows.
+*Verified:* run the seven scenarios by hand on Simon's machine, read
+`<data>/metrics.jsonl`, and in the same sitting read T3 Code, Claude, Codex and
+LM Studio Bionic idle and with four sessions each holding a browser, by process
+tree. Write into `PLATFORM.md` §16: the comparison table, the idle floor, the
+per-realm, per-guest, per-headless-window and per-app-host costs, and the
+release ceiling stated against T3 Code's measured figures.
 
-**Slice 2 — close the unbounded caches. [blocked: open question 7, and only for
-the realm eviction; the rest is agent work]**
+**Slice 2 — close the unbounded caches. [agent]**
 *Goal:* memory stops growing with use.
 *Changes:* `main/realms.ts` — the idle close timer, `webContents.close()`, map
 deletion, close on disable/revoke/delete. `main/index.ts` — headless idle reap,
@@ -1266,42 +1480,45 @@ read before, after, and three minutes later; fill a disk to freeze one session,
 leave it past `SESSION_IDLE_MS`, then append again and confirm it is still
 refused.
 
-**Slice 4 — packaging, the tray, and the one shutdown path. [agent; the
-uninstall page's copy is Simon's to amend, and it is written out below]**
+**Slice 4 — Windows packaging, the tray, and the one shutdown path. [agent]**
 *Goal:* an installed Hearthscale that runs entirely from its own tree, and a
-shutdown that drains.
+shutdown that drains. The one piece of user-visible installer copy it writes —
+the uninstall page — is drafted below for Simon to amend before the build.
 *Changes:*
 - A root `.npmrc` with `node-linker=hoisted`, and one `pnpm install`.
 - `electron-builder` added to `apps/desktop`; a `package` script that runs the
   same step list as the release job's `build`.
 - `build` block in `apps/desktop/package.json`: appId, productName,
   `artifactName`, `files`, `extraResources` for `host/app-host.cjs`,
-  `bundled/`, `ui/`, `themes/`, `fonts/`, `icon.ico`, `icon.png`,
-  `bin/hearthd.exe`, `bin/hearthscale-inference.exe`, `inference/catalog.json`
-  and `inference/engines/`; `asarUnpack` globs
-  `**/node_modules/@napi-rs/keyring*/**` and
-  `**/node_modules/@anthropic-ai/sandbox-runtime/**`; NSIS per-user with
+  `host/iroh-endpoint.cjs`, `bundled/`, `ui/`, `themes/`, `fonts/`, `icon.ico`,
+  `icon.png`, `bin/hearthd.exe`, `bin/hearthscale-inference.exe`,
+  `inference/catalog.json` and `inference/engines/`; `asarUnpack` globs
+  `**/node_modules/@napi-rs/keyring*/**`,
+  `**/node_modules/@anthropic-ai/sandbox-runtime/**` and
+  `**/node_modules/@number0/iroh*/**`; NSIS per-user with
   `oneClick: false`, `differentialPackage: true`, an `installer.nsh` uninstall
   page, the PATH entry and the `WM_SETTINGCHANGE` broadcast.
 - `tools/release/stage-inference.mjs`, run by hand for this slice:
   `node tools/release/stage-inference.mjs` copies
   `$CARGO_TARGET_DIR/release/hearthd.exe`, the Tauri dashboard executable, the
-  three Windows x64 engine directories and `catalog.json` into
+  Windows x64 engine directories and `catalog.json` into
   `apps/desktop/resources/{bin,inference}`. It exists because
   `CARGO_TARGET_DIR` is outside the repository by house rule, so no
   `extraResources` entry can name a fixed repo-relative source.
 - `main/index.ts:67-68,147-149,186` rewritten onto `process.resourcesPath` —
   the repository climbs **deleted**; `appHostPath` resolved to
-  `resources/host/app-host.cjs`.
+  `resources/host/app-host.cjs`, and `irohWorkerPath` to
+  `resources/host/iroh-endpoint.cjs`, because the dialer's default resolves the
+  worker relative to the platform source and the bundler moves it.
 - A `hearthp` bundle step (esbuild, already a dependency of `apps/hearthp`) and
   `hearthscale.cmd`.
 - `hearthd` supervision: the `/control/health` probe, the spawn, the restart
-  policy of D-c, and `POST /local/quit` on shutdown.
+  policy above, and `POST /local/quit` on shutdown.
 - The tray ("Open Hearthscale", "Quit Hearthscale"), and the
   `window-all-closed` 2000 ms race **deleted**.
-- `packages/platform/src/boot.ts` — the two-phase `close({ drainMs, onDraining })`
-  of D-g; `stopAccepting()` on the routes that start work;
-  `scheduler.close()` moved into phase 1.
+- `packages/platform/src/boot.ts` — the two-phase
+  `close({ drainMs, onDraining })`; `stopAccepting()` on the routes that start
+  work; `scheduler.close()` moved into phase 1.
 
 *The uninstall page's copy, for Simon to amend before the build:*
 
@@ -1318,6 +1535,11 @@ shutdown that drains.
 2. Open a session (proves the keychain resolved through the packaged tree) and
    run one `bash` tool call (proves the sandbox helper found its vendored
    `srt-win.exe`).
+2a. Add this machine's own `hearthd` as a remote provider through the shipped
+   route and run a turn on it (proves `@number0/iroh`'s N-API binary unpacked
+   and that `irohWorkerPath` reached `resources/host/iroh-endpoint.cjs`; the
+   dialer is what plan 03 slice 6 built, and it fails in a packaged tree in
+   exactly one way, silently, if either is missing).
 3. Kill `hearthd` from Task Manager and confirm it comes back with backoff;
    kill it five times inside ten minutes and confirm it stops coming back and
    the Compute page names the last exit code with a Retry.
@@ -1334,28 +1556,31 @@ shutdown that drains.
    closes it, removes the install tree, and leaves `%LOCALAPPDATA%\Hearthscale`
    untouched and named on screen.
 
-**Slice 5 — the updater, against the mock feed. [blocked: open question 9, how
-a user learns an update is ready]**
+**Slice 5 — the updater, against the mock feed. [agent]**
 *Goal:* the whole in-app update flow, provable without a public release.
 *Changes:* `electron-updater` added; `main/updates.ts` (reducer + effects +
 mutex + poller); the `hs:update:*` IPC and the preload members;
-`<shared>/updates.json`, written one key at a time; the General page's Updates
-section replacing the `comingSoon` row; the badge open question 9 chooses; the
-install sequence of D-g over the `close({ drainMs, onDraining })` Slice 4
-built, and `before-quit-for-update`; `tools/release/mock-update-server.mjs` and
-`HEARTHSCALE_MOCK_UPDATES`.
-*Verified:* with the mock server serving a higher version — check finds it,
-Download shows progress that moves in 10 % steps, Restart drains a running turn
-("Finishing 1 turn…" counting down as it drains), the app relaunches on the new
-version, and the badge is gone. Then: start a turn that will outlast 30 s,
-press Restart, and confirm the bound cuts it and one named log line says how
-many turns were still running. Then: kill the network mid-download and confirm
-the row returns to `available` with a message; switch channels while
-downloading and confirm the action is ignored; flip only the automatic-check
-toggle and confirm `updates.json` gained `auto` and **not** `channel`.
+`<shared>/updates.json`; the General page's Updates section replacing the
+`comingSoon` row; the three title-bar marks — three `remix()` roles in
+`packages/ui/src/shell-icons.tsx`, three `.design-sync/config.json` entries,
+one regenerated `remix-paths.ts`, and the fourth `UtilityButton` left of Help
+in `TitleBar.tsx`; the `ShellConfirm`; the install sequence over the
+`close({ drainMs, onDraining })` Slice 4 built, and `before-quit-for-update`;
+`tools/release/mock-update-server.mjs` and `HEARTHSCALE_MOCK_UPDATES`.
+*Verified:* with the mock server serving a higher version — the accent
+`download-2-fill` mark appears left of Help, pressing it starts the download
+and the mark becomes a progress frame that moves, the finished download turns
+it into the restart mark, pressing that raises the confirmation, confirming
+drains a running turn ("Finishing 1 turn…" counting down), the app relaunches
+on the new version and the mark is gone. Then: start a turn that will outlast
+30 s, press Restart, and confirm the bound cuts it and one named log line says
+how many turns were still running. Then: kill the network mid-download and
+confirm the row returns to `available` with a message, and that the title bar's
+mark returns with it; press the mark twice quickly and confirm the second press
+is ignored; turn the automatic check off and confirm no further request leaves
+the machine.
 
-**Slice 6 — Windows signing. [blocked: an Azure Trusted Signing account in
-Simon's name]**
+**Slice 6 — Windows signing. [blocked: an Azure Trusted Signing account]**
 *Goal:* a signed installer, and a verified signature check on update.
 *Changes:* `win.azureSignOptions`, `win.publisherName`, the `afterPack` signing
 pass over `resources\bin\` and `resources\inference\engines\`, the
@@ -1377,46 +1602,88 @@ enumerate-the-signed-set line in the release checklist.
    Windows behaviour for an inherited environment.
 5. Run one real update from a signed build to a signed build.
 
-**Slice 7 — the release pipeline. [needs Simon: the releases repository's owner
-and name]**
+**Slice 7 — the release pipeline. [blocked: the releases repository and its PAT]**
 *Goal:* a tag produces a signed, uploaded release with no local steps.
-*Changes:* the public releases repository; the PAT secret;
-`.github/workflows/release.yml` with `check_changes`, `preflight`, `build`,
-`release` — the upload step carrying `repository:`, the body written by the
-workflow, `generate_release_notes` **not** used;
-`tools/release/resolve-nightly-version.mjs`; `AGENTS.md` amended;
+*Changes:* the public `T-R3x3r/hearthscale-releases` repository; the PAT
+secret; `.github/workflows/release.yml` with `preflight`, the `build` matrix
+and `release` — the upload step carrying `repository:`, the body written by the
+workflow, `generate_release_notes` **not** used; `AGENTS.md` amended;
 `PLATFORM.md` §12 tree amended; the release checklist appended to §13. **And
 the dead download path deleted in the same commit:**
 `apps/api/src/routes/downloads.ts`, its `app.use` at `app.ts:52`,
 `config.clientDmgPath` and `config.clientWindowsExePath`, and
 `apps/landing/src/download.ts`'s sign-in branch — `download.ts` becomes the
-public release URL and `landingOs()`.
+public release URLs and `landingOs()`.
 *Verified:* push `v0.1.1`; the workflow builds, signs and uploads to the
 releases repository; the release page shows the written body and both asset
 names; the stable unversioned URL downloads the installer with no sign-in; the
 installed 0.1.0 offers 0.1.1 from the real feed and installs it; the landing's
 Download button reaches the same file signed out.
 
-**Slice 8 — the nightly channel end to end. [blocked: open question 8, does
-Nightly ship at launch?]**
-*Goal:* Nightly is a real, switchable channel.
-*Changes:* the schedule trigger and the nightly version resolver wired; the
-channel chips wired to `hs:update:channel`; the one-check `allowDowngrade`
-window; the offer guard on `channelOf(version)`.
-*Verified:* switch to Nightly and take a nightly build; switch back to Stable
-and confirm the lower stable version is offered at once and installs; confirm a
-stable client never sees a nightly asset; **install the other channel's build
-directly from the releases page over a client that never chose a channel, and
-confirm it still updates** — the check that `updates.json` never pins a channel
-the user did not pick.
+**Slice 8 — the web deploy pipeline, restored for the merge. [agent]**
+*Goal:* the day the branch reaches `main`, `hearthscale.com` and the api
+deploy from the merged tree instead of silently freezing.
+*Changes:* `Dockerfile`, `.dockerignore`, `docker-compose.yml` and
+`.github/workflows/deploy.yml`, all authored on this branch and written to the
+shape decided above — the filtered four-package build, `apps/landing/dist` at
+`FRONTEND_DIST`, the allow-list `shippable` job, the installer-staging and
+broker plumbing deleted, no `ci.yml`. `AGENTS.md`'s CI sentence names two
+workflows and says both run no tests.
+*Verified:* `docker compose up --build` on this machine, then against the built
+image: the site loads, a `/docs/` page resolves with JavaScript disabled,
+`/app.schema.json` returns JSON, `/api/health` returns 200 and an unknown
+`/api/*` path returns the JSON 404. The live cutover runs after it, in this
+order, and its first two steps are not this plan's to decide: the origin the
+api answers on and the Google redirect URI (plan 03), the production database
+call (open question below), then the push to `main`, then the Cloudflare
+hostnames, then a deploy polled on a URL only the new image serves.
 
-**Slice 9 — macOS. [blocked: a Mac to verify on, and the Developer ID identity
-of §14]**
-*Goal:* a second platform, on the same one version.
-*Changes:* `mac` block with `dmg` **and** `zip`, hardened runtime,
-entitlements, `notarytool`; the macOS leg of the build matrix; arm64 only.
-*Verified:* install from the DMG on a Mac, update once, and confirm the app
-relaunches by itself.
+**Slice 9 — macOS. [blocked: a Mac to verify on, and the Apple identity]**
+*Goal:* the second platform, on the same one version.
+*Changes:* the `mac` block — `dmg` **and** `zip`, `hardenedRuntime`,
+`notarize`, the two entitlements, `identity` — arm64 only; the `afterSign`
+pass over every Mach-O under `Contents/Resources`; `asarUnpack` covering
+`**/*.node`; `node-pty`'s `spawn-helper` keeping its executable bit; the macOS
+leg of the build matrix with the `.p12` and the App Store Connect key in
+secrets; `stage-inference.mjs` staging the macOS arm64 engine set.
+*Verified:* install from the DMG on a Mac; Gatekeeper shows Simon's name and no
+right-click is needed; `codesign --verify --deep --strict --verbose=2` and
+`spctl -a -t exec -vvv` pass on the shipped bundle; enable an app, open a
+session and run one `bash` call; update once and confirm the app relaunches by
+itself. **Plan 06's terminal pass runs here** because this is the machine that
+can show it: open a Terminal panel and confirm `$SHELL` selection, the
+`spawn-helper` executable bit and the signed `.node`.
+
+**Slice 10 — Linux. [blocked: an Ubuntu 24.04 desktop to verify on]**
+*Goal:* the third platform, and a first run that survives its two traps.
+*Changes:* the `linux` block with the AppImage target and the freedesktop icon
+set; the `ubuntu-22.04` leg of the build matrix; `stage-inference.mjs` staging
+the Linux x64 engine set; the `/etc/apparmor.d/` profile shipped beside the
+artefact; `download.ts` gaining the third arm.
+*Verified:* on a stock Ubuntu 24.04 desktop — the AppImage launches after the
+documented `libfuse2t64` and AppArmor steps and reports the exact missing piece
+before them; a `bash` tool call is fenced rather than asking; an update
+downloads and relaunches with `APPIMAGE` set; and an extracted copy reports the
+named updater error instead of pretending to be up to date. **Two checks belong
+to other plans and run here**, because this is the machine that can show them:
+plan 06's terminal pass — `$SHELL` selection, the `spawn-helper` executable bit
+and the signed `.node` — and plan 03's, stopping the Secret Service daemon,
+running `hearthscale account link` and confirming the `secret-store-unavailable`
+answer slice 3 built.
+
+**Slice 11 — the Hearthscale Server download. [needs Simon: the server SKU]**
+*Goal:* a machine can lend compute without installing the client.
+*Changes:* a second installer over the already staged tree, whose program is
+the Tauri dashboard shell and whose resources are `hearthd`, `catalog.json` and
+the engine set — **no Electron, no client**; its own tray, named "Quit
+Hearthscale Server"; its own uninstall entry, over the `inference` data root
+that already exists; the same version and the same signed set as the client's
+release, from the same workflow run.
+*Verified:* install Hearthscale Server beside Hearthscale Desktop on one
+machine and confirm **two** trays, each stopping only its own program, and that
+the client attaches to the server's `hearthd` on the loopback port instead of
+spawning its own. Reaching it from a second machine needs pairing, which the
+launch build does not carry.
 
 **There is no slice for `content-visibility`, transcript virtualisation or
 realm `sandbox: true.`** They are in the Deferred table and in `SOMEDAY.md`
@@ -1431,322 +1698,132 @@ guess that it might be needed.
 
 ## Open questions for Simon
 
-1. **Which public repository carries the releases?**
-   The feed's owner and name are baked into every shipped `app-update.yml`, and
-   changing them later means every installed client stops updating.
-   *Recommended:* a new public `T-R3x3r/hearthscale-releases` holding no source.
-   *If otherwise:* a `hearthscale` GitHub organisation costs nothing and reads
-   better on the download page, but every release URL a user has bookmarked
-   moves once; a generic provider behind Cloudflare R2 removes GitHub from the
-   product entirely but adds a bucket, a CDN and a bill.
+1. **Which Mac, which Linux desktop, and is the Apple membership current?**
+   macOS and Linux ship at launch, and GitHub's runners build, sign, notarise
+   and staple both without a Mac in the room — but rule 4 makes verification by
+   hand on the real machine the only kind there is. macOS needs a Mac: Apple's
+   licence permits macOS virtualisation only on Apple hardware, so no VM and no
+   runner substitutes for it, and on macOS the signature is a prerequisite of
+   the updater rather than a polish item. Linux needs a desktop session; WSL2
+   proves the sandbox and proves nothing about an AppImage.
+   *Recommended:* any Apple-silicon Mac on the current macOS, borrowed for a
+   week, which covers the whole macOS checklist; Ubuntu 24.04 LTS as the single
+   reference distribution in a Hyper-V guest, which Windows 11 Pro already
+   provides; and check the Apple membership §14 records — the identity expires
+   2027-02-01 and its private key cannot be reissued, so back up the signing
+   directory, and if the membership has lapsed, enrol again now as an
+   Individual in your own name, because enrolment is not instant and the
+   Developer ID certificate must exist before the first macOS release run.
+   *If otherwise:* a platform with no machine to verify on ships unverified,
+   which rule 4 does not allow, so it does not ship — and the download page,
+   the FAQ and `/docs/install/` claim two platforms instead of three.
+   *Blocks:* Slice 9 and Slice 10.
 
-2. **Do you sign up for Azure Trusted Signing, in your own name?**
-   Without a certificate, every download shows a SmartScreen warning **and** the
-   elevated sandbox step cannot ship, which under §9 means `bash` asks on every
-   call and the quiet tier does not exist.
-   *Recommended:* yes — $9.99/month, no hardware token, a service principal in
-   CI, and the "Individual, in the developer's own name" identity §14 already
-   decided. Budget for a government photo ID and a selfie check, and watch for
-   the reported Entra ID P2 licence requirement on the role assignment.
-   *If otherwise:* launch is Windows-unsigned, the installer cannot elevate, and
-   §9's quiet tier is struck from the launch scope in writing rather than left
-   implied.
+2. **Does Hearthscale Server ship as its own download at launch?**
+   Your tray answer distinguishes the all-in-one install from separate
+   Hearthscale Desktop and Hearthscale Server installs on one machine. The
+   second case only exists if a server download exists, and that download is a
+   second packaged program: `hearthd`, the dashboard and the engine set with no
+   client, its own tray, its own uninstall entry, over the `inference` data
+   root, built and signed in the same run as the client so the version and the
+   signed set stay one.
+   *Recommended:* yes — it is one more installer over a tree the release
+   already stages and signs, and it is what makes a spare machine useful
+   without installing a whole client on it.
+   *If otherwise:* the launch download is the all-in-one alone, one tray is the
+   only tray anyone sees, and the server download returns when a second machine
+   lends compute — which also needs pairing, which the launch build does not
+   carry.
+   *Blocks:* Slice 11.
 
-3. **Windows only at launch?**
-   macOS costs a second signing identity, a notarisation step, a 10×-billed
-   runner leg, and a Mac to verify on; and with no macOS sandbox provider every
-   shell command would ask.
-   *Recommended:* yes, Windows only; macOS is Slice 9 when a Mac exists.
-   *If otherwise:* Slice 9 moves before Slice 7, the Apple identity's
-   2027-02-01 expiry becomes urgent, and the landing's "macOS and Windows" copy
-   stays true instead of needing a fix.
-
-4. **Does the platform stay inside the Electron main process at launch?**
-   Splitting it out costs one Node process (~35-45 MB) against your "less
-   memory" ask and buys crash isolation plus the headless install.
-   *Recommended:* keep it in process and ship the tray, so closing the window
-   never stops serving; the seam already exists because the client attaches to a
-   live daemon when one is running.
-   *If otherwise:* Slice 4 grows a spawn-and-supervise step, the shutdown path
-   moves to `SIGTERM`, and the headless install comes back into launch scope.
-   *And the label, which is yours:* one tray now stops the client, the platform
-   inside it and `hearthd`. §3.3's wording is "Quit Hearthscale (platform)",
-   written for a machine with two trays. *Recommended:* "Quit Hearthscale".
-
-5. **How often may the product check for updates on its own, and does the
-   toggle ship on?**
-   Every check is a network call the product makes without being asked, against
-   "Nothing leaves the machine unless the user made it so". The default is the
-   difference between a product that calls out on first launch and one that
-   never does until asked.
-   *Recommended:* the toggle ships **on**; one check 15 seconds after start,
-   then every 6 hours; off means no call at all. The call is one HTTPS GET of
-   `latest.yml` — no identifier, no account, no body — and the row above the
-   toggle says when the last check ran, so it is visible rather than hidden.
-   *If otherwise:* shipping it **off** keeps §1 literal and costs the first
-   security fix its delivery, because nobody opens Settings to look; a shorter
-   interval is a one-constant change; making the check unconditional (no
-   toggle) needs a sentence in the privacy copy and contradicts §1 as written.
-
-6. **What memory number blocks a release?**
-   Without a written budget, "less memory usage" has no finish line.
-   *Recommended:* after Slice 1 measures it, state a ceiling in §16 —
-   proposed: the client plus the in-process platform stay under **600 MB**
-   working set at idle with chat open, one realm shown and no panel; a build
-   over it does not ship.
-   *If otherwise:* a higher number is fine if it is written down; no number at
-   all means the work never ends.
-
-7. **Is "an app you opened stays warm" part of the product?**
-   Realm eviction reloads an app's UI a minute after you leave it, and it can
-   lose whatever the app held only in its page. **The contract does not
-   guarantee otherwise**: §7.8's "an app never rigs a runtime capability up out
-   of its Node access" governs the backend, and §7.4 gives an app a `storage`
-   capability it *may* use, not a duty to use it. So this is a product choice,
-   not a rule already decided.
-   *Recommended:* evict at 60 seconds, and accept that an app which keeps state
-   only in its page loses it.
-   *If otherwise:* keep an LRU of three realms instead, which costs roughly one
-   renderer each and needs the number from Slice 1 to justify; or make the
-   guarantee real, which is a contract change — "a realm's UI state must
-   survive a reload; an app keeps what it needs in `storage`" — with the
-   §7.4/§7.8 edits it needs, and it must be listed under Canon changes rather
-   than assumed.
-   *Blocks:* Slice 2's realm eviction.
-
-8. **Does Nightly ship at launch, who is it for, and how often does it build?**
-   A nightly on a solo project can burn CI minutes for an audience of one, and
-   the research digest's recommendation is to start with one channel and add
-   `nightly` "only when someone other than Simon is running builds". The
-   retrofit is cheap: electron-builder writes `latest.yml` for the default
-   channel and `<channel>.yml` for any other, so adding it later adds one file
-   and renames nothing published.
-   *Recommended:* ship both, because you asked for it; one scheduled build a
-   day at 03:38 UTC, skipped when nothing changed, plus a manual dispatch.
-   *If otherwise:* Slice 8 is dropped from launch and returns whole when
-   someone else is running builds; every three hours matches T3 and costs
-   roughly eight times the minutes.
-   *Blocks:* Slice 8.
-
-9. **How does a user learn an update is ready?**
-   You singled out T3's in-app update flow, and T3's is a sidebar pill with a
-   spinner and a percentage plus a toast. This plan's default is much quieter,
-   and quiet means a user who never opens Settings never learns.
-   *Recommended:* the dot alone — a 6 px `--accent` dot on the title bar's
-   Settings mark while the status is `downloaded`, and nothing else. It is the
-   only option that adds no new component and no new icon role.
-   *Alternatives:* a sidebar row like T3's pill, which is a new component and
-   permanent chrome; a one-time card in the transcript, which puts product
-   news inside a user's record and would need a rule for what may appear
-   there; a system notification, which the shell already raises for `notify`
-   and costs nothing new, but interrupts.
-   *What binds each:* D8's "never the accent colour" governs the session status
-   glyph, not this, so the dot is allowed; D1's copy rules mean any row shows a
-   second line only when that line is data.
-   *Blocks:* Slice 5.
+3. **Is the production database migrated or replaced at the first deploy from
+   the merged tree?**
+   The merge is a fast-forward, so the first deploy after it is a breaking
+   change to a live origin rather than an update: `packages/db/drizzle/0010_relay_era_pruned.sql`
+   drops four relay-era tables and the api applies committed migrations on
+   startup. It is a one-way step on live data, and nothing in any plan or canon
+   document decides it.
+   *Recommended:* replace it. The relay-era product is deleted, its accounts
+   belong to a product that no longer exists, and a fresh database makes the
+   first deploy reversible in the only way that matters — the old one is still
+   there.
+   *If otherwise:* migrating keeps the waitlist and any linked device rows, and
+   it must be rehearsed against a copy first, because the drop cannot be
+   undone.
+   *Blocks:* Slice 8's cutover, and with it every documentation URL a client
+   ships.
 
 ---
 
-## Canon changes
+## What the older documents say that this plan supersedes
 
-Every line below is a change to a canon document, to be made in the same commit
-as the slice that earns it, dated 2026-09-05 or later.
+Each line is a statement in an older document that this plan makes false. No
+replacement wording is proposed here; the decisions above are the plan of
+record.
 
 ### `docs/PLATFORM.md`
 
-**§1 — the program table's coda.** Replace "**Three programs, two downloads,
-and a headless install.**" and the paragraph that follows with: *"Three planes,
-one download at launch. The Windows installer carries the client with the
-platform inside it, `hearthd`, and the inference dashboard; the server-app
-download and the headless install return when a second machine is supported.
-The launch build serves loopback only: it binds no iroh listener, so pairing, a
-paired remote surface and a remote engine are not in it."*
-
-**§2 rule 13 — the four consumers.** Strike the installer. It becomes:
-*"Three consumers render outside the Electron client: the api-served approval
-page, the server app's dashboard and `apps/landing`."* The installer is NSIS
-chrome; the designed first-run flow lives in the client, where `packages/ui`
-renders.
-
-**§3.3 — Updates.** Replace the bullet with: *"The desktop client and the
-platform ship in one tree and update together, through `electron-updater`
-against a public GitHub releases repository, on two channels — Stable and
-Nightly — whose membership is decided by the version string. Nothing downloads
-or installs without a press. Installing runs the one shutdown path first and
-waits up to thirty seconds for running turns to drain. A headless install
-updates with `hearthscale update`, which is not built."* The sentence *"`GET
-/hello` carries `build` and `api`; a client on another major gets a card naming
-the machine to update"* **stays as written and stays unbuilt**: with one
-installer the client and the platform are always the same build, so the card
-has no case to fire on until a client on one machine talks to a platform on
-another. The plan that builds a paired remote surface builds both.
-
-**§3.3 — Supervision.** **Strike** the clause *"On a local install the desktop
-client probes `hearthp.json`; a live daemon is attached, otherwise the
-installed `hearthp` is spawned and owned"* (line 207-209): it describes a
-separate `hearthp` process that the shipped product does not have, and leaving
-it beside the new sentence would put two opposite decisions in canon. Replace
-it with: *"On a local install the client hosts the platform in its own process.
-It still attaches to a live daemon that `hearthp.json` names — that is how a
-daemon started by hand on a development machine is used — but the installed
-product carries no separate `hearthp` program to spawn. The client spawns and
-owns `hearthd` when the loopback port does not answer, and reports a named
-error rather than spawning a second one when that port is held by something
-else. Closing the window leaves the client running behind one tray icon whose
-menu is 'Open Hearthscale' and 'Quit Hearthscale'; that Quit stops the client,
-the platform inside it and `hearthd`, which is everything this install runs."*
-The clause about each tray naming the program it stops is written for a machine
-with two trays and is kept for the split deployment.
-
-**§3.3 — the one shutdown path.** No wording changes; the sentence is already
-right and becomes true for the first time. Note in §13 that it is now built:
-`stopAccepting()`, then a bounded drain over the running-turn set, then the
-existing teardown, with the HTTP server and its event stream alive through the
-drain.
-
-**§3.5 — Packaging and install.** Rewrite the section:
-- *"One per-user NSIS installer, built by `electron-builder`, installing to
-  `%LOCALAPPDATA%\Programs\Hearthscale` with one HKCU uninstall entry and one
-  Start-menu shortcut. Its uninstaller never touches a data root and names, on
-  screen, the data it leaves behind and where it is."*
-- *"The payload is a GitHub release asset in the public releases repository.
-  One version and one signed set for the client, the platform, `hearthd`, the
-  dashboard and the engine binaries, stamped by the release workflow."*
-- *"Data roots are siblings under `%LOCALAPPDATA%\Hearthscale\{desktop,platform,inference}`."*
-  (`client` → `desktop`, matching `apps/desktop/src/main/platform/`.)
-- *"The engine set for the platform ships inside the installer, under the
-  program tree's `resources\inference\engines\`, so a first run works offline.
-  Only an optional pack the user chose to download lands in a data root."*
-  (This is plan 01 D4's rule, with the engine root moved out of the deleted
-  `…\Programs\Hearthscale\Inference\` folder.)
-- *"First-run onboarding runs in the client, not in the installer."*
-- Delete: the three program folders, "drawn from `packages/ui`", "the same
-  binary with `--uninstall`", "the payload is streamed from our own origin with
-  our own progress UI", "the three offerings are compositions assembled at
-  release".
-
-**§11 — the directory service.** Strike "the download endpoints" from *"`apps/api`
-and `packages/db` survive as the **device directory**, the download endpoints
-and the waitlist"* (line 1785). The payload is a public release asset, so the
-session-gated download routes have nothing left to serve and are deleted in the
-same commit.
-
-**§12 — the repository tree.** Add `.github/workflows/` ("the release workflow;
-it runs no tests") and `tools/release/` ("the nightly version resolver, the
-inference staging step and the mock update server"). Amend the `api/` line
-(1848) from *"the directory service, the download endpoints, the waitlist"* to
-*"the directory service and the waitlist"*.
-
-**§13 — Build status and the standing release script.** Add the packaging,
-signing, updater and performance slices, and record that §3.3's one shutdown
-path is built. Append to the release script: *"install the signed artifact into
-a scratch profile → the publisher name is shown and correct; enumerate every
-executable inside the bundle, `hearthd`, the dashboard and the engine binaries
-included → every one signed; read `resources/app-update.yml` → `publisherName`
-present; enable an app → its host forks; run one update from the previous
-signed build → the app drains, restarts and reports the new version."*
-
-**§14 — Open.** Strike "The Windows code-signing certificate" once the account
-exists. **Narrow the design pass**: *"The design pass for the installer and the
-onboarding flow"* loses its installer half, because D-a deletes the designed
-family installer and NSIS chrome is not a `packages/ui` surface. It becomes
-*"The design pass for the onboarding flow (the elevated step, self-pairing the
-supervising desktop, the chat app's enable card, the model-bundle choice, the
-data-root location check)."* The one piece of user-visible installer copy this
-plan writes — the uninstall page that names the data it leaves behind — is
-written out in Slice 4 for Simon to amend before the build. Leave "the
-user-visible download names" open; the artifact name
-`Hearthscale-Setup-<version>-x64.exe` is a file name, not a product name.
-
-**§16 — Evidence.** Add the rows Slice 1 measures: idle working set of the
-client with the platform in it; per-realm renderer; per-`<webview>` guest; per
-headless window; **per app-host fork**, from the `forks` column, against §16's
-existing "about 40-60 MB resident" estimate; `hearthp` heap per twenty opened
-sessions; and the release ceiling from open question 6.
+- §1, line 44 — **"Three programs, two downloads, and a headless install."**
+  The launch is one download per platform, carrying all three programs in one
+  installed tree; the server download is an open question and the headless
+  install is deferred.
+- §2 rule 13, lines 144-146 — **"Four consumers render outside the Electron
+  client: the installer, the api-served approval page, the server app's
+  dashboard and `apps/landing`."** The installer is electron-builder's own
+  chrome and renders nothing from `packages/ui`.
+- §3.3, lines 207-209 — **"On a local install the desktop client probes
+  `hearthp.json`; a live daemon is attached, otherwise the installed `hearthp`
+  is spawned and owned."** The installed product carries no separate `hearthp`
+  program to spawn.
+- §3.3, lines 215-216 — **"each tray names the program it stops — 'Quit
+  Hearthscale (platform)', 'Quit Hearthscale (inference)'."** The all-in-one
+  install has one tray that stops all three programs, and its label is "Quit
+  Hearthscale"; the rule survives, the example labels do not.
+- §3.3, lines 227-230 — **"The desktop client updates the daemon it
+  supervises. A headless install updates with `hearthscale update`."** The
+  client and the platform are one artefact and update together;
+  `hearthscale update` is not built. (The same bullet's `build` on `GET /hello`
+  is left alone: it stays in canon and stays unbuilt.)
+- §3.5, lines 252-257 — **"Programs install per user … to
+  `%LOCALAPPDATA%\Programs\Hearthscale\{Client,Platform,Inference}`"** and
+  **"Data roots are siblings under one
+  `%LOCALAPPDATA%\Hearthscale\{client,platform,inference}`"**. There is one
+  program folder, not three, and the client's data root is `desktop`.
+- §3.5, lines 258-260 — **"One installer for the family, drawn from
+  `packages/ui`: one HKCU uninstall entry and Start-menu shortcuts per program,
+  the same binary with `--uninstall` as the uninstaller."** Only the uninstall
+  entry and the data-root promise survive; the bespoke installer does not.
+- §3.5, lines 266-268 — **"The payload is streamed from our own origin with
+  our own progress UI; the three offerings are compositions assembled at
+  release."** The payload is a GitHub release asset and the progress UI is
+  electron-updater's.
+- §11, line 1785 — **"`apps/api` and `packages/db` survive as the device
+  directory, the download endpoints and the waitlist."** The download endpoints
+  are deleted; the payload is public.
+- §12, line 1848 — **"api/ the directory service, the download endpoints, the
+  waitlist."** The same deletion. §12's tree also names no `.github/`, no
+  `Dockerfile` and no `tools/release/`, all of which this plan adds.
+- §13 Slice 5, line 1953 — **"the sandbox, Windows only"** as the shape of the
+  product. macOS and Linux ship at launch; plan 05 builds their providers.
+- §14, line 2191 — **"The Windows code-signing certificate"** as blocked on a
+  human. The purchase is decided; only the account creation remains.
+- §14, line 2201 — **"The design pass for the installer and the onboarding
+  flow."** There is no bespoke installer to design; the onboarding half stands
+  and belongs to plan 12.
 
 ### `docs/DESKTOP.md`
 
-**§1 — three new decisions. The numbers are assigned when the slice lands**, not
-here: `DESKTOP.md` ends at D18 and every other launch plan also proposes D19
-upward, so whichever lands first takes the number. Inside this plan the three
-are referred to by name — **the Updates decision**, **the Realm-lifetime
-decision**, **the Per-session-memory decision** — so a renumbering costs
-nothing.
-
-- **The Updates decision.** *"Updates are `electron-updater` against a public
-  GitHub releases repository, on two channels, Stable and Nightly, whose
-  membership is a property of the version string. The client checks fifteen
-  seconds after start and every six hours while 'Check for updates
-  automatically' is on, and makes no update network call while it is off. It
-  never downloads and never installs on its own. The surface is one section on
-  the General page — the current version and a Check now button, the offer, the
-  progress, the Restart button, the automatic-check toggle and the channel
-  chips — and the badge open question 9 chooses. Release notes are a link to
-  the release page. Installing runs the platform's shutdown path, waits up to
-  thirty seconds for turns to drain, then quits and installs."* The toggle's
-  shipped default is whatever open question 5 answers, and it is written into
-  this decision rather than left to the build.
-- **The Realm-lifetime decision.** *"A realm is closed sixty seconds after it
-  is hidden, and at once when its app is disabled, revoked or deleted. Closing
-  destroys the renderer; detaching it does not. An app that keeps state only in
-  its page loses it on eviction; the contract gives an app a `storage`
-  capability but does not require a realm to persist its UI state."*
-- **The Per-session-memory decision.** *"`SessionMemory` is dropped when its
-  session is deleted and when its app is disabled. The renderer's favicon cache
-  is one module-level map capped at sixty-four origins, over the client's own
-  disk cache; a panel tab keeps the icon URL its guest reported."*
-
-**Slice 2's General rows.** Replace *"The three General rows (launch at login,
-start minimized, automatic updates) stay as `comingSoon` rows with no state and
-no write"* with *"Launch at startup and Start minimized stay as `comingSoon`
-rows. The updates row is replaced by the Updates section, and its label is
-'Check for updates automatically', because nothing installs on its own."*
-
-**§4, Not built.** Add: *"Release notes inside the app — trigger: someone other
-than Simon runs Nightly."*
+- Slice 2, lines 312-313 — **"The three General rows (launch at login, start
+  minimized, automatic updates) stay as `comingSoon` rows with no state and no
+  write."** The updates row becomes the Updates section, renamed "Check for
+  updates automatically"; the other two stay `comingSoon`.
 
 ### `docs/SOMEDAY.md`
 
-**Retire** the whole *Release engineering* entry — "CI for build, packaging and
-signing only (not tests); 'should this run' and 'did it pass' are two jobs,
-never one trigger filter. The family installer's design pass. Payload hosting."
-The first clause lands in `PLATFORM.md` §12/§13 as built; the family installer
-is struck by D-a; payload hosting is answered by the releases repository.
-
-**Fires, and is handed to another plan:** *Backup, export and delete-everything*
-— its trigger is "the first install by someone outside the project", and this
-plan is what makes that possible.
-
-**New entries, each with its trigger:**
-
-- *macOS and Linux packaging.* Trigger: a Mac to verify on; for Linux, a user
-  who asks and a sandbox provider that is not `none`.
-- *The headless install and `hearthscale update`.* Trigger: a machine with no
-  screen that must serve.
-- *The server-app download as its own SKU.* Trigger: a second machine lending
-  compute. (The dashboard itself ships in the launch installer; what waits is
-  a download that carries `hearthd` and the dashboard **without** the client.)
-- *Release notes in the app.* Trigger: someone other than Simon runs Nightly.
-- *Staged rollouts (`stagingPercentage` in the manifest).* Trigger: more
-  installs than can be watched by hand.
-- *A user-visible resource panel and a `sysinfo` process sampler.* Trigger: a
-  support question this plan's `hearthscale doctor` output cannot answer.
-- *React Compiler, transcript virtualisation, and `content-visibility: auto`
-  with `contain-intrinsic-size` on collapsed tool blocks.* Trigger: Slice 1 or
-  Slice 3 measurement naming renderer CPU or Blink memory as the binding
-  limit.
-- *Realms at `sandbox: true`.* Trigger: a per-realm floor high enough to pay for
-  giving up ESM preloads.
-- *The browser panel off `<webview>` and onto `WebContentsView`.* Trigger:
-  Electron announcing a removal date, or a guest bug that the DOM-owned
-  lifetime causes.
-
-### `AGENTS.md`
-
-Lines 12-13, *"There are no CI workflows. Nothing is checked automatically"*,
-become: *"One CI workflow exists: `.github/workflows/release.yml` builds, signs
-and publishes releases. It runs no tests. Everything else is still checked by
-hand."*
+- Release engineering, lines 188-190 — **"CI for build, packaging and signing
+  only (not tests) … The family installer's design pass. Payload hosting."**
+  The first clause is built as two workflows, the family installer is deleted,
+  and payload hosting is the public releases repository.
 
 ---
 
@@ -1754,14 +1831,14 @@ hand."*
 
 | Deferred | Trigger that brings it back |
 | --- | --- |
-| macOS packaging, notarisation and the DMG+ZIP pair | a Mac to verify on |
-| Linux packaging (AppImage) | a user who asks, and a Linux sandbox provider that is not `none` |
+| A second release channel (Nightly): the version regex, the offer guard, the channel setting and a scheduled build | someone other than Simon running pre-release builds. Adding it is one more manifest file and renames nothing published |
 | The headless install and `hearthscale update` | a machine with no screen that must serve |
 | Splitting `hearthp` into its own process | the headless install, or a platform crash that takes the window with it |
-| The server-app download as its own SKU — `hearthd` and the dashboard without the client (both ship inside the launch installer) | a second machine lending compute |
-| Pairing, paired remote surfaces and remote inference — the iroh listener stays off in the launch build | plan 03's successor, a second machine, and the packaging entries `@number0/iroh` and an explicit `workerPath` for `iroh-endpoint.cjs` need |
-| Evicting an idle app-host fork | scenario 6 pricing a host high enough that three idle apps matter, with Simon's answer on what an app may assume about staying warm |
-| Release notes rendered in the app | someone other than Simon runs Nightly |
+| The iroh **accept** listener, §6.5 pairing and paired remote surfaces — the launch build dials and accepts nothing | plan 03's successor and a second machine. The dial half ships: `@number0/iroh`, its N-API binary and `iroh-endpoint.cjs` are in the payload with an explicit `workerPath` |
+| macOS x64 and Linux arm64 | a user on either, and an engine table row for it |
+| `deb`, `rpm`, `flatpak` and `snap` Linux targets | a distribution relationship worth the packaging it costs |
+| Evicting an idle app-host fork | scenario 6 pricing a host high enough that three idle apps matter |
+| Release notes rendered in the app | a release whose changes someone other than Simon must read |
 | Staged rollouts | more installs than can be watched by hand |
 | A user-visible resource panel; a Rust `sysinfo` sampler | a support question `hearthscale doctor` cannot answer |
 | React Compiler; transcript virtualisation; `content-visibility` | Slice 1 and Slice 3 numbers naming renderer CPU or Blink memory as the limit. There is no slice for these; a deferred item is not also scheduled |

@@ -1,8 +1,8 @@
 # 03 — Account and device pairing
 
-Planned 2026-09-05. Branch `feat/greenfield`, HEAD `f7fbde2`. This is a plan.
-It contains no implementation code. Simon reads and amends it before any build
-starts.
+Planned 2026-09-05, and decided the same day. Branch `feat/greenfield`, HEAD
+`f7fbde2`; nothing outside `docs/` has changed since. This is a plan. It
+contains no implementation code.
 
 ---
 
@@ -14,6 +14,12 @@ starts.
 > hearthp auto discover each other, so no need for the iroh ip and so on. later
 > when we have a paid plan this will expand but this is all for now and the
 > account.
+
+**The account is for a remote engine, and for nothing else.** On one machine
+`hearthp` and `hearthd` find each other at the well-known loopback port with no
+account, no sign-in and no network, and they always will. Adding a computer
+does not take the local engine away either: **two computers can serve models at
+the same time** — this one and one you linked (decided 2026-09-05).
 
 ---
 
@@ -59,16 +65,30 @@ was re-read in the repository at HEAD `f7fbde2`.
   for a full-authority remote surface exists. That is a rule, not a schedule
   item." §4.6 is that threat model, but §13 records that every entry point
   still passes `iroh: false`.
-- §14 keeps open: "Pricing numbers, legal, the trademark check, the enterprise
-  per-seat rate", "Relay hosting… directory hosting", the operator console, and
-  — blocked on a human — "The domain: registry lock and CAA, one decision for
-  the api and the OAuth client document."
+- §14 keeps open pricing, relay hosting, directory hosting and the operator
+  console. This plan assumes none of them. §14's remaining line for this
+  category — "The domain: registry lock and CAA, one decision for the api and
+  the OAuth client document" (`docs/PLATFORM.md:2198`) — is answered here: the
+  origin is the apex `https://hearthscale.com` (decided 2026-09-05).
 
-### The cloud half — built, never deployed from this branch
+### The cloud half — built, and deployed from `main`
+
+**The branch merges to `main` (decided 2026-09-05), so there is a pipeline
+again.** `apps/api` and the site reach the internet through `main`'s existing
+deployment: `.github/workflows/deploy.yml` → one AWS Lightsail container
+service (`hearthscale`, `eu-west-2`, nano, scale 1) → Caddy → a Cloudflare
+Tunnel, with Postgres on PlanetScale
+(`_research/codebase-main-deploy.md` §2). The merge is a fast-forward — `main`
+is an ancestor of this branch, 229 commits behind and none ahead — so it is one
+push, and `main`'s tree becomes this tree. That is the danger rather than the
+difficulty: this branch deleted every workflow, so after the fast-forward
+nothing deploys and nothing says so. Restoring and rewriting the pipeline is
+plan 10's deploy slice; this plan owns what the api image must contain and the
+origin the api answers on.
 
 | Piece | File | State |
 | --- | --- | --- |
-| Better Auth, Google only, fail-soft when env is absent | `apps/api/src/auth/auth.ts` | Works. `baseURL` is `PUBLIC_URL`, which the deleted deploy set to `https://app.hearthscale.com`. |
+| Better Auth, Google only, fail-soft when env is absent | `apps/api/src/auth/auth.ts` | Works. `baseURL` is `PUBLIC_URL`, which the live deployment still sets to `https://app.hearthscale.com` (`_research/codebase-main-deploy.md` §2.5); slice 7 moves it to the apex. |
 | `POST /api/link/start` | `apps/api/src/routes/link.ts:73-98` | Validates `endpointId` as 64 lowercase hex, `name` ≤ 64, `codeChallenge` as 64 hex. 10 starts per IP per minute. Pending links live in process memory (`link.ts:34-36`). |
 | `GET /api/link/:id` — the approval page | `link.ts:100-133`, `page()` at `215-237` | Hand-written inline HTML with the brand mark and hard-coded colours. Signed out it says "Sign in to your Hearthscale account in this browser" and links to `/`, **where no sign-in exists**. |
 | `POST /api/link/:id/approve` | `link.ts:134-147` | Sets `approvedBy` from the Better Auth session. |
@@ -86,7 +106,8 @@ above: PKCE-shaped verifier and challenge, `open::that` on the approval URL,
 an ed25519 signature by the device key, and a poll of `complete` every 2 s up
 to 300 times. It stores `{ token, apiBase }` in a plain file
 `device-token.json`. `api_base()` (`link.rs:14`) defaults to
-`https://app.hearthscale.com` — the deleted web app. Its local routes are
+`https://app.hearthscale.com`, the host the live pre-greenfield deployment still
+answers on and the one the apex replaces. Its local routes are
 `/local/account`, `/local/link`, `/local/unlink`, `/local/directory`
 (`server.rs:493-549`), and the Tauri dashboard draws the card
 (`apps/inference/shell/ui/src/App.tsx:496-555`).
@@ -120,7 +141,7 @@ to 300 times. It stores `{ token, apiBase }` in a plain file
 ### How `hearthp` finds `hearthd` today
 
 - Loopback, at the well-known port: `LOOPBACK_PORT = 7283`
-  (`packages/contract/src/index.ts:13`), `LoopbackProvider`
+  (`packages/contract/src/index.ts:12`), `LoopbackProvider`
   (`packages/platform/src/inference.ts:31`).
 - A remote engine seam exists and nothing drives it. `boot.ts:159-189` reads
   `<data>/inference.json` for `{ remote: { endpointId, relayUrl?,
@@ -136,7 +157,8 @@ to 300 times. It stores `{ token, apiBase }` in a plain file
 1. **The approval page's signed-out branch leads nowhere.** It links to `/`,
    the marketing site, which has no sign-in. There is no working sign-in page
    on any live origin.
-2. **`link.rs` points at a deleted host** (`link.rs:14`).
+2. **`link.rs` points at the origin this product leaves behind** (`link.rs:14`):
+   `https://app.hearthscale.com`, which serves the pre-greenfield product.
 3. **`linkedDevice` has no `kind`**, so the directory cannot tell a `hearthp`
    row from a `hearthd` row (§11 requires it).
 4. **No route returns the account name**, which §11's Account card shows.
@@ -160,8 +182,12 @@ to 300 times. It stores `{ token, apiBase }` in a plain file
 10. **`SurfaceStore.noteAddresses` is dead code** (`surfaces.ts:50-55`, no
     caller). It belongs to the remote-surface work, not to this plan, but rule
     2 applies to whoever touches that file next.
-11. **The api deploys from `main`, and this branch never merges.** Nothing in
-    §11 has ever run against a deployed api.
+11. **After the merge, nothing deploys and nothing says so.** This branch
+    carries no `.github/`, so the fast-forward removes `main`'s pipeline rather
+    than breaking it: no run is queued, no run fails, and `hearthscale.com`
+    keeps serving the image built on 2026-08-12
+    (`_research/codebase-main-deploy.md` §5). Nothing in §11 has run against a
+    deployed api yet.
 12. **The dial worker binds a full listener.** `iroh-endpoint.cjs:58-77` calls
     `iroh.presetN0`, `builder.alpns([ALPN, PAIR_ALPN])`, `bind()` and
     `online()` **before** the `if (workerData.mode === 'dial') return;` guard.
@@ -172,12 +198,12 @@ to 300 times. It stores `{ token, apiBase }` in a plain file
     the `relay()` closure (`287-299`) serves `GET /inference/:what`,
     `GET /v1/models` and `POST /v1/chat/completions` from that captured string.
     A swapped provider would leave every one of those routes on the old engine.
-14. **`/inference/:what` owns the whole `/inference/*` space.**
-    `server.ts:305-309` maps `health`, `models`, `usage` and answers 404 "no
-    such inference route" for everything else, so a sibling `/inference/engine`
-    is shadowed or shadowing, depending on registration order.
+14. **`/inference/:what` owns the whole `/inference/*` space.** The map at
+    `server.ts:301-305` names `health`, `models` and `usage`, and the route at
+    `:306-310` answers 404 "no such inference route" for every other name, so
+    no sibling route can be registered under `/inference/` at all.
 15. **A dial failure at boot silently runs inference here.**
-    `boot.ts:159-188` wraps the whole remote-engine setup in `try { … } catch
+    `boot.ts:165-189` wraps the whole remote-engine setup in `try { … } catch
     { }` with the comment "No remote-engine config; the loopback engine is
     used". A chosen engine that cannot be reached becomes this computer's
     engine with no word to anyone — rule 3's "fallback branch keeping an old
@@ -196,6 +222,12 @@ to 300 times. It stores `{ token, apiBase }` in a plain file
     `self.id` only, and §11 fixes that as canon: the device token "authorizes
     exactly listing the account's devices and unlinking itself"
     (`docs/PLATFORM.md:1808`).
+
+**Items 7 and 13 to 17 belong to plan 02's provider registry**, which replaces
+`packages/platform/src/inference.ts` with one record per provider, moves the
+`/v1` relay's base URL and the `create_image` tool onto it, deletes
+`<data>/inference.json` and gives every turn a resolved provider id. This plan
+states what it needs from that registry and builds none of it.
 
 ---
 
@@ -239,30 +271,39 @@ platform that has never bound the iroh listener still has a stable identity.
 Linking itself binds nothing: it is `node:crypto` over the same 32 bytes (A3).
 
 **But the dial worker binds, and today it accepts and publishes.**
-`packages/platform/host/iroh-endpoint.cjs:58-77` runs one `main()` for both
-modes: `iroh.presetN0(builder)`, `builder.alpns([ALPN, PAIR_ALPN])`,
-`await builder.bind()` and `await endpoint.online()` all run **before** the
-`if (workerData.mode === 'dial') return;` guard. A dial-only worker therefore
-advertises `hearthscale/1` and `hearthscale-pair/1`, and under the N0 preset it
-publishes a signed packet with its relay URL and its direct IP addresses to
+`packages/platform/host/iroh-endpoint.cjs:59-78` runs one `main()` for both
+modes: `iroh.presetN0(builder)`, `builder.alpns([ALPN, PAIR_ALPN])` (`:63`),
+`await builder.bind()` (`:64`) and `await endpoint.online()` (`:65`) all run
+**before** the `if (workerData.mode === 'dial') return;` guard (`:78`). A
+dial-only worker therefore advertises `hearthscale/1` and `hearthscale-pair/1`,
+and under the N0 preset it publishes a signed packet with its relay URL and its
+direct IP addresses to
 `dns.iroh.link` every five minutes with a 30-second TTL. That is the same key
 the directory row names, and the directory hands that id to every device on the
 account.
 
 **Slice 6 narrows the worker.** In `mode: 'dial'` the endpoint binds with an
 empty ALPN list, advertises neither the platform ALPN nor the pairing ALPN, and
-the `for (;;) acceptNext()` loop is unreachable. After that narrowing the
-honest sentence is *the endpoint is bound to dial and accepts nothing* — not
-"the listener stays unbound", which is what the code would make false. §2 rule
-14 ("`hearthp` binds no iroh listener before… a written threat model for a
-full-authority remote surface exists. That is a rule, not a schedule item.")
-holds because nothing can be dialed *to*.
+the accept loop at `:80` is unreachable. After that narrowing the honest
+sentence is *the endpoint is bound to dial and accepts nothing* — not "the
+listener stays unbound", which is what the code would make false. §2 rule 14
+("`hearthp` binds no iroh listener before… a written threat model for a
+full-authority remote surface exists. That is a rule, not a schedule item.",
+`docs/PLATFORM.md:147-149`) holds in substance because nothing can be dialled
+*to*, and the plan says plainly that in the letter it no longer holds.
 
-**The residual exposure is stated, not deferred.** Picking a remote engine
-starts publishing this machine's addresses to n0's DNS, which engages §1
-("Nothing leaves the machine unless the user made it so. No telemetry, ever.").
-`AGENTS.md` forbids deferring a foundational seam behind a trigger, so this is
-open question 9 and a dated §1 canon line, not a `SOMEDAY.md` entry.
+**Launch accepts the publication, and says so where it starts (decided
+2026-09-05).** Adding a computer starts publishing this machine's relay URL and
+direct addresses to `dns.iroh.link`, which engages §1 ("Nothing leaves the
+machine unless the user made it so. No telemetry, ever.",
+`docs/PLATFORM.md:76-79`). It is accepted because **adding the computer is the
+user act that starts it** and the platform publishes nothing before it: no
+listener binds, no packet is sent, and an install that never adds one never
+appears in n0's DNS. The Providers page carries that as one line of fact where
+the computer is added, and removing the computer closes the dialer, so the
+publication stops. The alternatives — the Minimal preset with addresses carried
+in the directory row, or a self-hosted `iroh-dns-server` — are in Deferred with
+their trigger.
 
 **A3. `hearthp` derives its endpoint id and signs with `node:crypto`, not with
 the iroh binding.** The iroh secret is 32 raw bytes, the seed of an ed25519
@@ -304,12 +345,12 @@ does this credential belong to" instead of two:
 
 The api base is one constant in the platform, overridden by `HEARTHSCALE_API`.
 The keychain account name is `core:device-token` everywhere in this plan — in
-the routes, in the pseudo code and in the §11 canon line — and it carries no
-origin suffix, because the record inside it already answers that question.
+the routes and in the pseudo code — and it carries no origin suffix, because the
+record inside it already answers that question.
 
 §15 rule 3 says "A bootstrap credential becomes a revocable record on first
 use; standing tokens rotate". **This token does not rotate, and the reason is
-written into canon.** §11 fixes what it authorizes: "listing the account's
+what it can do.** §11 fixes what it authorizes: "listing the account's
 devices and unlinking itself". A stolen copy therefore reads a list of public
 keys and can delete its own row — it grants nothing and reaches no
 conversation, no file and no key. Rotation would add a write path to the api
@@ -317,28 +358,36 @@ and a lock around read-refresh-store for no gain.
 
 ### B. The server side, and its exact minimum
 
-**B1. No new authentication vendor.** Better Auth, Google only, stays. The
-§11 link flow stays as written and as built. It is stronger than RFC 8628 and
-needs no provider feature.
+**B1. No new authentication vendor, and one sign-in provider.** Better Auth
+with Google only stays, decided 2026-09-05: it is deployed, canon names it, and
+it is one provider to keep correct. Apple and email sign-in are post-launch and
+are in Deferred. The §11 link flow stays as written and as built. It is
+stronger than RFC 8628 and needs no provider feature.
 
 **B2. `linkedDevice` gains one column: `kind: 'platform' | 'inference'`.** A
 machine has two identities (§11); the row must say which one it is, or the
 inference picker cannot filter. `POST /api/link/start` accepts `kind` and
 rejects anything else. `GET /api/directory/devices` returns it.
 
-**The migration clears the table, and `kind` has no default.** No row can be
-carried forward and none needs to be. Every `linked_device` row that exists was
-minted against `https://app.hearthscale.com` (`link.rs:14`), a host that no
-longer resolves, so its device token names an origin that cannot answer and the
-device must link again against the new one whatever the migration does. This
-branch also cannot read the deployed database — `apps/api` deploys from `main`,
-this branch never merges, and no verification here touches it — so any claim
-about what those rows hold is a guess, and rule 3 forbids both migration code
-for old records and an invented default hiding a missing input. The migration is
-therefore `delete from linked_device;` followed by
-`alter table linked_device add column kind text not null;`, with no default and
-no backfill. Every device links again, which is one browser round trip on each
-machine and the same act the person is about to perform anyway.
+**The migration clears the table, and `kind` has no default.** There is nothing
+in production to carry forward: `linked_device` is created by
+`packages/db/drizzle/0009_linked_device.sql`, which exists on this branch only —
+`main`'s `packages/db/drizzle/` ends at `0008_waitlist.sql` — and the api applies
+committed migrations at start, so the first deploy from the merged tree creates
+the table empty and this plan's migration follows it in the same start. The only
+rows anywhere are local, minted against a scratch api during verification, and
+each one names `https://app.hearthscale.com` (`link.rs:14`) or a `localhost`
+origin. Rule 3 forbids both migration code for old records and an invented
+default hiding a missing input, so the migration is `delete from linked_device;`
+followed by `alter table linked_device add column kind text not null;`, with no
+default and no backfill. Every device links again, which is one browser round
+trip on each machine and the same act the person is about to perform anyway.
+
+**That first deploy is breaking for a reason this plan does not own.**
+`packages/db/drizzle/0010_relay_era_pruned.sql` drops four tables the live
+pre-greenfield product still uses, and the api migrates on start. Whether the
+production database is migrated in place or replaced is a one-way step on live
+data, and it is open question 1.
 
 **B3. The account name rides the directory read.** `GET /api/directory/devices`
 answers `{ account: { name }, devices: [...] }`, joining `user.name` on the
@@ -392,9 +441,14 @@ Node imports it directly. It is less work than duplicating the styles, not more.
   (`packages/ui/src/theme.css:57,101`), which is what `ThemeRoot` renders, with
   the scheme resolved from `prefers-color-scheme`. A page that skips the wrapper
   paints unstyled.
-- How `packages/ui/dist` reaches the deployed container is a deploy question,
-  not a code question: the deploy carries no workspace build today (there is no
-  `Dockerfile` at HEAD). It belongs to slice 7 and to open question 2.
+- **How `packages/ui/dist` reaches the deployed container is answered.** There
+  is no `Dockerfile` on this branch, but the image the api ships in is built
+  from `main`'s, which runs a workspace build and then
+  `pnpm --filter @hearthscale/api deploy --prod --legacy /prod/api`
+  (`_research/codebase-main-deploy.md` §2.4). Making `@hearthscale/ui` a real
+  dependency of `apps/api` is exactly what carries the built package into
+  `/prod/api/node_modules`. This plan owns the dependency; plan 10's deploy
+  slice owns the Dockerfile, and must build `packages/ui` before that line.
 
 **The button needs a few lines of inline script, and the reason is Better Auth's
 own shape.** Social sign-in is `POST /api/auth/sign-in/social` with a JSON body,
@@ -420,16 +474,14 @@ from, already signed in. `trustedOrigins` is derived from `PUBLIC_URL` and
 `SITE_DOMAIN` (`config.ts:59-62`), and Better Auth validates `callbackURL`
 against it, so the api's own origin must be `PUBLIC_URL` (slice 2b).
 
-**Two pages use that button, because a first-time visitor has no link id.** The
+**One page carries that button, and there is no second sign-in surface.** The
 approval page is reachable only from a device that already has the client
-installed, and `apps/api/src/routes/downloads.ts:21-22` answers 401 to a visitor
-with no session — so without a second surface nobody can sign in to download the
-client in the first place. The api therefore serves
-`GET /api/signin?next=<path on this origin>`: the same renderer, the same one
-button, the same script, with `callbackURL` set to `next`. `next` is accepted
-only as a path on this origin, never as an absolute URL. The download page's own
-copy and its button belong to whoever owns that page; this plan supplies the
-destination it sends a signed-out visitor to.
+installed, which is the only moment a person needs an account. The installer
+download is public, and plan 10 deletes `apps/api`'s download routes and the
+landing's signed-out branch in one commit, so a visitor with no device has
+nothing to sign in for. A standalone `/api/signin` page would be a surface
+nothing sends anyone to. There is no separate account site, and the deleted web
+app is not replaced.
 
 **B5. Nothing else lands on the server.** No plan, no entitlement, no seat, no
 usage counter, no `lastSeenAt`, no expiry, no per-account limit. Pricing and
@@ -442,7 +494,6 @@ POST   /api/link/start     { endpointId, kind, name, codeChallenge } -> { linkId
 GET    /api/link/:id       -> HTML: sign in with Google, or approve this device
 POST   /api/link/:id/approve
 POST   /api/link/complete  { linkId, codeVerifier, signature } -> { status: 'pending' | 'linked', deviceToken? }
-GET    /api/signin?next=   -> HTML: sign in with Google, then return to `next`
 GET    /api/directory/devices  (Bearer device token) -> { account: { name }, devices: [{ endpointId, kind, name, self }] }
 DELETE /api/directory/device   (Bearer device token) -> 204
 ```
@@ -548,8 +599,11 @@ hand before any UI exists.
 
 ### D. The client: the profile mark
 
-**D1. The profile mark in the title bar opens the account menu.** It is the
-exact place the ask names, and it makes an inert control real. The menu uses
+**D1. The profile mark in the title bar opens the account menu** (decided
+2026-09-05). It is the exact place the ask names, it is one click, and it makes
+an inert control real. The account is not a settings page: a page would need a
+new `UiIconName` role, a `.design-sync/config.json` entry, a `CLASSES.md` row
+and a nav slot, for a surface with four rows in it. The menu uses
 the shell's existing anchored-menu vocabulary — `MenuSurface` with an anchor
 from `anchorFrom(key, e)`, both already imported and used a dozen times in
 `apps/desktop/src/renderer/src/shell/Shell.tsx:28,39,388,1142+` — so the menu
@@ -558,7 +612,7 @@ states are §11's card:
 
 | State | What the menu shows |
 | --- | --- |
-| Unlinked | One row: **Sign in and link**. Under it, one `HelpTip`-length line of fact and nothing more: "Linking makes this computer visible to your other computers. Everything here works without an account." |
+| Unlinked | One row: **Sign in and link**. Under it, one `HelpTip`-length line of fact and nothing more: "Linking lists your computers so they can use each other for inference. Everything here works without an account." |
 | Linking | "Waiting for approval in your browser…", a row that re-opens the approval URL, and **Cancel** (`DELETE /account/link`). |
 | Linked | The account name, then **Your computers** — one row per device with its name and its kind — then **Unlink**. The list is read-only: a row is not a control, because a device can only unlink itself. |
 | Linked, api unreachable | **Linked**, with no name — nothing on the device holds one (B3) — and one plain line: "Your computer list is not available right now." No error card, no retry spinner, and never an unlink. §1 makes "api unreachable" the normal state, so this is as calm as the unlinked card. |
@@ -586,208 +640,188 @@ says the renderer speaks "the same calls a paired remote surface makes". New
 route shapes therefore land in `packages/contract/src/platform.ts` beside
 `PlatformHello` and `SessionSummary` — `AccountState`
 (`{ linked, linking }`), `AccountDirectory`
-(`{ account: { name }, devices: AccountDevice[] }`), `AccountDevice`
-(`{ endpointId, kind, name, self }`) and, in slice 6, `EngineChoice`. The
-renderer types nothing locally.
+(`{ account: { name }, devices: AccountDevice[] }`) and `AccountDevice`
+(`{ endpointId, kind, name, self }`). The renderer types nothing locally.
 
 **D4. Device names are rendered as plain text.** A name reaches the directory
 from another machine. It is data, not markup (§4.4's rule for untrusted text).
 
+**D5. Onboarding asks once, and Skip costs nothing** (decided 2026-09-05).
+First run has an account step: "create an account", a **Skip** button, and one
+sentence of benefit — an account is what makes a second computer's compute easy
+to set up. **Plan 12 designs that step by hand, together with the installer.**
+This plan owns only what the step calls (`POST /account/link` and `GET
+/account`, section C) and the one claim the sentence may make: an account turns
+another computer's engine into a click instead of an address. It removes no
+local capability, so Skip must read as an ordinary choice and never as a
+warning — §1's offline guarantee is what makes that true, and E1 is what keeps
+it true.
+
 ### E. `hearthp` and `hearthd` find each other
 
-**E1. On one machine, nothing changes and the account is not involved.**
+**E1. On one machine there is nothing to sign in to** (decided 2026-09-05).
 §1's offline guarantee is explicit: same-machine discovery uses the well-known
 local port, never the directory. `hearthp` reaches `hearthd` at
-`127.0.0.1:7283`, signed in or not.
+`127.0.0.1:7283` (`LOOPBACK_PORT`, `packages/contract/src/index.ts:12`) on
+first run, signed in or not, with no network. **The account is never part of
+local inference**, and no surface in this plan may suggest that linking makes
+the local engine work better.
 
 **E2. Across machines, the directory removes the addresses, and only the
-addresses.** The account's inference computers are offered; the person clicks
+addresses.** The account's inference computers are offered; the person adds
 one; `hearthd` on that machine shows its own consent dialog once and writes a
 standing grant. §10 says the choice is a click, and §11 says possession of the
 listing grants nothing.
 
 **Say the true count.** The ask says "once authed hearthd and hearthp auto
-discover each other". The path this plan designs is **four human acts**, not
-one:
+discover each other". For a **remote** engine the path is **four human acts**,
+not one:
 
 1. Sign in and link `hearthp`, in a browser on the desktop machine.
 2. Sign in and link `hearthd`, in a browser on the engine machine (or from its
    terminal, E6).
-3. Pick the computer on the Providers page.
+3. Add the computer on the Providers page.
 4. Approve `hearthd`'s consent dialog, at the engine machine.
 
 What the account removes is the endpoint id, the relay URL and the IP
 addresses — the "iroh ip and so on" the ask names. Neither the link nor the
 consent goes away, and neither should: §2 rule 3 makes pairing the only act
 that creates authority, and §15 rule 22 says "A compromise is never marketed as
-the design." The same sentence goes into the "profile mark owns the account"
-decision so the canon text does not claim automatic discovery either.
+the design." The account menu's own line of fact says the same, so no surface
+claims automatic discovery.
 
-**E3. The engine choice is one new pair of routes and one reshaped file.**
+**E3. Two computers can serve models at once** (decided 2026-09-05). The engine
+is not a switch with one position. This computer's `hearthd` is one record in
+plan 02's provider registry, `hearthd`; every computer added from the
+account is another, `hearthd-<endpointId8>` — one path segment each, because
+plan 02 splits `<providerId>/<modelId>` on the first slash. Both serve into the one merged catalogue,
+both appear in the model picker, and a role default may name a model from
+either. Adding a computer neither replaces nor disables the local engine, and
+removing one leaves everything else where it was. A remote record whose engine
+is unreachable is one unreachable provider, not a broken product: the local
+models keep answering.
 
-```
-GET /inference/engine -> { engine: { endpointId, name } | null,
-                           localEndpointId: string,
-                           status: 'ok' | 'dialing' | 'refused' | 'unreachable',
-                           providerId }
-PUT /inference/engine    { endpointId, name } | null      // null returns to this computer
-```
+**E4. A computer is added as a provider record, and that is the whole
+mechanism.** Plan 02's registry owns the file, the record's life and the routes;
+this plan adds one record kind, `hearthd-remote`, and says what dialling it
+means.
 
-**`localEndpointId` is read from `http://127.0.0.1:7283/control/endpoint`, the
-fixed loopback daemon, and never through the plane.** `GET /control/endpoint` is
-on `hearthd`'s shared contract router (`server.rs:26`), so it is served over iroh
-as well as over loopback, and after E4 the relay reads the provider's base URL
-per request. A read through the plane with a remote engine attached would
-therefore answer the *remote* machine's id, the picker would fold the remote row
-into "This computer", and the real local engine would appear as a separate row —
-the exact confusion the fold exists to prevent. `LOOPBACK_PORT` is the contract
-constant 7283 (`packages/contract/src/index.ts:13`) and no plan moves it, so the
-platform reads that id there once at boot and holds it — presenting plan 01's
-`hearthd` bearer token, like every other loopback call it makes.
+- `POST /provider { kind: 'hearthd-remote', endpointId, label }` adds a
+  computer. The label is the name the directory showed, stored because it is
+  what the user saw, in the same spirit as a grant's label; it must survive an
+  unlink.
+- `DELETE /provider/:id` removes it, closes the `IrohDialer` and its worker and
+  unbinds the endpoint, so the machine stops publishing to `dns.iroh.link`.
+  Removal is refused while a turn is running on that record: nothing is queued
+  and nothing is migrated.
+- `POST /provider/:id/check` re-runs the probe below. It is the **Check again**
+  control plan 02 already gives every provider row.
 
-**`/inference/:what` is replaced by two explicit routes** —
-`/inference/health` and `/inference/models` — so `/inference/engine` is
-unambiguous whatever the registration order. The three-entry map at
-`server.ts:305-309` and its "no such inference route" 404 go with it; a wildcard
-that answers 404 for every name it does not know is not a route, it is a guard
-against a shape nobody needs. **`/inference/usage` is not re-registered:** it
-relays to `/control/usage`, which `hearthd`'s router does not serve
-(`server.rs:18-33`), so it has always answered `hearthd`'s 404. Plan 01 deletes
-it and strikes it from §6.3 (plan 01, line 694 and its §6.3 amendment), plan 01's
-slice 4 lands before this plan's slice 6, and writing it back as one of the
-explicit routes would restore dead code. A usage read, if one is ever wanted,
-belongs to the plan that owns `hearthd`'s routes.
+**No address is ever typed, and none is stored.** The record holds the endpoint
+id and the label, and nothing else: an endpoint id alone is dialable (the
+iroh constants above), and the ALPN is `hearthd`'s own constant
+`hearthscale/contract/0` (`apps/inference/hearthd/src/contract.rs:13`), never an
+input. A `hearthd` record's status carries its `endpointId`, this computer's own
+included, because E5's list is the only thing that needs to compare them.
+`hearthp` learns the local one from `http://127.0.0.1:7283/control/endpoint`
+(`apps/inference/hearthd/src/server.rs:26`) once at boot — over loopback,
+presenting plan 01's `hearthd` bearer token like every other loopback call it
+makes, and never through the plane, which after plan 02 answers for whichever
+provider the request names.
 
-`<data>/inference.json` becomes `{ engine: { endpointId, name } }`. The
-`relayUrl`, `directAddresses` and `alpn` fields are **deleted, not migrated**:
-an endpoint id alone is dialable (see the iroh constants above), and the ALPN
-is `hearthd`'s own constant, never an input. Absence of the file means the
-engine is this computer's, which is the decided design, not an invented
-default. `name` is stored because it is what the user was shown, in the same
-spirit as a grant's `label`; it must survive an unlink.
+**The add returns at once, because consent takes as long as a person takes.**
+`hearthd` holds a consent knock for up to 120 seconds before it refuses
+(`ask_consent`, `apps/inference/hearthd/src/iroh_srv.rs:112`, its timeout at
+`:125`), so an add that dialled in line would hang for two minutes. `POST
+/provider` therefore answers 202 with the new record, the dial and the probe run
+behind it, and the settled status arrives on plan 02's `provider/changed` event.
+The row is worded on its own at every step:
 
-**The pick returns at once, and every outcome has its own words.** `hearthd`
-holds a consent knock for up to 120 seconds before it refuses
-(`iroh_srv.rs:77-137`), so a `PUT` that dialed in line would hang for two
-minutes on the first pick. Instead `PUT` writes the record, answers 202
-immediately with `status: 'dialing'`, and the dial runs behind it. `GET` then
-reports the state, and each one is worded on its own:
-
-| `status` | What the page says |
+| The row's state | What the page says |
 | --- | --- |
-| `dialing` | "Waiting for <name> to approve this computer." |
-| `ok` | The machine name, and nothing else. |
-| `refused` | "<name> has not approved this computer. Approve it there and pick again." |
+| The probe is out | "Waiting for <name> to approve this computer." |
+| `ready` | The machine name, and the models it serves in the catalogue. |
+| `unauthenticated` | "<name> has not approved this computer. Approve it there and check again." |
 | `unreachable` | "<name> did not answer. It may be off, or not on a network this computer can reach." |
 
-`refused` says "has not approved", not "declined", because `hearthd` closes with
-the same reason whether the person declined or nobody was at the machine
-(`ask_consent` returns false on a decline and on its 120-second timeout alike,
-`iroh_srv.rs:112-137`). Naming a decline the platform cannot distinguish would be
-a guess presented as a fact.
+It says "has not approved", not "declined", because `hearthd` closes with the
+same reason whether the person declined or nobody was at the machine
+(`ask_consent` returns false on a decline and on its 120-second timeout alike).
+Naming a decline the platform cannot distinguish would be a guess presented as a
+fact. Both words are the registry's own status vocabulary, so this plan mints no
+new one.
 
 **A completed dial is not an approved dial, so the status comes from a probe.**
 `hearthd` completes the QUIC handshake first and asks for consent afterwards,
 closing the connection with code 1 and the reason `no grant` when the person
-declines or does not answer within 120 seconds (`iroh_srv.rs:69-86,112-137`). On
-the platform side `IrohDialer` resolves `ready` the moment the worker posts
-`dialed` (`packages/platform/src/iroh.ts:249-252`), and the worker posts it as
-soon as `endpoint.connect()` returns (`host/iroh-endpoint.cjs:101-103`). Taking
-`listen()` as success would therefore report a declined engine as fine, and the
-first turn would fail with a stream error — the case this design exists to
-remove. So the background work behind `PUT` does one more step:
+declines or does not answer (`iroh_srv.rs:84-86`). On the platform side
+`IrohDialer` resolves `ready` the moment the worker posts `dialed`
+(`packages/platform/src/iroh.ts:253-255`), and the worker posts it as soon as
+`endpoint.connect()` returns (`host/iroh-endpoint.cjs:102`). Taking that as
+success would report a declined engine as fine, and the first turn would fail
+with a stream error — the case this design exists to remove. So the work behind
+the add does one more step:
 
 ```
 listen()                            -> the loopback proxy address
 POST {proxy}/hello { contractVersion }
-  an answer                          -> status = 'ok'
-  closed with reason 'no grant'      -> status = 'refused'
+  an answer                          -> ready
+  closed with reason 'no grant'      -> unauthenticated
   connect failed, or the connection
-    died with any other reason       -> status = 'unreachable'
+    died with any other reason       -> unreachable
 ```
 
 `POST /hello` is on the contract router `hearthd` serves over iroh
-(`server.rs:19`), so the probe is the handshake the platform already speaks and
-adds no route anywhere. For the platform to tell `refused` from `unreachable`
-the worker must carry the close reason: `host/iroh-endpoint.cjs`'s `dial-failed`
-message and its stream errors gain the peer's close code and reason, and that
-file is listed as changed in slice 6 for this reason as well as for its ALPN
-narrowing.
+(`apps/inference/hearthd/src/server.rs:20`), so the probe is the handshake the
+platform already speaks and adds no route anywhere. To tell a refusal from an
+unreachable machine the worker must carry the close reason:
+`host/iroh-endpoint.cjs`'s `dial-failed` message (`:104`) and its stream errors
+gain the peer's close code and reason.
 
-**A chosen engine that cannot be dialed stays chosen.** The `try { … } catch
-{ }` at `boot.ts:159-188`, whose comment reads "No remote-engine config; the
-loopback engine is used", is deleted: it turns a failed dial into a silent
-switch to this computer, which is rule 3's "fallback branch keeping an old
-design alive" and makes §5.2's per-turn disclosure a lie. After this plan, only
-a genuinely absent `inference.json` means this computer's engine. A present
-record that will not dial leaves `status: 'unreachable'` and a turn fails with
-the named error.
+**A record that will not dial stays.** It is never silently swapped for the
+local engine: a provider the user added is a provider the user removes. The
+registry reports it unreachable, the page says so in the words above, and a turn
+that names one of its models fails with that named error rather than running
+somewhere else.
 
-**A switch during a running turn is refused.** `PUT /inference/engine` answers
-409 while any session has a turn in flight, because `attach()` clears the
-resolved model set and the two machines need not carry the same model ids.
-Nothing is queued and nothing is migrated; the person presses again when the
-turn ends.
+**What this plan needs from the registry, and builds no part of.** Plan 02
+replaces `packages/platform/src/inference.ts` with one record per provider,
+moves the `/v1` relay's base URL off the capture at
+`packages/platform/src/server.ts:286` and the `create_image` tool off the one at
+`packages/platform/src/apps.ts:1014`, and gives every turn a resolved provider
+id — `hearthd` here, `hearthd-<endpointId8>` for another computer,
+the one-path-segment spelling plan 02 owns. §5.2's per-turn disclosure is
+true because of that work, not because of this plan's. This plan mints no id
+spelling of its own and adds no route to the inference group.
 
-**Returning to This computer closes the dialer.** `PUT` with `null` deletes the
-engine record, attaches the loopback provider, and closes the `IrohDialer` and
-its worker. The endpoint unbinds, so the machine stops publishing to
-`dns.iroh.link` — which is what makes the §1 canon line below true in both
-directions.
+**E5. The Providers page is where a computer is added** (decided 2026-09-05).
+The page is named **Providers**, plan 02 owns its shape and makes it read-write
+for cloud and subscription providers, and this plan lands after both with one
+kind of row: **a computer that runs inference.** Every `hearthd` row is
+otherwise read-only — it shows what this client is connected to, and carries no
+model, quantization, context or load control, because those belong to `hearthd`'s
+own dashboard. §1's "they do not pick models" is untouched.
 
-**E4. `InferencePlane` becomes swappable, and every capture of the provider
-goes.** `attach(provider, providerId)` replaces the provider, clears the
-resolved model set and re-probes; `provider` becomes a getter so that no caller
-can hold a stale one. There are two captures at HEAD and **both** are replaced
-by a read through the plane:
+The one control is **Add a computer**, which lists the account's
+`kind: 'inference'` devices and leaves out every device an existing record
+already names — this computer's own engine included, because `hearthd`
+names it. Underneath it stands one line of fact: adding a computer publishes
+this machine's address to iroh's directory so the two can meet (A2).
 
-- `packages/platform/src/server.ts:286` — `const engine =
-  options.inference.provider.baseUrl;` is read once at server construction, and
-  the `relay()` closure at `287-299` serves `/inference/*`, `GET /v1/models`
-  and `POST /v1/chat/completions` from it. The relay must read the base URL
-  **per request**, or a swapped engine leaves the model list and the
-  OpenAI-compatible endpoint disagreeing with the running provider.
-- `packages/platform/src/apps.ts:1014` — the app supervisor captures the
-  provider into the `create_image` core tool.
-
-`providerId` becomes the resolved id, in the vocabulary plan 01 fixes for every
-provider: `hearthd:device` for this computer's engine and
-`hearthd:remote/<endpointId8>` for another computer's (plan 01, line 502-505).
-§5.2's per-turn disclosure is then true. This plan mints no id spelling of its
-own; plan 01 owns `inference.ts` and the id table.
-
-**The client half moves too.** `Shell.tsx:323` fetches
-`http://127.0.0.1:${LOOPBACK_PORT}/control/bundle` on the local daemon
-directly, so the chat header's model chip would name this computer's bundle
-while the turn ran elsewhere. It reads the platform relay instead
-(`GET /inference/models`), on the one authenticated boundary the renderer
-already uses, so a single engine change moves every surface at once.
-
-**E5. The picker lives on the Providers page**, which today is read-only. It
-gains exactly one control — which computer runs inference — listing **This
-computer** and the account's `kind: 'inference'` rows. **The local row folds
-from `GET /inference/engine`**, which answers `localEndpointId` (E3): a
-directory row whose endpoint id matches it is shown as "This computer" rather
-than twice. The client makes no second call to the loopback daemon and needs no
-knowledge of `LOOPBACK_PORT` — the platform already owns that connection
-through its relay, and a second client-to-daemon call would be a second auth
-story on the same page. This is not a model picker: §1's "they do not pick
-models" is untouched, and no model, quantization or context size is exposed.
-
-**The fold is a picker rule, and the route stays honest.**
-`PUT /inference/engine` accepts this machine's own endpoint id like any other
-and dials it over iroh; only the list the person reads collapses the two into one
-row. That is why the route needs no special case, and why slice 6 can be
-verified on one machine by calling `PUT` by hand with the local `hearthd`'s id.
+**The hiding is a list rule, and the route stays honest.** `POST /provider`
+accepts this machine's own endpoint id like any other and dials it over iroh;
+only the list a person reads leaves it out. That is why the route needs no
+special case, and why slice 6 is verified on one machine — by adding this
+computer's own `hearthd` by hand and watching two records serve one catalogue.
 
 **E6. `hearthd` keeps its own linking client and links itself as
-`kind: 'inference'`.** §11 says the client "moves from `hearthd/link.rs` into
-`hearthp`", and that sentence cannot hold: the device token is bound to the key
-that signed for it, and a GPU box that runs only the server app has no
-`hearthp` to link on its behalf. `link.rs` already works and was verified
-against a local api. The changes there are two lines: send `kind: 'inference'`,
-and read the api base from `HEARTHSCALE_API` over one constant that slice 7
-sets. **`StoredToken.apiBase` stays**, because A4 makes its shape the rule for
+`kind: 'inference'`** (decided 2026-09-05). §11 says the client "moves from
+`hearthd/link.rs` into `hearthp`", and that sentence cannot hold: the device
+token is bound to the key that signed for it, and a GPU box that runs only the
+server app has no `hearthp` to link on its behalf. Each program links its own
+identity. `link.rs` already works and was verified against a local api. The
+changes there are two lines: send `kind: 'inference'`, and read the api base
+from `HEARTHSCALE_API` over one constant that slice 7 sets. **`StoredToken.apiBase` stays**, because A4 makes its shape the rule for
 both programs: `hearthd` already presents its token to `stored.api_base` rather
 than to the current environment (`link.rs:128,142`), which is exactly the
 behaviour `hearthp` copies.
@@ -802,8 +836,8 @@ identity the token is bound to is `device.key`, 32 raw bytes in the inference
 data root (`paths.rs:33-35`), and a credential and the key it is bound to belong
 in one place, with one backup story and one deletion story. Two secrets in two
 stores would be two answers to "is this machine linked". A box with no Secret
-Service is a real case for `hearthd` too, and `SOMEDAY.md` already carries it as
-one entry covering `device.key` and the device token together.
+Service is a real case for `hearthd` too; Deferred carries it as one entry
+covering `device.key` and the device token together.
 
 **The headless box gets the CLI verbs that make that reason true.** `hearthd`'s
 CLI is `run, id, grant, revoke, grants, hello, chat` (`main.rs:53-93`) — there
@@ -817,28 +851,19 @@ person opens the printed URL in a browser on any machine.
 
 **E7. What is deleted in this plan.**
 
-- `inference.json`'s `remote` shape, with `relayUrl`, `directAddresses` and
-  `alpn`. Replaced by `engine`.
 - `DIAL_ALPN`'s fallback in `packages/platform/host/iroh-endpoint.cjs:44`. The
   ALPN becomes a required input of `IrohDialer`; a missing one is an error, not
   a guess.
 - **The accept surface of a dial-mode worker.** In `mode: 'dial'` the builder
   takes an empty ALPN list, so `hearthscale/1` and `hearthscale-pair/1` are
-  never advertised, and the `for (;;) acceptNext()` loop after the guard is
-  unreachable from that mode. What remains bound is a dialer.
-- **The silent loopback fallback** at `boot.ts:159-188` — the `catch { }` whose
-  comment reads "No remote-engine config; the loopback engine is used". A
-  missing file and a failed dial stop being the same thing.
-- The single-request read of `options.inference.provider.baseUrl` at
-  `server.ts:286`, and the `/inference/:what` map and its 404 at `305-309`.
-- `IrohDialer`'s baked-in failure sentence (`iroh.ts:260`). The dialer throws a
-  named error and each caller words its own card, because the platform's
-  "pair again" text is wrong for an engine.
-- `InferencePlane.providerId` as a constant.
+  never advertised, and the accept loop at `:80` is unreachable from that mode.
+  What remains bound is a dialer.
+- `IrohDialer`'s baked-in failure sentence (`packages/platform/src/iroh.ts:260`).
+  The dialer throws a named error and each caller words its own card, because
+  the platform's "pair again" text is wrong for an engine.
 - **Every `linked_device` row**, in the same migration that adds `kind` (B2).
-  Each one names an origin that no longer resolves, so nothing is carried
+  Each one was minted locally against a scratch api, so nothing is carried
   forward and `kind` needs no default.
-- `Shell.tsx:323`'s direct loopback fetch of `/control/bundle`.
 - The line "A Hearthscale account will pair your devices automatically —
   everything here works without one" in
   `apps/inference/shell/ui/src/App.tsx:486`. Replaced by what is true: "A
@@ -867,13 +892,15 @@ person opens the printed URL in a browser on any machine.
   wiped keychain, or a lost `device.key` on the inference side therefore leaves a
   row that nothing anywhere can ever delete. That is the direct consequence of
   §11's "unlinking itself", it is not a defect in the flow, and the person lives
-  with one extra row until the whole account is deleted. Open question 8 carries
-  it, because the alternative widens the device token.
-- **Unlink does not change the engine.** The account never authorised that
-  connection — `hearthd`'s standing grant did — so removing the account must
-  not silently move where inference runs. The Providers page keeps showing the
-  chosen computer by the name recorded at pick time. Revoking the connection is
-  done where it was granted: on the inference machine.
+  with one extra row until the whole account is deleted. **Launch accepts it**
+  (decided 2026-09-05): no expiry, and no pruning of a row from another
+  computer, because the alternative widens the only credential the product hands
+  out. Deferred carries the alternative with its trigger.
+- **Unlink does not change the engines.** The account never authorised those
+  connections — `hearthd`'s standing grant did — so removing the account must
+  not silently move where inference runs. The Providers page keeps showing every
+  computer that was added, by the name recorded when it was added. Revoking a
+  connection is done where it was granted: on the inference machine.
 - **Unlink does not touch pairings, grants, sessions or connectors.** Nothing
   local depends on an account.
 - **A 401 on the directory read means the row was revoked elsewhere.** The
@@ -885,13 +912,19 @@ person opens the printed URL in a browser on any machine.
 
 **This plan assumes:**
 
-- The **api origin exists and is deployed** from a branch that carries these
-  changes. Today `apps/api` deploys from `main` and this branch never merges.
-  Verification runs against a local api and a local Postgres; the live deploy
-  is the launch step and is Simon's decision (open question 2).
-- The **landing plan** removes the dead `app.hearthscale.com` links and the
-  download page's signed-out branch. This plan supplies the sign-in destination
-  those links need.
+- The **distribution plan (10)** restores and rewrites `main`'s deploy
+  workflow, the `Dockerfile` and `.dockerignore` after the merge, per
+  `_research/codebase-main-deploy.md` §6, and its image builds `packages/ui`
+  before `pnpm --filter @hearthscale/api deploy`. Every slice before slice 7
+  verifies against a local api and a local Postgres, so nothing else here waits
+  on it.
+- The **landing plan** removes the `app.hearthscale.com` links, which point at
+  the pre-greenfield web app this branch deleted, and plan 10
+  deletes the download gate, so the api's only signed-out page is the approval
+  page and it carries its own button.
+- **Onboarding (plan 12)** carries the account step: "create an account", a
+  Skip button and one benefit sentence. It calls this plan's routes and adds
+  none of its own.
 - The **distribution plan (10)** proves the packaged installer carries
   `@number0/iroh` and its N-API binary. **The wiring itself is slice 6's**, not
   plan 10's, because slice 6 cannot be verified without it: today
@@ -907,33 +940,32 @@ person opens the printed URL in a browser on any machine.
   an `Origin` would refuse the dashboard itself, which is the surface slice 4
   verifies through (`daemon.rs:28-34`; `App.tsx:17,64,70`). Plan 01's slice 3
   lands before this plan's slice 4.
-- The **inference plan (01)** also owns `packages/platform/src/inference.ts`,
-  which it rewrites around a catalog subscription, the Compute page, and a real
-  per-turn provider id; and it deletes `/control/bundle`, which is why E4 moves
-  the chat header onto the platform relay. Slice 6 adds `attach()` and the
-  engine record **on top of** that rewrite — it does not compete with it.
-- The **cloud-subscriptions plan (02)** adds a Subscriptions row with a Sign
-  out control to the same settings page and proposes it becomes read-write.
-  Three plans write one page (see open question 5), and the page's final name —
-  `Providers` or plan 01's `Compute` — is decided there, not here.
+- The **inference plan (01)** owns the provider id table and deletes
+  `/control/bundle`, so the chat header's model chip reads the platform's merged
+  catalogue rather than this computer's daemon. That move is plan 01's, not
+  slice 6's.
+- The **cloud-subscriptions plan (02)** owns the provider registry, the
+  Providers page's read-write shape, the merged catalogue and the role
+  defaults. Slice 6 adds one record kind **on top of** that work and competes
+  with none of it. Two things it needs from plan 02 and does not build: a
+  `hearthd` record's status carries its `endpointId`, and `POST /provider`
+  accepts `kind: 'hearthd-remote'` with an endpoint id in place of a base URL.
 
 **This plan provides:**
 
 - A linked account and a device directory, which unblocks the **account-wide
   memory app** (§13 records it as blocked on accounts).
-- **Two sign-in surfaces on the api origin, and no more.** The approval page
+- **One sign-in surface on the api origin, and no more.** The approval page
   (`GET /api/link/:id`), reachable only from a device that already has the
-  client, and `GET /api/signin?next=` for a signed-out visitor (B4). The
-  **download gate** needs the second one, because
-  `apps/api/src/routes/downloads.ts:21-22` answers 401 to a visitor with no
-  session and a first-time visitor holds no link id. This plan supplies the
-  destination; the download page's own button and copy belong to whoever owns
-  that page. There is no separate account site, and the deleted web app is not
-  replaced.
+  client (B4). The installer download is public, so no other page on that origin
+  needs a session; there is no separate account site, and the deleted web app is
+  not replaced.
 - The "your computers" listing that a later **pair-by-ticket** flow uses to
   offer a device instead of a hand-copied ticket (§4.2).
-- A resolved `providerId`, which the **per-turn disclosure** in the chat header
-  needs to stop lying when an engine is remote.
+- A second source of compute, which is what makes plan 02's merged catalogue
+  and its role defaults span two machines.
+- The account step **onboarding (plan 12)** shows, and the one benefit its
+  sentence may claim.
 - The one hosted per-account record, which is where a paid plan would attach if
   one is ever decided. Nothing is built for it.
 
@@ -976,9 +1008,9 @@ the device back from `GET /api/directory/devices` with `kind` and the account
 name present. Nothing is bypassed: the api still verifies the cookie through
 Better Auth.
 
-**Slice 2b — The approval page and the sign-in page. [needs Simon: questions 4
-and 10]**
-*Goal:* a person signs in with Google and approves, on pages rendered from
+**Slice 2b — The approval page. [blocked: a Google OAuth client with the local
+redirect URI registered]**
+*Goal:* a person signs in with Google and approves, on a page rendered from
 `packages/ui`.
 *What changes:* `apps/api/package.json` gains `@hearthscale/ui`, `react` and
 `react-dom`; `apps/api/src/app.ts` gains one static mount — resolve
@@ -988,28 +1020,24 @@ fallback, so `ui.css` and its `fonts/` keep their relative link (B4);
 `renderToStaticMarkup` of `ThemeRoot`, `Card`, `Mark`, `PageTitle` and `Button`
 from `@hearthscale/ui`, its signed-out branch becomes the Continue-with-Google
 button with the small inline script of B4 and `callbackURL` back to
-`/api/link/{id}`, and the hand-written palette is deleted; a new
-`GET /api/signin?next=` in the same file's router renders the same page with
-`callbackURL` set to `next`, accepted only as a path on this origin.
-*Needs Simon, before a single line:*
-- A Google OAuth client, with `http://localhost:3001/api/auth/callback/google`
-  registered as a redirect URI in the Google Cloud console for local
-  verification. Only Simon can make that change.
+`/api/link/{id}`, and the hand-written palette is deleted.
+*The one blocker, before a single line:* a Google OAuth client with
+`http://localhost:3001/api/auth/callback/google` registered as a redirect URI in
+the Google Cloud console. Only Simon can make that change, and the page has one
+button because Google is the only provider (B1). Its environment follows from
+it and needs no decision:
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, a `BETTER_AUTH_SECRET` of at
-  least 32 characters and `DATABASE_URL` in the environment: `hasAuth()`
-  (`config.ts:73-74`) fails soft otherwise and the page has no sign-in at all.
+  least 32 characters and `DATABASE_URL`: `hasAuth()` (`config.ts:73-74`) fails
+  soft otherwise and the page has no sign-in at all.
 - `PUBLIC_URL` set to the api's own local origin. It defaults to
   `http://localhost:5173` while the api serves 3001, so Better Auth would build
   a callback to an origin that does not serve `/api/link/:id`. `trustedOrigins`
   is derived from `PUBLIC_URL` and `SITE_DOMAIN` (`config.ts:59-62`).
-- The page's visual pass is taste, and §14 keeps the design pass blocked on a
-  human. Question 4 decides the button set.
 *Verified on Simon's machine:* open the approval URL from slice 2a in the real
 browser, sign in with a real Google account, return to the page already signed
-in, approve, and see the device complete. Then, signed out again, open
-`/api/signin?next=/download` and confirm the same button returns to `/download`
-with a session. Read the page in both colour schemes and confirm the button, the
-card and the mark look like `packages/ui`, not like plain HTML.
+in, approve, and see the device complete. Read the page in both colour schemes
+and confirm the button, the card and the mark look like `packages/ui`, not like
+plain HTML.
 
 **Slice 3 — The platform's account routes and the CLI. [agent]**
 *Goal:* `hearthp` can link, list, cancel and unlink, with no client involved.
@@ -1029,9 +1057,8 @@ closure and passes **the account client** into `createServer` —
 `ServerOptions` gains that one member, not a raw `SecretStore`, so the keychain
 stays behind one reader as §15 rule 15 requires.
 **This slice lands no origin constant.** The api base is read from
-`HEARTHSCALE_API` and verified against a local api. The constant appears once,
-in slice 7, after question 1 is answered — guessing one here would be rule 3's
-"invented default hiding a missing input", and would be redone in slice 7.
+`HEARTHSCALE_API` and verified against a local api. The apex constant appears
+once, in slice 7, beside the deploy that makes it answer.
 *Verified:* run `hearthscale account link` against the local api, approve in the
 browser, see `linked`, read `hearthscale account` and the directory listing,
 then `hearthscale account unlink` and confirm the row is gone from the api and
@@ -1039,12 +1066,14 @@ the keychain item is gone from Credential Manager. Run `link` again and cancel
 it, and confirm the poll stops. Pull the network during a directory read and
 confirm the linked-and-unreachable answer. Confirm `authority.jsonl` has both
 lines and that `account.linked` carries the account name as its label.
-*Deferred verification, with its trigger:* the `secret-store-unavailable` answer
-needs a machine whose keychain refuses a write. Simon's machine cannot show it.
-**Trigger: a Linux box with no Secret Service daemon** — the same box the
-`SOMEDAY.md` keychain entry waits for.
+*One verification runs elsewhere, and this slice does not wait for it:* the
+`secret-store-unavailable` answer needs a machine whose keychain refuses a
+write, which Simon's machine cannot show. Linux ships at launch, so it is a
+launch check — it is **one step in 10-10**, the Linux slice in phase 12, run on
+the same Ubuntu 24.04 desktop with its Secret Service daemon stopped. This slice
+stays an agent's, end to end, on Windows.
 
-**Slice 4 — `hearthd` links as an inference device. [needs Simon: question 6]**
+**Slice 4 — `hearthd` links as an inference device. [agent]**
 *Goal:* a GPU box, or this machine's engine, appears in the directory.
 *Depends on:* plan 01's slice 3, which locks `hearthd`'s local plane with a
 bearer token and an origin allowlist. **This slice builds no part of that
@@ -1057,17 +1086,13 @@ the api base comes from `HEARTHSCALE_API` over a constant that slice 7 sets;
 programs); `apps/inference/hearthd/src/main.rs` (the
 `account`, `link` and `unlink` verbs, printing the approval URL);
 `apps/inference/shell/ui/src/App.tsx:486` (the false sentence is replaced).
-*Needs Simon:* question 6 decides whether `hearthd` keeps its own linking
-client at all. §11 today says the client "moves into `hearthp`", so this slice
-amends canon and cannot start on an agent's judgement.
 *Verified:* press "Sign in & link" in the server app's dashboard, approve in
 the browser, then confirm the row appears with `kind: 'inference'` in
 `hearthscale account` on the platform side. Then the headless path: from a
 terminal with no dashboard running, `hearthd link`, open the printed URL in a
 browser, approve, and see the same row.
 
-**Slice 5 — The profile mark and the account menu. [needs Simon: questions 3,
-10 and 11]**
+**Slice 5 — The profile mark and the account menu. [agent]**
 *Goal:* the ask, end to end, through the real UI.
 *What changes:* `apps/desktop/src/renderer/src/shell/TitleBar.tsx` (the Profile
 button gets its `onClick` and an `active` state);
@@ -1076,9 +1101,9 @@ its `MenuSurface`, in the vocabulary already used there); a new account menu
 component built from `packages/ui`; five calls added to
 `apps/desktop/src/renderer/src/api.ts`, typed from `@hearthscale/contract`. No
 new icon is drawn: `PersonGlyph` already names `user-3-fill`.
-*Needs Simon:* question 3 decides menu or settings page; question 10 decides
-whether onboarding offers this at all; question 11 decides whether the menu
-also links the local engine.
+*What the menu never does:* link the local engine. The desktop links the
+platform only, and the engine links from its own dashboard or its own CLI
+(E6) — one program to one identity, which is what a device token already is.
 *Verified:* press the profile mark on a clean profile, press "Sign in and
 link", watch the system browser open, sign in with Google, approve, return to
 the shell and see the account name and the computer list without touching
@@ -1093,74 +1118,66 @@ linked profile, turn the network off and confirm the calm "not available right
 now" line with no name and no error card. Then press Unlink and see the unlinked
 card return.
 
-**Slice 6 — The engine choice. [needs Simon: questions 5 and 9]**
-*Goal:* pick which of your computers runs inference, with no address typed
-anywhere.
-*Depends on:* plan 01's `inference.ts` rewrite, which this slice grows on top
-of rather than competing with.
+**Slice 6 — A second computer serves models. [agent]**
+*Goal:* add one of your computers as a source of compute, with no address typed
+anywhere, and run turns on either.
+*Depends on:* plan 02's provider registry, which this slice grows on top of
+rather than competing with.
 *What changes:*
-- `packages/platform/src/server.ts` — `GET`/`PUT /inference/engine`;
-  `/inference/:what` and its 404 map replaced by `/inference/health` and
-  `/inference/models` only, `/inference/usage` going with plan 01's strike from
-  §6.3; the captured `engine` base URL at `:286` read per request instead; the
-  `PUT` probe of E3 (`POST /hello` through the proxy) that sets `status`.
-- `packages/platform/src/boot.ts` — `inference.json` reshaped to
-  `{ engine: { endpointId, name } }`, and the `catch { }` at `159-188` deleted
-  so a failed dial is not a silent switch to this computer.
-- `packages/platform/src/inference.ts` — `attach()`, the `provider` getter and
-  a resolved `providerId`.
-- `packages/platform/src/apps.ts:1014` — the captured provider replaced by a
-  read through the plane.
+- `packages/platform/src/inference.ts` (plan 02's registry) — the
+  `hearthd-remote` record kind: the dial by endpoint id alone, the `POST /hello`
+  probe of E4 that settles the status, `endpointId` carried on a `hearthd`
+  record's status, and removal that closes the dialer.
 - `packages/platform/src/iroh.ts` and `packages/platform/host/iroh-endpoint.cjs`
-  — the `DIAL_ALPN` fallback and the baked-in failure sentence deleted; the
-  dial-mode builder given an empty ALPN list so it advertises nothing; and the
-  peer's close code and reason carried on `dial-failed` and on stream errors, so
-  the platform can tell `refused` from `unreachable` (E3).
-- `packages/platform/src/boot.ts` — `localEndpointId` read once at boot from
-  `http://127.0.0.1:7283/control/endpoint`, never through the plane (E3).
-- `packages/contract/src/platform.ts` — `EngineChoice`.
+  — the `DIAL_ALPN` fallback (`:44`) and the baked-in failure sentence
+  (`iroh.ts:260`) deleted; the dial-mode builder given an empty ALPN list so it
+  advertises nothing; and the peer's close code and reason carried on
+  `dial-failed` (`:104`) and on stream errors, so an unapproved computer reads
+  differently from an absent one (E4).
+- `packages/platform/src/boot.ts` — the local engine's endpoint id read once at
+  boot from `http://127.0.0.1:7283/control/endpoint`, never through the plane.
 - `apps/desktop/package.json` (`@number0/iroh`),
   `apps/desktop/electron.vite.config.ts` (the rollup external),
   `apps/desktop/src/main/index.ts` (`irohWorkerPath` from
   `@hearthscale/platform/host/iroh-endpoint.cjs?asset`) — without these the
   desktop cannot dial at all, and this slice cannot be verified through the
   real UI. This closes item 3 of `hs-verify/slice6/DEFERRED.md`.
-- `apps/desktop/src/renderer/src/shell/Shell.tsx:323` — the chat header's model
-  read moves onto the platform relay.
-- The Providers page gains the one control.
-*Needs Simon:* question 5 (the page stops being read-only, against plan 01's
-rename and plan 02's read-write proposal); question 9 (what picking a remote
-engine publishes to `dns.iroh.link`).
-*Verified, with no development-only code anywhere.* The fold is a picker rule,
-not a route rule (E5), so the iroh path is driven by calling the shipped route by
-hand: `PUT /inference/engine { endpointId: <this machine's hearthd id>, name:
-<this machine's name> }`, read from `GET /control/endpoint` on loopback. Watch
-`hearthd`'s consent dialog appear, approve it, then run a turn and read the
-resolved provider id in the composer and in the `assistant` entry. Decline the
-consent once and confirm the `refused` wording; stop `hearthd` and confirm the
-`unreachable` wording, and that the turn fails with the named error rather than
-quietly running here. Then drive every visible outcome through the real UI: open
-the Providers page and confirm the local machine shows as **This computer** with
-the remote engine attached — one row, not two, and not the remote machine's name
-— press **This computer**, and run another turn. **No environment override
-ships.** A variable that no product surface writes or reads is a branch nothing
-calls, and a development-only path that is meant to be deleted later is exactly
-the stopgap `AGENTS.md` refuses.
+- The Providers page gains **Add a computer** and its one line of fact.
+*Verified, with no development-only code anywhere.* The hiding is a list rule,
+not a route rule (E5), so the iroh path is driven by calling the shipped route
+by hand: `POST /provider { kind: 'hearthd-remote', endpointId: <this machine's
+hearthd id>, label: <this machine's name> }`, the id read from
+`GET /control/endpoint` on loopback. Watch `hearthd`'s consent dialog appear,
+approve it, then run a turn on a model that record serves and read the resolved
+provider id in the composer and in the `assistant` entry — `hearthd-<endpointId8>`
+beside `hearthd` in one catalogue, which is two sources of compute on one
+machine. Decline the consent once and confirm the "has not approved" wording;
+stop `hearthd` and confirm the "did not answer" wording, and that a turn naming
+that record's model fails with the named error rather than quietly running on
+the local engine. Then through the real UI: open the Providers page, confirm the
+Add a computer list leaves out this computer's own engine and any computer
+already added, remove the record, and confirm the local models keep answering.
+**No environment override ships.** A variable that no product surface writes or
+reads is a branch nothing calls, and a development-only path that is meant to be
+deleted later is exactly the stopgap `AGENTS.md` refuses.
 *Still deferred:* NAT traversal and relay behaviour, which one machine cannot
 exercise (`hs-verify/slice6/DEFERRED.md`).
 
-**Slice 7 — The live origin. [blocked: the domain decision, the Google OAuth
-client and its verified consent screen, the privacy and terms URLs, and a
-deploy path for `apps/api` that carries `packages/ui/dist`]**
+**Slice 7 — The live origin. [blocked: a Google OAuth client whose external
+consent screen Google has verified]**
 *Goal:* the flow runs against the deployed api, from an installed build.
+*Depends on:* the merge to `main` and plan 10's deploy slice, which restores the
+pipeline the fast-forward removes and builds `packages/ui` into the api image.
 *What changes:* the api base constant in `hearthp` and in `link.rs` — the only
-place either one appears; the Better Auth `baseURL` and the Google redirect
-URI; the deploy that carries `packages/ui/dist` to the api container.
-*Blocked on Google, not only on us:* a published external consent screen needs
-a verified brand plus a privacy policy URL and a terms URL. Without
-verification the flow is capped and shows a warning screen to every new user.
-Those two URLs are legal, which §14 keeps open and this plan must not invent
-(question 12).
+place either one appears — set to `https://hearthscale.com`; the Better Auth
+`baseURL`, which the live deployment still sets to `https://app.hearthscale.com`;
+the Google redirect URI, re-registered for the apex before the first deploy, or
+every sign-in breaks.
+*Blocked on Google, not only on us:* a published external consent screen needs a
+verified brand plus a privacy policy URL and a terms URL. Without verification
+the flow is capped and shows a warning screen to every new user. The URLs are
+`/legal/privacy/` and `/legal/terms/` on the same origin, written by whoever
+owns legal and linked unchanged from here.
 *The release script needs no new line:* `docs/PLATFORM.md:2158-2161` already
 carries "link this computer to an account → the approval page, then the device
 listed in `GET /account/directory`; unlink → gone from both".
@@ -1171,293 +1188,89 @@ profile (§15 rule 16).
 
 ## Open questions for Simon
 
-1. **Which origin hosts the api and the approval page?** §14 keeps the domain
-   "blocked on a human" and `link.rs` still points at the deleted
-   `app.hearthscale.com`. *Recommended default:* `https://hearthscale.com`, the
-   apex the api and the site already share; `app.` and `admin.` stay deleted.
-   *If otherwise:* the one constant in slice 7 changes, and the Google OAuth
-   redirect URI must be re-registered in the Google Cloud console
-   (`https://<origin>/api/auth/callback/google`), which is a change only Simon
-   can make. **Blocks: slice 7.** Slices 3 and 4 land no origin constant at
-   all, so nothing before slice 7 waits on this.
-
-2. **How does `apps/api` reach a deployed state, given this branch never
-   merges — and how does `packages/ui/dist` reach the container?**
-   *Recommended default:* verify everything against a local api and a local
-   Postgres now, and at launch deploy the api **from this branch** to the same
-   container, with the workspace `packages/ui` build carried in the image
-   (there is no `Dockerfile` at HEAD). *If otherwise:* the api and
-   `packages/db` changes must be cherry-picked onto `main`, which splits the
-   product across two histories. **Blocks: slice 7.**
-
-3. **Is the account a menu under the profile mark, or a page in settings?**
-   *Recommended default:* a menu under the mark. It is where the ask puts it,
-   it is one click, and it gives the inert control a destination.
-   *If otherwise:* a settings page needs a new `UiIconName` role, a
-   `.design-sync/config.json` entry, a `CLASSES.md` row and a nav slot, and
-   D1's named sections gain a member. **Blocks: slice 5.**
-
-4. **Google only, as built, or Google plus Apple plus email?** *Recommended
-   default:* Google only. It is deployed, canon names it, and it is one
-   provider to keep correct. *If otherwise:* each provider is another client
-   registration, another set of redirect URIs and another consent screen, and
-   the approval page grows a provider list. **Blocks: slice 2b.**
-
-5. **Which plan owns the settings page that names the engine, and does it stop
-   being read-only?** Three plans write it. `DESKTOP.md` slice 2 says "The
-   `Providers` page stays read-only"; plan 01 renames it **Compute** and keeps
-   it read-only; plan 02 proposes the decision **"the Providers page is
-   read-write"** for providers, keys and role defaults; this plan adds one
-   control to it. (Named by title, not by number: `DESKTOP.md` ends at D18 and
-   several plans each mint a D19.) *Recommended default:* plan 01's
-   rename stands, plan 02 owns the page's read-write shape, and this plan
-   contributes exactly one row to it — which computer runs inference — landing
-   after both. No model, quantization or context control ever comes from this
-   plan. *If otherwise:* the engine choice moves into the account menu, which
-   mixes discovery with a runtime setting. **Blocks: slice 6.**
-
-6. **Does `hearthd` keep its own linking client?** §11 says the client "moves
-   into `hearthp`". *Recommended default:* it keeps it, because a device token
-   is bound to the key that signed for it and a GPU box has no `hearthp`; §11's
-   sentence is amended. *If otherwise:* a machine that runs only the server app
-   can never appear in the directory, and the ask's cross-machine half cannot
-   work. **Blocks: slice 4.**
-
-7. **Free iroh relays, Pro relays at $19/month, or self-hosted relays?** n0
-   states in writing that the public relays are for development and testing.
-   A relay problem looks to a user like "the platform is not reachable".
-   *Recommended default:* the free public relays for launch, with the decision
-   revisited the first time a real remote engine is slow or refused. *If
-   otherwise:* Pro adds a project API secret to carry into both daemons;
-   self-hosting adds a host, a DNS name and an uptime duty. **Blocks: nothing
-   in this plan** — the free relays are what the N0 preset already uses.
-
-8. **Does a linked device ever expire, and what removes a row whose machine
-   cannot?** §11 drops `lastSeenAt` as telemetry, so a row stays until a person
-   removes it, and a person can only remove it from the machine it names. **The
-   case that makes this a real question:** the row is named by the endpoint id
-   derived from the keychain item `iroh-secret` (or from `device.key` on the
-   inference side), so a reinstall onto a fresh data root, a wiped keychain or a
-   lost `device.key` **orphans that row for good** — nothing anywhere can ever
-   remove it, and the default below makes that permanent. *Recommended default:*
-   accept it for launch. No expiry, no pruning from another computer; one row
-   per lost identity is a list a person can read past, and the alternative
-   widens the only credential the product hands out. *If otherwise:* one route
-   on the api — `DELETE /api/directory/device/:endpointId` for a row on the
-   caller's own account — which amends §11's "unlinking itself" and is a canon
-   change this plan would then have to state. An expiry column plus a re-link
-   prompt would land in the api and in both daemons. **Blocks: nothing in this
-   plan** — the default is what §11 and `directory.ts` already do.
-
-9. **Does launch accept n0's default DNS publication, or narrow it now?** Once
-   the platform dials an engine, the N0 preset publishes a signed packet with
-   this machine's relay URL and its direct IP addresses to `dns.iroh.link`
-   every five minutes with a 30-second TTL, resolvable by anyone holding the
-   endpoint id — and the directory hands that id to every device on the
-   account. §1 says "Nothing leaves the machine unless the user made it so. No
-   telemetry, ever." *Recommended default:* accept it for launch, because
-   picking a remote engine **is** the user act that starts it and the platform
-   publishes nothing until then; state it in §1 and say it in the Providers
-   control's one line of fact. *If otherwise:* the Minimal preset with the
-   addresses carried in the directory row, which puts us back in the addressing
-   business the ask removes, or a self-hosted `iroh-dns-server`. **Blocks:
-   slice 6.**
-
-10. **Does onboarding offer "Sign in and link", or is it settings only?** §3.5
-    lists the first-run steps and §1 makes linking optional, so the default
-    must not look required. *Recommended default:* settings only — onboarding
-    never asks for an account, and the profile mark is the whole surface. *If
-    otherwise:* onboarding gains a step that must be skippable without a
-    penalty, and the skip must not read as a warning. **Blocks: slices 2b and
-    5.**
-
-11. **On one machine with both daemons, who links the engine?** Simon's own
-    machine runs `hearthp` and `hearthd`, which are two rows and two separate
-    browser sign-ins. *Recommended default:* the desktop links the platform
-    only; the engine links from its own dashboard or its own CLI. It keeps one
-    program to one identity, which is what a device token already is. *If
-    otherwise:* the account menu gains a second control that calls `hearthd`'s
-    `/local/link`, which makes the desktop a client of two servers with two
-    auth stories on one card. **Blocks: slice 5.**
-
-12. **What are the privacy policy and terms URLs?** Google's external consent
-    screen needs both before it is verified, and an unverified screen caps the
-    flow and warns every new user. *Recommended default:* they come from the
-    landing and legal plan and this plan links them, unchanged. Legal is open
-    (§14) and this plan invents nothing. **Blocks: slice 7.**
+1. **Is the production database migrated in place, or replaced?** The first
+   deploy from the merged tree runs every committed migration on start, and
+   `packages/db/drizzle/0010_relay_era_pruned.sql` drops `conversation`,
+   `device`, `message` and `pairing_code` — four tables the live pre-greenfield
+   product still uses. It is a one-way step on live data and it is written down
+   nowhere. *Recommended default:* migrate the existing PlanetScale database in
+   place. `user`, `session`, `account` and the waitlist are real records worth
+   keeping, the four dropped tables belong to a product no shipped surface
+   reaches any more, and `linked_device` is created empty by the same start
+   (B2). *If otherwise:* a fresh database means a new `DATABASE_URL` secret,
+   every account signs in again, and the waitlist is lost unless it is exported
+   first. **Blocks: slice 7**, and plan 10's deploy slice through it.
 
 ---
 
-## Canon changes
+## What the older documents say that this plan supersedes
 
-Every line below is written back into canon with the date it is decided
-(`AGENTS.md:210-215`). Nothing here may be applied silently.
-
-### `docs/PLATFORM.md` §1 — what leaves the machine
-
-§1 promises "Nothing leaves the machine unless the user made it so. No
-telemetry, ever." Picking a computer to run inference starts a publication that
-promise must name, so it is written down rather than left to the code.
-
-- **Add**, beside that sentence: "**Picking a computer to run inference is the
-  act that starts publication.** From that moment iroh's default lookup
-  publishes a signed packet holding this machine's relay URL and its direct IP
-  addresses to `dns.iroh.link` every five minutes with a thirty-second TTL,
-  resolvable by anyone holding the endpoint id — and the directory hands that id
-  to every device on the account. It carries no conversation, no file, no key
-  and no usage: an address, so two of your computers can meet. **Before that
-  act the platform publishes nothing**: no listener binds, no packet is sent,
-  and an install that never picks a remote engine never appears in n0's DNS.
-  Unlinking the account does not stop it; returning the engine to This computer
-  does."
-- The Providers control repeats that in one line of fact where the choice is
-  made, and the residual exposure is open question 9.
+This plan stands on its own. The lines below are what the older documents say
+today that it makes false.
 
 ### `docs/PLATFORM.md` §11 — the directory service
 
-- **Amend.** Replace "The linking client moves from `hearthd/link.rs` into
-  `hearthp`. The device token moves into the keychain under a `core:` prefix
-  and the JSON file is deleted." with: "**Each program links its own
-  identity.** A device token is bound to the key that signed for it, and a
-  machine that runs only the server app has no `hearthp` to link on its behalf,
-  so `hearthp` links its `kind: 'platform'` key from the Account card and
-  `hearthd` links its `kind: 'inference'` key from its dashboard. **Both store
-  the same record, `{ token, api }` — the token and the origin that minted it —
-  and both present the token only to that origin.** `hearthp` keeps it in the
-  keychain under `core:device-token`; `hearthd` keeps it beside `device.key`,
-  because a credential and the key it is bound to belong in one place, with one
-  backup story and one deletion story. A change of api base reads as unlinked;
-  unlink revokes against the stored origin."
-- **Add.** "`kind` is `'platform' | 'inference'` and is chosen by the program
-  that links, never by the user."
-- **Add.** "`GET /api/directory/devices` also answers the account's display
-  name, so the Account card needs no second route and **no device ever stores
-  the name**. Linked with the api unreachable shows 'Linked' and no name."
-- **Add.** "**The api origin carries the whole sign-in, on two pages.** The
-  approval page (`GET /api/link/:id`), signed out, offers one
-  Continue-with-Google button that returns to itself; `GET /api/signin?next=`
-  offers the same button to a visitor who has no device yet, and returns to a
-  path on the same origin — the download gate is what needs it. Both are
-  rendered from `packages/ui` on the server. There is no separate account site;
-  the deleted web app is not replaced."
-- **Add.** "Linking and unlinking are lines in `authority.jsonl`
-  (`account.linked`, `account.unlinked`). Linking grants nothing, and it
-  publishes the machine's public key to a server we host, which is exactly what
-  that log records."
-- **Strike, when slice 7 is done and dated.** "It has never run against the
-  deployed api…".
+- "The linking client moves from `hearthd/link.rs` into `hearthp`. The device
+  token moves into the keychain under a `core:` prefix and the JSON file is
+  deleted." (`docs/PLATFORM.md:1812-1814`) — each program links its own
+  identity, and `hearthd`'s token stays in a file beside `device.key`, the key
+  it is bound to (E6, A4).
+- "the Account card is either unlinked (one 'Sign in and link' button) or
+  linked (account name, the account's other computers, Unlink)"
+  (`docs/PLATFORM.md:1790-1792`) — there are four states, not two: linking, with
+  a Cancel; and linked with the api unreachable, which shows no name at all
+  because no device stores one (D1, B3).
+- "It has never run against the deployed api, because the api deploys from
+  `main` and this branch does not merge." (`docs/PLATFORM.md:1819-1822`) — the
+  branch merges to `main`, and slice 7 runs the whole flow against the deployed
+  api.
 
-### `docs/PLATFORM.md` §4.3 — the authority log
+### `docs/PLATFORM.md` §6.3 — the route table
 
-- **Amend.** The sentence listing what the log holds gains "account linked and
-  unlinked" beside "pairing, unpairing, grant, revoke, skip set…".
+- The Account group is exactly "`GET /account`, `POST /account/link`, `POST
+  /account/unlink`, `GET /account/directory`" (`docs/PLATFORM.md:769`). There is
+  a fifth: `DELETE /account/link` cancels a link in flight, mints nothing, and
+  leaves the api's link id to expire (C).
 
-### `docs/PLATFORM.md` §6.3 — routes
+### `docs/PLATFORM.md` §2 rule 14 and §13 — the iroh listener
 
-- **Add** to the Inference group: `GET /inference/engine`, `PUT
-  /inference/engine` — "which of the account's computers runs inference; the
-  record is `<data>/inference.json`."
-- **Add** to the Account group: `DELETE /account/link` — "cancels a link in
-  flight; it mints nothing and leaves the api's link id to expire." The row
-  today is exactly `GET /account`, `POST /account/link`, `POST /account/unlink`,
-  `GET /account/directory` (`docs/PLATFORM.md:769`), and a fifth route that is
-  in neither canon plan is not decided.
-- **Strike** `/account/*` from the "not built yet" coda when slice 3 lands.
-- **Note.** `GET /inference/usage` is struck by plan 01, which owns
-  `hearthd`'s routes; this plan does not re-add it.
+- "`hearthp` binds no iroh listener before Slice 6, and none before a written
+  threat model for a full-authority remote surface exists."
+  (`docs/PLATFORM.md:147-149`) — false in the letter once slice 6 lands: the
+  dial worker binds an endpoint. It advertises no ALPN and accepts nothing, so
+  nothing can be dialled to, and the rule's substance holds (A2).
+- "**iroh remote surfaces are turned off.** … every entry point that launches
+  the platform … passes `iroh: false`, pending the desktop pair-by-ticket UI and
+  the platform picker." (`docs/PLATFORM.md:1980-1983`) — adding a computer binds
+  a dial-only endpoint and publishes this machine's relay URL and direct
+  addresses to `dns.iroh.link`, with no pair-by-ticket UI involved.
+- "`boot.ts` reads `<data>/inference.json` and dials a remote `hearthd` over
+  iroh when it names one, but nothing writes that file"
+  (`docs/PLATFORM.md:1984-1986`) — **Add a computer** writes the record, and
+  plan 02 replaces that file with the provider registry.
+- "the platform's `/account/*` routes and the desktop Account card are not
+  built … This blocks the account-wide memory app."
+  (`docs/PLATFORM.md:1973-1979`) — slices 3 and 5 build them, and the block
+  lifts.
 
-### `docs/PLATFORM.md` §10 — inference
+### `docs/PLATFORM.md` §14 — what is open
 
-- **Amend** the remote-engine bullet: "The choice is a click on the Providers
-  page, from the account's `kind: 'inference'` devices. The platform dials by
-  endpoint id alone — iroh's default lookup makes an id a dialable address —
-  and records `{ endpointId, name }`, the name being what the user was shown.
-  `hearthd`'s consent knock and its standing grant still gate the connection."
-- **Add.** "The resolved provider id is `hearthd:device` for this computer's
-  engine and `hearthd:remote/<endpointId8>` for another computer's" — the
-  spelling plan 01 fixes for the whole provider table.
+- "The domain: registry lock and CAA, one decision for the api and the OAuth
+  client document." (`docs/PLATFORM.md:2198`) — the origin is decided: the apex
+  `https://hearthscale.com`, with `app.` and `admin.` staying deleted.
 
-### `docs/PLATFORM.md` §13 — build status
+### `docs/DESKTOP.md`
 
-- **Move** "The §11 directory service and accounts" from deferred to built,
-  dated, keeping the one honest exception: cross-machine engine use is verified
-  only when a second machine exists.
-- **Amend** "iroh remote surfaces are turned off" with the sentence A2 argues
-  for, not a shorter one the code would make false: "**The engine dialer binds
-  an endpoint with an empty ALPN list.** It advertises neither the platform ALPN
-  nor the pairing ALPN and accepts nothing, so no remote surface can reach this
-  machine." Writing "the listener stays unbound" instead would be a note that
-  contradicts its code — `host/iroh-endpoint.cjs:59-77` binds and calls
-  `online()` before the `mode === 'dial'` guard, so a dialer **is** a bound
-  endpoint — and §15 rules 20 and 22 forbid that.
-- **Amend** §2 rule 14 with the same sentence. It reads "`hearthp` binds no
-  iroh listener…" today; after this plan the true form is that `hearthp` binds
-  no iroh **listener** — an endpoint that advertises nothing and accepts nothing
-  is not one — and the rule's condition, a written threat model for a
-  full-authority remote surface, is untouched because nothing can be dialed to.
-- **Add** to the release script: "link this computer to an account → the
-  approval page, then the device listed in `GET /account/directory`; unlink →
-  gone from both."
+- "The `Providers` page stays read-only." (`docs/DESKTOP.md:245`) — the page is
+  read-write, and this plan adds **Add a computer** to it (E5).
+- The not-built table's "Project memory | The account-wide memory app
+  (`PLATFORM.md` §11)" (`docs/DESKTOP.md:976`) — its trigger is met the moment
+  slice 3 lands.
 
-### `docs/PLATFORM.md` §14 — open
+### `docs/SOMEDAY.md`
 
-- **Strike** "The domain: registry lock and CAA" once question 1 is answered,
-  and record the answer in §11.
-- **Keep open:** relay hosting, directory hosting, the operator console,
-  pricing, legal and the enterprise rate. This plan assumes none of them.
-
-### `docs/DESKTOP.md` §1 — new decisions
-
-**The numbers are assigned when the amendment lands, not here.** `DESKTOP.md`
-ends at D18 and several launch plans each mint a D19 and a D20 — plan 02's are
-"the Providers page is read-write" and "the model chip lists everything the
-device can reach". Whichever plan lands second would otherwise write a number
-that already means something else. So these two decisions are named by title,
-and take the next free numbers in landing order.
-
-- **"The profile mark owns the account."** "The profile mark in the title bar
-  opens the account menu: unlinked, one Sign in and link row; linking, the
-  waiting line with the approval URL and Cancel; linked, the account name, the
-  account's other computers with their kind, and Unlink; linked with the api
-  unreachable, 'Linked' with no name and one line saying the list is not
-  available. The browser opens outside the app; nothing about an account is
-  embedded. Everything local works unlinked, and the menu says so once."
-- **"Which computer runs inference is one row on the Providers page."** "That
-  page carries one row for the engine: **This computer**, or a linked computer
-  from the account's `kind: 'inference'` directory. No model, quantization or
-  context control ever appears in that row. A directory row whose endpoint id
-  equals the local engine's folds into This computer, in the list only — the
-  route accepts the local id like any other. The rest of the page's shape is
-  decided elsewhere and this decision says nothing about it."
-
-### `docs/DESKTOP.md` §4 — not built
-
-- **Amend** the "Project memory" row: the account-wide memory app is no longer
-  blocked on accounts once slice 3 lands; its own plan decides the rest.
-
-### `docs/SOMEDAY.md` — new entries with triggers
-
-- **Signed directory reads.** "Replace the long-lived bearer device token with
-  a per-read ed25519 signature, as Syncthing's global discovery does, so the
-  account system holds no long-lived secret at all. *Trigger:* a leaked device
-  token, or the first hardening pass on the api."
-- **Linked-device expiry.** "Tailscale re-authenticates a node every 180 days;
-  Hearthscale lists a device until a person removes it. *Trigger:* a user
-  reporting a device list they cannot explain."
-- **`hearthd`'s secrets in the OS keychain.** "`device.key` and the device
-  token are plain files in the inference data root. *Trigger:* a hardening pass
-  that also answers what a headless Linux box with no Secret Service daemon
-  does."
-- **Our own iroh relays and DNS origin.** "Both daemons publish a signed packet
-  with their relay URL and direct addresses to `dns.iroh.link` every five
-  minutes whenever iroh is bound. The alternatives are a self-hosted
-  `iroh-dns-server`, n0's paid custom DNS, or the Minimal preset with addresses
-  carried in the directory. *Trigger:* the privacy statement being written, or
-  a relay rate limit reached."
-
-`SOMEDAY.md` entries this plan **fires:** none. It **retires:** none. "A native
-phone client" and "Backup, export and delete-everything" stay where they are;
-the second fires at launch through another plan.
+Nothing in it becomes false. It carries no entry about accounts, device linking
+or the directory service.
 
 ---
 
@@ -1465,11 +1278,16 @@ the second fires at launch through another plan.
 
 | Left out | Trigger that brings it back |
 | --- | --- |
+| **Apple and email sign-in.** Google is the one provider at launch (B1). Each extra one is another client registration, another set of redirect URIs, another consent screen, and a provider list on the approval page. | Post-launch, when Simon wants them. |
 | **Paid plans, entitlements, seats and billing.** The directory is the only hosted per-account state, so it is the only natural gate. Nothing is built for it, and no column, route or flag anticipates it. §14 keeps every number open and §17 records that `entitlement` was deleted and "licensing returns as an install-time gate when pricing is decided". | Pricing and the legal terms being decided. |
+| **Signed directory reads.** Replace the long-lived bearer device token with a per-read ed25519 signature, as Syncthing's global discovery does, so the account system holds no long-lived secret at all. | A leaked device token, or the first hardening pass on the api. |
+| **Linked-device expiry, and pruning a row from another computer.** Tailscale re-authenticates a node every 180 days; Hearthscale lists a device until the machine it names removes it, so a lost identity orphans its row (F). The alternative — `DELETE /api/directory/device/:endpointId` for a row on the caller's own account — widens the only credential the product hands out. | A user reporting a device list they cannot explain. |
+| **`hearthd`'s secrets in the OS keychain.** `device.key` and the device token are plain files in the inference data root, together on purpose (E6). | A hardening pass that also answers what a `hearthd` on a box with no Secret Service daemon does. |
+| **Our own iroh relays and DNS origin.** A machine with a computer added publishes its relay URL and direct addresses to `dns.iroh.link` every five minutes. The alternatives are a self-hosted `iroh-dns-server`, n0's paid custom DNS, or the Minimal preset with addresses carried in the directory row; the free public relays are what the N0 preset already uses. | The privacy statement being written, or a relay rate limit reached. |
 | **Pairing a second desktop as a remote surface** — the QR, the fingerprint confirm, the platform picker, the desktop's own surface key and where it lives, and binding the iroh listener. §2 rule 14 and §13 keep the listener off; this plan does not turn it on. | A second machine that must drive this platform, and the desktop pair-by-ticket UI in the remote-surface plan. |
 | **The directory offering a ticket** — "your computers" as a pairing shortcut (§4.2). | Remote surfaces shipping. |
 | **`GET /surface/pair` and the surface list in the client**, and the missing live-connection close on `DELETE /surface/:id`. | The remote-surface plan, which owns those defects. |
-| **An operator console over other people's accounts.** §14 keeps the question open; `apps/api/src/routes/admin.ts` stays as it is, accounts and roles only. | A support case that cannot be answered without it, and a legal answer. |
-| **Cross-machine verification of the remote engine.** Slice 6 verifies the whole path by dialing this machine's own `hearthd` over iroh; NAT traversal and relay behaviour are not exercised. | A second machine or a GPU box (`hs-verify/slice6/DEFERRED.md`). |
+| **An operator console over other people's accounts.** §14 keeps the question open; `apps/api/src/routes/admin.ts` stays as it is, accounts and roles only. | A support case that cannot be answered without it. |
+| **Cross-machine verification of the remote engine.** Slice 6 verifies the whole path by dialling this machine's own `hearthd` over iroh; NAT traversal and relay behaviour are not exercised. | A second machine or a GPU box (`hs-verify/slice6/DEFERRED.md`). |
 | **Persisting a link in flight across a restart, on either side.** At the api they live in process memory (`link.ts:34-36`); on the platform `linking` is process state beside the poll loop (§C). A restart on either side means "start again", which both sides state rather than hide. | A second api replica, or a deploy that interrupts real users. |
 | **An account avatar, an account page, or anything about the person beyond a name.** §11 asks for a name and a device list. | A decision that the product needs more than a name. |

@@ -1,15 +1,13 @@
 # 09 — Design system, themes and appearance
 
-Date: 2026-09-05. Branch `feat/greenfield`, HEAD `f7fbde2`.
+Date: 2026-09-05. Branch `feat/greenfield`, HEAD `60e9f49`.
 Owner to review and amend: Simon. No code is written here.
 
-**Launch platform: Windows only.** `10-distribution-updates-performance.md` open
-question 3 recommends it, macOS is that plan's Slice 9 and Linux is deferred there.
-Every "verify" line below is by hand on Windows. The three checks that would read
-differently on a Mac — the interface font's resolution (slice 12), `corner-shape`
-support, and `fs.watch`'s recursive mode — are named as such and re-run when plan 10's
-Slice 9 lands. If Simon answers that question "Windows and macOS", slice 12 gains a
-second pass on the Mac and nothing else in this plan changes.
+**Launch platforms: Windows, macOS and Linux.** Every "verify" line below is written
+for Windows, the machine the work is done on. Two of them read differently elsewhere —
+the interface font's resolution and `corner-shape` support — and slice 14 re-runs those
+on the other two platforms. Nothing in the design is platform-specific: §6's watcher
+uses no recursive mode, so the theme system behaves the same on all three.
 
 ## The ask
 
@@ -27,9 +25,10 @@ Drawn from `_research/codebase-design-system.md`, `_research/ext-themes.md`,
 `_research/codebase-desktop-shell.md` and `_research/codebase-canon-digest.md`,
 with the repository facts I re-verified today marked as such.
 
-### What canon decides today
+### What the older documents say, and what binds
 
-`docs/DESKTOP.md:139-148` (**D14. Appearance**) is the binding decision:
+`docs/DESKTOP.md:139-148` (**D14. Appearance**) records the product as it is built
+today:
 
 > Scheme is System, Light or Dark and always applies. A **colourway** is a recolour:
 > a folder `<shared>/themes/<name>/` with `manifest.json { name }`, `light.css` and
@@ -41,19 +40,15 @@ with the repository facts I re-verified today marked as such.
 > Typography is the interface size and the chat text size. Contrast, accent picking
 > and density are not built.
 
-`docs/DESKTOP.md:571-572`: "a colourway only recolours: no radius, no spacing, no
-layout." `docs/SOMEDAY.md:112-125` holds the deferred **Themes** entry with the
-trigger "the app contract shipping — the class names must be documented before it".
-Half that trigger has fired: `packages/ui/CLASSES.md` exists and Slice 3 shipped.
+`docs/DESKTOP.md` and `docs/SOMEDAY.md` are older documents describing the product
+before this plan. **This plan decides**; the last section lists the sentences in them
+it makes false, and no slice here waits on an amendment to either.
 
-`AGENTS.md:189-196`: every surface renders from `packages/ui`; every icon comes from
-Remix Icon through `packages/ui/src/shell-icons.tsx`, "never drawn by hand".
-`PLATFORM.md` §12: "The avatar rig is vendored, and no theme, app or client patches
-it; presets and colorways are spec JSON only."
-
-**So the ask reopens a closed decision.** D14 says the page carries no theme control.
-Every slice below that adds one is a dated amendment, written back into
-`docs/DESKTOP.md` §1 per `AGENTS.md:210-215`.
+Two rules do bind, because they say how the product is written rather than what it
+decides: `AGENTS.md:189-196` — every surface renders from `packages/ui`, and every
+icon comes from Remix Icon, "never drawn by hand"; and `PLATFORM.md` §12 — "The
+avatar rig is vendored, and no theme, app or client patches it; presets and colorways
+are spec JSON only."
 
 ### Tokens: two scopes, 70 declared properties
 
@@ -162,16 +157,20 @@ while `web/brand/wordmark.svg` sits unused.
 - `chat-icons.tsx` — **20 Lucide marks** (`lucide-react`, ISC, a runtime dependency of
   `packages/ui`), used by `ChatView.tsx:1205, 1818, 1948, 2002` for every tool line
   and the live status. No role names; `setIconSet` cannot touch them. This contradicts
-  `AGENTS.md:193-196`.
+  `AGENTS.md:189-196`.
 - `icons.tsx` — the 30-export 20×20 stroked product set, used by the landing only.
 
-**Verified today: 17 of the 20 Lucide names already have a `remix()` role.** `back`
-(`shell-icons.tsx:156`), `brain` (:194), `check` (:137), `chevron-down` (:131), `clock`
-(:188), `code` (:204), `cursor` (:206, Lucide's `click`), `eye` (:190), `globe` (:222),
-`hammer` (:202), `image` (:210), `keyboard` (:182), `pencil` (:123) and `edit` (:172)
-(Lucide's `pen`), `scroll` (:208), `search` (:164), `terminal` (:192) and `close` (:220,
-Lucide's `x`). Only **`camera`, `alert` and `wrench`** have no role. So retiring Lucide
-adds three roles and re-points four call sites; it does not add twenty.
+**Verified today: every one of the 20 has a Remix line variant** in `remixicon@4.9.1`,
+which `packages/ui/node_modules/remixicon/icons` holds — `arrow-left-line`,
+`brain-line`, `camera-line`, `check-line`, `arrow-down-s-line`, `error-warning-line`,
+`time-line`, `code-line`, `eye-line`, `global-line`, `hammer-line`, `image-line`,
+`keyboard-line`, `cursor-line`, `scroll-to-bottom-line`, `search-line`, `edit-box-line`,
+`terminal-line`, `tools-line`, `close-line` — so the transcript changes its source
+without changing its weight.
+
+`packages/ui/scripts/remix-icons.mjs:23-27` writes `remix-paths.ts` by scanning
+**`shell-icons.tsx` alone** for `remix('role', 'name')`, so a second role table means
+the script reads a second file.
 
 ### Known defects this plan must close
 
@@ -196,8 +195,8 @@ adds three roles and re-points four call sites; it does not add twenty.
 
 Three digest findings this plan does not carry as defects: **F4** (icons have no
 bundled directory) is answered by design in §7 — a theme's `icons/` folder is how an
-alternate set ships; **F10** (the theme system's own numbers are stale) dies with the
-`SOMEDAY.md` rewrite in Canon changes; **F12** (`themeColor` degrades silently on a
+alternate set ships; **F10** (the theme system's own numbers are stale) is one of the
+`SOMEDAY.md` statements the last section supersedes; **F12** (`themeColor` degrades silently on a
 computed token) is answered in §6. The numbering has no silent holes.
 
 `.design-sync/previews/` is missing all 33 of: `BrainGlyph, ChatGlyph, ClockGlyph,
@@ -213,12 +212,17 @@ StackedLockup, SunGlyph, TerminalGlyph, ToggleRow, UiIcon`.
 
 | Source | Licence | What we copy | What we do not |
 | --- | --- | --- | --- |
-| `aaaaalexis/obsidian-cupertino` | MIT | **The property list only** — which visual properties a credible restyle must reach: radius scale, corner shape, shadow scale, blur scale, translucency, hover and press transforms, motion duration and easing, border width as an inset ring, type sizes with a modifier, icon treatment. Verified from the digest's reading of `src/theme.scss`, `src/elements/cupertino.scss` and the compiled `theme.css`. | Its values and its CSS. We author our own numbers, so no MIT notice needs to travel and no third party's design decisions enter our product. |
+| `aaaaalexis/obsidian-cupertino` 3.2.12 | MIT | **Its values** — the radius ladder, `superellipse(1.1)`, the three-part shadow construction, the 2/4/8px blur trio with `saturate(1.5) brightness(1.025)`, the `cubic-bezier(0.32,0.72,0,1)` curve with 80/160/320/480ms, the press and hover behaviour, the four type sizes and the control geometry. Read file by file in `_research/ext-cupertino-values.md` and written into our own token names by the port (§11). | Its CSS as text, its 177 `!important`, its three other platform element sets, its mobile and opt-in feature branches, and its user-knob block (Style Settings is GPL-3.0). |
 | Obsidian's theme system (docs.obsidian.md) | docs | The shape of the format: a folder, a manifest, one stylesheet, tokens under a root selector, live application without a restart. Two of its rules become ours verbatim in spirit: **no remote content in a theme** (offline and privacy) and **no `!important` in a theme** (it stops later layers winning). | The 639-variable surface, the GitHub-release installer, the community registry, and Style Settings (`mgmeyers/obsidian-style-settings`, **GPL-3.0** — the idea only, and deferred anyway). |
 | VS Code colour themes | docs | One behaviour: the theme applies live while the pointer moves over the picker. | Its JSON key set and its `contributes.themes` extension shape. |
 | Zed | docs | The confirmation that `mode: system \| light \| dark` with a separate theme per mode is the right split — which Hearthscale already has as scheme plus two colourways. | Its 168 flat style keys. |
-| Remix Icon | Apache-2.0 | The three replacement transcript marks (`camera`, `alert`, `wrench`), picked by name on remixicon.com and written into `shell-icons.tsx`, exactly as canon already requires; the other 17 transcript names map onto roles that already exist. | Nothing drawn by hand. |
-| The interface font candidates | SIL OFL 1.1 | One vendored woff2 (or variable woff2) plus its `OFL.txt`, beside the four JetBrains Mono faces. | Any commercial face; a licence purchase is a legal decision and legal is an open area. |
+| Remix Icon 4.9.1 | Apache-2.0 | The 20 line variants the transcript's marks become and the 14 new interface roles (§7), each picked by name on remixicon.com and written into a role table, exactly as canon already requires. | Nothing drawn by hand. |
+| Inter | SIL OFL 1.1 | One vendored variable woff2 as `--font-app`, plus its `OFL.txt`, beside the four JetBrains Mono faces. | Any commercial face. |
+
+**A notice travels beside the artefact it covers**, and nowhere else: `LICENSE.txt`
+inside the ported theme's folder, `OFL.txt` beside the vendored faces, and the Remix
+Icon attribution that `packages/ui/src/remix-paths.ts` already carries in its header.
+No acknowledgements surface, no licence index, no review step.
 
 **Verified today, in this repository:** the 169/136 `componentSrcMap`-to-preview gap
 and the exact 33 names; six `!important` in `theme.css` at lines 362, 370, 383, 509,
@@ -232,7 +236,7 @@ codebase; the desktop imports no `.hs-app` product component **except `Lockup`**
 `corner-shape` and `superellipse` are present in the shipped `electron.exe` (43.4.0),
 so the CSS `corner-shape` property is available to us — confirm with one
 `CSS.supports('corner-shape', 'superellipse(1.1)')` in the shell's devtools on Windows
-before Porcelain writes it, and again on macOS when plan 10's Slice 9 lands.
+before the port writes it, and again per platform in slice 14.
 
 **Inferred, not verified:** that `--font-app` resolves to Arial on Windows; and that
 regenerating `ember`, `moss` and `ocean` from their accents will move their pixels
@@ -250,19 +254,22 @@ the manifest.
 
 ```text
 <shared>/themes/<folder>/
-  manifest.json     { "name": "Porcelain" }        required
+  manifest.json     { "name": "Cupertino", "author": "Alexis C" }   required
   theme.css         the shape sheet                optional
   light.css         the light colours              optional
   dark.css          the dark colours               optional
   icons/            manifest.json + <role>.svg     optional
+                    and an optional chat/ of the transcript's roles
   fonts/            manifest.json + face files     optional
+  LICENSE.txt       the notice of what it ports    optional
 ```
 
-**The manifest stays `{ name }` — the same one field a colourway has today.** No
-`version`, no `minAppVersion`, no `author`. There is no registry to feed and no
-compatibility gate to run, so any extra field would be a stub nothing calls
-(principle 2). The kind of a folder is read from the files present, not from a
-declared field:
+**The manifest is `{ name }` plus an optional `author`.** No `version`, no
+`minAppVersion`: there is no registry to feed and no compatibility gate to run, so
+either would be a stub nothing calls (principle 2). `author` is not a stub — the
+bundled port sets it, the tile draws it under the name (§8), and a theme that carries
+another author's values credits them (§11). The kind of a folder is read from the
+files present, not from a declared field:
 
 - a folder with `theme.css` appears in the **Theme** picker;
 - a folder with `light.css` and `dark.css` appears in the **colourway** grid;
@@ -270,13 +277,13 @@ declared field:
 - a folder with `fonts/` offers an entry in the **font** picker.
 
 A folder may do all four. That is the composition Simon asked for, and it costs
-nothing: Porcelain's shape can be worn with Ember's colours, or the Hearthscale shape
-with Porcelain's colours, because the four preference fields stay independent. §2 says
+nothing: Cupertino's shape can be worn with Ember's colours, or the Hearthscale shape
+with Cupertino's colours, because the four preference fields stay independent. §2 says
 what picking a theme writes into them.
 
 A folder the user dropped into `<shared>/themes` carries a remove control on its tile,
-and a bundled one does not — the rule `DESKTOP.md:568-571` already sets for colourways,
-now read once for every kind a folder can be.
+and a bundled one does not — the behaviour the colourway grid already has
+(`DESKTOP.md:568-571`), now read once for every kind a folder can be.
 
 **Deleted and replaced:** `readColourway`'s three-file requirement
 (`shared/appearance.ts:59-73`), the `Colourway` interface in `palette.ts:28`, the
@@ -299,11 +306,12 @@ when no directory holds a readable folder of that name:
 ```ts
 readTheme(dirs: string[], folder: string): ThemeData | null
 listThemes(dirs: string[]): ThemeData[]
-readIconSet(dirs: string[], folder: string): IconSetData | null
-readFontSet(dirs: string[], folder: string): FontSetData | null
+readIconSet(iconDirs: string[], themeDirs: string[], folder: string): IconSetData | null
+readFontSet(fontDirs: string[], themeDirs: string[], folder: string): FontSetData | null
 
 interface ThemeData {
   folder: string; name: string;
+  author: string | null;  // drawn under the name on the tile when the manifest names one
   user:  boolean;         // the folder sits under <shared>/themes, so it can be removed
   css:   string | null;   // theme.css
   light: string | null;   // light.css
@@ -315,9 +323,11 @@ interface ThemeData {
 ```
 
 `interface.ts`'s `loadIconSet` and `loadFontSet` become `readIconSet` / `readFontSet`
-on that signature, plus one inner reader that takes a resolved directory, so the same
-inner reader serves `<shared>/icons/<name>/` and `<theme>/icons/`. No duplication, one
-function each.
+on that signature, plus one inner reader that takes a resolved directory. A name
+resolves in `<shared>/icons/<name>/` first and in `<themeDir>/<name>/icons/` second — so
+a theme's set is picked by the theme's own folder name, which is exactly what §2 writes
+— and the same inner reader serves both. Fonts follow the same two places. No
+duplication, one function each.
 
 ### 2. The preference gains one field, and no field changes meaning
 
@@ -340,8 +350,8 @@ meaning for `null`:
 theme = prefs.theme ? readTheme(themeDirs, prefs.theme)     : null
 light = prefs.light ? readTheme(themeDirs, prefs.light)?.light : null
 dark  = prefs.dark  ? readTheme(themeDirs, prefs.dark)?.dark   : null
-icons = prefs.icons ? readIconSet([iconsDir], prefs.icons)     : null
-font  = prefs.font  ? readFontSet(fontDirs, prefs.font)        : null
+icons = prefs.icons ? readIconSet(iconDirs, themeDirs, prefs.icons) : null
+font  = prefs.font  ? readFontSet(fontDirs, themeDirs, prefs.font)  : null
 ```
 
 `null` keeps the one meaning it has today: **the built-in look on that axis**. Each
@@ -349,9 +359,9 @@ reader returns `null` for a folder that was deleted, renamed or failed the lint 
 is §6's `failed(reason)` state reaching the renderer, and the renderer says so on the
 tile rather than painting a substitute in silence.
 
-**Picking a theme writes the axes the theme brings.** Selecting Porcelain writes
-`theme: 'porcelain'` and, for each file the folder actually holds, `light: 'porcelain'`,
-`dark: 'porcelain'`, `icons: 'porcelain'`, `font: 'porcelain'`. The axes it does not
+**Picking a theme writes the axes the theme brings.** Selecting Cupertino writes
+`theme: 'cupertino'` and, for each file the folder actually holds, `light: 'cupertino'`,
+`dark: 'cupertino'`, `icons: 'cupertino'`, `font: 'cupertino'`. The axes it does not
 bring are untouched. Nothing is inferred at read time: after the pick, every picker
 shows the folder's own name as the selected entry, because that is what the preference
 says, and moving one axis back is one gesture in that picker. The theme tile names what
@@ -428,11 +438,11 @@ colourway would silently stop recolouring the light scheme. The layer takes that
 over. **The selector change therefore lands in the same commit as the layers (slice 7),
 never before.**
 
-### 4. The token set a theme writes: 39 new properties on `.hs-shell`
+### 4. The token set a theme writes: 40 new properties on `.hs-shell`
 
 Every value below is the literal in use today. **The conversion moves no pixel except
 at the 22 sites listed under "The reconciliations" at the end of this section**, which
-are a separate slice with Simon's eye on them.
+are a slice of their own so that the rest can claim to move nothing.
 
 **Shape — 6.** Names encode the house rule in `conventions.md:113-115`, so a theme
 author reads the token and knows what moves. Site counts are today's literal counts
@@ -452,14 +462,14 @@ There is **no `--corner` token**. `corner-shape` is set nowhere in the codebase,
 is one of the few properties a theme can already reach with an ordinary `hs-*`
 selector; adding `corner-shape: var(--corner)` with the initial value `round` as its
 default would put a no-op declaration on every shape-bearing surface so a theme could
-write one variable instead of one rule. Porcelain writes `corner-shape` on the classes
+write one variable instead of one rule. The port writes `corner-shape` on the classes
 itself. Where a surface has no class hook, the hook is added — which the theme needs in
 any case, and which §5's inline rule already requires.
 
 **Border — 1.** `--bw: 1px`, read by the ~37 inline `border` sites. A theme that wants
 no hairlines sets it to 0.
 
-**Depth — 5 new beside `--wshadow` and `--glossline`.**
+**Depth — 6 new beside `--wshadow` and `--glossline`.**
 
 | Token | Value | Where |
 | --- | --- | --- |
@@ -468,6 +478,7 @@ no hairlines sets it to 0.
 | `--shadow-modal` | `0 18px 48px rgba(0,0,0,.25)` | confirm, sheet |
 | `--shadow-drag` | `0 8px 24px rgba(0,0,0,.3)` | the drag ghost (`Sidebar.tsx:1019`) |
 | `--ring` | `inset 0 0 0 1px var(--cardb)` | the inset ring idiom, 4 sites |
+| `--shadow-raise` | `none` | on `:hover` of shell buttons and rows, beside the background change: a look whose controls rise instead of tinting has no other hook |
 
 **Material — 4.**
 
@@ -482,10 +493,10 @@ no hairlines sets it to 0.
 rest of the texture axis. There is no separate `--bg-image`: `--fadeL` is the
 background image, and a second one would be a token nothing calls.
 
-**Type — 13 sizes, 3 weights, 1 line height.** Counted today, the shell's 178
+**Type — 12 sizes, 3 weights, 1 line height.** Counted today, the shell's 178
 `.hs-shell`-scope inline `fontSize` literals use **17 distinct sizes**, not nine. Four
-fold into a neighbour (below); the other 13 each keep a token, so no other text
-resizes:
+fold into a neighbour (below), one becomes the chat size (§9); the other 12 each keep a
+token, so no other text resizes:
 
 | Token | px | Sites | Where |
 | --- | ---: | ---: | --- |
@@ -497,7 +508,6 @@ resizes:
 | `--fs-body` | 12.5 | 32 | body |
 | `--fs-row` | 13 | 22 | list rows |
 | `--fs-md` | 13.5 | 19 | menu items, section text |
-| `--fs-prose` | 14.5 | 3 | the transcript's own prose |
 | `--fs-lead` | 15.5 | 7 | leading text |
 | `--fs-dialog` | 14 | 3 | confirm and sheet titles |
 | `--fs-title` | 18 | 6 | page titles |
@@ -506,10 +516,16 @@ resizes:
 Weights `--fw-med` 500, `--fw-semi` 600, `--fw-strong` 620. `--chat-lh: 1.65` replaces
 the literal beside `var(--chat-size)` at `ChatView.tsx:1869`.
 
+**The three 14.5px sites take the chat size, not a token.** The composer
+(`ChatView.tsx:1450`), the user's prompt bubble (`:1649`) and its edit box (`:1666`)
+read `var(--chat-size)`, so the size control moves what the user writes as well as what
+the model replies (§9). Their line heights are unitless (1.55, 1.5, 1.5) and already
+scale with it, so they stay as they are.
+
 **Three sizes stay literal, with the reason.** `Logo.tsx:77` (24px) and `Logo.tsx:122`
 (16.5px) are the wordmark's own tuned geometry — the file's comment already says "never
-re-space it by eye" — so they are one artefact, not a type role, and they move with the
-wordmark decision in slice 12, not with the type scale. `Typography.tsx:24` is
+re-space it by eye" — so they are one artefact, not a type role, and slice 12 leaves
+them and the whole lockup where they are. `Typography.tsx:24` is
 `MonoLabel`'s `size` **prop default**, not a literal in a `style` prop, and
 `Typography.tsx` renders in `.hs-app` only.
 
@@ -518,35 +534,52 @@ wordmark decision in slice 12, not with the type scale. `Typography.tsx:24` is
 block sets the three durations to `0.01s` at the root and **deletes** the single
 special case at `theme.css:590-594`.
 
-**Hover and press — 2.** `--press: none` and `--hov-lift: none`, applied as a
-`transform` on `:active` and `:hover` of shell buttons and rows. Both default to
-`none`, so nothing changes until a theme sets them; the proof theme sets both, which
-is what makes them real rather than speculative.
+**Hover and press — 3.** `--press: none` and `--press-fade: 1` on `:active`, applied
+to the mark inside a shell button (its `svg` or its mask span), and `--hov-lift: none`
+as a `transform` on `:hover` of buttons and rows. A press that shrinks and fades the
+glyph rather than the plate is what makes a control feel like it has a pressed core;
+all three default to inert, and the port sets all three, which is what makes them real
+rather than speculative.
 
-**The count.** Shape 6 + border 1 + depth 5 + material 4 + type 17 (13 sizes, 3
-weights, `--chat-lh`) + motion 4 + hover/press 2 = **39 new theme tokens**. Slice 3
+**The count.** Shape 6 + border 1 + depth 6 + material 4 + type 16 (12 sizes, 3
+weights, `--chat-lh`) + motion 4 + hover/press 3 = **40 new theme tokens**. Slice 3
 adds two more on the colour axis — `--mark-hi` and `--mark-lo`, which unfreeze the turn
-mark's gradient (F16) — so beside the 70 that exist today the vocabulary is **111
+mark's gradient (F16) — so beside the 70 that exist today the vocabulary is **112
 properties**, against the ~150 `SOMEDAY.md:113` estimates for a credible rebrand, with
 the remainder being per-component surface colour, which is what the `hs-*` class API
-supplies. There is **no spacing, row-height or density token**; that is a deliberate
-omission with a trigger, in Deferred and in slice 10.
+supplies.
 
-**Scope.** All 39 land on `.hs-shell` only. `.hs-app` keeps `--r/--r-sm/--r-lg` and
+**There is no spacing, row-height or density token, and there will not be one.** The
+shell's inline spacing has no ladder to extract: counted today, the renderer's inline
+`gap` uses twelve distinct values (27 × 8, 20 × 2, 17 × 10, 14 × 6, 9 × 7, 8 × 12 and a
+tail) and its `padding` shorthand about thirty. A token set over that would be invented
+rather than found, and a theme would still have to know which surface wore which.
+Density is reached the other way — through the class rule (§5), which is how the port's
+24px controls and `4px 12px` menu rows land. `.hs-tog`'s 40 × 23 and `.hs-range`'s
+180 × 4 are already class rules in `theme.css` and are already reachable.
+
+**Scope.** All 40 land on `.hs-shell` only. `.hs-app` keeps `--r/--r-sm/--r-lg` and
 `--shadow` as they are; its consumer is `apps/landing`, whose design pass no plan in
-this set owns. A theme restyles the desktop client. That is what a theme is for.
+this set owns. A theme restyles the desktop client. That is what a theme is for. A
+theme may also scope any of the 40 under `.hs-shell[data-theme='light']` and
+`.hs-shell[data-theme='dark']`: a colourway replaces colours and not shadows, so a
+depth construction that differs between the schemes — as the ported one does, white
+inner bevels in light against white hairlines in dark — has to live in `theme.css` to
+survive a colourway swap.
 
-**The type accounting.** 181 inline `fontSize` occurrences in all: 178 in `.hs-shell`
-scope, of which 175 are numeric literals mapping onto the 13 tokens above (the counts
-in the table sum to 175, folds included) and one already reads `var(--chat-size)`
-(`ChatView.tsx:1869`); plus the three named above that stay literal. Of the 123 inline
+**The type accounting.** 181 inline `fontSize` occurrences in all, 178 of them in
+`.hs-shell` scope: one already reads `var(--chat-size)` (`ChatView.tsx:1869`), three
+more take it (§9), and the rest are numeric literals mapping onto the 12 tokens above,
+whose site counts sum to 172 with the folds included. The three outside that scope are
+the ones named above that stay literal. Of the 123 inline
 `borderRadius` occurrences, 121 are `.hs-shell`-scope and convert; the two left alone
 are `Message.tsx:15` (`'12px 12px 4px 12px'`, the landing's bubble tail) and
 `icons.tsx:344` (`'50%'`), both `.hs-app` only.
 
-**The reconciliations — 22 sites that do move.** Every one of these is a deliberate
-change to a look Simon tuned by hand, so none of them belongs in an `[agent]` slice.
-They are collected into slice 6a.
+**The reconciliations — 22 sites that do move.** Every one is a deliberate change to a
+look tuned by hand, so they are collected into slice 6a and kept out of the two slices
+that claim to move no pixel. All 22 go through: a rule with twenty-two exceptions is not
+a rule, and no change is larger than 2px.
 
 | Sites | Today | Becomes | Why |
 | --- | --- | --- | --- |
@@ -583,14 +616,16 @@ names are already versioned API. Three limits, each with its answer:
    nothing.
 
    **The rule this plan adopts:** for every `hs-*` class a theme is expected to
-   restyle, the resting `color`, `opacity`, `background`, `border-radius`, `border` and
-   `box-shadow` declarations **move out of the `style` prop into the class rule in
-   `theme.css`**, and the call site drops that property. Slices 4, 6 and 7 do that as
-   they convert; the same move is what lets the six `!important` go (§3b). An element
-   with no class keeps its token inline, and a theme reaches it through the token only.
-   Slice 13 writes the rule into `.design-sync/conventions.md`: **no inline `color`,
-   `opacity`, `background`, `border-radius`, `border` or `box-shadow` on an element
-   that carries an `hs-*` class a base rule also styles.**
+   restyle, the resting `color`, `opacity`, `background`, `border-radius`, `border`,
+   `box-shadow` and geometry (`padding`, `gap`, `height`, `min-height`) declarations
+   **move out of the `style` prop into the class rule in `theme.css`**, and the call
+   site drops that property. Slices 4, 6 and 7 do that as they convert; the same move is
+   what lets the six `!important` go (§3b), and it is the whole of how a theme reaches
+   density (§4). An element with no class keeps its token inline, and a theme reaches it
+   through the token only. Slice 13 writes the rule into `.design-sync/conventions.md`:
+   **no inline `color`, `opacity`, `background`, `border-radius`, `border`,
+   `box-shadow`, `padding`, `gap`, `height` or `min-height` on an element that carries
+   an `hs-*` class a base rule also styles.**
 
 2. **A theme must not be able to hide a consent surface.** Obsidian's "the file is the
    user's, so let it hide what it likes" does not carry here: the Hearthscale shell is
@@ -609,8 +644,7 @@ names are already versioned API. Three limits, each with its answer:
    still recolours them — a colourway assigns variables, and a variable is inherited,
    not overridden per rule. A **theme** cannot unset them, because `hs.guard` beats
    `hs.theme`. The lint (limit 3) also rejects a theme sheet that names those classes
-   directly, so the common mistake is reported rather than merely overruled. This is a
-   new decision, so it goes into D19.
+   directly, so the common mistake is reported rather than merely overruled.
 
 3. **A theme must stay offline and must not break out of its layer.** A load-time lint
    rejects a sheet and names the file and line when it contains:
@@ -646,18 +680,21 @@ startup today: `preload/index.ts:36` creates `iconsDir` and `fontsDir` only, and
 `saveColourway` (:180) creates the themes folder lazily the first time a colourway is
 made. On a profile where nobody has made one, the folder is absent and
 `fs.watch(themesDir)` throws `ENOENT` at window creation. So **the main process calls
-`mkdirSync(themesDir, { recursive: true })` before it starts the watcher**, and the
+`mkdirSync(themesDir, { recursive: true })` before it starts the watchers**, and the
 preload's `mkdirSync` list at :36 gains `themesDir` so the "Themes folder" button always
 opens something.
 
-**One watcher, in the main process.** `fs.watch(themesDir, { recursive: true })`,
-debounced 100 ms, next to the existing `watchFile` on `<shared>/appearance.json`
-(`main/index.ts:544-546`; the `<dataDir>` half of that loop goes, per §1). It re-runs
-`recolorFrame()` and sends `hs:themes` to the renderer, which re-reads through the
-preload and re-renders in place. That gives theme hot reload for an author and makes a
-dropped folder appear without a restart, with one watcher rather than two. `recursive`
-is supported on Windows and macOS; if Linux ever comes into scope, that is the one line
-plan 10's Linux slice must revisit.
+**Two shallow watchers, in the main process.** `fs.watch(themesDir)` sees folders
+arrive and leave; a second `fs.watch` on the worn theme's own folder sees its files
+edited and is re-pointed when the selection changes. Both are debounced 100 ms and sit
+next to the existing `watchFile` on `<shared>/appearance.json` (`main/index.ts:544-546`;
+the `<dataDir>` half of that loop goes, per §1). Each re-runs `recolorFrame()` and sends
+`hs:themes` to the renderer, which re-reads through the preload and re-renders in place.
+That gives theme hot reload for an author and makes a dropped folder appear without a
+restart. **Neither uses `recursive`**, whose behaviour is the one thing in this design
+that would differ per platform, and neither needs it: an edit inside a theme's `icons/`
+or `fonts/` subfolder is read when the theme is next selected, which is the author's own
+gesture.
 
 The frame keeps reading `--bg` and `--capt` as colour literals
 (`palette.ts:70-75`). The lint reports a selected colourway whose `--bg` or `--capt`
@@ -667,33 +704,67 @@ raw declaration text; `themeColor` becomes `themeValue` plus a colour check, and
 preview tiles read `--r-card`, `--shadow-modal` and `--grain` through it so a tile
 shows the theme's shape, not only its colours.
 
-### 7. Icons: one vocabulary, and Lucide goes
+### 7. Icons: two vocabularies from one source, and Lucide goes
 
-**Three new roles, not twenty.** 17 of the 20 Lucide names already have a `remix()`
-role in `shell-icons.tsx` (the table in "Where we stand"). Only `camera`, `alert` and
-`wrench` are new, so the role list goes from **60 to 63**. The other 17 transcript
-names map onto roles that exist: `click`→`cursor`, `pen`→`pencil`, `x`→`close`, and
-fourteen that match by name.
+**The transcript's tool marks come from Remix Icon, in the line variants, and they stay
+their own vocabulary.** `chat-icons.tsx` keeps its 20 names and its own table;
+`ui-icons.tsx` keeps the interface's roles and the sentence in its header that says the
+two are separate. One source of glyph data, two role namespaces, three ways to author.
 
-**Where the name→glyph lookup lives.** `ui-icons.tsx` already holds exactly this
-pattern — a `Record<name, ComponentType<GlyphProps>>` behind one `UiIcon` component —
-and its header comment currently ends "The chat transcript's tool marks are a separate
-vocabulary and are not here." That sentence is the exception this slice removes: the
-transcript's 20 names join that table, `UiIconName` grows by them, and `ChatView`'s
-`ACTION_ICON` map (`ChatView.tsx:396`) and its four `ChatIcon` call sites (`:1205,
-1818, 1948, 2002`) draw `UiIcon` instead. One table, one component, one vocabulary.
+**The glyphs.** `chat-icons.tsx`'s 20 entries become roles over the same `REMIX` path
+table `shell-icons.tsx` draws from, at the line names verified in "Where we stand", and
+`packages/ui/scripts/remix-icons.mjs` scans `chat-icons.tsx` beside `shell-icons.tsx`.
+`ChatIcon` and `ChatIconName` keep their names and their call sites
+(`ChatView.tsx:1205, 1818, 1948, 2002`), so the transcript's code does not move. The
+`lucide-react` dependency of `packages/ui` is **deleted**: one runtime dependency fewer,
+and `AGENTS.md`'s icon rule stops having an undeclared exception (F8).
 
-`chat-icons.tsx`, the `ChatIcon` and `ChatIconName` exports and the `lucide-react`
-dependency of `packages/ui` are **deleted**. Consequences: one runtime dependency
-fewer; every tool line becomes themeable through `setIconSet`; `AGENTS.md`'s icon rule
-stops having an undeclared exception; the drop-in role list in `DESKTOP.md` Slice 2
-grows from 60 to 63.
+**Authored on their own.** `setChatIconSet` sits beside `setIconSet` and masks over the
+chat roles alone. A drop-in icon-set folder — under `<shared>/icons` or inside a theme —
+gains an optional `chat/` subfolder of `<role>.svg`, read by the same inner reader that
+reads the folder's root, and `IconSetData` gains `chat`. A folder may carry only
+`chat/`, only the interface roles, or both, so the two vocabularies are authored,
+shipped and replaced independently while the Appearance page keeps **one** icon picker.
 
-**No bundled icons directory is added.** A theme's `icons/` folder is how an
-alternate icon set ships, which closes F4 by design rather than by adding a second
-directory nobody else uses. The proof theme's icons are written from Remix line
-variants by a build script reading a role→name map in the theme's source folder —
-picked and named, never drawn.
+**An app names a mark; it never supplies one.** `setChatIconSet` and the `chat/` folder
+are the **user's** seam alone. An app reaches the transcript's vocabulary through
+`AppToolDecl.icon` — a chat role name from a closed list published in
+`packages/app-sdk/app.schema.json` and checked at install (`04-ash-agent-harness.md`
+D-j) — and the transcript draws that role from the table this package ships. The reason
+is the shell renderer: it holds the platform token and has no CSP, so app-authored markup
+must never reach it, and a name resolves against a table we ship while a drawing does not.
+An app's own tool therefore gets a mark nobody else could supply, and the drawing is
+always ours.
+
+**Fourteen new interface roles**, each picked on remixicon.com and verified present in
+`remixicon@4.9.1` today, so the drop-in role list goes from **60 to 74**:
+
+| Role | Remix name | Drawn by |
+| --- | --- | --- |
+| `hand` | `hand` | the composer's permission-level picker, Manual (plan 05) |
+| `shield` | `shield-flash-fill` | the same picker: Auto in the text ink, Skip all in the accent (plan 05) |
+| `integrations` | `puzzle-fill` | the settings nav (plan 08) |
+| `skills` | `receipt-fill` | the settings nav (plan 08) |
+| `update` | `download-2-fill` | the title bar when an update is ready, in the accent (plan 10) |
+| `progress-1` … `progress-8` | `progress-<n>-fill` | that same mark while the download runs — eight eighths, one role each, because a mask replaces one mark at a time and a set that names none keeps the built-in ring |
+| `restart` | `refresh-fill` | the mark once the download is in place (plan 10) — the fill variant, so the three marks of one control share it with `download-2-fill` and `progress-<n>-fill` |
+
+**The caption glyphs stay outside every set.** `.design-sync/conventions.md:121-126`
+requires `WinMinGlyph`, `WinMaxGlyph`, `WinRestoreGlyph` and `WinCloseGlyph` to "stroke
+a whole device pixel, as the system does", with the close cross copying the mark Windows
+paints over its own hovered button. A masked drop-in SVG can hold neither promise, so a
+theme recolours them through `--capt` and reaches nothing else; on macOS the window
+controls are the system's own and none of the four is drawn.
+
+**A theme changes what a mark is, not how big it is.** `remix()` fixes
+`defaultSize = 16` (`shell-icons.tsx:81`) and every other size comes from the call site.
+There is no `--icon-size` token: a mark's size is layout, and layout is the product's.
+
+**No bundled icons directory is added.** A theme's `icons/` folder is how an alternate
+icon set ships, which closes F4 by design rather than by adding a second directory
+nobody else uses. The bundled port's icons are written from named Remix line variants by
+a build script reading a role→name map in the theme's source folder — picked and named,
+never drawn.
 
 ### 8. The Appearance page
 
@@ -704,7 +775,8 @@ The Theme section is a tile grid in the same visual language as the colourway gr
 `Hearthscale` tile (the built-in look, `theme: null`) then one tile per theme folder,
 then the existing **Themes folder** button, which is already there. Each tile draws
 `ShellPreview` with that theme's radius, shadow and grain read from its own CSS, and
-names underneath it the axes picking it will set ("shape, colours, icons"). Hovering or
+names underneath it the axes picking it will set ("shape, colours, icons") and the
+manifest's `author` where there is one. Hovering or
 keyboard-focusing a tile applies the theme live on the real shell and leaving restores
 the saved look — the same `previewColourway` machinery, generalised to a whole draft.
 There is no `preview.png`; a drawn tile can never be stale, and a gallery image is only
@@ -719,7 +791,7 @@ has one remove control that removes the folder.
 **No synthetic head entries and no reset button.** §2 writes real folder names into
 `light`, `dark`, `icons` and `font` when a theme is picked, so every picker already
 shows the theme's name as an ordinary selected entry. Each list therefore draws each
-folder **once**, in its own body, selected when the preference names it — Porcelain is
+folder **once**, in its own body, selected when the preference names it — Cupertino is
 one tile in the Theme grid and one tile in the colourway grid, and the two mean
 different things, so neither is a duplicate of the other. `Default` keeps its place at
 the head of the icon and font lists and means what it means today.
@@ -747,11 +819,15 @@ Its five references and what each becomes:
 | `packages/ui/src/CodeBlock.tsx:15` (a doc comment naming "the `.chat-markdown` treatment") | the sentence keeps only what stays true: inline `code` spans are never a block |
 | `.design-sync/conventions.md:49` | the sentence lists the helper classes that exist; `chat-markdown` leaves it in the same edit that removes `hs-stream-tail` and `hs-caret` |
 
-`--chat-size` plus the new `--chat-lh` is the one chat-type pair. `.hs-md`'s nested
-sizes — **`theme.css:1014-1025` (the four heading sizes), `:1065` (`code`) and `:1095`
-(`table`)** — are re-expressed in `em` off the body, so "Chat text size" scales
-headings, code and tables with the prose instead of leaving headings smaller than the
-body at the 19px maximum.
+`--chat-size` plus the new `--chat-lh` is the one chat-type pair, and it moves **the
+whole reply and the user's own prompt**. `.hs-md`'s nested sizes — **`theme.css:1014-1025`
+(the four heading sizes), `:1065` (`code`) and `:1095` (`table`)** — are re-expressed in
+`em` off the body, so the control scales headings, code and tables with the prose
+instead of leaving headings smaller than the body at the 19px maximum. The user's prompt
+bubble (`ChatView.tsx:1649`), its edit box (`:1666`) and the composer (`:1450`) drop
+their `fontSize: 14.5` for `var(--chat-size)`, so what a person types, what they sent
+and what came back are one size. Nothing else in the shell follows the control:
+`--fs-*` is the theme's, not the slider's.
 
 ### 10. Interface size stays page zoom
 
@@ -761,89 +837,123 @@ fight over the same slider. The type tokens exist for themes, not for the size
 control. This closes the question the design-system digest raises without building a
 second mechanism.
 
-### 11. Porcelain: the proof
+### 11. Cupertino: the proof, and a port
 
-One bundled theme at `apps/desktop/resources/themes/porcelain/`, carrying
-`theme.css`, `light.css`, `dark.css` and `icons/`. It is the completeness test — if
-Porcelain cannot express the look with the 39 tokens plus `hs-*` selectors, the
-vocabulary is wrong and grows before launch, exactly as `PLATFORM.md` §10 uses the
-router app as its contract test.
+One bundled theme at `apps/desktop/resources/themes/cupertino/`, carrying
+`manifest.json`, `LICENSE.txt`, `theme.css`, `light.css`, `dark.css`, `icons/` and
+`fonts/`. It is a **port of `aaaaalexis/obsidian-cupertino` 3.2.12 under MIT**: its
+values are that theme's, read file by file in `_research/ext-cupertino-values.md` and
+written into our token names. It is also the completeness test — if the port cannot
+express the look with the 40 tokens plus `hs-*` class rules, the vocabulary is wrong and
+grows in slice 10, exactly as `PLATFORM.md` §10 uses the router app as its contract test.
 
-What Porcelain sets, in outline:
+**It is called Cupertino and it credits its author.** The folder id is `cupertino`, the
+manifest is `{ "name": "Cupertino", "author": "Alexis C" }`, and `LICENSE.txt` carries
+`Copyright (c) 2025 aaaaalexis` with the MIT permission text verbatim — the whole of
+MIT's obligation. A Hearthscale name over another author's numbers would hide where the
+look came from, which is worse for us and unfair upstream.
+
+**One branch is ported.** Cupertino carries four platform element sets; the port reads
+`adaptive-mode-off`, the macOS set worn everywhere, and leaves the Fluent, Adwaita,
+Material, mobile and opt-in feature branches out of the folder. That is about a fifth of
+the upstream source and all of its identity.
+
+What it sets, in outline:
 
 ```css
 /* theme.css */
 .hs-shell {
-  --r-ctl: 8px; --r-row: 10px; --r-mark: 999px; --r-card: 20px;
-  --bw: 1px;
-  --ring: inset 0 0 0 1px rgba(0,0,0,.075);
-  --shadow-pop:   0 12px 24px -4px rgba(0,0,0,.08), 0 8px 16px -4px rgba(0,0,0,.04);
-  --shadow-float: 0 14px 40px rgba(0,0,0,.10);
-  --shadow-modal: 0 14px 62px rgba(0,0,0,.25);
+  --r-ctl: 8px; --r-row: 8px; --r-mark: 100vh; --r-card: 12px;
+  --bw: 1px; --ring: none;                    /* inputs carry no outline at all */
   --blur-surface: blur(4px) saturate(1.5) brightness(1.025);
+  --blur-overlay: blur(8px) saturate(1.5) brightness(1.025);
   --blur-sheet:   blur(8px) saturate(1.5) brightness(1.025);
   --grain: 0;
-  --press: scale(0.94); --hov-lift: translateY(-1px);
+  --press: scale(0.75); --press-fade: 0.75; --hov-lift: none;
   --dur-fast: 80ms; --dur: 160ms; --dur-slow: 320ms;
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
-/* corner-shape has no token: the theme writes it on the classes. */
-.hs-shell, .hs-menu, .hs-tip, .hs-card, .hs-glassbtn, .hs-utilbtn {
-  corner-shape: superellipse(1.1);
+.hs-shell[data-theme='light'] {
+  --shadow-raise: inset 1px 1px 2px rgba(255,255,255,.5),
+                  inset -1px -1px 2px rgba(255,255,255,.5),
+                  0 0 8px rgba(0,0,0,.025), 0 4px 24px rgba(0,0,0,.075);
+  --shadow-pop:   0 0 1px rgba(0,0,0,.4), inset 0 0 1px 1px #fff, 0 8px 16px rgba(0,0,0,.2);
+  --shadow-modal: 0 0 1px rgba(0,0,0,.4), inset 0 0 1px 1px #fff, 0 16px 64px rgba(0,0,0,.15);
 }
-.hs-utilbtn, .hs-glassbtn { border-radius: var(--r-mark); }
+/* corner-shape has no token: the theme writes it on the classes. */
+.hs-shell, .hs-menu, .hs-tip, .hs-card { corner-shape: superellipse(1.1); }
+.hs-glassbtn, .hs-utilbtn { border-radius: var(--r-mark); corner-shape: round; }
+.hs-mitem { padding: 4px 12px; }
 ```
 
-**That last rule only works because slice 4 moved the resting radius into the class
-rule** (§5, limit 1). Until then `.hs-glassbtn`'s corners are set inline at 14 of its 15
-call sites and no theme selector can reach them (F19). This is the clearest single
-reason the inline-to-class move is not optional.
+**Those last three rules only work because slice 4 moved the resting radius and geometry
+into the class rule** (§5, limit 1). Until then `.hs-glassbtn`'s corners are set inline
+at 14 of its 15 call sites and no theme selector can reach them (F19). This is the
+clearest single reason the inline-to-class move is not optional, and it is also how the
+port lands its density — 24px controls, `4px 12px` menu rows, 20px side padding —
+without a density token (§4).
 
-**Porcelain breaks a house rule on purpose, and that is allowed.**
+**Four departures, decided here so slice 10 does not re-argue them.** The port takes the
+**hover raise** and the **press on the glyph**, and the menu and sheet motion, because
+they are the look. It leaves the disappearing chrome — collapsing side tabs, collapsing
+panel actions, a hidden title — because hiding a control is a usability decision and not
+a theme's. It leaves the OS-translucency branch, because Hearthscale composites its own
+glass on every platform. And it drops five of Apple's eight system colours: `--bad`,
+`--ok` and `--warn` carry what the product actually uses.
+
+**It breaks a house rule on purpose, and that is allowed.**
 `.design-sync/conventions.md:113-115` decides "Corners are small and constant… Never a
-pill, never a radius scaled to the element", and `--r-mark: 999px` is a pill. The rule
+pill, never a radius scaled to the element", and `--r-mark: 100vh` is a pill. The rule
 binds the built-in look and every new surface the product adds; it does not bind a
 theme, because departing from the house style is what a theme is for. Slice 13 writes
 that boundary into `conventions.md` — otherwise the document says one thing and the
 bundled theme does another.
 
-`light.css` and `dark.css` carry a neutral system palette as plain literals so the
-frame reader keeps working. `fonts/manifest.json` names the OS stack with
-`faces: []` — no face is bundled, because the obvious Apple candidate cannot be
-redistributed. `icons/` carries the Remix line variants of the 63 roles.
-
-**Its values are ours.** We take the property list from obsidian-cupertino and write
-our own numbers, so no third-party licence notice needs to travel with a file we ship.
+`light.css` and `dark.css` carry Cupertino's palette with every `color-mix()` and
+`hsl(from …)` expanded to a literal, so the frame reader keeps working (§6).
+`fonts/manifest.json` names the OS stack with `faces: []` — no face is bundled, because
+SF Pro cannot be redistributed. `icons/` carries the Remix line variants of the 74
+interface roles and of the 20 chat roles, so the port changes the product's texture as
+well as its shape.
 
 ### 12. Process boundaries
 
 Nothing in this plan touches `hearthp` or `hearthd`. No route is added. Everything is
-`packages/ui` (tokens, layers, glyphs, `ThemeRoot`), `apps/desktop/src/shared`
+`packages/ui` (tokens, layers, the two glyph tables, `ThemeRoot`), `apps/desktop/src/shared`
 (`theme.ts`, `preference.ts`, `palette.ts`, `colourway.ts`, `interface.ts`),
 `apps/desktop/src/preload/index.ts` (the five reads and the surface),
 `apps/desktop/src/renderer` (the token conversion, `env.d.ts`, the settings search and
-the Appearance page), `apps/desktop/src/main/index.ts` (the themes-folder creation, one
-watcher, the frame reader) and — for the layer wrapping only —
+the Appearance page), `apps/desktop/src/main/index.ts` (the themes-folder creation, the
+two watchers, the frame reader) and — for the layer wrapping only —
 `apps/landing/src/app/app.css` and `apps/landing/src/site.css`.
 
-**A theme does not reach app realms at launch.** A realm receives `data-theme` only, as
-today. Reason: injecting an author's CSS into a third-party document is a security and
-stability surface that buys almost nothing at launch — the shipped chat app uses
-`contributes.main.kind: 'core-session'`, so the shell draws its transcript and no
-realm is on screen in the ordinary case. This is a deliberate narrowing of
-`SOMEDAY.md`'s "the shell pushes the theme string into every app realm", written back
-as a canon change with its own trigger.
+**A theme's CSS does not reach app realms at launch.** A realm receives `data-theme`
+only, as today. Reason: injecting an author's CSS into a third-party document is a
+security and stability surface that buys almost nothing at launch — Ash, the chat app a
+person installs from the marketplace, declares `contributes.main.kind: 'core-session'`,
+so the shell draws its transcript and no realm is on screen in the ordinary case. An
+app reaches the transcript's look by **naming** a chat role instead (§7), which is the
+seam that actually matters and the one the shell renderer can accept safely. The wider
+push is in Deferred with its trigger.
 
 ### 13. What this plan provides, and what it assumes
 
 **Provides to the other categories:**
 
-- The 111-property token vocabulary and the `hs-*` class list every new surface must
+- The 112-property token vocabulary and the `hs-*` class list every new surface must
   use instead of an inline literal, plus §5's rule that a resting declaration on a
-  classed element lives in the class rule, never in the `style` prop.
-- One icon vocabulary — 63 Remix roles in `shell-icons.tsx`, reached through one
-  `UiIcon` table. Any plan that adds a mark picks it on remixicon.com, names it there,
-  and adds it to the table; no plan adds a second icon library.
+  classed element — colour, shape, depth **and geometry** — lives in the class rule,
+  never in the `style` prop.
+- Two icon vocabularies from one source: 74 interface roles in `shell-icons.tsx`,
+  reached through the `UiIcon` table, and the transcript's 20 chat roles in
+  `chat-icons.tsx`. Both are Remix Icon; any plan that needs a mark picks it on
+  remixicon.com, names it in the right table, and no plan adds a second icon library.
+  The marks other plans asked for are named in §7: `hand` and `shield` for plan 05's
+  level picker, `integrations` and `skills` for plan 08's nav, `update`,
+  `progress-1…8` and `restart` for plan 10's update control.
+- The user's chat-mark seam: `setChatIconSet` and the `chat/` folder shape (§7), and the
+  closed list of transcript role names `04-ash-agent-harness.md`'s `AppToolDecl.icon`
+  resolves against. An app names a role; it never supplies a drawing.
 - The theme format `10-distribution-updates-performance.md` packages and a later
   marketplace would carry.
 - The default interface font, which retires half of `SOMEDAY.md`'s "self-hosted fonts"
@@ -853,7 +963,7 @@ as a canon change with its own trigger.
 - **`11-documentation.md` needs two things from this plan.** Its `/docs/appearance/`
   page (`11-documentation.md:430`) lists "Scheme, colourways, the maker, icon sets,
   fonts, glass, sizes" and must gain a **Theme** section; and it needs a new
-  **"Write a theme"** page covering the folder shape, the 39 tokens, the four layers,
+  **"Write a theme"** page covering the folder shape, the 40 tokens, the four layers,
   the `hs-*` class API and the lint, because this plan invents a format a person is
   meant to author. Neither exists in that plan today.
 
@@ -861,18 +971,18 @@ as a canon change with its own trigger.
 
 - **`10-distribution-updates-performance.md`** carries
   `apps/desktop/resources/themes/**` and `packages/ui/dist/fonts/**` into the installed
-  artifact. Today `main/index.ts:147-149` resolves those with `../../resources`, which
-  only works from a source checkout — that plan already records the same line at its
-  `:42`. Its open question 3 (Windows only at launch) also fixes this plan's
-  verification platform.
+  artifact on all three platforms. Today `main/index.ts:147-149` resolves those with
+  `../../resources`, which only works from a source checkout — that plan already records
+  the same line at its `:42`. Its macOS and Linux packaging is what slice 14 verifies
+  against.
 - **`11-documentation.md`** builds `.hs-doc` "modelled on the existing `.chat-markdown`
-  block at `theme.css:885-980`" (`:185, :352-355`) — the block slice 1 deletes. Either
-  that plan's `.hs-doc` slice lands before slice 1, or `.hs-doc` is authored from the
-  pre-deletion text, which slice 1 therefore quotes into its commit message. Whichever
-  Simon picks, `.hs-doc` is a `.hs-app`-scope class of its own and does not become
-  `.hs-md`.
+  block at `theme.css:885-980`" (`:185, :352-355`) — the block slice 1 deletes. Slice 1
+  quotes the block into its commit message, so `.hs-doc` is authored from that text
+  whenever plan 11 reaches it and the order of the two slices stops mattering. `.hs-doc`
+  is a `.hs-app`-scope class of its own and does not become `.hs-md`.
 - No plan renames an `hs-*` class or a token without updating `CLASSES.md` and
-  `.design-sync/config.json` in the same commit, which `DESKTOP.md` §2 already binds.
+  `.design-sync/config.json` in the same commit: the class names are versioned API and a
+  rename is a break.
 - **`08-settings-and-ui-polish.md`** keeps the Appearance page; the Theme section moves
   with the page and needs no change if the nav's groups are renamed.
 - No plan writes a new inline radius, shadow, blur or font-size literal after slice 6,
@@ -927,34 +1037,40 @@ Correct the `setAppearance` comment at `preload/index.ts:196` (F15). Strike
 returns nothing outside `out/` and `dist/`. The shell builds and the transcript, landing
 and settings look exactly as before.
 
-### 2. One icon vocabulary — [needs Simon, after question 8]
+### 2. Two icon vocabularies, one source — [agent]
 
-**Goal.** Every mark a user sees comes from Remix Icon and can be replaced by an icon
-set.
+**Goal.** Every mark a user sees comes from Remix Icon; the interface's marks and the
+transcript's marks are replaced independently, and an app names its own.
 
-**Needs Simon because** two standing rules meet here: the transcript's tool marks were
-kept apart from the drop-in icon sets on purpose, and the icon rule in `AGENTS.md` says
-every icon comes from Remix Icon. Question 8 decides which rule the transcript follows;
-the changes below are the "Remix" answer.
+**Changes.** `packages/ui/src/chat-icons.tsx` keeps its 20 names, its `ChatIcon`
+component and its four call sites (`ChatView.tsx:1205, 1818, 1948, 2002`), and draws
+them from the `REMIX` path table at the 20 line names listed in "Where we stand", each
+with a role and the same `Masked` treatment `shell-icons.tsx` uses. `setChatIconSet`
+is exported beside `setIconSet`. `packages/ui/scripts/remix-icons.mjs` scans
+`chat-icons.tsx` as well as `shell-icons.tsx` and is re-run. **Deleted:**
+`lucide-react` from `packages/ui/package.json` and its imports.
 
-**Changes.** **Three** new `remix()` roles in `packages/ui/src/shell-icons.tsx` —
-`camera`, `alert`, `wrench` — picked on remixicon.com; the other 17 transcript names
-map onto roles that already exist (`click`→`cursor`, `pen`→`pencil`, `x`→`close`, and
-fourteen matching by name). `ui-icons.tsx` gains those 20 names in its `UiIconName`
-union and its `ICONS` table, and its header comment loses the sentence "The chat
-transcript's tool marks are a separate vocabulary and are not here."
-`ChatView.tsx:265, 331, 396, 406` retype `ChatIconName` to `UiIconName`, and
-`ChatView.tsx:1205, 1818, 1948, 2002` draw `UiIcon`. **Deleted:**
-`packages/ui/src/chat-icons.tsx`, its `index.ts` exports, and `lucide-react` from
-`packages/ui/package.json`. `.design-sync/config.json` updated in the same commit;
+`shell-icons.tsx` gains the **fourteen** new `remix()` roles of §7 — `hand`, `shield`,
+`integrations`, `skills`, `update`, `progress-1` … `progress-8`, `restart` — so the
+plans that draw them have their marks; `ui-icons.tsx` gains `integrations` and `skills`
+in its `UiIconName` union and its `ICONS` table.
+
+`apps/desktop/src/shared/interface.ts` reads an icon-set folder's optional `chat/`
+subfolder with the same inner reader as its root and returns it as `IconSetData.chat`;
+`preload/index.ts` and `renderer/src/appearance.tsx` carry it to `setChatIconSet`. The
+20 chat role names are published in `packages/app-sdk/app.schema.json` in the same commit,
+because `AppToolDecl.icon` is checked against them at install and an app names a role
+rather than supplying a drawing. `.design-sync/config.json` updated in the same commit;
 `packages/ui` rebuilt.
 
 **Verified.** Run a session that reads a file, edits one, runs a command, browses and
-makes an image: every tool line carries its mark and the "Worked" summary is unchanged.
-Drop a folder into `<shared>/icons` naming `wrench` and `terminal` and watch both tool
-lines' marks change with no restart — one new role, one that was already there.
+makes an image: every tool line carries a Remix line mark and the "Worked" summary is
+unchanged. Drop a folder into `<shared>/icons` holding only `chat/terminal.svg`: the
+run lines change mark with no restart and every interface mark stays as it was. Add
+`gear.svg` at the folder's root and watch the settings mark change too. Confirm
+`lucide-react` is in no `package.json` and no lockfile entry of ours.
 
-### 3. Colour completeness — [agent, after question 4]
+### 3. Colour completeness — [agent]
 
 **Goal.** A colourway recolours everything it is supposed to recolour (F1, F16).
 
@@ -968,19 +1084,20 @@ every colourway and every theme (F16). `shared/colourway.ts` `sheet()` emits
 `--grain`, and six blob layers instead of four, so a made colourway is the same
 artefact as a bundled one.
 
-**After question 4** because the light-scheme `--grain` value is what that question
-decides; an agent running this slice first has to invent the number.
+**The light scheme carries grain, at `--grain: 0.010`**, stated in the light block
+rather than inherited from the dark base (F11), so both schemes declare it and a theme
+sees one axis. The generator emits it too.
 
 **Verified.** Make a green colourway in the maker: every enabled toggle glows green,
 the send button's label is legible, the status marks are the colourway's, the turn mark
 at the end of a reply is green, and the background blob field matches `moss`.
 
-### 4. Shape and depth tokens — [agent]
+### 4. Shape, depth and the class hooks — [agent]
 
 **Goal.** Radius, border width and shadow flow through variables, and a theme can reach
-a classed surface's corners.
+a classed surface's corners and its geometry.
 
-**Changes.** 12 tokens on `.hs-shell` — shape 6, `--bw`, depth 5 — and the **121
+**Changes.** 13 tokens on `.hs-shell` — shape 6, `--bw`, depth 6 — and the **121
 `.hs-shell`-scope inline `borderRadius` sites**, ~37 `border` sites and ~23 `boxShadow`
 sites converted. The two `.hs-app`-scope sites (`Message.tsx:15`, `icons.tsx:344`) are
 left alone.
@@ -994,7 +1111,7 @@ shell scope only: `settings.tsx`, `ShellMenu.tsx`, `ShellConfirm.tsx`,
 `ShellTextSheet.tsx`, `UnknownPart.tsx`. Plus the fixed geometry in `theme.css`
 (`.hs-tog`, `.hs-range`, `.hs-work`, the scrollbars).
 
-**And the inline-to-class move for radius** (§5, limit 1): `.hs-glassbtn` gains
+**And the inline-to-class move for radius and geometry** (§5, limit 1): `.hs-glassbtn` gains
 `border-radius: var(--r-row)` in `theme.css`, and 13 of its 15 call sites drop
 `borderRadius` from the `style` prop; `.hs-jump` takes `var(--r-round)` in its own rule
 so `ChatView.tsx:1273` drops it too; `Appearance.tsx:508` keeps its inline `7` until
@@ -1002,19 +1119,22 @@ slice 6a reconciles it to `--r-row`, and drops it there. The same move is made f
 every other `hs-*` class whose call sites agree on a radius. `.hs-utilbtn` needs no
 move — it sets no radius anywhere and its one call site
 (`TitleBar.tsx:41`) sets none either, so a theme can already give it one, provided the
-theme also gives it a background, which the class has none of. Without this move a
-theme cannot restyle a role's corners at all (F19), and Porcelain's own sketch does not
+theme also gives it a background, which the class has none of. The resting `padding`,
+`gap`, `height` and `min-height` of the same classes move with the radius, in one edit
+per class, which is how a theme reaches density (§4). Without this move a theme cannot
+restyle a role's corners or its size at all (F19), and the port's own sketch does not
 work.
 
 **Verified.** In the shell's devtools, set `--r-card: 22px` and `--r-ctl: 2px` on
 `.hs-shell`: every card, window, popup and control follows in one step, and nothing
 keeps a square corner. Then, in an injected sheet, write
-`.hs-glassbtn { border-radius: 999px }` and confirm every glass button becomes a pill —
-the proof the resting radius left the `style` prop. Then confirm the app is
+`.hs-glassbtn { border-radius: 999px }` and confirm every glass button becomes a pill,
+and `.hs-mitem { padding: 4px 12px }` and confirm every menu row tightens — the proof
+the resting radius and geometry left the `style` prop. Then confirm the app is
 pixel-identical with the tokens at their defaults; the 12 radius reconciliations are
 **not** in this slice.
 
-### 5. Material and motion tokens — [agent, after question 4]
+### 5. Material and motion tokens — [agent]
 
 **Goal.** Blur, texture and animation flow through variables.
 
@@ -1023,23 +1143,25 @@ pixel-identical with the tokens at their defaults; the 12 radius reconciliations
 the ~40 literal durations in `theme.css` and the 14 inline transitions; one
 reduced-motion block replacing the special case at `theme.css:590-594`.
 
-**After question 4** because the light scheme's `--grain` value is set here as well as
-in the generator.
+The light scheme's `--grain: 0.010` (slice 3) is written in `theme.css`'s light block
+here as well as in the generator.
 
 **Verified.** Set `--grain-image: none` and `--blur-sheet: none` in devtools — the
 frame loses its noise and its blur with no other change. Turn on the OS "reduce
 motion" setting and confirm the sidebar, menus, sweep and spinner stop animating.
 
-### 6. Type tokens — [agent, after question 6]
+### 6. Type tokens — [agent]
 
 **Goal.** Every font size in the shell is a variable, and the chat size scales the whole
-reply.
+reply and the user's own prompt.
 
-**Changes.** 13 size tokens, 3 weight tokens and `--chat-lh` on `.hs-shell`; the 175
+**Changes.** 12 size tokens, 3 weight tokens and `--chat-lh` on `.hs-shell`; the
 `.hs-shell`-scope numeric `fontSize` literals converted; `.hs-md`'s nested sizes at
-`theme.css:1014-1025, 1065, 1095` re-expressed in `em` (F13). The three literals §4
-names stay: `Logo.tsx:77` and `:122` (the lockup's tuned geometry) and
-`Typography.tsx:24` (a prop default in `.hs-app` scope).
+`theme.css:1014-1025, 1065, 1095` re-expressed in `em` (F13); and the three 14.5px
+sites — the composer (`ChatView.tsx:1450`), the user's prompt bubble (`:1649`) and its
+edit box (`:1666`) — reading `var(--chat-size)` (§9). The three literals §4 names stay:
+`Logo.tsx:77` and `:122` (the lockup's tuned geometry) and `Typography.tsx:24` (a prop
+default in `.hs-app` scope).
 
 Files, in full. Renderer: `AppMainView.tsx`, `ChatView.tsx`, `RightPanel.tsx`,
 `Shell.tsx`, `Sidebar.tsx`, `settings/ArchiveSection.tsx`, `settings/ConnectorMark.tsx`,
@@ -1050,33 +1172,29 @@ Files, in full. Renderer: `AppMainView.tsx`, `ChatView.tsx`, `RightPanel.tsx`,
 scope only: `settings.tsx`, `ShellMenu.tsx`, `ShellConfirm.tsx`, `ShellTextSheet.tsx`,
 `UnknownPart.tsx`, `LiveStatus.tsx`.
 
-**After question 6** because whether the chat size scales the whole reply is what that
-question decides, and it is the difference between re-expressing `.hs-md` in `em` and
-lowering the size maximum.
-
 **Verified.** Set the chat text size to 19: headings, code and tables grow with the
-body instead of ending up smaller than it. Set `--fs-row: 16px` in devtools and watch
+body instead of ending up smaller than it, and the prompt bubble, its edit box and the
+composer grow with them. Set it back to 12 and read the same four. Set `--fs-row: 16px`
+in devtools and watch
 every list row and menu item follow. Confirm the app is otherwise pixel-identical; the
 eight type reconciliations and the two weight reconciliations are **not** in this slice.
 
-### 6a. The reconciliations — [needs Simon]
+### 6a. The reconciliations — [agent]
 
-**Goal.** The stray radii, weights and type sizes come to the house roles, and Simon
-sees each one.
+**Goal.** The stray radii, weights and type sizes come to the house roles.
 
-**Changes.** Exactly the 22 sites in §4's reconciliation table, and nothing else. Each
-one is a one-line edit from a literal to a token, and each moves the look: **twelve
-radii** (eleven by 1-2px, plus the App page's 52px logo plate from 14px to 12px), **two
-weights** from 640 to 620, and **eight type sites** by 0.5px each.
+**Changes.** All 22 sites in §4's reconciliation table go through, and nothing else.
+Each one is a one-line edit from a literal to a token, and each moves the look:
+**twelve radii** (eleven by 1-2px, plus the App page's 52px logo plate from 14px to
+12px), **two weights** from 640 to 620, and **eight type sites** by 0.5px each. A rule
+with twenty-two exceptions is not a rule, and no change here is larger than 2px.
 
-**Needs Simon because** the last five commits on this branch are one-notch adjustments
-to a single mark. An agent slice cannot both change the look and verify that the look
-did not change, which is what slices 4 and 6 claim. Splitting them out is what makes
-"pixel-identical" a checkable statement in those two slices.
+**A slice of its own** because it changes the look, which is what slices 4 and 6 claim
+not to: splitting them out is what makes "pixel-identical" a checkable statement there.
 
-**Verified.** A before/after screenshot per site, at 100 % zoom, in both schemes. Simon
-accepts or reverts each one; a reverted site keeps its literal and is recorded in
-`conventions.md` as an exception with its reason, so slice 13 does not re-open it.
+**Verified.** A before/after screenshot per site, at 100 % zoom, in both schemes, kept
+with the slice. Any site Simon later returns to its literal is recorded in
+`conventions.md` as a named exception with its reason, so slice 13 does not re-open it.
 
 ### 7. The cascade — [agent]
 
@@ -1113,7 +1231,7 @@ tooltip: all three still work with the `!important` gone. Inject
 dialog's text and both buttons stay visible. Open the landing and the roadmap page and
 confirm their chrome is unchanged.
 
-### 8. The theme format, its loader and its watcher — [agent]
+### 8. The theme format, its loader and its watchers — [agent]
 
 **Goal.** A folder dropped into `<shared>/themes` becomes a wearable theme.
 
@@ -1121,8 +1239,8 @@ confirm their chrome is unchanged.
 `listThemes`, the lint) and `shared/preference.ts` (`readAppearance(sharedDir)`, its
 coercion gaining `theme`, and **without** the `<dataDir>/appearance.json` merge — F18).
 `main/index.ts:544` watches one file, not two, and calls
-`mkdirSync(themesDir, { recursive: true })` before it starts the recursive watcher and
-the `hs:themes` send. `preload/index.ts:36` adds `themesDir` to its `mkdirSync` list.
+`mkdirSync(themesDir, { recursive: true })` before it starts the two shallow watchers of
+§6 and the `hs:themes` send. `preload/index.ts:36` adds `themesDir` to its `mkdirSync` list.
 `interface.ts` becomes `readIconSet`/`readFontSet` on the §1 signature plus one inner
 reader. `palette.ts` gains `themeValue`; `Appearance` gains `theme`.
 
@@ -1154,7 +1272,8 @@ once per kind its files make it.
 **Changes.** A Theme section between Colour scheme and Colourway, with tiles drawn
 from each theme's own tokens, live preview on hover and keyboard focus, a failed-theme
 state, and a remove control on a tile whose folder is under `<shared>/themes`. Picking a
-tile writes the axes the theme brings (§2); the tile names them underneath it. The
+tile writes the axes the theme brings (§2); the tile names them underneath it, with the
+manifest's `author` where there is one. The
 colourway grid, the icon select and the font select **do not gain a synthetic head
 entry** — they list the theme's folder once, in their body, selected when the preference
 names it. `settings/search.ts`'s `FIXED` array gains the `theme` row and
@@ -1167,83 +1286,75 @@ appears exactly once in each list. Hover another theme tile: the shell changes u
 pointer and returns when the pointer leaves. Drop a second folder in, remove it from its
 tile, and confirm a bundled theme has no remove control.
 
-### 10. Porcelain, the proof theme — [needs Simon, after question 3]
+### 10. Cupertino, the ported theme — [agent]
 
-**Goal.** Prove the vocabulary against a look that is not ours.
+**Goal.** Prove the vocabulary against a look that is not ours, by carrying a real one
+across.
 
-**Changes.** `apps/desktop/resources/themes/porcelain/{manifest.json, theme.css,
-light.css, dark.css, icons/}` plus the build script that writes its icons from named
-Remix line variants. Any token the theme cannot express is added to `theme.css` in the
-same slice and recorded.
+**Changes.** `apps/desktop/resources/themes/cupertino/{manifest.json, LICENSE.txt,
+theme.css, light.css, dark.css, icons/, fonts/}` written from
+`_research/ext-cupertino-values.md` as §11 sets out, plus the build script that writes
+its icons from named Remix line variants. Any token the theme cannot express is added to
+`theme.css` in the same slice and recorded; the port's own `--radius-modifier` idiom —
+one number its radii are calculated from — stays inside its folder and does not enter
+the shared vocabulary.
 
-**The density question is settled here.** §4 deliberately ships no spacing, row-height
-or density token, so Porcelain must express its look with shape, depth, material, type
-and motion alone. If it cannot — if a row height or a control size has to move — the
-small group `--row-h`, `--pad`, `--gap`, `--ctl-h` lands in this slice with today's
-literals as its defaults, and the Deferred row for it is struck. Recording which way it
-went is part of the slice.
+**Two readings are recorded as part of the slice**, because only wearing it answers
+them: whether Cupertino's 320ms default reads as slow in a client where a menu opens
+every turn, and whether anything in the look needed a class rule the `hs-*` API could
+not supply. Both go into `conventions.md` with slice 13.
 
-**Needs Simon because** the look, the name and how far the theme departs from the
-house style are design judgements, and the answer decides whether the vocabulary is
-finished.
-
-**Verified.** Switch to Porcelain and use the product for a full session: send a
+**Verified.** Switch to Cupertino and use the product for a full session: send a
 message, open the browser panel, open a menu, open settings, drag a session, open a
 confirm dialog. Nothing looks half-restyled; no surface keeps a Hearthscale corner,
 shadow, blur or mark by accident. Then wear `ocean` over it and confirm the colourway
-still wins on colour while Porcelain still wins on shape.
+still wins on colour while Cupertino still wins on shape — the sharpest demonstration
+that the two pickers are independent.
 
-### 11. Regenerate the bundled colourways — [needs Simon, after question 5]
+### 11. Regenerate the bundled colourways — [agent]
 
 **Goal.** One artefact, not two.
 
 **Changes.** `ember`, `moss` and `ocean` regenerated from their accents through
-`colourway.ts`; the hand-authored sheets deleted.
-
-**Needs Simon because** the regenerated sheets will not be byte-identical and the
-three colourways may shift slightly; accepting the shift is his eye, not an agent's.
-Question 5 is that acceptance.
+`colourway.ts`; the hand-authored sheets deleted. The regenerated sheets are not
+byte-identical and the three colourways may shift slightly; that is accepted, because
+principle 3 says a generator kept in step with hand-authored files is a second design
+kept alive.
 
 **Verified.** Wear each colourway in both schemes side by side with a screenshot of
-the previous build.
+the previous build, and keep the pairs with the slice.
 
-### 12. The default interface font — [needs Simon, after questions 1 and 2]
+### 12. The default interface font — [agent]
 
 **Goal.** The product has a face of its own, on every machine.
 
-**Changes, in two steps.** First, drop one folder per candidate into
-`<shared>/fonts/` (`manifest.json` naming the family plus its woff2 faces) so Simon
-switches between them in the running product and compares on the real transcript, the
-real sidebar and the real settings. Then vendor the winner into
-`packages/ui/src/fonts/` beside JetBrains Mono, with its `OFL.txt`, name it in
-`theme.css`'s `@theme` block as `--font-app`, and delete the trial folders.
-`scripts/vendor-fonts.mjs` gains the file. The `--font-brand` decision rides along
-(open question 2).
+**Changes.** **Inter Variable** is vendored into `packages/ui/src/fonts/` beside
+JetBrains Mono, with its `OFL.txt`, and named in `theme.css`'s `@theme` block as
+`--font-app`; `scripts/vendor-fonts.mjs` gains the file. JetBrains Mono stays the mono
+face and the bundled **System** font set stays, so a user can return to the OS face.
 
-**Needs Simon because** it is a look, and because the current stack's resolution to
-Arial on Windows must be seen before it is fixed. **After question 1**, and after
-question 2 for the `--font-brand` half.
+**`--font-brand` does not move.** It keeps the stack it declares today, named on its
+own and never derived from `--font-app`, so the interface changes face and the wordmark
+does not. On Windows that stack resolves to Arial, which is what the lockup wears today
+and what it keeps until a brand face is chosen.
 
-**Verified, per platform.** Windows, the launch platform: read the computed font in the
-shell's devtools before and after — Arial before, the vendored face after. Confirm the
-interface, the settings pages and the transcript all wear it, that the title-bar lockup
-wears `--font-brand` and nothing else, that the mono captions and code blocks still wear
-JetBrains Mono, and that picking the System font set returns Segoe UI while the lockup
-does not move. macOS, when plan 10's Slice 9 lands: the same read shows SF
-before and the vendored face after, and the lockup and the mono captions are looked at
-again, because the current stack resolves to SF there and not to Arial — a face that
-looks right beside Arial may not look right beside SF.
+**Verified.** Read the computed font in the shell's devtools before and after — Arial
+before, Inter after. Confirm the interface, the settings pages and the transcript all
+wear it; that the title-bar lockup wears `--font-brand` and does not move; that the mono
+captions and code blocks still wear JetBrains Mono; and that picking the System font set
+returns Segoe UI while the lockup stays where it is.
 
 ### 13. The design-sync pass — [agent]
 
 **Goal.** The design system describes the product that exists.
 
-**Changes.** `conventions.md` gains the 39 new tokens, the four-layer rule, the radius
-role names, the motion grammar, §5's inline-declaration rule, and the sentence that the
-corner rule at `:113-115` binds the built-in look and every new surface but **not** a
-theme — departing from the house style is what a theme is for, which is why the bundled
-Porcelain uses a pill. Any site slice 6a reverted is recorded there as a named
-exception. `config.json` gains a `componentSrcMap` entry per new component; **`ChatIcon`
+**Changes.** `conventions.md` gains the 40 new tokens, the four-layer rule, the radius
+role names, the motion grammar, §5's inline-declaration rule, the two icon vocabularies
+and their role lists, and the sentence that the corner rule at `:113-115` binds the
+built-in look and every new surface but **not** a theme — departing from the house style
+is what a theme is for, which is why the bundled Cupertino uses a pill. Slice 10's two
+readings and any site slice 6a returned to its literal are recorded there as named
+exceptions. `config.json` gains a `componentSrcMap` entry per new component; **`ChatIcon`
 was never mapped, so nothing is removed for it** — do not touch `"NewChatIcon"` at
 `config.json:99`, which is the landing's own live mark. The three entries that do go are
 `StreamingIndicator`, `SystemMessage` and `TypingDots`, deleted with their components in
@@ -1267,290 +1378,131 @@ check clean, every mapped component carrying a preview (169 mapped today, less t
 deleted in slice 1, plus one per new component), and the design project shows the
 current marks, the current tokens and no floor cards.
 
+### 14. The other two platforms — [blocked: a Mac and a Linux machine to verify on]
+
+**Goal.** The theme system, the font and the corner shape read the same on macOS and
+Linux as they do on Windows.
+
+**Changes.** None expected. This slice is a reading, and anything it finds is fixed in
+the slice that owns it.
+
+**Verified, per platform.** `CSS.supports('corner-shape', 'superellipse(1.1)')` in the
+shell's devtools, so the port's corners are known rather than assumed. The computed
+`--font-app` is Inter and the computed `--font-brand` is the platform's own face, which
+is what the lockup wears there. A folder dropped into `<shared>/themes` appears without
+a restart and an edit to its `theme.css` reloads within a second — the two shallow
+watchers of §6, on a filesystem that is neither NTFS nor Dropbox. Cupertino is worn for
+a full session and its glass, shadows and press behaviour are read beside the Windows
+screenshots. On macOS the window controls are the system's, so the caption glyphs are
+absent and `--capt` does nothing: confirm the title bar still reads correctly.
+
+**Blocked because** no Mac and no Linux machine is named for this project yet. Nothing
+else here waits on it: every slice above is built and verified on Windows.
+
 ---
 
 ## Open questions for Simon
 
-1. **Which face is the default interface font?**
-   It sets the product's voice on every screen and it is the one thing a user notices
-   before anything else. The candidates, all SIL OFL 1.1 and vendorable as one
-   variable woff2:
+1. **Does the shell get a visible keyboard focus ring?**
+   Verified today: `packages/ui/src/theme.css` declares no `:focus-visible` rule and no
+   ring token, and the only focus styling in the whole shell is `.hs-url:focus-within`
+   (`theme.css:795`). A keyboard user therefore has no visible focus anywhere in the
+   client, and **no theme can add one**, because a theme overrides rules and there is no
+   rule to override. The ported theme does not raise it either: Cupertino's focus work is
+   subtractive — it removes Obsidian's rings — so there is nothing to carry across, and
+   the port is simply the first thing to go looking.
 
-   | Face | Why it fits | Risk |
-   | --- | --- | --- |
-   | **Inter** | drawn for interfaces at 11–14px, tabular figures, huge weight range | very common; reads as "a startup" |
-   | **Geist Sans** | slightly warmer and more geometric than Inter, still neutral | newer, less proven at 11px |
-   | **Public Sans** | plain, no connotation at all | plain to the point of dull |
-   | **Instrument Sans** | compact, a little character in the terminals, good at 12–13px | narrower, less familiar |
-   | **IBM Plex Sans** | warm, engineering feel | doubles up on the technical note JetBrains Mono already plays |
-   | **Atkinson Hyperlegible Next** | legibility first, which matches "local AI for people who know nothing about AI" | idiosyncratic at UI sizes |
+   **Recommended: yes** — one `--focus` token, `0 0 0 2px var(--accent)`, and one base
+   `:focus-visible` rule over the shell's buttons, rows and inputs, added in slice 4,
+   which already touches every one of them. A theme then restyles the ring like any other
+   token. **If he decides otherwise**, the ring waits for an accessibility pass that no
+   plan in this set owns, and the client ships with no keyboard focus at all.
+   **Blocks:** slice 4's token list — one rule there, a pass over every control later.
 
-   **Recommended default: Inter Variable**, vendored, with JetBrains Mono unchanged as
-   the mono face and the System drop-in kept so a user can return to the OS face.
-   Slice 12 puts all six in the font picker so the choice is made by looking, not by
-   reading this table. **If he decides otherwise** and wants a commercial face
-   (Söhne, Untitled Sans and the like), the licence purchase is a legal decision and
-   legal is an open area — the slice stops until it is answered.
-   **Blocks:** slice 12.
+2. **Is the bundled port called Cupertino, and does its tile credit Alexis C?**
+   §11 ships another author's values under MIT. The licence asks only that the notice
+   travels, and `LICENSE.txt` inside the theme's folder does that under any name.
 
-2. **Which fixed face does the wordmark wear?**
-   `Logo.tsx:122` sets "Hearthscale" as live text in `--font-brand`, which today is a
-   copy of the native stack and resolves to Arial on Windows, so the brand lockup has no
-   brand face of its own; `web/brand/wordmark.svg` exists and is unused.
-
-   **What is not in question.** `docs/DESKTOP.md:306-308` decides: "The wordmark is set
-   in `--font-brand`, the product's own face, and never follows the interface font." That
-   line stands. Neither question 1, nor a drop-in font set, nor a theme ever moves the
-   wordmark; `--font-brand` is named on its own and is never derived from `--font-app`.
-
-   **Recommended: keep it as text and give `--font-brand` its own vendored face, chosen
-   once as a brand decision**, at weight 600 with the existing `-0.015em` tracking, so
-   the lockup keeps the geometry the design study tuned. The face may be the same family
-   question 1 picks, but `--font-brand` names its file separately, so a later change to
-   the interface face leaves the wordmark where it is. **If he decides otherwise** and
-   wants a distinct display face, slice 12 gains a second vendored file with its own
-   licence check; if he wants the SVG, `Logo.tsx` draws `wordmark.svg` and the lockup's
-   tuned spacing is re-tuned once against the artwork. `DESKTOP.md:306-308` is unchanged
-   on every path.
-   **Blocks:** slice 12.
-
-3. **How far does Porcelain go, and what is it called?**
-   The theme is the completeness test, so its ambition sets the token budget. **The
-   recommended default is a soft, roundish, grain-free look with pill icon buttons,
-   superellipse corners and a spring easing — near enough to the ask's benchmark to
-   prove the system, without copying anyone's values.** The name "Porcelain" avoids
-   implying that Apple endorses it. **If he decides otherwise** and wants a more
-   extreme theme (a flat, borderless, high-contrast one, say), slice 10 grows the
-   token set — the density group most likely — and slices 4-7 may need a second pass.
-   **Blocks:** slice 10.
-
-4. **Does the light scheme carry grain?** (F11)
-   `theme.css:238` sets `--grain: 0.016` on the dark base and the light block never
-   restates it, so light inherits the dark sheet's noise and nobody has decided whether
-   that is right. **Recommended: yes, at a lower value (0.010), stated explicitly in
-   the light block**, so both schemes declare it and a theme sees one axis. **If he
-   decides otherwise**, the light block sets `--grain: 0` and the generator emits it
-   for both schemes.
-   **Blocks:** slices 3 and 5, both of which write the number.
-
-5. **May the three bundled colourways move?**
-   Slice 11 regenerates `ember`, `moss` and `ocean` from their accents so that a
-   colourway made in the app and one that ships with it are the same kind of artefact.
-   The regenerated files will not be byte-identical. **Recommended: yes, regenerate**,
-   because principle 3 says the mismatch is a second design kept alive. **If he decides
-   otherwise**, `colourway.ts` grows until its output matches the hand-authored sheets
-   exactly, which is more work for the same result.
-   **Blocks:** slice 11.
-
-6. **Does "Chat text size" scale the whole reply or only its body?** (F13)
-   At the 19px maximum today, headings render smaller than the body they head.
-   **Recommended: the whole reply — headings, code and tables in `em` off
-   `--chat-size`.** **If he decides otherwise**, the nested sizes stay fixed and the
-   maximum has to come down so headings never invert.
-   **Blocks:** slice 6.
-
-7. **Do the 22 reconciliations go through?**
-   Slice 6a moves twelve radii, two weights and eight type sizes onto the house roles.
-   Every one is a deliberate change to a look tuned by hand. **Recommended: yes, all 22
-   — a rule with twenty-two exceptions is not a rule, and each change is at most 2px.**
-   **If he rejects some**, those sites keep their literals and slice 13 records each as
-   a named exception in `conventions.md`, so nothing re-opens it later.
-   **Blocks:** slice 6a, and the "pixel-identical" claims of slices 4 and 6 depend on
-   6a existing, not on its answer.
-
-8. **Do the transcript's tool marks move to Remix, or stay Lucide?**
-   `chat-icons.tsx` draws the 20 tool-line and status marks from `lucide-react`, 16px at
-   a 1.8 stroke, and `DESKTOP.md:614` records that. `AGENTS.md`'s icon rule says every
-   icon comes from Remix Icon, named in `shell-icons.tsx`. The two cannot both hold, and
-   the transcript's marks were kept outside the drop-in icon sets deliberately, so this
-   is a decision and not a defect.
-
-   **Recommended: move them to Remix** — the changes in slice 2. Three new roles, one
-   dependency fewer, one vocabulary, and a theme's icon set reaches the transcript. The
-   stroke-drawn look of the tool lines changes to Remix's fill-and-line mix, which is
-   what the rest of the interface already wears. **If he decides otherwise**, slice 2
-   shrinks to writing the exception down: `AGENTS.md`'s icon rule gains "except the
-   transcript's tool marks, which are Lucide through `ChatIcon` and outside every icon
-   set", `DESKTOP.md:614` stands, `lucide-react` stays, and F8 closes by declaration.
-   **Blocks:** slice 2.
+   **Recommended: yes to both** — the folder id `cupertino`, the display name
+   "Cupertino", and the author drawn under the name on its tile. It is a port: a
+   Hearthscale name over identical numbers would hide where the look came from, which is
+   worse for us and unfair upstream, and the upstream theme has carried the name publicly
+   since 2024. **If he decides otherwise**, the folder takes a name of our own and the
+   tile drops the author line; the notice ships either way, and nothing about the values
+   or the slice changes.
+   **Blocks:** slice 10's folder name and its tile line, and nothing else in that slice.
 
 ---
 
-## Canon changes
+## What the older documents say that this plan supersedes
 
-Every item below is written back into the named file, dated **2026-09-05**, per
-`AGENTS.md:210-215`.
+These sentences stand in the three older documents and this plan makes them false. They
+are listed, not amended.
 
-### `docs/DESKTOP.md` §1 — amend D14
+**`docs/DESKTOP.md:143-146` (§1, D14. Appearance).**
 
-Delete these two sentences from D14 (lines 143-146):
+> Full themes — the kind that changes radius, shadows, icons, glass, everything — are
+> undecided and stay in `SOMEDAY.md`; the page carries no control for them.
 
-> The pinned `base` of the earlier theme format is gone. Full themes — the kind that
-> changes radius, shadows, icons, glass, everything — are undecided and stay in
-> `SOMEDAY.md`; the page carries no control for them.
+A theme is decided here (§1–§7), one ships in the box (§11), and the Appearance page
+carries a Theme section above the colourway grid (§8).
 
-Replace with:
+**`docs/DESKTOP.md:139-141` (§1, D14).** The folder is "`manifest.json { name }`,
+`light.css` and `dark.css`", all three required. §1 makes every file optional but the
+manifest, reads the kind of a folder from the files present, and gives the manifest an
+optional `author`.
 
-> A **theme** is decided (D19). The Appearance page carries a Theme section above the
-> colourway grid; the theme, the two colourways, the icon set and the font are four
-> independent choices that compose.
+**`docs/DESKTOP.md:571-572`.**
 
-Amend line 571-572 — "a colourway only recolours: no radius, no spacing, no layout. A
-full theme editor over the whole palette is part of the undecided theme system" — to:
+> A colourway only recolours: no radius, no spacing, no layout. A full theme editor over
+> the whole palette is part of the undecided theme system.
 
-> A colourway only recolours; radius, depth, material, type and motion belong to the
-> theme (D19). There is no in-app theme editor: a theme is a folder a person writes.
+The first sentence stands. The second is false twice: there is no in-app theme editor,
+decided (§8), and radius, depth, material, type and motion are the theme's (§4).
 
-### `docs/DESKTOP.md` §1 — add D19
+**`docs/DESKTOP.md:306` (Slice 6).** "A theme brings its icons and fonts by dropping such
+folders in on install." A theme's `icons/` and `fonts/` subfolders are read where they
+lie; nothing is copied into `<shared>/icons` or `<shared>/fonts` (§1).
 
-> **D19. A theme is a folder.** `<shared>/themes/<folder>/` with `manifest.json
-> { name }` and any of `theme.css`, `light.css`, `dark.css`, `icons/`, `fonts/`. The
-> files present decide what the folder offers: `theme.css` makes it a theme,
-> `light.css` + `dark.css` make it a colourway, `icons/` and `fonts/` offer entries in
-> those pickers. `appearance.json` carries `theme: string | null`, and `light`, `dark`,
-> `icons` and `font` keep the one meaning they have: a folder name, or `null` for the
-> built-in look on that axis. **Picking a theme writes the axes the theme brings**, so
-> a theme's colours, icons and font are ordinary named selections afterwards, each
-> changed back in one gesture; nothing is resolved implicitly at read time. A theme the
-> user dropped in carries a remove control; a bundled one does not. A theme is a
-> client-local file; only the selection follows the user, and only when an account
-> exists.
->
-> `theme.css` assigns the shell token set — 39 properties across shape, border, depth,
-> material, type, motion and hover — and may select on the `hs-*` names in
-> `packages/ui/CLASSES.md`. For every such class, the resting declaration lives in the
-> class rule, never in a `style` prop, so a theme can reach it. A theme may not patch
-> the avatar rig (`PLATFORM.md` §12), and it does not change the app icon, the app
-> name or the native menus.
->
-> The cascade is `@layer hs.base, hs.theme, hs.colourway, hs.guard`, so a colourway
-> wins over a theme's colours without specificity tricks, and no `!important` exists
-> anywhere in the base or in a theme. **`hs.guard` is last and holds the approval
-> surfaces** — the confirm dialog and the grant rows — pinning `display`, `visibility`,
-> `opacity`, `pointer-events`, `position`, `font-size` and `color` on their text and
-> both buttons, so no theme can hide what a person is approving. Those rules resolve
-> through tokens, so a colourway still recolours them.
->
-> A theme is rejected, listed with the reason and not selectable when it carries
-> `@import`, a remote `url()`, `!important`, an approval-surface class name, or
-> unbalanced braces. The client creates and watches `<shared>/themes`, so a dropped
-> folder appears and an edited theme reloads without a restart. A theme's CSS does not
-> reach an app realm; a realm receives `data-theme` and nothing else. One theme ships in
-> the box beside the bundled colourways.
+**`docs/DESKTOP.md:614`.** "The transcript's marks come from Lucide (ISC) through
+`ChatIcon` in `packages/ui/src/chat-icons.tsx`, 16 px at a 1.8 stroke". They come from
+Remix Icon's line variants through the same component, they are replaceable by a set,
+and `lucide-react` is a dependency of no package (§7).
 
-### `docs/DESKTOP.md` §1 — amend D14's typography sentence
+**`docs/DESKTOP.md` Slice 2's drop-in role list of 60 names.** It is 74 (§7). Its
+neighbouring sentence at `:270` — "The transcript's tool marks are not in it" — stays
+true: the two vocabularies remain separate, by decision rather than by accident.
 
-> Typography is the interface size and the chat text size.
+**`docs/DESKTOP.md:972-973` (§4, Not built).** The rows "Full themes (radius, shadows,
+icons, glass, everything) and a theme editor" and "Contrast, density, window materials"
+name what is built here: the theme, its `--blur-*` and `--grain*` materials, and the
+decision against an editor. Contrast and density controls are the only part still unbuilt.
 
-gains:
+**`docs/SOMEDAY.md:112-125` (Themes).** Its trigger — "the app contract shipping — the
+class names must be documented before it" — has fired: `packages/ui/CLASSES.md` exists
+and Slice 3 shipped. Five statements inside it are false: "~150 tokens for a credible
+rebrand (Hearthscale has 55 today)" — 70 are declared today and the vocabulary here is
+112; "an explicit `@layer` cascade (base → components → theme → snippets)" — four
+layers, and the last is `hs.guard` (§3); "theme settings declared in the manifest" and
+"a snippets folder" — both deferred here, each with a trigger; "vendored fonts
+(`theme.css` still imports JetBrains Mono from Google Fonts)" — the four faces are
+already vendored under `packages/ui/src/fonts/` (F6); and "the shell pushes the theme
+string into every app realm" — a realm receives `data-theme` and nothing else (§12).
+Two of its sentences stay true and this plan keeps them: themes are client-local files
+of which only the selection follows the user, and a theme cannot change the app icon,
+the app name or the native menus.
 
-> The interface size is Chromium page zoom, so it scales app realms and browser guests
-> with the shell; the type tokens are the theme's, not the slider's. The chat text size
-> scales the whole reply, headings, code and tables with it.
+**`docs/SOMEDAY.md`, Avatar presets and colorways.** Unchanged: §5 restates the
+prohibition rather than firing it.
 
-### `docs/DESKTOP.md` §4 — delete two rows
+**`docs/PLATFORM.md` — nothing.** §12's Design paragraph and its avatar-rig sentence
+("no theme, app or client patches it; presets and colorways are spec JSON only",
+`PLATFORM.md:1918`) stand as written.
 
-Delete the "Full themes (radius, shadows, icons, glass, everything) and a theme
-editor" row (its trigger has fired, and the editor is decided against). Amend the
-"Contrast, density, window materials" row: window materials are now the theme's
-`--blur-*` and `--grain-*` tokens; contrast and density stay unbuilt with the trigger
-"an accessibility pass".
-
-### `docs/DESKTOP.md` Slice 2 — the icon role list and the transcript's marks
-
-Grow the drop-in role list from the 60 names it enumerates to 63 with `camera`, `alert`
-and `wrench`. Delete the sentence at `:270` — "The transcript's tool marks are not in
-it" — because the transcript's 20 names join `ui-icons.tsx`'s table; one table serves
-every mark the interface draws. Add: "`lucide-react` is not a dependency of any
-package."
-
-### `docs/DESKTOP.md` Slice 6 — how a theme's icons and fonts install
-
-`DESKTOP.md:306` decides: "A theme brings its icons and fonts by dropping such folders
-in on install" — that is, into `<shared>/icons` and `<shared>/fonts`. D19 replaces that
-mechanism. Amend the sentence to:
-
-> A theme's `icons/` and `fonts/` subfolders offer entries in those pickers directly; a
-> standalone folder under `<shared>/icons` or `<shared>/fonts` still works and is how an
-> icon set or a font ships on its own.
-
-### `docs/DESKTOP.md` Slice 6 — the wordmark's face is not amended
-
-`DESKTOP.md:306-308` decides: "The wordmark is set in `--font-brand`, the product's own
-face, and never follows the interface font." Every answer to open question 2 keeps that
-sentence: slice 12 gives `--font-brand` its own vendored file, named separately from
-`--font-app`, and nothing in canon moves.
-
-### `docs/DESKTOP.md` Slice 6 — the per-app appearance override goes
-
-`shared/appearance.ts:43` merges `<dataDir>/appearance.json` over the machine-wide file
-and `main/index.ts:544` watches it, but nothing in the repository writes it and D15
-decides that client preferences are machine-wide. Under principle 2 it is dead, and
-under the new format it would let one app's data directory set a theme for that app
-alone. Slice 8 deletes the merge and the watch. Canon never decided the override, so
-this is recorded as a note under D15 rather than an amendment to it: "There is no
-per-app appearance override; `<shared>/appearance.json` is the only one."
-
-### `docs/PLATFORM.md` §12 — amend the Design paragraph
-
-After "This plan owns one thing there: the mechanical token-drift check in
-`hearthscale doctor`", add:
-
-> The theme API is two files: `packages/ui/CLASSES.md` (the `hs-*` names) and the
-> token tables in `.design-sync/conventions.md`. The drift check reads both.
-
-### `docs/SOMEDAY.md` — retire the **Themes** entry
-
-Its trigger fired. Delete the whole entry and replace it with four smaller ones, each
-with its own trigger:
-
-- **Theme-declared settings.** A theme declares its own switches and sliders in the
-  manifest and the shell renders them. _Trigger:_ a theme wants two variants and would
-  otherwise ship twice.
-- **A snippets folder.** `<shared>/snippets/*.css`, each toggled on its own, loaded in
-  a fourth layer above the colourway. _Trigger:_ a user asks to change one thing and a
-  whole theme is the wrong unit.
-- **A theme gallery and in-app install.** A catalogue, a submission path and an
-  installer. _Trigger:_ a theme written by somebody outside the project exists.
-- **A theme inside an app realm.** _Trigger:_ the first app with its own main view
-  ships, and the realm's CSS boundary has an answer.
-
-Strike from the old entry, as already done: "vendored fonts (`theme.css` still imports
-JetBrains Mono from Google Fonts)" (F6), and the whole "the theme system's own numbers"
-passage (F10), which counted a token set this plan replaces. Keep "Avatar presets and
-colorways as theme content, spec JSON only" unchanged — this plan does not fire it, and
-D19 restates the prohibition.
-
-**Two sentences of the old entry are decided, not deleted.** They must land somewhere or
-they vanish silently:
-
-- "Themes are client-local files; only the selection follows the user" — carried into
-  D19 verbatim in substance, with "and only when an account exists" added, because
-  `03-account-and-pairing.md` owns whether a selection syncs at all.
-- "What a theme cannot change: the app icon, the app name, native menus" — carried into
-  D19's boundary sentence beside the avatar-rig prohibition.
-
-### `.design-sync/conventions.md` (the design vocabulary's source of truth)
-
-Not canon in the `docs/` sense, but `CLAUDE.md` names it the source of truth for the
-design vocabulary, so its house rules are stated here too. Slice 13 writes:
-
-- The corner rule at `:113-115` — "Corners are small and constant… Never a pill, never a
-  radius scaled to the element" — **binds the built-in look and every new surface the
-  product adds. It does not bind a theme.** Departing from the house style is what a
-  theme is for, which is why the bundled Porcelain uses a pill on its icon buttons.
-- **No inline `color`, `opacity`, `background`, `border-radius`, `border` or
-  `box-shadow` on an element that carries an `hs-*` class a base rule also styles.**
-  The resting value lives in the class rule; otherwise no stylesheet, in any layer, can
-  reach it.
-
-### `AGENTS.md` (the guide, not canon)
-
-- The icon rule loses its undeclared exception once `chat-icons.tsx` is gone; add
-  "`packages/ui/src/icons.tsx` is the landing's own 20×20 stroked set and is not part
-  of the shell vocabulary."
-- Delete the pointer to `examples/theme-example/` at lines 135-137 and point at the
-  bundled theme instead.
+Two documents outside the three change with the work rather than being superseded:
+`.design-sync/conventions.md`, whose token tables, corner rule and inline-declaration
+rule are slice 13's, and `AGENTS.md`, whose `examples/theme-example/` pointer goes in
+slice 1 and whose icon rule loses its undeclared exception in slice 2.
 
 ---
 
@@ -1563,12 +1515,9 @@ design vocabulary, so its house rules are stated here too. Slice 13 writes:
 | A theme gallery, submission and in-app install | a theme written outside the project exists |
 | A theme's CSS reaching an app realm | the first app with its own main view ships |
 | `preview.png` gallery images | the gallery |
-| **Spacing, row-height and density tokens for a theme** (`--row-h`, `--pad`, `--gap`, `--ctl-h`) — so the sidebar's 236/60px, `.hs-tog`'s 40×23, `.hs-range`'s 180×4 and the title masks stay fixed | slice 10: a theme that cannot express its look with shape, depth, material, type and motion alone. Porcelain is that test, and it must not need them |
 | Merging the `.hs-app` and `.hs-shell` token vocabularies (`--bg` and `--line` mean different things in each) | a landing design pass, which no plan in this set owns; if the landing ships unchanged at launch, this never fires |
 | Icon size and stroke tokens | an icon set whose marks read wrong at 16px |
-| A focus-ring token and a keyboard-focus pass | the accessibility pass |
-| Contrast and density **controls** (the user-facing sliders, distinct from the density tokens above) | the accessibility pass |
+| Contrast and density **controls** (the user-facing sliders) | the accessibility pass |
 | Interface size as a token scale instead of page zoom | a realm that must not scale with the shell |
-| An in-app theme editor | never, by D19 — a theme is a folder a person writes |
+| An in-app theme editor | never — a theme is a folder a person writes |
 | Restyling the landing through a theme | a landing design pass, which no plan in this set owns; the theme tokens are shell-scoped |
-| A second verification platform for the theme system | `10-distribution-updates-performance.md` Slice 9 — a Mac to verify on |

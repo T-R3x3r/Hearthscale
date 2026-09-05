@@ -1,11 +1,10 @@
 # 04 — Ash: the chat agent and its harness
 
 Plan date: 2026-09-05. Repository `C:\Users\Bebob\Dropbox\Coding_Projects\Hearthscale`,
-branch `feat/greenfield`, HEAD `f7fbde2`. This document is a plan, not canon. Every
-line it decides must be written back into `docs/PLATFORM.md`, `docs/DESKTOP.md` or
-`docs/SOMEDAY.md` with a date, because `AGENTS.md:15-22` says three documents are canon
-and "a decision that is in neither plan is not decided", and `AGENTS.md:210-215` says
-"No other planning documents are created."
+branch `feat/greenfield`, HEAD `f7fbde2`. Every decision below was taken on 2026-09-05
+and is stated by its title; this plan allocates no decision numbers in any other
+document. The statements in the older documents that it makes false are listed under
+"What the older documents say that this plan supersedes".
 
 ---
 
@@ -21,8 +20,12 @@ and "a decision that is in neither plan is not decided", and `AGENTS.md:210-215`
 
 > subagent view in sidebar
 
-Bullet 4 is the one this plan answers differently from the way it is written. D-b says
-why, and Open Question 3 puts the reversal in front of you.
+Bullet 4 is answered differently from the way it is written, and the difference was
+accepted on 2026-09-05: **artifacts and inline visualisations are not gated on the
+model**, because neither costs a tool definition and both render on a
+4-billion-parameter model. They work the way Claude's do — the same functions — and the
+interactive half is Ash's own capability, published as a connector any other app may
+attach. D-b, D-f, D-g and D-h say how.
 
 ---
 
@@ -62,10 +65,22 @@ it, because `apps.ts:765` appends `connectors.toolsFor(id)` unconditionally. Sep
 `app-host.cjs:232-233`, `apps.ts:954-955`) and returns connector tool names to the app.
 No bundled app calls it.
 
-The app is already the default in four places: `boot.ts:283-288` auto-enables `chat`
-once, `POST /session` defaults `body.app ?? 'chat'` (`server.ts:322`),
-`Shell.tsx` defaults `selAppId` to `'chat'`, and `Shell.tsx:350-363` draws the brand
-`Mark` for `chat` and `PlugGlyph` for every other app.
+The id `chat` is hard-coded in five places: `boot.ts:283-287` auto-enables `chat` once,
+`POST /session` defaults `body.app ?? 'chat'` (`server.ts:322`), `Shell.tsx:124` starts
+`selAppId` at `'chat'`, `Shell.tsx:314` selects the first `chat` session after a
+reconnect, and `Shell.tsx:358` draws the brand `Mark` for `chat` and `PlugGlyph` for
+every other app. `installBundledApps` (`boot.ts:453`, called at `:278`) copies every
+folder under `bundled/` into `<data>/apps/`, so `bundled/chat` and `bundled/browser` are
+installed by the platform itself.
+
+**An app cannot bring its own mark today.** `contributes.main.icon`
+(`packages/contract/src/app.ts:49`) and `AppManifest.icon` (`:139`) are declared and read
+nowhere in the workspace — which is why `Shell.tsx:358` tests an id instead of reading a
+manifest.
+
+`hearthscale dev [dir]` dev-links an app folder into the running daemon and re-links it
+when the folder changes (`apps/hearthp/src/cli.ts:7`, `:149`), so an app is built and
+verified from its own checkout without the marketplace.
 
 The id is immutable and equals the folder name (`PLATFORM.md` §7.2), and it namespaces
 every contributed id (§2 rule 8). D5 keys the workspace folder on the app **name**:
@@ -253,6 +268,13 @@ no table, chart or diagram role. `UiIconName` (`packages/ui/src/ui-icons.tsx:24`
 separate closed union of 14 settings-page roles and is not the vocabulary this plan
 touches.
 
+The transcript keeps a **third** vocabulary: `packages/ui/src/chat-icons.tsx` draws 20
+roles from `lucide-react` at 16 px and a 1.8 stroke, and `ChatView.tsx:396`'s
+`ACTION_ICON` maps six actions — read, edit, command, browse, image, other — onto them,
+so every app tool the transcript does not recognise wears `wrench`. `AppToolDecl`
+(`packages/contract/src/app.ts:30-39`) carries no mark, and `contributes.toolViews`
+(`:67`) is declared and read nowhere.
+
 ### Subagents
 
 `sessions.spawn` is a `GrantCapability` (`contract/src/platform.ts:31`) and an
@@ -316,6 +338,7 @@ projects outright.
 | Anthropic's Claude system prompt, `artifact_usage_criteria` (leaked, `github.com/asgeirtj/system_prompts_leaks`, `Anthropic/claude-opus-5.md`) | Not licensed to us | The **design**, restated in our own words: "An artifact is a file written with create_file… it renders in the user interface." We copy the shape — a file plus a rendering extension — and we write our own prompt text. We do **not** copy their prose. | Verified quotation in `ext-artifacts-tiers.md` §1.2 |
 | `mermaid` 11.17.2 | MIT | The library, as a dependency. `mermaid.render(id, text)` → `{ svg }`, run at `securityLevel: 'strict'`, which is its own HTML-stripping default. | Verified live against npm in `ext-artifacts-tiers.md` §4 |
 | `vega-lite` 6.4.3, `vega` 6.4.0, `vega-interpreter` 2.3.2 | BSD-3-Clause | The libraries. `vega` compiles expressions with `new Function`; `vega-interpreter` is the published CSP-safe evaluator, so one renderer works both in the shell renderer and inside a realm, whose CSP has no `'unsafe-eval'`. | Verified |
+| Raycast and Obsidian, how a third-party app reaches a store | not code | The release path, not code: an author installs the registry's GitHub App on the repository once, then publishes a release per version, and the listing follows. Ash uses that path exactly as a stranger does, with no privileged route into the registry. | Verified in `_research/ext-marketplace-publishing.md` §6, §7.1 |
 | Cline, `apps/vscode/src/shared/api.ts` | Apache-2.0 | One inverted lesson. Cline's comment says "Absent means 'capabilities unknown', which SDK checks fail open on." We **fail closed**, because our tool calls carry consent. | Verified |
 
 **Not copied, and why.** OpenCode's tier flag (`opencode.ai/docs/agents/`, Apache-2.0)
@@ -331,16 +354,48 @@ few thousand files, so principle 5 says use `readdir`.
 
 ## Design
 
-### D-a. Ash is the app's name, its agent's name and its persona. The id is Open Question 1.
+### D-a. Ash is an app anyone could have written: its own repository, its own id, and nothing in the product knows its name.
 
 `AGENTS.md:186` fixes **the product** name as Hearthscale everywhere a user or developer
 sees it. An app inside the product has always had its own name — "Chat" today — so
-naming one app Ash does not touch that rule. What Ash does touch is the app **id**,
-which §7.2 calls "Immutable; equals the folder name; namespaces every contributed id".
-That is Open Question 1.
+naming one app Ash does not touch that rule.
 
-Everything else is decided here. `agent.name` becomes `Ash`. The persona layer becomes
-Ash's, and **every statement of place leaves it**:
+**The id is `ash`, and the app is a new app.** §7.2 calls the id "Immutable; equals the
+folder name; namespaces every contributed id", and principle 3 forbids migration code,
+so the `chat` sessions on this machine become "unavailable: `chat`" (§5.5) and are
+cleared with the leftover route. No install outside this project has happened, so the
+only history at risk is the project's own, and "deleted and replaced" is what the rule
+asks for.
+
+**Ash is not bundled with the product.** It is the open-source example app: it lives in
+its own public repository under the MIT licence, it is released on GitHub like any other
+app, it is the app entry in the registry seed, and it arrives on a machine because
+onboarding installs it from the marketplace. Nothing in the platform installs or enables
+it. The release path is the one every author uses — the registry's GitHub App installed
+once on the repository, then `hearthscale pack` and a GitHub release tagged with the
+manifest's `version` per version (`_research/ext-marketplace-publishing.md` §7.1). The
+manifest's `license` must be present and non-empty; it is printed verbatim on the browse
+card and is matched against no list and read by no one.
+
+**Nothing hard-codes an app id.** The five sites that name `chat` today all go:
+`installBundledApps` (`boot.ts:453`) is left with `bundled/browser` and the `schedules`
+plugin plan 07 ships, and Q109 decides whether `bundled/github` joins them; the auto-enable
+at `boot.ts:283-287` is deleted; `POST /session` requires `body.app` and refuses by name
+without it (`server.ts:322`); `selAppId` starts at the first enabled app that contributes
+a `main` view (`Shell.tsx:124`) and the session it selects is that app's
+(`Shell.tsx:314`); and the rail draws the role named by `contributes.main.icon`
+(`packages/contract/src/app.ts:49`), `PlugGlyph` when the manifest names none, and never
+the brand `Mark` (`Shell.tsx:358`). The brand belongs to Hearthscale; an app that wears
+it is an app the shell prefers, and the shell prefers none. Whether `AppManifest.icon`
+(`:139`) goes with the change or gains its first reader is Q111, answered before this
+slice starts. What the window shows when no app is installed at all belongs to
+onboarding, the plan that puts Ash there.
+
+While this plan is built, Ash is dev-linked from its checkout with `hearthscale dev`,
+which is also how its author works on it afterwards.
+
+`agent.name` is `Ash`. The persona layer is Ash's, and **every statement of place leaves
+it**:
 
 ```
 You are Ash, the assistant inside Hearthscale.
@@ -355,9 +410,11 @@ a `turn` slot, `AssistantEntry.inference` already records the resolved provider 
 and plan 01 owns the layer that fills it. This plan deletes the claim and writes nothing
 in its place.
 
-"Default product" is already true in four places (`boot.ts:283-288`, `server.ts:322`,
-`Shell.tsx` `selAppId`, `Shell.tsx:350-363`). The rename slice moves all four to the new
-id in one commit. Nothing else makes an app "the default".
+The workspace folder follows the app's name, because D5 keys it there:
+`~/Hearthscale/Ash/`. That changes a disclosed path, which is a consented fact, which
+shows one review card; and it changes the literal at `backend.js:24`,
+`roots.find((root) => root.label.includes('~/Hearthscale/Chat'))`, which is the only way
+the backend finds its workspace root and which silently removes `bash` when it misses.
 
 ### D-b. The harness adapts by filling the budget §8 already defines. There is no level enum.
 
@@ -406,7 +463,7 @@ from every model a user will actually have. It also collides with `TierBundle.ti
 curated **hardware** tier in the same file, and with the paid tiers pricing may one day
 name; pricing is an open area this plan must not touch. When the product does need a
 word, the word is Simon's own — **harness level** — and it names a measured outcome, not
-a purchase and not a product SKU. Open Question 2 asks whether you want the enum anyway.
+a purchase and not a product SKU. The enum is not built.
 
 **`toolCallFormat: 'generic'` is not a special case.** A prompted tool-call format is a
 statement about output shape, and §2 rule 1 says format is never authority. A generic
@@ -414,9 +471,13 @@ model with a small window already gets a small budget, and that is enough. Addin
 second rule for it would be a judgement number with nothing measured behind it.
 
 **`location: 'cloud'` is disclosed, not enforced.** `admitTools` does not read it. See
-Open Question 4: dropping `bash` and connector tools because a model is a cloud model is
-a real product position with a real argument behind it, and it is not this plan's to
-decide.
+Where a model is hosted is **not an axis**: no tool is withheld from a model because it
+runs somewhere else, and the only axis is the model's own capability — its window and
+its tool-call format — because that is what decides what it can hold. The fact that a
+turn ran on a cloud provider is disclosed instead: the chip marks the model,
+`AssistantEntry.inference` records the provider on every turn, and plan 02 owns the
+copy. A person who picks a cloud model in the picker picks it deliberately, and silently
+dropping `bash` and every connector would be a capability loss with no visible reason.
 
 **Fail closed, on two inputs, not one.** Principle 3: "no invented default hiding a
 missing input."
@@ -497,13 +558,15 @@ A fenced `mermaid` block costs **zero** tokens of tool schema and works on a 4-b
 parameter model, so gating it would remove a capability for no saving. An artifact is an
 ordinary `write` call the agent already has, so gating it would mean removing `write`.
 What the harness gates is **tool definitions**, because those are the only thing that
-costs context. Open Question 3 asks you to confirm the reversal.
+costs context. The reversal was accepted on 2026-09-05: none of the three is gated, and
+artifacts and visualisations carry the same functions Claude's do.
 
 **Deleted in the same change**, because nothing reads them or they name a method that
 does not exist:
 
 - `a.tools.connectors()` in `packages/app-sdk/src/index.ts`, in `app-host.cjs:156-158`,
-  in `AgentSpec.connectors` (`apps.ts:77`), and in `bundled/chat/backend.js:50`.
+  in `AgentSpec.connectors` (`apps.ts:77`), and in Ash's backend, which calls it at
+  `bundled/chat/backend.js:50` today.
 - `ctx.connectors.tools()` in `app-sdk/src/index.ts:229-232`, `app-host.cjs:232-233` and
   `apps.ts:954-955`, with the `AppContext.connectors.tools` type. D11's sentence — "An
   app still never receives the connector list" — condemns both, and no bundled app calls
@@ -588,6 +651,9 @@ path, whose consent is the native dialog that produced it (D17, §4.3, unchanged
 **relative** path, resolved against the session's workspace and refused when it escapes it.
 Either shape is refused when it lands inside `denyRead`.
 
+**The composer's action row carries no microphone.** No transcription engine ships at
+launch, so there is nothing to dictate into and no button that would imply there is.
+
 **Scope is the workspace and nothing wider.** The workspace is already the app's own root,
 so a mention inside it mints a grant on a path the app already reaches — the click is not
 a new authority. A file outside the workspace goes through the `+` menu's native dialog,
@@ -625,7 +691,7 @@ unchanged.
 
 `/` **at a line start** opens a menu of the skills the session's agent holds. That is
 T3's rule, verified in `ext-t3-coding-surfaces.md` §4 (`/^\/(\S*)$/` against the line
-prefix), and it is the rule this plan uses everywhere it states one — in D19 and in the
+prefix), and it is the rule this plan uses everywhere it states one — in D-c and in the
 copy table. Selecting a skill replaces the `/query` range with `Use the <name> skill: `
 and leaves the cursor after it.
 
@@ -657,14 +723,23 @@ Handles stay inside the agent.
 The route over it:
 
 ```
-GET /skill?session=<id>
-  -> { name: string; description: string; source: 'user' | 'app'; app?: string }[]
+GET /skill[?session=<id>]
+  -> { skills: { name: string; description: string; source: 'user' | 'app';
+                 app?: string }[];
+       collisions: { name: string; kept: string; dropped: string[] }[] }
 ```
+
+**`session` is optional, and there is one route.** With a session the listing is what
+that session's turn would carry; without one it is the whole index — the shape a settings
+page reads, which has no session to name. One accessor answers both, so the composer menu
+and the Skills page can never disagree about what exists.
 
 Handles are **not** served. A handle is the model's token; a surface has no use for one,
 and serving it widens the read path for nothing. The route answers the collision-resolved
 index the agent already holds ("a name collision warns and keeps the first found",
-§7.3), so the route and the prompt can never disagree.
+§7.3), so the route and the prompt can never disagree — and it reports the collision
+**once**, in `collisions`, which is the only place a surface reads it and the same fact
+the platform log records.
 
 The menu component is one component with two triggers (`@` and `/`), because they share
 the range-replacement, the ranking and the keyboard handling. It carries T3's
@@ -674,8 +749,10 @@ Rows carry no icon; a name and a description are enough, and a new icon role for
 row is a noun the vocabulary does not need.
 
 There are **no built-in slash commands**. `/model`, `/plan` and the rest are T3's; the
-noun budget and principle 5 say we add none. `contributes.commands` stays what §7.2
-already decides it is — a declarative UI command surface with no composer role.
+noun budget and principle 5 say we add none. `contributes.commands` is deleted in slice 1
+with `contributes.toolViews`: it is declared in the contract (`:72`), offered by the SDK
+and routed in `apps.ts:1385`, and no client calls it, so principle 2 removes it rather
+than leaving a command surface `/` deliberately does not use.
 
 ### D-f. Inline visualisation is two fences and zero model plumbing.
 
@@ -780,49 +857,54 @@ whole workspace — its own declaration — and the right panel's launcher rows 
 and Files are hard-coded. Adding `preview` to a field nobody reads would change nothing
 and leave the dead field standing, which principle 2 forbids. A `preview` tab is opened by
 an artifact card's click and never by a launcher row, because an empty preview has nothing
-to preview. `bundled/chat/app.json` loses its `corePanels` line with the field; it is not a
+to preview. Ash's `app.json` loses its `corePanels` line with the field; it is not a
 consented fact, so no review card appears.
 
 Versions need no machinery. The path is the identity, a rewrite of the same path is a new
 version, and the log already records every `tool_result` that named it — so "version 2" is
 a query over the log the panel can run, not a store.
 
-### D-h. The interactive half is one first-party plugin, and it is the last slice.
+### D-h. The interactive half is Ash's own capability, published as a connector any app may attach.
 
-"AI-powered artifacts" — a page that runs, keeps state and calls the model — needs a
-sandbox, a bridge and a lifetime. The sandbox already exists for apps: a realm is a
-`WebContentsView` on its own `persist:app-<id>` partition, loading `GET /realm/:id`
-(`server.ts:1185`). So the interactive half is a first-party plugin,
-`bundled/artifacts`, exactly on the browser's pattern (§7.11): no agent, no main view,
-therefore a plugin; `publishes: { connector: 'artifacts' }` with one tool
-`artifact_show(path)` so the model can raise an artifact deliberately;
-`contributes.panels: [{ id: 'artifact', kind: 'own', offersTo: '*' }]` so its realm is the
-surface. Nothing in the app contract changes — the app-backed transport, the attachment,
-the per-connector grants and the tool pinning all apply as written.
+An artifact that runs — a page that keeps state and answers clicks — **ships at launch**.
+It is not a separate bundled plugin: it is a capability of Ash, exposed to everything
+else the way §7.11 already allows, so the app that owns the surface is the app that
+wrote the file. Ash's manifest gains `publishes: { connector: 'artifacts' }` with one
+tool, `artifact_show(path)`, so the model raises an artifact deliberately, and
+`contributes.panels: [{ id: 'artifact', kind: 'own', offersTo: '*' }]` so the panel is
+the surface. Another app attaches the connector like any other connector, and its
+lifetime is Ash's enablement. Nothing in the app contract changes: the app-backed
+transport, the attachment, the per-connector grants and the tool pinning all apply as
+written.
 
-**What does change, and why it is the reason this slice is last.** The realm document's
-CSP is `script-src 'self' 'sha256-<hash of the inline boot script>'`. A single-file HTML
-artifact is inline script and inline style by construction, so under that CSP **its own
-script does not run** — "an artifact that runs" would not run. Making it run means one
-document per artifact whose `script-src` is computed over **that artifact's own script
-hashes**, served on the plugin's partition, over bytes the plugin reads through
-`GET /fs/read` on the artifact's path. That is a new document shape, a new hashing step
-and a new read path, and it is why Open Question 5 recommends deferring it: until it is
-built, the plugin would render an artifact **inert**, which is not the feature.
+**One document per artifact, with its own CSP.** A realm is a `WebContentsView` on its
+own `persist:app-<id>` partition loading `GET /realm/:id`, whose CSP is
+`script-src 'self' 'sha256-<hash of the inline boot script>'` (`server.ts:1185`). A
+single-file HTML artifact is inline script and inline style by construction, so under
+that CSP its own script would not run and the artifact would render **inert**. So the
+platform serves one document per artifact beside `GET /realm/:id`, on the same
+partition, whose `script-src` is computed over **that artifact's own inline script
+hashes**, over bytes read with the confinement and the deny-read checks `GET /fs/read`
+already performs. The panel loads that document; the artifact's network access is what
+Ash's manifest discloses; and the platform token never enters it, exactly as the comment
+above the realm route already promises (`server.ts:1180-1184`).
 
-Whether an artifact may call the model at all is Open Question 6, and the plan's
-recommendation is no at launch. `.html` rendering lives here, not in the `preview` panel,
-because a `file:///` `<webview>` over agent-written HTML would read the user's disk — the
-files panel's existing `<webview>` is for files the user chose, which is a different
-thing.
+**An artifact may not call the model.** It reads and it draws; the agent is what calls
+the model. A call from inside the page would occupy the one engine slot outside any turn
+boundary, or spend the user's provider key, with no record — and §5.2's per-turn
+disclosure of where inference ran cannot have a hole in it. Deferred, with the record it
+would need as its trigger.
+
+`.html` renders here and nowhere else. The `preview` panel does not render it, and the
+files panel's `file:///` `<webview>` is for files the person chose, which is a different
+thing from a page the model wrote.
 
 Anthropic's published-artifact contract has three rules worth having — a capability handle
 answers only "can this view run it" while permission stays on the call; absence is
 indistinguishable by design; a non-empty capability declaration revokes what it does not
 restate. **They are not stated here**, because this plan builds no capability handle, no
-declaration and no revocation surface, and a rule describing a bridge nobody builds is
-the speculative shape principle 5 forbids. They travel with the SOMEDAY entry, so they
-arrive with the thing they govern.
+declaration and no revocation surface: they describe a bridge from the page to the model,
+and there is none. They arrive with the thing they govern.
 
 ### D-i. A subagent is a real session with a parent, and the sidebar shows the parent's children while the parent is selected.
 
@@ -851,25 +933,28 @@ Against the session model as it is:
   untouched. Row height is a fourth constant beside `SESSION_ROW = 29`; the prefix-sum
   window needs no other change because it already sums a variable row list. The row
   carries the neutral `SessionStatusGlyph` D8 fixes — empty ring, rotating arc, filled
-  dot, never the accent — the child's title, and the child app's own mark, which for a
-  child Ash session is the brand `Mark` the shell already draws (`Shell.tsx:350-363`).
-  Clicking it selects that session, and everything works, because it is a session.
+  dot, never the accent — the child's title, and the child app's own mark, drawn from
+  that app's manifest as every app's mark now is (D-a). Clicking it selects that session,
+  and everything works, because it is a session.
 - **The transcript.** One card per spawn, naming the children and their live count. Not
   a roster: T3's rule is that the timeline carries one anchored row and the panel is the
   only roster, and duplicating a roster in two places is how they got a
   "duplicate agents" failure. Here the sidebar is the roster.
 - **Classify once.** The `spawnedBy` stamp is written by the platform at creation and
   only read by the client. The client never infers a run's kind.
-- **Spawning, and the capability it needs.** Ash declares one tool,
-  `delegate({ task, title })`, which creates a child **Ash** session, posts `task` as its
-  first user entry, waits for the turn, and returns the child's final reply. It reaches
-  the platform through `ctx.sessions.spawn`, and **`ctx.sessions` exists only when the
-  manifest declares it** (`app-host.cjs:289`). So Ash's manifest gains `uses: "sessions"`,
-  `consentedFacts` emits `uses:sessions`, the installed app goes to `needs-review`, and
-  the enable card gains one line — all of which is in this slice, not the rename slice.
-  Spawning into a *different* app is what §7.3's `sessions.spawn` grant covers, and it is
-  Open Question 7. The tool's `timeoutMs` must exceed a full turn — the browser plugin
-  already declares `630000` and is the precedent.
+- **Spawning reaches any app, not only Ash.** Ash declares one tool,
+  `delegate({ task, title, app? })`, which creates a child session, posts `task` as its
+  first user entry, waits for the turn, and returns the child's final reply. `app` names
+  the target app and its absence means another Ash session. It reaches the platform
+  through `ctx.sessions.spawn`, and **`ctx.sessions` exists only when the manifest
+  declares it** (`app-host.cjs:289`), so Ash's manifest declares
+  `uses: ["sessions", "sessions.spawn"]`: `consentedFacts` emits both, the installed app
+  goes to `needs-review`, and the enable card gains two lines. The **first spawn into a
+  different app raises the `sessions.spawn` grant card** with subject `app:<target>`
+  (§7.3), the child runs under the target app's principal with its own grants, and the
+  Permissions "Other" list carries the row plan 05 owns. Delegating to an app the person
+  has not granted asks; delegating to Ash itself does not. The tool's `timeoutMs` must
+  exceed a full turn — the browser plugin already declares `630000` and is the precedent.
 - **The dead members go with it.** `sessions.continue`, `sessions.wait` and
   `sessions.context` are typed in the SDK with no host member and no handler;
   `sessions.onRewound` and `sessions.onForked` have host members and the platform fires
@@ -879,27 +964,54 @@ Against the session model as it is:
   principle-2 defect this slice exists to close.
 - **Depth and fan-out.** Depth is capped at 1: `spawn` refuses when the parent itself
   carries `spawnedBy`, with the error `sessions.depth`. Fan-out is capped at four live
-  children per parent, refused with a tool error the model can work with. Canon says
-  "fan-out is small" and gives the reason — the children share one engine slot, so two
-  children serialise — but it names no number, so the number is Open Question 8.
+  children per parent, refused with `sessions.fanout`, which is a tool error the model
+  can work with. Both live in one `const` block. Canon fixes depth and says "fan-out is
+  small" with the reason — the children share one engine slot, so two children serialise
+  — and four is the number that reason gives on one machine: more than four is a wait
+  the person watches.
 - **Asks.** A child's tool call raises its ask in the **child's** session, where the
   card's context is correct. The parent's spawn card shows a live "needs you" count from
   the `ask/opened` and `ask/closed` events the shell already handles, and clicking it
   selects the child. No new platform surface.
 - **What this closes.** `sessions.spawn` stops being a declared capability with no
-  minting path, so DESKTOP.md slice 3's "Other" list loses a member and its
-  "bug signal" sentence stays true.
+  minting path: it is minted by a real gesture, it renders on the Permissions page like
+  every other grant, and it is no longer a name in a contract that nothing reaches.
+
+### D-j. The transcript's marks are their own vocabulary, and an app may name its own.
+
+The transcript's tool marks move to Remix, in their **line** variants, and they stay a
+**separate, separately authorable** set: `chat-icons.tsx` keeps its own role table,
+drawing from the same generated Remix path table the interface's marks use, so the
+transcript's set can be re-authored without touching `shell-icons.tsx` and the other way
+round. Plan 09 owns the move and the role names; what belongs here is the seam that lets
+an app bring its own.
+
+**The seam is one optional field on a declaration that is already live.** `AppToolDecl`
+(`packages/contract/src/app.ts:30-39`) gains `icon?: string`, a chat role name, and the
+transcript draws that role for the app's tool instead of the `ACTION_ICON` mapping's
+`other`/`wrench` (`ChatView.tsx:396`). An app that names nothing keeps the mapping, which
+is what every core tool uses.
+
+**An app names a mark; it never draws one.** Every icon comes from Remix Icon by its
+remixicon.com name (`AGENTS.md:192-196`), and the shell renderer has no CSP while holding
+the platform token, so app-authored markup must never reach it — a name resolves against
+a table we ship, and a drawing does not. The names are a closed list published in
+`packages/app-sdk/app.schema.json` and checked when the app installs, so an unknown name
+is a manifest error and never a missing glyph at draw time: `remix()` throws on a name
+its table does not hold. The same rule gives an app its rail mark, `contributes.main.icon`
+(D-a), from the interface's own role table.
 
 ### What this plan assumes other plans provide
 
 | From | What |
 | --- | --- |
 | 01 — inference engine and models | A resolved `ModelInfo` for the **session's** model, per turn, before the first token, with a **non-zero `contextLength` on every catalogue row**; `contextTokens` taken from that model rather than the bundle's first chat model (`inference.ts:184`). `HEARTHSCALE_CTX` must override **that** resolved window, so compaction and tool admission read one number. Without all three the harness measures the wrong model. Plan 01 also owns the core `turn` prompt layer that states where a turn ran, which D-a's persona no longer claims. |
-| 02 — cloud, subscriptions and the model picker | The merged catalogue served through the platform, `body.model` validated against it, a real window on every cloud row (`hearthd` publishes `context_length: 0` today), and the model chip menu that hosts the harness row. Plan 02 also owns the copy that marks a cloud model on the chip, which Open Question 4 depends on. |
-| 05 — permissions and approvals | The `sessions.spawn` grant row on the Permissions page, and the "Other" list shrinking by one. |
-| 07 — plugins, connectors and marketplace | A stable attachment order, which is the order `admitTools` walks connectors in; and the bind card's measured per-connector cost, which is the same measurement `GET /session/:id/harness` reports. |
-| 08 — settings and UI polish | A Skills page over `GET /skill`; the artifact budget row §5.6 promises **and its enforcement**, because the budget is set on the settings surface plan 08 owns and nothing enforces it today. |
-| 09 — design system | Only the vocabulary: the class names and tokens for `Diagram`, `Chart` and `ArtifactCard`, and the three new icon roles listed below. **The components themselves are built in this plan**, in slices 1 and 6, each with its `CLASSES.md` row and its `.design-sync/config.json` row in the same commit and `packages/ui` rebuilt. |
+| 02 — cloud, subscriptions and the model picker | The merged catalogue served through the platform, `body.model` validated against it, a real window on every cloud row (`hearthd` publishes `context_length: 0` today), and the model chip menu that hosts the harness row. Plan 02 also owns the copy that marks a cloud model on the chip, which is the whole of what this plan does about where a model runs. |
+| 05 — permissions and approvals | The `sessions.spawn` grant row on the Permissions page's "Other" list, which this plan gives its first minting path. |
+| 07 — plugins, connectors and marketplace | The registry seed that carries Ash, and a marketplace that installs it on a first run — without them Ash reaches no machine. Also a stable attachment order, which is the order `admitTools` walks connectors in, and the bind card's measured per-connector cost, which is the measurement `GET /session/:id/harness` reports. |
+| 08 — settings and UI polish | A Skills page over the session-less `GET /skill` slice 5 builds. Also what every settings page reads with no app installed at all. |
+| 09 — design system | The vocabulary: the class names and tokens for `Diagram`, `Chart` and `ArtifactCard`, the three new icon roles listed below, and the transcript's Remix line roles this plan lets an app name (D-j). **The components themselves are built in this plan**, in slices 2 and 7, each with its `CLASSES.md` row and its `.design-sync/config.json` row in the same commit and `packages/ui` rebuilt. |
+| 12 — onboarding | The step that installs Ash from the marketplace. Nothing in the platform enables an app by itself, so onboarding is how Ash reaches a person's machine. |
 
 **Icon roles, named.** Every glyph comes from remixicon.com by name in
 `packages/ui/src/shell-icons.tsx`, never drawn by hand, and its path is added to
@@ -907,25 +1019,31 @@ Against the session model as it is:
 
 | Role | Remix name | New or reused | Where | Slice |
 | --- | --- | --- | --- | --- |
-| `doc` | `file-fill` | reused | `ArtifactCard` for `.md` | 6 |
-| `image` | `image-fill` | reused | `ArtifactCard` for `.svg` and `.png` | 6 |
-| `table` | `table-fill` | **new** | `ArtifactCard` for `.csv`; the `preview` panel's CSV view | 6 |
-| `diagram` | `flow-chart` | **new** | `ArtifactCard` for `.mermaid` | 6 |
-| `chart` | `bar-chart-fill` | **new** | `ArtifactCard` for `.vega-lite` | 6 |
-| `eye` | `eye-fill` | reused | the `preview` tab's strip mark | 6 |
-| `folder`, `doc` | `folder-line`, `file-fill` | reused | the `@` menu's rows | 3 |
-| the app's own mark | — | reused | the `subagent` sidebar row; for a child Ash it is the brand `Mark` | 7 |
+| `doc` | `file-fill` | reused | `ArtifactCard` for `.md` | 7 |
+| `image` | `image-fill` | reused | `ArtifactCard` for `.svg` and `.png` | 7 |
+| `table` | `table-fill` | **new** | `ArtifactCard` for `.csv`; the `preview` panel's CSV view | 7 |
+| `diagram` | `flow-chart` | **new** | `ArtifactCard` for `.mermaid` | 7 |
+| `chart` | `bar-chart-fill` | **new** | `ArtifactCard` for `.vega-lite` | 7 |
+| `eye` | `eye-fill` | reused | the `preview` tab's strip mark | 7 |
+| `folder`, `doc` | `folder-line`, `file-fill` | reused | the `@` menu's rows | 4 |
+| `chat` | `chat-3-fill` | reused | Ash's own rail mark, named by its manifest | 1 |
+| the app's own mark | — | reused | the `subagent` sidebar row, from the child app's manifest | 8 |
 
 ### What this plan provides to others
 
 - `admitTools` and `GET /session/:id/harness` — plans 01 and 02 render the row; plan 07
   sizes connectors against the same measurement.
-- `GET /skill` and `AgentInstance.skills` — plan 08's Skills page.
+- `GET /skill` with `session` optional, and `AgentInstance.skills` — plan 08's Skills
+  page reads the session-less form, which slice 5 builds.
 - `GET /fs/find`, the `find` core tool, and a session-scoped workspace resolution on the
   platform side — plan 06's coding surfaces.
 - `ToolResultEntry.wrote[]` — every surface that wants to know what a turn changed.
-- `sessions.spawn` with `spawnedBy` — the router app §10 asks for, and any first-party
-  app that delegates.
+- `sessions.spawn` with `spawnedBy`, minted and rendered — the router app §10 asks for,
+  and any app that delegates into another.
+- `contributes.main.icon` and `AppToolDecl.icon` as live fields — every app's mark, in
+  the rail and in the transcript, with no id known to the shell.
+- The `artifacts` connector Ash publishes, and the per-artifact document behind it — any
+  app that wants a page that runs.
 - `Diagram`, `Chart`, `ArtifactCard` and the wired-in `CodeBlock` — every markdown
   surface in the product.
 
@@ -937,44 +1055,82 @@ Which ask each slice answers:
 
 | Ask | Slices |
 | --- | --- |
-| Rename Chat to Ash, make it the default | 8 |
-| Adapt to the model; more tools when more context is available | 5 |
-| Tag files in a workspace folder | 2, 3 |
-| Slash commands for skills | 4 |
-| Artifacts, AI-powered artifacts, inline visualisations | 1 and 6 (ungated — D-b and Open Question 3), 9 (deferred — Open Questions 5 and 6) |
-| Subagent view in the sidebar | 7 |
+| Rename Chat to Ash, make it the default | 1 |
+| Adapt to the model; more tools when more context is available | 6 |
+| Tag files in a workspace folder | 3, 4 |
+| Slash commands for skills | 5 |
+| Artifacts, AI-powered artifacts, inline visualisations | 2, 7, 9 |
+| Subagent view in the sidebar | 8 |
 
-**1. Fenced diagrams and charts. [agent — decided by Open Question 3]**
+**1. Ash leaves the tree, and no app id is hard-coded. [agent]**
+*Goal:* Ash is an ordinary app, installed like any other, and the product has no
+favourite.
+*Changes, in Ash's own repository:* today's `bundled/chat/` becomes the Ash app under the
+MIT licence — `app.json` `id: "ash"`, `name: "Ash"`, `agent.name: "Ash"`,
+`contributes.main.title`, `contributes.main.icon: "chat"`, `license`,
+`disclosures.pathsOutsideDataRoot: ["~", "~/Hearthscale/Ash"]`, the persona layer of D-a,
+**`backend.js:24`'s `root.label.includes('~/Hearthscale/Chat')`** and every other `Chat`
+or `chat` literal inside the app folder — the workspace lookup is the one that silently
+removes `bash` when it misses, because `shellRef` becomes `null` and `home` falls to
+`roots[0]`.
+*Changes, in this repository:* `bundled/chat/` is deleted, so `installBundledApps`
+(`boot.ts:453`) installs `bundled/browser` and the `schedules` plugin plan 07 ships, and
+Q109 decides whether `bundled/github` joins them; the auto-enable at `boot.ts:283-287`
+goes; `POST /session` requires `body.app` and refuses by name without it
+(`server.ts:322`); `Shell.tsx:124` starts `selAppId` at the first enabled app that
+contributes a `main` view and `Shell.tsx:314` selects that app's first session;
+`Shell.tsx:358` draws the role `contributes.main.icon` names and `PlugGlyph` when a
+manifest names none, never the brand `Mark`; `AppToolDecl` gains `icon?: string` and the
+transcript draws it in place of `ACTION_ICON`'s `other` (`ChatView.tsx:396`), with both
+role lists published in `packages/app-sdk/app.schema.json` and checked at install;
+`contributes.toolViews` (`packages/contract/src/app.ts:67`) and `contributes.commands`
+(`:72`) are deleted with their schema keys, their SDK members
+(`packages/app-sdk/src/index.ts:226`) and the route that reads the second
+(`apps.ts:1385`), being declared surfaces no client reaches; `AppManifest.icon` (`:139`)
+goes with them **if Q111 answers no**, and stays with its `/app/<id>/ui/icon.svg` route if
+Q111 answers yes; `AGENTS.md`'s layout table loses `bundled/chat`.
+*Verify:* `hearthscale dev <the Ash checkout>`; the app installs, the rail draws its
+manifest mark and not the brand mark, a session starts in it, **one shell command runs in
+`~/Hearthscale/Ash`**, and `read` still reaches a file in the home folder outside the
+workspace. Confirm the enable card lists the disclosed path. Declare an unknown icon name
+in the manifest and confirm the app refuses to install, by name. Remove the app through
+`DELETE /app/leftover/ash` and restart: nothing re-enables anything, the rail is empty,
+and `POST /session` with no `app` is refused by name. Open the browser plugin's realm and
+confirm it still loads.
+
+**2. Fenced diagrams and charts. [agent]**
 *Goal:* every model, whatever it is, can draw.
 *Changes:* add `mermaid`, `vega-lite`, `vega`, `vega-interpreter` to `packages/ui`; new
 `Diagram.tsx` and `Chart.tsx` with dynamic imports, Mermaid at `securityLevel: 'strict'`
 with its SVG sanitised before insertion and Vega rendering through its own DOM API;
 `packages/ui/CLASSES.md` and `.design-sync/config.json` rows added and `packages/ui`
 rebuilt; `ChatView.tsx:1875` gains a `components` map routing `mermaid`, `vega-lite` and
-every other fence to `CodeBlock`; one static prompt layer in `bundled/chat/backend.js`
-naming the two fences.
+every other fence to `CodeBlock`; one static prompt layer in Ash's `backend.js` naming the
+two fences.
 *Verify:* ask Ash for a flowchart of the boot sequence and a bar chart of three numbers;
 both render in the transcript. Paste a broken Mermaid source; the source shows with a
 reason and the transcript keeps scrolling. Paste a Mermaid node label holding
 `<img src=x onerror=…>`; nothing executes. Open an app realm (the browser plugin's) and
 confirm it still loads.
 
-**2. The workspace walker: `GET /fs/find` and the `find` core tool. [agent]**
+**3. The workspace walker: `GET /fs/find` and the `find` core tool. [agent]**
 *Goal:* one bounded, confined search, reachable by the client and the model.
 *Changes:* new walker module in `packages/platform/src` that prunes `denyRead`,
 dot-folders and `node_modules`; `GET /fs/find?session=&q=&limit=` beside `/fs/list` in
 `server.ts`, resolving the root from the session as `sessionCwd` does and answering
 workspace-relative paths; `packages/agent/src/tools/find.ts` as `findTool(root, roots,
 deny)` wired into the file kit beside `read`/`write`/`edit`, with `path` confined by
-`confine(root, path, roots)`; `boot.ts` hands `denyRead` to `AppSupervisor`; `api.ts`
+`confine(root, path, roots)`; **`pathOf` (`packages/platform/src/consent.ts:239`) gains
+`find`**, so the deny-read floor reaches the sixth core tool in the same commit that adds
+it and never trails it by a slice; `boot.ts` hands `denyRead` to `AppSupervisor`; `api.ts`
 gains the client.
-*Verify:* in `~/Hearthscale/Chat`, ask Ash to find every `.md` file; the tool runs
-silently (no card) and returns paths. Ask Ash to find files in your Chrome profile
-folder; the tool refuses and the model says so in words. Call the route with a session id
-whose app has no workspace; it refuses by name. Confirm the walker returns nothing from a
-`denyRead` subtree even when that subtree sits inside a granted root.
+*Verify:* in `~/Hearthscale/Ash`, ask Ash to find every `.md` file; the tool runs silently
+(no card) and returns paths. Ask Ash to find files in your Chrome profile folder; the tool
+refuses and the model says so in words. Call the route with a session id whose app has no
+workspace; it refuses by name. Confirm the walker returns nothing from a `denyRead`
+subtree even when that subtree sits inside a granted root.
 
-**3. `@` mentions in the composer. [agent — decided by Open Question 9]**
+**4. `@` mentions in the composer. [agent]**
 *Goal:* tag a workspace file by typing, without inventing an authority.
 *Changes:* new `composer-trigger.ts` and `ComposerMenu.tsx` in the renderer, with T3's
 line-start `/` rule and token-start `@` rule, the 512-character bound, the quoted form for
@@ -992,20 +1148,28 @@ attaches anything and neither warns. Delete the mention text before sending; the
 not attached. Post a message whose `attach` holds `../../Windows/System32/config`; the
 route refuses.
 
-**4. Slash commands for skills. [agent]**
-*Goal:* `/` lists skills and writes prose.
+**5. Slash commands for skills. [agent]**
+*Goal:* `/` lists skills and writes prose, and the same index answers a settings page.
 *Changes:* `SkillIndexEntry` gains `source` and `app`, set by the caller of `loadSkills`;
 `AgentInstance` gains `skills(sessionId)` beside `prompt` and `tools`, resolved at the
-turn boundary; `GET /skill?session=` in `server.ts` over it; `api.ts` client; the same
+turn boundary; **one `GET /skill` route in `server.ts` whose `session` query is
+optional** — with a session it answers what that session's turn would carry, without one
+it answers the whole index, every entry carrying `source` and `app` — over **one
+accessor**, with **one place a name collision is reported**, a warning the route returns
+beside the listing and the platform log records once; `api.ts` client; the same
 `ComposerMenu` gains the `/` trigger and the skill item.
 *Verify:* put a `SKILL.md` in `<data>/skills/`, restart the platform, type `/` and pick
 it; the draft reads `Use the <name> skill: `. Send a task; the transcript shows the model
 calling `read` on the skill's handle before it acts. Type `/` mid-line after other words;
 no menu opens. Add a second skill with the same name in an app's `skills/`; the menu shows
-one row and the platform log warns.
+one row and the platform log warns. Read `GET /skill` **with no `session`** and confirm it
+returns both skills with their `source` and `app`, and the same collision reported once —
+the listing 08-7 draws.
 
-**5. The harness. [needs Simon — Open Questions 2, 3 and 4; needs plan 01's per-turn model resolution and its `HEARTHSCALE_CTX` move]**
+**6. The harness. [agent]**
 *Goal:* the tool set adapts to the model, automatically and visibly.
+*Depends on:* plan 01's per-turn model resolution and its `HEARTHSCALE_CTX` move, without
+which the harness measures the wrong model's window.
 *Changes:* `admitTools` in `packages/platform/src/harness.ts`; `runSessionTurn` reordered
 to resolve the model first and to keep `maybeCompact` before `store.modelView`, both on
 the resolved window; `agent.prompt(sessionId, { contextTokens, tools })`, omitting the
@@ -1017,7 +1181,7 @@ entry; `GET /session/:id/harness`; the model chip menu row and the `+` menu's Co
 submenu read it; the two attachment preambles (`store.ts:592`, `server.ts:1996`) and the
 composer's attach and `@` affordances turn off together when no tools ride.
 *Deleted in the same commit:* `a.tools.connectors()` from the SDK, the host, `AgentSpec`
-and `bundled/chat/backend.js`; `ctx.connectors.tools()` from the SDK, the host and
+and Ash's `backend.js`; `ctx.connectors.tools()` from the SDK, the host and
 `apps.ts:954-955`; `AgentSpec.defaultPanel`; `AgentSpec.compactionKeep`;
 `.catch(() => 16_384)` at `apps.ts:745`; `?? 16384` at `Shell.tsx:531`; the
 `a.tools.connector(slot, …)` sentence wherever it appears in code and canon.
@@ -1030,9 +1194,10 @@ confirm the turn is refused with the mandatory cost and the budget named, and a 
 frame. Select a model id that is not in the catalogue; the turn fails with a card naming
 it and no `settings` entry is written. Select a cloud model, whose window `hearthd`
 reports as `0`; the turn fails with a card saying the window is unknown, and it names the
-model.
+model. Give that cloud model a real window and confirm its tool set is the one a local
+model of the same size gets.
 
-**6. Artifact cards and the `preview` panel. [agent — decided by Open Question 3]**
+**7. Artifact cards and the `preview` panel. [agent]**
 *Goal:* a file the agent wrote is a thing you can look at.
 *Changes:* `ToolRun.wrote(path)` in `packages/agent/src/types.ts`, called by `write` and
 `edit` with their confined absolute path; the loop collects it into
@@ -1042,7 +1207,11 @@ and `.design-sync` rows and the three new icon roles; `ChatView` draws the card 
 `.mermaid` and `.vega-lite` only, reading bytes through `GET /fs/read`; `PanelTab` gains
 `path?: string`; a card for a `NATIVE_VIEW_EXTS` type opens the files panel's existing
 viewer instead; `contributes.corePanels` deleted from `packages/contract/src/app.ts` and
-from `bundled/chat/app.json`; one static prompt layer with the artifact criteria.
+from Ash's `app.json`; one static prompt layer with the artifact criteria; **the artifact
+budget §5.6 promises, enforced here** — two shipped ceilings in one `const` block, per
+session and per data root, measured over `files/` when `ToolRun.file` writes and refused
+by name in the `tool_result` when either is reached, so the sentence stops being a promise
+nothing keeps.
 *Verify:* ask Ash to write a two-page report as `report.md` in its workspace; confirm the
 card with the `doc` mark, click it, and read it in the `preview` panel. Ask for a chart as
 `spend.vega-lite`; the card carries the `chart` mark and the panel draws it. Ask for a
@@ -1051,344 +1220,158 @@ viewer, not `preview`. Ask for a list of five things; confirm it stays in the tr
 and no file is written. Ask it to revise the report; confirm the same path, a second
 `tool_result` carrying it, and the panel showing the new text.
 
-**7. Subagents. [needs Simon — Open Questions 7, 8 and 10]**
-*Goal:* Ash delegates, and the sidebar shows the children.
+**8. Subagents, and `delegate` into any app. [agent]**
+*Goal:* Ash delegates — to itself or to another app — and the sidebar shows the children.
 *Changes:* `spawnedBy` on `SessionHeader` and `SessionSummary`; the index column and
 **`FORMAT` 2 → 3** in `session/index-db.ts`; `store.create` signature; `store.list`
 gains `spawnedBy`; `GET /session?spawnedBy=`; deleting or archiving a parent deletes or
 archives its children, on the session route and on `DELETE /app/leftover/:id`; the
 `sessions.spawn`, `sessions.continue` and `sessions.wait` RPC handlers in `apps.ts` and
 their `ctx.sessions` members in `app-host.cjs`; `sessions.context`, `onRewound` and
-`onForked` deleted from the SDK and the host; `uses: "sessions"` added to Ash's manifest;
-a `delegate` tool in Ash's manifest and backend with `timeoutMs: 630000`; `Sidebar.tsx`
-gains the `subagent` row kind and its height constant; `ChatView` gains the spawn card.
+`onForked` deleted from the SDK and the host; the `sessions.spawn` grant with subject
+`app:<target>` minted on the first spawn into another app;
+`uses: ["sessions", "sessions.spawn"]` added to Ash's manifest; a
+`delegate({ task, title, app? })` tool in Ash's manifest and backend with
+`timeoutMs: 630000`; `Sidebar.tsx` gains the `subagent` row kind and its height constant;
+`ChatView` gains the spawn card.
 *Verify:* restart after the manifest change and confirm the app shows `needs-review` with
-one enable-card line reading `uses: sessions`; approve it. Ask Ash to research two topics
-at once; two rows appear under the selected session with rotating arcs, the parent's card
-counts them, and both children are selectable. Confirm the index file was rebuilt, not
-altered. Ask a child to write a file; its consent card opens in the child's transcript and
-the parent's card shows "1 needs you". Ask a child to delegate; the tool returns
-`sessions.depth` and the model says so in words. Ask for five children; the fifth is
-refused by name. Delete the parent while two children are live; both children go with it
-and `GET /session?spawnedBy=` returns nothing.
+two enable-card lines reading `uses: sessions` and `uses: sessions.spawn`; approve them.
+Ask Ash to research two topics at once; two rows appear under the selected session with
+rotating arcs, the parent's card counts them, and both children are selectable. Confirm
+the index file was rebuilt, not altered. Ask a child to write a file; its consent card
+opens in the child's transcript and the parent's card shows "1 needs you". Ask Ash to
+delegate into another installed app; the grant card opens once, the child runs under that
+app's principal, and the row appears in Permissions under "Other". Ask a child to
+delegate; the tool returns `sessions.depth` and the model says so in words. Ask for five
+children; the fifth is refused by name. Delete the parent while two children are live;
+both children go with it and `GET /session?spawnedBy=` returns nothing.
 
-**8. The rename. [needs Simon — Open Question 1]**
-*Goal:* the app is Ash.
-*Changes:* `bundled/chat/` → `bundled/ash/` (if the id changes), `app.json` `id`, `name`,
-`agent.name`, `contributes.main.title` and `disclosures.pathsOutsideDataRoot`;
-**`backend.js:24`'s `root.label.includes('~/Hearthscale/Chat')`** and every other `Chat`
-or `chat` literal inside the app folder — the workspace lookup is the one that silently
-removes `bash` when it misses, because `shellRef` becomes `null` and `home` falls to
-`roots[0]`; the persona layer of D-a; the four default sites (`boot.ts:283-288`,
-`server.ts:322`, `Shell.tsx` `selAppId`, `Shell.tsx:350-363`); `AGENTS.md`'s layout table;
-the canon edits listed below.
-*Verify:* delete `<data>/apps/chat` and the `chat` leftovers through
-`DELETE /app/leftover/chat`; restart; Ash is enabled, selected, carries the brand mark,
-and its workspace is `~/Hearthscale/Ash`. Confirm the enable card lists the new disclosed
-path. **Ask Ash to run one shell command and confirm it runs in `~/Hearthscale/Ash`**, and
-that `read` still reaches a file in the home folder outside the workspace. Note that the
-sessions made while verifying slices 1 to 7 are `chat` sessions: if Open Question 1 says
-the id changes, they become "unavailable: `chat`" (§5.5) and are cleared with the leftover
-route in this same step, so plan to re-verify slices 5, 6 and 7 once on Ash.
-
-**9. The artifacts plugin. [needs Simon — Open Questions 5 and 6]**
-*Goal:* an artifact that runs.
-*Changes:* new `bundled/artifacts/` with `app.json`, `backend.js`, `ui.js`;
-`publishes: { connector: 'artifacts' }`; one `artifact_show(path)` tool; one panel; a
-document served per artifact on the plugin's own partition, whose `script-src` is computed
-over **that artifact's own inline script hashes**, over bytes the plugin reads through
-`GET /fs/read`.
+**9. Interactive artifacts. [agent]**
+*Goal:* an artifact that runs, and any app can have one.
+*Changes:* Ash's manifest gains `publishes: { connector: 'artifacts' }`, one tool
+`artifact_show(path)`, and `contributes.panels: [{ id: 'artifact', kind: 'own', offersTo:
+'*' }]`; a document route beside `GET /realm/:id` in `server.ts` serves one artifact per
+document on the app's own partition, with `script-src` computed over that artifact's own
+inline script hashes, over bytes read with the confinement and deny-read checks
+`GET /fs/read` performs; `.html` renders there and in no other surface.
+*Review before it lands:* the artifact document is read against the token path — it loads
+on the app's partition and never the shell renderer's, its CSP names only that artifact's
+own hashes, it receives no bridge to the model, and its network is what Ash's manifest
+discloses.
 *Verify:* ask Ash to build a small interactive page; confirm it opens in the panel, that
-its own script runs, that its network access matches the manifest's
-`disclosures.network`, and that it cannot reach the platform token. Edit the artifact by
-hand and reload; the recomputed hash still admits it. Detach the connector; the tool
-disappears from Ash's set.
+its own script runs, that its network access matches `disclosures.network`, and that it
+cannot reach the platform token. Edit the artifact by hand and reload; the recomputed hash
+still admits it. Attach the `artifacts` connector to another app; `artifact_show` appears
+in that app's tool set under its own per-connector grant. Detach it; the tool disappears.
+Disable Ash; the connector goes with it.
 
 ---
 
 ## Open questions for Simon
 
-**1. Does the app keep the id `chat`, or become a new app with the id `ash`?**
-*Blocks slice 8.*
-The id is immutable and equals the folder name (§7.2), and it namespaces every
-contributed id (§2 rule 8). Under principle 3 there is no migration code, so a new id
-means the old `chat` sessions become "unavailable: `chat`" (§5.5) and are cleared with
-the leftover route. Note that **either answer renames the workspace folder**, because D5
-keys the folder on the app *name*: `~/Hearthscale/Chat` becomes `~/Hearthscale/Ash`, that
-changes a disclosed path, which is a consented fact, which shows one review card — and it
-changes the literal at `backend.js:24` that finds the workspace root.
-*Recommended:* a new app with the id `ash`; delete `bundled/chat` and the installed copy.
-No install outside the project has happened (SOMEDAY's backup trigger has not fired), so
-the only history at risk is your own, and "deleted and replaced" is what the rule asks
-for. *If the id stays `chat`:* every log entry, every namespaced id and the data folder
-keep saying `chat` forever, and the plan changes by two manifest lines and nothing else.
+**1. The app id `ash`.**
+*Blocks slice 1 only if the answer changes.*
+Pending: Simon asked for an explanation; the recommended answer is applied provisionally.
+The app becomes a new app with the id `ash`, and `bundled/chat` with its installed copy is
+deleted. The id is immutable and equals the folder name (§7.2) and it namespaces every
+contributed id (§2 rule 8), so an app that changes id is a different app: the `chat`
+sessions on this machine become "unavailable: `chat`" (§5.5) and are cleared with the
+leftover route. No install outside this project has ever happened, so the only history at
+risk is the project's own.
+*If the id stays `chat`:* every log entry, every namespaced id and the data folder keep
+saying `chat` for ever, and the plan changes by two manifest lines and nothing else.
 
-**2. Does the harness get named levels, or is the measured budget enough?**
-*Blocks slice 5.*
-This plan replaced the four-name enum with one rule: no `tools` at all when the model
-does not call tools; otherwise fill 25 % of the resolved window with the core and app
-tools first and then whole connectors in attachment order. It fixes the thing the enum
-broke — on the numbers first drafted, the browser's 19 tools could never reach the shipped
-16,384-token model, and the browser is a first-party capability §7.9 ships and Ash
-`recommends` — and it removes three judgement numbers, one contract type and a word that
-already means two other things in the same file (`TierBundle.tier`, and the paid tiers
-pricing may name).
-*Recommended:* no enum. If the product later needs a word for the outcome, it is "harness
-level", it is a statement about a model's measured capability, and it is never a purchase.
-*If you want the enum anyway:* the thresholds must be set so the browser rides on 16,384
-tokens, which means the connector allowance is a token figure and not a tool count — at
-which point the enum is a label on the measurement rather than a rule of its own.
+**2. Depth 1 and fan-out 4.**
+*Blocks slice 8 only if the answer changes.*
+Pending: Simon asked for an explanation; the recommended answer is applied provisionally.
+Depth is how many levels of delegation exist — a child may not delegate again — and canon
+fixes it at 1. Fan-out is how many children one parent may run at once, which canon leaves
+as "small" with its reason: the children share the machine's one engine slot, so two
+children serialise, and four already means a wait the person watches. Both are refused by
+name, `sessions.depth` and `sessions.fanout`, so the model can work with the error.
+*If they change:* nothing structural moves; both are one `const` block.
 
-**3. Should artifacts and visualisations be gated by the model, as the ask says?**
-*Blocks slices 1 and 6.*
-Your bullet said artifacts, AI-powered artifacts and inline visualisations "would be
-connectors which Ash would unlock when higher tier models are available", and the outside
-research proposed the same (artifacts and a validated chart tool at `standard`,
-model-calling artifacts at `large`). The plan does the opposite for the first two: a fence
-costs zero tool schema and renders on a 4-billion-parameter model, and an artifact is an
-ordinary `write` the agent already has, so gating either removes a working capability and
-saves no context. Only the interactive half (slice 9) is a connector, and it is deferred
-for its own reasons.
-*Recommended:* no gating. The harness gates tool definitions, because those are the only
-thing that costs the window. *If you want gating:* it needs a reason a user can read on
-the chip, and the reason cannot be "context", because these cost none.
+**3. Which GitHub account owns Ash's repository?**
+*Blocks Ash's first release, and the registry seed entry plan 07 ships.*
+Ash is released the way every other app is: a public repository, the registry's GitHub App
+installed on it, one release per version. Whoever owns that repository is the "Published
+by" line a stranger reads on the browse card of the product's own example app, and it is
+the identity whose key sits on the publishing path.
+*Recommended:* the same account or organisation that owns the registry repository and the
+release repository, so one identity carries the product's whole public GitHub surface.
+*Otherwise:* Ash publishes from an account with an unrelated name, and the card credits
+someone the product never mentions anywhere else.
 
-**4. Does a cloud model get a smaller tool set than a local one?**
-*Blocks slice 5.*
-`ModelInfo.location: 'cloud'` is published and unread. §1's promise and §5.2's per-turn
-disclosure make this live: on a cloud model, `read` sends the contents of the user's files
-to a third party, and `SOMEDAY.md` lists "route file-touching turns to local inference
-only" as one of three candidate answers. The research digest names the same mechanism.
-*Recommended:* no third axis. `admitTools` does not read `location`; the fact is
-**disclosed** — the chip marks a cloud model, `AssistantEntry.inference` records the
-provider on every turn, and plan 02 owns the copy. A user who chose a cloud model in the
-picker chose it deliberately, and silently removing `bash` and every connector from it
-would be a capability drop they did not ask for and cannot see a reason for.
-*If yes:* say which tools go (the candidate set is `bash` plus every `outbound` connector
-tool, keeping `read` and `write` inside the workspace), and the chip needs a second reason
-line beside the budget line. Plan 02 owns the copy either way.
-
-**5. Does the artifacts plugin (slice 9) ship at launch?**
-*Blocks slice 9.*
-Slices 1 and 6 give artifacts and visualisations that work on every model. Slice 9 adds
-the interactive page and is the only place `.html` is rendered — and, as D-h now sets out,
-it needs a per-artifact document with a per-artifact CSP, because the shared realm CSP
-would leave every artifact inert.
-*Recommended:* not at launch. Ship slices 1 and 6, and move the plugin to `SOMEDAY.md`
-with the trigger "a shipped model on the reference machine that writes a working
-single-file page on the first try". *If it ships:* it is a full app bundle with a security
-review, and Open Question 6 must be answered first.
-
-**6. May an artifact call the model?**
-*Blocks slice 9.*
-Anthropic's `window.claude.complete` bills the viewer and has no error round trip to the
-outer model. Locally it costs no money but it occupies the one engine slot outside any
-turn boundary, and against a cloud provider it spends the user's key with no card.
-*Recommended:* no. An artifact reads and draws; the agent is what calls the model.
-*If yes:* the call needs a turn-shaped record in the log, because §5.2's per-turn
-disclosure of where inference ran cannot have a hole in it.
-
-**7. Does `delegate` spawn a child Ash session only, or into another app?**
-*Blocks slice 7.*
-Cross-app spawning is what §7.3's `sessions.spawn` grant with subject `app:<target>` is
-for, and it needs a second manifest declaration, an enable-card line and child-grant
-narrowing. Note that **either answer adds `uses: "sessions"` to Ash's manifest and one
-enable-card line**, because `ctx.sessions` does not exist without it.
-*Recommended:* child Ash sessions only at launch. *If cross-app:* Ash's manifest also
-gains `uses: ["sessions.spawn"]`, the enable card gains a second line, the first spawn
-raises a grant card — one more slice, and the Permissions "Other" list needs the row plan
-05 owns.
-
-**8. Depth 1 and fan-out 4.**
-*Blocks slice 7.*
-Canon fixes depth at 1 and says only that "fan-out is small; local compute is the reason".
-Four is this plan's number, and the reason is the one canon gives: the children share one
-engine slot, so two children serialise and four already means a long wait the user is
-watching.
-*Recommended:* depth 1, fan-out 4, both in one `const` block, both refused by name
-(`sessions.depth`, `sessions.fanout`) so the model can work with the error.
-*If they change:* nothing structural moves.
-
-**9. Do `@` mentions reach outside the session's workspace?**
-*Blocks slice 3.*
-Inside the workspace a mention costs no new authority. Outside it, a mention would mint
-an `fs.read` grant on any path in the user's home from a typed token.
-*Recommended:* workspace only; outside it, the `+` menu's dialog is the consent.
-*If wider:* the mention menu must show the grant it is about to mint, which is a card,
-which is exactly what D17's dialog already is — so the wider version is more UI for the
-same result.
-
-**10. Do child sessions appear in the sidebar only under the selected parent?**
-*Blocks slice 7.*
-The alternative is a permanent second level in the row model, which is the shape D4 and
-§4 reject for projects.
-*Recommended:* only under the selected parent. *If permanent:* `rowsOf`, the prefix-sum
-window and the drag hit-testing all take a second level, and D4 needs a dated amendment
-saying sessions nest even though projects do not.
+**4. What does a first run without a network show?**
+*Blocks the install-Ash step in onboarding, and the first-run verification of this plan.*
+Ash arrives from the marketplace, so a machine that cannot reach it opens the product with
+no app, no session and nothing to type into. There is no copy of Ash inside the product to
+reach for, and putting one there would undo the reason it is installed rather than shipped.
+*Recommended:* say it plainly — the step reports the marketplace unreachable and offers a
+retry, and onboarding stays there until an app installs.
+*Otherwise:* a copy of Ash ships inside the product after all, and "installed from the
+marketplace" stops being true on the machine where it matters most.
 
 ---
 
-## Canon changes
+## What the older documents say that this plan supersedes
+
+The statements below stop being true when this plan is built. Nothing here is an
+amendment; it is the list.
 
 ### `docs/PLATFORM.md`
 
-**§8, the tool-definition budget** — the existing bullet is rewritten, dated 2026-09-05,
-so the ladder and the relationship stay one thing. The sentence naming
-`a.tools.connector(slot, { include, max })` is **struck** here and in §7.3, and the
-app-side narrowing is deleted with it. The sentence "The threshold is a relationship, not
-a constant…" is kept verbatim, because this is what implements it. The replacement text:
+- **§7.9, the service table** (`PLATFORM.md:1382`): "Chat | first-party app, shipped
+  enabled; `bundled/chat`, installed into `<data>/apps/chat`". The app is Ash, it is not
+  shipped with the product, and the platform enables nothing by itself.
+- **§12, repository and naming** (`PLATFORM.md:1890`, `:2069`): the entries that place the
+  app at `bundled/chat`. The folder leaves this repository for Ash's own.
+- **§8, the tool-definition budget** (`PLATFORM.md:1588-1596`): "In order:
+  `a.tools.connector(slot, { include, max })` narrows at composition; … and only then is
+  the turn refused with `budget.tools`". There is no app-side narrowing: admission is
+  measured at the turn boundary and whole connectors are dropped before anything is
+  refused. The same passage measures the budget against "the chat model on this machine
+  [which] has a 16,384-token context"; it is measured against the session's own model, and
+  a model whose window is `0` or absent gets no turn at all.
+- **§7, the agent builder** (`PLATFORM.md:1088`, and the call in the example at `:1098`):
+  "`a.tools.connector(slot, { include, max })` narrows before the budget refuses (§8)".
+  The method exists in no SDK and leaves the contract.
+- **§7.2, the manifest table** (`PLATFORM.md:929`): the `contributes.corePanels` row. The
+  field is deleted; the right panel's core rows are the host's own.
+- **§7.3, `sessions.spawn`** (`PLATFORM.md:1059`): "Depth is capped at 1 and fan-out is
+  small". Fan-out is four, named in one `const` block and refused by name.
+- **§13, build status** (`PLATFORM.md:1991-1993`): "**`sessions.spawn`** (and the SDK's
+  `continue`/`wait`): present in the capability union and the SDK types, with no handler
+  and no child-grant narrowing. The router app is what builds it." This plan builds them,
+  and `find` stops being a core-kit name with no implementation.
+- **§5.6, artifacts** (`PLATFORM.md:650-653`): "Generated images, spilled tool output and
+  anything a tool produces go to the session's `files/` and are named in the `tool_result`
+  entry" is no longer the whole account. An artifact the person keeps is written into the
+  workspace and named in `tool_result.wrote[]`; `files/` keeps what a tool produced for
+  the model.
+- **§5.6, the budget** (`PLATFORM.md:650-653`): "Artifacts have a budget per session and
+  per data root, **visible in settings**". The two ceilings are shipped constants enforced
+  in slice 7, and no page shows them: a number nobody may change needs no control, and a
+  control that only reports would be a settings row with nothing to set.
 
-> **The tool-definition budget, measured first and refused last.** The loop sends every
-> definition on every request, so the whole set must fit a fixed fraction of the
-> **session's own model's** window, measured at the turn boundary and never mid-stream.
-> A model whose `toolCallFormat` is `none` receives no `tools` key at all, and the prompt
-> then carries no skills index and no attachment preamble, because both name a `read`
-> tool the model does not have. Otherwise the mandatory block — the core tools plus the
-> app's own — is admitted first; a mandatory block that alone exceeds the budget refuses
-> the turn with `budget.tools`, naming both numbers. Whole connectors are then admitted in
-> attachment order while they fit, dropped whole when they do not, and the walk continues
-> past a connector that was dropped. The threshold is a relationship, not a constant: the
-> connector budget is what remains after the mandatory block clears the floor, and
-> `hearthscale doctor` prints both numbers. The bind card shows a measured token cost per
-> connector, descriptions are clamped to 400 characters, and `GET /session/:id/harness`
-> reports the same measurement to every surface, so the number a person reads and the
-> number the platform enforced are one number. A refusal writes
-> `assistant { stop: 'refused' }` and emits `notify`, so a scheduled turn fails visibly.
-> **A model the catalogue cannot resolve, and a model whose `contextLength` is `0` or
-> absent, get no turn**: an unknown window is a missing input, not a small one, and the
-> card names the model. Deferred loading with a `find_tools` tool is kept open for a model
-> that can search well; a 7–14B local model is not that model today.
+### `docs/DESKTOP.md`
 
-**§7.3, prompt composition** — add:
-
-> A slash command in the composer is a typing shortcut for the person, not a prompt
-> channel: it writes ordinary text into the draft naming a skill, and the body still
-> arrives as a tool result. The prefix stays byte-identical. The skills index is omitted,
-> and the composer's slash trigger is off, when the turn's tool set carries no `read`.
-
-**§7.3, `sessions.spawn`** — extend:
-
-> A spawned session is an ordinary session whose header carries
-> `spawnedBy { session, app }`; the index carries it and `GET /session` hides such
-> sessions unless asked for them. An app reaches spawning only when its manifest declares
-> `uses: sessions`, which is a consented fact and an enable-card line. Depth is capped at 1
-> and refused with `sessions.depth`; fan-out is capped at four live children per parent and
-> refused with `sessions.fanout`. Deleting or archiving a parent deletes or archives its
-> children in the same operation, so no child outlives the only surface that reaches it. A
-> child's asks open in the child's own session; the parent's spawn card counts them.
-
-**§5.6, Artifacts** — extend:
-
-> An artifact the person keeps lives in the app's workspace, not in `files/`: `write` and
-> `edit` name the path they wrote in `tool_result.wrote[]`, and a path with an extension
-> the client renders (`.md`, `.csv`, `.mermaid`, `.vega-lite`) draws a card in the
-> transcript that opens the `preview` core panel, while a path the files panel already
-> renders natively (`.svg`, `.png` and the rest of `NATIVE_VIEW_EXTS`) opens that panel's
-> viewer instead. One extension has one renderer. `files/` keeps its own meaning: what a
-> tool produced for the model, named in `tool_result.files[]` and collected on deletion.
-> There is no artifact protocol and no artifact tool: the agent writes a file, and the
-> surface renders it by extension.
-
-**§7.2, the manifest table** — strike `contributes.corePanels`. It had one declaration
-and no reader; the right panel's core rows are the host's own.
-
-**§6.3, routes** — add `GET /skill?session=`, `GET /fs/find?session=&q=&limit=`,
-`GET /session/:id/harness`, and the `spawnedBy` query on `GET /session`.
-
-**§13, Build status** — strike `sessions.spawn` (and `continue` and `wait`) from
-"declared but not implemented"; strike `find` from the missing core tools; record that
-`a.tools.connectors()`, `ctx.connectors.tools()`, `AgentSpec.defaultPanel`,
-`AgentSpec.compactionKeep`, `contributes.corePanels`, `sessions.context`,
-`sessions.onRewound`, `sessions.onForked`, `apps.ts`'s `16_384` fallback and
-`Shell.tsx`'s `16384` fallback are all deleted.
-
-**§12, repository layout, and §7.9's service table** — `bundled/chat` becomes
-`bundled/ash` and the Chat row becomes Ash, if Open Question 1 says so. §7.9's browser row
-is unchanged: the harness admits the browser's 19 tools on the shipped model.
-
-**§14, Open** — nothing is struck here by this plan. The router taxonomy stays open and
-belongs to plan 01. If Open Question 4 is answered, "what a cloud model may touch" becomes
-a decided line in §8 rather than an open one.
-
-### `docs/DESKTOP.md` §1
-
-Four new dated decisions:
-
-> **D19. The composer has two triggers.** `@` at a token start lists files under the
-> session's workspace folder, resolved by the platform, and inserts the workspace-relative
-> path — quoted when it holds whitespace, with a trailing space, separators normalised to
-> `/`. The draft is re-scanned on every change, so a mention deleted from the text is not
-> sent, and a mention that does not resolve to a file inside the workspace stays prose.
-> `/` **at a line start** lists the session's skills and writes `Use the <name> skill: `.
-> One menu component serves both, and a selection applies only while the text under its
-> range is unchanged. Folders are not mentionable and a mention never reaches outside the
-> workspace: the `+` menu's dialog is the consent for anything wider. Both triggers are off
-> when the session's model carries no tools, with the reason shown where the model chip
-> shows it.
-
-> **D20. Artifacts render by extension, and one extension has one renderer.** A
-> `tool_result` whose `wrote[]` names a file with a rendering extension draws a card in
-> the transcript. `.md`, `.csv`, `.mermaid` and `.vega-lite` open the `preview` core
-> panel; anything the files panel already renders natively opens that panel's viewer.
-> HTML is not rendered by the host. Fenced `mermaid` and `vega-lite` blocks render inline
-> in the transcript whatever the model is, and every other fence uses `CodeBlock`. Nothing
-> model-authored is inserted as markup without sanitising, because the shell renderer has
-> no CSP and holds the platform token.
-
-> **D21. Subagents are rows under their parent.** A spawned session gets one row
-> immediately under its parent session row, drawn only while that parent is selected, so
-> nothing nests permanently. The row carries the neutral status glyph of D8, the child's
-> title and the child app's mark, and clicking it selects that session. The transcript
-> carries one spawn card with a live count, never a roster. A child never outlives its
-> parent.
-
-> **D22. The model chip states what the harness admitted.** The chip's menu names the
-> resolved model's window, the token budget for tools, and how many connectors fit, in one
-> line; the `+` menu's Connectors submenu marks every attachment the budget dropped, with
-> its measured cost. Both read `GET /session/:id/harness`, which reports the same
-> measurement the platform enforced, so no surface derives it. The chip does not offer to
-> change what was admitted.
-
-Amend **D17** to name the second path: "a file offers itself from the files panel's tree,
-from the native dialog, or from an `@` mention in the composer".
+- **D17, the composer `+` menu** (`DESKTOP.md:163-167`): a file offers itself from the
+  files panel's tree or the native dialog. It now also offers itself from an `@` mention.
+- **The Permissions "Other" list** (`DESKTOP.md:376-378`): "the three without a minting
+  path (`connector`, `sessions.spawn`, `panel.place`) in an **Other** sub-list inside the
+  app group — empty today; its presence is a bug signal, not a fallback". `sessions.spawn`
+  gets a minting path and a row, and the row is correct rather than a signal.
+- **The transcript's icons** (`DESKTOP.md:614-616`): "The transcript's marks come from
+  Lucide (ISC) through `ChatIcon` in `packages/ui/src/chat-icons.tsx`, 16 px at a 1.8
+  stroke". They are Remix line variants; `chat-icons.tsx` keeps its own role table, and an
+  app may name its own marks in it.
 
 ### `docs/SOMEDAY.md`
 
-**Fires:** nothing. **Retires:** nothing.
-
-**Stays unfired, and the plan should say so where it is written:** "Deferred tool
-loading" — the harness measures and walks; it does not search, so the entry's trigger ("a
-curated local model that searches for tools well") is untouched. "Route file-touching
-turns to local inference only" also stays unfired, and Open Question 4 is where it is
-decided.
-
-**New entries:**
-
-> **A validated chart tool.** `render_chart({ spec })` as a tool the runtime validates,
-> so a bad spec becomes a tool error the model can repair, instead of a fence that
-> renders as source. _Trigger:_ a shipped model whose fenced specs fail often enough to
-> annoy, on a window with room for the schema.
-
-> **Interactive artifacts.** A first-party `artifacts` plugin publishing a connector and a
-> realm, so an artifact can run, keep state and, if it is ever allowed, call the model. It
-> needs a document served per artifact whose `script-src` is computed over that artifact's
-> own script hashes, on the plugin's partition, because the shared realm CSP leaves an
-> inline-script page inert. Three rules from Anthropic's published-artifact contract come
-> with it and only with it, because they describe a bridge nothing else builds: a
-> capability handle answers only "can this view run it" while permission stays on the call;
-> absence is indistinguishable by design, so a page renders without the bridge and lights
-> up when it resolves; and a non-empty capability declaration is a full-set declaration
-> that revokes anything it does not restate. _Trigger:_ Open Question 5 answered yes, or a
-> shipped model that writes a working single-file page on the first try. (Delete this entry
-> if slice 9 ships.)
-
-> **Mentions outside the workspace, and folder mentions.** _Trigger:_ a person asks for
-> the same file from outside the workspace three times in a week.
-
-> **A smaller tool set for a cloud model.** Dropping `bash` and every outbound connector
-> tool when `ModelInfo.location` is `cloud`, so a file-touching turn cannot leave the
-> machine. _Trigger:_ Open Question 4 answered yes, or the first user report that a cloud
-> turn read a file they did not expect it to read.
+Nothing. "Deferred tool loading" (`SOMEDAY.md:50-53`) stays unfired, because the harness
+measures and walks where that entry needs a model that searches, and no other entry
+becomes false.
 
 ---
 
@@ -1396,18 +1379,13 @@ decided.
 
 | Left out | Trigger that brings it back |
 | --- | --- |
-| HTML and interactive artifacts | Open Question 5 answered yes, or slice 9 scheduled |
-| An artifact calling the model | Open Question 6 answered yes; it needs a turn-shaped log record first |
+| An artifact calling the model | a log record shaped like a turn to put the call in, and an artifact that cannot do its work without asking |
 | `render_chart` as a validated tool | fenced specs failing often enough to annoy |
-| A named harness-level enum | Open Question 2 answered yes; the measurement ships either way |
-| Gating artifacts or visualisations on the model | Open Question 3 answered yes; it needs a reason a user can read |
-| A smaller tool set for cloud models | Open Question 4 answered yes |
-| `@` outside the workspace, and `@` on folders | repeated need, per the SOMEDAY entry |
+| A named harness-level enum | the measured numbers stop explaining a dropped connector to the person reading them |
+| A smaller tool set for a cloud model | the first report that a cloud turn read a file the person did not expect it to read |
+| `@` outside the workspace, and `@` on folders | a person asks for the same file from outside the workspace three times in a week |
 | Built-in slash commands (`/model`, `/plan`) | a second thing worth a command; today there is none, and the noun budget says no |
-| Permanent nesting of child sessions in the sidebar | Open Question 10 answered yes; it needs a dated D4 amendment |
-| Cross-app `delegate` | Open Question 7 answered yes |
-| A Skills settings page | plan 08 owns it; this plan ships the route it reads |
-| Enforcing §5.6's artifact budget | plan 08 owns both the row and the enforcement, because the budget is set on its surface |
-| Fixing `contributes.commands` (declared, routed, and called by no client) | plan 08 either surfaces it or deletes it under principle 2 |
+| Permanent nesting of child sessions in the sidebar | a person loses a live child when its parent is not the selected row |
+| A settings control over the artifact budget | a person who needs a ceiling other than the shipped one. Slice 7 enforces both ceilings; only the control is left out |
 | `ctx.models` for apps, and `ctx.files.read` | both are typed in the SDK and built by no host; plan 01 owns `ctx.models`, and neither is needed by anything here |
 | Removing the `packages/harness` and `packages/protocol` leftover directories | housekeeping in whichever slice next touches `packages/` |

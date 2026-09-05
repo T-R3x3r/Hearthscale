@@ -1,8 +1,9 @@
 # 06 — Coding and workspace surfaces
 
-Plan owner: Simon. Written 2026-09-05 against `feat/greenfield` at `f7fbde2`.
-Nothing here is canon until it is written back into `docs/PLATFORM.md` or
-`docs/DESKTOP.md` with a date (`AGENTS.md:210-215`).
+Plan owner: Simon. Written 2026-09-05 against `feat/greenfield` at `f7fbde2`,
+and revised the same day with Simon's answers. This plan stands on its own: the
+statements in the older documents that it makes false are listed at the end, and
+nothing here is decided anywhere else.
 
 ## The ask
 
@@ -33,14 +34,19 @@ in `Shell.memory` (`Shell.tsx:114,160`), keyed per session, **in memory only**,
 never pruned and never written to disk. (Source: `codebase-desktop-shell.md`
 §5.7, §12.)
 
-§7.3's sentence "**Panel state in a session is a durable `app` entry**, so a
-second surface renders the same panel with no extra call; outside a session it
-lives in `ctx.store`" is **not** about this. It sits in the app-UI bridge
-section, its companion clause is `ctx.store`, and it governs the body state of an
-app's own panel. The shell's tab strip is one window's view state, which D15
-already pins: "`localStorage` holds only one window's view state (collapsed
-sidebar, open projects, unread marks)". D15 does not name panel tabs, so adding
-them is an amendment, listed under Canon changes.
+The shell's tab strip is one window's view state, and view state already lives in
+`localStorage` — the collapsed sidebar, the open projects, the unread marks. That
+list does not name panel tabs, so slice 8 adds them to it.
+
+### The default app is Ash, and it arrives from the marketplace
+
+Ash — the shipped chat app, `bundled/chat/` in the tree today — is **not bundled
+at launch**. It is the open-source example app, released on GitHub, seeded into
+the registry, and installed during onboarding (plans 04, 07 and 12). Every
+sentence below that reads "Ash declares `X`" is therefore an edit to Ash's own
+manifest in Ash's repository, not to a folder inside the client. Nothing else in
+this plan changes because of it: the manifest fields, the launcher and the panels
+behave the same wherever the app was installed from.
 
 ### What the manifest declares and nothing reads
 
@@ -51,23 +57,23 @@ each one before it can use it.
 | --- | --- | --- |
 | `contributes.corePanels` (`contract/src/app.ts:63`, `app-sdk/app.schema.json:108`, `PLATFORM.md:929`, `bundled/chat/app.json:30`) | **nothing.** `grep -rn corePanels` finds only those four | the launcher hard-codes a Browser row and a Files row for every `core-session` app (`RightPanel.tsx:474-489`) and `Shell.tsx:1120` passes only `contributes.panels`. Declaring `diff` or `terminal` buys nothing until the launcher reads the field |
 | `'preview'` in that union | **nothing.** the body dispatch has three arms — `browser`, `files`, `app:<id>/<panel>` (`RightPanel.tsx:515-541`) | a third value with no renderer; rule 2 forbids "stubs for capabilities nothing calls" and this plan rewrites that line |
-| `contributes.settings: { title, fields?: unknown[] }` (`app.ts:65`) | **nothing.** `settings/pages/App.tsx` draws Information, Permissions, Connectors, Publishes, Tools, Schedules and Sessions; the realm slot union is `main \| panel` (`main/realms.ts:150`), so the boot script's `client.settings(c)` (`server.ts:1197`) is never dispatched | `DESKTOP.md` §4 defers it with the trigger "The first app declares it… Its slot is between About and Permissions on the per-app page". This plan is that first app |
+| `contributes.settings: { title, fields?: unknown[] }` (`app.ts:65`) | **nothing.** `settings/pages/App.tsx` draws Information, Permissions, Connectors, Publishes, Tools, Schedules and Sessions; the realm slot union is `main \| panel` (`main/realms.ts:150`), so the boot script's `client.settings(c)` (`server.ts:1197`) is never dispatched | it is deferred on "the first app declares it", and its slot is between About and Permissions on the per-app page. This plan is that first app |
 | `panel.place` in `GrantCapability` | **nothing mints it.** `POST /grant` refuses every capability that is not `fs.read` or `fs.write` (`server.ts:648-654`), requires a `path`, and writes the label itself (line 657) | the routes are `GET /grant`, `POST /grant`, `POST /grant/revoke` (`server.ts:639,641,674`), mirrored by `api.ts:182-193`. Minting `panel.place` or `terminal` means changing that route |
 
 Two more shapes are not what a first reading suggests.
 
 - **`executeShell` cannot carry a patch.** `packages/agent/src/tools/shell.ts`
   holds `MAX_LINES = 2000`, `MAX_BYTES = 50_000` and `CAPTURE_BYTES = 400_000` as
-  module constants with no options. It folds stderr into the same buffer
-  (`child.stderr.on('data', …); collect(chunk)`), trims the raw ring **from the
-  front** while running, returns the **tail**, appends English prose
-  (`[Showing last N of M output lines.]`), and on clipping calls a mandatory
-  `file()` spill — which a caller outside a turn has to pass as a thrower, the
-  way `apps.ts:866-868` does, so a large diff would reject rather than truncate.
-  A tail-clipped, stderr-mixed, prose-appended patch does not parse.
+  module constants with no options (`:19-22`). It folds stderr into the same
+  buffer, trims the raw ring **from the front** while running, returns the
+  **tail**, appends its clipping sentence in English prose, and on clipping calls
+  a mandatory `file()` spill — which a caller outside a turn has to pass as a
+  thrower, the way `apps.ts:866-868` does, so a large diff would reject rather
+  than truncate. A tail-clipped, stderr-mixed, prose-appended patch does not
+  parse.
 - **The root set is install-wide.** `readInRootSet` (`server.ts:1344-1350`)
   matches an `fs.read`/`fs.write` grant of **any** principal. It is not per-app
-  confinement. Chat discloses `["~", "~/Hearthscale/Chat"]`, and `enable()` mints
+  confinement. Ash discloses `["~", "~/Hearthscale/Chat"]`, and `enable()` mints
   one `fs.read` grant per disclosed path (`apps.ts:498-516`), so the whole of the
   user's home is already in the set.
 
@@ -102,26 +108,29 @@ its own into the one served `ui.js` (`server.ts:1119-1128` allows `ui.js`,
   (`packages/contract/src/app.ts:63`). The shipped example
   (`examples/coding-app/ui.js`) draws four hard-coded lines of fake patch into a
   `<pre>`.
-- **Terminal.** Nothing decides one. `terminal` is an icon role in `DESKTOP.md`
-  slice 2's 55-role list, and §7.6 uses the word for the developer's own console.
-  `run/output` (`packages/contract/src/platform.ts:408`) is per tool call, not a
-  process. There is no pty dependency anywhere.
+- **Terminal.** Nothing decides one. `terminal` is an icon role in the drop-in
+  role list, and §7.6 uses the word for the developer's own console. `run/output`
+  (`packages/contract/src/platform.ts:408`) is per tool call, not a process.
+  There is no pty dependency anywhere.
 - **Pull requests.** Absent from all three canon documents: no git, no VCS type,
   no GitHub client in `apps/desktop` or `packages/*`.
 - **Placing a panel elsewhere is already decided.** §7.3: "**Placing a panel into
   another app's window is a user act.** An app declares `offersTo`; the settings
   action records a `panel.place` grant; the client draws the tab and the app
   draws the body." `panel.place` is in `GrantCapability`
-  (`packages/contract/src/platform.ts:32`) with **no minting path**, which
-  `DESKTOP.md` slice 3 calls "a bug signal, not a fallback"; `GrantGroups.tsx:173`
-  parks it in the **Other** list.
-- **The sandbox cannot host an interactive shell.** §9: "srt-win grants ancestor
-  traverse only for the working tree, not for arbitrary `allowRead` paths, so a
-  spawned `node`/`npx` server never starts under it, even from `Program Files`."
-  That is the same limit that took connectors out of the fence on Windows
-  (§8, decided 2026-09-02). macOS and Linux providers "report `none` and are
-  unbuilt" (§13). (Source: `codebase-canon-digest.md` §6, findings 8-10;
-  `codebase-apps-connectors-scheduler.md` §3.6.)
+  (`packages/contract/src/platform.ts:32`) with **no minting path**, and
+  `GrantGroups.tsx:173` parks it in the **Other** list, whose presence is a bug
+  signal rather than a fallback.
+- **No sandbox provider hosts an interactive shell for us.** On Windows, §9:
+  "srt-win grants ancestor traverse only for the working tree, not for arbitrary
+  `allowRead` paths, so a spawned `node`/`npx` server never starts under it, even
+  from `Program Files`" — the same limit that took connectors out of the fence
+  (§8, decided 2026-09-02). The macOS and Linux providers are built at launch
+  (plan 05, following Anthropic's open-source sandbox runtime: `sandbox-exec` and
+  bubblewrap, `packages/platform/src/sandbox.ts:140-157`,
+  `_research/ext-sandbox-mac-linux.md`), and those two **can** start an arbitrary
+  binary — which makes the terminal's place a decision this plan takes rather
+  than a limit it reports. See "The terminal".
 - **The consent ladder is written for tool calls.** §4.4's seven steps all begin
   from a tool; §4.5's ask kinds are `tool`, `root`, `connector.bind`,
   `reader.promote`, `surface.pair`, `manifest.review` plus app-declared kinds.
@@ -146,11 +155,13 @@ principal, or the user approved it this session; outside it, the route answers
 403 and raises a `root` ask. `executeShell`
 (`packages/agent/src/tools/shell.ts:111`) is the spawn path **for the bash
 tool**, with capture, clipping, wall deadline and a Windows `taskkill` tree kill;
-its file comment calls it "the one spawn path", which this plan makes untrue and
-corrects in the same change (slice 4). The bash tool resolves **Git Bash** on
-Windows (`findBash`), which is not the shell a terminal panel opens — see D-d.
-`COMMANDS` (`shell/keybindings.ts:18-24`) holds five ids; D13 binds the format.
-Asks with no `sessionId` render in the global card
+its file comment (`shell.ts:6`) calls it "the one spawn path", which this plan
+makes untrue and corrects in the same change (slice 4). The bash tool resolves
+**Git Bash** on Windows (`findBash`, `shell.ts:26`), which is not the shell a
+terminal panel opens — see "The terminal". `COMMANDS`
+(`shell/keybindings.ts:18-24`) holds five ids. A session's workspace is
+`~/Hearthscale/<App name>/<Project name>/`, minted by the platform
+(`apps.ts:187-191`). Asks with no `sessionId` render in the global card
 (`Shell.tsx:161,243,1104-1108`); only `tool`, `sandbox.violation`, `origin.read`
 and `app:<id>/<kind>` park below a transcript (`sessionCardKind`,
 `ChatView.tsx:2129-2136`). `GrantGroups.tsx:105-111` buckets a grant by
@@ -169,7 +180,7 @@ the idea and write our own code.
 
 | Thing | Source | Licence | Copied or adapted |
 | --- | --- | --- | --- |
-| Unified-patch data model, hunk collapse, "N unmodified lines" separators | `@pierre/diffs` behaviour described in `lib/diffRendering.ts` | Apache-2.0 (library) | **Open question 7.** *Recommended:* adapted — we write the parser and the view in `packages/ui`. The argument: the pin is `1.3.0-beta.10` and T3 already carries a local patch against it; its off-main-thread path is `WorkerPoolContextProvider` plus `worker.js?worker`, and the shell renderer is where the panel draws, so the worker only pays off in a realm, where the CSP forbids it outright; and it carries Shiki, which decides open question 4 by arriving. Against: the digest calls adopting it "the largest single win here", and `AGENTS.md:75-90` prefers an established library that reduces complexity. Simon decides. |
+| The diff engine itself | `@pierre/diffs` | Apache-2.0 (library) | **Rejected as a dependency** (2026-09-05). We write the parser and the view in `packages/ui`. The pin is `1.3.0-beta.10` and T3 already carries a local patch against it; its off-main-thread path needs a worker, which a realm's CSP forbids and the shell does not need; and Shiki arrives with it, deciding syntax highlighting by turning up. The behaviours it gets right are copied instead, and they are listed below |
 | `RenderablePatch = { kind: 'files' } \| { kind: 'raw'; text; reason }` — a parser that gives up shows plain text with a reason | `apps/web/src/lib/diffRendering.ts` | MIT | Copied as a shape. |
 | The review-comment prompt block `<review_comment file="…" range="L120-L124" section="…">` with a fenced diff excerpt | `apps/web/src/reviewCommentContext.ts` | MIT | **Copied verbatim as a wire format.** It is prose in a prompt. |
 | Re-anchoring a stored comment onto a freshly parsed patch, and dropping it silently when the patch moved (`restoreDiffReviewCommentRange`) | same | MIT | Adapted. |
@@ -182,15 +193,45 @@ the idea and write our own code.
 | `gh` as the transport | same | MIT | **Rejected.** An app cannot spawn a process (`ctx.sandbox.exec` refuses without enforcement and cannot start a binary outside its tree on Windows), and a CLI on the user's PATH is a hard external dependency. |
 | A right panel as an ordered list of typed surface descriptors with a one-line disabled reason per kind | `apps/web/src/rightPanelStore.ts` | MIT | Adapted; Hearthscale already has `PanelTab`. |
 
+**The diff behaviours we copy, named.** Writing our own viewer is not licence to
+relearn what the good ones already know, so the view copies these and none of
+them is left to discover during the slice:
+
+1. **A parser that gives up shows the patch as text with a reason** — T3's `raw`
+   arm, above.
+2. **Sticky per-file headers** while a file's rows scroll (T3 sets
+   `stickyHeaders: true`), so the path and the counts stay readable.
+3. **Collapse from the file header, and collapse-all in the toolbar** (T3's
+   chevron header prefix; GitHub's file header behaves the same way).
+4. **"N unmodified lines" separators that expand in place**, loading the old and
+   new file text only when the user expands (T3's `FileDiffContentsLoader`, which
+   resolves a rename's old path from `prevName`), rather than reading whole files
+   up front.
+5. **`+N −M` per file, summed from the hunks** (T3's `getDiffLineStat`), and a
+   rename shown as `old → new`.
+6. **Two gutters, old and new line numbers** — every viewer worth the name has
+   them, and they are what makes a unified row addressable for a comment.
+7. **A virtualiser whose item metrics equal the rendered geometry.** T3's
+   sharpest bug is a viewer that paints 8px under a file's last row while the
+   virtualiser is told `paddingBottom: 0`, so every expanded file ran 8px short
+   and the end of the list sat past the reachable scroll range. Our row window
+   measures the same constants the rows render with, and a slice check scrolls to
+   the last row of a long patch.
+8. **A cache key over the patch text**, so re-reading the same patch does not
+   re-parse it (T3's `buildPatchCacheKey`, an fnv1a pair over length and content).
+
+Intra-line (word-level) highlighting is not copied: T3 itself ships with
+`lineDiffType: "none"`, and it sits in Deferred beside split view.
+
 **Where the notices go.** The repository has no `LICENSE`, no `NOTICE` and no
 third-party notices file anywhere outside `node_modules`. MIT requires the
 copyright notice and the permission notice to travel with copied material, and
 code principle 1 forbids a comment that explains where an idea came from, so the
-notice cannot live as a comment. This plan creates
-`THIRD-PARTY-NOTICES.md` at the repository root in slice 1 and adds the T3 Tools
-MIT notice, the Microsoft `node-pty` MIT notice, the `@xterm/xterm` MIT notice
-and the Remix Icon Apache-2.0 notice; plan 10 ships that file with the packaged
-app. Legal is an open area, so the file's wording is **`[needs Simon]`**.
+notice cannot live as a comment. This plan creates `THIRD-PARTY-NOTICES.md` at
+the repository root in slice 1, holding the verbatim MIT notices of T3 Tools, of
+Microsoft's `node-pty` and of `@xterm/xterm`, and Remix Icon's Apache-2.0 notice;
+plan 10 ships that file with the packaged app. Its wording is the licence text
+itself, so there is nothing in it for anyone to decide.
 
 **The `node-pty` ABI check is a prerequisite of this plan, not of one slice.**
 `packages/platform` runs under **two runtimes in one install**: inside the
@@ -207,7 +248,7 @@ terminal launcher row, and slice 6 becomes `[blocked: the platform running as
 
 ## Design
 
-### D-a. The three surfaces split two ways, and the split is by who owns the resource
+### The three surfaces split two ways, and the split is by who owns the resource
 
 **Decision.** The **diff viewer** and the **terminal** are host-drawn core
 panels; the **pull-request pane** is an app's own panel, drawn in that app's
@@ -223,31 +264,32 @@ belongs behind a manifest with `disclosures.network`, in its own realm, which is
 canon's rule for app UI.
 
 Two facts settle the diff case beyond the principle. First, "default diff
-viewer" means the shipped chat app shows diffs; an app's own panel cannot be
-drawn inside another app's window without the placement grant, and even with it,
-the panel would be a second diff implementation bundled into a realm that cannot
-load the design system's JavaScript. Second, the diff view wants a worker or at
-least virtualised rows and a lot of shared style; a realm's CSP forbids workers
-outright. One diff implementation, in `packages/ui`, drawn by the shell, fed by
+viewer" means the shipped app shows diffs; an app's own panel cannot be drawn
+inside another app's window without the placement grant, and even with it, the
+panel would be a second diff implementation bundled into a realm that cannot load
+the design system's JavaScript. Second, the diff view wants virtualised rows and
+a lot of shared style, and a realm's CSP forbids the worker that would carry the
+heavy part. One diff implementation, in `packages/ui`, drawn by the shell, fed by
 whoever has the patch.
 
-### D-b. "In the sidebar" means the right panel
+### "In the sidebar" is the right panel
 
-**Decision.** The terminal and the pull-request pane are right-panel tabs. The
-left sidebar keeps its row model — `new-project | project | session`
-(`Sidebar.tsx:106-109`), ranked by D3, dragged by D16 — and gains nothing.
+**Decision (2026-09-05).** The terminal and the pull-request pane are
+right-panel tabs. The left sidebar keeps its row model —
+`new-project | project | session` (`Sidebar.tsx:106-109`) — and gains nothing.
 
-Reason: the left column is the session list and its windowing arithmetic
+Reason: the left column is the session list, and its windowing arithmetic
 (`windowOf`, prefix sums over three row heights) assumes rows that are sessions.
 A terminal is a body, not a row. Every body in this product lives in the inner
-window or the right panel. If Simon means the left column literally, this is open
-question 1 and the design changes shape, not scope.
+window or the right panel.
 
-### D-c. The diff viewer
+### The diff viewer
 
 **Decision.** `packages/ui` gains a patch parser and a diff view; the shell gains
-a `diff` panel kind; the core gains a small VCS read surface; `chat` declares the
-panel.
+a `diff` panel kind; the core gains a small VCS read surface; Ash declares the
+panel. **No syntax highlighting at launch** (2026-09-05): the transcript's code
+fences are plain `<pre>`, a highlighted diff beside an unhighlighted fence reads
+as a bug, and when highlighting comes it comes once, for both, with one engine.
 
 **Shapes.** In `packages/ui`:
 
@@ -264,9 +306,8 @@ text with the reason on the header, never dropped and never guessed at.
 
 `<DiffView>` renders unified rows only, virtualised with the row-window recipe
 already used twice in the shell (`Sidebar.windowOf`, `FilesTab.useRowWindow`),
-with a per-file header (path, `+N −M`, collapse chevron), collapsed context runs
-shown as one "N unmodified lines" row that expands, and line selection for
-comments. Split view, word wrap and ignore-whitespace are deferred.
+with the eight copied behaviours above and line selection for comments. Split
+view, word wrap and ignore-whitespace are deferred.
 
 **Where the patch comes from.** A `diff` tab carries a source descriptor, and
 `PanelTab` grows the two members the new kinds need. The whole shape, once:
@@ -297,12 +338,19 @@ granted `fs.read`/`fs.write` subject, and a path outside raises the existing
 | `GET /vcs/refs?root=` | `{ current, branches: string[], remotes: string[] }` |
 | `GET /vcs/diff?root=&scope=&base=&paths=` | `{ patch: string, base: string\|null, head: string\|null, truncated: boolean }` |
 
+**`git` is the user's own, exactly as in any coding harness** (2026-09-05). We do
+not ship it, install it, or wrap an installer around it, any more than we sign a
+user into an MCP server on their behalf. A machine without `git` on PATH gets one
+named error sentence in the panel and one line in the documentation (plan 11),
+which is the same bargain the product makes for every other tool a developer
+already has.
+
 **How the routes run `git`.** Not through `executeShell`. That function returns
 the **tail** of a combined stdout-and-stderr buffer inside `MAX_LINES = 2000` and
-`MAX_BYTES = 50_000`, appends `[Showing last N of M output lines.]` to the text,
-trims its raw ring from the front, and on clipping calls a mandatory session
-spill a route does not have. Every one of those makes a patch unparseable, and
-the plan's numbers (4 MB, a `truncated` flag) exist nowhere in that code.
+`MAX_BYTES = 50_000`, appends its clipping sentence to the text, trims its raw
+ring from the front, and on clipping calls a mandatory session spill a route does
+not have. Every one of those makes a patch unparseable, and the numbers this plan
+needs (4 MB, a `truncated` flag) exist nowhere in that code.
 
 A new `packages/platform/src/vcs.ts` spawns `git` itself with
 `child_process.spawn`, and the shape is:
@@ -322,19 +370,20 @@ A new `packages/platform/src/vcs.ts` spawns `git` itself with
 `shell.ts`'s file comment says `executeShell` "is the one spawn path". Slice 4
 corrects that sentence to name the bash tool and the sandboxed bash, because
 leaving a comment that describes the code wrongly is worse than no comment.
-`git` missing from PATH is one named error sentence in the panel, not a fallback
-to some other mechanism. A folder that is not a repository is an honest empty
-state.
 
-**The diff panel serves repositories the user attached, not every session.**
-D5 gives a session the workspace `~/Hearthscale/<App name>/<Project name>/`,
-which the platform mints; nothing in `packages/platform/src` runs `git`, so that
-folder is not a repository and `GET /vcs/repo` answers `{ error: 'not-a-repo' }`
-for it. The repo picker in the panel toolbar lists the granted roots that answer
-`/vcs/repo` — no ambient scanning of the disk — and when none does, the panel's
-empty state says so in those words: "No repository here yet. Attach a folder that
-is a git repository to read its changes." This is what "default diff viewer"
-means in this plan, and open question 6 puts the alternative to Simon.
+**The diff panel serves repositories the user attached, and says so**
+(decided 2026-09-05). A session's workspace `~/Hearthscale/<App name>/<Project
+name>/` is minted by the platform (`apps.ts:187-191`); nothing in
+`packages/platform/src` runs `git`, so that folder is not a repository and
+`GET /vcs/repo` answers `{ error: 'not-a-repo' }` for it. The repo picker in the
+panel toolbar lists the granted roots that answer `/vcs/repo` — no ambient
+scanning of the disk — and when none does, the panel's empty state says so in
+those words: "No repository here yet. Attach a folder that is a git repository to
+read its changes." That is what "default diff viewer" promises: every repository
+the user attached, read in one viewer, with no per-app implementations. Diffing a
+workspace that is not a repository would need the core to record before-and-after
+for every `edit` and `write`, which it does not do; that is in Deferred with its
+trigger.
 
 **The `app` source** is how a pull-request pane, or any future app, shows a patch
 without owning a renderer: the shell calls `POST /app/:id/call` with
@@ -369,7 +418,7 @@ repository you attached, you click, you read them.
 chip above the composer beside the attachment chips, held in `SessionMemory` like
 attachments are, and on send it is appended to the prompt in T3's format:
 
-```
+````
 <review_comment file="src/app.ts" range="L120-L124" section="Working tree">
 ```diff
 @@ -118,6 +118,8 @@
@@ -378,41 +427,59 @@ attachments are, and on send it is appended to the prompt in T3's format:
 ```
 Please explain this change.
 </review_comment>
-```
+````
 
 Nothing is persisted, nothing is sent on its own, and a comment whose lines moved
 under it is dropped when the patch is re-read. This is the coding support that
 makes a diff worth having next to an agent.
 
-### D-d. The terminal
+### The terminal
 
 **Decision.** The pty is an ordinary child of the **platform process** — today
 the Electron main process (`main/index.ts:64-74`), in §3.5's installed topology
 `hearthp` — with the user's own account and permissions, **outside the sandbox on
-every platform**. The panel is `@xterm/xterm` in the shell renderer. No tool can
-write to a terminal: it is a user surface, not an agent capability.
+Windows, macOS and Linux alike**. The panel is `@xterm/xterm` in the shell
+renderer. No tool can write to a terminal: it is a user surface, not an agent
+capability. Ash declares `"terminal"` in `corePanels`, so the row is in the
+default app's launcher from the first release (2026-09-05).
 
-**Why outside the sandbox.** §9's Windows provider cannot start a binary outside
-the working tree, so `powershell.exe` in `System32` never launches under the
-sandbox account — the same finding that removed connectors from the fence
-(§8, 2026-09-02). macOS and Linux report `none`. There is no configuration in
-which a fenced terminal exists today, so we say what is true on the card and in
-the panel chrome rather than implying a fence.
+**Why outside the fence, on all three platforms** (decided 2026-09-05). On
+Windows there is no choice: §9's provider cannot start a binary outside the
+working tree, so `powershell.exe` in `System32` never launches under the sandbox
+account — the same finding that removed connectors from the fence (§8,
+2026-09-02). On macOS and Linux the providers ship at launch (plan 05) and
+*could* wrap a shell. We do not use them for this, because a terminal fenced on
+two platforms and open on the third is two products under one name: the same
+command would work on a Mac and fail on a PC, and the card would have to promise
+something different on each. The terminal is the user's own shell everywhere,
+with one card and one sentence, and the honest sentence is on the card rather
+than a fence implied by the chrome.
 
-**Why the model cannot type.** §4.4's ladder governs tool calls. Rather than
-inventing a keystroke-shaped consent state, the terminal stays out of the tool
-plane entirely: the agent's shell is the core `bash` tool under the existing
-ladder, and the terminal is the user's own shell. The two never meet except in
-one direction the user drives — a selection can be sent to the composer, exactly
-like attaching a file (D17), and it rides the next prompt as quoted text.
+Two consequences are worth stating rather than discovering. First, the agent's
+`bash` tool **is** fenced wherever a provider reports enforcement, so the shell a
+model runs and the shell a user types in differ in confinement as well as in
+syntax. Second, on Linux the fence has no network stack of its own
+(`_research/ext-sandbox-mac-linux.md` §3.2), so a dev server the agent starts
+under it is unreachable from the user's browser, while one started in the
+terminal is reachable. The terminal is where a user starts a server they mean to
+open.
+
+**Why the model cannot type.** §4.4's ladder governs tool calls, and plan 05's
+command reviewer sits on that ladder. Rather than inventing a keystroke-shaped
+consent state, the terminal stays out of the tool plane entirely: the agent's
+shell is the core `bash` tool under the existing ladder and its reviewer, and the
+terminal is the user's own shell, which nothing reviews because nothing but the
+user drives it. The two never meet except in one direction the user drives — a
+selection can be sent to the composer, exactly like attaching a file, and it
+rides the next prompt as quoted text.
 
 **Consent.** One new grant capability, `terminal`, with the **starting folder**
 as subject:
 
 ```
-Grant { principal: { kind: 'app', id: 'chat' }, capability: 'terminal',
+Grant { principal: { kind: 'app', id: 'ash' }, capability: 'terminal',
         subject: 'C:\\code\\myrepo',
-        label: 'A terminal may start in C:\\code\\myrepo from the Chat window' }
+        label: 'A terminal may start in C:\\code\\myrepo from the Ash window' }
 ```
 
 Three things this grant is not, said plainly because §15 rule 22 is "a compromise
@@ -423,11 +490,11 @@ is never marketed as the design":
   words: "A terminal here runs your own shell with your full permissions, outside
   any sandbox. It starts in this folder and can move anywhere on this computer."
 - **The root-set precondition is install-wide.** `readInRootSet` matches a grant
-  of any principal, and chat's disclosed `~` already puts the whole home folder
-  in the set (`apps.ts:498-516`), so "the folder is in the root set" means "the
-  user has already shown this install that folder", not "this app may reach it".
-  It stays as the precondition because it keeps a terminal off paths no app has
-  ever been shown, and for no stronger reason.
+  of any principal, and Ash's disclosed `~` already puts the whole home folder in
+  the set (`apps.ts:498-516`), so "the folder is in the root set" means "the user
+  has already shown this install that folder", not "this app may reach it". It
+  stays as the precondition because it keeps a terminal off paths no app has ever
+  been shown, and for no stronger reason.
 - **The app is not the caller.** `POST /terminal` is called by the local surface;
   `c.set('principal', { kind: 'surface', id: 'local' })` (`server.ts:243`) is the
   request principal, and no tool and no app reaches a terminal at all. The app id
@@ -442,8 +509,8 @@ change it. It borrows the *sentence* the unsandboxed-run card uses
 (`ChatView.tsx:2162-2179`), not its place. One card per app and folder, ever.
 
 **Where it shows in Permissions.** `GrantGroups.tsx:105-111` would drop a
-`terminal` grant into the catch-all **Other** list, which D12 reserves for
-capabilities with no minting path. Slice 5 adds a fourth named list inside the
+`terminal` grant into the catch-all **Other** list, which is reserved for
+capabilities with no minting path. Slice 6 adds a fourth named list inside the
 app's group, **Terminals**, one row per folder, with the empty-state sentence
 "None yet — a terminal is granted the first time you open one in a folder."
 
@@ -482,10 +549,9 @@ keystrokes and `resize` therefore have exactly one writer and never fight. Two
 surfaces sharing one shell is in Deferred with its trigger.
 
 The output stream is **its own SSE route, not the platform event bus**. The bus
-has a bounded send queue that answers overflow with `resync` (`server.ts` event
-route); one `dir /s` would trip it for every surface. A byte stream and a
-state-change bus are different things, and canon's stream is documented as the
-latter.
+has a bounded send queue that answers overflow with `resync`; one `dir /s` would
+trip it for every surface. A byte stream and a state-change bus are different
+things, and canon's stream is documented as the latter.
 
 History is capped at 5 000 lines, output is coalesced in the core at 16 ms and
 flushed as one frame, and the shell writes it straight into xterm.
@@ -497,7 +563,7 @@ rather than an invented default. Environment is the platform's own, plus
 
 **The two shells differ on Windows, and the panel says which one it runs.** The
 agent's `bash` tool resolves **Git Bash** and never the WSL stub
-(`findBash`, `shell.ts`), while a terminal panel opens **PowerShell**. So a
+(`findBash`, `shell.ts:26`), while a terminal panel opens **PowerShell**. So a
 command the model proposes is bash syntax, and pasting it into the panel runs it
 under PowerShell; a selection sent back to the composer is PowerShell output read
 by a model whose own shell is bash. We keep PowerShell, because the terminal is
@@ -514,30 +580,35 @@ inside our chrome, which is exactly what the browser panel's `<webview>` already
 is. The 16 ANSI colours are fixed per scheme in `packages/ui`; background,
 foreground, cursor and selection come from the colourway tokens.
 
-### D-e. Pull requests
+### Pull requests
 
-**Decision.** A bundled first-party **plugin**, `bundled/github`. It publishes a
-connector of read-only PR tools for any app's agent, and it contributes one panel,
-`pulls`, offered to every app. It reaches `https://api.github.com` itself over
-HTTPS with a token the user pastes, held by `ctx.secrets` in the OS keychain. It
-ships **found, not enabled**, per §15 rule 4 ("Nothing that discloses to a third
-party ships enabled").
+**Decision.** A first-party **plugin**, `bundled/github`, shipped with the
+client. It publishes a connector of read-only PR tools for any app's agent, and
+it contributes one panel, `pulls`, offered to every app. It reaches
+`https://api.github.com` itself over HTTPS with a **fine-grained token the user
+pastes** (decided 2026-09-05), held by `ctx.secrets` in the OS keychain. It ships
+**found, not enabled**, per §15 rule 4 ("Nothing that discloses to a third party
+ships enabled").
+
+The token is the user's own credential, and the product treats it the way a
+coding harness treats any credential a user holds: we register no OAuth
+application for it, host no client document, run no loopback listener and poll
+nothing. The user pastes a token they made; revoking it on GitHub is the
+revocation that counts, and the panel says so when GitHub refuses it.
 
 It is a plugin, not an app, because it has no agent and no main view, so
 `isPlugin` (`contract/src/app.ts:213`) is true: it never appears in the sidebar
 and it lives in the Plugins section of settings, where its token field and its
 panel offer sit.
 
-**This needs a canon amendment, and here it is named.** §7.11 currently reads: a
-plugin "only publishes a connector for other apps to bind; it has **no window of
-its own**, never appears in the sidebar, and lives in a separate Plugins section
-of settings". A `pulls` panel with a list, filters, a detail view, checks and a
-timeline is drawn in that plugin's realm, which the sentence forbids even though
-the `isPlugin` predicate happily returns true. §7.11 is amended (dated, under
-Canon changes) to say that a plugin may also contribute panels other apps place,
-that a placed panel is not "a window of its own" in the sense the rule forbids —
-it opens only where a user placed it, inside another app's window, and never as
-a sidebar row or a main view — and that the predicate keeps its shape.
+**A plugin may contribute a placed panel.** Canon's plugin sentence says a plugin
+"only publishes a connector for other apps to bind; it has **no window of its
+own**". A `pulls` panel with a list, filters, a detail view, checks and a timeline
+is drawn in that plugin's realm, which that sentence forbids even though the
+`isPlugin` predicate happily returns true. This plan decides the narrower rule: a
+plugin may contribute panels other apps place, and a placed panel is not "a window
+of its own" — it opens only where a user placed it, inside another app's window,
+never as a sidebar row and never as a main view. The predicate keeps its shape.
 
 **Manifest sketch.**
 
@@ -553,13 +624,13 @@ a sidebar row or a main view — and that the predicate keeps its shape.
 
 **Where the token is typed.** `contributes.settings` is canon's answer
 (§7.2: "One settings tab; declared typed fields the client renders without app
-code") and it has no producer and no renderer; `DESKTOP.md` §4 defers it with the
-trigger "The first app declares it… Its slot is between About and Permissions on
-the per-app page." **This plan is that first app**, so the field shape and its
-renderer are a prerequisite slice of their own (slice 10), not a line inside the
-GitHub slice, and the contract change is listed under Canon changes. That slice
-also adds the route that puts a value into an app's `ctx.secrets` — none exists
-today; only the connector upsert writes secrets (`server.ts:764,778`).
+code") and it has no producer and no renderer; it is deferred on "the first app
+declares it", in the slot between About and Permissions on the per-app page.
+**This plan is that first app**, so the field shape and its renderer are a
+prerequisite slice of their own (slice 10), not a line inside the GitHub slice.
+That slice also adds the route that puts a value into an app's `ctx.secrets` —
+none exists today; only the connector upsert writes secrets
+(`server.ts:764,778`).
 
 **The panel** lists pull requests with T3's filter set (state, author,
 involvement) and its truncation trick — ask for `limit + 1` and let the extra row
@@ -569,6 +640,11 @@ author is a login name, not an avatar. "View changes" calls
 `open({ patch: { title, call: 'pr.patch', args: { number } } })` and the shell
 opens a core `diff` tab whose source is this app's call — one diff surface,
 fed by the app that has the patch.
+
+**Reads only, at launch** (decided 2026-09-05). Approve, comment and create are
+not built; the panel offers "Open on GitHub" through the existing `open`
+capability, and the setup copy asks for a token with read access and nothing
+more. Writes are in Deferred with their trigger.
 
 **What the realm hand-writes, and why that is allowed here when a second diff
 was not.** `/ui/*` serves only `.css` and `.woff2` (`server.ts:1161-1163`), so
@@ -628,16 +704,7 @@ pane would be a core surface reading a third party's API, which is what
 `disclosures.network` exists to prevent. HTTPS from the app host also removes a
 hard dependency on a CLI that many Windows machines do not have.
 
-**Why a pasted token.** It is the user's own credential, our servers are not
-involved, and it needs no registered OAuth application, no hosted client
-document, no loopback listener and no polling. GitHub's device flow is nicer and
-is open question 2; if Simon picks it, the paste field is deleted, not kept
-beside it.
-
-**Writes** — approve, comment, create — are not in this plan. The panel offers
-"Open on GitHub" through the existing `open` capability. See Deferred.
-
-### D-f. Placing a panel: `panel.place` gets its minting path
+### Placing a panel: `panel.place` gets its minting path
 
 **Decision.** Build what §7.3 already decided. An app's settings page gains a
 **Panels** section listing every panel other enabled apps offer to it
@@ -645,33 +712,32 @@ beside it.
 
 ```
 Grant { principal: { kind: 'app', id: 'github' }, capability: 'panel.place',
-        subject: 'chat/pulls', label: 'Pull requests shows inside Chat' }
+        subject: 'ash/pulls', label: 'Pull requests shows inside Ash' }
 ```
 
 The section sits beside the Connectors section on the same page, and like it the
-click is the consent, so there is no card (D11's reasoning). The launcher then
-lists placed panels beside the app's own, and the tab body is the existing
-`RealmSlot`, which already works end to end. A placed panel gains nothing from
-its host: `hs:realm:session-entries` still refuses another app's session
+click is the consent, so there is no card. The launcher then lists placed panels
+beside the app's own, and the tab body is the existing `RealmSlot`, which already
+works end to end. A placed panel gains nothing from its host:
+`hs:realm:session-entries` still refuses another app's session
 (`capability.denied: not this app's session`).
 
 **It does not behave the same way as an attached connector, and the page says
-so.** D11 and D18 make an attachment a *setting*, which survives
-`POST /app/:id/revoke` — "a connector the user chose is a setting, not a grant".
-A placement is a *grant*, because §7.3 decided it is one, and
-`POST /app/:id/revoke` drops every grant of that principal (`server.ts:1057`).
-So revoking the **providing** app's permissions removes its placed panels from
-every window that had them. The Panels section carries that sentence under its
-switches — "Revoking this app's permissions also removes the panels it shows
-inside other apps" — and D21 records it.
+so.** An attachment is a *setting*, which survives `POST /app/:id/revoke` — a
+connector the user chose is a setting, not a grant. A placement is a *grant*,
+because §7.3 decided it is one, and `POST /app/:id/revoke` drops every grant of
+that principal (`server.ts:1057`). So revoking the **providing** app's
+permissions removes its placed panels from every window that had them. The Panels
+section carries that sentence under its switches — "Revoking this app's
+permissions also removes the panels it shows inside other apps".
 
-This closes a capability that has sat in `GrantCapability` with no minting path
-since slice 3, so it leaves D12's **Other** list and renders as one line in the
-providing app's group.
+This closes a capability that has sat in `GrantCapability` with no minting path,
+so it leaves the **Other** list and renders as one line in the providing app's
+group.
 
 **The route has to change to mint it.** `POST /grant` today requires a `path`,
 resolves it, refuses any capability that is not `fs.read` or `fs.write`, and
-builds the label itself. `panel.place`'s subject is `chat/pulls` and `terminal`'s
+builds the label itself. `panel.place`'s subject is `ash/pulls` and `terminal`'s
 is a folder whose card wording is not "read <path>", while canon defines
 `Grant.label` as "what the user was shown, verbatim". So the body becomes
 `{ principal, capability, subject, label }`; the route validates that the subject
@@ -681,33 +747,32 @@ caller's label for every capability. `addGrant(path, capability, app)` in
 `createGrant(grant: Omit<Grant, 'createdAt'>)`; the two existing call sites move
 to it in the same change, because rule 3 leaves no old signature behind.
 
-### D-g. What the permission picker from plan 05 means here
+### What the permission levels from plan 05 mean here
 
-Plan 05's picker (manual / auto approve / no checks, per app then global) answers
-**asks that a tool call raised**. Every consent in this plan is either a user's
-own click or an ordinary tool call, so the picker's effect is small and exact:
+Plan 05's picker (Manual, Auto, Skip all — per app, then global) answers **asks
+that a tool call raised**, and its Auto level runs a command reviewer over the
+agent's shell calls. Every consent in this plan is either a user's own click or
+an ordinary tool call, so the effect is small and exact:
 
-| Consent | Manual | Auto approve | No checks |
+| Consent | Manual | Auto | Skip all |
 | --- | --- | --- | --- |
 | Opening a terminal in a folder | one card, once per folder per app | **the same card** — it is a user click, not a tool gate | the same card |
-| Typing into an open terminal | never asks | never asks | never asks |
+| Typing into an open terminal | never asks, and no reviewer reads it | the same | the same |
 | `GET /vcs/*` inside a granted root | never asks | never asks | never asks |
 | `GET /vcs/*` outside every root | the existing `root` ask, raised by the user's click | the same ask | the same ask |
 | Placing a panel | no card at any level (the switch is the consent) | same | same |
 | `github` read tools called by the agent | plan 05's connector row: one `connector.use` ask per app and connector, which mints the `connector` grant | the same ask, the same grant | silent, mints nothing |
-| A future `github` write tool | asks | silent, recorded | silent, recorded |
 
 The rule behind the table: **a card a user's own click raised is never
-auto-answered**, at any level. Plan 05 states the same for rows that are user
-clicks; this plan depends on that line surviving review.
+auto-answered**, at any level, and **the command reviewer governs the agent's
+`bash` tool, never the user's terminal**. Plan 05 states the same for rows that
+are user clicks; this plan depends on that line surviving review.
 
-The `github` row is plan 05's, verbatim, not this plan's. An earlier reading had
-it silent because attaching the connector was the consent; plan 05's D-5 deletes
-`consent.ts:170`, makes a connector tool outbound under canon §8, and raises one
-`connector.use` ask per app and connector that mints a `connector` grant. Two
-launch plans cannot answer the same call differently, so this one follows 05.
-Slice 13's verification therefore shows one card on the first github tool call in
-chat and none afterwards.
+The `github` row is plan 05's, verbatim, not this plan's: plan 05 makes a
+connector tool outbound under canon §8 and raises one `connector.use` ask per app
+and connector that mints a `connector` grant. Two launch plans cannot answer the
+same call differently, so this one follows 05. Slice 13's verification therefore
+shows one card on the first github tool call in Ash and none afterwards.
 
 ### What is deleted and replaced
 
@@ -726,25 +791,25 @@ chat and none afterwards.
   `contributes.corePanels` entry instead, so the manifest is the switch it was
   always declared to be.
 - **`'preview'` is deleted** from the `corePanels` union in
-  `packages/contract/src/app.ts:63`, from `packages/app-sdk/app.schema.json:108`
-  and from the §7.2 table row, in the same change that adds `'diff'` and
-  `'terminal'`. No arm has ever rendered it and this plan is the moment that line
-  is touched.
+  `packages/contract/src/app.ts:63` and from
+  `packages/app-sdk/app.schema.json:108`, in the same change that adds `'diff'`
+  and `'terminal'`. No arm has ever rendered it and this plan is the moment that
+  line is touched.
 - `addGrant(path, capability, app)` in `api.ts:184` is deleted and replaced by
   `createGrant(grant)`; its two call sites move in the same change.
-- `shell.ts`'s comment "`executeShell` is the one spawn path" is corrected to
-  name what it is: the spawn path for the bash tool and the platform's sandboxed
-  bash.
+- `shell.ts`'s comment "`executeShell` is the one spawn path" (`shell.ts:6`) is
+  corrected to name what it is: the spawn path for the bash tool and the
+  platform's sandboxed bash.
 
 ### What this plan needs from other plans
 
 | From | What |
 | --- | --- |
-| 05 permissions | the level picker, and the rule that a user-click card is never auto-answered; the `terminal` capability appearing in the level surface; **`terminal` in 05's §4.5 rewrite** — 05 replaces the ask-kind list with a closed shipped set (`tool`, `root`, `sandbox.violation`, `origin.read`, `connector.use`, `connector.tools`, `connector.login`, `schedule`, `app.dev`, plus app-defined kinds), which excludes it; **05's connector row governs the `github` tools**, and this plan follows it |
-| 07 plugins and connectors | `installBundledApps` carrying a new `bundled/github` folder; the decision that a first-party plugin ships disabled; the connector attach flow (already built) |
-| 04 chat harness | the composer's chip row (attachments today) taking a second chip kind; the turn-summary row being clickable; **`@file` completion, which this plan does not build** — if it ships at launch it is 04's, and the parts to copy are T3's `composerTrigger.ts` and `composerInlineTokens.ts` (MIT, dependency-free, with the 512-character bound and the scoped-package guard already solved) |
-| 09 design system | the `packages/ui` build ritual for two new icon roles, one new component pair, and the diff colour tokens |
-| 10 distribution | packaging a native module: `node-pty` unpacked from the asar, per-platform prebuilds, and the `spawn-helper` executable bit on macOS and Linux; **shipping `THIRD-PARTY-NOTICES.md` with the app** |
+| 04 Ash harness | the composer's chip row (attachments today) taking a second chip kind; the turn-summary row being clickable; Ash's manifest, wherever its repository puts it, declaring `corePanels: ["browser", "files", "diff", "terminal"]`; **`@file` completion, which this plan does not build** — if it ships at launch it is 04's, and the parts to copy are T3's `composerTrigger.ts` and `composerInlineTokens.ts` (MIT, dependency-free, with the 512-character bound and the scoped-package guard already solved) |
+| 05 permissions | the level picker, and the rule that a user-click card is never auto-answered; the `terminal` capability appearing in the level surface; **`terminal` in 05's §4.5 rewrite** — 05 replaces the ask-kind list with a closed shipped set, which excludes it; **05's connector row governs the `github` tools**, and this plan follows it; the macOS and Linux sandbox providers, which this plan deliberately does not use for the terminal |
+| 07 plugins and connectors | `installBundledApps` carrying a new `bundled/github` folder; the decision that a first-party plugin ships disabled; the connector attach flow (already built); the registry seeding Ash, because every verification below installs Ash from the marketplace first |
+| 09 design system | the `packages/ui` build ritual for two new icon roles, one new component pair, and the diff colour tokens. Both roles are **interface** icons; the transcript's tool marks are a separate, separately authorable vocabulary that plan 09 owns |
+| 10 distribution | packaging a native module: `node-pty` unpacked from the asar, per-platform prebuilds, the `spawn-helper` executable bit on macOS and Linux, and that helper and the `.node` signed with the same Developer ID before notarisation (`_research/ext-sandbox-mac-linux.md` §7.4); **shipping `THIRD-PARTY-NOTICES.md` with the app** |
 
 ### What this plan gives other plans
 
@@ -767,20 +832,19 @@ chat and none afterwards.
 **Prerequisite, before slice 6 starts:** the `node-pty` ABI check described under
 "What we copy". Its two outcomes are named there.
 
-1. **Notices, icon roles and panel marks.** [needs Simon: the notice file's
-   wording, because legal is an open area]
+1. **Notices, icon roles and panel marks.** [agent]
    *Goal:* copied work carries its licence, and the launcher and tab strip draw
    real marks for every panel kind.
-   *Changes:* `THIRD-PARTY-NOTICES.md` at the repository root with the T3 Tools
-   MIT notice, the Microsoft `node-pty` MIT notice, the `@xterm/xterm` MIT notice
-   and the Remix Icon Apache-2.0 notice; `packages/ui/src/shell-icons.tsx` gains
+   *Changes:* `THIRD-PARTY-NOTICES.md` at the repository root carrying the
+   verbatim MIT notices of T3 Tools, Microsoft's `node-pty` and `@xterm/xterm`,
+   and Remix Icon's Apache-2.0 notice; `packages/ui/src/shell-icons.tsx` gains
    `remix('branch', 'git-branch-line')` and `remix('pulls', 'git-pull-request-line')`
    — the names are the `remixicon` package's SVG file names with **no `ri-`
    prefix**, which is what `scripts/remix-icons.mjs` looks up and what every
    existing glyph uses (`remix('terminal', 'terminal-box-fill')`); that script is
    run; `.design-sync/config.json` and `packages/ui/CLASSES.md` gain their rows;
    `RightPanel.tsx` reads `contributes.panels[].icon`; `packages/ui` rebuilt.
-   *Verify:* open the right panel in chat; the launcher shows the correct mark
+   *Verify:* open the right panel in Ash; the launcher shows the correct mark
    per row and the example app's panel no longer shows a document glyph.
 
 2. **The launcher reads the manifest.** [agent]
@@ -794,24 +858,26 @@ chat and none afterwards.
    declares no `corePanels` gets no core rows — with no contributed panels either,
    the empty state reads "This app offers no panels." `'preview'` is deleted from
    the union in `packages/contract/src/app.ts:63` and from
-   `packages/app-sdk/app.schema.json:108`; `bundled/chat/app.json` keeps
-   `["browser", "files"]` for now.
-   *Verify:* remove `"browser"` from chat's manifest, restart, and find the
+   `packages/app-sdk/app.schema.json:108`; Ash's manifest keeps
+   `["browser", "files"]` until slices 3 and 6 add to it.
+   *Verify:* remove `"browser"` from Ash's manifest, restart, and find the
    Browser row and `Ctrl+T` gone; put it back and find them return.
 
 3. **The patch parser and the diff view.** [agent]
    *Goal:* a unified patch renders in the panel.
-   *Changes:* `packages/ui/src/Diff.tsx` (parser, view, row window, collapse,
-   `+N −M` header), diff tokens in `theme.css` derived with `color-mix` so every
-   colourway inherits them, `CLASSES.md` and `.design-sync` rows; `RightPanel`
-   gains the `diff` arm; `PanelTab` gains `source`; `contributes.corePanels`
-   gains `'diff'`; `bundled/chat/app.json` declares it.
+   *Changes:* `packages/ui/src/Diff.tsx` (parser, view, row window, sticky
+   headers, collapse, expandable "N unmodified lines" runs, two gutters, the
+   `+N −M` header, the patch cache key), diff tokens in `theme.css` derived with
+   `color-mix` so every colourway inherits them, `CLASSES.md` and `.design-sync`
+   rows; `RightPanel` gains the `diff` arm; `PanelTab` gains `source`;
+   `contributes.corePanels` gains `'diff'`; Ash's manifest declares it.
    *Verify:* through the drive hook (`HEARTHSCALE_DRIVE`,
    `apps/desktop/src/main/index.ts:576-589`), which runs a script in the real
    renderer and ships nothing: the script opens a `diff` tab over a patch string
    pasted into it from `git diff`. Read the patch in both colourways and both
-   schemes, collapse and expand a context run. No file-reading diff source is
-   built for this — the only two sources are `git` (slice 4) and `app` (slice 12).
+   schemes, collapse and expand a context run, and scroll to the last row of a
+   long patch to prove the row window's geometry. No file-reading diff source is
+   built here — the only two sources are `git` (slice 4) and `app` (slice 12).
 
 4. **`/vcs/*` and the real diff.** [agent]
    *Goal:* the panel shows the working tree of a repository the user attached.
@@ -823,7 +889,7 @@ chat and none afterwards.
    panel gains its repo picker and scope selector (working, staged, branch with a
    base-ref list) and the "no repository here yet" empty state; `shell.ts`'s
    "the one spawn path" comment is corrected in the same change.
-   *Verify:* attach a real repository as a root in chat, open Diff, change a file
+   *Verify:* attach a real repository as a root in Ash, open Diff, change a file
    in an editor, hit refresh, see the change; open Diff in a session whose only
    root is its own workspace and read the "no repository here yet" state; point it
    at a folder that is not a repository and read the same; rename `git.exe` out of
@@ -839,7 +905,7 @@ chat and none afterwards.
    picker offers; line selection in `Diff.tsx`; a review-comment chip in the
    composer row; the `<review_comment>` block appended on send; `SessionMemory`
    gains `comments`.
-   *Verify:* ask chat to change two files in an attached repository, confirm the
+   *Verify:* ask Ash to change two files in an attached repository, confirm the
    summary says two and the tab shows exactly those two, select lines, comment,
    send, and read a reply that quotes those lines. Then ask for a change through
    `bash` and confirm the summary stays a plain sentence with no link.
@@ -855,12 +921,15 @@ chat and none afterwards.
    the **Terminals** list inside the app group; `packages/ui/src/Terminal.tsx`
    wraps xterm with the fit addon and the token-derived theme; `RightPanel` gains
    the `terminal` arm; `PanelTab` gains `term`; `corePanels` gains `'terminal'`;
-   chat declares it.
+   Ash's manifest declares it.
    *Verify:* open Terminal, read the card — it must name the shell binary, the
    folder and that the shell can leave it — approve, run a build that prints
    thousands of lines, resize the window, close the tab and reopen it to see the
    scrollback; revoke the grant in Permissions, find it under **Terminals** and
-   not under Other, and watch the next open ask again.
+   not under Other, and watch the next open ask again. The same pass on macOS and
+   on Linux — `$SHELL` selection, the `spawn-helper` executable bit, the signed
+   `.node` — rides plan 10's packaging slices for those platforms, which are where
+   the hardware to run it is named.
 
 7. **Terminal manners.** [agent]
    *Goal:* it behaves like a terminal.
@@ -875,12 +944,12 @@ chat and none afterwards.
    *Changes:* `Shell.tsx` writes the per-session `PanelState` — `open`, `w`,
    `full`, `active` and the durable `PanelTab` fields — into `localStorage`,
    debounced, keyed by session id, and prunes a session's record when the session
-   is deleted. This is one window's view state, which D15 already governs; the
-   amendment adding panel tabs to D15's list is under Canon changes. A terminal
-   tab re-attaches by its stored id; **a dead shell is not restarted silently** —
-   the tab shows "This shell exited (code N)." with one **Restart** control the
-   user clicks, because the snapshot's `status` and `exitCode` are the state the
-   user came to read, and the scrollback of a process the platform ended is gone.
+   is deleted. This is one window's view state, which is what `localStorage`
+   already holds. A terminal tab re-attaches by its stored id; **a dead shell is
+   not restarted silently** — the tab shows "This shell exited (code N)." with one
+   **Restart** control the user clicks, because the snapshot's `status` and
+   `exitCode` are the state the user came to read, and the scrollback of a process
+   the platform ended is gone.
    *Note:* if plan 04 or plan 08 lands this first, this slice is dropped rather
    than duplicated.
    *Verify:* open a browser tab, a diff tab and a terminal, quit, relaunch, find
@@ -897,8 +966,8 @@ chat and none afterwards.
    *Note:* the `POST /grant` and `createGrant` change belongs to slice 6, where
    `terminal` first needs it. If the ABI check blocked slice 6, it lands here
    instead — one new capability or two, it is the same route change.
-   *Verify:* `hearthscale dev` the example coding app, place its panel into chat
-   from chat's settings page, open it from the launcher, then revoke it in
+   *Verify:* `hearthscale dev` the example coding app, place its panel into Ash
+   from Ash's settings page, open it from the launcher, then revoke it in
    Permissions and watch the row leave the launcher; then revoke the providing
    app's permissions and watch the same row leave.
 
@@ -919,18 +988,18 @@ chat and none afterwards.
     the platform, confirm the values survive, confirm the secret's field shows
     dots and never its value, and confirm Clear empties it.
 
-11. **The GitHub plugin: the list.** [needs Simon: the auth decision]
+11. **The GitHub plugin: the list.** [agent]
     *Goal:* pull requests in the panel.
     *Changes:* `bundled/github/{app.json,backend.js,ui.js}`; its declared
     `settings.fields` carry the masked token field from slice 10; the `pulls`
     panel with rows, the three filters, the four states and the "there are more"
     row; the five error sentences.
     *Verify:* enable the plugin, paste a fine-grained token, place the panel into
-    chat, list your own open pull requests, then read each failure by causing it:
+    Ash, list your own open pull requests, then read each failure by causing it:
     clear the token, paste a revoked one, paste one without the repository, and
     pull the network cable for the offline state.
 
-12. **The GitHub plugin: the detail.** [needs Simon: the same auth decision]
+12. **The GitHub plugin: the detail.** [agent]
     *Goal:* one pull request reads in full, and its patch opens in the diff panel.
     *Changes:* the detail view with the summary, the checks and the timeline;
     `pr.patch` feeding the core diff through `open({ patch })`; the `app` arm of
@@ -942,17 +1011,15 @@ chat and none afterwards.
 13. **The GitHub connector for agents.** [agent]
     *Goal:* the model can read a pull request.
     *Changes:* the plugin's declared tools reach any app that attaches the
-    connector; the chat app's settings page attaches it.
-    *Verify:* attach it in chat's settings, ask "what is failing on PR 12", read
+    connector; Ash's settings page attaches it.
+    *Verify:* attach it in Ash's settings, ask "what is failing on PR 12", read
     the one `connector.use` card plan 05 raises, approve it, read the answer with
     the tool chips, and confirm the second question raises no card.
 
 14. **The reference app follows the product.** [agent]
     *Goal:* no second diff implementation anywhere in the repository.
     *Changes:* `examples/coding-app/ui.js` deleted; its manifest declares
-    `corePanels: ["files", "diff", "terminal"]` and contributes no panels;
-    `PLATFORM.md` §7 and §12 prose amended; `docs/DESKTOP.md` §1 gains the new
-    decisions.
+    `corePanels: ["files", "diff", "terminal"]` and contributes no panels.
     *Verify:* dev-link the example, confirm its launcher shows exactly Files, Diff
     and Terminal and nothing else — which now proves something, because slice 2
     made the manifest the switch — and confirm nothing in the repository still
@@ -960,331 +1027,100 @@ chat and none afterwards.
 
 ## Open questions for Simon
 
-1. **Does "in the sidebar" mean the right panel, or literally the left column?**
-   It decides whether the terminal and the PR pane are tabs or a new row kind in
-   the session list. *Recommended:* the right panel — the left column is the
-   session list, its windowing assumes session-shaped rows, and every body in the
-   product already lives in the panel. *If otherwise:* D3, D16 and
-   `Sidebar.rowsOf` are re-opened, and the plan grows a slice for a second row
-   family. **Blocks:** nothing while the recommendation stands; answered
-   otherwise it reshapes slices 2, 6, 9, 11 and 12 and adds one.
+1. **Does the GitHub pull-request plugin ship inside the client, or from the
+   marketplace like Ash?** Ash is no longer bundled: it is released on GitHub,
+   seeded into the registry and installed during onboarding, so "first-party
+   means bundled" is no longer the rule. This plan still ships `bundled/github`,
+   found and not enabled. *Recommended:* keep it inside the client — it is the
+   client's answer to "pull requests in the sidebar", it discloses to a third
+   party so it stays disabled until the user enables it either way, and bundling
+   keeps this plan independent of the registry. *If otherwise:* `bundled/github`
+   becomes a registry entry beside Ash, plan 07 seeds a third row, and slices 11
+   to 13 wait on the marketplace working on the machine under test.
+   **Blocks:** nothing; it moves one folder and adds one registry row.
 
-2. **GitHub credentials: a pasted fine-grained token, or the OAuth device flow?**
-   It decides whether the build is blocked on registering a GitHub OAuth
-   application in Simon's name. *Recommended:* the pasted token at launch — the
-   user's own credential, no hosted client, no polling, nothing to register.
-   *If otherwise:* the plugin gains the device-flow poll and the settings page
-   gains a code screen, and the paste field is deleted rather than kept.
-   **Blocks:** slices 11 and 12, which stay `[needs Simon]` until it is answered;
-   answered "device flow", slice 11 becomes `[blocked: a registered GitHub OAuth
-   app with device flow enabled]`.
+## What the older documents say that this plan supersedes
 
-3. **Does chat ship with the terminal panel offered to everyone?**
-   §1 says the product is "local AI for people who know nothing about AI", and a
-   terminal row in the default app's launcher is a developer affordance in a
-   consumer product. Slice 2 gives the answer a mechanism: the row exists exactly
-   when `bundled/chat/app.json` lists `"terminal"` in `corePanels`.
-   *Recommended:* yes, chat declares it — the card is the brake, and the row is
-   one of four in an empty panel. *If otherwise:* the line is removed from chat's
-   manifest and only a coding-shaped app declares it, so launch has no terminal
-   until such an app ships. **Blocks:** nothing; it changes one line of slice 6
-   either way.
+These statements in the older documents become false when this plan lands. They
+are listed, not amended.
 
-4. **Syntax highlighting: none at launch, or Shiki now?**
-   The product highlights nothing today — transcript code fences are plain
-   `<pre>`. A highlighted diff beside an unhighlighted fence looks like a bug.
-   *Recommended:* none at launch; highlight both together later, with one engine.
-   *If otherwise:* Shiki lands in `packages/ui`, adds several megabytes and a
-   worker, and the transcript's fences are converted in the same slice.
-   **Blocks:** nothing; it grows slice 3. Answering question 7 "adopt" answers
-   this one too, because the library carries Shiki.
+**`docs/PLATFORM.md`**
 
-5. **Do pull-request writes ship at launch — approve, comment, create?**
-   *Recommended:* no; the panel is read-only and "Open on GitHub" covers the
-   rest. *If otherwise:* the plugin's write tools are mutating and outbound and
-   ask under the ordinary gate, the panel gains a review bar, and the token's
-   required scopes grow, which changes the setup copy. **Blocks:** nothing;
-   answered otherwise it adds a slice after 12 and changes slice 11's setup copy.
+- §7.2, the `contributes` table (`:929`): `contributes.corePanels` is
+  `('browser' | 'files' | 'preview')[]`. This plan deletes `'preview'`, which no
+  arm ever rendered, and adds `'diff'` and `'terminal'`. The same row reads as
+  though the field decides which core panels an app places; it does not — the
+  launcher hard-codes Browser and Files, and this plan makes the field the switch.
+- §7.2, the same table (`:931`): `contributes.settings: { title, fields?: … }`,
+  "One settings tab; declared typed fields the client renders without app code".
+  The fields are untyped and nothing renders them; this plan types them and
+  builds the renderer.
+- §7 (`:882`) and the folder map (`:1854`): "The second consumer is
+  `examples/coding-app`: a coding app with a diff panel, its own sandbox, its own
+  memory and the shared mail connector." The diff panel is host-drawn; the
+  example app places core panels and draws no patch of its own.
+- §4.3, `GrantCapability` (`:336`): the list has eight capabilities, and
+  `panel.place`'s comment reads "subject: the app whose window hosts the panel".
+  This plan adds `terminal`, and makes `panel.place`'s subject
+  `<host app id>/<panel id>`, because an app may offer more than one panel to one
+  window. The same section's grant record describes a `POST /grant` that takes a
+  path and writes its own label; the route takes
+  `{ principal, capability, subject, label }` and stores the caller's label
+  unchanged.
+- §4.5, the ask kinds (`:429-432`): `tool`, `root`, `connector.bind`,
+  `reader.promote`, `surface.pair`, `manifest.review` and app-defined kinds. A
+  `terminal` ask is none of those, and a user's click raises it rather than a
+  tool.
+- §6.3, the route table (`:756`): it is the platform's whole route surface, and
+  this plan adds three groups to it — the VCS reads, the terminal routes and the
+  app secret routes.
+- §7.4, the client bridge (`:1201`):
+  `open(target: { url } | { file: FileHandleRef })`. A third form,
+  `{ patch: { title, call, args } }`, opens the host's diff panel over a patch the
+  calling app returns.
+- §7.11, the plugin definition (`:1502`): a plugin "has no window of its own,
+  never appears in the sidebar". A plugin may contribute a panel another app
+  places, which is a body inside another app's window and not a window of its
+  own.
+- The slice 5 record (`:1953-1955`): "the sandbox, **Windows only** … the macOS
+  and Linux providers report `none` and are unbuilt". Both providers ship at
+  launch, so this plan's terminal sits outside a fence that exists, by decision,
+  rather than outside one that is missing.
 
-6. **What does "default diff viewer" promise: any session, or an attached
-   repository?** D5 gives a session the workspace
-   `~/Hearthscale/<App name>/<Project name>/`, which the platform mints and never
-   makes a git repository, so as designed the diff panel and the turn link work
-   only where the user attached a repository as a root. *Recommended:* say so
-   plainly — the panel serves repositories, and its empty state asks for one.
-   *If otherwise:* the core has to record before-and-after for `edit` and `write`
-   so a turn can be diffed with no VCS at all, which is a slice of its own in the
-   core and retires the "Inline per-call diffs" deferral. **Blocks:** nothing;
-   answered otherwise it adds one slice before slice 5 and rewrites slice 5's
-   source.
+**`docs/DESKTOP.md`**
 
-7. **The diff engine: adopt `@pierre/diffs`, or write ours?**
-   `ext-t3-coding-surfaces.md` calls adopting it "the largest single win here"
-   and asks the same question. Adopting means a beta pin (`1.3.0-beta.10`) that
-   T3 already patches locally, an Apache-2.0 licence with its notice and a
-   statement of changes, and Shiki arriving with it; its worker pool is unusable
-   in a realm and unnecessary in the shell. *Recommended:* write ours — the view
-   this plan needs is unified rows, collapse and line selection, and owning it
-   keeps the one component the whole product renders patches through inside
-   `packages/ui`, where every other UI element lives. *If otherwise:* the parser
-   and the view are replaced by T3's `StyledDiffCodeView` wrapper restyled to our
-   tokens, question 4 is answered "Shiki now", and the notice file gains the
-   Apache-2.0 terms and a statement of changes. **Blocks:** slices 3, 4 and 5.
+- `:152`: "`localStorage` holds only one window's view state (collapsed sidebar,
+  open projects, unread marks)". The right panel's tabs per session join that
+  list.
+- `:294`, the drop-in icon role list ending "tune, copy, close, globe": `branch`
+  and `pulls` join it.
+- `:377`: "the three without a minting path (`connector`, `sessions.spawn`,
+  `panel.place`) in an **Other** sub-list inside the app group — empty today".
+  `panel.place` gets a minting path and leaves that list, and `terminal` grants
+  render in a **Terminals** list of their own.
+- `:970`, the not-built table: "App-declared settings fields
+  (`contributes.settings`) — The first app declares it." This plan is that app,
+  and builds the field union, the renderer and the secret route.
 
-8. **Does the terminal ship on macOS and Linux at launch, where nothing is
-   fenced?** It is the same story as Windows in practice (no platform fences an
-   interactive shell), but it is worth saying out loud once. *Recommended:* yes,
-   because the terminal is the user's own shell on every platform and the card
-   says so. *If otherwise:* the launcher row is Windows-only and the plan gains a
-   platform check. **Blocks:** nothing; it adds one condition to slice 6.
-
-## Canon changes
-
-Each line is a dated statement to write into canon; nothing here is decided until
-it is written.
-
-**`docs/PLATFORM.md` §7.2**, the `contributes` table, amend the `corePanels`
-row:
-
-> `contributes.corePanels: ('browser' | 'files' | 'diff' | 'terminal')[]`
-> — Core panels the app places; host-drawn. **The field is the switch**: the
-> launcher and the tab strip draw one row per entry, Browser and Files included,
-> and an app that declares none offers no core panel. A panel is host-drawn when
-> it renders something the core owns and every app needs the same view of it: a
-> patch over the file kit, a pty the core supervises. `'preview'` is deleted: no
-> arm ever rendered it (amended 2026-09-05).
-
-**`docs/PLATFORM.md` §7.2**, the `contributes` table, amend the `settings` row:
-
-> `contributes.settings: { title, fields: Field[] }` where
-> `Field = { id, kind: 'text' | 'secret' | 'select' | 'switch', title, hint?, options? }`
-> — one settings tab of declared typed fields the client renders without app
-> code, in the slot between About and Permissions on the per-app page. `text`,
-> `select` and `switch` values live in the app's `ctx.store`; a `secret` value
-> goes to the keychain at `app:<id>/<field id>` through `POST /app/:id/secret`
-> and is never read back to any surface (decided 2026-09-05).
-
-**`docs/PLATFORM.md` §7** and **§12**, amend the two sentences that describe the
-reference app:
-
-> The second consumer is `examples/coding-app`: a coding app that places the core
-> files, diff and terminal panels, has its own sandbox, its own memory and the
-> shared mail connector (amended 2026-09-05: the diff panel is host-drawn, not
-> drawn in the app's realm).
-
-**`docs/PLATFORM.md` §4.3**, `GrantCapability`, add:
-
-> `terminal` — subject: the folder a terminal **starts** in, which is not
-> confinement: the shell leaves it on the first `cd` and the card says so. The
-> precondition is that the folder is already in the install's root set, which is
-> matched across every principal, so it means "the user has shown this install
-> that folder", not "this app may reach it". The principal is the app whose
-> window hosts the tab — the caller is always the local surface, and no tool and
-> no app can reach a terminal — so the grant has one home in Permissions and one
-> revoke. One grant per app and folder. The card states that commands typed there
-> run with the user's full permissions, outside any sandbox (decided 2026-09-05).
-
-and amend the `panel.place` comment:
-
-> `panel.place` — subject: `<host app id>/<panel id>`, because an app may offer
-> more than one panel to the same window (amended 2026-09-05).
-
-**`docs/PLATFORM.md` §4.3**, the grant record, add one sentence:
-
-> `POST /grant` carries `{ principal, capability, subject, label }` and stores the
-> caller's label unchanged, because `Grant.label` is what the user was shown,
-> verbatim. The route resolves and validates a filesystem path only for `fs.read`
-> and `fs.write` (amended 2026-09-05).
-
-**`docs/PLATFORM.md` §4.5**, the ask kinds, add one:
-
-> `terminal` — raised by the user's own click on a terminal launcher row, never
-> by a tool. It carries no `sessionId`, so it draws as the global card, and it
-> names the shell binary, the starting folder, that the shell can leave that
-> folder, and that commands run with the user's full permissions outside any
-> sandbox (decided 2026-09-05).
->
-> Plan 05 rewrites this list to the shipped set; `terminal` belongs in that
-> rewrite, and this plan's "needs from other plans" says so.
-
-**`docs/PLATFORM.md` §6.3**, the route table, add three groups:
-
-> **VCS reads** — `GET /vcs/repo`, `GET /vcs/refs`, `GET /vcs/diff`. Read-only,
-> guarded by the root set exactly like `GET /fs/read`; a path outside every
-> granted root raises the `root` ask.
-> **Terminal** — `POST /terminal`, `GET /terminal/:id/stream`,
-> `POST /terminal/:id/write`, `POST /terminal/:id/resize`,
-> `DELETE /terminal/:id`. Terminal ids are chosen by the client and sent
-> explicitly; the core allocates none, so attach is idempotent. There is no list
-> route. A terminal belongs to the surface that opened it; another surface
-> attaching to the same id is refused with `terminal.bound`.
-> **App secret** — `POST /app/:id/secret`, `DELETE /app/:id/secret/:name`.
-> Write-only: a secret goes to the keychain and no route reads it back.
-
-**`docs/PLATFORM.md` §5 (the event stream)**, add:
-
-> A terminal's output does not ride the event stream. The stream is a
-> state-change bus with a bounded send queue that answers overflow with `resync`;
-> a byte stream that a single command can fill belongs on its own route,
-> `GET /terminal/:id/stream`, which sends one snapshot and then output frames
-> (decided 2026-09-05).
-
-**`docs/PLATFORM.md` §7.4**, the client bridge, amend `open`:
-
-> `open(target: { url } | { file: FileHandleRef } | { patch: { title, call, args } })`
-> — the last form asks the client to open the host's diff panel over a patch this
-> app returns from its own `call` handler. The client stamps the calling app, so
-> an app can only feed its own patches; there is one diff surface in the product
-> and an app never re-implements it (decided 2026-09-05).
-
-**`docs/PLATFORM.md` §9**, add a paragraph:
-
-> **The terminal is a user surface, not a tool.** No tool writes to a terminal
-> and the agent never reads one; the agent's shell is the core `bash` tool under
-> §4.4. A pty runs as an ordinary child of the platform process with the user's
-> own permissions on every platform, because the Windows provider cannot start a
-> binary outside the working tree and the macOS and Linux providers report
-> `none`. The card says so in those words (decided 2026-09-05).
-
-**`docs/PLATFORM.md` §7.3**, clarify one sentence that this plan would otherwise
-be read against:
-
-> **Panel state in a session is a durable `app` entry** — this is an app's own
-> panel *body* state, written by the app host, which is why the same sentence
-> sends it to `ctx.store` outside a session. The shell's tab strip — which tabs
-> are open, which is active, how wide the panel is — is one window's view state
-> and lives where `DESKTOP.md` D15 puts view state (clarified 2026-09-05).
-
-**`docs/PLATFORM.md` §7.11**, amend the plugin definition:
-
-> A _plugin_ publishes a connector for other apps to bind, and **may contribute
-> panels other apps place**. It still has no window of its own in the sense this
-> rule means: no sidebar row, no main view, and no surface it can open by itself.
-> A placed panel appears only inside another app's window, only where a user's
-> switch recorded the `panel.place` grant. The distinction stays derived from the
-> manifest, not a declared field (amended 2026-09-05).
-
-**`docs/DESKTOP.md` §1**, four new decisions:
-
-> **D19. The diff panel is host-drawn and there is one of it.** A `diff` tab
-> renders a unified patch from `packages/ui`, sourced either from the core's VCS
-> reads over a **git repository** the user attached as a root, or from an app's
-> `call` through `open({ patch })`. A session's own workspace is not a
-> repository, so the panel's empty state asks for one; the panel serves attached
-> repositories and says so. The scopes are the working tree, the staged set and a
-> branch against a base ref; a turn's "Changed N files" row becomes a link only
-> when that turn's `write` and `edit` paths sit inside the chosen repository, and
-> the count and the link's filter are computed from the same list of absolute
-> paths. Split view, word wrap, ignore-whitespace and syntax highlighting are not
-> built.
-
-> **D20. The terminal.** A `terminal` tab is `@xterm/xterm` over a pty the
-> platform process owns. Ids are chosen by the client, a terminal belongs to the
-> surface that opened it, and attach replays the 5 000-line scrollback and then
-> streams.
-> Opening one in a folder raises one `terminal` card per app and per folder and
-> mints the grant; the folder is where the shell starts, not a fence, and the
-> card says the shell can leave it. Keystrokes never ask, and no tool can write
-> to it. A selection can be sent to the composer as a chip, which is the only
-> path from the terminal to the model. **A terminal's process ends with the
-> platform; its tab does not.** A tab whose shell exited shows the exit code and
-> a Restart control the user clicks; nothing restarts a shell on its own, and the
-> scrollback of an ended process is gone. On Windows the terminal runs
-> PowerShell while the agent's `bash` tool runs Git Bash; the tab is titled with
-> the shell it runs so the difference is visible.
-
-> **D21. A placed panel is a settings switch.** An app's settings page lists the
-> panels other enabled apps offer it; the switch records the `panel.place` grant
-> and the launcher lists it. The click is the consent, so there is no card, and
-> the panel gains nothing of its host — a placed realm still cannot read the host
-> app's sessions. Unlike an attached connector, which is a setting, a placement
-> is a grant: revoking the **providing** app's permissions removes its placed
-> panels from every window, and the Panels section says so.
-
-> **D22. A diff comment rides the composer.** Selecting lines in a diff makes a
-> chip beside the attachment chips; on send it becomes one `<review_comment>`
-> block with the file, the range and the excerpt. It is never stored and never
-> sent on its own, and a comment whose lines moved under it is dropped.
-
-**`docs/DESKTOP.md` D12**, amend one clause:
-
-> `panel.place` grants render in the app's group as the panel they place, and
-> `terminal` grants render there in a **Terminals** list, one row per folder; the
-> **Other** list keeps only capabilities with no minting path (amended
-> 2026-09-05).
-
-**`docs/DESKTOP.md` D15**, amend the view-state clause:
-
-> `localStorage` holds only one window's view state: collapsed sidebar, open
-> projects, unread marks, **and the right panel's tabs per session — which tabs
-> are open, which is active, the panel's width and whether it is full** (amended
-> 2026-09-05).
-
-**`docs/DESKTOP.md` slice 2**, the drop-in icon role list, add two roles:
-
-> …tune, copy, close, globe, **branch, pulls** (amended 2026-09-05).
->
-> A drop-in icon set built to the earlier list simply leaves those two roles to
-> their built-in marks, which is what the rule already says happens.
-
-**`docs/DESKTOP.md` §4**, the not-built table: **delete the row** "App-declared
-settings fields (`contributes.settings`)". Its trigger — "The first app declares
-it" — is fired by `bundled/github`, and slice 10 builds it in the declared slot
-between About and Permissions.
-
-**`docs/SOMEDAY.md`**, new entries:
-
-- *Syntax highlighting.* One engine for transcript code fences and the diff view.
-  *Trigger:* the transcript's fences get highlighting; the two land together or
-  not at all.
-- *Split view, word wrap and ignore-whitespace in the diff.* *Trigger:* a review
-  that does not fit a screen makes unified reading painful.
-- *Pull-request writes.* Approve, comment, create, with the token scopes they
-  need. *Trigger:* a user asks to answer a review without leaving the product.
-- *A second VCS provider.* GitLab, Azure, Bitbucket behind the same panel.
-  *Trigger:* a user whose work is not on GitHub.
-- *A terminal tab named by what runs in it.* Poll the child processes so a tab
-  reads `pnpm build` instead of the folder name. *Trigger:* more than two
-  terminals open at once regularly.
-- *Terminal splits and more than one terminal per tab.* *Trigger:* the same.
-- *A workspace file index for `@file` completion.* A candidate index behind
-  `searchEntries({ cwd, query, limit })`, rather than a directory walk.
-  *Trigger:* the composer's file completion, whoever ships it, takes long enough
-  on a real repository that the menu lags a keystroke.
-- *Inline per-call diffs in the transcript.* *Trigger:* the core records
-  before-and-after for `edit` and `write`, which it does not today.
-- *Two surfaces on one terminal.* Fan-out output with a shared scrollback and one
-  writer. *Trigger:* a second paired surface exists and a user asks to watch a
-  build started on the other device.
-
-**SOMEDAY entries this plan fires or retires:** none. The shared secrets vault's
-trigger ("the second app that asks the user for a key another app already holds")
-is **not** fired — `github` is the first. Deep links are not fired. The
-`contributes.settings` deferral is **not** in SOMEDAY: it is a row in
-`DESKTOP.md` §4, and this plan fires it, as the DESKTOP.md line above says.
-
-**`@file` completion is not in this plan.** The ask's "some coding support" is
-answered by the diff panel and its review comments; the composer's completion menu
-belongs to plan 04, which owns the composer. This plan neither builds it nor
-blocks it, and the SOMEDAY entry above is about the *index*, whose trigger is
-speed rather than another plan's schedule.
+**`docs/SOMEDAY.md`** — nothing in it becomes false. The shared secrets vault
+stays deferred: `github` is the first app to ask the user for a key, not the
+second.
 
 ## Deferred
 
 | Left out | Trigger that brings it back |
 | --- | --- |
-| Syntax highlighting in the diff | the transcript's code fences get an engine; both land together |
-| Split view, word wrap, ignore-whitespace | a review too long to read unified |
+| Syntax highlighting in the diff | the transcript's code fences get an engine; the two land together, with one engine |
+| Split view, word wrap, ignore-whitespace, and word-level highlighting inside a changed pair | a review too long to read unified |
 | A code editor in the panel | never by this plan: the agent edits, the panel reads; revisit only if a user must fix a line by hand mid-review |
-| Inline per-call diffs in the transcript | the core recording before-and-after for `edit` and `write` |
-| PR writes: approve, comment, create, request changes | a user asks to answer a review inside the product |
+| Diffing a session workspace that is not a git repository, and inline per-call diffs in the transcript | the core recording before-and-after for `edit` and `write`, which it does not do today |
+| PR writes: approve, comment, create, request changes | a user asks to answer a review inside the product; the setup copy then asks for a token with the scopes they need |
 | GitLab, Azure DevOps, Bitbucket | a user whose work is not on GitHub |
 | Avatars and other remote images in the PR panel | the realm CSP gaining an image disclosure, which is a §7.2 change with its own reason |
 | Terminal splits, several terminals in one tab, tab labels from the running subprocess | two or more terminals open at once as normal use |
 | A terminal that survives a platform restart | the platform running as its own program rather than inside the Electron main process (§3.5's installed topology) |
 | A workspace file index (`@file` completion candidates) | a directory walk makes the composer's completion menu lag a keystroke on a real repository |
 | Cross-app diff sources beyond `open({ patch })` — an app opening arbitrary panels | a second app that needs it; one narrow verb beats a general one |
-| Sandboxing the terminal | a sandbox provider that can start a shell outside its working tree, on any platform |
+| Sandboxing the terminal | a fence that can start the machine's own shell on **all three** platforms, so one card and one behaviour still describe the product; Windows cannot today |
 | Two surfaces attached to one terminal | a second paired surface exists and a user asks to watch a build started on the other device |
 | A surface that lists running terminals (and the `GET /terminal` route behind it) | a surface that draws the list; the route arrives with it, not before |
-| Diffing a session workspace that is not a git repository | open question 6 answered "any session", which needs the core to record before-and-after for `edit` and `write` |

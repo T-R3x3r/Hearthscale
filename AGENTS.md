@@ -5,8 +5,8 @@ For humans and coding agents. Read this before making changes.
 ## Where you are
 
 Branch **`feat/greenfield`** — a solo rebuild of the product, running since
-2026-08-16. **This branch does not merge to `main` for the duration of the
-trial.** `main` still carries the pre-greenfield product; none of it exists
+2026-08-16. **It merges to `main` once the launch plan in `docs/launch/` is built,
+and not before.** `main` still carries the pre-greenfield product; none of it exists
 here.
 
 There are **no CI workflows**. Nothing is checked automatically — run the
@@ -18,7 +18,7 @@ open and what is blocked on a human. [`docs/DESKTOP.md`](docs/DESKTOP.md) is
 the desktop client plan: the shell, its settings surface, sidebar and
 transcript, and the platform pieces those need, with its own dated decisions
 and build order. [`docs/SOMEDAY.md`](docs/SOMEDAY.md) holds deferred ideas
-with the trigger that would move each into a plan. [`docs/launch/`](docs/launch/) holds the pre-launch plan: a build order, eleven
+with the trigger that would move each into a plan. [`docs/launch/`](docs/launch/) holds the pre-launch plan: a build order, twelve
 category plans, the open questions and their research — proposals, decided only when a slice lands its canon changes. Nothing else in `docs/` exists, and a decision that is in neither plan is not decided. The
 design vocabulary's source of truth is [`.design-sync/`](.design-sync/);
 [`packages/ui`](packages/ui/src) implements it.
@@ -106,7 +106,7 @@ apps/
     hearthd/     The daemon: engine supervision, models, iroh, the contract.
     shell/       The Tauri shell (tray, dashboard); shell/ui is the one pnpm member inside.
   api/         Express — the §11 accounts and device-directory cloud service.
-               It deploys from `main`; this branch does not merge, so the
+               It deploys from `main` (Lightsail); this branch reaches it by merging once the launch plan is built, so the
                platform's `/account/*` routes and the Account card are unbuilt
                and it has never run against this rebuild (PLATFORM.md §13).
   landing/     hearthscale.com — the marketing site.
