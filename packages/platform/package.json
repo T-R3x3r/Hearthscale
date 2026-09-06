@@ -10,7 +10,7 @@
     "serve": "tsx dev/serve.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sandbox-runtime": "^0.0.74",
+    "@anthropic-ai/sandbox-runtime": "0.0.74",
     "@hearthscale/agent": "workspace:*",
     "@hearthscale/contract": "workspace:*",
     "@hono/node-server": "^2.1.1",
@@ -18,7 +18,8 @@
     "@napi-rs/keyring": "^2.0.0",
     "@number0/iroh": "1.1.0",
     "croner": "^10.0.1",
-    "hono": "^4.13.2"
+    "hono": "^4.13.2",
+    "mvdan-sh": "^0.10.1"
   },
   "devDependencies": {
     "tsx": "^4.19.2",

@@ -3,21 +3,24 @@
  * bundled provider (`@anthropic-ai/sandbox-runtime`) only enforces it,
  * and an app never authors one.
  *
- * The provider holds one session-level allow set (on Windows the write
- * fence is ACL grants stamped at initialization, so allows are session
- * scope and only denies narrow per run). The quiet tier is a per-run
- * narrowing of that session: writes denied everywhere but session temp
- * and the app's own data. Network is session-level and starts empty —
- * the runner injects its own proxy env, so a per-run override cannot
- * narrow it — and a host reaches an agent only after a violation card is
- * approved, which adds it and re-initializes. A consented run drops the
- * write denials the card approved.
+ * On Windows the write fence is ACL grants stamped at initialization, so
+ * the allow set is session scope and a run may only deny inside it. Off
+ * Windows the whole filesystem policy is an argument of the exec, so
+ * each run carries its own and nothing is stamped. Either way the quiet
+ * tier writes only session temp and the app's own data, and a consented
+ * run drops the write denials the card approved. Network is session
+ * level on every platform — the proxy's filter reads the session
+ * configuration and never sees a per-run override — and starts empty; a
+ * host reaches an agent only after a violation card is approved, which
+ * adds it.
  */
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, stat } from 'node:fs/promises';
 import { statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { dirname, extname, join, posix, resolve } from 'node:path';
 import {
   SandboxManager,
   VENDORED_SRT_WIN_EXE,
@@ -37,6 +40,8 @@ import {
   type Tool,
   type ToolRun,
 } from '@hearthscale/agent';
+
+const execFileAsync = promisify(execFile);
 
 /** The quiet tier's wall deadline; a longer command goes to the card. */
 const QUIET_WALL_MS = 10_000;
@@ -120,6 +125,10 @@ export class CoreSandbox {
         if (!status.user.provisioned) {
           return none('The Windows sandbox is not set up. Run the administrator step in Settings.');
         }
+        // A platform that died mid-session left its per-exec deny ACEs
+        // on the trees it fenced; the helper prunes dead holders and
+        // drops what they stamped, or every later consented write fails.
+        await execFileAsync(srtWin.exe, [...srtWin.prependArgs, 'acl', 'recover']);
         // The proof is a real initialization: it stamps the session ACLs
         // and then verifies the egress fence behaviorally, failing
         // closed on a stale install.
@@ -142,7 +151,14 @@ export class CoreSandbox {
     }
     const check = await SandboxManager.checkDependenciesAsync();
     if (check.errors.length > 0) {
-      return none(`The sandbox provider is missing dependencies: ${check.errors.join('; ')}`);
+      return none(`Not enforced, so every shell command asks: ${check.errors.join('; ')}`);
+    }
+    try {
+      await this.proveFence();
+    } catch (e) {
+      return none(
+        `Not enforced, so every shell command asks: ${e instanceof Error ? e.message : String(e)}`,
+      );
     }
     return {
       fsRead: 'enforced',
@@ -154,6 +170,35 @@ export class CoreSandbox {
           ? 'Enforced through macOS sandbox-exec.'
           : 'Enforced through bubblewrap and seccomp.',
     };
+  }
+
+  /** The proof the dependency check cannot give: one trivial command
+   *  through the fence. A machine with every program installed can still
+   *  fail to start a fenced process — an unprivileged user namespace the
+   *  kernel refuses is the common cause — and a fence that never runs
+   *  must report `none` rather than a boundary that is not there. */
+  private async proveFence(): Promise<void> {
+    await this.ensureSession();
+    const { argv, env } = await SandboxManager.wrapWithSandboxArgv(
+      'exit 0',
+      findBash(),
+      this.posixPolicy([this.tempDir]),
+      undefined,
+      this.tempDir,
+      { commandId: randomUUID(), commandText: 'exit 0' },
+    );
+    const outcome = await executeShell({
+      argv,
+      env: { ...process.env, ...env },
+      cwd: this.tempDir,
+      wallMs: QUIET_WALL_MS,
+      signal: new AbortController().signal,
+      file: () => Promise.reject(new Error('a probe command writes no files')),
+    });
+    if (outcome.wallTimedOut) throw new Error('the fenced command did not finish');
+    if (outcome.code !== 0) {
+      throw new Error(outcome.stderr.trim() || `the fenced command exited with ${outcome.code}`);
+    }
   }
 
   enforced(): boolean {
@@ -180,9 +225,9 @@ export class CoreSandbox {
       const dir = looksLikeDir(p) ? p : dirname(p);
       this.session.write.add(dir);
       this.session.read.add(dir);
-      this.dirty = true;
     }
     for (const h of hosts) this.session.hosts.add(h);
+    if (paths.length > 0 || hosts.length > 0) this.dirty = true;
   }
 
   /** Grants the working tree once (the ACL stamp the sandbox account
@@ -215,18 +260,35 @@ export class CoreSandbox {
   }
 
   private async ensureSession(cwd?: string): Promise<void> {
-    // The working tree must exist before its ACLs are stamped; a narrow
-    // shell workspace is created on first use.
-    if (cwd) {
-      await mkdir(cwd, { recursive: true }).catch(() => {});
-      this.grantCwd(cwd);
+    const win = process.platform === 'win32';
+    // A command runs inside its working tree, so a narrow shell
+    // workspace is created on first use. On Windows the tree also
+    // carries the sandbox account's ACLs, which only a session stamp
+    // gives it.
+    if (cwd) await mkdir(cwd, { recursive: true }).catch(() => {});
+    if (win) {
+      if (cwd) this.grantCwd(cwd);
+      await this.pruneCwds();
     }
-    await this.pruneCwds();
     const next = this.ensureChain.then(async () => {
       if (this.initialized && !this.dirty) return;
       await mkdir(this.tempDir, { recursive: true });
-      if (this.initialized) await SandboxManager.reset();
-      await SandboxManager.initialize(await this.buildConfig());
+      const config = await this.buildConfig();
+      if (!this.initialized) {
+        // The macOS log reader and the Linux seccomp observer are what
+        // fill the violation store off Windows, and each starts only
+        // with the monitor argument on.
+        await SandboxManager.initialize(config, undefined, true);
+      } else if (win) {
+        // A widened allow set is a new set of ACLs, and only a fresh
+        // initialization stamps them.
+        await SandboxManager.reset();
+        await SandboxManager.initialize(config, undefined, true);
+      } else {
+        // Off Windows the network allow set is the whole of the
+        // session's policy, and it swaps live with no proxy rebind.
+        SandboxManager.updateConfig(config);
+      }
       this.initialized = true;
       this.dirty = false;
     });
@@ -271,19 +333,48 @@ export class CoreSandbox {
     };
   }
 
-  /** The quiet tier's per-run narrowing (§9): writes only session temp
-   *  and the app's own data, no network. These are per-exec denies over
-   *  the session's granted trees — enforced at exec, never stamped, so
-   *  they cost nothing whatever the tree's size. */
+  /** The quiet tier's per-run narrowing on Windows (§9): the working
+   *  tree and the other apps' data are denied for this one exec, so a
+   *  quiet run writes only session temp, the app's own data and what a
+   *  card already widened the session to. `srt-win exec` stamps each
+   *  per-exec deny as an inheritable ACE on the path and a delete-child
+   *  deny on its parent for the exec's lifetime, propagated over every
+   *  file beneath them, so the list holds only these two small trees. */
   private quietOverrides(appId: string, cwd: string): Partial<SandboxRuntimeConfig> {
     const keep = new Set([this.tempDir, join(this.options.appDataDir, appId)]);
-    const denyWrite = [...this.session.write, cwd, this.options.appDataDir].filter(
-      (p) => !keep.has(p),
-    );
+    const denyWrite = [cwd, this.options.appDataDir].filter((p) => !keep.has(p));
+    return { filesystem: { denyRead: [], allowWrite: [], denyWrite } };
+  }
+
+  /** The whole filesystem policy of one run off Windows, where the
+   *  wrapper takes it per exec: the deny-read floor and every approved
+   *  read hold, and `allowWrite` is what this run alone may write.
+   *  Everything writable is readable, as it is in the session set. */
+  private posixPolicy(allowWrite: string[]): Partial<SandboxRuntimeConfig> {
     return {
-      network: { allowedDomains: [], deniedDomains: ['*'] },
-      filesystem: { denyRead: [], allowWrite: [], denyWrite },
+      filesystem: {
+        denyRead: [...this.options.denyRead],
+        allowRead: [...new Set([...this.session.read, ...allowWrite])],
+        allowWrite,
+        denyWrite: [this.options.dataRoot, this.options.appsDir],
+      },
     };
+  }
+
+  /** What one run of a tier carries beyond the session configuration. */
+  private runPolicy(
+    tier: 'quiet' | 'consented',
+    appId: string,
+    cwd: string,
+  ): Partial<SandboxRuntimeConfig> | undefined {
+    if (process.platform === 'win32') {
+      return tier === 'quiet' ? this.quietOverrides(appId, cwd) : undefined;
+    }
+    return this.posixPolicy(
+      tier === 'quiet'
+        ? [this.tempDir, join(this.options.appDataDir, appId)]
+        : [this.tempDir, this.options.appDataDir, cwd, ...this.session.write],
+    );
   }
 
   /** Wraps one command for a tier; `commandId` keys its violations. */
@@ -293,7 +384,7 @@ export class CoreSandbox {
   ): Promise<{ argv: string[]; env: NodeJS.ProcessEnv; commandId: string }> {
     await this.ensureSession(opts.cwd);
     const commandId = randomUUID();
-    const override = opts.tier === 'quiet' ? this.quietOverrides(opts.appId, opts.cwd) : undefined;
+    const override = this.runPolicy(opts.tier, opts.appId, opts.cwd);
     const { argv, env } = await SandboxManager.wrapWithSandboxArgv(
       command,
       findBash(),
@@ -309,7 +400,8 @@ export class CoreSandbox {
    *  writes only inside its own folder, reads the folder and its command's
    *  own directory, network only to its declared endpoints. The network
    *  allowlist is session-level (see the class note), so a connector's
-   *  endpoints join the shared set. */
+   *  endpoints join the shared set. Only a platform that can fence a
+   *  connector reaches this. */
   async wrapConnector(
     command: string,
     opts: { dir: string; readDirs: string[]; endpoints: string[] },
@@ -319,12 +411,10 @@ export class CoreSandbox {
     for (const h of opts.endpoints) this.session.hosts.add(h);
     this.dirty = true;
     await this.ensureSession();
-    const keep = new Set([this.tempDir, opts.dir]);
-    const denyWrite = [...this.session.write, this.options.appDataDir].filter((p) => !keep.has(p));
     const { argv, env } = await SandboxManager.wrapWithSandboxArgv(
       command,
       findBash(),
-      { filesystem: { denyRead: [], allowWrite: [], denyWrite } },
+      this.posixPolicy([this.tempDir, opts.dir]),
       undefined,
       opts.dir,
       { commandId: `connector:${opts.dir}` },
@@ -346,11 +436,18 @@ export class CoreSandbox {
     const addPath = (raw: string) => {
       const trimmed = fromPosix(raw.trim().replace(/^['"`]|['"`]$/g, ''));
       if (!trimmed) return;
-      paths.add(isAbsoluteLike(trimmed) ? trimmed : resolve(cwd, trimmed));
+      if (!isAbsoluteLike(trimmed)) {
+        paths.add(resolve(cwd, trimmed));
+        return;
+      }
+      // A violation line carries the target as the process named it,
+      // joined to the run's cwd, so `.` segments reach the store; the
+      // card names one spelling of one path.
+      paths.add(trimmed.startsWith('/') ? posix.normalize(trimmed) : trimmed);
     };
     for (const v of SandboxManager.getSandboxViolationStore().getViolationsForCommand(commandId)) {
       const host = v.line.match(
-        /(?:host|domain|connect(?:ion)? to)[ :]+([a-z0-9.-]+\.[a-z]{2,}|\d+\.\d+\.\d+\.\d+)(?::\d+)?/i,
+        /(?:network-outbound|host|domain|connect(?:ion)? to)[ :]+([a-z0-9.-]+\.[a-z]{2,}|\d+\.\d+\.\d+\.\d+)(?::\d+)?/i,
       );
       if (host) {
         hosts.add(host[1]);
@@ -359,16 +456,22 @@ export class CoreSandbox {
       const path = v.line.match(/((?:[A-Za-z]:)?[\\/][^\s'"`]+)/);
       if (path) addPath(path[1]);
     }
-    // On Windows a denied write reaches the process as its own access
-    // error; the target is what the shell named before the reason.
+    // A denied write also reaches the process as its own error: an
+    // access error where the fence is an ACL or a Seatbelt rule, a
+    // read-only filesystem where it is a read-only bind mount. The
+    // target is what the shell named before the reason.
     for (const line of stderr.split('\n')) {
-      if (!/EACCES|EPERM|Permission denied|Access is denied|Operation not permitted/i.test(line)) {
+      if (
+        !/EACCES|EPERM|EROFS|Permission denied|Access is denied|Operation not permitted|Read-only file system/i.test(
+          line,
+        )
+      ) {
         continue;
       }
       // `bash: line 1: <target>: Permission denied` — the target sits
       // between the last `: ` pair and the reason.
       const shellForm = line.match(
-        /(?::\s*line\s+\d+)?:\s*(.+?):\s*(?:Permission denied|Operation not permitted)/i,
+        /(?::\s*line\s+\d+)?:\s*(.+?):\s*(?:Permission denied|Operation not permitted|Read-only file system)/i,
       );
       if (shellForm) {
         addPath(shellForm[1]);
@@ -385,7 +488,12 @@ export class CoreSandbox {
   bashTool(
     cwd: string,
     appId: string,
-    ask: (facts: Ask['facts'], sessionId: string, signal: AbortSignal) => Promise<boolean>,
+    ask: (
+      facts: Ask['facts'],
+      sessionId: string,
+      signal: AbortSignal,
+      run: ToolRun,
+    ) => Promise<boolean>,
   ): Tool {
     return {
       definition: BASH_DEFINITION,
@@ -421,6 +529,7 @@ export class CoreSandbox {
             { tool: 'bash', command, notPreChecked: true },
             run.sessionId,
             run.signal,
+            run,
           );
           if (!allowed) throw new Error('The user did not consent to this command.');
           return this.consentedRun(command, cwd, appId, base, timeout);
@@ -440,6 +549,7 @@ export class CoreSandbox {
           },
           run.sessionId,
           run.signal,
+          run,
         );
         if (!allowed) {
           throw new Error(

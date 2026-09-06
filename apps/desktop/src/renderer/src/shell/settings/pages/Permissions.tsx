@@ -77,7 +77,11 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
           }}
         >
           <span style={{ fontSize: 13, color: 'var(--text)' }}>{sandbox.status}</span>
-          {!enforced && (
+          {/* The elevated step provisions the Windows sandbox account and
+              its network fence; no other platform has one, so elsewhere the
+              status sentence — which names the missing program — is the
+              whole row. */}
+          {!enforced && window.hearthscale.platform === 'win32' && (
             <SettingsButton
               strong
               label={setupBusy ? 'Waiting for the administrator prompt…' : 'Set up (administrator)'}
