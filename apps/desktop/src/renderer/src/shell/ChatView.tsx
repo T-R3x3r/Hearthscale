@@ -474,6 +474,22 @@ interface ShellMsg {
  *  shapes the thread renders. Entries with no visible role — consent
  *  records, parts, out-of-tree state — stay in the log and out of the
  *  view. */
+/** Each entry's share of the serialised history, counted once per entry
+ *  object and summed over whichever path is current. */
+const entryChars = new WeakMap<SessionEntry, number>();
+function historyCharsOf(entries: SessionEntry[]): number {
+  let total = 0;
+  for (const entry of entries) {
+    let chars = entryChars.get(entry);
+    if (chars === undefined) {
+      chars = JSON.stringify(entriesToMessages([entry])).length - 2;
+      entryChars.set(entry, chars);
+    }
+    total += chars;
+  }
+  return total;
+}
+
 function entriesToMessages(entries: SessionEntry[]): ChatMessage[] {
   const messages: ChatMessage[] = [];
   for (const entry of entries) {
@@ -805,7 +821,7 @@ export function ChatView(props: ChatViewProps) {
   // Rough context estimate against the chat model, for the composer ring.
   // The history's character count is settled between turns; only the live
   // stream length moves per token.
-  const historyChars = useMemo(() => JSON.stringify(chatMessages).length, [chatMessages]);
+  const historyChars = useMemo(() => historyCharsOf(entries), [entries]);
   useEffect(() => {
     const chars = historyChars + streamText.length;
     const pct = Math.min(100, Math.round(((chars / 4) * 100) / Math.max(1, props.contextTokens)));

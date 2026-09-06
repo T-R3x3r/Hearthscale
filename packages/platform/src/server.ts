@@ -185,6 +185,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   const { store, bus, broker } = options;
 
   const active = new Map<string, ActiveTurn>();
+  // A transcript nobody reads leaves memory; one with a running turn stays.
+  setInterval(() => store.evictIdle(new Set(active.keys())), 30_000).unref();
   let catalogSeq = 1;
   const bumpCatalog = () => catalogSeq++;
 

@@ -30,12 +30,20 @@ interface Loaded {
   preview: string;
   model?: string;
   filing: { project: string | null; pinned: boolean; archived: boolean; rank: number } | null;
+}
+
+/** What the store remembers about a session for the process's life,
+ *  whether or not its transcript is resident. */
+interface Marks {
   /** Appends are refused after one failed; the file was truncated back to
    *  its last known-good offset. */
   frozen: boolean;
   /** The restart repair ran this boot. */
   repaired: boolean;
 }
+
+/** How long a transcript stays resident after its last read or append. */
+export const SESSION_IDLE_MS = 120_000;
 
 export interface IndexProgress {
   state: 'ready' | 'rebuilding';
@@ -47,6 +55,9 @@ export class SessionLogStore {
   private readonly index: SessionIndex;
   private readonly seq: Sequence;
   private readonly loaded = new Map<string, Loaded>();
+  private readonly marks = new Map<string, Marks>();
+  /** When each resident transcript was last opened, by session. */
+  private readonly lastOpened = new Map<string, number>();
   private progress: IndexProgress = { state: 'ready', done: 0, total: 0 };
 
   constructor(
@@ -207,6 +218,7 @@ export class SessionLogStore {
   }
 
   async open(id: string): Promise<Loaded | null> {
+    this.lastOpened.set(id, Date.now());
     const cached = this.loaded.get(id);
     if (cached) return cached;
     if (!this.index.get(id)) return null;
@@ -216,6 +228,26 @@ export class SessionLogStore {
     } catch (e) {
       console.warn(`session ${id}: ${e instanceof Error ? e.message : e}`);
       return null;
+    }
+  }
+
+  private markOf(id: string): Marks {
+    let marks = this.marks.get(id);
+    if (!marks) {
+      marks = { frozen: false, repaired: false };
+      this.marks.set(id, marks);
+    }
+    return marks;
+  }
+
+  /** Drops the transcripts nobody has opened for `SESSION_IDLE_MS`, except
+   *  those named busy; the next open re-reads the file. */
+  evictIdle(busy: Set<string>): void {
+    const cutoff = Date.now() - SESSION_IDLE_MS;
+    for (const [id, at] of this.lastOpened) {
+      if (busy.has(id) || at > cutoff) continue;
+      this.loaded.delete(id);
+      this.lastOpened.delete(id);
     }
   }
 
@@ -236,7 +268,8 @@ export class SessionLogStore {
   ): Promise<SessionEntry> {
     const state = await this.open(id);
     if (!state) throw new Error(`no session ${id}`);
-    if (state.frozen) throw new Error('storage.full');
+    const marks = this.markOf(id);
+    if (marks.frozen) throw new Error('storage.full');
 
     const entry = {
       ...partial,
@@ -249,7 +282,7 @@ export class SessionLogStore {
     try {
       placed = await appendLine(this.dir(id), entry, state.bytes);
     } catch (e) {
-      state.frozen = true;
+      marks.frozen = true;
       await truncate(sessionFilePath(this.dir(id)), state.bytes).catch(() => {});
       throw e;
     }
@@ -294,8 +327,10 @@ export class SessionLogStore {
    */
   async repairInterrupted(id: string): Promise<SessionEntry[]> {
     const state = await this.open(id);
-    if (!state || state.repaired) return [];
-    state.repaired = true;
+    if (!state) return [];
+    const marks = this.markOf(id);
+    if (marks.repaired) return [];
+    marks.repaired = true;
     const appended: SessionEntry[] = [];
     const path = pathTo(state, state.leaf);
     const results = new Set(
@@ -487,6 +522,8 @@ export class SessionLogStore {
   async delete(id: string): Promise<void> {
     this.index.delete(id);
     this.loaded.delete(id);
+    this.marks.delete(id);
+    this.lastOpened.delete(id);
     const dir = this.dir(id);
     if (!existsSync(dir)) return;
     const doomed = `${dir}.deleting`;
@@ -523,8 +560,6 @@ function buildState(header: SessionHeader, entries: SessionEntry[], bytes: numbe
     title: 'New session',
     preview: '',
     filing: null,
-    frozen: false,
-    repaired: false,
   };
   for (const entry of entries) applyEntry(state, entry);
   return state;

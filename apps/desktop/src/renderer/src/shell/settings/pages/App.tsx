@@ -30,7 +30,6 @@ import {
   disableApp,
   enableApp,
   getTrust,
-  listConnectors,
   listSchedules,
   listSessions,
   revokeApp,
@@ -54,34 +53,28 @@ const STATE: Record<AppCatalogEntry['state'], [string, string]> = {
 
 export function AppPage({
   app,
+  connectors,
   onAppsChanged,
+  onConnectorsChanged,
 }: {
   app: AppCatalogEntry;
+  connectors: ConnectorInfo[];
   onAppsChanged: () => void;
+  onConnectorsChanged: () => void;
 }) {
   const id = app.manifest.id;
   const plugin = isPlugin(app.manifest);
-  const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [trust, setTrustState] = useState<TrustState | null>(null);
   const [grantsKey, setGrantsKey] = useState(0);
 
-  const refreshConnectors = () =>
-    void listConnectors()
-      .then(setConnectors)
-      .catch(() => {});
   const refresh = () => {
-    refreshConnectors();
     void listSchedules().then((rows) => setSchedules(rows.filter((r) => r.app === id)));
     void listSessions().then((rows) => setSessions(rows.filter((s) => s.app === id)));
     void getTrust().then(setTrustState);
   };
-  useEffect(() => {
-    refresh();
-    const timer = setInterval(refreshConnectors, 2000);
-    return () => clearInterval(timer);
-  }, [id]);
+  useEffect(refresh, [id]);
 
   const flipSkip = async () => {
     if (!trust) return;
@@ -240,7 +233,7 @@ export function AppPage({
                     })),
                   ]}
                   onPick={(connector) => {
-                    if (connector) void attachConnector(id, connector).then(refreshConnectors);
+                    if (connector) void attachConnector(id, connector).then(onConnectorsChanged);
                   }}
                   minWidth={200}
                 />
@@ -288,13 +281,13 @@ export function AppPage({
                   <SettingsButton
                     icon={<CloseGlyph size={11} />}
                     label="Detach"
-                    onClick={() => void detachConnector(id, c.config.id).then(refreshConnectors)}
+                    onClick={() => void detachConnector(id, c.config.id).then(onConnectorsChanged)}
                   />
                   <span
                     className="hs-tog"
                     data-on={off ? 'false' : 'true'}
                     onClick={() =>
-                      void setConnectorDisabled(id, c.config.id, !off).then(refreshConnectors)
+                      void setConnectorDisabled(id, c.config.id, !off).then(onConnectorsChanged)
                     }
                   >
                     <i />

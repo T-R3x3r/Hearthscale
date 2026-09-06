@@ -7,7 +7,7 @@
  * second.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { AppCatalogEntry, TierBundle } from '@hearthscale/contract';
+import type { AppCatalogEntry, ConnectorInfo, TierBundle } from '@hearthscale/contract';
 import { GearGlyph, SideNarrowGlyph, SideWideGlyph, Tip } from '@hearthscale/ui';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { appOfPage, pageName } from './corePages.tsx';
@@ -29,6 +29,7 @@ export function SettingsView(props: {
   /** The search results while the query has text; null otherwise. */
   hits: SettingsHit[] | null;
   apps: AppCatalogEntry[];
+  connectors: ConnectorInfo[];
   bundle: TierBundle | null;
   collapsed: boolean;
   onToggleCollapsed: () => void;
@@ -36,6 +37,7 @@ export function SettingsView(props: {
   onQuery: (query: string) => void;
   onClose: () => void;
   onAppsChanged: () => void;
+  onConnectorsChanged: () => void;
 }) {
   const keyOverrides = useKeybindingOverrides();
   const sidebarCombo = bindingOf('sidebar.toggle', keyOverrides);
@@ -156,7 +158,13 @@ export function SettingsView(props: {
   ) : props.page === 'schedules' ? (
     <SchedulesPage />
   ) : app ? (
-    <AppPage key={app.manifest.id} app={app} onAppsChanged={props.onAppsChanged} />
+    <AppPage
+      key={app.manifest.id}
+      app={app}
+      connectors={props.connectors}
+      onAppsChanged={props.onAppsChanged}
+      onConnectorsChanged={props.onConnectorsChanged}
+    />
   ) : null;
 
   return (

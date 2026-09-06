@@ -240,6 +240,7 @@ export function Shell() {
             .then(setProjects)
             .catch(() => {});
         }
+        if (event.type === 'connector/status') refreshConnectors();
         if (
           event.type === 'app/enabled' ||
           event.type === 'app/disabled' ||
@@ -318,6 +319,7 @@ export function Shell() {
           const list = await refreshSessions();
           const catalog = await listApps();
           setApps(catalog);
+          refreshConnectors();
           setProjects(await listProjects());
           setRunning(new Set((await getHello()).running ?? []));
           setUnread((s) => new Set([...s].filter((id) => list.some((row) => row.id === id))));
@@ -911,6 +913,7 @@ export function Shell() {
                 reveal={settings.reveal}
                 hits={settingsHits}
                 apps={apps}
+                connectors={connectors}
                 bundle={bundle}
                 collapsed={collapsed}
                 onToggleCollapsed={() => setCollapsed((c) => !c)}
@@ -918,6 +921,7 @@ export function Shell() {
                 onQuery={setSettingsQuery}
                 onClose={closeSettings}
                 onAppsChanged={() => void listApps().then(setApps)}
+                onConnectorsChanged={refreshConnectors}
               />
             ) : (
               <>
