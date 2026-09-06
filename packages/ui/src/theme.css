@@ -221,6 +221,9 @@
   --accent-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
     0 2px 8px rgba(240, 138, 18, 0.35);
+  /* The turn mark's gradient stops: the 22% and 72% stops of --accent-grad. */
+  --mark-hi: #ffd77e;
+  --mark-lo: #ef8409;
   --bubu: #f4f5f6;
   --bubut: #101115;
   --buba: #1f2026;
@@ -330,6 +333,7 @@
   --tiprgb: 252 252 253;
   --tipa: 0.86;
   --tipline: rgba(20, 20, 30, 0.12);
+  --grain: 0.01;
   --btnhov: rgba(120, 127, 145, 0.2);
   --capt: #b0b5be;
   --scroll: rgba(0, 0, 0, 0.18);
@@ -340,8 +344,9 @@
   --wshadow: 0 2px 8px rgba(95, 72, 40, 0.08), -8px 10px 48px rgba(95, 72, 40, 0.12);
 }
 
-/* Shell structural rules — hover surfaces, popups, animation grammar. All
- * token-driven; nothing here names a literal color. */
+/* Shell structural rules — hover surfaces, popups, animation grammar. No rule
+ * here names a hue: every colour comes from a token, and the only literals are
+ * the neutral black and white alphas that build gloss, shadow and masks. */
 .hs-shell a {
   color: var(--accent);
 }
@@ -734,10 +739,9 @@
 }
 .hs-tog[data-on='true'] {
   background: var(--accent);
-  border-color: rgba(255, 255, 255, 0.22);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.5),
-    0 2px 8px rgba(240, 138, 18, 0.28);
+  /* --accent-shadow carries the ring, so the border must not draw a second. */
+  border-color: transparent;
+  box-shadow: var(--accent-shadow);
 }
 .hs-tog i {
   width: 19px;
@@ -752,7 +756,7 @@
 }
 .hs-tog[data-on='true'] i {
   transform: translateX(15px);
-  background: #241505;
+  background: var(--accent-ink);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 

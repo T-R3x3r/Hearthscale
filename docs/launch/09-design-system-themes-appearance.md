@@ -1201,6 +1201,33 @@ sees one axis. The generator emits it too.
 the send button's label is legible, the status marks are the colourway's, the turn mark
 at the end of a reply is green, and the background blob field matches `moss`.
 
+**Notes from the build (2026-09-06).**
+
+- The comment heading the shell structural rules cannot claim "nothing here names a
+  literal color" even after the accent hard-codes go, because the knob's gloss, the
+  slider thumb's shadow and the shimmer mask still carry neutral black and white alphas
+  that belong to the depth and material axes of slices 4 and 5; it therefore states the
+  narrower truth, that no rule there names a hue.
+- `.hs-tog[data-on='true']` carried a third literal, `border-color: rgba(255,255,255,.22)`,
+  which is the ring `--accent-shadow` already draws; the border is set to `transparent`
+  so the token supplies the whole edge, as it does on the send button.
+- The status marks keep semantic hues — red, amber and green have to read as themselves
+  whatever the accent is — so the generator writes them from a fixed hue and saturation
+  at the scheme's lightness rather than from the seed.
+- The "Inferred, not verified" line above, that the generator writes four blob layers and
+  35 declarations against the hand-authored six and 36, is superseded here: the generator
+  now writes six blob layers and 41 declarations per scheme, more than any bundled sheet
+  declares, and slice 11 regenerates the three bundled colourways onto that set.
+- No bundled colourway declares `--ok`, `--warn`, `--mark-hi` or `--mark-lo`, and only
+  `ember` declares `--bad`, so the turn mark stays Hearthscale orange under `ember`,
+  `moss` and `ocean` until slice 11 regenerates them; F16 closes for a made colourway
+  here and for the bundled three there.
+
+*Found while building, 2026-09-06:* `TurnMark` is rendered by nothing in the
+desktop — the transcript's rail draws its own marks — and appears only in its
+`.design-sync` preview, so F16's fix is visible there and in any surface that
+adopts the component, not at the end of a reply today.
+
 ### 4. Shape, depth and the class hooks — [agent]
 
 **Goal.** Radius, border width and shadow flow through variables, a theme can reach

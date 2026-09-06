@@ -47,6 +47,22 @@ const LADDER: Record<'light' | 'dark', Record<string, Step>> = {
   },
 };
 
+/** The status marks. Their hues are semantic — red, amber and green have to
+ *  read as themselves whatever the accent is — so only the lightness follows
+ *  the scheme. */
+const STATUS: Record<'light' | 'dark', Record<'ok' | 'warn' | 'bad', Hsl>> = {
+  light: {
+    ok: { h: 131, s: 54, l: 40 },
+    warn: { h: 36, s: 71, l: 42 },
+    bad: { h: 9, s: 62, l: 47 },
+  },
+  dark: {
+    ok: { h: 128, s: 49, l: 49 },
+    warn: { h: 41, s: 72, l: 48 },
+    bad: { h: 10, s: 64, l: 54 },
+  },
+};
+
 export function parseHex(hex: string): Hsl {
   const clean = hex.replace('#', '');
   const to = (i: number) => parseInt(clean.slice(i, i + 2), 16) / 255;
@@ -101,7 +117,7 @@ function rgba(c: Hsl, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-/** The blob stack behind the shell: the accent hue at four sizes, faint. */
+/** The blob stack behind the shell: the accent hue at six sizes, faint. */
 function blobs(seed: Hsl, scheme: 'light' | 'dark'): string {
   const strong = scheme === 'light' ? 1 : 0.32;
   const layer = (
@@ -124,20 +140,35 @@ function blobs(seed: Hsl, scheme: 'light' | 'dark'): string {
     layer('480px 600px', '9% 50%', warm, 0.3, 0.16),
     layer('560px 200px', '62% 0%', pale, 0.4, 0.2),
     layer('420px 460px', '2% 102%', light, 0.3, 0.14),
+    layer('600px 230px', '45% -8%', warm, 0.32, 0.16),
+    layer('520px 210px', '88% -6%', light, 0.34, 0.18),
   ].join(',\n');
 }
 
-/** The accent's own gradient: near-white through the accent into its shade.
- *  Identical in both schemes, as the bundled colourways are. */
+const ACCENT_OFFSETS = ['0%', '22%', '48%', '72%', '100%'];
+
+/** The five stops of the accent's own ramp, in `ACCENT_OFFSETS` order:
+ *  near-white, through the accent, into its shade. */
+function accentStops(seed: Hsl): Hsl[] {
+  const stop = (l: number, s: number): Hsl => ({ ...seed, s: Math.min(100, s), l });
+  return [
+    stop(89, seed.s * 0.6),
+    stop(75, seed.s * 0.95),
+    stop(61, seed.s + 10),
+    stop(50, seed.s + 14),
+    stop(40, seed.s + 8),
+  ];
+}
+
+/** The accent's own gradient. Identical in both schemes, as the bundled
+ *  colourways are. */
 function accentGradient(seed: Hsl, muted: boolean): string {
-  const stop = (l: number, s: number) => hex({ ...seed, s: muted ? s * 0.55 : s, l });
+  const stops = accentStops(seed).map(
+    (c, i) => `${hex(muted ? { ...c, s: c.s * 0.55 } : c)} ${ACCENT_OFFSETS[i]}`,
+  );
   return `radial-gradient(
     95% 130% at 50% 96%,
-    ${stop(89, Math.min(100, seed.s * 0.6))} 0%,
-    ${stop(75, Math.min(100, seed.s * 0.95))} 22%,
-    ${stop(61, Math.min(100, seed.s + 10))} 48%,
-    ${stop(50, Math.min(100, seed.s + 14))} 72%,
-    ${stop(40, Math.min(100, seed.s + 8))} 100%
+    ${stops.join(',\n    ')}
   )`;
 }
 
@@ -158,6 +189,11 @@ function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
     ? { ...seed, l: Math.min(seed.l, 52) }
     : { ...seed, l: Math.max(seed.l, 58) };
   const white = { h: seed.h, s: 0, l: 100 };
+  // The ink that sits on the accent fill: the accent's hue dropped almost to
+  // black, so a label on it reads in either scheme.
+  const accentInk = { ...seed, s: seed.s * 0.7, l: 8 };
+  const stops = accentStops(seed);
+  const status = STATUS[scheme];
 
   const lines = [
     `--bg: ${hex(at('bg'))};`,
@@ -179,12 +215,18 @@ function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
     `--hov: ${rgba(accent, light ? 0.12 : 0.13)};`,
     `--act: ${light ? rgba(white, 0.55) : rgba(accent, 0.2)};`,
     `--btnhov: ${rgba(accent, 0.2)};`,
+    `--ok: ${hex(status.ok)};`,
+    `--warn: ${hex(status.warn)};`,
+    `--bad: ${hex(status.bad)};`,
     `--scroll: ${rgba(ink, light ? 0.18 : 0.16)};`,
     `--scrollhov: ${rgba(ink, 0.34)};`,
     `--accent: ${hex(accent)};`,
     `--accent-grad: ${accentGradient(seed, false)};`,
     `--accent-grad-off: ${accentGradient(seed, true)};`,
     `--accent-shadow:\n    inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),\n    0 2px 8px ${rgba(accent, 0.35)};`,
+    `--accent-ink: ${hex(accentInk)};`,
+    `--mark-hi: ${hex(stops[1])};`,
+    `--mark-lo: ${hex(stops[3])};`,
     `--bubu: ${hex({ ...seed, s: seed.s * 0.45, l: light ? 11 : 96 })};`,
     `--bubut: ${hex({ ...seed, s: seed.s * 0.4, l: light ? 97 : 7 })};`,
     `--buba: ${hex({ ...seed, s: seed.s * 0.45, l: light ? 93 : 10 })};`,
@@ -192,12 +234,12 @@ function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
     `--tiprgb: ${triplet(tip)};`,
     `--tipa: ${light ? 0.86 : 0.32};`,
     `--tipline: ${rgba(ink, light ? 0.12 : 0.16)};`,
+    `--grain: ${light ? '0.01' : '0.02'};`,
     `--glimmer: ${rgba(light ? white : ink, light ? 0.95 : 0.5)};`,
     `--barbg: ${rgba(light ? at('capt') : at('bg'), light ? 0.3 : 0.32)};`,
     light
       ? `--wshadow: 0 2px 8px ${rgba(ink, 0.08)}, -8px 10px 48px ${rgba(ink, 0.12)};`
       : '--wshadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.45);',
-    ...(light ? [] : ['--grain: 0.02;']),
   ];
 
   return `/* ${name}, ${scheme}: generated from one accent. Token values only. */

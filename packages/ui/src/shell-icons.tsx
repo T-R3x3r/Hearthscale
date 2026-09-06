@@ -406,8 +406,8 @@ export function TurnMark() {
     <svg width={19} height={15} viewBox="9 14 46 36">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffd77e" />
-          <stop offset="1" stopColor="#ef8409" />
+          <stop offset="0" stopColor="var(--mark-hi)" />
+          <stop offset="1" stopColor="var(--mark-lo)" />
         </linearGradient>
       </defs>
       <g fill={`url(#${id})`}>
