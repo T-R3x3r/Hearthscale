@@ -1,15 +1,8 @@
-import type { TierBundle } from '@hearthscale/contract';
+import type { ModelCatalog } from '@hearthscale/contract';
 import { InfoRow, SettingsTitle } from '@hearthscale/ui';
 
-export function ProvidersPage({ bundle }: { bundle: TierBundle | null }) {
-  const cloudProviders = [
-    ...new Set(
-      (bundle?.models ?? [])
-        .filter((m) => m.location === 'cloud')
-        .map((m) => m.id.split(':')[1]?.split('/')[0] ?? 'provider'),
-    ),
-  ];
-  const localCount = (bundle?.models ?? []).filter((m) => !m.location).length;
+export function ProvidersPage({ catalog }: { catalog: ModelCatalog | null }) {
+  const installed = (catalog?.models ?? []).filter((m) => m.state !== 'absent').length;
 
   return (
     <>
@@ -18,12 +11,9 @@ export function ProvidersPage({ bundle }: { bundle: TierBundle | null }) {
         id="device"
         title="This device"
         value={
-          bundle ? `${localCount} model${localCount === 1 ? '' : 's'} installed` : 'Not reachable'
+          catalog ? `${installed} model${installed === 1 ? '' : 's'} installed` : 'Not reachable'
         }
       />
-      {cloudProviders.map((p) => (
-        <InfoRow key={p} title={p} value="Connected" />
-      ))}
     </>
   );
 }

@@ -746,10 +746,8 @@ export class AppSupervisor {
         }
         layers.push(...this.userLayers);
         const skills = [...host.skills.values(), ...this.userSkills.values()];
-        const contextTokens = await this.options.inference
-          .ensure()
-          .then((m) => m.contextTokens)
-          .catch(() => 16_384);
+        const inference = this.options.inference;
+        const contextTokens = inference.window(inference.resolve('chat').model);
         return composePrompt(layers, skills, contextTokens);
       },
       tools: async () => {

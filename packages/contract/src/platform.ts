@@ -7,6 +7,7 @@
  * This file is surface-facing protocol and must stay free of Node imports —
  * browser renderers import it directly.
  */
+import type { CatalogModelState } from './control.ts';
 import type { ToolCall } from './generation.ts';
 
 /** The session API major. A peer on another major is told so and fails
@@ -214,6 +215,9 @@ export interface AssistantEntry extends TreeEntryBase {
   inference: string;
   /** What fenced the turn's tool calls. */
   sandbox: 'core' | 'none' | `app:${string}`;
+  /** The engine's own token counts for the call this entry closes; a
+   *  measurement, so a surface reads it instead of counting characters. */
+  usage?: { promptTokens: number; completionTokens: number };
   stop: AssistantStop;
   error?: string;
   /** The surface that aborted, on `stop: 'cancelled'`. */
@@ -426,6 +430,14 @@ export type PlatformEvent =
   | { type: 'grant/changed' }
   | { type: 'project/changed' }
   | { type: 'connector/status'; connector: string; state: ConnectorState; error?: string }
+  /** A model's load state moved, relayed from the engine's own stream;
+   *  `progress` fills while the weights download. */
+  | {
+      type: 'model/residency';
+      modelId: string;
+      state: CatalogModelState;
+      progress?: { receivedBytes: number; totalBytes: number };
+    }
   /** An install-wide reader promotion changed: the readers settings row
    *  refetches which app serves which extension. */
   | { type: 'reader/changed' }

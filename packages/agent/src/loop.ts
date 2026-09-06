@@ -16,6 +16,8 @@ export type TurnStep =
       text: string;
       toolCalls?: ToolCall[];
       finish: 'stop' | 'length' | 'tool_calls';
+      /** The engine's own token counts, when the provider reported them. */
+      usage?: { promptTokens: number; completionTokens: number };
     }
   | {
       type: 'consent';
@@ -39,6 +41,9 @@ export type TurnStep =
       type: 'finished';
       reason: 'stop' | 'length' | 'cancelled' | 'error';
       error?: string;
+      /** The code the provider's refusal named, so a caller keys on it
+       *  instead of reading the message. */
+      code?: string;
       /** Text streamed before a cancel or error cut the reply. */
       partialText?: string;
     };
@@ -97,6 +102,7 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnStep> {
     let text = '';
     let calls: ToolCall[] = [];
     let finish: 'stop' | 'length' | 'tool_calls' = 'stop';
+    let usage: { promptTokens: number; completionTokens: number } | undefined;
     try {
       for await (const chunk of provider.complete(request, signal)) {
         if (chunk.delta.content) {
@@ -105,27 +111,29 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnStep> {
         }
         if (chunk.delta.toolCalls) calls = chunk.delta.toolCalls;
         if (chunk.finishReason) finish = chunk.finishReason;
+        if (chunk.usage) usage = chunk.usage;
       }
     } catch (e) {
       if (signal.aborted) {
         yield { type: 'finished', reason: 'cancelled', partialText: text || undefined };
       } else {
+        const code = e instanceof Error ? (e as Error & { code?: unknown }).code : undefined;
         yield {
           type: 'finished',
           reason: 'error',
           error: e instanceof Error ? e.message : String(e),
+          ...(typeof code === 'string' && { code }),
           partialText: text || undefined,
         };
       }
       return;
     }
 
-    // Calls are recorded only when they will execute: a call without a
-    // result is a malformed transcript (a length-cut runaway can carry
-    // dozens of unexecuted duplicates). An empty reply is not appended
-    // either — an empty assistant turn teaches the model to answer with
-    // nothing.
-    const executing = finish === 'tool_calls' && calls.length > 0;
+    // A proposed call executes whatever ended the reply. Calls are
+    // recorded only when they will execute: a call without a result is a
+    // malformed transcript. An empty reply is not appended either — an
+    // empty assistant turn teaches the model to answer with nothing.
+    const executing = calls.length > 0;
     if (text || executing) {
       messages.push({
         role: 'assistant',
@@ -137,6 +145,7 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnStep> {
         text,
         ...(executing && { toolCalls: calls }),
         finish: executing ? 'tool_calls' : finish === 'length' ? 'length' : 'stop',
+        ...(usage && { usage }),
       };
     }
 

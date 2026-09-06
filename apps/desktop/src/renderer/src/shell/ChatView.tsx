@@ -474,22 +474,6 @@ interface ShellMsg {
  *  shapes the thread renders. Entries with no visible role — consent
  *  records, parts, out-of-tree state — stay in the log and out of the
  *  view. */
-/** Each entry's share of the serialised history, counted once per entry
- *  object and summed over whichever path is current. */
-const entryChars = new WeakMap<SessionEntry, number>();
-function historyCharsOf(entries: SessionEntry[]): number {
-  let total = 0;
-  for (const entry of entries) {
-    let chars = entryChars.get(entry);
-    if (chars === undefined) {
-      chars = JSON.stringify(entriesToMessages([entry])).length - 2;
-      entryChars.set(entry, chars);
-    }
-    total += chars;
-  }
-  return total;
-}
-
 function entriesToMessages(entries: SessionEntry[]): ChatMessage[] {
   const messages: ChatMessage[] = [];
   for (const entry of entries) {
@@ -536,7 +520,8 @@ export interface ChatViewProps {
   forkedFrom: { id: string; title: string } | null;
   subscribeTurn: (fn: (event: PlatformEvent) => void) => () => void;
   model?: string;
-  contextTokens: number;
+  /** The resolved model's context window; null draws no ring at all. */
+  contextTokens: number | null;
   onCtxClick: (e: ReactMouseEvent<HTMLElement>) => void;
   /** The composer's `+`: attachments and the app's connectors. */
   onPlusClick: (e: ReactMouseEvent<HTMLElement>) => void;
@@ -816,17 +801,31 @@ export function ChatView(props: ChatViewProps) {
     });
   }, [props.subscribeTurn, resetTurn, loadEntries, mergeStash]);
 
-  const chatMessages = useMemo(() => entriesToMessages(entries), [entries]);
+  // What the window holds: the engine's own count for the last reply, and
+  // an estimate of the characters appended since it. A session with no
+  // reply yet estimates the lot.
+  const contextPct = useMemo(() => {
+    if (props.contextTokens === null) return null;
+    let measured = 0;
+    let since = 0;
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const entry = entries[i];
+      if (entry.type === 'assistant' && entry.usage) {
+        measured = entry.usage.promptTokens + entry.usage.completionTokens;
+        since = i + 1;
+        break;
+      }
+    }
+    const chars =
+      JSON.stringify(entriesToMessages(entries.slice(since))).length + streamText.length;
+    const used = measured + chars / 4;
+    return Math.min(100, Math.round((used * 100) / Math.max(1, props.contextTokens)));
+  }, [entries, streamText, props.contextTokens]);
 
-  // Rough context estimate against the chat model, for the composer ring.
-  // The history's character count is settled between turns; only the live
-  // stream length moves per token.
-  const historyChars = useMemo(() => historyCharsOf(entries), [entries]);
+  const onContextPct = props.onContextPct;
   useEffect(() => {
-    const chars = historyChars + streamText.length;
-    const pct = Math.min(100, Math.round(((chars / 4) * 100) / Math.max(1, props.contextTokens)));
-    props.onContextPct(pct);
-  }, [historyChars, streamText, props.contextTokens]);
+    if (contextPct !== null) onContextPct(contextPct);
+  }, [contextPct, onContextPct]);
 
   /** The branch tip as this view knows it; a send names it so a tip moved
    *  by another surface is refused rather than built on. */
@@ -1324,8 +1323,7 @@ export function ChatView(props: ChatViewProps) {
                 }}
                 onCtxClick={props.onCtxClick}
                 onPlusClick={props.onPlusClick}
-                messages={chatMessages}
-                contextTokens={props.contextTokens}
+                contextPct={contextPct}
               />
               {!empty && <div style={{ height: 10, flex: 'none' }} />}
             </div>
@@ -1357,8 +1355,7 @@ function Composer({
   onStop,
   onCtxClick,
   onPlusClick,
-  messages,
-  contextTokens,
+  contextPct,
 }: {
   draft: string;
   onDraftChange: (text: string) => void;
@@ -1369,8 +1366,8 @@ function Composer({
   onStop: () => void;
   onCtxClick: (e: ReactMouseEvent<HTMLElement>) => void;
   onPlusClick: (e: ReactMouseEvent<HTMLElement>) => void;
-  messages: ChatMessage[];
-  contextTokens: number;
+  /** How full the window is, or null where there is no window to fill. */
+  contextPct: number | null;
 }) {
   return (
     <div
@@ -1472,20 +1469,22 @@ function Composer({
           <AttachPlusGlyph size={16} />
         </span>
         <span style={{ flex: 1 }} />
-        <span
-          onClick={onCtxClick}
-          style={{
-            position: 'relative',
-            display: 'grid',
-            placeItems: 'center',
-            width: 26,
-            height: 26,
-            marginRight: 4,
-            cursor: 'pointer',
-          }}
-        >
-          <ContextRing messages={messages} contextTokens={contextTokens} />
-        </span>
+        {contextPct !== null && (
+          <span
+            onClick={onCtxClick}
+            style={{
+              position: 'relative',
+              display: 'grid',
+              placeItems: 'center',
+              width: 26,
+              height: 26,
+              marginRight: 4,
+              cursor: 'pointer',
+            }}
+          >
+            <ContextRing pct={contextPct} />
+          </span>
+        )}
         {running ? (
           <span
             onClick={onStop}
@@ -1546,15 +1545,7 @@ function Composer({
   );
 }
 
-function ContextRing({
-  messages,
-  contextTokens,
-}: {
-  messages: ChatMessage[];
-  contextTokens: number;
-}) {
-  const chars = JSON.stringify(messages).length;
-  const pct = Math.min(100, Math.round(((chars / 4) * 100) / Math.max(1, contextTokens)));
+function ContextRing({ pct }: { pct: number }) {
   return (
     <svg width={18} height={18} viewBox="0 0 20 20" style={{ transform: 'rotate(-90deg)' }}>
       <circle cx={10} cy={10} r={7.5} fill="none" stroke="var(--tipline)" strokeWidth={2.4} />

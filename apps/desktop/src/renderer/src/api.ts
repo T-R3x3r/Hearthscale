@@ -14,6 +14,7 @@ import type {
   ConnectorInfo,
   Grant,
   GrantCapability,
+  ModelCatalog,
   PlatformEvent,
   PlatformHello,
   ProjectRecord,
@@ -72,6 +73,10 @@ export const removeLeftover = (id: string) =>
   api<{ removed: boolean; sessions: number }>(`/app/leftover/${id}`, { method: 'DELETE' });
 
 export const listApps = () => api<AppCatalogEntry[]>('/app');
+
+/** The engine's catalogue, relayed: the library and what is loaded, in one
+ *  document. The renderer never opens its own connection to the engine. */
+export const getInferenceModels = () => api<ModelCatalog>('/inference/models');
 
 export const enableApp = (id: string) =>
   api<AppCatalogEntry>(`/app/${id}/enable`, { method: 'POST' });

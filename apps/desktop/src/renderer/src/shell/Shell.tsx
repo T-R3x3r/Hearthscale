@@ -13,13 +13,12 @@ import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import type { ModelInfo, TierBundle } from '@hearthscale/contract';
-import { LOOPBACK_PORT } from '@hearthscale/contract';
 import type {
   AppCatalogEntry,
   Ask,
   AskAnswer,
   ConnectorInfo,
+  ModelCatalog,
   PlatformEvent,
   ProjectRecord,
   SessionSummary,
@@ -29,7 +28,6 @@ import {
   ArchiveGlyph,
   AttachPlusGlyph,
   ChevronDownGlyph,
-  CloudGlyph,
   DocGlyph,
   FolderGlyph,
   GearGlyph,
@@ -61,6 +59,7 @@ import {
   deleteProject,
   deleteSession,
   getHello,
+  getInferenceModels,
   getSession,
   listApps,
   listConnectors,
@@ -123,7 +122,7 @@ interface SessionMemory {
 export function Shell() {
   const [apps, setApps] = useState<AppCatalogEntry[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
-  const [bundle, setBundle] = useState<TierBundle | null>(null);
+  const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem('shell:collapsed') === 'true',
   );
@@ -192,6 +191,17 @@ export function Shell() {
     return list;
   }, []);
 
+  // The catalogue is the platform's to serve; an engine that does not
+  // answer leaves it null, which every model surface reads as no engine.
+  const refreshModels = useCallback(async () => {
+    try {
+      const hello = await getHello();
+      setCatalog(hello.inference === 'ok' ? await getInferenceModels() : null);
+    } catch {
+      setCatalog(null);
+    }
+  }, []);
+
   // One subscription for the window's lifetime; the chat view listens
   // through the fan-out. Session rows update from the stream's own
   // events — the refetch-everything-after-every-turn loop is gone, and a
@@ -241,6 +251,7 @@ export function Shell() {
             .catch(() => {});
         }
         if (event.type === 'connector/status') refreshConnectors();
+        if (event.type === 'model/residency') void refreshModels();
         if (
           event.type === 'app/enabled' ||
           event.type === 'app/disabled' ||
@@ -277,13 +288,14 @@ export function Shell() {
       },
       onReconnect: () => {
         void refreshSessions();
+        void refreshModels();
         void getHello()
           .then((hello) => setRunning(new Set(hello.running ?? [])))
           .catch(() => {});
         for (const listener of listeners.current) listener({ type: 'resync' });
       },
     });
-  }, [refreshSessions]);
+  }, [refreshSessions, refreshModels]);
 
   const subscribeTurn = useCallback((fn: (event: PlatformEvent) => void) => {
     listeners.current.add(fn);
@@ -310,7 +322,7 @@ export function Shell() {
       }),
   });
 
-  // Boot: sessions, the app catalog, and the model bundle. Brief
+  // Boot: sessions, the app catalog, and the model catalogue. Brief
   // retries cover the harness server still binding.
   useEffect(() => {
     void (async () => {
@@ -337,14 +349,9 @@ export function Shell() {
           await new Promise((resolve) => setTimeout(resolve, 500));
         }
       }
-      try {
-        const res = await fetch(`http://127.0.0.1:${LOOPBACK_PORT}/control/bundle`);
-        if (res.ok) setBundle((await res.json()) as TierBundle);
-      } catch {
-        // The inference client's absence surfaces on the first turn.
-      }
+      await refreshModels();
     })();
-  }, [refreshSessions]);
+  }, [refreshSessions, refreshModels]);
 
   useEffect(() => {
     localStorage.setItem('shell:collapsed', String(collapsed));
@@ -364,7 +371,7 @@ export function Shell() {
     return () => clearTimeout(t);
   }, [selSession]);
 
-  // The sidebar draws from the catalog alone, before any bundle arrives.
+  // The sidebar draws from the app catalog alone, before the model catalogue arrives.
   const shellApps: ShellApp[] = useMemo(
     () =>
       apps
@@ -541,20 +548,16 @@ export function Shell() {
   };
 
   const localModels = useMemo(
-    () => (bundle?.models ?? []).filter((m) => m.role === 'chat' && !m.location),
-    [bundle],
+    () => (catalog?.models ?? []).filter((m) => m.role === 'chat'),
+    [catalog],
   );
-  const cloudModels = useMemo(
-    () => (bundle?.models ?? []).filter((m) => m.location === 'cloud'),
-    [bundle],
-  );
-  const defaultModel = localModels[0];
-  const modelId = mem.model ?? session?.model ?? defaultModel?.id;
-  const modelInfo: ModelInfo | undefined = [...localModels, ...cloudModels].find(
-    (m) => m.id === modelId,
-  );
-  const modelIsCloud = modelInfo?.location === 'cloud';
-  const contextTokens = (modelInfo?.contextLength || defaultModel?.contextLength) ?? 16384;
+  const modelId = mem.model ?? session?.model ?? localModels[0]?.id;
+  const modelRow = (catalog?.models ?? []).find((m) => m.id === modelId);
+  // The window the ring measures against: what the engine allocated while
+  // the model is loaded, and the load config it will ask for before that.
+  const contextTokens = modelRow
+    ? (modelRow.instance?.contextLength ?? modelRow.plannedContextLength)
+    : null;
 
   const selApp = apps.find((a) => a.manifest.id === selAppId) ?? null;
   const mainKind = selApp?.manifest.contributes?.main?.kind ?? 'core-session';
@@ -914,7 +917,7 @@ export function Shell() {
                 hits={settingsHits}
                 apps={apps}
                 connectors={connectors}
-                bundle={bundle}
+                catalog={catalog}
                 collapsed={collapsed}
                 onToggleCollapsed={() => setCollapsed((c) => !c)}
                 onPage={setSettingsPage}
@@ -1029,10 +1032,10 @@ export function Shell() {
                   )}
 
                   <span style={{ flex: 1 }} />
-                  {showChat && modelInfo && (
+                  {showChat && (
                     <span
                       className={`hs-tipwrap hs-hovbox${menu?.key === 'model' ? ' hs-boxsel' : ''}`}
-                      onClick={(e) => openMenu('model', e)}
+                      onClick={modelRow ? (e) => openMenu('model', e) : undefined}
                       style={{
                         position: 'relative',
                         display: 'flex',
@@ -1041,15 +1044,11 @@ export function Shell() {
                         height: 26,
                         padding: '0 8px',
                         borderRadius: 6,
-                        cursor: 'pointer',
+                        cursor: modelRow ? 'pointer' : 'default',
                         userSelect: 'none',
                       }}
                     >
-                      {modelIsCloud ? (
-                        <CloudGlyph size={16} style={{ color: 'var(--mut)' }} />
-                      ) : (
-                        <LaptopGlyph size={16} style={{ color: 'var(--mut)' }} />
-                      )}
+                      <LaptopGlyph size={16} style={{ color: 'var(--mut)' }} />
                       <span
                         style={{
                           fontFamily: 'var(--font-mono)',
@@ -1059,17 +1058,15 @@ export function Shell() {
                           textTransform: 'uppercase',
                         }}
                       >
-                        {modelInfo.name}
+                        {modelRow?.name ?? 'No engine'}
                       </span>
-                      <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />
+                      {modelRow && <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />}
                       {menu?.key !== 'model' && (
                         <Tip
                           style={{ top: 32, right: 0 }}
-                          title={modelIsCloud ? 'Runs in the cloud' : 'Runs locally'}
+                          title={modelRow ? 'Runs locally' : 'No engine'}
                           sub={
-                            modelIsCloud
-                              ? `via ${modelId?.split(':')[1]?.split('/')[0] ?? 'provider'}`
-                              : 'on this computer'
+                            modelRow ? 'on this computer' : 'the inference engine is not reachable'
                           }
                         />
                       )}
@@ -1405,25 +1402,6 @@ export function Shell() {
               }}
             />
           ))}
-          {cloudModels.length > 0 && (
-            <>
-              <MDivider />
-              <MSection>CLOUD PROVIDERS</MSection>
-              {cloudModels.map((m) => (
-                <MItem
-                  key={m.id}
-                  icon={<CloudGlyph size={14} />}
-                  label={m.name}
-                  selected={m.id === modelId}
-                  checked={m.id === modelId}
-                  onClick={() => {
-                    patchMem({ model: m.id });
-                    closeMenus();
-                  }}
-                />
-              ))}
-            </>
-          )}
         </MenuSurface>
       )}
 

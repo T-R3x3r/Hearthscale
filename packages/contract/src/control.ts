@@ -20,50 +20,127 @@ export interface HelloResponse {
   outdated?: string;
 }
 
-/** The curated model set installed on this inference host. */
-export interface TierBundle {
-  /** e.g. "top" | "mid" — the curated hardware tiers from the vision doc. */
-  tier: string;
-  /** Bundle version; requesters pin harness behaviour to this. */
-  version: string;
-  models: ModelInfo[];
-}
-
-export interface ModelInfo {
-  id: string;
-  /** Human name for surfaces; the id stays the API handle. */
-  name: string;
-  /** The task the router selects this model for (chat, image, voice, …). */
-  role: string;
-  /** Which tool-call format the model emits — a statement about output
-   *  format, never about execution authority. */
-  toolCallFormat: 'native' | 'generic' | 'none';
-  contextLength: number;
-  /** "cloud" for provider-proxied models. Absent means local — surfaces
-   *  must render cloud models visibly distinct; a cloud path is never
-   *  silent. */
-  location?: 'cloud';
-}
-
-/** Eviction is synchronous — a killed engine process — so it is never an
- *  observable state. */
-export type ModelLoadState = 'cold' | 'loading' | 'resident';
-
-export interface ModelStatus {
-  id: string;
-  state: ModelLoadState;
-  /** 0..1 while `loading`; the desktop UI's loading animation reads this. */
-  progress?: number;
-}
-
-export interface DownloadProgress {
-  modelId: string;
-  receivedBytes: number;
-  totalBytes: number;
-}
-
 export interface HealthStatus {
   ok: boolean;
   /** Engine and host details a requester may show in diagnostics. */
   detail?: string;
+  /** Every engine kind the host knows, with the state of the one it
+   *  selected. */
+  engines: EngineState[];
+  /** Set when a selected engine is not running. */
+  degraded?: boolean;
 }
+
+export interface EngineState {
+  /** The engine kind: `llama.cpp`, `stable-diffusion.cpp`. */
+  name: string;
+  /** The selected build, e.g. `b10825`. */
+  version: string;
+  state: 'running' | 'stopped' | 'failed';
+  reason?: string;
+}
+
+/** The task a model serves. Four values, and no surface admits a fifth. */
+export type CatalogRole = 'chat' | 'utility' | 'vision' | 'image';
+
+export type CatalogModelState =
+  | 'absent'
+  | 'downloading'
+  | 'present'
+  | 'loading'
+  | 'resident'
+  | 'failed'
+  | 'unavailable';
+
+/** What the engine allocated for a loaded model; present only while it is
+ *  loaded. `contextLength` here is the effective window, which `--fit` may
+ *  have made smaller than the plan. */
+export interface ModelInstance {
+  contextLength: number;
+  flashAttention: boolean;
+  loadedAt: number;
+  keepAliveSeconds: number;
+  pinned: boolean;
+  /** The engine's own `timings.predicted_per_second` from its last
+   *  completion, passed through unchanged. */
+  tokensPerSecond?: number;
+}
+
+/** One row of the catalogue: a model this engine serves, in every state
+ *  from absent to resident. */
+export interface CatalogModel {
+  /** `<publisher>/<model>` on this device. */
+  id: string;
+  name: string;
+  role: CatalogRole;
+  engine: string;
+  format: string;
+  quantization: string;
+  sizeBytes: number;
+  /** The raw parameter count the file states, or null. */
+  params: number | null;
+  /** What the weights support, never a budget. */
+  maxContextLength: number | null;
+  /** The load config the host resolved and will ask the engine for. */
+  plannedContextLength: number | null;
+  capabilities: { vision: boolean; tools: boolean };
+  /** Every row this engine serves is on its own device. */
+  location: 'device';
+  /** The provider id recorded on every turn that runs here. */
+  provider: string;
+  state: CatalogModelState;
+  /** On `failed` and `unavailable`: `engine_absent`, `checksum_mismatch`,
+   *  `disk_full`, … */
+  reason?: string;
+  /** While `downloading`. */
+  progress?: DownloadProgressBytes;
+  instance?: ModelInstance;
+  curated: boolean;
+}
+
+export interface DownloadProgressBytes {
+  receivedBytes: number;
+  totalBytes: number;
+}
+
+/** `GET /control/models`: the library and what is loaded, in one document. */
+export interface ModelCatalog {
+  catalogVersion: string;
+  tier: string;
+  /** The `role: "vision"` model that describes images for a text-only
+   *  chat model, or null. */
+  visionModel: string | null;
+  models: CatalogModel[];
+}
+
+export type InferenceErrorCode =
+  | 'contract_version'
+  | 'model_unknown'
+  | 'model_unavailable'
+  | 'context_overflow'
+  | 'no_capacity'
+  | 'engine_failed'
+  | 'upstream_auth'
+  | 'upstream_rate_limit'
+  | 'upstream_unavailable'
+  | 'disk_full'
+  | 'checksum_mismatch'
+  | 'checksum_unavailable'
+  | 'engine_absent'
+  | 'not_approved';
+
+/** Every error body the inference client answers. */
+export interface InferenceError {
+  error: { code: InferenceErrorCode; message: string };
+}
+
+/** The frames on `GET /control/events`. */
+export type ControlEvent =
+  | {
+      type: 'model/residency';
+      modelId: string;
+      state: CatalogModelState;
+      progress?: DownloadProgressBytes;
+    }
+  | { type: 'engine/state'; engines: EngineState[] }
+  | { type: 'catalog/changed' };

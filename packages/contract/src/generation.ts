@@ -57,4 +57,7 @@ export interface ChatCompletionChunk {
   model: string;
   delta: Partial<ChatMessage>;
   finishReason?: 'stop' | 'length' | 'tool_calls';
+  /** The engine's own count for the whole call, carried on the last chunk
+   *  of a stream that asked for it. */
+  usage?: { promptTokens: number; completionTokens: number };
 }

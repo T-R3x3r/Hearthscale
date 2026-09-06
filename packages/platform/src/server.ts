@@ -37,7 +37,8 @@
  *   GET  /app/:id/ui/*             an app's client half, hash-tagged
  *   POST /app/:id/call             the typed pipe to an app's backend
  *   GET  /fs/list · /fs/read       the panel's file browser; deny-read asks
- *   GET  /inference/{health,models,usage}   relayed from the engine (§10)
+ *   GET  /inference/{health,models}   relayed from the engine (§10)
+ *   POST /inference/models/pull    { model } — starts a download on this machine
  *   GET  /v1/models · POST /v1/chat/completions   the OpenAI-compatible relay
  */
 import { execFile } from 'node:child_process';
@@ -207,6 +208,21 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   const emitEntry = (sessionId: string, entry: SessionEntry) =>
     bus.emit({ type: 'entry', sessionId, seq: entry.seq, entry });
 
+  /** What a session runs on, resolved before its first token: the session's
+   *  own model or the `chat` role, the window it composes against, and the
+   *  device model that folds history and names the session. Throws the
+   *  engine's named error, which the caller reports. */
+  const resolveModels = (
+    sessionId: string,
+  ): { providerId: string; model: string; contextTokens: number; summaryModel: string } => {
+    const chat = options.inference.resolve(store.summary(sessionId)?.model ?? 'chat');
+    return {
+      ...chat,
+      contextTokens: options.inference.window(chat.model),
+      summaryModel: options.inference.resolve('utility').model,
+    };
+  };
+
   const app = new Hono<{ Variables: { principal: Principal } }>();
 
   // Every surface is a browser-context client on a different origin (the
@@ -288,11 +304,15 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   const engine = options.inference.provider.baseUrl;
   const relay = async (path: string, init?: RequestInit): Promise<Response> => {
     try {
-      const up = await fetch(`${engine}${path}`, init);
-      const headers: Record<string, string> = {};
+      const headers = {
+        ...(await options.inference.provider.headers()),
+        ...((init?.headers as Record<string, string> | undefined) ?? {}),
+      };
+      const up = await fetch(`${engine}${path}`, { ...init, headers });
+      const answer: Record<string, string> = {};
       const type = up.headers.get('content-type');
-      if (type) headers['content-type'] = type;
-      return new Response(up.body, { status: up.status, headers });
+      if (type) answer['content-type'] = type;
+      return new Response(up.body, { status: up.status, headers: answer });
     } catch {
       return new Response(JSON.stringify({ error: 'inference-unreachable' }), {
         status: 503,
@@ -302,20 +322,59 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   };
   const inferenceRoute: Record<string, string> = {
     health: '/control/health',
-    models: '/control/bundle',
-    usage: '/control/usage',
+    models: '/control/models',
   };
   app.get('/inference/:what', (c) => {
     const upstream = inferenceRoute[c.req.param('what')];
     if (!upstream) return c.json({ error: 'no such inference route' }, 404);
     return relay(upstream);
   });
+
+  // A download is the user's own act on a surface that holds full
+  // authority, so the client asks the platform and the platform speaks
+  // the engine's loopback-only local plane. Progress arrives on the
+  // `model/residency` frame, never as a second shape.
+  app.post('/inference/models/pull', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { model?: unknown };
+    if (typeof body.model !== 'string' || !body.model) {
+      return c.json({ error: { code: 'model_unknown', message: 'model is required' } }, 400);
+    }
+    const remote = options.inference.remoteEngine;
+    if (remote) {
+      return c.json(
+        {
+          error: {
+            code: 'model_unavailable',
+            message: `${body.model} is served by the engine on ${remote}, and its downloads start on that machine`,
+          },
+        },
+        409,
+      );
+    }
+    return relay('/local/models/pull', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ catalogue: body.model }),
+    });
+  });
+
   app.get('/v1/models', () => relay('/v1/models'));
   app.post('/v1/chat/completions', async (c) =>
     relay('/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: await c.req.text(),
+    }),
+  );
+
+  // The engine's load state reaches every surface through the one event
+  // stream a surface already holds.
+  options.inference.onResidency((frame) =>
+    bus.emit({
+      type: 'model/residency',
+      modelId: frame.modelId,
+      state: frame.state,
+      ...(frame.progress && { progress: frame.progress }),
     }),
   );
 
@@ -511,8 +570,12 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (!summary) return c.json({ error: 'no such session' }, 404);
     const agent = await apps.agent(summary.app, id).catch(() => null);
     if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
-    const models = await options.inference.ensure().catch(() => null);
-    if (!models) return c.json({ error: 'inference-unreachable' }, 503);
+    let models: ReturnType<typeof resolveModels>;
+    try {
+      models = resolveModels(id);
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 503);
+    }
     const entry = await maybeCompact(store, id, await agent.prompt(id), {
       provider: options.inference.provider,
       summaryModel: models.summaryModel,
@@ -1566,8 +1629,12 @@ ${styles}
       (e) => e.type === 'assistant' && e.parts.some((p) => p.kind === 'text' && p.text.trim()),
     );
     if (firstUser?.type !== 'user' || firstReply?.type !== 'assistant') return;
-    const models = await options.inference.ensure().catch(() => null);
-    if (!models) return;
+    let utility: { providerId: string; model: string };
+    try {
+      utility = options.inference.resolve('utility');
+    } catch {
+      return;
+    }
     const instructions = [
       'You name conversations for a sidebar.',
       `Answer with a title of two or three words — never more — at most ${TITLE_CHARS} characters, in the language of the message, that says what the conversation is about.`,
@@ -1585,7 +1652,7 @@ ${styles}
     try {
       for await (const chunk of options.inference.provider.complete(
         {
-          model: models.summaryModel,
+          model: utility.model,
           messages: [
             { role: 'system', content: instructions },
             { role: 'user', content: exchange },
@@ -1620,7 +1687,13 @@ ${styles}
     const signal = turn.controller.signal;
     bus.emit({ type: 'turn/started', sessionId });
     try {
-      const models = await options.inference.ensure().catch(async (e: unknown) => {
+      // The model, its provider and its window are resolved once, before
+      // the first token, so every entry this turn appends discloses where
+      // inference actually ran.
+      let models: ReturnType<typeof resolveModels>;
+      try {
+        models = resolveModels(sessionId);
+      } catch (e) {
         const leaf = await store.leaf(sessionId);
         const entry = await store.append(sessionId, {
           type: 'assistant',
@@ -1633,9 +1706,8 @@ ${styles}
           error: e instanceof Error ? e.message : String(e),
         } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
         emitEntry(sessionId, entry);
-        return null;
-      });
-      if (!models) return;
+        return;
+      }
 
       // One recovery per turn: a request the model's window rejects is
       // folded and sent again; a second rejection is the turn's error.
@@ -1750,7 +1822,7 @@ ${styles}
             }
             return messages;
           },
-          model: view.model ?? models.model,
+          model: models.model,
           messages: view.messages,
           signal,
         });
@@ -1772,9 +1844,10 @@ ${styles}
                 type: 'assistant',
                 parts: step.text ? [{ kind: 'text', text: step.text }] : [],
                 ...(step.toolCalls?.length && { toolCalls: step.toolCalls }),
-                model: view.model ?? models.model,
-                inference: options.inference.providerId,
+                model: models.model,
+                inference: models.providerId,
                 sandbox: sandboxLabel(agent.id),
+                ...(step.usage && { usage: step.usage }),
                 stop: step.finish,
               });
               partId = shortId();
@@ -1817,7 +1890,7 @@ ${styles}
                 step.reason === 'error' &&
                 !recovered &&
                 !step.partialText &&
-                /context size|exceed_context/i.test(step.error ?? '')
+                step.code === 'context_overflow'
               ) {
                 overflow = step.error ?? 'the request exceeded the context size';
                 break;
@@ -1826,8 +1899,8 @@ ${styles}
                 await appendTree({
                   type: 'assistant',
                   parts: step.partialText ? [{ kind: 'text', text: step.partialText }] : [],
-                  model: view.model ?? models.model,
-                  inference: options.inference.providerId,
+                  model: models.model,
+                  inference: models.providerId,
                   sandbox: sandboxLabel(agent.id),
                   stop: step.reason === 'cancelled' && turn.stopAs ? turn.stopAs : step.reason,
                   ...(step.error && { error: step.error }),
@@ -1855,8 +1928,8 @@ ${styles}
           await appendTree({
             type: 'assistant',
             parts: [],
-            model: view.model ?? models.model,
-            inference: options.inference.providerId,
+            model: models.model,
+            inference: models.providerId,
             sandbox: sandboxLabel(agent.id),
             stop: 'error',
             error: overflow,

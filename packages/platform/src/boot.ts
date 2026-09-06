@@ -165,6 +165,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     // `hearthd` is the well-known loopback port on this machine.
     let engineDialer: IrohDialer | null = null;
     let engineBaseUrl: string | undefined;
+    let engineEndpointId: string | null = null;
     try {
       const remote = JSON.parse(await readFile(join(dataRoot, 'inference.json'), 'utf8')) as {
         remote?: {
@@ -186,14 +187,15 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
           ...(options.irohWorkerPath && { workerPath: options.irohWorkerPath }),
         });
         engineBaseUrl = await engineDialer.listen();
+        engineEndpointId = remote.remote.endpointId;
       }
     } catch {
       // No remote-engine config; the loopback engine is used.
     }
 
-    const inference = new InferencePlane(
-      engineBaseUrl ? new LoopbackProvider(engineBaseUrl) : undefined,
-    );
+    const inference = engineBaseUrl
+      ? new InferencePlane(new LoopbackProvider(engineBaseUrl), engineEndpointId)
+      : new InferencePlane();
     await inference.probe();
 
     const bus = new EventBus();
@@ -427,6 +429,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
         if (closed) return;
         closed = true;
         if (iroh) await iroh.close();
+        inference.close();
         if (engineDialer) await engineDialer.close();
         scheduler.close();
         await server.close();

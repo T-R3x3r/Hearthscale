@@ -16,8 +16,8 @@ function estimateTokens(messages: ChatMessage[], systemPrompt: string): number {
 
 export interface CompactionOptions {
   provider: InferenceProvider;
-  /** The model that folds history — the bundle's utility model where one
-   *  exists. */
+  /** The model that folds history: the catalogue's `utility` row, which is
+   *  always one on this device, since a fold sends the whole transcript. */
   summaryModel: string;
   /** The chat model's context length; compaction triggers against it. */
   contextTokens: number;

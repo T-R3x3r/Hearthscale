@@ -4,7 +4,7 @@
  * daemon and a real one can exist at once during development.
  */
 import { homedir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 
 export function platformDataRoot(): string {
   if (process.env.HEARTHSCALE_DATA_ROOT) return resolve(process.env.HEARTHSCALE_DATA_ROOT);
@@ -20,6 +20,12 @@ export function platformDataRoot(): string {
       return join(base, 'hearthscale', 'platform');
     }
   }
+}
+
+/** The inference daemon's data root: the platform's own sibling under the
+ *  one Hearthscale root. */
+export function inferenceDataRoot(): string {
+  return join(dirname(platformDataRoot()), 'inference');
 }
 
 /** True when `path` is `root` or lies inside it. Windows paths compare

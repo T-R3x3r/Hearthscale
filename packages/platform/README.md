@@ -18,7 +18,7 @@ process hosts it in-process, and `dev/serve.ts` runs it headless.
 | `src/deny-read.ts`  | the enumerated deny-read set: credentials, key stores, browser profiles, the data root                                                                              |
 | `src/lock.ts`       | the data-root lock: an exclusive SQLite handle the OS releases on death — never a pid in a file                                                                     |
 | `src/secrets.ts`    | the `SecretStore` seam: the OS keychain (`@napi-rs/keyring`), and a fixed-token store for the dev runner                                                            |
-| `src/inference.ts`  | `LoopbackProvider` and `InferencePlane`: models resolved lazily, so an unreachable `hearthd` is a state, not a boot failure                                         |
+| `src/inference.ts`  | `LoopbackProvider` and `InferencePlane`: the catalogue subscription and the role resolver, so an unreachable `hearthd` is a state, not a boot failure                   |
 | `src/apps.ts`       | the app supervisor: the folder scan, enable/disable with consented facts, needs-review on a changed manifest, quarantine, dev-link                                  |
 | `src/host-rpc.ts`   | the JSON-RPC pipe to a forked app host, with per-call timeouts                                                                                                      |
 | `host/app-host.cjs` | the forked host an app's backend runs in, behind the Node permission fence, with the SDK served by a require shim                                                   |
