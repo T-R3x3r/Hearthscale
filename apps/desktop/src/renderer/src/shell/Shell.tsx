@@ -34,7 +34,6 @@ import {
   FolderGlyph,
   GearGlyph,
   LaptopGlyph,
-  Mark,
   MDivider,
   MenuSurface,
   MItem,
@@ -73,6 +72,7 @@ import {
   revokeApp,
   subscribeEvents,
 } from '../api.ts';
+import { AppIcon } from '../appIcons.tsx';
 import { AppMainView } from './AppMainView.tsx';
 import { useBrowserDriver } from '../browserDriver.tsx';
 import { ChatView } from './ChatView.tsx';
@@ -120,8 +120,8 @@ export function Shell() {
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem('shell:collapsed') === 'true',
   );
-  const [openLists, setOpenLists] = useState<Record<string, boolean>>({ chat: true });
-  const [selAppId, setSelAppId] = useState('chat');
+  const [openLists, setOpenLists] = useState<Record<string, boolean>>({});
+  const [selAppId, setSelAppId] = useState<string | null>(null);
   const [selSession, setSelSession] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [menuSession, setMenuSession] = useState<string | null>(null);
@@ -307,12 +307,19 @@ export function Shell() {
       for (let attempt = 0; ; attempt++) {
         try {
           const list = await refreshSessions();
-          setApps(await listApps());
+          const catalog = await listApps();
+          setApps(catalog);
           setProjects(await listProjects());
           setRunning(new Set((await getHello()).running ?? []));
           setUnread((s) => new Set([...s].filter((id) => list.some((row) => row.id === id))));
-          const chatSessions = list.filter((s) => s.app === 'chat');
-          if (chatSessions.length) setSelSession(chatSessions[0].id);
+          // The first enabled app with a main view opens, on its first session.
+          const first =
+            catalog.find((a) => a.state === 'enabled' && a.manifest.contributes?.main)?.manifest
+              .id ?? null;
+          setSelAppId(first);
+          setOpenLists(first ? { [first]: true } : {});
+          const own = list.filter((s) => s.app === first);
+          if (own.length) setSelSession(own[0].id);
           break;
         } catch {
           if (attempt >= 4) break;
@@ -354,13 +361,19 @@ export function Shell() {
         .map((a) => ({
           id: a.manifest.id,
           name: a.manifest.contributes?.main?.title ?? a.manifest.name,
-          logo:
-            a.manifest.id === 'chat' ? <Mark width={18} height={14} /> : <PlugGlyph size={18} />,
+          logo: <AppIcon manifest={a.manifest} size={18} mark={<PlugGlyph size={18} />} />,
           sessions: a.manifest.sessions ?? null,
           projects: a.manifest.projects === true,
         })),
     [apps],
   );
+
+  // The selection follows the catalogue: an app that arrives while none is
+  // selected is selected, and one that leaves hands over to the first.
+  useEffect(() => {
+    if (selAppId && shellApps.some((p) => p.id === selAppId)) return;
+    setSelAppId(shellApps[0]?.id ?? null);
+  }, [shellApps, selAppId]);
 
   const closeMenus = useCallback(() => {
     setMenu((m) => {
@@ -427,7 +440,7 @@ export function Shell() {
   // app's root card, and the answer records the grant.
   const pickFolder = async () => {
     const [path] = await window.hearthscale.pick('folder');
-    if (path) await attachRoot(selAppId, path);
+    if (path && selAppId) await attachRoot(selAppId, path);
   };
 
   const refreshConnectors = () =>
@@ -532,7 +545,7 @@ export function Shell() {
 
   const selApp = apps.find((a) => a.manifest.id === selAppId) ?? null;
   const mainKind = selApp?.manifest.contributes?.main?.kind ?? 'core-session';
-  const showChat = mainKind === 'core-session';
+  const showChat = selApp !== null && mainKind === 'core-session';
   const shellApp = shellApps.find((p) => p.id === selAppId);
   const appName = shellApp?.name ?? selAppId;
   const appLogo = shellApp?.logo;
@@ -699,6 +712,7 @@ export function Shell() {
 
   const ensureSession = async () => {
     if (selSession) return selSession;
+    if (!selAppId) throw new Error('no app to open a session in');
     const s = await createSession(selAppId, pendingProject);
     setPendingProject(null);
     await refreshSessions();
@@ -933,7 +947,7 @@ export function Shell() {
 
                   <span
                     className={appHasSessions ? 'hs-tipwrap hs-hovbox' : undefined}
-                    onClick={appHasSessions ? () => newSession(selAppId) : undefined}
+                    onClick={selAppId && appHasSessions ? () => newSession(selAppId) : undefined}
                     style={{
                       position: 'relative',
                       display: 'flex',
@@ -1110,8 +1124,20 @@ export function Shell() {
                           ) : null
                         }
                       />
-                    ) : (
+                    ) : selAppId ? (
                       <AppMainView app={selAppId} kind={mainKind} />
+                    ) : (
+                      <div
+                        style={{
+                          height: '100%',
+                          display: 'grid',
+                          placeItems: 'center',
+                          fontSize: 15,
+                          color: 'var(--dim)',
+                        }}
+                      >
+                        No app is installed.
+                      </div>
                     )}
                   </div>
                   {showChat && (
@@ -1414,9 +1440,11 @@ export function Shell() {
                   key={c.config.id}
                   label={c.config.id}
                   sub={`${pinned} tool${pinned === 1 ? '' : 's'}`}
-                  onClick={() =>
-                    void setConnectorDisabled(selAppId, c.config.id, !off).then(refreshConnectors)
-                  }
+                  onClick={() => {
+                    if (selAppId) {
+                      void setConnectorDisabled(selAppId, c.config.id, !off).then(refreshConnectors);
+                    }
+                  }}
                   trailing={
                     <span className="hs-tog" data-on={off ? 'false' : 'true'}>
                       <i />

@@ -5,7 +5,8 @@
  */
 import { isPlugin } from '@hearthscale/contract';
 import type { AppCatalogEntry } from '@hearthscale/contract';
-import { BackGlyph, Mark, NavHeader, NavRow, SettingsSearch, UiIcon } from '@hearthscale/ui';
+import { BackGlyph, NavHeader, NavRow, SettingsSearch, UiIcon } from '@hearthscale/ui';
+import { AppIcon } from '../../appIcons.tsx';
 import { CORE_PAGES } from './corePages.tsx';
 
 export function SettingsNav(props: {
@@ -19,14 +20,13 @@ export function SettingsNav(props: {
   onQuery: (query: string) => void;
   onBack: () => void;
 }) {
-  const appIcon = (a: AppCatalogEntry, size: number) =>
-    a.manifest.id === 'chat' ? (
-      <Mark width={size} height={Math.round(size * 0.78)} />
-    ) : isPlugin(a.manifest) ? (
-      <UiIcon name="plugin" size={size} />
-    ) : (
-      <UiIcon name="app" size={size} />
-    );
+  const appIcon = (a: AppCatalogEntry, size: number) => (
+    <AppIcon
+      manifest={a.manifest}
+      size={size}
+      mark={<UiIcon name={isPlugin(a.manifest) ? 'plugin' : 'app'} size={size} />}
+    />
+  );
   const show = (page: string) => !props.visiblePages || props.visiblePages.has(page);
   /** The list page a detail page such as `connectors/<id>` belongs to. */
   const root = props.page.split('/')[0];

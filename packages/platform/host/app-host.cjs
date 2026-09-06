@@ -18,7 +18,6 @@ const toolBodies = new Map();
 /** Dynamic prompt layers: name -> (context) => string. */
 const dynamicLayers = new Map();
 /** Command handlers: id -> run. */
-const commandHandlers = new Map();
 /** Live reader implementations: format id -> read(handle, opts). */
 const readerImpls = new Map();
 let callHandler = null;
@@ -253,15 +252,6 @@ function buildContext(params) {
       },
     },
 
-    commands: {
-      on: async (id, run) => {
-        commandHandlers.set(id, run);
-        return async () => {
-          commandHandlers.delete(id);
-        };
-      },
-    },
-
     onReady: (fn) => {
       readyHooks.push(fn);
     },
@@ -422,13 +412,6 @@ handlers.set('reader.invoke', async ({ id, handle, page }) => {
     text: result && typeof result.text === 'string' ? result.text : '',
     ...(result && result.unreadable ? { unreadable: result.unreadable } : {}),
   };
-});
-
-handlers.set('command', async ({ id, args }) => {
-  const run = commandHandlers.get(id);
-  if (!run) throw new Error(`no handler for command "${id}"`);
-  await run(args ?? undefined);
-  return {};
 });
 
 handlers.set('notice', ({ kind, args }) => {

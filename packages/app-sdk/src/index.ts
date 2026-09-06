@@ -223,9 +223,6 @@ export interface AppContext {
     remove(id: string): Promise<void>;
   };
   notify?(n: { title: string; body: string; session?: string }): Promise<void>;
-  commands: {
-    on(id: string, run: (args?: JsonValue) => Promise<void> | void): Promise<Disposer>;
-  };
   onReady(fn: () => Promise<void> | void): void;
   onDispose(fn: () => Promise<void> | void): void;
 }

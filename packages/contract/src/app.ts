@@ -2,7 +2,8 @@
  * The app contract's shared shapes (`docs/PLATFORM.md` §7). An app is a
  * folder under `<data>/apps/<id>/` with fixed file names — `app.json`
  * (this schema), an optional CommonJS `backend.js`, an optional ES-module
- * `ui.js` with `ui.css`, `skills/`, `prompt/`, `assets/`, `icon.svg`.
+ * `ui.js` with `ui.css`, `skills/`, `prompt/`, `assets/`, and the
+ * `icon.svg` or `icon.png` the manifest's `icon` names.
  * The presence of a file declares the half; there are no configurable
  * entry points.
  *
@@ -46,7 +47,6 @@ export interface AppContributes {
    *  consent cards). */
   main?: {
     title: string;
-    icon?: string;
     kind: 'own' | 'core-session' | 'markdown';
     immersive?: boolean;
   };
@@ -63,13 +63,10 @@ export interface AppContributes {
   corePanels?: ('browser' | 'files' | 'preview')[];
   statusItems?: { id: string; title: string }[];
   settings?: { title: string; fields?: unknown[] };
-  /** Display only; `tool` is an own tool name or `slot:<slot>/<glob>`. */
-  toolViews?: { tool: string; kind?: 'chip' | 'card' }[];
   /** Transcript part kinds the app writes and renders. */
   partKinds?: string[];
   /** App-defined asks, declared as data and drawn by the client. */
   askKinds?: { kind: string; title: string; fields?: unknown[]; choices?: unknown[] }[];
-  commands?: { id: string; title: string; when?: 'session' | 'always' }[];
   /** Standing rhythms disclosed at enable; the core owns the timer. */
   schedules?: {
     id: string;

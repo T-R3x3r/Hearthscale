@@ -82,8 +82,8 @@ async function buildApp(source: string, out: string): Promise<void> {
       await cp(join(source, extra), join(out, extra), { recursive: true });
     }
   }
-  if (existsSync(join(source, 'icon.svg'))) {
-    await cp(join(source, 'icon.svg'), join(out, 'icon.svg'));
+  for (const icon of ['icon.svg', 'icon.png']) {
+    if (existsSync(join(source, icon))) await cp(join(source, icon), join(out, icon));
   }
   if (existsSync(join(source, 'ui.css'))) {
     await cp(join(source, 'ui.css'), join(out, 'ui.css'));

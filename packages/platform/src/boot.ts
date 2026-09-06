@@ -47,8 +47,8 @@ export interface PlatformOptions {
   /** The forked app-host entry (`packages/platform/host/app-host.cjs`),
    *  resolved by the embedder because bundlers move files. */
   appHostPath: string;
-  /** Where the shipped first-party app folders live; `bundled/chat` is
-   *  installed into `<data>/apps/chat` from here. */
+  /** Where the shipped first-party app folders live; each is installed
+   *  into `<data>/apps/<id>` from here. */
   bundledAppsDir?: string;
   /** The design-system build (`packages/ui/dist`), served publicly at
    *  `GET /ui/*` so every app realm draws from the one stylesheet. */
@@ -278,14 +278,6 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       await installBundledApps(options.bundledAppsDir, join(dataRoot, 'apps'));
     }
     await apps.init();
-    // The chat app ships enabled: its enable card belongs to onboarding,
-    // and installing the product is the consent that covers it.
-    if (apps.record('chat') && !apps.enabledIds().includes('chat')) {
-      const state = JSON.parse(
-        await readFile(join(dataRoot, 'apps.json'), 'utf8').catch(() => '{}'),
-      ) as Record<string, unknown>;
-      if (!('chat' in state)) await apps.enable('chat');
-    }
 
     // The pairing broker owns the ticket window and the fingerprint
     // confirm; its ticket is the endpoint address, filled in once the

@@ -318,8 +318,11 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   );
 
   app.post('/session', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { app?: string; project?: unknown };
-    const appId = body.app ?? 'chat';
+    const body = (await c.req.json().catch(() => ({}))) as { app?: unknown; project?: unknown };
+    if (typeof body.app !== 'string' || !body.app) {
+      return c.json({ error: 'app is required' }, 400);
+    }
+    const appId = body.app;
     if (!apps.record(appId)) {
       return c.json({ error: `no app "${appId}"` }, 400);
     }
@@ -1125,7 +1128,11 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const rest = c.req.path.split('/ui/')[1] ?? '';
     const name = decodeURIComponent(rest);
     const allowed =
-      name === 'ui.js' || name === 'ui.css' || name === 'icon.svg' || name.startsWith('assets/');
+      name === 'ui.js' ||
+      name === 'ui.css' ||
+      name === 'icon.svg' ||
+      name === 'icon.png' ||
+      name.startsWith('assets/');
     if (!allowed || name.includes('..')) return c.json({ error: 'no such file' }, 404);
     const dir = apps.appDir(id);
     if (!dir) return c.json({ error: 'no such app' }, 404);
@@ -1142,7 +1149,9 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
           ? 'text/css'
           : name.endsWith('.svg')
             ? 'image/svg+xml'
-            : 'application/octet-stream';
+            : name.endsWith('.png')
+              ? 'image/png'
+              : 'application/octet-stream';
       const etag = record.ui?.hash ? '"' + record.ui.hash + '"' : undefined;
       if (etag && c.req.header('if-none-match') === etag) {
         return c.body(null, 304);
@@ -1251,17 +1260,6 @@ ${styles}
         c.get('principal'),
       );
       return c.json({ value });
-    } catch (e) {
-      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
-    }
-  });
-
-  app.post('/app/:id/command', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { id?: string };
-    if (typeof body.id !== 'string') return c.json({ error: 'id is required' }, 400);
-    try {
-      await apps.command(c.req.param('id'), body.id);
-      return c.json({ ran: true });
     } catch (e) {
       return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
     }

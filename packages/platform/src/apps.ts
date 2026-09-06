@@ -1379,15 +1379,6 @@ export class AppSupervisor {
     return outcome.value;
   }
 
-  async command(id: string, commandId: string): Promise<void> {
-    const record = this.records.get(id);
-    if (!record || !record.enabled) throw new Error('app-disabled');
-    const declared = record.manifest.contributes?.commands?.some((c) => c.id === commandId);
-    if (!declared) throw new Error(`command "${commandId}" is not declared in app.json`);
-    const host = await this.ensureHost(record);
-    await host.rpc.call('command', { id: commandId });
-  }
-
   // ---- Readers (§7.10) --------------------------------------------------
 
   /** An app's reader claims, each extension to the format id that serves

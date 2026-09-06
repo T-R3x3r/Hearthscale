@@ -126,8 +126,7 @@ packages/
                plus the runtime the host serves (defineApp, tool, p) and
                app.schema.json.
   db/          The Drizzle/Postgres layer behind apps/api.
-bundled/
-  chat/        The default chat app, installed into <data>/apps at boot.
+bundled/       First-party apps installed into <data>/apps at boot.
   browser/     The first-party browser app (Slice 8): publishes the `browser`
                connector other apps bind; its tools drive the shell's Chromium.
 examples/

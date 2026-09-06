@@ -16,12 +16,12 @@ import {
   ChevronRightGlyph,
   FolderGlyph,
   GlobeGlyph,
-  Mark,
   PackageGlyph,
   SettingsButton,
   SettingsSearch,
   ToggleRow,
 } from '@hearthscale/ui';
+import { AppIcon } from '../../appIcons.tsx';
 import { getTrust, listApps, listGrants, revokeGrant, setTrust } from '../../api.ts';
 import { baseName, SystemIcon } from '../../fileIcons.tsx';
 import { SiteIcon } from '../../siteIcons.tsx';
@@ -253,7 +253,11 @@ export function GrantGroups({
                   color: 'var(--text)',
                 }}
               >
-                {g.id === 'chat' ? <Mark width={16} height={12} /> : <PackageGlyph size={16} />}
+                <AppIcon
+                  manifest={g.entry?.manifest ?? { id: g.id }}
+                  size={16}
+                  mark={<PackageGlyph size={16} />}
+                />
               </span>
               <span style={{ fontSize: 13.5, fontWeight: 620, color: 'var(--text)' }}>
                 {g.name}

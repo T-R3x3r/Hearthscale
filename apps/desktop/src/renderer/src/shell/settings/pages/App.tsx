@@ -15,7 +15,6 @@ import {
   CloseGlyph,
   InfoRow,
   LockClosedGlyph,
-  Mark,
   SettingsButton,
   SettingsSection,
   SettingsSelect,
@@ -41,6 +40,7 @@ import {
   setTrust,
   type ScheduleRow,
 } from '../../../api.ts';
+import { AppIcon } from '../../../appIcons.tsx';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { GrantGroups } from '../GrantGroups.tsx';
 import { describeSpec } from './Schedules.tsx';
@@ -118,11 +118,11 @@ export function AppPage({
             flex: 'none',
           }}
         >
-          {id === 'chat' ? (
-            <Mark width={38} height={29} />
-          ) : (
-            <UiIcon name={plugin ? 'plugin' : 'app'} size={34} />
-          )}
+          <AppIcon
+            manifest={app.manifest}
+            size={34}
+            mark={<UiIcon name={plugin ? 'plugin' : 'app'} size={34} />}
+          />
         </span>
         <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
           <span style={{ fontSize: 18, fontWeight: 620, color: 'var(--text)' }}>

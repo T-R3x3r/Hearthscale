@@ -90,7 +90,6 @@
           "required": ["title", "kind"],
           "properties": {
             "title": { "type": "string" },
-            "icon": { "type": "string" },
             "kind": { "enum": ["own", "core-session", "markdown"] },
             "immersive": { "type": "boolean" }
           }
@@ -117,10 +116,8 @@
         },
         "statusItems": { "type": "array" },
         "settings": { "type": "object" },
-        "toolViews": { "type": "array" },
         "partKinds": { "type": "array", "items": { "type": "string" } },
         "askKinds": { "type": "array" },
-        "commands": { "type": "array" },
         "schedules": {
           "type": "array",
           "items": {
