@@ -2,6 +2,12 @@
   "$schema": "https://json-schema.org/draft-07/schema#",
   "$id": "https://hearthscale.com/app.schema.json",
   "title": "Hearthscale app manifest (app.json)",
+  "$defs": {
+    "chatIcon": {
+      "description": "A mark from the transcript's vocabulary, by role name.",
+      "enum": ["back", "brain", "camera", "check", "chevron-down", "alert", "clock", "code", "eye", "globe", "hammer", "image", "keyboard", "click", "scroll", "search", "pen", "terminal", "wrench", "x"]
+    }
+  },
   "type": "object",
   "required": ["id", "name", "version", "api", "disclosures"],
   "additionalProperties": false,

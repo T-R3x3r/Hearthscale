@@ -7,7 +7,9 @@
  * are the shell's own rectangles. Every
  * glyph has a role name, and a drop-in set — a folder of monochrome SVGs
  * named by role — replaces the marks it covers through `setIconSet`, each
- * SVG drawn as a mask in the text colour. The window's caption glyphs, the
+ * SVG drawn as a mask in the text colour. The transcript's marks are a
+ * second vocabulary over the same path table, in `chat-icons.tsx`, with a
+ * store and a setter of their own. The window's caption glyphs, the
  * session status mark and the brand are not icons and have no role.
  */
 import { useId, useSyncExternalStore, type CSSProperties } from 'react';
@@ -21,26 +23,36 @@ export interface GlyphProps {
 /** Role → data URL of the SVG a drop-in set draws for it. */
 export type IconSvgs = Record<string, string>;
 
-let active: IconSvgs | null = null;
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
+/** The live drop-in set for one vocabulary, with the components that
+ *  draw from it subscribed to its changes. */
+export function iconStore() {
+  let active: IconSvgs | null = null;
+  const listeners = new Set<() => void>();
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
   };
-};
+  return {
+    set(next: IconSvgs | null): void {
+      if (next === active) return;
+      active = next;
+      for (const listener of listeners) listener();
+    },
+    use(): IconSvgs | null {
+      return useSyncExternalStore(subscribe, () => active);
+    },
+  };
+}
+
+export type IconStore = ReturnType<typeof iconStore>;
+
+const shell = iconStore();
 
 /** Puts a drop-in set in front of the built-in marks, in place; null
  *  returns to the built-in set alone. */
-export function setIconSet(set: IconSvgs | null): void {
-  if (set === active) return;
-  active = set;
-  for (const listener of listeners) listener();
-}
-
-function useIconSet(): IconSvgs | null {
-  return useSyncExternalStore(subscribe, () => active);
-}
+export const setIconSet = shell.set;
 
 /** A drop-in set's SVG in the text colour: the file is the mask, the
  *  ink is currentColor, so any monochrome SVG fits. */
@@ -71,18 +83,23 @@ function Masked({
   );
 }
 
-/** The active set's mark for a role, or null when it has none. */
-function useMasked(role: string, size: number, style: CSSProperties | undefined) {
-  const svg = useIconSet()?.[role];
+/** The store's mark for a role, or null when its set has none. */
+function useMasked(
+  store: IconStore,
+  role: string,
+  size: number,
+  style: CSSProperties | undefined,
+) {
+  const svg = store.use()?.[role];
   return svg ? <Masked svg={svg} size={size} style={style} /> : null;
 }
 
-/** A Remix Icon by its remixicon.com name. */
-function remix(role: string, name: string, defaultSize = 16) {
+/** A Remix Icon by its remixicon.com name, under a role in one store. */
+export function remixGlyph(store: IconStore, role: string, name: string, defaultSize = 16) {
   const d = REMIX[name];
   if (!d) throw new Error(`remix-paths.ts holds no "${name}"`);
   return function Glyph({ size = defaultSize, style }: GlyphProps) {
-    const alt = useMasked(role, size, style);
+    const alt = useMasked(store, role, size, style);
     if (alt) return alt;
     return (
       <svg width={size} height={size} viewBox="0 0 24 24" style={{ flex: 'none', ...style }}>
@@ -92,10 +109,13 @@ function remix(role: string, name: string, defaultSize = 16) {
   };
 }
 
+const remix = (role: string, name: string, defaultSize?: number) =>
+  remixGlyph(shell, role, name, defaultSize);
+
 /** One of the shell's own marks: a solid evenodd path on the 20-unit viewBox. */
 function glyph(role: string, d: string) {
   return function Glyph({ size = 16, style }: GlyphProps) {
-    const alt = useMasked(role, size, style);
+    const alt = useMasked(shell, role, size, style);
     if (alt) return alt;
     return (
       <svg width={size} height={size} viewBox="0 0 20 20" style={{ flex: 'none', ...style }}>
@@ -216,6 +236,37 @@ export const TreeChevronGlyph = remix('tree-chevron', 'arrow-right-s-line');
 export const TuneGlyph = remix('tune', 'equalizer-fill');
 /** Copy a message. @category Icons */
 export const CopyGlyph = remix('copy', 'file-copy-fill', 13);
+/** The permission level Manual. @category Icons */
+export const LevelManualGlyph = remix('level-manual', 'hand');
+/** The permission level Auto. @category Icons */
+export const LevelAutoGlyph = remix('level-auto', 'shield-check-fill');
+/** The permission level Skip all: an empty shield, stopping nothing. @category Icons */
+export const LevelSkipGlyph = remix('level-skip', 'shield-line');
+/** Integrations settings. @category Icons */
+export const IntegrationsGlyph = remix('integrations', 'puzzle-fill');
+/** Skills settings. @category Icons */
+export const SkillsGlyph = remix('skills', 'receipt-fill');
+/** An update ready to download. @category Icons */
+export const UpdateGlyph = remix('update', 'download-2-fill');
+const PROGRESS = [
+  remix('progress-1', 'progress-1-fill'),
+  remix('progress-2', 'progress-2-fill'),
+  remix('progress-3', 'progress-3-fill'),
+  remix('progress-4', 'progress-4-fill'),
+  remix('progress-5', 'progress-5-fill'),
+  remix('progress-6', 'progress-6-fill'),
+  remix('progress-7', 'progress-7-fill'),
+  remix('progress-8', 'progress-8-fill'),
+];
+/** A download under way, as a ring filled in eighths, 1 to 8. @category Icons */
+export function ProgressGlyph({ eighth, size, style }: GlyphProps & { eighth: number }) {
+  const Glyph = PROGRESS[Math.min(8, Math.max(1, Math.round(eighth))) - 1]!;
+  return <Glyph {...(size !== undefined && { size })} {...(style && { style })} />;
+}
+/** Restart to install a downloaded update. @category Icons */
+export const RestartGlyph = remix('restart', 'refresh-fill');
+/** Hearthscale Server's window. @category Icons */
+export const ServerGlyph = remix('server', 'cpu-line');
 /** Close cross, as the tab closers draw it. @category Icons */
 export const CloseGlyph = remix('close', 'close-line', 12);
 /** Browser globe. @category Icons */

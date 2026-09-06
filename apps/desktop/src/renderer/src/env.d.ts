@@ -75,7 +75,12 @@ interface Window {
     listIconSets(): string[];
     loadIconSet(
       folder: string,
-    ): { folder: string; name: string; icons: Record<string, string> } | null;
+    ): {
+      folder: string;
+      name: string;
+      icons: Record<string, string>;
+      chat: Record<string, string>;
+    } | null;
     listFontSets(): string[];
     loadFontSet(folder: string): {
       folder: string;

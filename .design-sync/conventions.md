@@ -113,9 +113,12 @@ session-title fade), `hs-jump` (the scroll-to-latest button).
   The sheet has no close button on purpose — drag it down or tap the backdrop.
 - **Icons come from Remix Icon only.** The shell's vocabulary is
   `shell-icons.tsx`: Remix roles on a 24-unit box, fill variants by default,
-  plus the four sidebar and panel rectangles on a 20-unit box; `icons.tsx` is
-  the landing's 20×20 stroked set. Never mix in another icon set; a missing
-  mark is picked and named on remixicon.com, never substituted.
+  plus the four sidebar and panel rectangles on a 20-unit box. The
+  transcript's tool marks are a second vocabulary in `chat-icons.tsx`, Remix
+  line variants under their own roles, replaced on their own by a drop-in
+  set's `chat/` folder; `icons.tsx` is the landing's 20×20 stroked set. Never
+  mix in another icon set; a missing mark is picked and named on
+  remixicon.com, never substituted.
 - **Brand geometry is fixed.** Use `<Lockup>` for mark + wordmark. Never place
   a bare `<Mark>` beside hand-set text.
 - **One kind of tooltip.** Every hoverable control that needs a label hosts a

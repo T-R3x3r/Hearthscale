@@ -2,7 +2,9 @@
  * Drop-in interface sets, read by the preload. An icon set is a folder under
  * `<shared>/icons/<name>/` holding `manifest.json` (`{ "name" }`) and one
  * monochrome SVG per role it covers, named `<role>.svg`; a role it leaves
- * out keeps the built-in mark. A font is a folder under
+ * out keeps the built-in mark. The transcript's marks are their own
+ * vocabulary, read the same way from the folder's optional `chat/`
+ * subfolder. A font is a folder under
  * `<shared>/fonts/<name>/` holding `manifest.json` — `name`, the `app`
  * stack, an optional `mono` stack, and `faces` naming the font files beside
  * it with their family, weight and style. Folders are looked up in each
@@ -16,8 +18,10 @@ import { extname, join } from 'node:path';
 export interface IconSetData {
   folder: string;
   name: string;
-  /** Role → data URL of the SVG that draws it. */
+  /** Interface role → data URL of the SVG that draws it. */
   icons: Record<string, string>;
+  /** The same for the transcript's roles, from the `chat/` subfolder. */
+  chat: Record<string, string>;
 }
 
 export interface FontFace {
@@ -82,17 +86,29 @@ const FONT_MIME: Record<string, string> = {
   '.otf': 'font/otf',
 };
 
+/** Role → data URL for every SVG directly inside `dir`; none when the
+ *  directory is absent. */
+function svgsIn(dir: string): Record<string, string> {
+  const icons: Record<string, string> = {};
+  let files: string[];
+  try {
+    files = readdirSync(dir);
+  } catch {
+    return icons;
+  }
+  for (const file of files) {
+    if (extname(file) !== '.svg') continue;
+    const svg = readFileSync(join(dir, file));
+    icons[file.slice(0, -4)] = `data:image/svg+xml;base64,${svg.toString('base64')}`;
+  }
+  return icons;
+}
+
 export function loadIconSet(dirs: string[], folder: string): IconSetData | null {
   const base = dirOf(dirs, folder);
   const name = base && manifestName(base);
   if (!base || !name) return null;
-  const icons: Record<string, string> = {};
-  for (const file of readdirSync(base)) {
-    if (extname(file) !== '.svg') continue;
-    const svg = readFileSync(join(base, file));
-    icons[file.slice(0, -4)] = `data:image/svg+xml;base64,${svg.toString('base64')}`;
-  }
-  return { folder, name, icons };
+  return { folder, name, icons: svgsIn(base), chat: svgsIn(join(base, 'chat')) };
 }
 
 export function loadFontSet(dirs: string[], folder: string): FontSetData | null {

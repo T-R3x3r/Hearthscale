@@ -1,16 +1,17 @@
 /**
  * Writes `src/remix-paths.ts`: the path of every Remix Icon that
- * `src/shell-icons.tsx` names in a `remix('role', 'name')` call, read from
- * the `remixicon` package (Apache-2.0). The names are the ones shown on
- * https://remixicon.com/, so a new mark is picked there, named in
- * shell-icons.tsx, and this script run.
+ * `src/shell-icons.tsx` names in a `remix('role', 'name')` call or
+ * `src/chat-icons.tsx` in a `mark('role', 'name')` call, read from the
+ * `remixicon` package (Apache-2.0). The names are the ones shown on
+ * https://remixicon.com/, so a new mark is picked there, named in one of
+ * those two files, and this script run.
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const ICONS = join(ROOT, 'node_modules/remixicon/icons');
-const SOURCE = join(ROOT, 'src/shell-icons.tsx');
+const SOURCES = [join(ROOT, 'src/shell-icons.tsx'), join(ROOT, 'src/chat-icons.tsx')];
 const OUT = join(ROOT, 'src/remix-paths.ts');
 
 const files = new Map();
@@ -22,10 +23,14 @@ for (const category of readdirSync(ICONS)) {
 
 const names = [
   ...new Set(
-    [...readFileSync(SOURCE, 'utf8').matchAll(/remix\('[^']+', '([^']+)'/g)].map((m) => m[1]),
+    SOURCES.flatMap((source) =>
+      [...readFileSync(source, 'utf8').matchAll(/\b(?:remix|mark)\('[^']+', '([^']+)'/g)].map(
+        (m) => m[1],
+      ),
+    ),
   ),
 ].sort();
-if (names.length === 0) throw new Error('shell-icons.tsx names no Remix icons');
+if (names.length === 0) throw new Error('no source names a Remix icon');
 
 const lines = names.map((name) => {
   const file = files.get(name);

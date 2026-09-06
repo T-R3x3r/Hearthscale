@@ -1,57 +1,48 @@
 /**
  * The transcript's activity marks: what a tool call, a thought or a summary
- * row wears in front of its words. Drawn from Lucide (ISC), 16 px at a
- * 1.8 stroke, so the whole vocabulary comes from one set.
+ * row wears in front of its words. Remix Icon line variants, drawn from the
+ * same path table as the shell's marks but under their own roles, so a
+ * drop-in set's `chat/` folder replaces these alone through `setChatIconSet`
+ * and the interface's marks stay as they were.
  */
 import type { CSSProperties } from 'react';
-import {
-  ArrowLeft,
-  Brain,
-  Camera,
-  Check,
-  ChevronDown,
-  CircleAlert,
-  Clock,
-  Code,
-  Eye,
-  Globe,
-  Hammer,
-  Image,
-  Keyboard,
-  MousePointerClick,
-  MoveVertical,
-  Search,
-  SquarePen,
-  Terminal,
-  Wrench,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
+import { iconStore, remixGlyph } from './shell-icons.js';
+
+const chat = iconStore();
+
+/** Puts a drop-in set's chat marks in front of the built-in ones, in place;
+ *  null returns to the built-in marks alone. */
+export const setChatIconSet = chat.set;
+
+const mark = (role: string, name: string) => remixGlyph(chat, role, name);
 
 const ICONS = {
-  back: ArrowLeft,
-  brain: Brain,
-  camera: Camera,
-  check: Check,
-  'chevron-down': ChevronDown,
-  alert: CircleAlert,
-  clock: Clock,
-  code: Code,
-  eye: Eye,
-  globe: Globe,
-  hammer: Hammer,
-  image: Image,
-  keyboard: Keyboard,
-  click: MousePointerClick,
-  scroll: MoveVertical,
-  search: Search,
-  pen: SquarePen,
-  terminal: Terminal,
-  wrench: Wrench,
-  x: X,
-} satisfies Record<string, LucideIcon>;
+  back: mark('back', 'arrow-left-line'),
+  brain: mark('brain', 'brain-line'),
+  camera: mark('camera', 'camera-line'),
+  check: mark('check', 'check-line'),
+  'chevron-down': mark('chevron-down', 'arrow-down-s-line'),
+  alert: mark('alert', 'error-warning-line'),
+  clock: mark('clock', 'time-line'),
+  code: mark('code', 'code-line'),
+  eye: mark('eye', 'eye-line'),
+  globe: mark('globe', 'global-line'),
+  hammer: mark('hammer', 'hammer-line'),
+  image: mark('image', 'image-line'),
+  keyboard: mark('keyboard', 'keyboard-line'),
+  click: mark('click', 'cursor-line'),
+  scroll: mark('scroll', 'scroll-to-bottom-line'),
+  search: mark('search', 'search-line'),
+  pen: mark('pen', 'edit-box-line'),
+  terminal: mark('terminal', 'terminal-line'),
+  wrench: mark('wrench', 'tools-line'),
+  x: mark('x', 'close-line'),
+};
 
 export type ChatIconName = keyof typeof ICONS;
+
+/** The transcript's role names, in the order an app schema lists them. */
+export const CHAT_ICON_NAMES = Object.keys(ICONS) as ChatIconName[];
 
 /** One activity mark by name. @category Chat */
 export function ChatIcon({
@@ -63,6 +54,6 @@ export function ChatIcon({
   size?: number;
   style?: CSSProperties;
 }) {
-  const Icon = ICONS[name];
-  return <Icon size={size} strokeWidth={1.8} aria-hidden {...(style && { style })} />;
+  const Glyph = ICONS[name];
+  return <Glyph size={size} {...(style && { style })} />;
 }
