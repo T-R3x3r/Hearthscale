@@ -94,6 +94,7 @@ export function MItem({
   checked,
   selected,
   danger,
+  disabled,
   onClick,
   trailing,
 }: {
@@ -104,15 +105,18 @@ export function MItem({
   checked?: boolean;
   selected?: boolean;
   danger?: boolean;
+  /** Drawn dimmed and inert: the row stays visible so the reason for it
+   *  being unavailable is readable beside it. */
+  disabled?: boolean;
   onClick?: () => void;
   /** What sits at the row's end: a switch, a chevron. */
   trailing?: ReactNode;
 }) {
   return (
     <div
-      className="hs-mitem hs-hovbox-ink"
+      className={disabled ? 'hs-mitem' : 'hs-mitem hs-hovbox-ink'}
       data-sel={selected ? 'true' : 'false'}
-      onClick={onClick}
+      onClick={disabled ? undefined : onClick}
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -120,8 +124,8 @@ export function MItem({
         padding: '7px 10px',
         borderRadius: 6,
         fontSize: 12,
-        color: danger ? 'var(--bad)' : 'var(--mut)',
-        cursor: 'pointer',
+        color: danger ? 'var(--bad)' : disabled ? 'var(--dim)' : 'var(--mut)',
+        cursor: disabled ? 'default' : 'pointer',
         userSelect: 'none',
       }}
     >
@@ -234,7 +238,7 @@ export function MDivider() {
 }
 
 /** Mono-caps section label inside a menu (model picker sections). @category Overlays */
-export function MSection({ children }: { children: ReactNode }) {
+export function MSection({ children, note }: { children: ReactNode; note?: string }) {
   return (
     <div
       style={{
@@ -246,6 +250,19 @@ export function MSection({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      {note && (
+        <div
+          style={{
+            marginTop: 3,
+            fontFamily: 'var(--font-sans)',
+            fontSize: 10.5,
+            letterSpacing: 0,
+            color: 'var(--dim)',
+          }}
+        >
+          {note}
+        </div>
+      )}
     </div>
   );
 }

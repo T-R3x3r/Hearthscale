@@ -7,7 +7,7 @@
  * leaves the mode second.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { AppCatalogEntry, ConnectorInfo, ModelCatalog } from '@hearthscale/contract';
+import type { AppCatalogEntry, ConnectorInfo, InferenceCatalog } from '@hearthscale/contract';
 import { GearGlyph, SideNarrowGlyph, SideWideGlyph, Tip } from '@hearthscale/ui';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { appOfPage, pageName } from './corePages.tsx';
@@ -30,7 +30,7 @@ export function SettingsView(props: {
   hits: SettingsHit[] | null;
   apps: AppCatalogEntry[];
   connectors: ConnectorInfo[];
-  catalog: ModelCatalog | null;
+  catalog: InferenceCatalog | null;
   collapsed: boolean;
   onToggleCollapsed: () => void;
   onPage: (page: string) => void;

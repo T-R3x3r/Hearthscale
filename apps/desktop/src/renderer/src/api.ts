@@ -14,7 +14,7 @@ import type {
   ConnectorInfo,
   Grant,
   GrantCapability,
-  ModelCatalog,
+  InferenceCatalog,
   PlatformEvent,
   PlatformHello,
   ProjectRecord,
@@ -74,9 +74,10 @@ export const removeLeftover = (id: string) =>
 
 export const listApps = () => api<AppCatalogEntry[]>('/app');
 
-/** The engine's catalogue, relayed: the library and what is loaded, in one
- *  document. The renderer never opens its own connection to the engine. */
-export const getInferenceModels = () => api<ModelCatalog>('/inference/models');
+/** The merged catalogue: every provider, every model card under the one
+ *  id scheme, the role defaults and what each app resolves to. The
+ *  renderer never opens its own connection to an engine. */
+export const getInferenceModels = () => api<InferenceCatalog>('/inference/models');
 
 export const enableApp = (id: string) =>
   api<AppCatalogEntry>(`/app/${id}/enable`, { method: 'POST' });

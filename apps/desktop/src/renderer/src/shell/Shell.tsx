@@ -5,6 +5,7 @@
  * memory — and the one session-event subscription every part feeds from.
  */
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -18,7 +19,8 @@ import type {
   Ask,
   AskAnswer,
   ConnectorInfo,
-  ModelCatalog,
+  InferenceCatalog,
+  ModelCard,
   PlatformEvent,
   ProjectRecord,
   SessionSummary,
@@ -30,6 +32,7 @@ import {
   ChevronDownGlyph,
   DocGlyph,
   FolderGlyph,
+  CloudGlyph,
   GearGlyph,
   LaptopGlyph,
   MDivider,
@@ -37,6 +40,7 @@ import {
   MItem,
   MSection,
   MSub,
+  NetworkGlyph,
   PanelClosedGlyph,
   PanelOpenGlyph,
   PencilGlyph,
@@ -92,6 +96,25 @@ import { searchSettings, useSettingsIndex } from './settings/search.ts';
 const GRAIN =
   'url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E)';
 
+/** The picker's fixed order: this computer, then the network, then
+ *  everything hosted elsewhere. */
+const PLACE_ORDER: Record<ModelCard['location'], number> = { local: 0, lan: 1, cloud: 2 };
+
+const PLACE_TITLE: Record<ModelCard['location'], string> = {
+  local: 'Runs on this computer',
+  lan: 'Runs on your network',
+  cloud: 'Runs in the cloud',
+};
+
+/** Where a card runs, as its mark. A card the platform could not resolve
+ *  has no place, and the chip draws the local mark it sits beside. */
+function PlaceGlyph({ place, size = 16 }: { place?: ModelCard['location']; size?: number }) {
+  const style = { color: 'var(--mut)' };
+  if (place === 'lan') return <NetworkGlyph size={size} style={style} />;
+  if (place === 'cloud') return <CloudGlyph size={size} style={style} />;
+  return <LaptopGlyph size={size} style={style} />;
+}
+
 function dropFrom(set: Set<string>, id: string): Set<string> {
   if (!set.has(id)) return set;
   const next = new Set(set);
@@ -122,7 +145,7 @@ interface SessionMemory {
 export function Shell() {
   const [apps, setApps] = useState<AppCatalogEntry[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
-  const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
+  const [catalog, setCatalog] = useState<InferenceCatalog | null>(null);
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem('shell:collapsed') === 'true',
   );
@@ -191,12 +214,11 @@ export function Shell() {
     return list;
   }, []);
 
-  // The catalogue is the platform's to serve; an engine that does not
-  // answer leaves it null, which every model surface reads as no engine.
+  // The merged catalogue is the platform's to serve: every provider and
+  // every card it holds, whatever state each provider is in.
   const refreshModels = useCallback(async () => {
     try {
-      const hello = await getHello();
-      setCatalog(hello.inference === 'ok' ? await getInferenceModels() : null);
+      setCatalog(await getInferenceModels());
     } catch {
       setCatalog(null);
     }
@@ -251,7 +273,9 @@ export function Shell() {
             .catch(() => {});
         }
         if (event.type === 'connector/status') refreshConnectors();
-        if (event.type === 'model/residency') void refreshModels();
+        if (event.type === 'model/residency' || event.type === 'provider/changed') {
+          void refreshModels();
+        }
         if (
           event.type === 'app/enabled' ||
           event.type === 'app/disabled' ||
@@ -547,17 +571,26 @@ export function Shell() {
     return combo ? displayCombo(combo) : undefined;
   };
 
-  const localModels = useMemo(
-    () => (catalog?.models ?? []).filter((m) => m.role === 'chat'),
-    [catalog],
-  );
-  const modelId = mem.model ?? session?.model ?? localModels[0]?.id;
+  // The picker offers chat cards, grouped by their provider and ordered
+  // by where each one runs: this computer first, then the machines on the
+  // network, then everything hosted elsewhere.
+  const sections = useMemo(() => {
+    const rows = (catalog?.models ?? []).filter((m) => m.kind === 'chat');
+    return (catalog?.providers ?? [])
+      .map((provider) => ({
+        provider,
+        models: rows.filter((m) => m.provider === provider.id),
+      }))
+      .filter((section) => section.models.length > 0)
+      .sort((a, b) => PLACE_ORDER[a.provider.location] - PLACE_ORDER[b.provider.location]);
+  }, [catalog]);
+  // What this session runs on: the model it was set to, else the one the
+  // platform resolves for its app right now.
+  const appChoice = selAppId ? catalog?.apps[selAppId] : undefined;
+  const modelId = mem.model ?? session?.model ?? appChoice?.model ?? undefined;
   const modelRow = (catalog?.models ?? []).find((m) => m.id === modelId);
-  // The window the ring measures against: what the engine allocated while
-  // the model is loaded, and the load config it will ask for before that.
-  const contextTokens = modelRow
-    ? (modelRow.instance?.contextLength ?? modelRow.plannedContextLength)
-    : null;
+  const modelProvider = catalog?.providers.find((p) => p.id === modelRow?.provider);
+  const contextTokens = modelRow?.contextTokens ?? null;
 
   const selApp = apps.find((a) => a.manifest.id === selAppId) ?? null;
   const mainKind = selApp?.manifest.contributes?.main?.kind ?? 'core-session';
@@ -1048,7 +1081,7 @@ export function Shell() {
                         userSelect: 'none',
                       }}
                     >
-                      <LaptopGlyph size={16} style={{ color: 'var(--mut)' }} />
+                      <PlaceGlyph place={modelRow?.location} />
                       <span
                         style={{
                           fontFamily: 'var(--font-mono)',
@@ -1058,16 +1091,14 @@ export function Shell() {
                           textTransform: 'uppercase',
                         }}
                       >
-                        {modelRow?.name ?? 'No engine'}
+                        {modelRow?.name ?? 'No model'}
                       </span>
                       {modelRow && <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />}
                       {menu?.key !== 'model' && (
                         <Tip
                           style={{ top: 32, right: 0 }}
-                          title={modelRow ? 'Runs locally' : 'No engine'}
-                          sub={
-                            modelRow ? 'on this computer' : 'the inference engine is not reachable'
-                          }
+                          title={modelRow ? PLACE_TITLE[modelRow.location] : 'No model'}
+                          sub={modelProvider?.label ?? 'no provider on this computer serves one'}
                         />
                       )}
                     </span>
@@ -1388,19 +1419,26 @@ export function Shell() {
 
       {menu?.key === 'model' && (
         <MenuSurface anchor={menu} align="right" onDismiss={closeMenus} minWidth={238}>
-          <MSection>ON THIS DEVICE</MSection>
-          {localModels.map((m) => (
-            <MItem
-              key={m.id}
-              icon={<LaptopGlyph size={14} />}
-              label={m.name}
-              selected={m.id === modelId}
-              checked={m.id === modelId}
-              onClick={() => {
-                patchMem({ model: m.id });
-                closeMenus();
-              }}
-            />
+          {sections.map(({ provider, models }) => (
+            <Fragment key={provider.id}>
+              <MSection {...(provider.message && { note: provider.message })}>
+                {provider.label.toUpperCase()}
+              </MSection>
+              {models.map((m) => (
+                <MItem
+                  key={m.id}
+                  icon={<PlaceGlyph place={m.location} size={14} />}
+                  label={m.name}
+                  disabled={provider.status !== 'ready'}
+                  selected={m.id === modelId}
+                  checked={m.id === modelId}
+                  onClick={() => {
+                    patchMem({ model: m.id });
+                    closeMenus();
+                  }}
+                />
+              ))}
+            </Fragment>
           ))}
         </MenuSurface>
       )}
@@ -1435,7 +1473,9 @@ export function Shell() {
                   sub={`${pinned} tool${pinned === 1 ? '' : 's'}`}
                   onClick={() => {
                     if (selAppId) {
-                      void setConnectorDisabled(selAppId, c.config.id, !off).then(refreshConnectors);
+                      void setConnectorDisabled(selAppId, c.config.id, !off).then(
+                        refreshConnectors,
+                      );
                     }
                   }}
                   trailing={

@@ -37,7 +37,7 @@
  *   GET  /app/:id/ui/*             an app's client half, hash-tagged
  *   POST /app/:id/call             the typed pipe to an app's backend
  *   GET  /fs/list · /fs/read       the panel's file browser; deny-read asks
- *   GET  /inference/{health,models}   relayed from the engine (§10)
+ *   GET  /inference/models         the merged catalogue: providers, cards, roles, apps
  *   POST /inference/models/pull    { model } — starts a download on this machine
  *   GET  /v1/models · POST /v1/chat/completions   the OpenAI-compatible relay
  */
@@ -69,6 +69,7 @@ import {
   shortId,
   type AgentInstance,
   type Tool as AgentTool,
+  type ResolvedCard,
 } from '@hearthscale/agent';
 import type { AuthorityLog } from './authority.ts';
 import type { ConnectorSupervisor } from './connectors.ts';
@@ -77,7 +78,7 @@ import type { CoreSandbox } from './sandbox.ts';
 import type { PairingBroker } from './pairing.ts';
 import type { Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
-import type { InferencePlane } from './inference.ts';
+import { bareModel, type ProviderRegistry } from './inference.ts';
 import { isInside, isInsideAny } from './paths.ts';
 import type { AppSupervisor } from './apps.ts';
 import { freeBytes } from './storage.ts';
@@ -127,7 +128,7 @@ export class EventBus {
 
 export interface ServerOptions {
   apps: AppSupervisor;
-  inference: InferencePlane;
+  inference: ProviderRegistry;
   broker: ConsentBroker;
   grants: GrantStore;
   trust: TrustStore;
@@ -208,20 +209,21 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   const emitEntry = (sessionId: string, entry: SessionEntry) =>
     bus.emit({ type: 'entry', sessionId, seq: entry.seq, entry });
 
-  /** What a session runs on, resolved before its first token: the session's
-   *  own model or the `chat` role, the window it composes against, and the
-   *  device model that folds history and names the session. Throws the
-   *  engine's named error, which the caller reports. */
-  const resolveModels = (
-    sessionId: string,
-  ): { providerId: string; model: string; contextTokens: number; summaryModel: string } => {
-    const chat = options.inference.resolve(store.summary(sessionId)?.model ?? 'chat');
-    return {
-      ...chat,
-      contextTokens: options.inference.window(chat.model),
-      summaryModel: options.inference.resolve('utility').model,
-    };
-  };
+  /** What a session runs on, resolved before its first token: the card the
+   *  session, the app or the automatic pick names, and the card that folds
+   *  history and names the session. Throws the refusal in words, which the
+   *  caller records. */
+  const resolveModels = (sessionId: string, appId: string) => ({
+    chat: options.inference.resolveChat(appId, store.summary(sessionId)?.model),
+    utility: options.inference.resolveUtility(),
+  });
+
+  /** The compaction seam for one resolved `utility` card. */
+  const foldWith = (card: ResolvedCard) => ({
+    provider: options.inference.client(card.provider),
+    summaryModel: bareModel(card),
+    summaryProvider: card.provider,
+  });
 
   const app = new Hono<{ Variables: { principal: Principal } }>();
 
@@ -270,7 +272,6 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       instanceId: options.instanceId,
       identity,
       node: process.version,
-      inference: options.inference.status(),
       sandbox: sandboxCaps,
       seq: store.currentSeq(),
       catalogSeq,
@@ -295,20 +296,15 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   app.use('/session/:id', validId);
   app.use('/session/:id/*', validId);
 
-  // The inference relay (§6.3, §10): a paired surface reaches the
-  // machine's models through the one authenticated boundary, so a remote
-  // client never opens a second connection to `hearthd`. `/inference/*`
-  // maps to the engine's control routes; `/v1/*` is the OpenAI-compatible
-  // endpoint any program can speak — it runs no tools and creates no
-  // session, it only relays.
-  const engine = options.inference.provider.baseUrl;
+  // The relay to this device's engine (§6.3, §10): a paired surface
+  // reaches the machine's models through the one authenticated boundary,
+  // so a remote client never opens a second connection to `hearthd`.
+  // `/v1/*` is the OpenAI-compatible endpoint any program can speak — it
+  // runs no tools and creates no session, it only relays, and it carries
+  // the engine's own bare model ids rather than the registry's scheme.
   const relay = async (path: string, init?: RequestInit): Promise<Response> => {
     try {
-      const headers = {
-        ...(await options.inference.provider.headers()),
-        ...((init?.headers as Record<string, string> | undefined) ?? {}),
-      };
-      const up = await fetch(`${engine}${path}`, { ...init, headers });
+      const up = await options.inference.engine().send(path, init);
       const answer: Record<string, string> = {};
       const type = up.headers.get('content-type');
       if (type) answer['content-type'] = type;
@@ -320,15 +316,13 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       });
     }
   };
-  const inferenceRoute: Record<string, string> = {
-    health: '/control/health',
-    models: '/control/models',
-  };
-  app.get('/inference/:what', (c) => {
-    const upstream = inferenceRoute[c.req.param('what')];
-    if (!upstream) return c.json({ error: 'no such inference route' }, 404);
-    return relay(upstream);
-  });
+
+  // The merged catalogue is the registry's own answer: every provider,
+  // every card under the one id scheme, the role defaults, and what each
+  // installed app's next turn would run on.
+  app.get('/inference/models', (c) =>
+    c.json(options.inference.catalogue(apps.catalog().map((entry) => entry.manifest.id))),
+  );
 
   // A download is the user's own act on a surface that holds full
   // authority, so the client asks the platform and the platform speaks
@@ -339,18 +333,6 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (typeof body.model !== 'string' || !body.model) {
       return c.json({ error: { code: 'model_unknown', message: 'model is required' } }, 400);
     }
-    const remote = options.inference.remoteEngine;
-    if (remote) {
-      return c.json(
-        {
-          error: {
-            code: 'model_unavailable',
-            message: `${body.model} is served by the engine on ${remote}, and its downloads start on that machine`,
-          },
-        },
-        409,
-      );
-    }
     return relay('/local/models/pull', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -359,22 +341,22 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   });
 
   app.get('/v1/models', () => relay('/v1/models'));
-  app.post('/v1/chat/completions', async (c) =>
-    relay('/v1/chat/completions', {
+  app.post('/v1/images/generations', async (c) =>
+    relay('/v1/images/generations', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: await c.req.text(),
     }),
   );
-
-  // The engine's load state reaches every surface through the one event
-  // stream a surface already holds.
-  options.inference.onResidency((frame) =>
-    bus.emit({
-      type: 'model/residency',
-      modelId: frame.modelId,
-      state: frame.state,
-      ...(frame.progress && { progress: frame.progress }),
+  app.get('/control/renders/:jobId', (c) => relay(`/control/renders/${c.req.param('jobId')}`));
+  app.post('/control/renders/:jobId/cancel', (c) =>
+    relay(`/control/renders/${c.req.param('jobId')}/cancel`, { method: 'POST' }),
+  );
+  app.post('/v1/chat/completions', async (c) =>
+    relay('/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: await c.req.text(),
     }),
   );
 
@@ -497,6 +479,11 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }
 
     if (body.model) {
+      // A model is written down only when the merged catalogue holds it,
+      // so a session never stores an id no provider can answer.
+      if (!options.inference.card(body.model)) {
+        return c.json({ error: `no model "${body.model}" in the catalogue` }, 400);
+      }
       const entry = await store.append(id, {
         type: 'settings',
         settings: { model: body.model },
@@ -572,14 +559,16 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
     let models: ReturnType<typeof resolveModels>;
     try {
-      models = resolveModels(id);
+      models = resolveModels(id, summary.app);
     } catch (e) {
       return c.json({ error: e instanceof Error ? e.message : String(e) }, 503);
     }
-    const entry = await maybeCompact(store, id, await agent.prompt(id), {
-      provider: options.inference.provider,
-      summaryModel: models.summaryModel,
-      contextTokens: models.contextTokens,
+    if (!models.utility) {
+      return c.json({ error: 'no model is set to fold this session' }, 503);
+    }
+    const entry = await maybeCompact(store, id, await agent.prompt(id, models.chat), {
+      ...foldWith(models.utility),
+      contextTokens: models.chat.contextTokens,
       signal: new AbortController().signal,
       force: true,
     });
@@ -1629,12 +1618,8 @@ ${styles}
       (e) => e.type === 'assistant' && e.parts.some((p) => p.kind === 'text' && p.text.trim()),
     );
     if (firstUser?.type !== 'user' || firstReply?.type !== 'assistant') return;
-    let utility: { providerId: string; model: string };
-    try {
-      utility = options.inference.resolve('utility');
-    } catch {
-      return;
-    }
+    const utility = options.inference.resolveUtility();
+    if (!utility) return;
     const instructions = [
       'You name conversations for a sidebar.',
       `Answer with a title of two or three words — never more — at most ${TITLE_CHARS} characters, in the language of the message, that says what the conversation is about.`,
@@ -1650,9 +1635,9 @@ ${styles}
     const deadline = setTimeout(() => controller.abort(), TITLE_DEADLINE_MS);
     let raw = '';
     try {
-      for await (const chunk of options.inference.provider.complete(
+      for await (const chunk of options.inference.client(utility.provider).complete(
         {
-          model: utility.model,
+          model: bareModel(utility),
           messages: [
             { role: 'system', content: instructions },
             { role: 'user', content: exchange },
@@ -1685,14 +1670,13 @@ ${styles}
     turn: ActiveTurn,
   ): Promise<void> {
     const signal = turn.controller.signal;
-    bus.emit({ type: 'turn/started', sessionId });
     try {
-      // The model, its provider and its window are resolved once, before
+      // The card, its provider and its window are resolved once, before
       // the first token, so every entry this turn appends discloses where
-      // inference actually ran.
+      // inference actually ran, and the surfaces draw it before it starts.
       let models: ReturnType<typeof resolveModels>;
       try {
-        models = resolveModels(sessionId);
+        models = resolveModels(sessionId, agent.id);
       } catch (e) {
         const leaf = await store.leaf(sessionId);
         const entry = await store.append(sessionId, {
@@ -1702,25 +1686,33 @@ ${styles}
           model: '',
           inference: '',
           sandbox: sandboxLabel(agent.id),
-          stop: 'error',
+          stop: 'refused',
           error: e instanceof Error ? e.message : String(e),
         } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
         emitEntry(sessionId, entry);
         return;
       }
+      const card = models.chat;
+      bus.emit({
+        type: 'turn/started',
+        sessionId,
+        model: card.id,
+        provider: card.provider,
+        location: card.location,
+      });
 
       // One recovery per turn: a request the model's window rejects is
       // folded and sent again; a second rejection is the turn's error.
       let recovered = false;
 
       for (;;) {
-        const systemPrompt = await agent.prompt(sessionId);
+        const systemPrompt = await agent.prompt(sessionId, card);
         const agentTools = await agent.tools(sessionId);
 
         // The tool-definition budget (§8): the app narrowed first at
         // composition; refusal is last and names per-connector counts, so
         // a scheduled turn fails visibly instead of thrashing the window.
-        const refusal = toolBudgetRefusal(agentTools, models.contextTokens);
+        const refusal = toolBudgetRefusal(agentTools, card.contextTokens);
         if (refusal) {
           const leaf = await store.leaf(sessionId);
           const entry = await store.append(sessionId, {
@@ -1743,12 +1735,13 @@ ${styles}
           return;
         }
 
-        const compacted = await maybeCompact(store, sessionId, systemPrompt, {
-          provider: options.inference.provider,
-          summaryModel: models.summaryModel,
-          contextTokens: models.contextTokens,
-          signal,
-        }).catch(() => null);
+        const compacted = models.utility
+          ? await maybeCompact(store, sessionId, systemPrompt, {
+              ...foldWith(models.utility),
+              contextTokens: card.contextTokens,
+              signal,
+            }).catch(() => null)
+          : null;
         if (compacted) emitEntry(sessionId, compacted);
 
         const view = await store.modelView(sessionId);
@@ -1792,7 +1785,7 @@ ${styles}
           sessionId,
           systemPrompt,
           tools: agentTools,
-          provider: options.inference.provider,
+          provider: options.inference.client(card.provider),
           gate: broker.gateFor(agent.id, sessionId, homedir(), signal),
           artifacts: {
             save: async (data, ext) => {
@@ -1822,7 +1815,7 @@ ${styles}
             }
             return messages;
           },
-          model: models.model,
+          model: bareModel(card),
           messages: view.messages,
           signal,
         });
@@ -1844,8 +1837,8 @@ ${styles}
                 type: 'assistant',
                 parts: step.text ? [{ kind: 'text', text: step.text }] : [],
                 ...(step.toolCalls?.length && { toolCalls: step.toolCalls }),
-                model: models.model,
-                inference: models.providerId,
+                model: card.id,
+                inference: card.provider,
                 sandbox: sandboxLabel(agent.id),
                 ...(step.usage && { usage: step.usage }),
                 stop: step.finish,
@@ -1899,8 +1892,8 @@ ${styles}
                 await appendTree({
                   type: 'assistant',
                   parts: step.partialText ? [{ kind: 'text', text: step.partialText }] : [],
-                  model: models.model,
-                  inference: models.providerId,
+                  model: card.id,
+                  inference: card.provider,
                   sandbox: sandboxLabel(agent.id),
                   stop: step.reason === 'cancelled' && turn.stopAs ? turn.stopAs : step.reason,
                   ...(step.error && { error: step.error }),
@@ -1914,13 +1907,14 @@ ${styles}
 
         if (overflow !== null) {
           recovered = true;
-          const folded = await maybeCompact(store, sessionId, systemPrompt, {
-            provider: options.inference.provider,
-            summaryModel: models.summaryModel,
-            contextTokens: models.contextTokens,
-            signal,
-            force: true,
-          }).catch(() => null);
+          const folded = models.utility
+            ? await maybeCompact(store, sessionId, systemPrompt, {
+                ...foldWith(models.utility),
+                contextTokens: card.contextTokens,
+                signal,
+                force: true,
+              }).catch(() => null)
+            : null;
           if (folded && !signal.aborted) {
             emitEntry(sessionId, folded);
             continue;
@@ -1928,8 +1922,8 @@ ${styles}
           await appendTree({
             type: 'assistant',
             parts: [],
-            model: models.model,
-            inference: models.providerId,
+            model: card.id,
+            inference: card.provider,
             sandbox: sandboxLabel(agent.id),
             stop: 'error',
             error: overflow,

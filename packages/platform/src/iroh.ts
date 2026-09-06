@@ -12,6 +12,7 @@
  */
 import { createServer, type Server as NetServer, type Socket } from 'node:net';
 import { Duplex } from 'node:stream';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import type { Principal } from '@hearthscale/contract';
@@ -62,8 +63,13 @@ export interface IrohListenerOptions {
   /** The forked worker entry; the embedder resolves it because bundlers
    *  move the file. Defaults to the co-located `host/iroh-endpoint.cjs`. */
   workerPath?: string;
-  /** Where `@number0/iroh` resolves from, for the worker's require. */
-  irohFrom?: string;
+}
+
+/** The worker entry, and the `package.json` beside its `host/` folder
+ *  from which the worker's own require resolves `@number0/iroh`. */
+function workerOf(workerPath?: string): { path: string; irohFrom: string } {
+  const path = workerPath ?? fileURLToPath(new URL('../host/iroh-endpoint.cjs', import.meta.url));
+  return { path, irohFrom: join(dirname(path), '..', 'package.json') };
 }
 
 export class IrohListener {
@@ -74,15 +80,10 @@ export class IrohListener {
   private readonly connPrincipals = new Map<number, Principal>();
 
   constructor(private readonly options: IrohListenerOptions) {
-    this.worker = new Worker(
-      options.workerPath ?? fileURLToPath(new URL('../host/iroh-endpoint.cjs', import.meta.url)),
-      {
-        workerData: {
-          secretKey: options.secretKey,
-          irohFrom: options.irohFrom ?? fileURLToPath(new URL('../package.json', import.meta.url)),
-        },
-      },
-    );
+    const worker = workerOf(options.workerPath);
+    this.worker = new Worker(worker.path, {
+      workerData: { secretKey: options.secretKey, irohFrom: worker.irohFrom },
+    });
     let resolveReady!: (addr: IrohAddr) => void;
     let rejectReady!: (e: Error) => void;
     this.ready = new Promise((resolve, reject) => {
@@ -208,7 +209,6 @@ export interface IrohDialerOptions {
    *  `hearthd` engine speaks its own. */
   alpn?: string;
   workerPath?: string;
-  irohFrom?: string;
 }
 
 /**
@@ -225,17 +225,15 @@ export class IrohDialer {
   private readonly sockets = new Map<number, Socket>();
 
   constructor(private readonly options: IrohDialerOptions) {
-    this.worker = new Worker(
-      options.workerPath ?? fileURLToPath(new URL('../host/iroh-endpoint.cjs', import.meta.url)),
-      {
-        workerData: {
-          mode: 'dial',
-          secretKey: options.secretKey,
-          ...(options.alpn && { dialAlpn: options.alpn }),
-          irohFrom: options.irohFrom ?? fileURLToPath(new URL('../package.json', import.meta.url)),
-        },
+    const worker = workerOf(options.workerPath);
+    this.worker = new Worker(worker.path, {
+      workerData: {
+        mode: 'dial',
+        secretKey: options.secretKey,
+        ...(options.alpn && { dialAlpn: options.alpn }),
+        irohFrom: worker.irohFrom,
       },
-    );
+    });
     let resolveReady!: () => void;
     let rejectReady!: (e: Error) => void;
     this.ready = new Promise((resolve, reject) => {

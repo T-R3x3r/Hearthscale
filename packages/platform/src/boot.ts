@@ -8,14 +8,14 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PLATFORM_API } from '@hearthscale/contract';
+import { IROH_ALPN, PLATFORM_API } from '@hearthscale/contract';
 import { SessionLogStore } from '@hearthscale/agent';
 import { AppSupervisor } from './apps.ts';
 import { AuthorityLog } from './authority.ts';
 import { ConsentBroker } from './consent.ts';
 import { denyReadRoots } from './deny-read.ts';
 import { GrantStore } from './grants.ts';
-import { InferencePlane, LoopbackProvider } from './inference.ts';
+import { ProviderRegistry } from './inference.ts';
 import { acquireDataRootLock } from './lock.ts';
 import { LocalLog } from './logs.ts';
 import { ConnectorSupervisor } from './connectors.ts';
@@ -159,46 +159,29 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       return irohSecret;
     };
 
-    // A configured remote engine (§10): the platform dials a `hearthd` on
-    // another machine over iroh and reaches it through a loopback proxy,
-    // so the provider is a plain HTTP client either way. Absent the file,
-    // `hearthd` is the well-known loopback port on this machine.
-    let engineDialer: IrohDialer | null = null;
-    let engineBaseUrl: string | undefined;
-    let engineEndpointId: string | null = null;
-    try {
-      const remote = JSON.parse(await readFile(join(dataRoot, 'inference.json'), 'utf8')) as {
-        remote?: {
-          endpointId: string;
-          relayUrl?: string;
-          directAddresses?: string[];
-          alpn?: string;
-        };
-      };
-      if (remote.remote?.endpointId) {
-        engineDialer = new IrohDialer({
+    const bus = new EventBus();
+
+    // Every provider the machine can reach, merged into one catalogue.
+    // A paired engine (§10) is dialled over iroh and reached through a
+    // loopback proxy, so its adapter is a plain HTTP client like this
+    // machine's own.
+    const engineDialers: IrohDialer[] = [];
+    const inference = new ProviderRegistry({
+      dataRoot,
+      emit: (event) => bus.emit(event),
+      dial: async (endpointId) => {
+        const dialer = new IrohDialer({
           secretKey: await ensureIrohSecret(),
-          remote: {
-            id: remote.remote.endpointId,
-            relayUrl: remote.remote.relayUrl ?? null,
-            directAddresses: remote.remote.directAddresses ?? [],
-          },
-          alpn: remote.remote.alpn,
+          remote: { id: endpointId, relayUrl: null, directAddresses: [] },
+          alpn: IROH_ALPN,
           ...(options.irohWorkerPath && { workerPath: options.irohWorkerPath }),
         });
-        engineBaseUrl = await engineDialer.listen();
-        engineEndpointId = remote.remote.endpointId;
-      }
-    } catch {
-      // No remote-engine config; the loopback engine is used.
-    }
+        engineDialers.push(dialer);
+        return dialer.listen();
+      },
+    });
+    await inference.init();
 
-    const inference = engineBaseUrl
-      ? new InferencePlane(new LoopbackProvider(engineBaseUrl), engineEndpointId)
-      : new InferencePlane();
-    await inference.probe();
-
-    const bus = new EventBus();
     const denyRead = denyReadRoots(dataRoot);
     const localLog = new LocalLog(join(dataRoot, 'logs'));
 
@@ -430,7 +413,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
         closed = true;
         if (iroh) await iroh.close();
         inference.close();
-        if (engineDialer) await engineDialer.close();
+        for (const dialer of engineDialers) await dialer.close();
         scheduler.close();
         await server.close();
         await apps.closeAll();

@@ -4,21 +4,36 @@
  * place of it; the stored transcript stays complete and only the model's
  * view shrinks.
  */
-import type { ChatMessage, SessionEntry } from '@hearthscale/contract';
+import type { SessionEntry } from '@hearthscale/contract';
 import { SessionLogStore } from './session/store.ts';
 import type { InferenceProvider } from './types.ts';
 
-/** Rough token count of what a request carries; chars/4 is close enough
- *  for a trigger threshold. */
-function estimateTokens(messages: ChatMessage[], systemPrompt: string): number {
-  return Math.ceil((JSON.stringify(messages).length + systemPrompt.length) / 4);
+/** What the next request will carry: the engine's own count for the last
+ *  reply, plus a characters/4 estimate of everything appended from that
+ *  reply on. A path with no measured reply yet estimates the lot. */
+function estimateTokens(path: SessionEntry[], systemPrompt: string): number {
+  let measured = 0;
+  let since = 0;
+  for (let i = path.length - 1; i >= 0; i--) {
+    const entry = path[i];
+    if (entry.type === 'assistant' && entry.usage) {
+      measured = entry.usage.promptTokens;
+      since = i;
+      break;
+    }
+  }
+  const appended = JSON.stringify(path.slice(since)).length + systemPrompt.length;
+  return measured + Math.ceil(appended / 4);
 }
 
 export interface CompactionOptions {
   provider: InferenceProvider;
-  /** The model that folds history: the catalogue's `utility` row, which is
-   *  always one on this device, since a fold sends the whole transcript. */
+  /** The model that folds history: the resolved `utility` card's own
+   *  model id. */
   summaryModel: string;
+  /** The provider that folds history, recorded on the entry so a summary
+   *  that left the machine says so. */
+  summaryProvider: string;
   /** The chat model's context length; compaction triggers against it. */
   contextTokens: number;
   /** The turn's own signal: an aborted turn aborts its compaction too. */
@@ -34,11 +49,10 @@ export async function maybeCompact(
   systemPrompt: string,
   options: CompactionOptions,
 ): Promise<SessionEntry | null> {
-  const view = await store.modelView(sessionId);
-  const tokensBefore = estimateTokens(view.messages, systemPrompt);
+  const path = await store.leafPath(sessionId);
+  const tokensBefore = estimateTokens(path, systemPrompt);
   if (!options.force && tokensBefore <= options.contextTokens * 0.7) return null;
 
-  const path = await store.leafPath(sessionId);
   let tailStart: string | null = null;
   for (const entry of path) {
     if (entry.type === 'compaction') tailStart = entry.tailStart;
@@ -98,6 +112,7 @@ export async function maybeCompact(
     tailStart: candidates[keep].id,
     tokensBefore,
     model: options.summaryModel,
+    inference: options.summaryProvider,
   } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
 }
 

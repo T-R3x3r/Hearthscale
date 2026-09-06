@@ -258,6 +258,9 @@ export interface CompactionEntry extends TreeEntryBase {
   tailStart: string;
   tokensBefore: number;
   model: string;
+  /** The provider that folded the history, so a summary that left the
+   *  machine says so. */
+  inference: string;
 }
 
 export interface AppEntryRecord extends TreeEntryBase {
@@ -403,7 +406,15 @@ export interface ProjectRecord {
  *  a reconnecting client refetches state instead. */
 export type PlatformEvent =
   | { type: 'entry'; sessionId: string; seq: number; entry: SessionEntry }
-  | { type: 'turn/started'; sessionId: string }
+  /** The turn resolved its card before its first model round, so a
+   *  surface draws where it runs before the first token. */
+  | {
+      type: 'turn/started';
+      sessionId: string;
+      model: string;
+      provider: string;
+      location: 'local' | 'lan' | 'cloud';
+    }
   | { type: 'turn/finished'; sessionId: string }
   /** A transient hint that never reduces into state; the part's durable
    *  snapshot arrives as a `part` entry. */
@@ -438,6 +449,9 @@ export type PlatformEvent =
       state: CatalogModelState;
       progress?: { receivedBytes: number; totalBytes: number };
     }
+  /** A provider record was added, removed, or moved to another status:
+   *  the picker and the Providers page refetch the merged catalogue. */
+  | { type: 'provider/changed'; provider: string }
   /** An install-wide reader promotion changed: the readers settings row
    *  refetches which app serves which extension. */
   | { type: 'reader/changed' }
@@ -549,8 +563,6 @@ export interface PlatformHello {
   instanceId: string;
   identity?: Principal;
   node?: string;
-  /** Whether the inference client answered its handshake. */
-  inference?: 'ok' | 'unreachable';
   /** The highest allocated global sequence. */
   seq?: number;
   /** Increases on any server-scope change (apps, grants, connectors). */

@@ -7,6 +7,7 @@ import type {
   ChatCompletionRequest,
   ImageGenerationRequest,
   ImageGenerationResponse,
+  ModelCard,
   ToolDefinition,
 } from '@hearthscale/contract';
 
@@ -88,8 +89,15 @@ export interface ToolGate {
  * resolved at the turn boundary and never mid-stream, so a capability
  * granted mid-session needs no reload.
  */
+/** A card a turn may run on. The resolver refuses a card with no window,
+ *  so past resolution the window is a number. */
+export type ResolvedCard = ModelCard & { contextTokens: number };
+
 export interface AgentInstance {
   id: string;
-  prompt(sessionId: string): Promise<string>;
+  /** The turn's system prompt, composed against the card the turn runs
+   *  on: its window budgets the skills index, and a card that is not on
+   *  this computer is disclosed in a layer of its own. */
+  prompt(sessionId: string, card: ResolvedCard): Promise<string>;
   tools(sessionId: string): Promise<Tool[]>;
 }

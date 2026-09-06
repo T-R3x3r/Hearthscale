@@ -34,6 +34,7 @@ import {
   SessionLogStore,
   type AgentInstance,
   type PromptLayer,
+  type ResolvedCard,
   type ReaderResolver,
   type SkillIndexEntry,
   type Tool,
@@ -47,7 +48,7 @@ import type { Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
 import type { TrustStore } from './trust.ts';
 import type { ProjectStore } from './projects.ts';
-import type { InferencePlane } from './inference.ts';
+import type { ProviderRegistry } from './inference.ts';
 import { LocalLog } from './logs.ts';
 import { HostRpc, type RpcHandler } from './host-rpc.ts';
 import type { SecretStore } from './secrets.ts';
@@ -139,7 +140,7 @@ export interface AppSupervisorOptions {
   broker: ConsentBroker;
   secrets: SecretStore;
   store: SessionLogStore;
-  inference: InferencePlane;
+  inference: ProviderRegistry;
   log: LocalLog;
   emit: (event: PlatformEvent) => void;
   connectors: ConnectorSupervisor;
@@ -728,7 +729,7 @@ export class AppSupervisor {
 
     return {
       id,
-      prompt: async (sessionId: string) => {
+      prompt: async (sessionId: string, card: ResolvedCard) => {
         const layers: PromptLayer[] = [];
         for (const layer of spec.layers) {
           let text = layer.text ?? '';
@@ -745,10 +746,17 @@ export class AppSupervisor {
           layers.push({ name: layer.name, volatility: layer.volatility, text });
         }
         layers.push(...this.userLayers);
+        // A turn that is not on this computer says so to the model, in the
+        // core's own words, so an agent reasons about what its tools send.
+        if (card.location !== 'local') {
+          layers.push({
+            name: 'core:provider',
+            volatility: 'turn',
+            text: `This turn runs on ${this.options.inference.label(card.provider)}, which is not this computer. Anything the tools read is sent to it.`,
+          });
+        }
         const skills = [...host.skills.values(), ...this.userSkills.values()];
-        const inference = this.options.inference;
-        const contextTokens = inference.window(inference.resolve('chat').model);
-        return composePrompt(layers, skills, contextTokens);
+        return composePrompt(layers, skills, card.contextTokens);
       },
       tools: async () => {
         const list: Tool[] = [];
@@ -1016,7 +1024,10 @@ export class AppSupervisor {
 
     on('tools.image', () => {
       if (!uses.has('tools.image')) throw new Error('capability.denied: tools.image');
-      host.coreTools.set('create_image', imageTool(this.options.inference.provider));
+      host.coreTools.set(
+        'create_image',
+        imageTool(() => this.options.inference.imageProvider()),
+      );
       return { name: 'create_image' };
     });
 

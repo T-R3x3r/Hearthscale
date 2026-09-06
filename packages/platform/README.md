@@ -6,28 +6,28 @@ process hosts it in-process, and `dev/serve.ts` runs it headless.
 
 ## What it holds
 
-| File                | Holds                                                                                                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/boot.ts`       | the §3.2 start sequence: data root, lock, keychain token, stores, self-pairing, listener, `hearthp.json`; `readDiscovery` for clients                               |
-| `src/server.ts`     | the Hono session API on loopback: the pre-auth GETs (`/hello`, realm and ui files), sessions, asks, grants, trust, surfaces, apps, confined `/fs/*`, the SSE stream |
-| `src/consent.ts`    | the consent broker: the §4.4 decision ladder, asks with deadlines, the per-session `ToolGate`                                                                       |
-| `src/grants.ts`     | durable grants (`grants.json`), scoped to the holding principal                                                                                                     |
-| `src/trust.ts`      | the skip (`trust.json`), per app and global                                                                                                                         |
-| `src/surfaces.ts`   | paired surfaces (`surfaces.json`); the local desktop self-pairs at first start                                                                                      |
-| `src/authority.ts`  | the append-only authority log (`authority.jsonl`)                                                                                                                   |
-| `src/deny-read.ts`  | the enumerated deny-read set: credentials, key stores, browser profiles, the data root                                                                              |
-| `src/lock.ts`       | the data-root lock: an exclusive SQLite handle the OS releases on death — never a pid in a file                                                                     |
-| `src/secrets.ts`    | the `SecretStore` seam: the OS keychain (`@napi-rs/keyring`), and a fixed-token store for the dev runner                                                            |
-| `src/inference.ts`  | `LoopbackProvider` and `InferencePlane`: the catalogue subscription and the role resolver, so an unreachable `hearthd` is a state, not a boot failure                   |
-| `src/apps.ts`       | the app supervisor: the folder scan, enable/disable with consented facts, needs-review on a changed manifest, quarantine, dev-link                                  |
-| `src/host-rpc.ts`   | the JSON-RPC pipe to a forked app host, with per-call timeouts                                                                                                      |
-| `host/app-host.cjs` | the forked host an app's backend runs in, behind the Node permission fence, with the SDK served by a require shim                                                   |
-| `src/logs.ts`       | the daemon's local log, `logs/YYYY-MM/YYYY-MM-DD.log`, tailed by `hearthscale logs`                                                                                 |
-| `src/connectors.ts` | the connector supervisor (§8): the registry, states with backoff, slot bindings, the pinned tool set and its pending cards, the tool wrapping                       |
-| `src/oauth.ts`      | the validated OAuth relay: discovery, client identity, PKCE, the single-use `loginId`, keychain tokens refreshed at half-life, `safeFetch` host checks              |
-| `src/sandbox.ts`    | the core sandbox (§9): the bundled provider behind one interface, the two-tier bash (quiet then the violation card then consented), the Windows elevated setup      |
-| `src/storage.ts`    | the free-space floor: below 500 MB new turns refuse while reads keep working                                                                                        |
-| `dev/serve.ts`      | the dev runner: a scratch data root under the OS temp path, port 7301, token `dev`                                                                                  |
+| File                | Holds                                                                                                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/boot.ts`       | the §3.2 start sequence: data root, lock, keychain token, stores, self-pairing, listener, `hearthp.json`; `readDiscovery` for clients                                                        |
+| `src/server.ts`     | the Hono session API on loopback: the pre-auth GETs (`/hello`, realm and ui files), sessions, asks, grants, trust, surfaces, apps, confined `/fs/*`, the SSE stream                          |
+| `src/consent.ts`    | the consent broker: the §4.4 decision ladder, asks with deadlines, the per-session `ToolGate`                                                                                                |
+| `src/grants.ts`     | durable grants (`grants.json`), scoped to the holding principal                                                                                                                              |
+| `src/trust.ts`      | the skip (`trust.json`), per app and global                                                                                                                                                  |
+| `src/surfaces.ts`   | paired surfaces (`surfaces.json`); the local desktop self-pairs at first start                                                                                                               |
+| `src/authority.ts`  | the append-only authority log (`authority.jsonl`)                                                                                                                                            |
+| `src/deny-read.ts`  | the enumerated deny-read set: credentials, key stores, browser profiles, the data root                                                                                                       |
+| `src/lock.ts`       | the data-root lock: an exclusive SQLite handle the OS releases on death — never a pid in a file                                                                                              |
+| `src/secrets.ts`    | the `SecretStore` seam: the OS keychain (`@napi-rs/keyring`), and a fixed-token store for the dev runner                                                                                     |
+| `src/inference.ts`  | `ProviderRegistry` and `HttpProvider`: `providers.json`, the merged catalogue of `<providerId>/<modelId>` cards, and the resolver, so an unreachable provider is a state, not a boot failure |
+| `src/apps.ts`       | the app supervisor: the folder scan, enable/disable with consented facts, needs-review on a changed manifest, quarantine, dev-link                                                           |
+| `src/host-rpc.ts`   | the JSON-RPC pipe to a forked app host, with per-call timeouts                                                                                                                               |
+| `host/app-host.cjs` | the forked host an app's backend runs in, behind the Node permission fence, with the SDK served by a require shim                                                                            |
+| `src/logs.ts`       | the daemon's local log, `logs/YYYY-MM/YYYY-MM-DD.log`, tailed by `hearthscale logs`                                                                                                          |
+| `src/connectors.ts` | the connector supervisor (§8): the registry, states with backoff, slot bindings, the pinned tool set and its pending cards, the tool wrapping                                                |
+| `src/oauth.ts`      | the validated OAuth relay: discovery, client identity, PKCE, the single-use `loginId`, keychain tokens refreshed at half-life, `safeFetch` host checks                                       |
+| `src/sandbox.ts`    | the core sandbox (§9): the bundled provider behind one interface, the two-tier bash (quiet then the violation card then consented), the Windows elevated setup                               |
+| `src/storage.ts`    | the free-space floor: below 500 MB new turns refuse while reads keep working                                                                                                                 |
+| `dev/serve.ts`      | the dev runner: a scratch data root under the OS temp path, port 7301, token `dev`                                                                                                           |
 
 ## Traps
 

@@ -46,13 +46,7 @@ export interface EngineState {
 export type CatalogRole = 'chat' | 'utility' | 'vision' | 'image';
 
 export type CatalogModelState =
-  | 'absent'
-  | 'downloading'
-  | 'present'
-  | 'loading'
-  | 'resident'
-  | 'failed'
-  | 'unavailable';
+  'absent' | 'downloading' | 'present' | 'loading' | 'resident' | 'failed' | 'unavailable';
 
 /** What the engine allocated for a loaded model; present only while it is
  *  loaded. `contextLength` here is the effective window, which `--fit` may
@@ -115,6 +109,75 @@ export interface ModelCatalog {
   models: CatalogModel[];
 }
 
+/** Where a model comes from. A closed union: a record naming anything
+ *  else has no adapter and says so on its row. */
+export type ProviderKind = 'hearthd' | 'ollama' | 'lmstudio' | 'openai-compatible' | 'codex';
+
+/** The endpoint shape a model answers on. */
+export type ModelKind = 'chat' | 'embedding' | 'image';
+
+/** One model as the platform's registry offers it. No daemon serves a
+ *  card: its id and its location are facts about the provider record,
+ *  which only the registry holds. */
+export interface ModelCard {
+  /** `<providerId>/<modelId>`; globally unique across every provider. */
+  id: string;
+  provider: string;
+  name: string;
+  /** The endpoint shape. An app declares the kind its agent needs. */
+  kind: ModelKind;
+  /** Derived from the resolved host: `127.0.0.1`, `::1` and `localhost`
+   *  give `local`; a private or link-local address, a `.local` name and a
+   *  single-label host name give `lan`; every other host gives `cloud`. */
+  location: 'local' | 'lan' | 'cloud';
+  /** The effective window, in tokens. Absent when neither the provider
+   *  nor the record states one; a card with no window is never offered. */
+  contextTokens?: number;
+  /** Whether the model accepts request-side tool definitions. */
+  tools: boolean;
+  /** Whether the model accepts image content parts. */
+  vision: boolean;
+  /** The model's own parameter count, in the raw unit the engine states —
+   *  a 4-billion-parameter model carries `4022458880`, never `4`. Absent
+   *  when nothing states one; absent is unknown, never zero. */
+  params?: number;
+}
+
+/** One provider record as a wire answer: what the Providers page and the
+ *  picker draw, without the live client behind it. */
+export interface ProviderStatus {
+  id: string;
+  kind: ProviderKind;
+  label: string;
+  location: 'local' | 'lan' | 'cloud';
+  status: 'ready' | 'unreachable' | 'unauthenticated' | 'not-installed' | 'error';
+  /** The upstream's own words, rendered as quoted untrusted text. */
+  message?: string;
+  checkedAt: number;
+  modelCount: number;
+  /** False for a record the registry derives rather than the user creates. */
+  removable: boolean;
+  /** Present on a signed-in subscription record. */
+  account?: { email: string; plan: string };
+  /** Whether a key is stored. Never the key. */
+  hasKey: boolean;
+}
+
+/** What one installed app's next turn runs on: the card it resolves to
+ *  and whether a person chose it, or the reason it resolves to none with
+ *  the rows this device's engine could pull to meet it. */
+export type AppModelChoice =
+  { model: string; chosen: boolean } | { model: null; reason: string; candidates: string[] };
+
+/** `GET /inference/models` on the platform: every provider, the merged
+ *  catalogue and what each role and each installed app resolves to. */
+export interface InferenceCatalog {
+  providers: ProviderStatus[];
+  models: ModelCard[];
+  roles: { chat?: string; utility?: string };
+  apps: Record<string, AppModelChoice>;
+}
+
 export type InferenceErrorCode =
   | 'contract_version'
   | 'model_unknown'
@@ -122,6 +185,7 @@ export type InferenceErrorCode =
   | 'context_overflow'
   | 'no_capacity'
   | 'engine_failed'
+  | 'tools_unsupported'
   | 'upstream_auth'
   | 'upstream_rate_limit'
   | 'upstream_unavailable'

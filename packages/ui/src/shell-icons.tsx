@@ -84,12 +84,7 @@ function Masked({
 }
 
 /** The store's mark for a role, or null when its set has none. */
-function useMasked(
-  store: IconStore,
-  role: string,
-  size: number,
-  style: CSSProperties | undefined,
-) {
+function useMasked(store: IconStore, role: string, size: number, style: CSSProperties | undefined) {
   const svg = store.use()?.[role];
   return svg ? <Masked svg={svg} size={size} style={style} /> : null;
 }
@@ -151,8 +146,12 @@ export const ChevronRightGlyph = remix('chevron-right', 'arrow-right-s-line');
 export const ChevronDownGlyph = remix('chevron-down', 'arrow-down-s-line');
 /** Local device model. @category Icons */
 export const LaptopGlyph = remix('laptop', 'cpu-line');
+/** A model on another machine the user owns. @category Icons */
+export const NetworkGlyph = remix('network', 'server-line');
 /** Cloud model. @category Icons */
 export const CloudGlyph = remix('cloud', 'cloud-line');
+/** A model reached through an AI subscription. @category Icons */
+export const SubscriptionGlyph = remix('subscription', 'account-circle-line');
 /** Confirmation tick. @category Icons */
 export const CheckGlyph = remix('check', 'check-fill');
 /** Sidebar expanded. @category Icons */

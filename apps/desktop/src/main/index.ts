@@ -8,6 +8,7 @@
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
 import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -70,6 +71,11 @@ async function connectPlatform(): Promise<PlatformConnection> {
   const platform = await startPlatform({
     secrets,
     appHostPath,
+    // The iroh worker requires a native module, so it runs from the
+    // platform package where that module resolves, never from a copy.
+    irohWorkerPath: createRequire(import.meta.url).resolve(
+      '@hearthscale/platform/host/iroh-endpoint.cjs',
+    ),
     bundledAppsDir: join(import.meta.dirname, '..', '..', '..', '..', 'bundled'),
     uiDir: join(import.meta.dirname, '..', '..', '..', '..', 'packages', 'ui', 'dist'),
     dev: Boolean(process.env.ELECTRON_RENDERER_URL),
@@ -405,7 +411,7 @@ async function start(): Promise<void> {
     wcId: win.webContents.id,
   });
   // The page runs at full speed only while a command is in flight.
-  const unthrottled = async <T,>(win: BrowserWindow, run: () => Promise<T>): Promise<T> => {
+  const unthrottled = async <T>(win: BrowserWindow, run: () => Promise<T>): Promise<T> => {
     win.webContents.setBackgroundThrottling(false);
     try {
       return await run();

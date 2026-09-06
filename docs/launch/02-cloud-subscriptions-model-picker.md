@@ -1739,6 +1739,20 @@ transcript long enough to cross the model's real window in one turn — a large
 pasted file is enough — and confirm one forced compaction and one retry, with no
 prose matching involved. There is no test knob: the window is the model's own.
 
+Built 2026-09-06, slices 1 and 2 together, with these departures from the text
+above: the chip's per-provider sections and the two Remix glyphs landed here
+rather than in slice 3, as the decisions of 2026-09-05 place them; the stored
+`promptTokens` does not correct the card's `contextTokens`, per decision 7, and
+compaction measures from it instead; `resolveUtility` answers null rather than
+refusing when `roles.utility` is unset, so a chat turn still runs and only
+compaction and titling wait; the chip reads "No model" when nothing resolves;
+a record that loses its engine keeps its last cards listed and disabled with the
+reason, so the user sees which model stopped. The remote-record check needed two
+repairs outside this plan: the desktop resolves the iroh worker from the platform
+package rather than a bundled copy (`apps/desktop/src/main/index.ts`, and
+`iroh.ts` derives the worker's module root from its path), and a remote engine
+is dialled with the engine's ALPN, `IROH_ALPN`, not the platform's.
+
 **3. The app's requirement gates the picker and drives the pick.** `[agent]`
 
 Goal: the picker shows only what the owning app can use, the best card meeting

@@ -23,12 +23,14 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import {
   KeychainSecretStore,
+  inferenceDataRoot,
   platformDataRoot,
   readDiscovery,
+  readInferenceToken,
   startPlatform,
   FixedSecretStore,
 } from '@hearthscale/platform';
-import { parseAppManifest } from '@hearthscale/contract';
+import { parseAppManifest, type HealthStatus } from '@hearthscale/contract';
 
 const [, , command, ...args] = process.argv;
 
@@ -246,9 +248,16 @@ async function doctor(): Promise<void> {
     return;
   }
   const hello = (await (await api(daemon, '/hello')).json()) as Record<string, unknown>;
-  console.log(
-    `daemon ${daemon.url} · api ${String(hello.api)} · inference ${String(hello.inference)} · seq ${String(hello.seq)}`,
-  );
+  console.log(`daemon ${daemon.url} · api ${String(hello.api)} · seq ${String(hello.seq)}`);
+  const inference = (await (await api(daemon, '/inference/models')).json()) as {
+    providers: { id: string; kind: string; status: string; modelCount: number }[];
+  };
+  for (const provider of inference.providers) {
+    console.log(
+      `provider ${provider.id} · ${provider.kind} · ${provider.status} · ${provider.modelCount} models`,
+    );
+  }
+  await engineLine();
   if (isInsideSynced(daemon.dataRoot)) {
     console.log(`PROBLEM the data root ${daemon.dataRoot} sits inside a synced folder`);
     process.exitCode = 1;
@@ -288,6 +297,26 @@ async function doctor(): Promise<void> {
         ` · ~${c.tokenCost} tokens when bound` +
         (pending ? ` · ${pending} pending acceptance` : '') +
         (c.error ? ` · ERROR ${c.error}` : ''),
+    );
+  }
+}
+
+/** This machine's engine daemon: its version, each engine's state, and
+ *  where its log is. */
+async function engineLine(): Promise<void> {
+  const log = join(inferenceDataRoot(), 'logs', 'hearthd.log');
+  try {
+    const res = await fetch('http://127.0.0.1:7283/control/health', {
+      headers: { authorization: `Bearer ${await readInferenceToken()}` },
+    });
+    const health = (await res.json()) as HealthStatus;
+    const engines = health.engines
+      .map((e) => `${e.name} ${e.version} ${e.state}${e.reason ? ` (${e.reason})` : ''}`)
+      .join(' · ');
+    console.log(`engine hearthd ${health.version} · ${engines} · log ${log}`);
+  } catch (e) {
+    console.log(
+      `engine hearthd not answering (${e instanceof Error ? e.message : String(e)}) · log ${log}`,
     );
   }
 }
