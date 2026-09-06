@@ -71,12 +71,9 @@ export function MenuSurface({
           flexDirection: 'column',
           gap: 2,
           padding: 6,
-          borderRadius: 12,
           background: 'var(--tipbg)',
           backdropFilter: 'blur(14px) saturate(1.35)',
           WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-          border: '1px solid var(--tipline)',
-          boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
         }}
       >
         {children}
@@ -122,7 +119,6 @@ export function MItem({
         alignItems: 'center',
         gap: 9,
         padding: '7px 10px',
-        borderRadius: 6,
         fontSize: 12,
         color: danger ? 'var(--bad)' : disabled ? 'var(--dim)' : 'var(--mut)',
         cursor: disabled ? 'default' : 'pointer',
@@ -146,7 +142,7 @@ export function MItem({
         <span
           style={{
             padding: '2px 6px',
-            borderRadius: 6,
+            borderRadius: 'var(--r-ctl)',
             background: 'var(--hov)',
             fontSize: 10.5,
             color: 'var(--mut)',
@@ -216,12 +212,9 @@ export function MSub({
               flexDirection: 'column',
               gap: 2,
               padding: 6,
-              borderRadius: 12,
               background: 'var(--tipbg)',
               backdropFilter: 'blur(14px) saturate(1.35)',
               WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-              border: '1px solid var(--tipline)',
-              boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
             }}
           >
             {children}
@@ -289,12 +282,9 @@ export function Tip({
         flexDirection: sub ? 'column' : 'row',
         gap: sub ? 2 : 8,
         padding: sub ? '9px 12px' : '8px 11px',
-        borderRadius: 12,
         background: 'var(--tipbg)',
         backdropFilter: 'blur(1px)',
         WebkitBackdropFilter: 'blur(1px)',
-        border: '1px solid var(--tipline)',
-        boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
         whiteSpace: 'nowrap',
         opacity: 0,
         pointerEvents: 'none',
@@ -311,7 +301,7 @@ export function Tip({
         <span
           style={{
             padding: '2px 6px',
-            borderRadius: 6,
+            borderRadius: 'var(--r-ctl)',
             background: 'var(--hov)',
             fontSize: 10.5,
             color: 'var(--mut)',

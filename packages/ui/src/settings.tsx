@@ -43,7 +43,6 @@ export function NavRow({
         gap: 8,
         height: 31,
         padding: '0 10px',
-        borderRadius: 6,
         fontSize: 13.5,
         color: 'var(--mut)',
         cursor: 'pointer',
@@ -92,7 +91,7 @@ export function SettingsSection({
         color: 'var(--text)',
         margin: first ? '4px 0 6px' : '40px 0 6px',
         paddingTop: first ? undefined : 24,
-        borderTop: first ? undefined : '1px solid var(--cardb)',
+        borderTop: first ? undefined : 'var(--bw) solid var(--cardb)',
       }}
     >
       <span>{children}</span>
@@ -152,8 +151,7 @@ export function SettingsSearch({
         gap: 7,
         height: 30,
         padding: '0 10px',
-        borderRadius: 8,
-        border: '1px solid var(--tipline)',
+        border: 'var(--bw) solid var(--tipline)',
         boxSizing: 'border-box',
         ...style,
       }}
@@ -199,7 +197,6 @@ export function SettingsSelect<T extends string>({
           gap: 8,
           height: 30,
           padding: '0 10px',
-          borderRadius: 8,
           fontSize: 12.5,
           color: 'var(--text)',
           cursor: 'pointer',
@@ -337,10 +334,8 @@ export function ModeChip({
       className="hs-chip"
       onClick={onClick}
       style={{
-        padding: '7px 14px',
-        borderRadius: 8,
         background: selected ? 'var(--hov)' : undefined,
-        border: `1px solid ${selected ? 'var(--accent)' : 'var(--cardb)'}`,
+        border: `var(--bw) solid ${selected ? 'var(--accent)' : 'var(--cardb)'}`,
         fontSize: 12.5,
         fontWeight: selected ? 600 : undefined,
         color: selected ? 'var(--text)' : 'var(--mut)',
@@ -378,7 +373,6 @@ export function SettingsButton({
         alignItems: 'center',
         gap: 7,
         padding: '5px 14px',
-        borderRadius: 8,
         fontSize: 12.5,
         fontWeight: strong ? 600 : undefined,
         color: danger ? 'var(--bad)' : 'var(--text)',

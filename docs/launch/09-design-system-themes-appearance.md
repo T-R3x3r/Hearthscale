@@ -1277,6 +1277,46 @@ pointer click draws none, and that setting `--focus: none` in devtools removes i
 everywhere. Then confirm the app is otherwise pixel-identical with the tokens at their
 defaults; the 12 radius reconciliations are **not** in this slice.
 
+**Notes from the build (2026-09-06).**
+
+- `.hs-glassbtn` has 16 call sites, not 15, and the round jump button is
+  `ChatView.tsx:1294`; `--ring` has six sites, not four (`ConnectorMark.tsx:25`,
+  `App.tsx:96` and `Appearance.tsx:296, 321, 338, 419`).
+- `.hs-mitem`'s three call sites split 6 / 6 / 8, and the 8 is the panel tab, which
+  also carries `.hs-ptab`: the radius therefore lands on `.hs-mitem` as `--r-ctl` and on
+  `.hs-ptab` as `--r-row`, whose rule follows it so it wins at equal specificity.
+- The same three rows disagree on padding (`0 10px`, `7px 10px`, `0 5px 0 10px`), so
+  `.hs-mitem`'s padding stays at the call site and the Verified step's
+  `.hs-mitem { padding: 4px 12px }` check does not apply; the radius check on
+  `.hs-glassbtn` carries the proof on its own.
+- `.hs-url` is a wrapper span that never takes focus, so the ring goes to `.hs-in`
+  (excluding `.hs-urlin`, the input inside the address field) and `.hs-ta`, and
+  `.hs-url:focus-within` stays the address field's whole treatment.
+- Shell buttons and rows are `span` and `div` with an `onClick` and no `tabindex`, so
+  the ring is reachable today only at the `button`, `input`, `textarea` and `a` sites;
+  making the rest focusable is a slice of its own.
+- `--shadow-raise: none` cannot sit in a `box-shadow` list, so it is read by the three
+  hover rules that cast no other shadow — `.hs-hovmut`, `.hs-work`, `.hs-tog` — and a
+  glossed hover reaches a lift only by replacing the whole value.
+- `.hs-md` is shell scope, so its radii and hairlines convert beside the four blocks
+  named above; `.hs-doc` and the `.hs-app` scrollbars keep their literals.
+- `PermissionCard.tsx` reads `--line2`, `--fg3`, `--panel` and `--r-lg` and renders only
+  in its `.design-sync` preview, so it is `.hs-app` scope and its `1px` border stays a
+  literal; `LiveStatus.tsx` and `shell-icons.tsx` carry no radius, border or shadow.
+- Off the ladder and left literal: the scroll thumb's 9px radius and 3px border,
+  `.hs-tog i`'s 4px, `.hs-range`'s 2px track and `.hs-sessrow[data-ins]::before`'s 1px.
+  `.hs-range::-webkit-slider-thumb`'s `0 1px 3px rgba(0, 0, 0, 0.3)` is the one shadow
+  with no token.
+- The confirm and sheet dialogs carry no class — `.hs-confirm` sits on the backdrop — so
+  their radius, border and shadow stay inline as tokens, and §5's guard layer needs a
+  class on the dialog itself before it can pin one.
+
+*Found while building, 2026-09-06:* A text control matches `:focus-visible`
+however focus arrived, so the composer's textarea drew the accent ring on every
+click; the ring rule leaves `.hs-ta` out, since the caret already shows where
+typing goes, and keeps the small `.hs-in` fields, where a ring on click is the
+ordinary text-field look.
+
 ### 5. Material and motion tokens — [agent]
 
 **Goal.** Blur, texture and animation flow through variables.

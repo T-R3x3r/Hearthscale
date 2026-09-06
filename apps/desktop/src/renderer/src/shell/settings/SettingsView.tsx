@@ -120,7 +120,7 @@ export function SettingsView(props: {
             gap: 2,
             padding: '9px 10px',
             margin: '0 -10px',
-            borderRadius: 8,
+            borderRadius: 'var(--r-row)',
             cursor: 'pointer',
             userSelect: 'none',
             color: 'var(--mut)',
@@ -179,7 +179,7 @@ export function SettingsView(props: {
           height: 46,
           flex: 'none',
           padding: '0 12px 0 8px',
-          borderBottom: '1px solid var(--line)',
+          borderBottom: 'var(--bw) solid var(--line)',
         }}
       >
         <span
@@ -191,7 +191,7 @@ export function SettingsView(props: {
             placeItems: 'center',
             width: 30,
             height: 30,
-            borderRadius: 6,
+            borderRadius: 'var(--r-ctl)',
             color: 'var(--dim)',
             cursor: 'pointer',
           }}
@@ -213,7 +213,7 @@ export function SettingsView(props: {
             height: 30,
             margin: '0 -6px',
             padding: '0 6px',
-            borderRadius: 6,
+            borderRadius: 'var(--r-ctl)',
             cursor: 'pointer',
             userSelect: 'none',
           }}
@@ -263,7 +263,7 @@ export function SettingsView(props: {
                   lineHeight: '30px',
                   margin: '0 -6px',
                   padding: '0 6px',
-                  borderRadius: 6,
+                  borderRadius: 'var(--r-ctl)',
                   cursor: 'pointer',
                   userSelect: 'none',
                 }),

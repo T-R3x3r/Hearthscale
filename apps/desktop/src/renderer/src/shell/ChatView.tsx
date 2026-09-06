@@ -211,12 +211,9 @@ function TurnRail({
             transform: 'translateY(-50%)',
             width: 320,
             padding: '11px 13px',
-            borderRadius: 12,
             background: 'var(--tipbg)',
             backdropFilter: 'blur(14px) saturate(1.35)',
             WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-            border: '1px solid var(--tipline)',
-            boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
             pointerEvents: 'none',
             display: 'flex',
             flexDirection: 'column',
@@ -1208,8 +1205,8 @@ export function ChatView(props: ChatViewProps) {
                 style={{
                   margin: '8px 0 2px',
                   padding: '13px 15px',
-                  borderRadius: 12,
-                  border: '1px dashed var(--cardb)',
+                  borderRadius: 'var(--r-card)',
+                  border: 'var(--bw) dashed var(--cardb)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 10,
@@ -1303,7 +1300,6 @@ export function ChatView(props: ChatViewProps) {
                       placeItems: 'center',
                       width: 30,
                       height: 30,
-                      borderRadius: '50%',
                       backdropFilter: 'blur(14px) saturate(1.35)',
                       WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
                       color: 'var(--text)',
@@ -1382,12 +1378,12 @@ function Composer({
       style={{
         position: 'relative',
         zIndex: 1,
-        borderRadius: 12,
+        borderRadius: 'var(--r-card)',
         background: 'var(--pane)',
         backdropFilter: 'blur(14px) saturate(1.35)',
         WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-        border: '1px solid var(--tipline)',
-        boxShadow: 'inset 0 1px 0 var(--glossline),0 8px 28px rgba(0,0,0,.10)',
+        border: 'var(--bw) solid var(--tipline)',
+        boxShadow: 'inset 0 1px 0 var(--glossline), var(--shadow-float)',
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
@@ -1469,7 +1465,7 @@ function Composer({
             placeItems: 'center',
             width: 30,
             height: 30,
-            borderRadius: 8,
+            borderRadius: 'var(--r-row)',
             color: 'var(--dim)',
             cursor: 'pointer',
           }}
@@ -1501,7 +1497,7 @@ function Composer({
               placeItems: 'center',
               width: 30,
               height: 30,
-              borderRadius: '50%',
+              borderRadius: 'var(--r-round)',
               background: 'var(--accent-grad)',
               color: 'var(--accent-ink)',
               cursor: 'pointer',
@@ -1520,7 +1516,7 @@ function Composer({
               placeItems: 'center',
               width: 30,
               height: 30,
-              borderRadius: '50%',
+              borderRadius: 'var(--r-round)',
               background: 'var(--accent-grad)',
               color: 'var(--accent-ink)',
               cursor: 'pointer',
@@ -1536,7 +1532,7 @@ function Composer({
               placeItems: 'center',
               width: 30,
               height: 30,
-              borderRadius: '50%',
+              borderRadius: 'var(--r-round)',
               background: 'var(--accent-grad-off)',
               color: 'var(--accent-ink)',
               cursor: 'default',
@@ -1652,7 +1648,7 @@ const UserBubble = memo(function UserBubble({
             borderRadius: '10px 10px 2px 10px',
             background: 'var(--bubu)',
             color: 'var(--bubut)',
-            border: '1px solid var(--accent)',
+            border: 'var(--bw) solid var(--accent)',
             outline: 'none',
             resize: 'none',
             fontFamily: 'inherit',
@@ -1762,7 +1758,7 @@ const AssistantTurn = memo(function AssistantTurn({
         <div
           style={{
             padding: '4px 4px 8px',
-            borderBottom: '1px solid var(--line)',
+            borderBottom: 'var(--bw) solid var(--line)',
             fontSize: 13.5,
             color: 'var(--mut)',
             fontVariantNumeric: 'tabular-nums',
@@ -1799,10 +1795,7 @@ const AssistantTurn = memo(function AssistantTurn({
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 6,
-              minHeight: 24,
               margin: '0 -4px',
-              padding: '0 4px',
               cursor: 'pointer',
             }}
           >
@@ -1958,9 +1951,9 @@ function ToolLine({
               padding: '8px 11px',
               maxHeight: 180,
               overflow: 'auto',
-              borderRadius: 8,
+              borderRadius: 'var(--r-row)',
               background: 'var(--tipbg)',
-              border: '1px solid var(--tipline)',
+              border: 'var(--bw) solid var(--tipline)',
               fontFamily: 'var(--font-mono)',
               fontSize: 10.5,
               lineHeight: 1.6,
@@ -1983,10 +1976,7 @@ function ToolLine({
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: 6,
-          minHeight: 24,
           margin: '0 -4px',
-          padding: '0 4px',
           cursor: 'pointer',
         }}
       >
@@ -2071,9 +2061,9 @@ function MonoBlock({ label, text }: { label: string; text: string }) {
           padding: '8px 11px',
           maxHeight: 220,
           overflow: 'auto',
-          borderRadius: 8,
+          borderRadius: 'var(--r-row)',
           background: 'var(--tipbg)',
-          border: '1px solid var(--tipline)',
+          border: 'var(--bw) solid var(--tipline)',
           fontFamily: 'var(--font-mono)',
           fontSize: 10.5,
           lineHeight: 1.6,
@@ -2117,8 +2107,8 @@ function SessionImage({ sessionId, name }: { sessionId: string; name: string }) 
         display: 'block',
         marginTop: 4,
         maxWidth: 420,
-        borderRadius: 12,
-        border: '1px solid var(--cardb)',
+        borderRadius: 'var(--r-card)',
+        border: 'var(--bw) solid var(--cardb)',
       }}
     />
   );
@@ -2172,7 +2162,7 @@ function PermissionAsk({
     fontFamily: 'var(--font-mono)',
     fontSize: 11.5,
     padding: '1px 6px',
-    borderRadius: 6,
+    borderRadius: 'var(--r-ctl)',
     background: 'var(--hov)',
     wordBreak: 'break-all',
   };
@@ -2201,8 +2191,8 @@ function PermissionAsk({
       style={{
         margin: '8px 0 2px',
         padding: '13px 15px',
-        borderRadius: 12,
-        border: '1px dashed var(--cardb)',
+        borderRadius: 'var(--r-card)',
+        border: 'var(--bw) dashed var(--cardb)',
         display: 'flex',
         flexDirection: 'column',
         gap: 10,
@@ -2277,7 +2267,6 @@ function PermissionAsk({
             onClick={() => onAlways(folderOf(path as string))}
             style={{
               padding: '5px 12px',
-              borderRadius: 8,
               fontSize: 12,
               color: 'var(--mut)',
               cursor: 'pointer',
@@ -2295,7 +2284,6 @@ function PermissionAsk({
           onClick={onDeny}
           style={{
             padding: '5px 14px',
-            borderRadius: 8,
             fontSize: 12.5,
             color: 'var(--text)',
             cursor: 'pointer',
@@ -2308,7 +2296,7 @@ function PermissionAsk({
           onClick={onAllow}
           style={{
             padding: '5px 16px',
-            borderRadius: 8,
+            borderRadius: 'var(--r-row)',
             fontSize: 12.5,
             fontWeight: 600,
             color: 'var(--accent-ink)',
@@ -2332,9 +2320,9 @@ function ErrorCard({ error }: { error: string }) {
       style={{
         margin: '8px 0 2px',
         padding: '12px 14px',
-        borderRadius: 12,
+        borderRadius: 'var(--r-card)',
         background: 'var(--hov)',
-        border: '1px solid var(--tipline)',
+        border: 'var(--bw) solid var(--tipline)',
         boxShadow: 'inset 0 1px 0 var(--glossline)',
         display: 'flex',
         flexDirection: 'column',
@@ -2370,7 +2358,7 @@ function ErrorCard({ error }: { error: string }) {
         style={{
           margin: 0,
           padding: '8px 11px',
-          borderRadius: 8,
+          borderRadius: 'var(--r-row)',
           background: 'var(--tipbg)',
           fontFamily: 'var(--font-mono)',
           fontSize: 10.5,

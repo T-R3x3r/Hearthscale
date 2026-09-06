@@ -64,7 +64,11 @@ export function AppIcon({
       alt=""
       width={size}
       height={size}
-      style={{ flex: 'none', borderRadius: 3, filter: 'drop-shadow(0 0 1px var(--glimmer))' }}
+      style={{
+        flex: 'none',
+        borderRadius: 'var(--r-xs)',
+        filter: 'drop-shadow(0 0 1px var(--glimmer))',
+      }}
     />
   ) : (
     <>{mark}</>

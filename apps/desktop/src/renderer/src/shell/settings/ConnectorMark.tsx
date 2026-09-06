@@ -22,7 +22,7 @@ export function ConnectorMark({
         height: size,
         borderRadius: Math.round(size * 0.3),
         background: 'var(--hov)',
-        boxShadow: 'inset 0 1px 0 var(--glossline), inset 0 0 0 1px var(--cardb)',
+        boxShadow: 'inset 0 1px 0 var(--glossline), var(--ring)',
         color: 'var(--mut)',
         fontSize: Math.round(size * 0.5),
         fontWeight: 620,

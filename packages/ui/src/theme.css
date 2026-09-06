@@ -244,6 +244,25 @@
   --glimmer: rgba(255, 255, 255, 0.45);
   --barbg: rgba(13, 13, 17, 0.3);
   --wshadow: 0 2px 8px rgba(0, 0, 0, 0.2), 0 10px 28px rgba(0, 0, 0, 0.22);
+  /* Shape: the four corner roles, the round case and the pip. A corner is
+     picked by what the surface is, never scaled to how big it is. */
+  --r-ctl: 6px;
+  --r-row: 8px;
+  --r-mark: 10px;
+  --r-card: 12px;
+  --r-round: 50%;
+  --r-xs: 3px;
+  --bw: 1px;
+  /* Depth: the shadow a surface casts at each height, the inset ring, and
+     the lift a hovered control takes. `--shadow-raise` is a whole box-shadow
+     value, so a rule that already casts one cannot read it as a layer. */
+  --shadow-pop: 0 5px 16px rgba(0, 0, 0, 0.07);
+  --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.1);
+  --shadow-modal: 0 18px 48px rgba(0, 0, 0, 0.25);
+  --shadow-drag: 0 8px 24px rgba(0, 0, 0, 0.3);
+  --ring: inset 0 0 0 1px var(--cardb);
+  --shadow-raise: none;
+  --focus: 0 0 0 2px var(--accent);
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-app);
@@ -365,6 +384,7 @@
 .hs-hovmut:hover {
   color: var(--mut);
   background: var(--hov);
+  box-shadow: var(--shadow-raise);
 }
 .hs-boxsel {
   background: var(--hov);
@@ -376,8 +396,9 @@
   box-shadow: inset 0 1px 0 var(--glossline);
 }
 .hs-glassbtn {
+  border-radius: var(--r-row);
   background: var(--hov);
-  border: 1px solid var(--tipline);
+  border: var(--bw) solid var(--tipline);
   box-shadow: inset 0 1px 0 var(--glossline);
 }
 .hs-glassbtn:hover {
@@ -421,7 +442,31 @@
   width: 60px;
 }
 .hs-setrow + .hs-setrow {
-  border-top: 1px solid var(--line);
+  border-top: var(--bw) solid var(--line);
+}
+.hs-sessrow {
+  height: 28px;
+  border-radius: var(--r-ctl);
+}
+.hs-projrow {
+  gap: 2px;
+  height: 30px;
+  border-radius: var(--r-ctl);
+}
+.hs-plugrow {
+  gap: 10px;
+  height: 29px;
+  padding: 0 10px;
+  border-radius: var(--r-row);
+}
+.hs-grantrow {
+  gap: 10px;
+  height: 30px;
+  padding: 0 2px;
+}
+.hs-chip {
+  padding: 7px 14px;
+  border-radius: var(--r-row);
 }
 .hs-plugrow .hs-rowact,
 .hs-sessrow .hs-rowact,
@@ -495,11 +540,15 @@
   opacity: 1;
 }
 .hs-work {
-  border-radius: 6px;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 4px;
+  border-radius: var(--r-ctl);
   transition: background 0.12s;
 }
 .hs-work:hover {
   background: var(--hov);
+  box-shadow: var(--shadow-raise);
 }
 .hs-work:hover span,
 .hs-work:hover svg {
@@ -592,6 +641,11 @@
 .hs-menu {
   opacity: 1;
   transform: translateY(0);
+  border-radius: var(--r-card);
+  border: var(--bw) solid var(--tipline);
+  box-shadow:
+    inset 0 1px 0 var(--glossline),
+    var(--shadow-pop);
   transition:
     opacity 0.13s ease,
     transform 0.13s ease;
@@ -600,6 +654,9 @@
 .hs-menu[data-closing='true'] {
   opacity: 0;
   transform: translateY(-5px);
+}
+.hs-mitem {
+  border-radius: var(--r-ctl);
 }
 .hs-mitem[data-sel='true'] {
   background: var(--hov);
@@ -618,6 +675,13 @@
   100% {
     background: transparent;
   }
+}
+.hs-tip {
+  border-radius: var(--r-card);
+  border: var(--bw) solid var(--tipline);
+  box-shadow:
+    inset 0 1px 0 var(--glossline),
+    var(--shadow-pop);
 }
 .hs-tipwrap:hover > .hs-tip {
   opacity: 1 !important;
@@ -671,6 +735,11 @@
 .hs-rview {
   animation: hsPop 0.16s ease-out;
 }
+/* A panel tab is a menu item with a wider corner; the rule follows
+ * `.hs-mitem` so its radius wins at equal specificity. */
+.hs-ptab {
+  border-radius: var(--r-row);
+}
 .hs-ptab,
 .hs-filechip {
   animation: hsPopX 0.15s ease-out;
@@ -706,7 +775,7 @@
 }
 .hs-shell .hs-tabscroll::-webkit-scrollbar-thumb {
   background: transparent;
-  border-radius: 8px;
+  border-radius: var(--r-row);
 }
 .hs-shell .hs-tabscroll:hover::-webkit-scrollbar-thumb {
   background: var(--scroll);
@@ -722,9 +791,9 @@
   height: 23px;
   padding: 2px;
   box-sizing: border-box;
-  border-radius: 6px;
+  border-radius: var(--r-ctl);
   background: var(--hov);
-  border: 1px solid var(--tipline);
+  border: var(--bw) solid var(--tipline);
   box-shadow: inset 0 1px 0 var(--glossline);
   backdrop-filter: blur(14px) saturate(1.35);
   -webkit-backdrop-filter: blur(14px) saturate(1.35);
@@ -736,6 +805,7 @@
 }
 .hs-tog:hover {
   background: var(--btnhov);
+  box-shadow: var(--shadow-raise);
 }
 .hs-tog[data-on='true'] {
   background: var(--accent);
@@ -774,13 +844,14 @@
   -webkit-appearance: none;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--r-round);
   background: var(--text);
   border: none;
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 .hs-url {
+  border-radius: var(--r-row);
   background: var(--hov);
   box-shadow: inset 0 1px 0 var(--glossline);
   transition:
@@ -841,6 +912,37 @@
   left: 29px;
 }
 
+/* Where the keyboard is. `:focus-visible` and not `:focus`, so a pointer
+ * press never draws it; a surface that already casts a shadow keeps it
+ * under the ring. The address field is absent because it answers focus with
+ * its own `:focus-within` treatment, and `.hs-urlin` is the input inside it.
+ * The composer's textarea is absent because a text control matches
+ * `:focus-visible` on a click as well, and its caret already shows focus. */
+.hs-shell .hs-utilbtn:focus-visible,
+.hs-shell .hs-mitem:focus-visible,
+.hs-shell .hs-sessrow:focus-visible,
+.hs-shell .hs-projrow:focus-visible,
+.hs-shell .hs-plugrow:focus-visible,
+.hs-shell .hs-grantrow:focus-visible,
+.hs-shell .hs-chip:focus-visible,
+.hs-shell .hs-range:focus-visible,
+.hs-shell .hs-in:not(.hs-urlin):focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.hs-shell .hs-glassbtn:focus-visible,
+.hs-shell .hs-boxsel:focus-visible,
+.hs-shell .hs-mitem[data-sel='true']:focus-visible,
+.hs-shell .hs-tog:focus-visible {
+  outline: none;
+  box-shadow:
+    var(--focus),
+    inset 0 1px 0 var(--glossline);
+}
+.hs-shell .hs-tog[data-on='true']:focus-visible {
+  box-shadow: var(--focus), var(--accent-shadow);
+}
+
 .hs-app ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -876,7 +978,8 @@
 }
 
 .hs-jump {
-  border: 1px solid var(--tipline);
+  border-radius: var(--r-round);
+  border: var(--bw) solid var(--tipline);
   opacity: 1;
   transition:
     opacity 0.16s ease,
@@ -956,7 +1059,7 @@
 }
 .hs-md code {
   padding: 1px 5px;
-  border-radius: 6px;
+  border-radius: var(--r-ctl);
   background: var(--hov);
   font-family: var(--font-mono);
   font-size: 12.5px;
@@ -964,8 +1067,8 @@
 .hs-md pre {
   margin: 10px 0;
   padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--cardb);
+  border-radius: var(--r-row);
+  border: var(--bw) solid var(--cardb);
   background: var(--card);
   overflow: auto;
 }
@@ -984,7 +1087,7 @@
 .hs-md hr {
   margin: 16px 0;
   border: none;
-  border-top: 1px solid var(--line);
+  border-top: var(--bw) solid var(--line);
 }
 .hs-md table {
   margin: 10px 0;
@@ -994,7 +1097,7 @@
 .hs-md th,
 .hs-md td {
   padding: 6px 10px;
-  border: 1px solid var(--line);
+  border: var(--bw) solid var(--line);
   text-align: left;
 }
 .hs-md th {
@@ -1003,7 +1106,7 @@
 }
 .hs-md img {
   max-width: 100%;
-  border-radius: 8px;
+  border-radius: var(--r-row);
 }
 
 /* ---------------------------------------------------------------------------

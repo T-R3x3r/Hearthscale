@@ -118,7 +118,7 @@ export function KeybindingsPage() {
                 <span
                   style={{
                     padding: '3px 9px',
-                    borderRadius: 6,
+                    borderRadius: 'var(--r-ctl)',
                     background: 'var(--barbg)',
                     outline: '1px solid var(--mut)',
                     fontFamily: 'var(--font-mono)',
@@ -140,9 +140,11 @@ export function KeybindingsPage() {
                     title="Click to change"
                     style={{
                       padding: '3px 9px',
-                      borderRadius: 6,
+                      borderRadius: 'var(--r-ctl)',
                       background: combo ? 'var(--hov)' : undefined,
-                      border: combo ? '1px solid transparent' : '1px dashed var(--cardb)',
+                      border: combo
+                        ? 'var(--bw) solid transparent'
+                        : 'var(--bw) dashed var(--cardb)',
                       fontFamily: 'var(--font-mono)',
                       fontSize: 11,
                       color: combo ? 'var(--mut)' : 'var(--dim)',

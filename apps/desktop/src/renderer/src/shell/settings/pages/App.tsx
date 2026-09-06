@@ -93,7 +93,7 @@ export function AppPage({
             height: 52,
             borderRadius: 14,
             background: 'var(--hov)',
-            boxShadow: 'inset 0 1px 0 var(--glossline), inset 0 0 0 1px var(--cardb)',
+            boxShadow: 'inset 0 1px 0 var(--glossline), var(--ring)',
             color: 'var(--text)',
             flex: 'none',
           }}
@@ -118,8 +118,8 @@ export function AppPage({
           style={{
             margin: '10px 0 4px',
             padding: '12px 14px',
-            borderRadius: 10,
-            border: '1px dashed var(--cardb)',
+            borderRadius: 'var(--r-mark)',
+            border: 'var(--bw) dashed var(--cardb)',
             display: 'flex',
             flexDirection: 'column',
             gap: 8,

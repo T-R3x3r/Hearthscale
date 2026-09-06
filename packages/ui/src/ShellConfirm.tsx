@@ -21,7 +21,6 @@ export function ShellConfirm({ title, body, action, onConfirm, onCancel }: Shell
       onClick={onClick}
       style={{
         padding: '5px 14px',
-        borderRadius: 8,
         fontSize: 12.5,
         fontWeight: danger ? 600 : undefined,
         color: danger ? 'var(--bad)' : 'var(--text)',
@@ -47,12 +46,12 @@ export function ShellConfirm({ title, body, action, onConfirm, onCancel }: Shell
         style={{
           width: 420,
           maxWidth: 'calc(100% - 48px)',
-          borderRadius: 12,
+          borderRadius: 'var(--r-card)',
           background: 'var(--tipbg)',
           backdropFilter: 'blur(24px) saturate(1.4)',
           WebkitBackdropFilter: 'blur(24px) saturate(1.4)',
-          border: '1px solid var(--tipline)',
-          boxShadow: 'inset 0 1px 0 var(--glossline), 0 18px 48px rgba(0, 0, 0, 0.25)',
+          border: 'var(--bw) solid var(--tipline)',
+          boxShadow: 'inset 0 1px 0 var(--glossline), var(--shadow-modal)',
           padding: '16px 18px 16px',
           display: 'flex',
           flexDirection: 'column',

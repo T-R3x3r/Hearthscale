@@ -101,19 +101,17 @@ const ZOOM_STEPS = [
   0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5,
 ];
 
-/** The frosted plate both of the panel's popovers float on. The shared
- *  .hs-menu class cannot carry it: packages/ui gives that class a different
- *  surface for the shell's own menus. */
+/** The frosted plate both of the panel's popovers float on, and the column
+ *  they stack their rows in. The surface is set here because packages/ui
+ *  gives the shared .hs-menu class a different one for the shell's own
+ *  menus. */
 const PANEL_MENU: CSSProperties = {
   minWidth: 224,
   display: 'flex',
   flexDirection: 'column',
-  borderRadius: 12,
   background: 'var(--tipbg)',
   backdropFilter: 'blur(14px) saturate(1.35)',
   WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-  border: '1px solid var(--tipline)',
-  boxShadow: 'inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)',
 };
 
 /** The bordered text field the panel types into: the browser's find bar
@@ -121,8 +119,8 @@ const PANEL_MENU: CSSProperties = {
 const PANEL_FIELD: CSSProperties = {
   flex: 1,
   minWidth: 0,
-  borderRadius: 6,
-  border: '1px solid var(--tipline)',
+  borderRadius: 'var(--r-ctl)',
+  border: 'var(--bw) solid var(--tipline)',
   background: 'var(--hov)',
   outline: 'none',
   fontFamily: 'var(--font-app)',
@@ -149,7 +147,7 @@ function StripButton({
         placeItems: 'center',
         width: 28,
         height: 28,
-        borderRadius: 6,
+        borderRadius: 'var(--r-ctl)',
         color: 'var(--dim)',
         cursor: 'pointer',
         flex: 'none',
@@ -342,7 +340,7 @@ export function RightPanel({
             background: 'var(--pane)',
             backdropFilter: 'blur(14px) saturate(1.35)',
             WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
-            borderLeft: '1px solid var(--tipline)',
+            borderLeft: 'var(--bw) solid var(--tipline)',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
@@ -368,7 +366,7 @@ export function RightPanel({
               height: 44,
               flex: 'none',
               padding: '0 13px 0 8px',
-              borderBottom: '1px solid var(--tipline)',
+              borderBottom: 'var(--bw) solid var(--tipline)',
             }}
           >
             <div
@@ -404,7 +402,6 @@ export function RightPanel({
                     gap: 7,
                     height: 30,
                     padding: '0 5px 0 10px',
-                    borderRadius: 8,
                     fontSize: 12,
                     color: 'var(--mut)',
                     cursor: 'pointer',
@@ -420,7 +417,7 @@ export function RightPanel({
                       style={{
                         width: 6,
                         height: 6,
-                        borderRadius: 3,
+                        borderRadius: 'var(--r-xs)',
                         background: 'var(--accent)',
                         flex: 'none',
                       }}
@@ -438,7 +435,7 @@ export function RightPanel({
                       placeItems: 'center',
                       width: 20,
                       height: 20,
-                      borderRadius: 6,
+                      borderRadius: 'var(--r-ctl)',
                       color: 'var(--dim)',
                       cursor: 'pointer',
                       flex: 'none',
@@ -558,7 +555,7 @@ function ZoomStep({ label, onClick }: { label: string; onClick: () => void }) {
         placeItems: 'center',
         width: 22,
         height: 22,
-        borderRadius: 6,
+        borderRadius: 'var(--r-ctl)',
         fontSize: 13,
         color: 'var(--text)',
         cursor: 'pointer',
@@ -594,7 +591,6 @@ function LauncherRow({
         maxWidth: 400,
         boxSizing: 'border-box',
         padding: '0 14px',
-        borderRadius: 8,
         fontSize: 13,
         color: 'var(--text)',
         cursor: 'pointer',
@@ -608,7 +604,7 @@ function LauncherRow({
         <span
           style={{
             padding: '2px 7px',
-            borderRadius: 6,
+            borderRadius: 'var(--r-ctl)',
             background: 'var(--hov)',
             fontSize: 10.5,
             color: 'var(--mut)',
@@ -774,7 +770,7 @@ function BrowserTab({
           alignItems: 'center',
           gap: 4,
           padding: '7px 10px',
-          borderBottom: '1px solid var(--tipline)',
+          borderBottom: 'var(--bw) solid var(--tipline)',
         }}
       >
         <StripButton onClick={() => webviewRef.current?.goBack()}>
@@ -800,8 +796,8 @@ function BrowserTab({
             alignItems: 'center',
             gap: 6,
             height: 30,
-            borderRadius: 8,
-            border: `1px solid ${bare ? 'transparent' : 'var(--tipline)'}`,
+            borderRadius: 'var(--r-row)',
+            border: `var(--bw) solid ${bare ? 'transparent' : 'var(--tipline)'}`,
             padding: loaded ? '0 4px' : '0 5px 0 12px',
             margin: '0 2px',
           }}
@@ -819,7 +815,7 @@ function BrowserTab({
                   placeItems: 'center',
                   width: 24,
                   height: 24,
-                  borderRadius: 6,
+                  borderRadius: 'var(--r-ctl)',
                   color: 'var(--mut)',
                   cursor: 'pointer',
                 }}
@@ -917,7 +913,7 @@ function BrowserTab({
                 placeItems: 'center',
                 width: 24,
                 height: 24,
-                borderRadius: 6,
+                borderRadius: 'var(--r-ctl)',
                 color: 'var(--mut)',
                 cursor: 'pointer',
                 flex: 'none',
@@ -991,7 +987,7 @@ function BrowserTab({
                       placeItems: 'center',
                       width: 22,
                       height: 22,
-                      borderRadius: 6,
+                      borderRadius: 'var(--r-ctl)',
                       cursor: 'pointer',
                       color: 'var(--dim)',
                     }}
@@ -1028,7 +1024,7 @@ function BrowserTab({
             alignItems: 'center',
             gap: 6,
             padding: '6px 10px',
-            borderBottom: '1px solid var(--tipline)',
+            borderBottom: 'var(--bw) solid var(--tipline)',
           }}
         >
           <input
@@ -1479,7 +1475,7 @@ function FilesTab({
           gap: 8,
           height: 38,
           padding: '0 13px 0 14px',
-          borderBottom: '1px solid var(--tipline)',
+          borderBottom: 'var(--bw) solid var(--tipline)',
         }}
       >
         {typing !== null ? (
@@ -1559,7 +1555,12 @@ function FilesTab({
       </div>
       <div className="hs-rview" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <div
-          style={{ flex: 1, minWidth: 0, display: 'flex', borderRight: '1px solid var(--tipline)' }}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: 'flex',
+            borderRight: 'var(--bw) solid var(--tipline)',
+          }}
         >
           {preview ? (
             preview.denied ? (
@@ -1613,7 +1614,6 @@ function FilesTab({
                       gap: 8,
                       height: 30,
                       padding: '0 13px 0 10px',
-                      borderRadius: 8,
                       fontSize: 12,
                       fontFamily: 'var(--font-app)',
                       color: 'var(--text)',
@@ -1691,8 +1691,7 @@ function FilesTab({
                 gap: 7,
                 height: 30,
                 padding: '0 10px',
-                borderRadius: 8,
-                border: '1px solid var(--tipline)',
+                border: 'var(--bw) solid var(--tipline)',
               }}
             >
               <SearchGlyph size={12} style={{ color: 'var(--dim)' }} />
@@ -1781,7 +1780,7 @@ function TreeRow({
         gap: 7,
         height: 27,
         padding: '0 8px',
-        borderRadius: 6,
+        borderRadius: 'var(--r-ctl)',
         fontSize: 12,
         color: 'var(--mut)',
         cursor: 'pointer',

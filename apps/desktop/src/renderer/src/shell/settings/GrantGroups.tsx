@@ -229,9 +229,9 @@ export function GrantGroups({
               display: 'flex',
               flexDirection: 'column',
               padding: '2px 12px 4px',
-              borderRadius: 12,
+              borderRadius: 'var(--r-card)',
               background: 'var(--card)',
-              border: '1px solid var(--cardb)',
+              border: 'var(--bw) solid var(--cardb)',
             }}
           >
             <div
@@ -244,7 +244,7 @@ export function GrantGroups({
                 height: 40,
                 margin: '0 -8px',
                 padding: '0 8px',
-                borderRadius: 8,
+                borderRadius: 'var(--r-row)',
                 cursor: 'pointer',
                 userSelect: 'none',
               }}
@@ -308,9 +308,6 @@ function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: 10,
-        height: 30,
-        padding: '0 2px',
       }}
     >
       <span
@@ -354,7 +351,7 @@ function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
       <span
         style={{
           padding: '1px 7px',
-          borderRadius: 6,
+          borderRadius: 'var(--r-ctl)',
           background: 'var(--hov)',
           fontSize: 11,
           color: 'var(--mut)',

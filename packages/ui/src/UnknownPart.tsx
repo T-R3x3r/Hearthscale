@@ -26,8 +26,8 @@ export function UnknownPart({
       style={{
         margin: '6px 0',
         padding: '8px 12px',
-        borderRadius: 8,
-        border: '1px solid var(--tipline, rgba(128,128,128,0.25))',
+        borderRadius: 'var(--r-row)',
+        border: 'var(--bw) solid var(--tipline, rgba(128,128,128,0.25))',
         fontSize: 12,
       }}
     >

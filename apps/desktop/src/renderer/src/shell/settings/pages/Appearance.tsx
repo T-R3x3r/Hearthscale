@@ -112,7 +112,7 @@ function ShellPreview({ p, clip }: { p: Palette; clip?: string }) {
           bottom: 5,
           borderRadius: 6,
           background: p.win,
-          border: `1px solid ${p.winb}`,
+          border: `var(--bw) solid ${p.winb}`,
           boxSizing: 'border-box',
           overflow: 'hidden',
         }}
@@ -141,7 +141,7 @@ function ShellPreview({ p, clip }: { p: Palette; clip?: string }) {
             bottom: 6,
             height: 15,
             borderRadius: 5,
-            border: `1px solid ${p.winb}`,
+            border: `var(--bw) solid ${p.winb}`,
           }}
         >
           <div
@@ -167,7 +167,7 @@ function ShellPreview({ p, clip }: { p: Palette; clip?: string }) {
           width: RIGHT,
           borderRadius: 6,
           background: p.win,
-          border: `1px solid ${p.winb}`,
+          border: `var(--bw) solid ${p.winb}`,
           boxSizing: 'border-box',
         }}
       >
@@ -210,7 +210,7 @@ function Tile({
         flexDirection: 'column',
         gap: 8,
         padding: 8,
-        borderRadius: 10,
+        borderRadius: 'var(--r-mark)',
         background: 'var(--card)',
         outline: selected ? '2px solid var(--accent)' : '1px solid var(--cardb)',
         outlineOffset: -1,
@@ -218,7 +218,14 @@ function Tile({
         userSelect: 'none',
       }}
     >
-      <div style={{ position: 'relative', height: 104, borderRadius: 8, overflow: 'hidden' }}>
+      <div
+        style={{
+          position: 'relative',
+          height: 104,
+          borderRadius: 'var(--r-row)',
+          overflow: 'hidden',
+        }}
+      >
         {children}
       </div>
       <span
@@ -264,7 +271,7 @@ function Orb({
         position: 'relative',
         width: size,
         height: size,
-        borderRadius: '50%',
+        borderRadius: 'var(--r-round)',
         background: `linear-gradient(135deg, ${p.accent} 0%, ${p.win} 52%, ${p.bg} 100%)`,
         boxShadow: selected
           ? `inset 0 1.5px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16), 0 0 0 5px var(--card), 0 0 0 7px var(--accent)`
@@ -277,7 +284,7 @@ function Orb({
         style={{
           position: 'absolute',
           inset: 0,
-          borderRadius: '50%',
+          borderRadius: 'var(--r-round)',
           background:
             'radial-gradient(120% 90% at 30% 0%, rgba(255,255,255,.4) 0%, rgba(255,255,255,0) 55%)',
         }}
@@ -291,9 +298,9 @@ function Orb({
           placeItems: 'center',
           width: 22,
           height: 22,
-          borderRadius: '50%',
+          borderRadius: 'var(--r-round)',
           background: 'var(--tipbg)',
-          boxShadow: 'inset 0 0 0 1px var(--cardb)',
+          boxShadow: 'var(--ring)',
           color: 'var(--mut)',
         }}
       >
@@ -316,9 +323,9 @@ function EmptyOrb({ scheme, onPick }: { scheme: 'light' | 'dark'; onPick: () => 
         placeItems: 'center',
         width: 66,
         height: 66,
-        borderRadius: '50%',
+        borderRadius: 'var(--r-round)',
         color: 'var(--mut)',
-        boxShadow: 'inset 0 0 0 1px var(--cardb)',
+        boxShadow: 'var(--ring)',
         cursor: 'pointer',
         flex: 'none',
       }}
@@ -333,9 +340,9 @@ function EmptyOrb({ scheme, onPick }: { scheme: 'light' | 'dark'; onPick: () => 
           placeItems: 'center',
           width: 22,
           height: 22,
-          borderRadius: '50%',
+          borderRadius: 'var(--r-round)',
           background: 'var(--tipbg)',
-          boxShadow: 'inset 0 0 0 1px var(--cardb)',
+          boxShadow: 'var(--ring)',
           color: 'var(--dim)',
         }}
       >
@@ -367,7 +374,7 @@ function ColourwayTile({
         flexDirection: 'column',
         gap: 10,
         padding: '18px 8px 10px',
-        borderRadius: 10,
+        borderRadius: 'var(--r-mark)',
         background: 'var(--card)',
         outline: '1px solid var(--cardb)',
         outlineOffset: -1,
@@ -414,9 +421,9 @@ function Strip({
         position: 'relative',
         display: 'block',
         height: 12,
-        borderRadius: 6,
+        borderRadius: 'var(--r-ctl)',
         background: gradient,
-        boxShadow: 'inset 0 0 0 1px var(--cardb)',
+        boxShadow: 'var(--ring)',
         cursor: 'pointer',
       }}
     >
@@ -428,7 +435,7 @@ function Strip({
           width: 6,
           height: 16,
           marginLeft: -3,
-          borderRadius: 3,
+          borderRadius: 'var(--r-xs)',
           background: 'var(--win)',
           boxShadow: '0 0 0 1px rgba(0,0,0,.35)',
         }}
@@ -455,7 +462,7 @@ function AccentPicker({
           style={{
             width: 30,
             height: 30,
-            borderRadius: '50%',
+            borderRadius: 'var(--r-round)',
             background: hex(value),
             boxShadow: 'inset 0 1px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16)',
             flex: 'none',
@@ -799,9 +806,9 @@ export function AppearancePage() {
             gap: 14,
             margin: '4px 0 8px',
             padding: 16,
-            borderRadius: 12,
+            borderRadius: 'var(--r-card)',
             background: 'var(--card)',
-            border: '1px solid var(--cardb)',
+            border: 'var(--bw) solid var(--cardb)',
           }}
         >
           <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -815,9 +822,9 @@ export function AppearancePage() {
                 width: 200,
                 height: 30,
                 padding: '0 10px',
-                borderRadius: 8,
+                borderRadius: 'var(--r-row)',
                 background: 'var(--hov)',
-                border: '1px solid var(--tipline)',
+                border: 'var(--bw) solid var(--tipline)',
                 outline: 'none',
                 fontSize: 13,
                 color: 'var(--text)',

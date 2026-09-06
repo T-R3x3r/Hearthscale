@@ -143,7 +143,13 @@ export function SystemIcon({
       alt=""
       width={size}
       height={size}
-      style={{ width: size, height: size, flex: 'none', objectFit: 'cover', borderRadius: 3 }}
+      style={{
+        width: size,
+        height: size,
+        flex: 'none',
+        objectFit: 'cover',
+        borderRadius: 'var(--r-xs)',
+      }}
     />
   ) : (
     <>{fallback}</>

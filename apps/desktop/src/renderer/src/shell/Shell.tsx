@@ -936,9 +936,9 @@ export function Shell() {
             style={{
               position: 'relative',
               height: '100%',
-              borderRadius: 12,
+              borderRadius: 'var(--r-card)',
               background: 'color-mix(in srgb, var(--win) calc(var(--wino) * 100%), transparent)',
-              border: '1px solid var(--winb)',
+              border: 'var(--bw) solid var(--winb)',
               boxShadow: 'var(--wshadow)',
               overflow: 'hidden',
               display: 'flex',
@@ -976,7 +976,7 @@ export function Shell() {
                     height: 46,
                     flex: 'none',
                     padding: '0 12px 0 8px',
-                    borderBottom: '1px solid var(--line)',
+                    borderBottom: 'var(--bw) solid var(--line)',
                   }}
                 >
                   <span
@@ -988,7 +988,7 @@ export function Shell() {
                       placeItems: 'center',
                       width: 30,
                       height: 30,
-                      borderRadius: 6,
+                      borderRadius: 'var(--r-ctl)',
                       color: 'var(--dim)',
                       cursor: 'pointer',
                     }}
@@ -1012,7 +1012,7 @@ export function Shell() {
                       height: 30,
                       margin: '0 -6px',
                       padding: '0 6px',
-                      borderRadius: 6,
+                      borderRadius: 'var(--r-ctl)',
                       cursor: appHasSessions ? 'pointer' : undefined,
                       userSelect: 'none',
                     }}
@@ -1081,7 +1081,7 @@ export function Shell() {
                         gap: 6,
                         height: 26,
                         padding: '0 8px',
-                        borderRadius: 6,
+                        borderRadius: 'var(--r-ctl)',
                         cursor: modelRow ? 'pointer' : 'default',
                         userSelect: 'none',
                       }}
@@ -1118,7 +1118,7 @@ export function Shell() {
                         placeItems: 'center',
                         width: 30,
                         height: 30,
-                        borderRadius: 6,
+                        borderRadius: 'var(--r-ctl)',
                         color: 'var(--dim)',
                         cursor: 'pointer',
                       }}
@@ -1550,7 +1550,6 @@ function AskButton({
       onClick={onClick}
       style={{
         padding: '5px 14px',
-        borderRadius: 8,
         fontSize: 12.5,
         fontWeight: strong ? 600 : undefined,
         cursor: 'pointer',
@@ -1571,7 +1570,7 @@ function GlobalAskBody({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: AskAnsw
     fontFamily: 'var(--font-mono)',
     fontSize: 11.5,
     padding: '1px 6px',
-    borderRadius: 6,
+    borderRadius: 'var(--r-ctl)',
     background: 'var(--hov)',
     wordBreak: 'break-all',
   };

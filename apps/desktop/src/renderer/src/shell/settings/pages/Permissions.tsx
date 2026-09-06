@@ -316,8 +316,8 @@ function FolderPicker({
   return (
     <div
       style={{
-        border: '1px solid var(--line)',
-        borderRadius: 10,
+        border: 'var(--bw) solid var(--line)',
+        borderRadius: 'var(--r-mark)',
         padding: '10px 12px',
         display: 'flex',
         flexDirection: 'column',
@@ -359,7 +359,7 @@ function FolderPicker({
             }
             style={{
               padding: '4px 8px',
-              borderRadius: 6,
+              borderRadius: 'var(--r-ctl)',
               fontSize: 12.5,
               color: 'var(--mut)',
               cursor: 'pointer',

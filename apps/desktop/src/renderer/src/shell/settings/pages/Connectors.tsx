@@ -89,8 +89,8 @@ export function ConnectorsPage({
 
   const field: CSSProperties = {
     padding: '6px 10px',
-    borderRadius: 8,
-    border: '1px solid var(--cardb)',
+    borderRadius: 'var(--r-row)',
+    border: 'var(--bw) solid var(--cardb)',
     background: 'var(--hov)',
     color: 'var(--text)',
     fontSize: 12.5,
@@ -260,7 +260,7 @@ export function ConnectorsPage({
                     gap: 12,
                     padding: '11px 8px',
                     margin: '0 -8px',
-                    borderRadius: 8,
+                    borderRadius: 'var(--r-row)',
                     cursor: 'pointer',
                     userSelect: 'none',
                   }}
@@ -306,8 +306,8 @@ export function ConnectorsPage({
         data-row="install"
         style={{
           padding: '12px 14px',
-          borderRadius: 10,
-          border: '1px dashed var(--cardb)',
+          borderRadius: 'var(--r-mark)',
+          border: 'var(--bw) dashed var(--cardb)',
           display: 'flex',
           flexDirection: 'column',
           gap: 8,

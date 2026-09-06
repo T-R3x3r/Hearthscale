@@ -80,7 +80,6 @@ export function PermissionLevelControl({
           minWidth: 30,
           height: 26,
           padding: '0 8px',
-          borderRadius: 8,
           fontSize: 11.5,
           color: 'var(--dim)',
           cursor: 'pointer',
