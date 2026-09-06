@@ -7,7 +7,6 @@
     "moduleResolution": "bundler",
     "baseUrl": ".",
     "paths": {
-      "@hearthscale/protocol": ["../../packages/protocol/src/index.ts"],
       "@hearthscale/ui": ["../../packages/ui/src/index.ts"]
     },
     "types": ["vite/client", "node"],

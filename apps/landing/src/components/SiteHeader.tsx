@@ -16,7 +16,6 @@ const LINKS = [
   ['How it works', '/#how'],
   ['Pricing', '/#pricing'],
   ['Questions', '/#questions'],
-  ['Roadmap', '/roadmap'],
 ] as const;
 
 export function SiteHeader() {

@@ -1,35 +1,7 @@
 /*
- * Tailwind + theme for the product surface (app.hearthscale.com).
- *
- * The theme itself — both palettes, every token, the gradient-text
- * treatment — lives in `@hearthscale/ui` and is imported here,
- * not restated. That package is the design system uploaded to Claude Design,
- * so a colour defined twice is a colour that eventually disagrees with itself.
- * Everything below the import is app-only: presentation that has no meaning
- * outside this shell.
- *
- * The marketing page renders inside the same `.hs-app` scope (via ThemeRoot)
- * and keeps only its chrome rules in `src/site.css`.
+ * The site's stylesheet entry: the design system's theme, imported from
+ * `@hearthscale/ui` and never restated, so a colour is defined once. The
+ * pages render inside its `.hs-app` scope (via ThemeRoot) and keep their
+ * chrome rules in `src/site.css`.
  */
 @import '../../../../packages/ui/src/theme.css';
-
-/* Sidebar collapse: one element animating between 280px and a 58px rail.
- * Labels ([data-lbl]) fade out rather than unmount so the width transition
- * has stable content to slide over. Only the app has a collapsing sidebar —
- * the library ships the rows, not the rail. */
-.hs-app aside[data-sb] {
-  transition: width 240ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.hs-app aside[data-sb='rail'] {
-  width: 58px !important;
-}
-
-.hs-app aside[data-sb] [data-lbl] {
-  transition: opacity 150ms ease;
-}
-
-.hs-app aside[data-sb='rail'] [data-lbl] {
-  opacity: 0;
-  pointer-events: none;
-}

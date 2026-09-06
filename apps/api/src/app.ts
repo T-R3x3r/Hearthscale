@@ -16,13 +16,14 @@ import { adminRouter } from './routes/admin.js';
 import { linkRouter } from './routes/link.js';
 import { directoryRouter } from './routes/directory.js';
 
+/** The built site named by `FRONTEND_DIST`; unset means the api serves no
+ *  site, and a path that does not exist is a startup error. */
 function resolveFrontendDist(): string | null {
-  // FRONTEND_DIST names the built site when one is deployed beside the api.
-  if (config.frontendDist && fs.existsSync(config.frontendDist)) return config.frontendDist;
-  // A sibling build, when the site is built next to the api.
-  const sibling = path.resolve(process.cwd(), '../web/dist');
-  if (fs.existsSync(sibling)) return sibling;
-  return null;
+  if (!config.frontendDist) return null;
+  if (!fs.existsSync(config.frontendDist)) {
+    throw new Error(`FRONTEND_DIST names a path that does not exist: ${config.frontendDist}`);
+  }
+  return config.frontendDist;
 }
 
 export function createApp(): Express {
@@ -59,11 +60,12 @@ export function createApp(): Express {
   // Unknown /api routes → JSON 404 (must come before the SPA fallback).
   app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'Not found' }));
 
-  // Serve the built SPA + client-side routing fallback (container only).
+  // The built site, and for every path it has no file for, the site's own
+  // 404 page under a 404 status.
   const distDir = resolveFrontendDist();
   if (distDir) {
     app.use(express.static(distDir));
-    app.get('*', (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
+    app.get('*', (_req, res) => res.status(404).sendFile(path.join(distDir, 'index.html')));
   }
 
   // Error handler LAST.

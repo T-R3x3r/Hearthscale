@@ -1,5 +1,5 @@
 /*
- * hearthscale.com chrome — landing and roadmap.
+ * hearthscale.com chrome — the landing page and the 404 page.
  *
  * The marketing pages are styled inline in their components; only rules that
  * need a pseudo-class, ::selection, or a media query live here. Everything is
@@ -164,12 +164,8 @@
   transition-delay: 0.11s;
 }
 
-.site .site-menu.is-open > a:nth-child(4) {
-  transition-delay: 0.15s;
-}
-
 .site .site-menu.is-open .site-menu-actions {
-  transition-delay: 0.19s;
+  transition-delay: 0.15s;
 }
 
 /* Sitewide, not per-element: the FAQ accordion and the menu carry inline

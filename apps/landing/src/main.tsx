@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, Navigate, RouterProvider, type RouteObject } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router-dom';
 import './app/app.css';
 
 /**
@@ -13,10 +13,9 @@ const routes: RouteObject[] = [
     lazy: async () => ({ Component: (await import('./App.tsx')).App }),
   },
   {
-    path: '/roadmap',
-    lazy: async () => ({ Component: (await import('./RoadmapPage.tsx')).RoadmapPage }),
+    path: '*',
+    lazy: async () => ({ Component: (await import('./NotFound.tsx')).NotFound }),
   },
-  { path: '*', element: <Navigate to="/" replace /> },
 ];
 
 const router = createBrowserRouter(routes);
