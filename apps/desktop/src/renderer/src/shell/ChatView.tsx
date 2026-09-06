@@ -192,7 +192,7 @@ function TurnRail({
                 display: 'block',
                 width,
                 height: 2,
-                borderRadius: 1,
+                borderRadius: 'var(--r-xs)',
                 background: bright ? 'var(--text)' : 'var(--dim)',
                 opacity: bright ? 1 : 0.6,
                 transition:
@@ -1266,7 +1266,7 @@ export function ChatView(props: ChatViewProps) {
                     marginBottom: 24,
                     textAlign: 'center',
                     fontSize: 'var(--fs-hero)',
-                    fontWeight: 640,
+                    fontWeight: 'var(--fw-strong)',
                     letterSpacing: '-0.01em',
                     color: 'var(--text)',
                   }}
@@ -1646,7 +1646,7 @@ const UserBubble = memo(function UserBubble({
             padding: '9px 14px',
             fontSize: 'var(--chat-size)',
             lineHeight: 1.5,
-            borderRadius: '10px 10px 2px 10px',
+            borderRadius: 'var(--r-mark) var(--r-mark) var(--r-xs) var(--r-mark)',
             background: 'var(--bubu)',
             color: 'var(--bubut)',
             border: 'var(--bw) solid var(--accent)',
@@ -1663,7 +1663,7 @@ const UserBubble = memo(function UserBubble({
             padding: '9px 14px',
             fontSize: 'var(--chat-size)',
             lineHeight: 1.5,
-            borderRadius: '10px 10px 2px 10px',
+            borderRadius: 'var(--r-mark) var(--r-mark) var(--r-xs) var(--r-mark)',
             background: 'var(--bubu)',
             color: 'var(--bubut)',
             whiteSpace: 'pre-wrap',
@@ -1833,7 +1833,7 @@ const AssistantTurn = memo(function AssistantTurn({
                   top: 2,
                   bottom: 2,
                   width: 2,
-                  borderRadius: 1,
+                  borderRadius: 'var(--r-xs)',
                   background: 'var(--sline)',
                 }}
               />
@@ -2007,7 +2007,13 @@ function ToolLine({
           style={{ color: 'var(--dim)', transform: open ? 'rotate(90deg)' : undefined }}
         />
         {tool.ms !== undefined && tool.done && (
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)' }}>
+          <span
+            style={{
+              fontFamily: 'var(--font-mono)',
+              fontSize: 'var(--fs-mono-xs)',
+              color: 'var(--dim)',
+            }}
+          >
             {tool.ms >= 1000 ? `${(tool.ms / 1000).toFixed(1)}s` : `${tool.ms}ms`}
           </span>
         )}
@@ -2029,7 +2035,7 @@ function ToolLine({
               top: 2,
               bottom: 2,
               width: 2,
-              borderRadius: 1,
+              borderRadius: 'var(--r-xs)',
               background: 'var(--sline)',
             }}
           />
@@ -2048,7 +2054,7 @@ function MonoBlock({ label, text }: { label: string; text: string }) {
       <span
         style={{
           fontFamily: 'var(--font-mono)',
-          fontSize: 9,
+          fontSize: 'var(--fs-pip)',
           letterSpacing: '0.12em',
           color: 'var(--dim)',
         }}

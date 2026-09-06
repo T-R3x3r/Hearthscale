@@ -91,7 +91,7 @@ export function AppPage({
             placeItems: 'center',
             width: 52,
             height: 52,
-            borderRadius: 14,
+            borderRadius: 'var(--r-card)',
             background: 'var(--hov)',
             boxShadow: 'inset 0 1px 0 var(--glossline), var(--ring)',
             color: 'var(--text)',

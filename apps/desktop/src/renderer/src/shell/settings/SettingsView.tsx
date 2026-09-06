@@ -252,7 +252,7 @@ export function SettingsView(props: {
           <span key={crumb.name} style={{ display: 'contents' }}>
             <span
               style={{
-                fontSize: 18.5,
+                fontSize: 'var(--fs-title)',
                 fontWeight: 'var(--fw-strong)',
                 color: 'var(--dim)',
                 transform: 'scaleY(1.12)',

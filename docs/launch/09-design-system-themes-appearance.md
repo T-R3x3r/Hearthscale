@@ -1433,6 +1433,16 @@ not to: splitting them out is what makes "pixel-identical" a checkable statement
 with the slice. Any site Simon later returns to its literal is recorded in
 `conventions.md` as a named exception with its reason, so slice 13 does not re-open it.
 
+*Found while building, 2026-09-06:* §4's table sends `Appearance.tsx:130, 181`
+(`borderRadius: 4`) and `Appearance.tsx:143` (`borderRadius: 5`) to `--r-ctl`, but all
+three draw the preview tile's miniature window, which §4 itself keeps computed and
+literal because a tile draws a picture of a control and not a control, so they stay and
+`RightPanel.tsx:1546` is the one `borderRadius: 5` that moves.
+
+*Found while building, 2026-09-06:* `theme.css` carries four `font-weight: 640`, not the
+two the table counts — `.hs-doc`'s heading and `strong` rules are the other pair, and
+they keep their literal, because `.hs-doc` is `.hs-app` scope.
+
 ### 7. The cascade — [agent]
 
 **Goal.** A theme wins without specificity tricks and without `!important`, and a

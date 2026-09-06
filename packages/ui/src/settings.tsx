@@ -98,7 +98,7 @@ export function SettingsSection({
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 12,
-        fontSize: 15,
+        fontSize: 'var(--fs-lead)',
         fontWeight: 'var(--fw-strong)',
         color: 'var(--text)',
         margin: first ? '4px 0 6px' : '40px 0 6px',

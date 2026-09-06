@@ -999,7 +999,7 @@ export function Sidebar(props: SidebarProps) {
             pointerEvents: 'none',
             maxWidth: 220,
             padding: '5px 10px',
-            borderRadius: 7,
+            borderRadius: 'var(--r-row)',
             background: 'var(--tipbg)',
             border: 'var(--bw) solid var(--tipline)',
             boxShadow: 'var(--shadow-drag)',

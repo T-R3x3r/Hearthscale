@@ -236,7 +236,7 @@ export function MSection({ children, note }: { children: ReactNode; note?: strin
       style={{
         padding: '6px 10px 4px',
         fontFamily: 'var(--font-mono)',
-        fontSize: 9,
+        fontSize: 'var(--fs-pip)',
         letterSpacing: '0.12em',
         color: 'var(--dim)',
       }}

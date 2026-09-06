@@ -20,7 +20,7 @@ export function ConnectorMark({
         placeItems: 'center',
         width: size,
         height: size,
-        borderRadius: Math.round(size * 0.3),
+        borderRadius: 'var(--r-row)',
         background: 'var(--hov)',
         boxShadow: 'inset 0 1px 0 var(--glossline), var(--ring)',
         color: 'var(--mut)',

@@ -298,7 +298,7 @@ export function RightPanel({
           alt=""
           width={13}
           height={13}
-          style={{ flex: 'none', borderRadius: 2 }}
+          style={{ flex: 'none', borderRadius: 'var(--r-xs)' }}
           onError={() => setDeadIcons((dead) => new Set(dead).add(tab.icon!))}
         />
       ) : (
@@ -1090,7 +1090,7 @@ function BrowserTab({
             <GlobeGlyph size={40} style={{ color: 'var(--dim)' }} />
             <span
               style={{
-                fontSize: 15,
+                fontSize: 'var(--fs-lead)',
                 fontWeight: 'var(--fw-strong)',
                 color: 'var(--text)',
                 marginTop: 4,
@@ -1543,7 +1543,7 @@ function FilesTab({
                   }}
                   style={{
                     padding: '3px 6px',
-                    borderRadius: 5,
+                    borderRadius: 'var(--r-ctl)',
                     fontSize: 'var(--fs-sm)',
                     color: 'var(--mut)',
                     whiteSpace: 'nowrap',
@@ -1682,7 +1682,7 @@ function FilesTab({
                 <FolderGlyph size={36} style={{ color: 'var(--dim)' }} />
                 <span
                   style={{
-                    fontSize: 15,
+                    fontSize: 'var(--fs-lead)',
                     fontWeight: 'var(--fw-strong)',
                     color: 'var(--text)',
                     marginTop: 4,

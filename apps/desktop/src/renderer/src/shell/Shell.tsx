@@ -1042,7 +1042,7 @@ export function Shell() {
                     <>
                       <span
                         style={{
-                          fontSize: 18.5,
+                          fontSize: 'var(--fs-title)',
                           fontWeight: 'var(--fw-strong)',
                           color: 'var(--dim)',
                           transform: 'scaleY(1.12)',
@@ -1177,7 +1177,7 @@ export function Shell() {
                           height: '100%',
                           display: 'grid',
                           placeItems: 'center',
-                          fontSize: 15,
+                          fontSize: 'var(--fs-lead)',
                           color: 'var(--dim)',
                         }}
                       >

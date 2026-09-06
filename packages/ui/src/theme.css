@@ -1083,7 +1083,7 @@
 .hs-md h5,
 .hs-md h6 {
   margin: 18px 0 8px;
-  font-weight: 640;
+  font-weight: var(--fw-strong);
   line-height: 1.35;
 }
 .hs-md h1 {
@@ -1124,7 +1124,7 @@
   color: var(--mut);
 }
 .hs-md strong {
-  font-weight: 640;
+  font-weight: var(--fw-strong);
 }
 .hs-md a {
   color: var(--accent);
