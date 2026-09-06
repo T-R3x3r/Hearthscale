@@ -52,6 +52,7 @@
     "EditIcon": "src/icons.tsx",
     "ExpandGlyph": "src/shell-icons.tsx",
     "EyeGlyph": "src/shell-icons.tsx",
+    "FileChip": "src/FileChip.tsx",
     "FolderGlyph": "src/shell-icons.tsx",
     "ForkGlyph": "src/shell-icons.tsx",
     "ForwardGlyph": "src/shell-icons.tsx",

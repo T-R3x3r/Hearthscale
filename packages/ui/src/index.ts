@@ -240,6 +240,7 @@ export {
 } from './settings.js';
 
 export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
+export { FileChip } from './FileChip.js';
 export { UiIcon, type UiIconName } from './ui-icons.js';
 export { ChatIcon, CHAT_ICON_NAMES, setChatIconSet, type ChatIconName } from './chat-icons.js';
 export { ShellConfirm, type ShellConfirmProps } from './ShellConfirm.js';

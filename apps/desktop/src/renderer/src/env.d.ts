@@ -58,7 +58,7 @@ interface Window {
       bounds: { x: number; y: number; width: number; height: number },
     ): void;
     realmHide(app: string): void;
-    fileIcon(path: string, isDir: boolean): Promise<string | null>;
+    fileIcon(path: string, isDir: boolean, thumbnail: boolean): Promise<string | null>;
     folderIcon(): Promise<string | null>;
     favicon(origin: string): Promise<string | null>;
     onPanelStep(fn: (direction: 'back' | 'forward') => void): () => void;

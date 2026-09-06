@@ -663,13 +663,15 @@
   bottom: -1px;
 }
 .hs-shell[data-vswitch='true'] .hs-rview,
-.hs-shell[data-vswitch='true'] .hs-ptab {
+.hs-shell[data-vswitch='true'] .hs-ptab,
+.hs-shell[data-vswitch='true'] .hs-filechip {
   animation: none;
 }
 .hs-rview {
   animation: hsPop 0.16s ease-out;
 }
-.hs-ptab {
+.hs-ptab,
+.hs-filechip {
   animation: hsPopX 0.15s ease-out;
 }
 .hs-shell .hs-tabscroll::-webkit-scrollbar-button {

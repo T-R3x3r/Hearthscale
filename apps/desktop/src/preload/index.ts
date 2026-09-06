@@ -81,9 +81,10 @@ contextBridge.exposeInMainWorld('hearthscale', {
    *  cancelled. */
   pick: (kind: 'files' | 'folder'): Promise<string[]> => ipcRenderer.invoke('hs:pick', kind),
   /** The machine's own icon for a file, as a data URL; null when the
-   *  system offers none. */
-  fileIcon: (path: string, isDir: boolean): Promise<string | null> =>
-    ipcRenderer.invoke('hs:file-icon', path, isDir),
+   *  system offers none. With `thumbnail`, a picture's own image where the
+   *  shell has one. */
+  fileIcon: (path: string, isDir: boolean, thumbnail: boolean): Promise<string | null> =>
+    ipcRenderer.invoke('hs:file-icon', path, isDir, thumbnail),
   /** The face an unremarkable folder wears on this machine. */
   folderIcon: (): Promise<string | null> => ipcRenderer.invoke('hs:folder-icon'),
   /** A site's favicon as a data URL; null when the site offers none. */

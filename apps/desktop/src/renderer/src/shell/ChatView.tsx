@@ -31,9 +31,9 @@ import {
   ChatIcon,
   ChevronDownGlyph,
   ChevronRightGlyph,
-  CloseGlyph,
   CopyGlyph,
   DocGlyph,
+  FileChip,
   EditGlyph,
   ForkGlyph,
   LiveStatus,
@@ -1400,47 +1400,33 @@ function Composer({
         }}
       />
       {attached.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, padding: '10px 12px 0' }}>
+        <div
+          className="hs-scroll"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 5,
+            padding: '10px 12px 0',
+            maxHeight: 104,
+            overflow: 'hidden auto',
+          }}
+        >
           {attached.map((path) => (
-            <span
+            <FileChip
               key={path}
-              className="hs-mitem hs-ptab"
-              data-sel="false"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 7,
-                height: 28,
-                padding: '0 5px 0 9px',
-                borderRadius: 8,
-                fontSize: 12,
-                color: 'var(--mut)',
-                maxWidth: 240,
-                userSelect: 'none',
-                flex: 'none',
-              }}
-            >
-              <SystemIcon path={path} isDir={false} size={14} fallback={<DocGlyph size={13} />} />
-              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {baseName(path)}
-              </span>
-              <span
-                className="hs-hovbox-ink"
-                onClick={() => onDetach(path)}
-                style={{
-                  display: 'grid',
-                  placeItems: 'center',
-                  width: 20,
-                  height: 20,
-                  borderRadius: 6,
-                  color: 'var(--dim)',
-                  cursor: 'pointer',
-                  flex: 'none',
-                }}
-              >
-                <CloseGlyph size={9} />
-              </span>
-            </span>
+              mark={
+                <SystemIcon
+                  path={path}
+                  isDir={false}
+                  size={14}
+                  thumbnail
+                  fallback={<DocGlyph size={13} />}
+                />
+              }
+              name={baseName(path)}
+              title={path}
+              onRemove={() => onDetach(path)}
+            />
           ))}
         </div>
       )}

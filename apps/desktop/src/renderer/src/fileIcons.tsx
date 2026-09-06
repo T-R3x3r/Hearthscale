@@ -4,9 +4,12 @@
  * A file is keyed by its extension, so one lookup serves every `.pdf` the
  * app will ever show. Folders are keyed by their own path instead: every
  * desktop marks its special ones — Users, Downloads, the home folder — and
- * a shared key would hand all of them the plain folder.
+ * a shared key would hand all of them the plain folder. A picture asked for
+ * as a thumbnail is keyed by its own path too, because the answer is that
+ * one file's content.
  */
 import { useEffect, useState, type ReactNode } from 'react';
+import { isImagePath } from '../../shared/imageKinds.ts';
 
 const cache = new Map<string, string | null>();
 const inFlight = new Map<string, Promise<string | null>>();
@@ -28,15 +31,21 @@ export function baseName(path: string): string {
 }
 
 /** What the system's answer actually varies on. */
-function iconKey(path: string, isDir: boolean): string {
+function iconKey(path: string, isDir: boolean, thumbnail: boolean): string {
   if (isDir) return `dir:${path}`;
+  if (thumbnail && isImagePath(path)) return `thumb:${path}`;
   const name = baseName(path);
   const dot = name.lastIndexOf('.');
   return dot > 0 ? name.slice(dot).toLowerCase() : 'file';
 }
 
-async function fetchIcon(key: string, path: string, isDir: boolean): Promise<string | null> {
-  const icon = await window.hearthscale.fileIcon(path, isDir).catch(() => null);
+async function fetchIcon(
+  key: string,
+  path: string,
+  isDir: boolean,
+  thumbnail: boolean,
+): Promise<string | null> {
+  const icon = await window.hearthscale.fileIcon(path, isDir, thumbnail).catch(() => null);
   cache.set(key, icon);
   inFlight.delete(key);
   // Nothing to wake for an empty answer: a row draws the same thing whether
@@ -60,11 +69,11 @@ function faceOfAFolder(): Promise<unknown> {
 }
 
 /** Starts one key's lookup, or hands back the one already running. */
-function ask(path: string, isDir: boolean): Promise<string | null> {
-  const key = iconKey(path, isDir);
+function ask(path: string, isDir: boolean, thumbnail: boolean): Promise<string | null> {
+  const key = iconKey(path, isDir, thumbnail);
   let asked = inFlight.get(key);
   if (!asked) {
-    asked = fetchIcon(key, path, isDir);
+    asked = fetchIcon(key, path, isDir, thumbnail);
     inFlight.set(key, asked);
   }
   return asked;
@@ -80,7 +89,7 @@ function ask(path: string, isDir: boolean): Promise<string | null> {
 export async function primeIcons(paths: string[]): Promise<void> {
   const waitFor: Promise<unknown>[] = [faceOfAFolder()];
   for (const path of paths) {
-    if (!cache.has(iconKey(path, false))) waitFor.push(ask(path, false));
+    if (!cache.has(iconKey(path, false, false))) waitFor.push(ask(path, false, false));
   }
   await Promise.all(waitFor);
 }
@@ -88,8 +97,8 @@ export async function primeIcons(paths: string[]): Promise<void> {
 /** The system icon for a path: for a file the machine's own, for a folder
  *  whatever marks it or else the plain folder face. Null while an answer is
  *  outstanding, and for a file the system has nothing for. */
-function useFileIcon(path: string, isDir: boolean): string | null {
-  const key = iconKey(path, isDir);
+function useFileIcon(path: string, isDir: boolean, thumbnail: boolean): string | null {
+  const key = iconKey(path, isDir, thumbnail);
   const [, bump] = useState(0);
 
   useEffect(() => {
@@ -101,32 +110,41 @@ function useFileIcon(path: string, isDir: boolean): string | null {
     }
     waiting.add(listener);
     if (isDir && folderFace === null) void faceOfAFolder();
-    if (!cache.has(key)) void ask(path, isDir);
+    if (!cache.has(key)) void ask(path, isDir, thumbnail);
     return () => {
       waiting.delete(listener);
       if (!waiting.size) watchers.delete(key);
     };
-  }, [key, path, isDir]);
+  }, [key, path, isDir, thumbnail]);
 
   return cache.get(key) ?? (isDir ? folderFace : null);
 }
 
 /** The system's icon for a path, with something of ours until it arrives
- *  and for the paths it has nothing for. */
+ *  and for the paths it has nothing for. `thumbnail` asks for a picture's
+ *  own image; a wide one is cropped square rather than squashed. */
 export function SystemIcon({
   path,
   isDir,
   size,
+  thumbnail = false,
   fallback,
 }: {
   path: string;
   isDir: boolean;
   size: number;
+  thumbnail?: boolean;
   fallback: ReactNode;
 }) {
-  const icon = useFileIcon(path, isDir);
+  const icon = useFileIcon(path, isDir, thumbnail);
   return icon ? (
-    <img src={icon} alt="" width={size} height={size} style={{ flex: 'none' }} />
+    <img
+      src={icon}
+      alt=""
+      width={size}
+      height={size}
+      style={{ width: size, height: size, flex: 'none', objectFit: 'cover', borderRadius: 3 }}
+    />
   ) : (
     <>{fallback}</>
   );

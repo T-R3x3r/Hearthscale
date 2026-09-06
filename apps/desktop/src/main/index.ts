@@ -25,6 +25,7 @@ import {
   webContents,
 } from 'electron';
 import { BUILT_IN, loadColourway, readAppearance, themeColor } from '../shared/appearance.ts';
+import { isImagePath } from '../shared/imageKinds.ts';
 import { PLATFORM_API, type PlatformHello } from '@hearthscale/contract';
 import {
   KeychainSecretStore,
@@ -262,13 +263,16 @@ async function start(): Promise<void> {
   // The icon the machine itself shows for a thing, so a PDF or an archive
   // in this app looks like the one in the file manager.
   //
-  // Two calls, because they answer different questions. For a file the
+  // Three answers, because they answer different questions. For a file the
   // association is what matters, and getFileIcon reads it from the
   // extension alone without touching the disk. It cannot answer for a
   // folder at all — a folder has no extension, and what comes back is
   // whatever that empty lookup lands on. The shell's own image for the
   // item does answer, and honours the marks a desktop puts on its special
-  // folders.
+  // folders. A picture asked for as a thumbnail is drawn as itself, the
+  // shell's own image of the file at 64 px: only Windows and macOS have
+  // that service, and where it answers nothing — an empty or unreadable
+  // file, a format with no provider — the association stands.
   //
   // The shell answers for a folder only when it has an image for that one
   // in hand, and comes back empty for plenty of ordinary folders, so a
@@ -283,11 +287,21 @@ async function start(): Promise<void> {
   };
   let plainFolder: string | null = null;
   ipcMain.handle('hs:folder-icon', async () => (plainFolder ??= await folderImage(dataDir)));
-  ipcMain.handle('hs:file-icon', async (_event, path: string, isDir: boolean) => {
-    if (isDir) return folderImage(path);
-    const icon = await app.getFileIcon(path, { size: 'normal' });
-    return icon.isEmpty() ? null : icon.toDataURL();
-  });
+  const canThumbnail = process.platform === 'darwin' || process.platform === 'win32';
+  ipcMain.handle(
+    'hs:file-icon',
+    async (_event, path: string, isDir: boolean, thumbnail: boolean) => {
+      if (isDir) return folderImage(path);
+      if (thumbnail && canThumbnail && isImagePath(path)) {
+        const image = await nativeImage
+          .createThumbnailFromPath(path, { width: 64, height: 64 })
+          .catch(() => null);
+        if (image && !image.isEmpty()) return image.toDataURL();
+      }
+      const icon = await app.getFileIcon(path, { size: 'normal' });
+      return icon.isEmpty() ? null : icon.toDataURL();
+    },
+  );
 
   // A site's own favicon, fetched from the site once and kept on disk as the
   // data URL a row draws. A site that offers none is not asked again while

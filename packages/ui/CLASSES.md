@@ -32,6 +32,7 @@ Scopes:
 | `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`       | the panel browser's address field and its parts               |
 | `hs-scroll`                                        | a scroll container with the shell's scrollbar                 |
 | `hs-menu`, `hs-mitem`                              | a floating menu surface and one item                          |
+| `hs-filechip`                                      | an attached file's chip, in the composer and the transcript   |
 | `hs-waytile`, `hs-orb`                             | a colourway tile and one of its orbs; `data-sel` marks the pick |
 | `hs-confirm`                                       | a confirmation dialog over the shell                          |
 | `hs-sheet-shell`                                   | a small text sheet over the shell                             |
