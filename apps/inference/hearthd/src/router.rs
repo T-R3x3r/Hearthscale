@@ -128,6 +128,7 @@ impl Router {
             .stderr(Stdio::null())
             .spawn()
             .context("spawning llama-server in router mode")?;
+        crate::supervise::adopt(&child);
         let mut router = Router {
             child,
             port,
@@ -377,6 +378,7 @@ impl Router {
     pub fn kill(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        crate::supervise::release(self.child.id());
     }
 }
 

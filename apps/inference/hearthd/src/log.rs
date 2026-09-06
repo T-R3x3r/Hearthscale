@@ -1,0 +1,90 @@
+//! One rotating log under the data root: `logs/hearthd.log`, rolled over
+//! into `.1`, `.2` and `.3` at the size cap. A process with a console
+//! also writes the same lines to stdout.
+
+use std::fs::{File, OpenOptions};
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::Layer;
+
+const CAP_BYTES: u64 = 8 * 1024 * 1024;
+const KEPT: usize = 3;
+
+pub fn dir() -> PathBuf {
+    crate::paths::data_dir().join("logs")
+}
+
+pub fn file() -> PathBuf {
+    dir().join("hearthd.log")
+}
+
+struct Rotating {
+    file: File,
+    written: u64,
+}
+
+#[derive(Clone)]
+struct Writer(Arc<Mutex<Rotating>>);
+
+fn open() -> std::io::Result<Rotating> {
+    std::fs::create_dir_all(dir())?;
+    let file = OpenOptions::new().create(true).append(true).open(file())?;
+    let written = file.metadata()?.len();
+    Ok(Rotating { file, written })
+}
+
+fn rotate(state: &mut Rotating) -> std::io::Result<()> {
+    let base = file();
+    let numbered = |n: usize| base.with_extension(format!("log.{n}"));
+    let _ = std::fs::remove_file(numbered(KEPT));
+    for n in (1..KEPT).rev() {
+        let _ = std::fs::rename(numbered(n), numbered(n + 1));
+    }
+    std::fs::rename(&base, numbered(1))?;
+    *state = open()?;
+    Ok(())
+}
+
+impl Write for Writer {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let mut state = self.0.lock().unwrap();
+        if state.written + buf.len() as u64 > CAP_BYTES {
+            rotate(&mut state)?;
+        }
+        let n = state.file.write(buf)?;
+        state.written += n as u64;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.lock().unwrap().file.flush()
+    }
+}
+
+/// Installs the subscriber: the file always, stdout when asked. The
+/// `RUST_LOG` filter applies to both; its default is info for the daemon
+/// and the shell.
+pub fn init(stdout: bool) -> std::io::Result<()> {
+    let writer = Writer(Arc::new(Mutex::new(open()?)));
+    let filter = || {
+        tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| "hearthd=info,hearthscale_inference=info".into())
+    };
+    let file_layer = tracing_subscriber::fmt::layer()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .with_filter(filter());
+    let registry = tracing_subscriber::registry().with(file_layer);
+    if stdout {
+        registry
+            .with(tracing_subscriber::fmt::layer().with_filter(filter()))
+            .init();
+    } else {
+        registry.init();
+    }
+    Ok(())
+}

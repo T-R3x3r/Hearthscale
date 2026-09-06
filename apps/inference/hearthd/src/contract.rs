@@ -33,6 +33,8 @@ pub struct HealthStatus {
     pub ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// The daemon's own version, for the update card.
+    pub version: &'static str,
     pub engines: Vec<EngineState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub degraded: Option<bool>,
@@ -56,7 +58,7 @@ pub enum EngineRunState {
     Failed,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CatalogModelState {
     Absent,
@@ -70,7 +72,7 @@ pub enum CatalogModelState {
 
 /// What the engine allocated for a loaded model; present only while it is
 /// loaded.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelInstance {
     pub context_length: u32,
@@ -82,21 +84,21 @@ pub struct ModelInstance {
     pub tokens_per_second: Option<f64>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogCapabilities {
     pub vision: bool,
     pub tools: bool,
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadProgressBytes {
     pub received_bytes: u64,
     pub total_bytes: u64,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogModel {
     pub id: String,
@@ -110,8 +112,8 @@ pub struct CatalogModel {
     pub max_context_length: Option<u32>,
     pub planned_context_length: Option<u32>,
     pub capabilities: CatalogCapabilities,
-    pub location: &'static str,
-    pub provider: &'static str,
+    pub location: String,
+    pub provider: String,
     pub state: CatalogModelState,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -122,7 +124,7 @@ pub struct CatalogModel {
     pub curated: bool,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCatalog {
     pub catalog_version: String,

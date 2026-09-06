@@ -77,6 +77,22 @@ async fn loopback_request(
     Ok(resp.bytes_stream().map(|r| r.map_err(Into::into)))
 }
 
+/// Whether a daemon already answers on the well-known port.
+pub async fn running() -> bool {
+    loopback("POST", "/hello", json!({ "contractVersion": CONTRACT_VERSION }))
+        .await
+        .is_ok()
+}
+
+/// One loopback request answered as JSON.
+pub async fn loopback(method: &str, path: &str, body: serde_json::Value) -> Result<serde_json::Value> {
+    let bytes = request(None, method, path, body).await?;
+    if bytes.is_empty() {
+        return Ok(serde_json::Value::Null);
+    }
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
 async fn request(
     node: Option<&str>,
     method: &str,

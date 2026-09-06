@@ -1,23 +1,55 @@
-//! The Tauri shell: the daemon with a tray and a window. The tray shows
-//! model states, a pending knock raises a native dialog whose answer goes
-//! through the daemon's one knock answer, and quitting shuts the engines
-//! down.
+//! The Tauri shell: the daemon with a tray and a window. A start that
+//! finds a daemon already answering on the well-known port attaches to it
+//! instead of embedding a second one. The tray shows model states, a
+//! pending knock raises a native dialog whose answer goes through the
+//! daemon's one knock answer, and quitting stops the engines, then the
+//! daemon, then this process.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use hearthd::contract::CatalogModelState;
+use hearthd::contract::{CatalogModelState, ModelCatalog};
 use hearthd::daemon::Daemon;
 use hearthd::events::LocalEvent;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager};
 
-static DAEMON: OnceLock<Daemon> = OnceLock::new();
+/// The daemon this process embeds, or the one it attached to over loopback.
+enum Host {
+    Embedded(Daemon),
+    Attached,
+}
+
+static HOST: OnceLock<Host> = OnceLock::new();
 
 const TRAY_ID: &str = "hearthscale";
+const QUIT_LABEL: &str = "Quit Hearthscale (inference)";
+
+fn daemon() -> Option<&'static Daemon> {
+    match HOST.get() {
+        Some(Host::Embedded(daemon)) => Some(daemon),
+        _ => None,
+    }
+}
+
+/// Stops the engines and the daemon, then exits.
+async fn quit(app: AppHandle) {
+    match HOST.get() {
+        Some(Host::Embedded(daemon)) => daemon.shutdown().await,
+        Some(Host::Attached) => {
+            if let Err(e) =
+                hearthd::client::loopback("POST", "/local/quit", serde_json::Value::Null).await
+            {
+                tracing::error!("quit request failed: {e}");
+            }
+        }
+        None => {}
+    }
+    app.exit(0);
+}
 
 /// The install's bearer token, for the dashboard's requests to the daemon
 /// this process embeds.
@@ -27,29 +59,35 @@ fn inference_token() -> Result<String, String> {
 }
 
 fn main() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "hearthd=info".into()),
-        )
-        .init();
+    if let Err(e) = hearthd::paths::ensure_dirs().and_then(|_| hearthd::log::init(false)) {
+        rfd::MessageDialog::new()
+            .set_title("Hearthscale Inference")
+            .set_description(format!("The data folder cannot be used:\n{e}"))
+            .set_level(rfd::MessageLevel::Error)
+            .show();
+        return;
+    }
 
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![inference_token])
         .setup(|app| {
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
+                if hearthd::client::running().await {
+                    tracing::info!("attached to the running daemon");
+                    let _ = HOST.set(Host::Attached);
+                    return;
+                }
                 match hearthd::daemon::start().await {
                     Ok(daemon) => {
                         let knocks = daemon.state.events.local.subscribe();
                         tauri::async_runtime::spawn(answer_knocks(knocks));
-                        let _ = DAEMON.set(daemon);
+                        let _ = HOST.set(Host::Embedded(daemon));
                         // The UI's Stop button fires the daemon's quit
                         // signal; honor it as a full application exit.
-                        if let Some(daemon) = DAEMON.get() {
+                        if let Some(daemon) = self::daemon() {
                             daemon.state.quit.notified().await;
-                            daemon.shutdown().await;
-                            handle.exit(0);
+                            quit(handle).await;
                         }
                     }
                     Err(e) => {
@@ -68,7 +106,7 @@ fn main() {
                 &[
                     &MenuItem::with_id(app, "open", "Open Hearthscale", true, None::<&str>)?,
                     &MenuItem::with_id(app, "starting", "Starting…", false, None::<&str>)?,
-                    &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "quit", QUIT_LABEL, true, None::<&str>)?,
                 ],
             )?;
             TrayIconBuilder::with_id(TRAY_ID)
@@ -140,7 +178,7 @@ async fn answer_knocks(mut rx: tokio::sync::broadcast::Receiver<LocalEvent>) {
         .unwrap_or(false);
         match hearthd::knocks::answer(&knock.endpoint_id, approved) {
             Ok(answered) => {
-                if let Some(daemon) = DAEMON.get() {
+                if let Some(daemon) = daemon() {
                     daemon.state.events.local(LocalEvent::PeerKnock { knock: answered });
                 }
             }
@@ -153,21 +191,26 @@ fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     match event.id.as_ref() {
         "open" => show_window(app),
         "quit" => {
-            let app = app.clone();
-            tauri::async_runtime::spawn(async move {
-                if let Some(daemon) = DAEMON.get() {
-                    daemon.shutdown().await;
-                }
-                app.exit(0);
-            });
+            tauri::async_runtime::spawn(quit(app.clone()));
         }
         "copy-id" => {
-            if let Some(daemon) = DAEMON.get() {
-                let id = daemon.endpoint.id().to_string();
-                if let Ok(mut clipboard) = arboard::Clipboard::new() {
-                    let _ = clipboard.set_text(id);
+            tauri::async_runtime::spawn(async {
+                let id = match HOST.get() {
+                    Some(Host::Embedded(daemon)) => Some(daemon.endpoint.id().to_string()),
+                    Some(Host::Attached) => {
+                        hearthd::client::loopback("GET", "/local/host", serde_json::Value::Null)
+                            .await
+                            .ok()
+                            .and_then(|host| host["endpointId"].as_str().map(String::from))
+                    }
+                    None => None,
+                };
+                if let Some(id) = id {
+                    if let Ok(mut clipboard) = arboard::Clipboard::new() {
+                        let _ = clipboard.set_text(id);
+                    }
                 }
-            }
+            });
         }
         _ => {}
     }
@@ -178,9 +221,24 @@ fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
 async fn refresh_tray(handle: AppHandle) {
     loop {
         tokio::time::sleep(Duration::from_secs(3)).await;
-        let Some(daemon) = DAEMON.get() else { continue };
-
-        let catalog = daemon.state.catalog_document().await;
+        let catalog: ModelCatalog = match HOST.get() {
+            Some(Host::Embedded(daemon)) => daemon.state.catalog_document().await,
+            Some(Host::Attached) => {
+                let answer =
+                    hearthd::client::loopback("GET", "/control/models", serde_json::Value::Null)
+                        .await
+                        .and_then(|v| Ok(serde_json::from_value(v)?));
+                match answer {
+                    Ok(catalog) => catalog,
+                    Err(e) => {
+                        tracing::info!("the attached daemon is gone: {e}");
+                        handle.exit(0);
+                        return;
+                    }
+                }
+            }
+            None => continue,
+        };
         let lines: Vec<String> = catalog
             .models
             .iter()
@@ -217,7 +275,7 @@ async fn refresh_tray(handle: AppHandle) {
                 }
                 let copy =
                     MenuItem::with_id(&handle2, "copy-id", "Copy endpoint id", true, None::<&str>)?;
-                let quit = MenuItem::with_id(&handle2, "quit", "Quit", true, None::<&str>)?;
+                let quit = MenuItem::with_id(&handle2, "quit", QUIT_LABEL, true, None::<&str>)?;
                 let sep = PredefinedMenuItem::separator(&handle2)?;
                 let sep2 = PredefinedMenuItem::separator(&handle2)?;
                 let mut refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = Vec::new();

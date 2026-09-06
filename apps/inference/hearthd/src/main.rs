@@ -44,16 +44,18 @@ enum Command {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "hearthd=info".into()),
-        )
-        .init();
     hearthd::paths::ensure_dirs()?;
+    hearthd::log::init(true)?;
 
     match Cli::parse().command.unwrap_or(Command::Run) {
         Command::Run => {
+            if client::running().await {
+                println!(
+                    "hearthd is already running on http://127.0.0.1:{}",
+                    hearthd::contract::LOOPBACK_PORT
+                );
+                return Ok(());
+            }
             let daemon = daemon::start().await?;
             tokio::select! {
                 _ = tokio::signal::ctrl_c() => {}

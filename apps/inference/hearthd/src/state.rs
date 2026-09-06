@@ -245,6 +245,7 @@ impl AppState {
         HealthStatus {
             ok: !degraded,
             detail: Some(format!("hearthd {}", env!("CARGO_PKG_VERSION"))),
+            version: env!("CARGO_PKG_VERSION"),
             engines,
             degraded: degraded.then_some(true),
         }
@@ -334,8 +335,8 @@ impl AppState {
                         vision: m.capabilities.vision,
                         tools: m.capabilities.tools,
                     },
-                    location: "device",
-                    provider: "hearthd",
+                    location: "device".into(),
+                    provider: "hearthd".into(),
                     state,
                     reason,
                     progress,

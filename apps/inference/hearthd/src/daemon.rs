@@ -31,6 +31,7 @@ pub struct Daemon {
 /// Bring the whole daemon up.
 pub async fn start() -> Result<Daemon> {
     paths::ensure_dirs()?;
+    crate::supervise::sweep();
     let key = iroh_srv::secret_key()?;
     let token = token::token().context("the install's bearer token")?;
     let settings = settings::load();

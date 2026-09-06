@@ -24,6 +24,8 @@ export interface HealthStatus {
   ok: boolean;
   /** Engine and host details a requester may show in diagnostics. */
   detail?: string;
+  /** The daemon's own version, for the update card. */
+  version: string;
   /** Every engine kind the host knows, with the state of the one it
    *  selected. */
   engines: EngineState[];
