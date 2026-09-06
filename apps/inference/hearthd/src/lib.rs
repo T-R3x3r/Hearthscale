@@ -6,6 +6,8 @@ pub mod contract;
 pub mod daemon;
 pub mod download;
 pub mod engine;
+pub mod engines;
+pub mod fail;
 pub mod grants;
 pub mod iroh_srv;
 pub mod link;

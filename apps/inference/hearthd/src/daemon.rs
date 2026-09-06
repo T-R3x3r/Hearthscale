@@ -5,7 +5,7 @@ use anyhow::Result;
 
 use crate::iroh_srv::ConsentTx;
 use crate::state::{SharedState, Slot};
-use crate::{contract, download, engine, iroh_srv, manifest, paths, probe, sd, server, state};
+use crate::{contract, download, engines, iroh_srv, manifest, paths, probe, server, state};
 
 pub struct Daemon {
     pub state: SharedState,
@@ -21,7 +21,8 @@ pub async fn start(consent: Option<ConsentTx>) -> Result<Daemon> {
 
     let key = iroh_srv::secret_key()?;
     let manifest = manifest::load();
-    let state = state::AppState::new(manifest, probe, key.clone());
+    let engines = engines::load().await;
+    let state = state::AppState::new(manifest, probe, engines, key.clone());
 
     start_downloads(&state).await;
 
@@ -65,8 +66,8 @@ impl Daemon {
     }
 }
 
-/// Engine install and model downloads run in the background; a model's
-/// slot leaves `Downloading` only after its file is checksum-verified.
+/// Model downloads run in the background; a model's slot leaves
+/// `Downloading` only after its file is checksum-verified.
 async fn start_downloads(state: &SharedState) {
     {
         let mut slots = state.slots.lock().await;
@@ -74,20 +75,6 @@ async fn start_downloads(state: &SharedState) {
             slots.insert(model.id.clone(), Slot::Downloading);
         }
     }
-
-    let st = state.clone();
-    tokio::spawn(async move {
-        let llama = engine::ensure_installed(&st.http, st.probe.backend).await;
-        let sd = sd::ensure_installed(&st.http, st.probe.backend).await;
-        match llama.and(sd) {
-            Ok(()) => {
-                st.engine_ready
-                    .store(true, std::sync::atomic::Ordering::Relaxed);
-                tracing::info!("engines ready");
-            }
-            Err(e) => tracing::error!("engine install failed: {e:#}"),
-        }
-    });
 
     for model in state.manifest.models.clone() {
         let st = state.clone();

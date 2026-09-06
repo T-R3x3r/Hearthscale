@@ -38,6 +38,10 @@ pub fn router(state: SharedState) -> Router {
 pub fn local_router(state: SharedState) -> Router {
     Router::new()
         .route("/local/host", get(host))
+        .route("/local/survey", get(local_survey))
+        .route("/local/engines", get(local_engines))
+        .route("/local/engines/install", post(local_engines_install))
+        .route("/local/engines/select", post(local_engines_select))
         .route("/local/appearance", get(local_appearance))
         .route("/local/plugins", get(local_plugins))
         .route("/local/plugins/{id}/{file}", get(local_plugin_file))
@@ -333,11 +337,15 @@ async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>)
         .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
         .unwrap_or((512, 512));
 
+    let exe = match state.engines.lock().unwrap().selected_binary("stable-diffusion.cpp") {
+        Ok(exe) => exe,
+        Err(e) => return error(StatusCode::CONFLICT, e),
+    };
     let _serial = state.image_lock.lock().await;
     if let Err(e) = state.free_vram_for(model).await {
         return error(StatusCode::CONFLICT, e);
     }
-    match crate::sd::generate(model, &req.prompt, w, h).await {
+    match crate::sd::generate(&exe, model, &req.prompt, w, h).await {
         Ok(png) => {
             use base64::Engine;
             let b64 = base64::engine::general_purpose::STANDARD.encode(png);
@@ -359,12 +367,126 @@ async fn host(State(state): State<SharedState>) -> Response {
         "endpointId": state.endpoint_id.to_string(),
         "backend": format!("{:?}", state.probe.backend),
         "vramBytes": state.probe.vram_bytes,
-        "engineReady": state.engine_ready.load(std::sync::atomic::Ordering::Relaxed),
         "version": env!("CARGO_PKG_VERSION"),
         "tier": state.manifest.tier,
         "bundleVersion": state.manifest.version,
     }))
     .into_response()
+}
+
+/// The engine set as this install holds it, with the selection per kind.
+async fn local_engines(State(state): State<SharedState>) -> Response {
+    let engines = state.engines.lock().unwrap();
+    Json(json!({ "engines": engines.rows, "selected": engines.selected }))
+        .into_response()
+}
+
+/// Re-runs the hardware survey and answers the devices and each row's
+/// compatibility.
+async fn local_survey(State(state): State<SharedState>) -> Response {
+    let mut engines = {
+        let guard = state.engines.lock().unwrap();
+        crate::engines::Engines {
+            rows: guard.rows.clone(),
+            selected: guard.selected.clone(),
+            devices: Vec::new(),
+        }
+    };
+    engines.resurvey().await;
+    let (platform, arch) = crate::engines::host();
+    let body = json!({
+        "platform": platform,
+        "arch": arch,
+        "devices": engines.devices,
+        "engines": engines.rows.iter().map(|r| json!({
+            "name": r.spec.name,
+            "installed": r.installed,
+            "status": r.status,
+        })).collect::<Vec<_>>(),
+    });
+    let mut guard = state.engines.lock().unwrap();
+    guard.rows = engines.rows;
+    guard.devices = engines.devices;
+    guard.save();
+    Json(body).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct EngineSelect {
+    engine: String,
+    name: String,
+}
+
+async fn local_engines_select(
+    State(state): State<SharedState>,
+    Json(pick): Json<EngineSelect>,
+) -> Response {
+    let mut engines = state.engines.lock().unwrap();
+    match engines.select(&pick.engine, &pick.name) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct EngineRef {
+    name: String,
+}
+
+/// Downloads an optional pack into the data root. Answers as soon as the
+/// task is spawned; `installing` on the row carries the progress, and the
+/// row is surveyed again once every asset has landed.
+async fn local_engines_install(
+    State(state): State<SharedState>,
+    Json(pick): Json<EngineRef>,
+) -> Response {
+    let spec = {
+        let mut engines = state.engines.lock().unwrap();
+        let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == pick.name) else {
+            return error(StatusCode::NOT_FOUND, anyhow::anyhow!("no engine named {}", pick.name));
+        };
+        if row.spec.root != crate::engines::Root::Data {
+            return error(
+                StatusCode::BAD_REQUEST,
+                anyhow::anyhow!("{} ships in the bundle and is not installed on demand", pick.name),
+            );
+        }
+        if row.installing.is_some() {
+            return StatusCode::ACCEPTED.into_response();
+        }
+        let total = row.spec.assets.iter().map(|a| a.bytes).sum();
+        row.installing = Some(crate::engines::Progress {
+            received_bytes: 0,
+            total_bytes: total,
+        });
+        row.spec.clone()
+    };
+    let st = state.clone();
+    tokio::spawn(async move {
+        let name = spec.name.clone();
+        let result = crate::engines::install(&st.http, &spec, |got| {
+            let mut engines = st.engines.lock().unwrap();
+            if let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == name) {
+                if let Some(p) = row.installing.as_mut() {
+                    p.received_bytes = got;
+                }
+            }
+        })
+        .await;
+        let (status, _) = crate::engines::survey(&spec).await;
+        let mut engines = st.engines.lock().unwrap();
+        if let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == name) {
+            row.installing = None;
+            row.installed = crate::engines::binary(&spec).exists();
+            row.status = status;
+        }
+        engines.save();
+        match result {
+            Ok(()) => tracing::info!("engine {name} installed"),
+            Err(e) => tracing::error!("engine {name} install failed: {e:#}"),
+        }
+    });
+    StatusCode::ACCEPTED.into_response()
 }
 
 fn read_json_file(path: &std::path::Path) -> serde_json::Value {
@@ -633,6 +755,20 @@ impl Drop for ReleaseGuard {
     }
 }
 
+/// `{ error: { code, message } }`: the code a `Fail` carries, or the one
+/// the status implies for an error raised without one.
 fn error(status: StatusCode, e: anyhow::Error) -> Response {
-    (status, Json(json!({ "error": e.to_string() }))).into_response()
+    let (code, message) = match e.downcast_ref::<crate::fail::Fail>() {
+        Some(fail) => (fail.code, fail.message.clone()),
+        None => (
+            match status {
+                StatusCode::NOT_FOUND => "model_unknown",
+                StatusCode::BAD_REQUEST => "invalid_request",
+                StatusCode::INSUFFICIENT_STORAGE => "disk_full",
+                _ => "engine_failed",
+            },
+            e.to_string(),
+        ),
+    };
+    (status, Json(json!({ "error": { "code": code, "message": message } }))).into_response()
 }

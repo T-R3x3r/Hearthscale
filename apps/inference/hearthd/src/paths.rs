@@ -1,6 +1,7 @@
 //! All persistent state lives under %LOCALAPPDATA%\Hearthscale\inference.
 //! The Hearthscale root is shared across the product family; each app owns
-//! exactly one subfolder of it.
+//! exactly one subfolder of it. The bundle root — the engines the release
+//! ships — sits beside the running executable and is never written.
 
 use std::path::PathBuf;
 
@@ -26,8 +27,28 @@ pub fn plugins_dir() -> PathBuf {
     shared_dir().join("plugins")
 }
 
+/// Optional engine packs the user downloaded, beside `engines.json`.
 pub fn engines_dir() -> PathBuf {
     data_dir().join("engines")
+}
+
+pub fn engines_file() -> PathBuf {
+    engines_dir().join("engines.json")
+}
+
+/// `<exe dir>/resources/inference`: where a `cargo build` stages the
+/// release's engines and where the installer places them in the app bundle.
+pub fn bundle_root() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_default()
+        .join("resources")
+        .join("inference")
+}
+
+pub fn bundle_engines_dir() -> PathBuf {
+    bundle_root().join("engines")
 }
 
 pub fn secret_key_file() -> PathBuf {

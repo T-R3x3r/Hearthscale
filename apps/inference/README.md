@@ -7,11 +7,14 @@ platform. It ships in the **server app** download together with its own
 dashboard UI, and in the default download beside the desktop app.
 
 - **`hearthd`** — the daemon: model catalog, checksummed resumable downloads,
-  hardware and backend probe, one `llama-server` child process per resident
-  model, LRU eviction against a VRAM budget, `stable-diffusion.cpp` per image
-  request, the inference contract over loopback HTTP and over iroh with peer
-  grants and a consent knock, plugin-declared models and cloud providers,
-  account linking against the device directory.
+  the engine set (`engine-set.json`: one pinned build of llama.cpp and
+  stable-diffusion.cpp per platform, surveyed for compatibility, one selected
+  per engine kind, recorded in `<data>/engines/engines.json`), one
+  `llama-server` child process per resident model, LRU eviction against a VRAM
+  budget, `stable-diffusion.cpp` per image request, the inference contract over
+  loopback HTTP and over iroh with peer grants and a consent knock,
+  plugin-declared models and cloud providers, account linking against the
+  device directory.
 - **`shell`** — the Tauri shell: tray, consent dialogs, a dashboard with the
   model states, the account card, and a plugin panel runtime. The UI stack of
   the server app is open (`docs/archive/PLATFORM.md` §14).
@@ -31,6 +34,18 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
 ```
 
 `shell/ui` is the one pnpm member inside this folder.
+
+The engines the release ships live in a bundle root beside the executable,
+`<exe dir>/resources/inference/engines/<engine folder>/`; the installer places
+that tree inside the app bundle, and a source checkout stages it into the
+target directory once:
+
+```
+CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" node scripts/stage.mjs [--release]
+```
+
+Optional packs (CUDA on Windows, ROCm on Linux) are not staged; the Runtime
+section of the dashboard installs them into the data root on request.
 
 ## Verified on real hardware
 

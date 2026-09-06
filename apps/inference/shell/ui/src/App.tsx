@@ -20,7 +20,6 @@ interface Host {
   endpointId: string;
   backend: string;
   vramBytes: number;
-  engineReady: boolean;
   version: string;
   tier: string;
   bundleVersion: string;
@@ -60,6 +59,23 @@ interface DirectoryDevice {
   self: boolean;
 }
 
+interface EngineRow {
+  name: string;
+  engine: string;
+  build: string;
+  root: 'bundle' | 'data';
+  gpu: { make: string | null; framework: string };
+  installed: boolean;
+  status: { state: string; reason?: string };
+  installing?: { receivedBytes: number; totalBytes: number };
+}
+
+interface EngineSet {
+  engines: EngineRow[];
+  /** Engine kind -> `<name>@<build>`. */
+  selected: Record<string, string>;
+}
+
 async function get<T>(path: string): Promise<T> {
   const resp = await fetch(`${BASE}${path}`);
   if (!resp.ok) throw new Error(`${path}: ${resp.status}`);
@@ -85,12 +101,13 @@ export function App() {
   const [grants, setGrants] = useState<string[]>([]);
   const [peers, setPeers] = useState<Peer[]>([]);
   const [account, setAccount] = useState<Account>({ linked: false, linking: null });
+  const [engines, setEngines] = useState<EngineSet>({ engines: [], selected: {} });
   const [stopped, setStopped] = useState(false);
   const [unreachable, setUnreachable] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [h, m, b, d, g, p, a] = await Promise.all([
+      const [h, m, b, d, g, p, a, e] = await Promise.all([
         get<Host>('/local/host'),
         get<ModelStatus[]>('/control/models'),
         get<{ models: ModelInfo[] }>('/control/bundle'),
@@ -98,6 +115,7 @@ export function App() {
         get<string[]>('/local/grants'),
         get<Peer[]>('/local/peers'),
         get<Account>('/local/account'),
+        get<EngineSet>('/local/engines'),
       ]);
       setHost(h);
       setModels(m);
@@ -106,6 +124,7 @@ export function App() {
       setGrants(g);
       setPeers(p);
       setAccount(a);
+      setEngines(e);
       setUnreachable(false);
     } catch {
       setUnreachable(true);
@@ -140,7 +159,7 @@ export function App() {
     );
   }
 
-  const setupRunning = !host.engineReady || downloads.length > 0;
+  const setupRunning = downloads.length > 0;
   return setupRunning ? (
     <Onboarding host={host} downloads={downloads} models={models} bundle={bundle} />
   ) : (
@@ -151,6 +170,7 @@ export function App() {
       grants={grants}
       peers={peers}
       account={account}
+      engines={engines}
       onStop={async () => {
         await post('/local/quit');
         setStopped(true);
@@ -205,12 +225,6 @@ function Onboarding({
         </p>
       </div>
       <div style={{ width: 380, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {!host.engineReady && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <HearthPulse state="thinking" size={12} />
-            <span style={{ fontSize: 13, color: 'var(--fg2)' }}>Preparing engines…</span>
-          </div>
-        )}
         {downloads.map((d) => (
           <ProgressRow
             key={d.modelId}
@@ -218,9 +232,6 @@ function Onboarding({
             fraction={d.totalBytes ? d.receivedBytes / d.totalBytes : 0}
           />
         ))}
-        {downloads.length === 0 && host.engineReady === false && done === total && (
-          <MonoLabel>verifying files…</MonoLabel>
-        )}
       </div>
       <MonoLabel>
         {done}/{total} models ready
@@ -265,6 +276,7 @@ function Dashboard({
   grants,
   peers,
   account,
+  engines,
   onStop,
 }: {
   host: Host;
@@ -273,6 +285,7 @@ function Dashboard({
   grants: string[];
   peers: Peer[];
   account: Account;
+  engines: EngineSet;
   onStop: () => Promise<void>;
 }) {
   const [copied, setCopied] = useState(false);
@@ -399,6 +412,8 @@ function Dashboard({
         </Card>
       </section>
 
+      <RuntimeSection engines={engines} />
+
       <AccountSection account={account} />
 
       <section>
@@ -490,6 +505,95 @@ function Dashboard({
         </Modal>
       )}
     </div>
+  );
+}
+
+/** The engine set: each row's build, root and survey status, the
+ *  selection per engine kind, and the optional packs to install. */
+function RuntimeSection({ engines }: { engines: EngineSet }) {
+  const kinds = [...new Set(engines.engines.map((e) => e.engine))];
+  const key = (e: EngineRow) => `${e.name}@${e.build}`;
+  return (
+    <section>
+      <SectionLabel>Runtime</SectionLabel>
+      <Card flush>
+        {kinds.map((kind) => {
+          const rows = engines.engines.filter((e) => e.engine === kind);
+          const selected = rows.find((e) => key(e) === engines.selected[kind]);
+          const compatible = rows.filter(
+            (e) => e.installed && e.status.state === 'compatible' && e !== selected,
+          );
+          return (
+            <div key={kind}>
+              {selected && selected.status.state !== 'compatible' && (
+                <ListRow>
+                  <span style={{ fontSize: 13, color: 'var(--danger)' }}>
+                    The selected {kind} engine {selected.name} cannot run here:{' '}
+                    {selected.status.state}
+                    {selected.status.reason ? ` — ${selected.status.reason}` : ''}.
+                    {compatible.length > 0
+                      ? ` Compatible: ${compatible.map((e) => e.name).join(', ')}.`
+                      : ' No installed engine of this kind is compatible.'}
+                  </span>
+                </ListRow>
+              )}
+              {rows.map((e) => (
+                <ListRow key={e.name} divided>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1 }}>
+                    <span style={{ fontSize: 13.5 }}>
+                      {e.name}
+                      {key(e) === engines.selected[kind] && (
+                        <MonoLabel size={10}> selected</MonoLabel>
+                      )}
+                    </span>
+                    <span style={{ fontSize: 12, color: 'var(--fg2)' }}>
+                      {e.build} · {e.root === 'bundle' ? 'in the app bundle' : 'in the data folder'}
+                      {' · '}
+                      {e.installed ? e.status.state : 'not installed'}
+                      {e.installed && e.status.reason ? ` — ${e.status.reason}` : ''}
+                    </span>
+                  </div>
+                  {e.installing && (
+                    <span style={{ fontSize: 12, color: 'var(--fg2)' }}>
+                      {Math.round(
+                        (100 * e.installing.receivedBytes) / Math.max(1, e.installing.totalBytes),
+                      )}
+                      %
+                    </span>
+                  )}
+                  {!e.installed && e.root === 'data' && !e.installing && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => post('/local/engines/install', { name: e.name })}
+                    >
+                      Install
+                    </Button>
+                  )}
+                  {e.installed && key(e) !== engines.selected[kind] && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => post('/local/engines/select', { engine: kind, name: key(e) })}
+                    >
+                      Select
+                    </Button>
+                  )}
+                </ListRow>
+              ))}
+            </div>
+          );
+        })}
+        <ListRow divided>
+          <span style={{ fontSize: 13, color: 'var(--fg3)', flex: 1 }}>
+            The survey runs at start; run it again after a driver or hardware change.
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => get('/local/survey')}>
+            Survey again
+          </Button>
+        </ListRow>
+      </Card>
+    </section>
   );
 }
 

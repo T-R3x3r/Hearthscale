@@ -46,14 +46,14 @@ pub struct AppState {
     /// upstream and never touch slots or VRAM.
     pub providers: std::sync::RwLock<Vec<crate::manifest::ProviderDecl>>,
     pub probe: Probe,
+    /// The engine set, its survey and the selection the spawns use.
+    pub engines: std::sync::Mutex<crate::engines::Engines>,
     pub http: reqwest::Client,
     pub slots: Mutex<HashMap<String, Slot>>,
     pub downloads: std::sync::Mutex<HashMap<String, (u64, u64)>>,
     pub endpoint_id: iroh::EndpointId,
     /// Currently connected iroh peers: endpoint id → unix seconds connected.
     pub peers: std::sync::Mutex<HashMap<String, u64>>,
-    /// True once every engine binary is installed and verified.
-    pub engine_ready: std::sync::atomic::AtomicBool,
     /// One image render at a time; the transient sd process owns the GPU.
     pub image_lock: Mutex<()>,
     /// Fired by /local/quit; whoever runs the daemon shuts down on it.
@@ -67,7 +67,12 @@ pub struct AppState {
 pub type SharedState = Arc<AppState>;
 
 impl AppState {
-    pub fn new(manifest: Manifest, probe: Probe, key: iroh::SecretKey) -> SharedState {
+    pub fn new(
+        manifest: Manifest,
+        probe: Probe,
+        engines: crate::engines::Engines,
+        key: iroh::SecretKey,
+    ) -> SharedState {
         let (plugin_models, providers) =
             crate::manifest::plugin_extensions(&crate::paths::plugins_dir());
         let slots = manifest
@@ -81,12 +86,12 @@ impl AppState {
             plugin_models: std::sync::RwLock::new(plugin_models),
             providers: std::sync::RwLock::new(providers),
             probe,
+            engines: std::sync::Mutex::new(engines),
             http: reqwest::Client::new(),
             slots: Mutex::new(slots),
             downloads: std::sync::Mutex::new(HashMap::new()),
             endpoint_id: key.public(),
             peers: std::sync::Mutex::new(HashMap::new()),
-            engine_ready: std::sync::atomic::AtomicBool::new(false),
             image_lock: Mutex::new(()),
             quit: tokio::sync::Notify::new(),
             key,
@@ -177,13 +182,13 @@ impl AppState {
                         if !crate::paths::models_dir().join(&model.file).exists() {
                             bail!("model {id} is not downloaded");
                         }
+                        let exe = self.engines.lock().unwrap().selected_binary("llama.cpp")?;
                         self.evict_to_fit(&mut slots, &model)?;
                         slots.insert(id.to_string(), Slot::Loading);
                         drop(slots);
 
-                        tracing::info!("loading {id}");
-                        let spawned =
-                            EngineProcess::spawn(self.probe, &model, &self.http).await;
+                        tracing::info!("loading {id} with {}", exe.display());
+                        let spawned = EngineProcess::spawn(&exe, &model, &self.http).await;
                         let mut slots = self.slots.lock().await;
                         match spawned {
                             Ok(proc) => {
