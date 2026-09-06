@@ -117,6 +117,7 @@
     "PanelRightIcon": "src/icons.tsx",
     "PencilGlyph": "src/shell-icons.tsx",
     "PermissionCard": "src/PermissionCard.tsx",
+    "PermissionLevelControl": "src/PermissionLevelControl.tsx",
     "PersonGlyph": "src/shell-icons.tsx",
     "PinGlyph": "src/shell-icons.tsx",
     "PinIcon": "src/icons.tsx",

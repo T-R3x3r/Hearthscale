@@ -81,6 +81,12 @@ export {
 } from './Timeline.js';
 export { ToolChip, type ToolChipProps } from './ToolChip.js';
 export { PermissionCard, type PermissionCardProps } from './PermissionCard.js';
+export {
+  PermissionLevelControl,
+  PERMISSION_LEVEL_LABELS,
+  type PermissionLevel,
+  type PermissionLevelControlProps,
+} from './PermissionLevelControl.js';
 export { DecisionsCard, type Decision } from './DecisionsCard.js';
 export {
   AgentErrorCard,

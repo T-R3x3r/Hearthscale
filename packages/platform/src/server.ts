@@ -28,7 +28,7 @@
  *   DELETE /session?app=           every session of one app
  *   GET  /session/:id/file/:name   one artifact from the session's files/
  *   GET  /ask · POST /ask/:id      open asks; first answer wins
- *   GET/POST /grant · POST /grant/revoke · GET/PUT /trust · GET /surface
+ *   GET/POST /grant · POST /grant/revoke · GET/PUT /level · GET /surface
  *   GET  /schedule                 declared and created triggers (§7.9)
  *   GET  /reader · POST /reader/:ext/promote · DELETE /reader/:ext   reader claims (§7.10)
  *   GET/POST /connector · DELETE /connector/:id · POST /connector/:id/{login,reconnect,disconnect,logout}
@@ -59,6 +59,7 @@ import {
   type ConnectorConfig,
   type EntryPart,
   type GrantCapability,
+  type PermissionLevel,
   type PlatformEvent,
   type Principal,
   type SessionEntry,
@@ -84,7 +85,7 @@ import type { AppSupervisor } from './apps.ts';
 import { freeBytes } from './storage.ts';
 import type { SessionLogStore } from '@hearthscale/agent';
 import type { SurfaceStore } from './surfaces.ts';
-import type { TrustStore } from './trust.ts';
+import { isPermissionLevel, type LevelStore } from './levels.ts';
 import type { ProjectStore } from './projects.ts';
 
 const execFileAsync = promisify(execFile);
@@ -102,6 +103,14 @@ const STORAGE_FLOOR_BYTES = 500 * 1024 * 1024;
 /** Per-stream send queue; on overflow transient frames drop first, then
  *  the stream closes with a `resync` frame. */
 const STREAM_QUEUE_MAX = 256;
+
+/** The level as the authority line names it: the word the user read on
+ *  the control they used. */
+const LEVEL_WORDS: Record<PermissionLevel, string> = {
+  manual: 'manual',
+  auto: 'auto',
+  skip: 'skip all',
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ARTIFACT_NAME = /^[0-9a-f]{8}\.[a-z0-9]{1,8}$/;
@@ -131,7 +140,7 @@ export interface ServerOptions {
   inference: ProviderRegistry;
   broker: ConsentBroker;
   grants: GrantStore;
-  trust: TrustStore;
+  levels: LevelStore;
   surfaces: SurfaceStore;
   authority: AuthorityLog;
   bus: EventBus;
@@ -747,24 +756,32 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     return c.json({ revoked: true });
   });
 
-  app.get('/trust', (c) => c.json(options.trust.get()));
+  app.get('/level', (c) => c.json(options.levels.get()));
 
-  app.put('/trust', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { global?: unknown; apps?: unknown };
-    const next = {
-      global: body.global === true,
-      apps: Array.isArray(body.apps) ? body.apps.filter((a) => typeof a === 'string') : [],
-    };
-    await options.trust.set(next);
+  // One assignment per request: the global level, or one app's own, which
+  // `level: null` clears so the app follows the global level again.
+  app.put('/level', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { app?: unknown; level?: unknown };
+    if (body.app !== undefined && typeof body.app !== 'string') {
+      return c.json({ error: 'app must be an app id' }, 400);
+    }
+    if (body.level !== null && !isPermissionLevel(body.level)) {
+      return c.json({ error: 'level must be manual, auto, skip or null' }, 400);
+    }
+    if (body.app === undefined && body.level === null) {
+      return c.json({ error: 'the global level cannot be cleared' }, 400);
+    }
+    const appId = body.app;
+    const level = body.level;
+    await options.levels.set(appId, level);
     await options.authority.append(
-      'skip.changed',
-      next.global
-        ? 'skip everything for every app'
-        : next.apps.length
-          ? `skip everything for: ${next.apps.join(', ')}`
-          : 'skip nothing',
+      'level.changed',
+      level === null
+        ? `${appId} follows the global level`
+        : `${LEVEL_WORDS[level]} for ${appId ?? 'every app'}`,
     );
-    return c.json(options.trust.get());
+    bus.emit({ type: 'level/changed' });
+    return c.json(options.levels.get());
   });
 
   app.get('/surface', (c) => c.json(options.surfaces.list()));
@@ -1055,7 +1072,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
         sessions: rows.length,
         bytes: rows.reduce((n, r) => n + r.bytes, 0),
         data: await apps.hasAppData(id),
-        trusted: options.trust.get().apps.includes(id),
+        level: options.levels.get().apps[id] ?? null,
       });
     }
     return c.json(out);
@@ -1786,7 +1803,7 @@ ${styles}
           systemPrompt,
           tools: agentTools,
           provider: options.inference.client(card.provider),
-          gate: broker.gateFor(agent.id, sessionId, homedir(), signal),
+          gate: broker.gateFor(agent.id, sessionId, signal),
           artifacts: {
             save: async (data, ext) => {
               const saved = await store.saveArtifact(sessionId, data, ext);

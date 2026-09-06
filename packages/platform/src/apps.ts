@@ -46,7 +46,7 @@ import type { ConsentBroker } from './consent.ts';
 import type { CoreSandbox } from './sandbox.ts';
 import type { Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
-import type { TrustStore } from './trust.ts';
+import type { LevelStore } from './levels.ts';
 import type { ProjectStore } from './projects.ts';
 import type { ProviderRegistry } from './inference.ts';
 import { LocalLog } from './logs.ts';
@@ -144,7 +144,7 @@ export interface AppSupervisorOptions {
   log: LocalLog;
   emit: (event: PlatformEvent) => void;
   connectors: ConnectorSupervisor;
-  trust: TrustStore;
+  levels: LevelStore;
   sandbox: CoreSandbox;
   scheduler: Scheduler;
   projects: ProjectStore;
@@ -416,13 +416,14 @@ export class AppSupervisor {
     for (const g of this.options.grants.list()) {
       if (g.principal.kind === 'app') held.add(g.principal.id);
     }
-    for (const id of this.options.trust.get().apps) held.add(id);
+    for (const id of Object.keys(this.options.levels.get().apps)) held.add(id);
     for (const id of this.records.keys()) held.delete(id);
     return [...held].sort();
   }
 
   /** Drops everything one absent app left: its consent record, its grants,
-   *  its attachments, its skip entry, its data folder and its sessions.
+   *  its attachments, its permission level, its data folder and its
+   *  sessions.
    *  Only ever from an explicit request — never on a timer or at boot,
    *  because an app whose folder merely moved must keep its work. */
   async removeLeftover(id: string): Promise<boolean> {
@@ -434,10 +435,7 @@ export class AppSupervisor {
       }
     }
     await this.options.connectors.detachApp(id);
-    const trust = this.options.trust.get();
-    if (trust.apps.includes(id)) {
-      await this.options.trust.set({ ...trust, apps: trust.apps.filter((a) => a !== id) });
-    }
+    if (this.options.levels.get().apps[id]) await this.options.levels.set(id, null);
     delete this.state[id];
     await this.persist();
     await rm(join(this.options.appDataDir, id), { recursive: true, force: true });

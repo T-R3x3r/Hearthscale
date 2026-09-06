@@ -12,9 +12,9 @@ wire vocabulary between the platform and every surface.
   progress, load state and residency, per-model capability metadata, health,
   usage, cancellation.
 - **Platform** (`src/platform.ts`) — the session API's vocabulary:
-  `PLATFORM_API`, principals, grants, the skip, asks and their answers, the
-  turn and platform events, the session shape, the `GET /hello` payload.
-  Node-free, so browser renderers import it directly.
+  `PLATFORM_API`, principals, grants, the permission level, asks and their
+  answers, the turn and platform events, the session shape, the `GET /hello`
+  payload. Node-free, so browser renderers import it directly.
 - **App** (`src/app.ts`) — the app contract of `docs/archive/PLATFORM.md` §7: the
   manifest schema (`parseAppManifest`), the consented facts, the catalog
   entry, the core-tool names.

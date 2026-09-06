@@ -1003,10 +1003,14 @@ when it is flipped.
   becomes `id: 'level'`, "Permission level", "Manual, Auto or Skip all",
   keywords `approve trust skip`.
 - `packages/ui/src/theme.css:453-472` — the `.hs-fold` rules deleted, `.hs-sess`
-  kept; `packages/ui/CLASSES.md` holds no `hs-fold` row to remove and `hs-sess`
-  stays, so the table changes only if the audit finds the missing row worth
-  adding; `.design-sync/config.json` is unchanged because no component enters or
-  leaves. `packages/ui` rebuilt — the desktop consumes `dist`.
+  kept; `packages/ui/CLASSES.md` loses its `hs-fold` row and keeps `hs-sess`.
+  `packages/ui` rebuilt — the desktop consumes `dist`.
+- New `packages/ui/src/PermissionLevelControl.tsx`, exported from
+  `packages/ui/src/index.ts`, with a `.design-sync/previews/` story and its
+  `.design-sync/config.json` entry. **The control is built in this slice rather
+  than in slice 9. Decided 2026-09-06:** the three settings surfaces above need
+  it here, so slice 9 places the built control in the composer and adds no
+  component of its own.
 - `<data>/trust.json` is not read or migrated.
 
 *Verified:* dev-link a throwaway app declaring `sandbox: 'own'` with
@@ -1253,12 +1257,9 @@ level makes visible — an unattended turn at Manual should refuse, not park.
   `level-auto` (`shield-check-fill`) and `level-skip` (`shield-line`) are already
   there, landed with the design category's icon-vocabulary slice; this slice
   consumes them and adds no role.
-- New `packages/ui/src/PermissionLevelControl.tsx` (the mark plus its menu, built
-  from `MenuSurface`/`MSection`/`MItem`, the three mark states, the copy and both
-  foot lines, a `scope` of `'global' | 'app'` deciding the fourth option),
-  exported from `packages/ui/src/index.ts`, with its row in
-  `packages/ui/CLASSES.md` and its entry in `.design-sync/config.json`, and
-  `packages/ui` rebuilt — the desktop consumes `dist`.
+- `packages/ui/src/PermissionLevelControl.tsx` — the mark plus its menu, built by
+  slice 1 for the settings surfaces; this slice places it and adds no component
+  of its own.
 - `packages/ui/src/Composer.tsx` — `AgentPermissionMode`, `PERMISSION_MODES`,
   `ComposerPermissionControl`, the `permission` prop and its menu branch
   **deleted**; the four-level vocabulary has no consumer and contradicts the

@@ -17,7 +17,7 @@ import { FILE_TOKEN, resolvePath, type Tool, type ToolGate } from '@hearthscale/
 import type { AuthorityLog } from './authority.ts';
 import type { GrantStore } from './grants.ts';
 import { isInsideAny } from './paths.ts';
-import type { TrustStore } from './trust.ts';
+import type { LevelStore } from './levels.ts';
 
 /** How long an open ask waits before it refuses. */
 const ASK_DEADLINE_MS = 10 * 60_000;
@@ -28,18 +28,18 @@ const WRITE_GRANTABLE = new Set(['write', 'edit']);
 
 export interface ConsentBrokerOptions {
   grants: GrantStore;
-  trust: TrustStore;
+  levels: LevelStore;
   authority: AuthorityLog;
   /** The deny-read set (§4.4): reading inside always asks. */
   denyRead: string[];
-  /** Paths no tool may write into, whatever the skip says: the platform
+  /** Paths no tool may write into, whatever the level says: the platform
    *  data root and the plugins folder. */
   denyWrite: string[];
   emit: (event: PlatformEvent) => void;
   /** Whether the machine's sandbox holds writes and network (§9); the
    *  ladder's step 4 and the "unsandboxed" label both read it. */
   sandboxEnforced: () => boolean;
-  /** Apps under their own sandbox: every one of their tools is ask-tier
+  /** Apps under their own sandbox: their reads ask like their mutations,
    *  and the card names the sandbox. */
   ownSandbox: (appId: string) => boolean;
 }
@@ -150,12 +150,12 @@ export class ConsentBroker {
 
   /** The gate one session's turns run under: the decision ladder, with
    *  the ask as its last step. */
-  gateFor(appId: string, sessionId: string, cwd: string, signal: AbortSignal): ToolGate {
+  gateFor(appId: string, sessionId: string, signal: AbortSignal): ToolGate {
     const principal: Principal = { kind: 'app', id: appId };
     return async ({ tool, args, argumentsText }) => {
-      const path = pathOf(tool, args, cwd);
+      const path = pathOf(tool, args);
 
-      // 1. The deny list holds regardless of the skip.
+      // 1. The deny list holds regardless of the level.
       if (tool.mutating && path && isInsideAny(path, this.options.denyWrite)) {
         return { run: false, error: `refused: ${path} is inside the Hearthscale data root` };
       }
@@ -163,15 +163,17 @@ export class ConsentBroker {
       // 2. A read inside the deny-read set asks, whatever the tool is.
       const denyRead = path !== undefined && isInsideAny(path, this.options.denyRead);
       const own = tool.origin === 'app' && this.options.ownSandbox(appId);
-      if (!denyRead && !own) {
+      if (!denyRead) {
         // A connector tool only reaches an agent through the slot
         // binding the user made and the pinned tool set they accepted;
         // that binding is the per-connector durable grant (§8).
         if (tool.origin === 'connector') return { run: true, by: 'grant' };
-        // 3. A tool that changes nothing and sends nothing runs silently.
-        // An app tool’s flags are its manifest’s consented facts, and the
-        // silence they buy is recorded as the manifest’s doing.
-        if (!tool.mutating && !tool.outbound) {
+        // 3. A tool that changes nothing and sends nothing runs silently,
+        // unless the app authored its own sandbox, whose every tool is
+        // ask-tier (§9). An app tool’s flags are its manifest’s consented
+        // facts, and the silence they buy is recorded as the manifest’s
+        // doing.
+        if (!own && !tool.mutating && !tool.outbound) {
           return tool.origin === 'app'
             ? { run: true, by: 'manifest' }
             : { run: true, by: 'silent' };
@@ -191,8 +193,12 @@ export class ConsentBroker {
         ) {
           return { run: true, by: 'grant' };
         }
-        // 6. The skip, per app and then globally.
-        if (this.options.trust.skipCovers(appId)) return { run: true, by: 'skip' };
+        // 6. The level: `skip` silences everything a conversation can
+        // answer, and `auto` silences what stays on this machine.
+        const level = this.options.levels.levelFor(appId);
+        if (level === 'skip' || (level === 'auto' && !tool.outbound)) {
+          return { run: true, by: 'level' };
+        }
       }
 
       // 7. Ask.
@@ -234,13 +240,16 @@ export class ConsentBroker {
 }
 
 /** The resolved absolute path a call would touch, for the tools that
- *  carry one. An attachment token is not a path: attaching minted its
- *  read grant, so the read runs like any silent read. */
-function pathOf(tool: Tool, args: unknown, cwd: string): string | undefined {
+ *  carry one. It resolves against the root the tool was built with, so the
+ *  gate decides on the path the tool opens. An attachment token is not a
+ *  path: attaching minted its read grant, so the read runs like any silent
+ *  read. */
+function pathOf(tool: Tool, args: unknown): string | undefined {
   const name = tool.definition.name;
   if (name !== 'read' && name !== 'write' && name !== 'edit') return undefined;
+  if (tool.root === undefined) return undefined;
   const { path } = args as { path?: unknown };
   if (typeof path !== 'string') return undefined;
   if (FILE_TOKEN.test(path.trim())) return undefined;
-  return resolvePath(cwd, path);
+  return resolvePath(tool.root, path);
 }

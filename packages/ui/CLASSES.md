@@ -15,34 +15,33 @@ Scopes:
 
 ## Shell frame
 
-| Class                                              | Marks                                                         |
-| -------------------------------------------------- | ------------------------------------------------------------- |
-| `hs-shell`                                         | the frame root carrying the shell token set                   |
-| `hs-side`                                          | the sidebar column                                            |
-| `hs-plugrow`                                       | one app row in the sidebar                                    |
-| `hs-projrow`                                       | a project row in the sidebar                                  |
-| `hs-sess`, `hs-sessrow`, `hs-stitle`               | a session list, one session row, its title                    |
-| `hs-rowact`                                        | the actions that appear on a hovered row                      |
-| `hs-pinned`                                        | the pin mark on a pinned session row                          |
-| `hs-spin`                                          | the turning arc of a session status mark                      |
-| `hs-utilbtn`                                       | a title-bar utility button (help, profile, settings)          |
-| `hs-rpanel`, `hs-rview`, `hs-ptab`, `hs-tabscroll` | the right panel, a panel view, a panel tab, the tab strip     |
-| `hs-crow`                                          | the content row: the inner window beside the right panel     |
-| `hs-fold`                                          | a section that folds shut; `data-open` says which way        |
-| `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`       | the panel browser's address field and its parts               |
-| `hs-scroll`                                        | a scroll container with the shell's scrollbar                 |
-| `hs-menu`, `hs-mitem`                              | a floating menu surface and one item                          |
-| `hs-filechip`                                      | an attached file's chip, in the composer and the transcript   |
+| Class                                              | Marks                                                           |
+| -------------------------------------------------- | --------------------------------------------------------------- |
+| `hs-shell`                                         | the frame root carrying the shell token set                     |
+| `hs-side`                                          | the sidebar column                                              |
+| `hs-plugrow`                                       | one app row in the sidebar                                      |
+| `hs-projrow`                                       | a project row in the sidebar                                    |
+| `hs-sess`, `hs-sessrow`, `hs-stitle`               | a session list, one session row, its title                      |
+| `hs-rowact`                                        | the actions that appear on a hovered row                        |
+| `hs-pinned`                                        | the pin mark on a pinned session row                            |
+| `hs-spin`                                          | the turning arc of a session status mark                        |
+| `hs-utilbtn`                                       | a title-bar utility button (help, profile, settings)            |
+| `hs-rpanel`, `hs-rview`, `hs-ptab`, `hs-tabscroll` | the right panel, a panel view, a panel tab, the tab strip       |
+| `hs-crow`                                          | the content row: the inner window beside the right panel        |
+| `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`       | the panel browser's address field and its parts                 |
+| `hs-scroll`                                        | a scroll container with the shell's scrollbar                   |
+| `hs-menu`, `hs-mitem`                              | a floating menu surface and one item                            |
+| `hs-filechip`                                      | an attached file's chip, in the composer and the transcript     |
 | `hs-waytile`, `hs-orb`                             | a colourway tile and one of its orbs; `data-sel` marks the pick |
-| `hs-confirm`                                       | a confirmation dialog over the shell                          |
-| `hs-sheet-shell`                                   | a small text sheet over the shell                             |
-| `hs-tip`, `hs-tipwrap`                             | a tooltip and the element that anchors one                    |
-| `hs-tog`                                           | a toggle switch                                               |
-| `hs-in`, `hs-ta`, `hs-ph-icon`                     | a text input, a textarea, a placeholder with a leading icon   |
-| `hs-navhead`, `hs-setrow`, `hs-chip`               | a settings nav section label, a settings row, a choice chip   |
-| `hs-grantrow`                                      | one grant in the permissions lists; its actions show on hover |
-| `hs-range`, `hs-tile`                              | a settings slider; a scheme or colourway tile                 |
-| `hs-flash`                                         | the row a settings search hit landed on                       |
+| `hs-confirm`                                       | a confirmation dialog over the shell                            |
+| `hs-sheet-shell`                                   | a small text sheet over the shell                               |
+| `hs-tip`, `hs-tipwrap`                             | a tooltip and the element that anchors one                      |
+| `hs-tog`                                           | a toggle switch                                                 |
+| `hs-in`, `hs-ta`, `hs-ph-icon`                     | a text input, a textarea, a placeholder with a leading icon     |
+| `hs-navhead`, `hs-setrow`, `hs-chip`               | a settings nav section label, a settings row, a choice chip     |
+| `hs-grantrow`                                      | one grant in the permissions lists; its actions show on hover   |
+| `hs-range`, `hs-tile`                              | a settings slider; a scheme or colourway tile                   |
+| `hs-flash`                                         | the row a settings search hit landed on                         |
 
 ## Shell interaction states
 
@@ -68,9 +67,9 @@ Scopes:
 
 ## Documentation
 
-| Class    | Marks                                        |
-| -------- | -------------------------------------------- |
-| `hs-doc` | a documentation page's article body          |
+| Class    | Marks                               |
+| -------- | ----------------------------------- |
+| `hs-doc` | a documentation page's article body |
 
 ## Product components (`packages/ui/src`)
 

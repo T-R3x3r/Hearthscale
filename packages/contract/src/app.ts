@@ -13,6 +13,8 @@
  * (rule 7), and registration cannot lower them.
  */
 
+import type { PermissionLevel } from './platform.ts';
+
 /** Core tool names an app tool may never take. */
 export const CORE_TOOL_NAMES = new Set(['read', 'write', 'edit', 'find', 'bash', 'create_image']);
 
@@ -182,8 +184,9 @@ export interface AppLeftover {
   bytes: number;
   /** Whether `<data>/app-data/<id>` still exists. */
   data: boolean;
-  /** Whether the app is named in the skip-approvals list. */
-  trusted: boolean;
+  /** The app's own permission level; `null` when it follows the global
+   *  one. */
+  level: PermissionLevel | null;
 }
 
 /** One app as `GET /app` lists it. */

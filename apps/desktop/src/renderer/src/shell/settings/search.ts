@@ -107,11 +107,11 @@ const FIXED: SettingsHit[] = [
     sub: 'Reads, writes, network and processes',
   },
   {
-    id: 'skip',
+    id: 'level',
     page: 'permissions',
-    title: 'Skip approvals for every app',
-    sub: 'Every mutating and outbound action runs without asking',
-    keywords: 'trust approve',
+    title: 'Permission level',
+    sub: 'Manual, Auto or Skip all',
+    keywords: 'approve trust skip',
   },
   {
     id: 'access',

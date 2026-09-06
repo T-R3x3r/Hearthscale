@@ -1,0 +1,45 @@
+/**
+ * The settings row that sets a permission level: the global one with no
+ * `app`, an app's own with one. The control is a mark, so the row names in
+ * words the level actually in force.
+ */
+import type { LevelState, PermissionLevel } from '@hearthscale/contract';
+import { PermissionLevelControl, PERMISSION_LEVEL_LABELS } from '@hearthscale/ui';
+
+export function LevelRow({
+  app,
+  levels,
+  enforced,
+  onChange,
+}: {
+  /** Absent for the global level. */
+  app?: string;
+  levels: LevelState;
+  enforced: boolean;
+  onChange: (level: PermissionLevel | null) => void;
+}) {
+  const own = app ? (levels.apps[app] ?? null) : levels.global;
+  const inForce = own ?? levels.global;
+  return (
+    <div
+      className="hs-setrow"
+      data-row={app ? `level-${app}` : 'level'}
+      style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 2px' }}
+    >
+      <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <span style={{ fontSize: 13.5, color: 'var(--text)' }}>Permission level</span>
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+          {own === null
+            ? `Follows the global level (${PERMISSION_LEVEL_LABELS[inForce]})`
+            : PERMISSION_LEVEL_LABELS[inForce]}
+        </span>
+      </span>
+      <PermissionLevelControl
+        scope={app ? 'app' : 'global'}
+        level={own}
+        onChange={onChange}
+        sandboxEnforced={enforced}
+      />
+    </div>
+  );
+}

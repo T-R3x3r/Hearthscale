@@ -15,12 +15,13 @@ import type {
   Grant,
   GrantCapability,
   InferenceCatalog,
+  LevelState,
+  PermissionLevel,
   PlatformEvent,
   PlatformHello,
   ProjectRecord,
   SessionEntry,
   SessionSummary,
-  TrustState,
 } from '@hearthscale/contract';
 
 const { harnessUrl, token } = window.hearthscale;
@@ -222,10 +223,12 @@ export const attachConnector = (app: string, connector: string) =>
 export const detachConnector = (app: string, connector: string) =>
   api(`/connector/attach/${app}/${connector}`, { method: 'DELETE' });
 
-export const getTrust = () => api<TrustState>('/trust');
+export const getLevel = () => api<LevelState>('/level');
 
-export const setTrust = (next: TrustState) =>
-  api<TrustState>('/trust', { method: 'PUT', body: JSON.stringify(next) });
+/** One assignment: the global level without an `app`, or one app's own,
+ *  which `null` clears so the app follows the global level again. */
+export const setLevel = (app: string | undefined, level: PermissionLevel | null) =>
+  api<LevelState>('/level', { method: 'PUT', body: JSON.stringify({ app, level }) });
 
 export interface EventSubscription {
   onEvent: (event: PlatformEvent) => void;

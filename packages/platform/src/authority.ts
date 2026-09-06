@@ -1,7 +1,7 @@
 /**
  * The append-only authority log: one line per act that creates or removes
  * authority, with the label the user saw. The state files (`grants.json`,
- * `surfaces.json`, `trust.json`) are state; this is history — the answer
+ * `surfaces.json`, `levels.json`) are state; this is history — the answer
  * to "what did I allow, and when".
  */
 import { appendFile } from 'node:fs/promises';
@@ -11,7 +11,7 @@ export type AuthorityEvent =
   | 'surface.unpaired'
   | 'grant.added'
   | 'grant.revoked'
-  | 'skip.changed'
+  | 'level.changed'
   | 'app.enabled'
   | 'app.removed'
   | 'app.disabled'

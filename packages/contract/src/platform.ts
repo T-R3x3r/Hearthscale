@@ -48,12 +48,17 @@ export interface Grant {
   createdAt: string;
 }
 
-/** The skip: silences every call that would otherwise ask, per app and
- *  then globally. It silences the prompt, never the record. */
-export interface TrustState {
-  global: boolean;
-  /** App ids whose calls are covered individually. */
-  apps: string[];
+/** What runs without asking: `manual` asks for every mutation and every
+ *  outbound call, `auto` silences mutations on this machine and keeps the
+ *  outbound cards, `skip` silences both. A level silences the prompt,
+ *  never the record. */
+export type PermissionLevel = 'manual' | 'auto' | 'skip';
+
+/** The one dial, per app over a global default. */
+export interface LevelState {
+  global: PermissionLevel;
+  /** An app's own level. Absent means the global one. */
+  apps: Record<string, PermissionLevel>;
 }
 
 /** A paired surface. Pairing is the only act that creates authority and
@@ -230,9 +235,11 @@ export interface ConsentEntry extends TreeEntryBase {
   name: string;
   app: string;
   decision: 'allowed' | 'refused' | 'unattended';
-  by: 'user' | 'grant' | 'skip' | 'manifest' | 'sandbox';
+  by: 'user' | 'grant' | 'level' | 'manifest' | 'sandbox';
   answeredBy?: string;
   grantAdded?: boolean;
+  /** The kind of ask a tool body raised for this call. */
+  ask?: AskKind;
 }
 
 export interface ToolResultEntry extends TreeEntryBase {
@@ -439,6 +446,9 @@ export type PlatformEvent =
   | { type: 'app/disabled'; app: string }
   | { type: 'app/changed'; app: string }
   | { type: 'grant/changed' }
+  /** The permission level moved, globally or for one app: every surface
+   *  that draws it refetches `GET /level`. */
+  | { type: 'level/changed' }
   | { type: 'project/changed' }
   | { type: 'connector/status'; connector: string; state: ConnectorState; error?: string }
   /** A model's load state moved, relayed from the engine's own stream;

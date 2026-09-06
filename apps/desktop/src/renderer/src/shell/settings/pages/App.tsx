@@ -5,12 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { isPlugin } from '@hearthscale/contract';
-import type {
-  AppCatalogEntry,
-  ConnectorInfo,
-  SessionSummary,
-  TrustState,
-} from '@hearthscale/contract';
+import type { AppCatalogEntry, ConnectorInfo, SessionSummary } from '@hearthscale/contract';
 import {
   CloseGlyph,
   InfoRow,
@@ -18,7 +13,6 @@ import {
   SettingsButton,
   SettingsSection,
   SettingsSelect,
-  ToggleRow,
   TrashGlyph,
   UiIcon,
 } from '@hearthscale/ui';
@@ -29,19 +23,19 @@ import {
   deleteSessionsOfApp,
   disableApp,
   enableApp,
-  getTrust,
   listSchedules,
   listSessions,
   revokeApp,
   setConnectorDisabled,
   attachConnector,
   detachConnector,
-  setTrust,
   type ScheduleRow,
 } from '../../../api.ts';
+import { useLevels } from '../../../levels.ts';
 import { AppIcon } from '../../../appIcons.tsx';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { GrantGroups } from '../GrantGroups.tsx';
+import { LevelRow } from '../LevelRow.tsx';
 import { describeSpec } from './Schedules.tsx';
 
 const STATE: Record<AppCatalogEntry['state'], [string, string]> = {
@@ -66,21 +60,14 @@ export function AppPage({
   const plugin = isPlugin(app.manifest);
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
-  const [trust, setTrustState] = useState<TrustState | null>(null);
+  const { levels, enforced, set } = useLevels();
   const [grantsKey, setGrantsKey] = useState(0);
 
   const refresh = () => {
     void listSchedules().then((rows) => setSchedules(rows.filter((r) => r.app === id)));
     void listSessions().then((rows) => setSessions(rows.filter((s) => s.app === id)));
-    void getTrust().then(setTrustState);
   };
   useEffect(refresh, [id]);
-
-  const flipSkip = async () => {
-    if (!trust) return;
-    const apps = trust.apps.includes(id) ? trust.apps.filter((a) => a !== id) : [...trust.apps, id];
-    setTrustState(await setTrust({ ...trust, apps }));
-  };
 
   /** The connectors attached to this app, and the ones that could be. */
   const attached = connectors.filter((c) => c.bindings.some((b) => b.app === id));
@@ -185,33 +172,29 @@ export function AppPage({
         </div>
       )}
 
-      {app.state === 'enabled' && trust && (
+      {app.state === 'enabled' && levels && (
         <>
           <SettingsSection>Permissions</SettingsSection>
-          <ToggleRow
-            title="Skip approvals"
-            on={trust.global || trust.apps.includes(id)}
-            onFlip={() => void flipSkip()}
+          <LevelRow
+            app={id}
+            levels={levels}
+            enforced={enforced}
+            onChange={(level) => set(id, level)}
           />
-          <div
-            className="hs-fold"
-            data-open={trust.global || trust.apps.includes(id) ? 'false' : 'true'}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <GrantGroups key={grantsKey} appId={id} />
-              <div style={{ padding: '12px 2px 0' }}>
-                <SettingsButton
-                  danger
-                  icon={<LockClosedGlyph size={13} />}
-                  label="Revoke every permission of this app"
-                  onClick={() =>
-                    void revokeApp(id).then(() => {
-                      setGrantsKey((n) => n + 1);
-                      refresh();
-                    })
-                  }
-                />
-              </div>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <GrantGroups key={grantsKey} appId={id} />
+            <div style={{ padding: '12px 2px 0' }}>
+              <SettingsButton
+                danger
+                icon={<LockClosedGlyph size={13} />}
+                label="Revoke every permission of this app"
+                onClick={() =>
+                  void revokeApp(id).then(() => {
+                    setGrantsKey((n) => n + 1);
+                    refresh();
+                  })
+                }
+              />
             </div>
           </div>
         </>

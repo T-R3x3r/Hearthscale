@@ -1,44 +1,40 @@
 /**
  * What runs without asking, and who may read what: the sandbox, the global
- * skip, the grants grouped by app, the folder picker and the file readers.
+ * permission level, the grants grouped by app, the folder picker and the
+ * file readers.
  * The picker browses the platform machine's filesystem through `/fs/list`,
  * so it works unchanged against a remote platform.
  */
 import { useEffect, useState } from 'react';
-import type {
-  AppLeftover,
-  GrantCapability,
-  SandboxCapabilities,
-  TrustState,
-} from '@hearthscale/contract';
+import type { AppLeftover, GrantCapability, SandboxCapabilities } from '@hearthscale/contract';
 import {
   PlusGlyph,
+  PERMISSION_LEVEL_LABELS,
   SettingsButton,
   SettingsSection,
   SettingsSelect,
   SettingsTitle,
   ShellConfirm,
-  ToggleRow,
   TrashGlyph,
 } from '@hearthscale/ui';
 import { formatBytes } from '../format.ts';
 import {
   addGrant,
   getHello,
-  getTrust,
   listApps,
   listLeftovers,
   listReaderClaims,
   promoteReader,
   removeLeftover,
   request,
-  setTrust,
   type ReaderClaim,
 } from '../../../api.ts';
+import { sandboxEnforced, useLevels } from '../../../levels.ts';
 import { GrantGroups } from '../GrantGroups.tsx';
+import { LevelRow } from '../LevelRow.tsx';
 
 export function PermissionsPage({ reveal }: { reveal: string | null }) {
-  const [trust, setTrustState] = useState<TrustState | null>(null);
+  const { levels, set } = useLevels();
   const [apps, setApps] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
   const [granted, setGranted] = useState(0);
@@ -47,7 +43,6 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
   const [setupNote, setSetupNote] = useState<string | null>(null);
 
   const refresh = () => {
-    void getTrust().then(setTrustState);
     void listApps().then((catalog) =>
       setApps(catalog.filter((a) => a.state === 'enabled').map((a) => a.manifest.id)),
     );
@@ -57,18 +52,13 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
   };
   useEffect(refresh, []);
 
-  const enforced = sandbox?.fsWrite === 'enforced' && sandbox.net === 'enforced';
+  const enforced = sandboxEnforced(sandbox);
   const runSetup = async () => {
     setSetupBusy(true);
     const outcome = await window.hearthscale.sandboxSetup();
     setSetupNote(outcome.status);
     setSetupBusy(false);
     refresh();
-  };
-
-  const flipGlobal = async () => {
-    if (!trust) return;
-    setTrustState(await setTrust({ ...trust, global: !trust.global }));
   };
 
   return (
@@ -104,12 +94,9 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
         </div>
       )}
 
-      <ToggleRow
-        id="skip"
-        title="Skip approvals for every app"
-        on={trust?.global ?? false}
-        onFlip={() => void flipGlobal()}
-      />
+      {levels && (
+        <LevelRow levels={levels} enforced={enforced} onChange={(l) => set(undefined, l)} />
+      )}
 
       <SettingsSection>
         <span data-row="access">Access</span>
@@ -172,7 +159,7 @@ function LeftoverSection({ onRemoved }: { onRemoved: () => void }) {
           row.grants > 0 && `${row.grants} grant${row.grants === 1 ? '' : 's'}`,
           row.connectors > 0 && `${row.connectors} connector${row.connectors === 1 ? '' : 's'}`,
           row.data && 'app data',
-          row.trusted && 'a skip-approvals entry',
+          row.level && `a permission level of its own (${PERMISSION_LEVEL_LABELS[row.level]})`,
         ].filter(Boolean);
         return (
           <div

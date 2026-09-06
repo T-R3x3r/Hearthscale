@@ -1,16 +1,16 @@
 /**
  * Durable grants grouped by the app that holds them. A group carries the
- * app's skip toggle and two sub-lists — Local files (`fs.read`,
+ * app's permission level and two sub-lists — Local files (`fs.read`,
  * `fs.write`) and Websites (`origin.read`) — plus an Other list for any
  * capability with no home of its own, so a grant can never vanish from the
  * surface. `reader` grants are homed in the readers section and `schedule`
  * grants on the app's own page. Without `appId` the groups render with
- * headers, a filter and collapse, and an app's lists fold away while its
- * approvals are skipped; with it, one app's sub-lists render bare.
+ * headers, a filter and collapse; with it, one app's sub-lists render
+ * bare.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { isPlugin } from '@hearthscale/contract';
-import type { AppCatalogEntry, Grant, TrustState } from '@hearthscale/contract';
+import type { AppCatalogEntry, Grant } from '@hearthscale/contract';
 import {
   ChevronDownGlyph,
   ChevronRightGlyph,
@@ -19,10 +19,11 @@ import {
   PackageGlyph,
   SettingsButton,
   SettingsSearch,
-  ToggleRow,
 } from '@hearthscale/ui';
 import { AppIcon } from '../../appIcons.tsx';
-import { getTrust, listApps, listGrants, revokeGrant, setTrust } from '../../api.ts';
+import { listApps, listGrants, revokeGrant } from '../../api.ts';
+import { useLevels } from '../../levels.ts';
+import { LevelRow } from './LevelRow.tsx';
 import { baseName, SystemIcon } from '../../fileIcons.tsx';
 import { SiteIcon } from '../../siteIcons.tsx';
 import { grantRowId } from './search.ts';
@@ -56,8 +57,8 @@ export function GrantGroups({
   /** A control on the filter's line, at its end. */
   action?: ReactNode;
 }) {
+  const { levels, enforced, set } = useLevels();
   const [grants, setGrants] = useState<Grant[]>([]);
-  const [trust, setTrustState] = useState<TrustState | null>(null);
   const [apps, setApps] = useState<AppCatalogEntry[]>([]);
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -65,16 +66,9 @@ export function GrantGroups({
 
   const refresh = () => {
     void listGrants().then(setGrants);
-    void getTrust().then(setTrustState);
     void listApps().then(setApps);
   };
   useEffect(refresh, []);
-
-  const flipSkip = async (id: string) => {
-    if (!trust) return;
-    const next = trust.apps.includes(id) ? trust.apps.filter((a) => a !== id) : [...trust.apps, id];
-    setTrustState(await setTrust({ ...trust, apps: next }));
-  };
 
   const q = filter.trim().toLowerCase();
   const homed = grants.filter((g) => g.capability !== 'reader' && g.capability !== 'schedule');
@@ -179,18 +173,17 @@ export function GrantGroups({
     return g ? <div style={{ display: 'flex', flexDirection: 'column' }}>{lists(g)}</div> : null;
   }
 
-  // A group's fold is drawn in its settled position: it appears only once the
-  // skip state is known, so opening the page never plays the collapse.
-  if (!trust) return null;
-  const skipped = (id: string) => trust.global || trust.apps.includes(id);
   const body = (g: (typeof groups)[number]) => (
     <>
-      {g.entry && (
-        <ToggleRow title="Skip approvals" on={skipped(g.id)} onFlip={() => void flipSkip(g.id)} />
+      {g.entry && levels && (
+        <LevelRow
+          app={g.id}
+          levels={levels}
+          enforced={enforced}
+          onChange={(level) => set(g.id, level)}
+        />
       )}
-      <div className="hs-fold" data-open={g.entry && skipped(g.id) ? 'false' : 'true'}>
-        <div style={{ display: 'flex', flexDirection: 'column' }}>{lists(g)}</div>
-      </div>
+      <div style={{ display: 'flex', flexDirection: 'column' }}>{lists(g)}</div>
     </>
   );
 

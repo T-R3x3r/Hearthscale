@@ -138,6 +138,7 @@ function readTool(root: string, readers?: ReaderResolver, roots?: () => string[]
         required: ['path'],
       },
     },
+    root,
     mutating: false,
     outbound: false,
     async execute(args, run: ToolRun) {
@@ -214,6 +215,7 @@ function writeTool(root: string, roots?: () => string[]): Tool {
         required: ['path', 'content'],
       },
     },
+    root,
     mutating: true,
     outbound: false,
     async execute(args) {
@@ -252,6 +254,7 @@ function editTool(root: string, roots?: () => string[]): Tool {
         required: ['path', 'edits'],
       },
     },
+    root,
     mutating: true,
     outbound: false,
     async execute(args) {

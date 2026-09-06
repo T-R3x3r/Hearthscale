@@ -29,7 +29,7 @@ import { EventBus, startServer } from './server.ts';
 import type { PlatformServer } from './server.ts';
 import { Scheduler } from './scheduler.ts';
 import { SurfaceStore } from './surfaces.ts';
-import { TrustStore } from './trust.ts';
+import { LevelStore } from './levels.ts';
 import { ProjectStore } from './projects.ts';
 
 /** The discovery file, `<data>/hearthp.json`. The token is not in it: the
@@ -119,12 +119,12 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     const authority = new AuthorityLog(join(dataRoot, 'authority.jsonl'));
     const surfaces = new SurfaceStore(join(dataRoot, 'surfaces.json'));
     const grants = new GrantStore(join(dataRoot, 'grants.json'));
-    const trust = new TrustStore(join(dataRoot, 'trust.json'));
+    const levels = new LevelStore(join(dataRoot, 'levels.json'));
     const projects = new ProjectStore(
       join(dataRoot, 'projects.json'),
       (app) => appsRef?.workspaceRoot(app) ?? null,
     );
-    await Promise.all([surfaces.load(), grants.load(), trust.load(), projects.load()]);
+    await Promise.all([surfaces.load(), grants.load(), levels.load(), projects.load()]);
 
     // The desktop that supervises the daemon pairs itself at first start;
     // every later surface pairs with a ticket (Slice 6).
@@ -194,7 +194,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     await sandbox.probe();
     const broker = new ConsentBroker({
       grants,
-      trust,
+      levels,
       authority,
       denyRead,
       denyWrite: [dataRoot],
@@ -248,7 +248,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       log: localLog,
       emit: (event) => bus.emit(event),
       connectors,
-      trust,
+      levels,
       sandbox,
       scheduler,
       projects,
@@ -284,7 +284,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       inference,
       broker,
       grants,
-      trust,
+      levels,
       surfaces,
       authority,
       bus,

@@ -1,0 +1,34 @@
+import { PermissionLevelControl } from '@hearthscale/ui';
+
+// The control is the mark; the menu with the three levels and the two foot
+// lines opens under it on a click.
+
+const row: React.CSSProperties = {
+  position: 'relative',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 18,
+  padding: '8px 12px',
+};
+
+/** The three levels, as the global control sets them: the hand for Manual,
+ *  the filled shield for Auto, the outline shield for Skip all. */
+export function Levels() {
+  return (
+    <div className="hs-shell" style={row}>
+      <PermissionLevelControl scope="global" level="manual" onChange={() => {}} sandboxEnforced />
+      <PermissionLevelControl scope="global" level="auto" onChange={() => {}} sandboxEnforced />
+      <PermissionLevelControl scope="global" level="skip" onChange={() => {}} sandboxEnforced />
+    </div>
+  );
+}
+
+/** An app with no level of its own follows the global one, and says so in
+ *  place of a mark. */
+export function FollowingTheGlobalLevel() {
+  return (
+    <div className="hs-shell" style={row}>
+      <PermissionLevelControl scope="app" level={null} onChange={() => {}} sandboxEnforced />
+    </div>
+  );
+}

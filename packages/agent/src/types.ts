@@ -55,6 +55,10 @@ export interface Tool {
   /** True when the tool sends anything off the machine. An outbound call
    *  is consented like a mutating one, whatever `mutating` says. */
   outbound: boolean;
+  /** The root a relative path in the arguments resolves against, for the
+   *  tools that take a path. The gate reads it, so it decides on the file
+   *  the tool opens. */
+  root?: string;
   execute(args: unknown, run: ToolRun): Promise<string>;
 }
 
@@ -64,7 +68,7 @@ export interface Tool {
 export type GateResult =
   | {
       run: true;
-      by: 'silent' | 'grant' | 'skip' | 'user' | 'manifest' | 'sandbox';
+      by: 'silent' | 'grant' | 'level' | 'user' | 'manifest' | 'sandbox';
       answeredBy?: string;
       grantAdded?: boolean;
     }

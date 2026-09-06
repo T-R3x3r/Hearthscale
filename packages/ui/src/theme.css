@@ -445,25 +445,21 @@
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 84px), transparent calc(100% - 24px));
   mask-image: linear-gradient(90deg, #000 calc(100% - 84px), transparent calc(100% - 24px));
 }
-.hs-sess,
-.hs-fold {
+.hs-sess {
   display: grid;
   grid-template-rows: 1fr;
   transition: grid-template-rows 0.16s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.hs-sess[data-open='false'],
-.hs-fold[data-open='false'] {
+.hs-sess[data-open='false'] {
   grid-template-rows: 0fr;
 }
-.hs-sess > div,
-.hs-fold > div {
+.hs-sess > div {
   min-height: 0;
   overflow: hidden;
   opacity: 1;
   transition: opacity 0.16s;
 }
-.hs-sess[data-open='false'] > div,
-.hs-fold[data-open='false'] > div {
+.hs-sess[data-open='false'] > div {
   opacity: 0;
 }
 /* A colourway's tile deepens under the pointer; its orbs grow a little
