@@ -76,6 +76,9 @@ export interface PlatformHandle {
   /** Records a paired surface's key; the pairing handshake calls it after
    *  the fingerprint is confirmed. */
   pairSurface(label: string, peerKey: string, addresses?: string[]): Promise<void>;
+  /** The Node children the supervisors hold — app hosts and stdio
+   *  connector servers — which Electron's own process metrics cannot see. */
+  childPids(): { pid: number; label: string }[];
   close(): Promise<void>;
 }
 
@@ -419,6 +422,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
           peerKey,
           ...(addresses && { lastAddresses: addresses }),
         }),
+      childPids: () => [...apps.childPids(), ...connectors.childPids()],
       close: async () => {
         if (closed) return;
         closed = true;

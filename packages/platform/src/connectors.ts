@@ -304,6 +304,18 @@ export class ConnectorSupervisor {
     this.options.emit({ type: 'connector/status', connector: id, state, ...(error && { error }) });
   }
 
+  /** The stdio server processes alive right now, labelled by connector. */
+  childPids(): { pid: number; label: string }[] {
+    const out: { pid: number; label: string }[] = [];
+    for (const [id, r] of this.runtimes) {
+      const transport = r.client?.transport;
+      if (transport instanceof StdioClientTransport && transport.pid) {
+        out.push({ pid: transport.pid, label: `connector:${id}` });
+      }
+    }
+    return out;
+  }
+
   async connect(id: string): Promise<void> {
     const r = this.runtimes.get(id);
     if (!r || !r.config.enabled) return;

@@ -5,9 +5,11 @@
  * session API with the keychain token, handed over IPC — never on the
  * command line, never in the bundle.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { watchFile } from 'node:fs';
+import { execFile } from 'node:child_process';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import {
   BrowserWindow,
   Menu,
@@ -37,6 +39,9 @@ import { RealmManager } from './realms.ts';
 interface PlatformConnection {
   url: string;
   token: string;
+  /** The platform's Node children when this process owns it; attaching
+   *  sees none. */
+  childPids(): { pid: number; label: string }[];
   /** Stops the platform when this process owns it; attaching owns nothing. */
   close(): Promise<void>;
 }
@@ -55,7 +60,7 @@ async function connectPlatform(): Promise<PlatformConnection> {
       const hello = (await (await fetch(`${url}/hello`)).json()) as PlatformHello;
       if (hello.instanceId === discovery.instanceId && hello.api === PLATFORM_API) {
         const token = await secrets.get('token');
-        if (token) return { url, token, close: async () => {} };
+        if (token) return { url, token, childPids: () => [], close: async () => {} };
       }
     } catch {
       // The port answered nothing; the file is stale and a start decides.
@@ -75,8 +80,23 @@ async function connectPlatform(): Promise<PlatformConnection> {
   return {
     url: `http://127.0.0.1:${platform.port}`,
     token: platform.token,
+    childPids: platform.childPids,
     close: platform.close,
   };
+}
+
+/** Working-set bytes of the given pids, read from one `tasklist` call. */
+async function workingSets(pids: Set<number>): Promise<Map<number, number>> {
+  const out = new Map<number, number>();
+  if (process.platform !== 'win32' || pids.size === 0) return out;
+  const { stdout } = await promisify(execFile)('tasklist', ['/NH', '/FO', 'CSV']);
+  for (const line of stdout.split(/\r?\n/)) {
+    const cells = line.split('","').map((c) => c.replace(/^"|"$/g, ''));
+    const pid = Number(cells[1]);
+    if (!pids.has(pid)) continue;
+    out.set(pid, Number((cells[4] ?? '').replace(/[^\d]/g, '')) * 1024);
+  }
+  return out;
 }
 
 /** No plate under the system's buttons, so the grab bar's glass carries
@@ -568,6 +588,46 @@ async function start(): Promise<void> {
         await writeFile(`${process.env.HEARTHSCALE_SHOT!}.${appId}.png`, shot.toPNG());
       }
     }, 2500);
+  }
+
+  // The memory sampler: one JSON line every two seconds to the platform
+  // data root, every Electron process with the surface it renders, and the
+  // platform's Node children, which Electron's own metrics cannot see.
+  // Off unless set; nothing polls without it.
+  if (process.env.HEARTHSCALE_METRICS) {
+    const file = join(platformDataRoot(), 'metrics.jsonl');
+    const host = (url: string) => {
+      try {
+        return new URL(url).host;
+      } catch {
+        return '';
+      }
+    };
+    const label = (wc: Electron.WebContents): string => {
+      if (wc === win.webContents) return 'shell';
+      const appId = realms.appOf(wc.id);
+      if (appId) return `realm:${appId}`;
+      for (const [sessionId, hidden] of headlessWindows) {
+        if (hidden.webContents === wc) return `headless:${sessionId}`;
+      }
+      return `${wc.getType()}:${host(wc.getURL())}`;
+    };
+    setInterval(async () => {
+      const labels = new Map<number, string>();
+      for (const wc of webContents.getAllWebContents()) labels.set(wc.getOSProcessId(), label(wc));
+      const procs = app.getAppMetrics().map((m) => ({
+        pid: m.pid,
+        type: m.type,
+        label: labels.get(m.pid) ?? '',
+        wsBytes: m.memory.workingSetSize * 1024,
+        peakBytes: m.memory.peakWorkingSetSize * 1024,
+        cpu: m.cpu.percentCPUUsage,
+      }));
+      const children = conn.childPids();
+      const sets = await workingSets(new Set(children.map((c) => c.pid)));
+      const forks = children.map((c) => ({ ...c, wsBytes: sets.get(c.pid) ?? 0 }));
+      await appendFile(file, `${JSON.stringify({ t: new Date().toISOString(), procs, forks })}\n`);
+    }, 2000);
   }
 
   // Second half of the verification hook: a watched script file whose

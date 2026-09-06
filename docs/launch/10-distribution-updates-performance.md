@@ -1442,8 +1442,13 @@ archived document records nothing this build decides (decided 2026-09-06):
 
 | App | State | OS processes | Total working set |
 | --- | --- | --- | --- |
-| T3 Code, Claude, Codex, LM Studio Bionic, Hearthscale | idle | | |
-| the same five | four sessions, each with a browser open | | |
+| Hearthscale (dev build, Ash dev-linked, browser plugin host up) | idle, one minute after boot | 5 | 484 MB (4 Electron processes 427 MB + the browser app host 57 MB) |
+| T3 Code (Nightly) | running, **not idle**: it hosted the build session that took these readings | 6 | 985 MB |
+| Claude desktop (Store build 1.46388) | running with its window open; state not controlled | 9 | 1,166 MB |
+| LM Studio Bionic | **not measured**: the installed copy exits at launch behind a pending updater (`lm-studio-updater/pending/installer.exe`) | — | — |
+| Codex desktop | **not installed** on this machine | — | — |
+| Hearthscale | four sessions, each holding one loaded browser tab, plus the residue of scenarios 2 and 5 | 7 | 1,011 MB — only the selected session's tab has a renderer (see below) |
+| the neighbours | four sessions with a browser each | — | not comparable: none of the three installed neighbours holds a per-session browser |
 
 Process count is `tasklist` filtered to each app's own process tree, because
 process count is the term the digest names as dominant and the one a user feels
@@ -1452,6 +1457,28 @@ it takes the form "idle process count and total working set no worse than T3
 Code's, measured in the same sitting", with the measured figures beside it, and
 a build over it does not ship. A number invented before the measurement would
 be a guess with the authority of a rule.
+
+**Measured on 2026-09-06**, from `<data>/metrics.jsonl` under `HEARTHSCALE_METRICS=1`,
+on Simon's Windows PC, in one sitting:
+
+| What | Cost | Scenario |
+| --- | --- | --- |
+| The idle floor | 5 processes, 484 MB: browser 129 MB, GPU 118 MB, utility 54 MB, shell renderer 126 MB, browser app host 57 MB | 1 |
+| A hidden app realm | 113 MB, resident after the user leaves the app — defect 1 confirmed | 2 |
+| A loaded browser tab (guest) | 124–154 MB each; a "New tab" with no page has no renderer; closing a loaded tab frees its guest at once — six tabs then four closed left exactly the two loaded guests, so defect 3 did **not** reproduce | 3 |
+| The headless browse window | 157 MB, resident after the turn, idle CPU 0.0 — defect 2 confirmed for residency | 5 |
+| An app host | browser plugin 57 MB; Ash 94 MB after one turn | 6 |
+| A second, third and fourth session each holding a loaded tab | 0 MB beyond the selected session: only the shown session's `<webview>` guests exist, the others' pages are re-created on return | 7 |
+| The GPU process | grows with guests: 118 MB idle → 288 MB with three guests | 3, 7 |
+
+Scenario 4 (a 200-turn session) was not run: no such session exists on the
+machine, so slice 3's `webFrame.clearCache()` stays out.
+
+**The release ceiling**, in the form decided above: idle process count and total
+working set no worse than T3 Code's, measured in the same sitting — 6 processes,
+985 MB on 2026-09-06, a reading taken while T3 Code hosted the build session and
+therefore an upper bound on its idle figure, to be re-read in a sitting it does
+not host. Hearthscale's idle reading, 5 processes and 484 MB, sits under it.
 
 `HEARTHSCALE_METRICS=1` makes the main process append one JSON line every two
 seconds to `<data>/metrics.jsonl`:

@@ -466,6 +466,13 @@ export class AppSupervisor {
     return this.records.get(id)?.dir ?? null;
   }
 
+  /** The app-host children alive right now, labelled by app. */
+  childPids(): { pid: number; label: string }[] {
+    return [...this.records.values()].flatMap((r) =>
+      r.host?.child.pid ? [{ pid: r.host.child.pid, label: `app:${r.manifest.id}` }] : [],
+    );
+  }
+
   enabledIds(): string[] {
     return [...this.records.values()]
       .filter((r) => r.enabled && !r.review && !r.quarantined)

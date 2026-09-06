@@ -372,7 +372,9 @@ export function Shell() {
   // selected is selected, and one that leaves hands over to the first.
   useEffect(() => {
     if (selAppId && shellApps.some((p) => p.id === selAppId)) return;
-    setSelAppId(shellApps[0]?.id ?? null);
+    const next = shellApps[0]?.id ?? null;
+    setSelAppId(next);
+    if (next) setOpenLists((m) => ({ ...m, [next]: true }));
   }, [shellApps, selAppId]);
 
   const closeMenus = useCallback(() => {

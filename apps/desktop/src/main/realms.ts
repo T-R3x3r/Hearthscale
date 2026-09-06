@@ -178,8 +178,9 @@ export class RealmManager {
     }
   }
 
-  private appOf(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): string | null {
-    return this.byWebContents.get(event.sender.id) ?? null;
+  /** The app whose realm a webContents renders, or null for any other. */
+  appOf(webContentsId: number): string | null {
+    return this.byWebContents.get(webContentsId) ?? null;
   }
 
   private registerIpc(): void {
@@ -199,7 +200,7 @@ export class RealmManager {
     ipcMain.on('hs:realm:hide', (_event, appId: string) => this.hide(appId));
 
     ipcMain.on('hs:realm:info', (event) => {
-      const appId = this.appOf(event);
+      const appId = this.appOf(event.sender.id);
       const meta = appId ? this.catalog.get(appId) : null;
       event.returnValue = appId
         ? {
@@ -212,7 +213,7 @@ export class RealmManager {
     });
 
     ipcMain.handle('hs:realm:call', async (event, name: string, body: unknown) => {
-      const appId = this.appOf(event);
+      const appId = this.appOf(event.sender.id);
       if (!appId || typeof name !== 'string') throw new Error('no realm');
       const res = await this.api(`/app/${appId}/call`, {
         method: 'POST',
@@ -224,7 +225,7 @@ export class RealmManager {
     });
 
     ipcMain.handle('hs:realm:store-get', async (event, key: string) => {
-      const appId = this.appOf(event);
+      const appId = this.appOf(event.sender.id);
       if (!appId) throw new Error('no realm');
       const res = await this.api(`/app/${appId}/store/${encodeURIComponent(key)}`);
       const payload = (await res.json()) as { value?: unknown };
@@ -232,7 +233,7 @@ export class RealmManager {
     });
 
     ipcMain.handle('hs:realm:store-set', async (event, key: string, value: unknown) => {
-      const appId = this.appOf(event);
+      const appId = this.appOf(event.sender.id);
       if (!appId) throw new Error('no realm');
       await this.api(`/app/${appId}/store/${encodeURIComponent(key)}`, {
         method: 'PUT',
@@ -243,7 +244,7 @@ export class RealmManager {
     // This app's sessions only: the summary's owner is checked before a
     // single entry crosses.
     ipcMain.handle('hs:realm:session-entries', async (event, id: string) => {
-      const appId = this.appOf(event);
+      const appId = this.appOf(event.sender.id);
       if (!appId || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error('no realm');
       const summaryRes = await this.api(`/session/${id}`);
       if (!summaryRes.ok) throw new Error('no such session');
@@ -258,7 +259,7 @@ export class RealmManager {
     });
 
     ipcMain.handle('hs:realm:roots', async (event) => {
-      const appId = this.appOf(event);
+      const appId = this.appOf(event.sender.id);
       if (!appId) throw new Error('no realm');
       const res = await this.api('/grant');
       const grants = (await res.json()) as {
@@ -272,7 +273,7 @@ export class RealmManager {
     });
 
     ipcMain.handle('hs:realm:open', async (event, target: { url?: string }) => {
-      if (!this.appOf(event)) throw new Error('no realm');
+      if (!this.appOf(event.sender.id)) throw new Error('no realm');
       if (typeof target?.url === 'string' && /^https?:\/\//i.test(target.url)) {
         await shell.openExternal(target.url);
       }
@@ -281,7 +282,7 @@ export class RealmManager {
     // The realm document registers its slot listener only after its module
     // loads, so the slot the first show() sent is re-sent here.
     ipcMain.on('hs:realm:ready', (event) => {
-      const appId = this.appOf(event);
+      const appId = this.appOf(event.sender.id);
       const realm = appId ? this.realms.get(appId) : null;
       if (realm?.lastSlot) realm.view.webContents.send('hs:realm:slot', realm.lastSlot);
     });
