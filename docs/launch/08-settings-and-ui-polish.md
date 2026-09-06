@@ -1104,18 +1104,35 @@ titled **Model**:
 - a model that does not meet the requirement is not listed at all, disabled or
   otherwise, because the app cannot run on it.
 
-Where nothing on the machine meets the requirement, the row's value is the one
-line "No compatible model on this machine" and no select draws. The app's state
-says the same on its enable card, and offering a model the app cannot use would
-be an invented default.
+**Where nothing on this machine meets the requirement, the row says so and
+offers what would fix it** (2026-09-06). The value is the one line **No model on
+this machine meets this**, no select draws, and under it stands one `InfoRow`
+per model the matching offers — the model's name as its title, the words the
+answer carries as its `sub`, and a `SettingsButton` labelled **Download** as its
+value, starting the same pull the onboarding model step starts. **The offer list
+is data.** It is whatever rows the answer carries, never a list of downloads this
+client holds, so a curated row added in a later release is offered here with no
+client change — and so, the day a Hearthscale cloud offering exists, a hosted row
+is offered in the same place and the same shape. Accepting an offer is never
+required: the app is enabled without one, and the first turn that needs the
+capability is refused by name, which plan 02 owns.
+
+**That block is the enable card's too, and it is drawn once.** The Model section
+sits above Information, which is the enable card — "the exact facts the user
+consents to" (`pages/App.tsx:4`, `:167-193`) — so an app that is `found` and not
+yet enabled draws the same section above its **Enable** button, and a person
+reads the gap and the offers before consenting rather than after. A model that
+does not meet the requirement is listed in neither place: offering a model the
+app cannot use would be an invented default.
 
 **The row belongs only to an app that runs sessions.** `AppManifest.agent` is
 present only then (`packages/contract/src/app.ts:142-143`), so a plugin's page
 draws no Model section.
 
 **This plan draws the row and stores nothing.** The compatible list, the
-resolution and where a per-app choice is written are plan 02's; this plan adds
-no route and no state of its own.
+resolution, the offered rows and where a per-app choice is written are plan 02's,
+over plan 01's catalogue and its pull; this plan adds no route and no state of
+its own.
 
 **19. One General row re-opens onboarding, and plan 12 lands it.** The General
 page's last row is **Onboarding**: the title, a second line naming what the flow
@@ -1143,7 +1160,9 @@ plus `NavHeader`'s optional mark, each with its `.design-sync` entry, its
 
 **Nothing in this plan touches pricing.** Pricing is an open area; no surface
 here states a price, a plan or a limit, and none of its rows is shaped so that
-one would have to.
+one would have to. Decision 18's offers name the rows the answer carries and
+nothing about their cost, which is what leaves room for a hosted row later
+without a price appearing in this surface's design.
 
 ### What this plan assumes from others
 
@@ -1165,8 +1184,12 @@ one would have to.
   contents. Plan 02 also owns everything behind decision 18's Model row: the
   required `agent.model` block, the requirement matching that names the
   compatible models on this machine, the resolved model the **Automatic** option
-  reports, and where a per-app choice is written. Slice 8 draws the row against
-  those and adds nothing of its own.
+  reports, and where a per-app choice is written. Its matching also answers the
+  case where nothing on this machine qualifies, and carries the rows that would
+  fix it. Slice 8 draws the row against those and adds nothing of its own.
+- **Plan 01 (the catalogue and the pull)** owns the rows those offers name and
+  the download an accepted offer starts — the same act plan 12's model step
+  makes. This plan draws the offer and starts nothing of its own.
 - **Plan 04 (the app contract)** keeps `AppManifest.icon`
   (`packages/contract/src/app.ts:139`), because decision 17 draws it. Its
   slice 1 deletes `contributes.toolViews` and `contributes.commands` and leaves
@@ -1201,6 +1224,10 @@ one would have to.
   draws an app's own icon. Plan 05's Permissions page and plan 07's marketplace
   and enable cards call it rather than fetching an icon themselves, and each
   falls to the `app` or `plugin` role mark where a manifest names none.
+- The words **No model on this machine meets this** and the offer rows under
+  them, drawn from whatever the matching answers. Plan 07's browse and enable
+  cards draw the same rows from the same answer rather than a list of their own,
+  so all three surfaces offer the same thing on the same machine.
 - `NavHeader`'s optional mark, which every group header carries.
 - The two-level breadcrumb rule, which `skills/<name>`, `grant/<id>` or
   `schedule/<id>` all need.
@@ -1216,8 +1243,8 @@ one would have to.
 
 Eight slices, **all eight an agent's**. Two are sequenced behind another plan
 rather than blocked by it: slice 7 reads the session-less skills listing plan 04
-slice 5 builds, and slice 8 draws the row plan 02's picker slice resolves and
-stores. Nothing waits on Simon.
+slice 5 builds, and slice 8 draws the row, and the offers behind it, that plan
+02's picker slice resolves. Nothing waits on Simon.
 
 ### 1. Anchor the app page header, and draw the app's own icon — [agent]
 
@@ -1449,17 +1476,21 @@ take another that meets what the app asked for.
 
 **What this slice reads, built by plan 02.** The required `agent.model` block,
 the models on this machine that meet it, the model the platform resolved for the
-app, and where a per-app choice is written. This slice therefore sits after plan
-02's picker slice and builds nothing on the platform.
+app, where a per-app choice is written, and — where nothing qualifies — the rows
+the matching offers instead. This slice therefore sits after plan 02's picker
+slice and builds nothing on the platform.
 
 **Changes.**
 - `apps/desktop/.../settings/pages/App.tsx`: a `SettingsSection` **Model** above
   Information, holding one `InfoRow` whose second line states the manifest's
   requirement in plain words and whose value is a `SettingsSelect` — first
   option **Automatic** with the resolved model's name as its `sub`, then the
-  compatible models; the whole section draws only when the manifest has an
-  `agent`, and the value is the one line "No compatible model on this machine"
-  where none qualifies.
+  compatible models; the whole section draws whenever the manifest has an
+  `agent`, in the `found` state as well as the `enabled` one, so the enable card
+  carries it. Where none qualifies the value is the one line "No model on this
+  machine meets this" and one `InfoRow` per offered row follows it, each with a
+  `SettingsButton` labelled **Download**; the rows and their words come from the
+  answer, and no download path is written in this file.
 
 **Verified.** Open an app whose manifest asks for tools and vision. The Model row
 must read **Automatic** with the resolved model's name under it, and its second
@@ -1467,9 +1498,14 @@ line must state the requirement. Open the select: every listed model must meet
 the requirement, and a model that does not must not be listed. Pick one, send a
 turn in that app, and the turn's disclosure must name the picked model. Set the
 row back to **Automatic**: the resolved model must return. Open a plugin's page:
-there must be no Model section. Stop every runtime so nothing qualifies, and
-re-open the page: the row must read "No compatible model on this machine" with
-no select.
+there must be no Model section. Then delete every vision model from the library
+so nothing meets that app's block, and open the page of an app that is installed
+but not yet enabled: the section must draw above the **Enable** button, read "No
+model on this machine meets this", offer the rows the answer carries with a
+**Download** each, and enable anyway when the button is pressed. Press one
+**Download**: the pull must start and progress exactly as the same model pulled
+from the dashboard does. Send a turn in the enabled app before that pull
+finishes: the refusal must name the missing capability.
 
 ---
 
@@ -1481,10 +1517,13 @@ chip is clickable, which marks Integrations and Skills wear, and whether the
 collapsed rail gets hairlines — and two more were raised by those answers.
 On 2026-09-06 the last two were settled: a nav group header carries a mark
 (decision 16) and an installed app draws its own icon (decision 17). The same
-day settled the two questions this plan reads from elsewhere: an app declares
-what it needs and its page carries one Model row (decision 18), and one General
-row re-opens onboarding (decision 19). Every one of them is stated as a decision
-in the Design section, and no slice waits on Simon.
+day settled the three questions this plan reads from elsewhere: an app declares
+what it needs and its page carries one Model row (decision 18), a machine whose
+models meet none of an app's requirements says so and offers the rows that would
+fix it (decision 18 again), and one General row re-opens onboarding
+(decision 19).
+Every one of them is stated as a decision in the Design section, and no slice
+waits on Simon.
 
 ---
 
@@ -1545,3 +1584,4 @@ grant, §5.6's session files, §7.3's skill discovery, §12's rule that
 | A picture for an attachment on Linux | A Linux user asks, and the freedesktop thumbnail cache under `~/.cache/thumbnails/` proves worth reading. Electron implements `createThumbnailFromPath` on macOS and Windows only (`electron.d.ts:9889`), so a Linux chip draws the file's MIME-type mark. |
 | Splitting `plugin` and `connectors` off `PlugGlyph`, and `app` off `PackageGlyph` | The marketplace fills with apps that carry their own icons (decision 17), so the role mark becomes the exception and a second mark reads right beside it. `apps-2-fill`, `stack-fill` and `links-fill` are verified present when it does; `puzzle-fill` is Integrations' and is not free for it. |
 | An account surface in the client | Plan 12 designs onboarding and its account step by hand. If a page follows, it joins General by carrying the group's words, and this plan needs no change for it. |
+| Offering a hosted Hearthscale model where the machine can run none | Pricing is decided (plan 02's Deferred carries the same trigger). Decision 18's offers are the rows the matching answers, so a hosted row joins them as data — the surface that would carry the offer is built, and nothing here changes when one exists. |

@@ -162,16 +162,22 @@ the registry, and installed from the Marketplace during onboarding. That makes
 this plan's install path the way the product's own main app arrives, not only
 the way a third party's does.
 
-Four more decisions, taken 2026-09-06, land inside this plan:
+Six more decisions, taken 2026-09-06, land inside this plan:
 
 - **Ash publishes from the account that owns `hearthscale/registry`**, so one
   identity carries the whole public GitHub surface (D4).
-- **The seed lists the GitHub connector, Ash, and every plugin Ash publishes**
-  — its pull-request plugin and its artifacts plugin. What stays inside the
-  client is platform-level only: the browser and `schedules` (D1, D7).
+- **The seed is three rows**: the GitHub connector, Ash, and the one plugin Ash
+  publishes at launch — its artifacts plugin. What stays inside the client is
+  platform-level only: the browser and `schedules` (D1, D7).
+- **GitHub is one connector, and it asks for everything the server serves.**
+  There is no pull-request plugin and no second GitHub row, so the entry
+  carries no toolset header and no read-only header; a user narrows it per tool
+  on the connector page (D5, D6).
 - **A first run with no network lists the seed and installs nothing**, and says
   so in one line; no copy of any app hides inside the installer (D1, D3).
 - **An entry carries its own icon and the browse card draws it** (D1, D4).
+- **Where an app's model requirement matches nothing on this machine, the
+  enable card draws the rows the matcher offers** (D3).
 
 ## What we copy, and from whom
 
@@ -186,7 +192,7 @@ Four more decisions, taken 2026-09-06, land inside this plan:
 | **GitHub Apps** | the REST rate-limit, permissions and installation-token docs read live | the publish signal itself: an App installed on the author's repository. Installing one needs repository **admin**, so it is a stronger ownership proof than a linked account; `Contents: read` covers every release endpoint; and the limit is *"the installation's minimum rate limit of 5,000 requests per hour"* — **per installation**, so a crawl over a thousand repositories shares no budget | webhooks, which would be a hosted receiver whose downtime loses a publication; and any narrower permission than `Contents: read`, because none exists |
 | **Homebrew taps** | `docs.brew.sh/Taps` | the idea that a user-addable extra registry URL costs nothing on the server and keeps a catalogue from being a gate | shipping it at launch — a catalogue anyone can publish to is not a gate, so a second one buys nothing yet (deferred, see below) |
 | **BRAT** `TfTHacker/obsidian42-brat` (MIT) | endpoints listed in the digest | the GitHub release-asset API shapes the registry's crawler calls | vendoring the plugin itself, and calling any of it from the client |
-| **GitHub MCP server** `github/github-mcp-server` (MIT) | live probes of `api.githubcopilot.com`, its protected-resource document and `github.com/.well-known/oauth-authorization-server/login/oauth` | the remote endpoint, the documented `X-MCP-Toolsets` / `X-MCP-Readonly` / `X-MCP-Lockdown` headers, the device authorization grant | the shipped client secret its own binaries carry; the local Go binary |
+| **GitHub MCP server** `github/github-mcp-server` (MIT) | live probes of `api.githubcopilot.com`, its protected-resource document and `github.com/.well-known/oauth-authorization-server/login/oauth` | the all-toolsets endpoint `/mcp/x/all`, the documented `X-MCP-Lockdown` header, the device authorization grant | the shipped client secret its own binaries carry; the local Go binary; and the `X-MCP-Toolsets` and `X-MCP-Readonly` headers, which decide once, for every user and every model, which half of GitHub the product can reach |
 | **MCP authorization spec**, revision 2025-11-25 | spec read live | the client state machine: parse `WWW-Authenticate`, PRM → AS metadata, `resource` from the PRM, PKCE required | Client ID Metadata Documents at launch — neither GitHub nor Slack advertises support, so it buys nothing yet; **and the spec's scope ladder**, whose last rung is "use every `scopes_supported` from the PRM" — that rung asks GitHub for `delete_repo`, `admin:org` and `admin:enterprise`, which is the all-scopes consent screen D5 refuses Slack for (D5) |
 | **`fflate`** (MIT, ~8 KB) | npm | `unzipSync` for the artifact, with every archive check riding its `filter` callback — the callback is handed `{ name, size, originalSize, compression }` per entry during one pass | writing a central-directory reader by hand, and therefore any check that needs what only a hand-written reader sees (external file attributes, version-made-by) |
 | **Remix Icon** (Apache-2.0) | `packages/ui/node_modules/remixicon/icons/System` listed | one new mark, `download-fill`, named in `packages/ui/src/shell-icons.tsx` and written into `remix-paths.ts` by `packages/ui/scripts/remix-icons.mjs` | drawing anything; and `shield-check-fill`, which the deleted reviewed badge would have needed |
@@ -205,14 +211,17 @@ Inferred and **not** verified, each with the slice that settles it:
 | Not verified | Settled by |
 | --- | --- |
 | that `api.githubcopilot.com` accepts GitHub App user-to-server tokens | slice 5, before the entry ships |
-| that `X-MCP-Toolsets: repos,issues,pull_requests` plus `X-MCP-Readonly: true` narrows the served list as GitHub's documentation says | slice 12, which also measures the token cost of what is served |
+| that `/mcp/x/all` serves every toolset and publishes its own protected-resource document, as GitHub's toolset table says | slice 5 at the first sign-in, and slice 12, which measures the token cost of what is served |
+| that GitHub annotates its read tools with `readOnlyHint`, so a write tool arrives `mutating` without a header asking for it | slice 12 |
 | that a GitHub App user token refreshes with `client_id` alone, or that user-token expiry can be turned off on the App | slice 5 (D5, "The eight-hour token") |
-| that a comma-joined toolset path (`/mcp/x/repos,issues`) is accepted — which is why this plan uses the documented headers instead | never; the path form is not used |
+| that a comma-joined toolset path (`/mcp/x/repos,issues`) is accepted | never; no subset of the toolsets is asked for, so the single-name path `/mcp/x/all` is the only one used |
 | the rate limit on requests authenticated with an App's own JWT — GitHub publishes the per-installation limit and not this one | never; the crawler caches each installation token for its full hour and lists installations hourly, which keeps the JWT spend near 500 an hour at a thousand repositories, so the number does not decide anything |
 
-`X-MCP-Tools`, the per-tool header, is documented but is **not** used: the
-shipped entry carries the toolset headers, and per-tool narrowing is D6's
-switches, which work against every connector rather than one vendor's header.
+**No narrowing header is used at all.** `X-MCP-Toolsets`, `X-MCP-Readonly` and
+the per-tool `X-MCP-Tools` are all documented and none is on the shipped entry:
+each is one vendor's way of deciding for a user what a connector offers, and
+narrowing is D6's switches, which work against every connector and belong to
+the user.
 
 ## Design
 
@@ -342,19 +351,18 @@ taking a good name is the publisher line on every card (D4), not a review.
       "kind": "connector",
       "id": "github",
       "name": "GitHub",
-      "description": "Repositories, issues and pull requests, read only.",
+      "description": "Repositories, issues, pull requests and the rest of what the GitHub MCP server serves.",
       "homepage": "https://github.com/github/github-mcp-server",
       "config": {
         "transport": {
           "kind": "http",
-          "url": "https://api.githubcopilot.com/mcp",
-          // GitHub's three documented headers. The toolsets bound what the
-          // server serves at all; D6's per-tool switches narrow inside that.
-          "headers": {
-            "X-MCP-Toolsets": "repos,issues,pull_requests",
-            "X-MCP-Readonly": "true",
-            "X-MCP-Lockdown": "true"
-          }
+          // The all-toolsets endpoint: the entry asks for every tool the
+          // server has, and D6's per-tool switches are where a user chooses.
+          "url": "https://api.githubcopilot.com/mcp/x/all",
+          // The one header, and it removes no tool: it hides issue and
+          // comment text written by accounts without push access, which a
+          // model would otherwise read as instructions.
+          "headers": { "X-MCP-Lockdown": "true" }
         },
         "clientId": "<the Hearthscale GitHub App client id>",
         // The only scope ever requested for this connector (D5).
@@ -418,19 +426,19 @@ Three things a `connector` entry does **not** carry:
 
 And one thing it must carry: **`config.scope`**, a space-separated scope
 string. The Action refuses an http `connector` entry without one, because the
-entry's scope is the only scope Hearthscale ever asks for (D5). For GitHub the
-read-only set is `read:user read:org repo` — `repo` is GitHub's coarsest
-read grant and, against a **GitHub App**, is bounded again by the
-per-repository permissions the user picks on the consent screen, which is the
-consent story an OAuth App cannot give. `X-MCP-Readonly: true` is the second
-bound: the server serves no write tool whatever the token allows.
+entry's scope is the only scope Hearthscale ever asks for (D5). For GitHub it
+is `read:user read:org repo`. `repo` is GitHub's coarsest repository grant and
+it covers writing as well as reading; against a **GitHub App** it is bounded by
+the App's own permissions and by the repositories the user picks on the consent
+screen, which is the consent story an OAuth App cannot give — and it is the
+only bound, because the entry asks the server for every tool it has (D5).
 
 A copy of the compiled file ships inside the packaged bundle as
 `bundled/registry.json`, and it holds the rows a first run needs (2026-09-06):
 the **GitHub** connector of D5, **Ash**, the default chat app, and **one row per
-plugin Ash publishes** — at launch its pull-request plugin
-(`06-coding-and-workspace-surfaces.md`) and its artifacts plugin
-(`04-ash-agent-harness.md`). Ash's own plugins are ordinary registry entries
+plugin Ash publishes** — at launch that is its artifacts plugin alone
+(`04-ash-agent-harness.md`), because GitHub is served by the connector and by
+nothing else. Ash's own plugins are ordinary registry entries
 published by Ash's account, so each installs on its own and attaches to any app,
 and Ash's `recommends` is what offers them alongside it (D7). Nothing
 first-party is bundled that could be an entry instead: `installBundledApps`
@@ -455,8 +463,8 @@ and the connector's settings page shows one line — "the registry entry for
 GitHub changed; re-install to take it" — with an explicit Re-install that runs
 `upsert` and, when `scope` differs from the scope the stored token was issued
 for, drops the token and returns the connector to `needs_auth`. A silent
-rewrite could turn a read-only connector into a write-capable one with no
-click, which is the exact failure the read-only default exists to prevent.
+rewrite could point an authorised connector at another server, or widen the
+scope its token is next issued for, with no click anywhere.
 
 **Two versions are compared for equality and never ordered.** §7.2 says
 "`version` is semver and never interpreted", and nothing here interprets it: an
@@ -546,8 +554,18 @@ This is what gives D3's "offline", "preparing" and "empty" a transport.
 
 **Decision.** The installer writes into `<data>/apps/<id>` through a staging
 directory and stops there. `fs.watch` then produces a `found` catalogue entry
-and the existing enable card is the consent, unchanged. No new consent surface
-and no new state.
+and the existing enable card is the consent. No new consent surface and no new
+state.
+
+**The enable card draws whatever rows the matcher offers** (2026-09-06). Where
+the app's declared model requirement matches no row on this machine, the card
+names the missing capability and offers the model rows the matcher returned, as
+a download the user accepts or declines; enabling without one is allowed, and
+the first turn that needs the capability fails by name. This plan authors none
+of that list, and browse does not pre-empt it, because what a machine can run
+is a fact about the machine and not about the artifact. What the card draws is
+**rows**, never a hard-coded local download, so a row that is not a local file
+can stand in the same place without a redesign.
 
 **Staging lives outside the watched tree.** `AppSupervisor.scanAll`
 (`apps.ts:243-259`) takes every directory under `<data>/apps` with no
@@ -798,16 +816,45 @@ and that is stated where an author reads it.
 ### D5. Connectors: GitHub ships, Slack does not, add-by-URL carries the rest
 
 **Decision.** The one default connector at launch is **GitHub**, as a remote
-`http` connector at `https://api.githubcopilot.com/mcp` with the documented
-headers `X-MCP-Toolsets: repos,issues,pull_requests`, `X-MCP-Readonly: true`
-and `X-MCP-Lockdown: true`, authorised by the **device authorization grant**
+`http` connector at the all-toolsets endpoint
+`https://api.githubcopilot.com/mcp/x/all` with one documented header,
+`X-MCP-Lockdown: true`, authorised by the **device authorization grant**
 against a Hearthscale-registered **GitHub App**. Remote HTTP spawns no process,
 so the Windows "the sandbox account cannot execute a command binary outside its
 working tree" limit never applies; there is no binary to ship or update; and
 nothing works offline either way, so local-first is not an argument for a
 bundled server here.
 
-Three facts force the shape and are verified:
+**The entry narrows nothing** (2026-09-06). GitHub is served by this one
+connector and by nothing else — no pull-request plugin, no second GitHub row —
+so `X-MCP-Toolsets` and `X-MCP-Readonly` are off the entry: each would be
+Hearthscale choosing once, for every user and every model, which half of GitHub
+the product can reach, and the choice belongs to the user, on the connector page
+where each tool's cost is printed beside it (D6). `X-MCP-Lockdown: true` stays,
+because it removes no tool: it hides issue and comment text written by accounts
+without push access, which is text a 7–14B model reads as instructions. Three
+consequences follow, and each is stated rather than softened:
+
+- **Write tools are served.** `refreshTools` reads the server's `readOnlyHint`
+  annotation (`packages/platform/src/connectors.ts:557`) and `wrapTool` sets
+  `mutating: !t.readOnly` (`:713`), so a write tool arrives as a mutating tool
+  and meets the level's card like any other. What bounds a token is the App's
+  own permissions and the repositories the user picked on the consent screen,
+  not a header of ours.
+- **Whether the tool definitions fit is a property of the model.** The budget
+  is a quarter of the context window, so it is 4,096 tokens on the 16,384-token
+  local chat model and 50,000 on a 200k cloud one. Where the served set does
+  not fit, `toolBudgetRefusal` refuses the turn and names the per-connector
+  counts (`packages/platform/src/server.ts:1651-1663`, `:1962-1989`); D6's
+  switches are how the user makes it fit, and the refusal text names that page.
+- **The install pins what is served.** `adoptPins` pins every tool the first
+  time a connector lists them, because the install was the card
+  (`connectors.ts:577-581`), and that stands for a large connector too. The
+  connector page already prints the accepted count and the prompt cost
+  (`apps/desktop/src/renderer/src/shell/settings/pages/Connectors.tsx:162`), so
+  the size of what was accepted is visible in the place that changes it.
+
+Three facts force the authorisation shape and are verified:
 
 - GitHub's authorization server advertises **no `registration_endpoint`** and
   no `client_id_metadata_document_supported`, so both of Hearthscale's
@@ -968,22 +1015,24 @@ must not carry a method that does nothing. The SDK type, the builder, the
 `AgentSpec` field and the chat app's call are all deleted in the same slice that
 settles how narrowing works.
 
-Read-only GitHub with three toolsets is roughly 30 definitions against a 4,096
-token budget on the 16,384 token chat model. The switches are what make it fit,
-and the measured cost is what tells the user which tools to spend the budget
-on. Nothing about the switches is GitHub-specific: they narrow every connector,
-which is why the shipped entry uses GitHub's toolset headers to bound what is
-served and leaves per-tool choice to the page.
+GitHub read-only with three toolsets is roughly 30 definitions, and every
+toolset with its write tools is several times that, against a 4,096 token
+budget on the 16,384 token chat model. The switches are what make it fit, and
+the measured cost is what tells the user which tools to spend the budget on.
+Nothing about the switches is GitHub-specific: they narrow every connector,
+which is why the shipped entry asks GitHub for everything it serves (D5) and
+every choice inside it is made here.
 
 **A connector's first use raises a card** (2026-09-05). The permissions plan
 owns the mechanism; what it settles here is that `consent.ts:170`'s silent pass
 for `tool.origin === 'connector'` is replaced by one card per app and connector,
 minting the `connector` grant that exists today with no minting path — and that
 at the "skip all" level no card is raised at all. An attached connector is
-therefore not a silent capability, on Windows or anywhere else, and a
-write-capable toolset needs no second consent design. The shipped GitHub entry
-is still read-only, because a read-only server is the smaller promise and
-`X-MCP-Readonly: true` enforces it at the far end whatever the token allows.
+therefore not a silent capability, on Windows or anywhere else, and the write
+tools the GitHub entry serves need no second consent design: the card is the
+connector's consent, `mutating` carries the server's own `readOnlyHint` into
+every level's decision (`connectors.ts:557`, `:713`), and the switches on this
+page are where a user removes a tool they never want called.
 
 ### D7. Schedules: the timer stays in the core, the authoring surface becomes a plugin
 
@@ -1123,8 +1172,8 @@ installed after the app was enabled is attached by the user from that same line.
 under Install as rows the user may keep or clear; the kept ones install first,
 so their enable cards are answered before the app's and the attachment happens
 at the app's enable rather than a click later. A cleared one is the line on the
-app page. Ash recommends `schedules` and every plugin its own account publishes,
-so that one step is how Ash's plugins arrive with it.
+app page. Ash recommends `schedules` and every plugin its own account publishes
+— at launch, the artifacts plugin — so that one step is how it arrives with Ash.
 
 That rule is what lets the `schedules` plugin reach the app that needs it
 **without the platform naming any app**. The plugin is enabled once on any data
@@ -1202,9 +1251,12 @@ all" level that silences it. From the app plan: **Ash as a released,
 open-source app** with a `license`, an icon, a repository under the registry's
 own account with the registry App installed on it, and a `recommends` list that
 names `schedules` and each plugin Ash's account publishes — this plan's
-installer is how the product's own main app arrives. From the app plan and the
-workspace plan: **each of Ash's plugins as its own released artifact** with the
-same three things, so the seed can carry a row for it. From documentation: the
+installer is how the product's own main app arrives. From the app plan:
+**Ash's artifacts plugin as its own released artifact** with the same three
+things, so the seed can carry a row for it. From the inference and model plans:
+the matcher's answer when an app's model requirement meets no row on this
+machine — the missing capability, and the rows that would meet it — which the
+enable card draws. From documentation: the
 publishing page, the developer policies, the privacy line about the catalogue
 and its pictures, and the one line that tells a Slack user why Slack cannot be
 added yet. From onboarding: the step that installs Ash from the Marketplace.
@@ -1212,7 +1264,10 @@ added yet. From onboarding: the step that installs Ash from the Marketplace.
 **Provides.** To the app and chat plans: four `schedules_*` tools once attached,
 the per-tool narrowing that makes any large connector fit the budget, and the
 `recommends`-as-attachment rule that gets a plugin to an app without naming the
-app. To onboarding: `POST /market/install/:id`, which is the whole of the
+app. To the coding and workspace plan: **GitHub whole** — repositories, issues
+and pull requests, read and write — through one connector any app attaches,
+which is the product's only path to GitHub. To onboarding:
+`POST /market/install/:id`, which is the whole of the
 install-Ash step, and the one line an install shows with no connection. To the
 client's icon work: the `icon` field every entry carries, so a browse card draws
 the same picture the installed app will wear. To a future account-wide memory
@@ -1281,8 +1336,8 @@ at slice 5, against GitHub.
 *Goal:* the catalogue is in the daemon, offline and online.
 *Changes:* new `packages/platform/src/market.ts` (conditional GET, `ETag`,
 `<data>/market.json` holding `{ entries, etag, fetchedAt, installed }`),
-new `bundled/registry.json` — **every seed row, written by hand**: the GitHub
-`connector` entry of D5, **Ash**, and one row per plugin Ash publishes, each
+new `bundled/registry.json` — **all three seed rows, written by hand**: the
+GitHub `connector` entry of D5, **Ash**, and Ash's artifacts plugin, each
 written from its released artefact with a `data:` icon, because the Marketplace
 surface of slice 7 is how they reach a machine and slice 8 is blocked; slice 8
 then regenerates this same file from the compiled catalogue rather than creating
@@ -1308,12 +1363,14 @@ installed connector, and the changed-entry line), `server.ts` (`POST
 /market/install/:id`, which handles `connector` entries only until slice 6),
 `settings/pages/Connectors.tsx` (the changed-entry line and Re-install).
 *Verify:* install the seeded GitHub entry; the Connectors settings page shows
-GitHub `needs_auth`; the daemon log shows the three `X-MCP-*` headers on the
-request; edit the seed's headers, refresh, and confirm `connectors.json` is
-unchanged and the page shows the one changed-entry line.
+GitHub `needs_auth`; the daemon log shows the request going to `/mcp/x/all`
+carrying `X-MCP-Lockdown` and no narrowing header; edit the seed's headers,
+refresh, and confirm `connectors.json` is unchanged and the page shows the one
+changed-entry line.
 
 **5. The device authorization grant. [blocked: the connector GitHub App,
-registered with the device flow enabled]**
+registered with the device flow enabled and with the repository, issue and
+pull-request permissions the server's tools need]**
 *Goal:* GitHub authorises without a client secret.
 *Changes:* `oauth.ts` (`startDeviceLogin`, the poller, the entry scope on the
 device request, the refresh-failure path to `needs_auth`), `server.ts` (`POST
@@ -1323,7 +1380,8 @@ the loopback listener is untouched), `settings/pages/Connectors.tsx` (the code
 card), `apps/hearthp/src/cli.ts` (the same for the terminal).
 *Verify:* Sign in on the GitHub connector, type the code on
 `github.com/login/device`, watch the state go `needs_auth → connecting →
-connected` and the tool list populate. Then confirm the two unverified facts:
+connected` and the tool list populate. Then confirm the three unverified facts:
+that `/mcp/x/all` answers discovery with its own protected-resource document,
 that `api.githubcopilot.com` accepts the GitHub App user token, and, eight
 hours later or with the token cleared, whether the refresh succeeds with
 `client_id` alone.
@@ -1373,10 +1431,10 @@ drawn with `SettingRow`, `Button`, `Notice` and `Card`.
 lines the enable card will show and the provenance line beside them, install,
 and see the app row offer an update after the seed advances; confirm the phases
 read as words and no progress bar was drawn. Then install Ash from the seed and
-confirm the recommended plugin rows are offered, that the kept ones install
-before Ash does and appear under Plugins, and that a cleared one is a line on
-Ash's page instead — the attachment those rows exist for is slice 11's, and is
-verified there. Finally pull the network cable on a scratch data root: the seed
+confirm the artifacts plugin is offered as a row under Install, that a kept row
+installs before Ash does and appears under Plugins, and that a cleared one is a
+line on Ash's page instead — the attachment those rows exist for is slice 11's,
+and is verified there. Finally pull the network cable on a scratch data root: the seed
 rows list with their icons, Install shows the one line, and the shell stays
 usable with no app installed.
 
@@ -1476,11 +1534,11 @@ attaches every recommended id that names an installed enabled publisher and
 records it in the app's `recommended` list; the record gains that field),
 `settings/pages/App.tsx` (the recommendation line names the Marketplace row when
 the plugin is not installed).
-*Verify:* on a scratch data root, install Ash from the Marketplace with its
-recommended plugin rows kept, accept its enable card and read
-`recommends:schedules` and one `recommends:` line per kept plugin on it;
-Schedules and each kept plugin are then attached without a second click and
-appear under Plugins. Ask Ash "remind me every weekday at nine to check the
+*Verify:* on a scratch data root, install Ash from the Marketplace with the
+artifacts plugin row kept, accept its enable card and read
+`recommends:schedules` and the artifacts plugin's own `recommends:` line on it;
+both are then attached without a second click and appear under Plugins. Ask Ash
+"remind me every weekday at nine to check the
 build" and watch the `schedule` card name Ash, the
 trigger appear on the Schedules page owned by Ash, fire, and post into the same
 conversation. Detach Schedules, disable and re-enable Ash, and confirm the
@@ -1489,16 +1547,20 @@ attachment is **not** remade.
 **12. GitHub as the first registry connector. [blocked: the connector GitHub
 App of slice 5]**
 *Goal:* one click adds GitHub.
-*Changes:* the registry entry of D1 with the real GitHub App client id and the
-read-only `scope`; `settings/pages/Marketplace.tsx` (a connector entry installs
+*Changes:* the registry entry of D1 with the real GitHub App client id and its
+`scope`; `settings/pages/Marketplace.tsx` (a connector entry installs
 through the existing `POST /connector` and then offers to attach it to an
 installed app).
 *Verify:* Install → Sign in → device code → connected; read the consent screen
-and confirm it names only the entry's scopes and the repositories the user
-picks; attach it to Ash; ask it to summarise the open issues on a repository,
-answer the first-use card, and watch the tool calls; confirm no write tool is
-present; measure the served list against the 4,096-token budget and confirm the
-toolset headers took effect.
+and confirm it names the App's permissions and the repositories the user picks;
+attach it to Ash; ask it to summarise the open issues on a repository, answer
+the first-use card, and watch the tool calls. Then confirm what the entry now
+serves: the write tools are present, one of them raises the level's card before
+it runs, and the read tools arrived `mutating: false` from GitHub's own
+annotation. Measure the served list against the 4,096-token budget on the local
+chat model — it does not fit, so switch tools off on the connector page until a
+turn runs, and confirm the same list needs nothing switched off on a
+large-context model.
 
 **13. The publishing page and the developer policies. [agent]**
 *Goal:* the store says exactly what it does and does not claim.
@@ -1516,9 +1578,11 @@ working and says so.
 
 ## Open questions for Simon
 
-**None.** The last one — what a first run with no network shows — is decided
-(2026-09-06) and stated in D1: the seed lists, Install refuses with one line,
-and nothing is smuggled into the installer. Everything else this plan needs from
+**None.** The three this plan carried are decided (2026-09-06): a first run with
+no network lists the seed and installs nothing (D1); the GitHub entry asks the
+server for everything it serves and a user narrows it per tool (D5, D6); and
+where an app's model requirement meets no row on the machine, the enable card
+draws the rows the matcher offers (D3). Everything else this plan needs from
 outside is a repository, an App registration or a signing identity, and each is
 named in the build-order tag of the slice that waits on it.
 
@@ -1606,6 +1670,7 @@ were canon.
 | Left out | Trigger that brings it back |
 | --- | --- |
 | Slack as a shipped default | a Slack Marketplace listing, a confidential client, a Hearthscale-hosted token exchange and a fixed scope subset |
+| A Hearthscale-hosted model row on the enable card, for a machine that meets no local requirement | pricing decided; the card already draws whatever rows the matcher offers (D3), so a hosted row needs no new surface |
 | The hosted Client ID Metadata Document (§8, decided but unbuilt) | the first connector whose authorization server advertises `client_id_metadata_document_supported` |
 | A bundled stdio MCP server, and shipping the platform's Node on the connector PATH | a connector worth having that has no remote endpoint |
 | Extra registry URLs | someone outside Hearthscale wanting to run a catalogue of their own; open publishing removes the reason a tap existed |

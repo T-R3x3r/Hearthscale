@@ -6,175 +6,223 @@ merged, and the merge names the plans that share them. Each entry gives the
 question, why it matters, the recommended default, what changes if it is decided
 otherwise, and the slice it blocks.
 
-**126 questions, of which 5 are still open.** Q01 to Q102 were put to Simon on
-2026-09-05 and Q103 to Q121 on 2026-09-06. Every one of them now carries its
-answer on a **Decided** line, and nothing waits on an explanation any more — the
-six that did are Q08, Q16, Q17, Q31, Q38 and Q94, all answered on 2026-09-06.
-Q122 to Q126 are new: they come from the second revision pass, which wrote those
-answers into the plans, and they are merged where more than one plan asks the
-same thing. Build phases are the ones in [`README.md`](README.md).
+**129 questions, of which 3 are still open.** Q01 to Q102 were put to Simon on
+2026-09-05, and Q103 to Q126 on 2026-09-06. Every one of them now carries its
+answer on a **Decided** line. Q127 to Q129 are new. Q127 is Simon's own
+sub-question to Q122, raised here because nothing else in the plan set names what
+it asks about. Q128 and Q129 are cross-plan gaps the third revision pass exposed:
+one is a manifest field two plans decide in opposite directions, the other a
+button two plans draw with no route behind it. Build phases are the ones in
+[`README.md`](README.md).
 
 ---
 
 ## Still open (2026-09-06)
 
-Five questions. Two come out of the answer to Q117 — the installer is a designed
-surface of ours, and nothing yet says what draws it or whether the other two
-platforms get one. The other three come out of answers that settled a mechanism
-and left one edge of it unstated. Only Q122 holds a slice.
+Three questions. Only the first is Simon's to decide; the other two are the
+plans' own to settle between themselves. None of the three carries a
+`[needs Simon]` tag in the plan that owns it, because each plan is written on one
+branch of its answer — which is exactly why each is listed here rather than left
+for whoever starts the slice to discover.
 
 | # | Question | Owner | Blocks |
 | --- | --- | --- | --- |
-| **Q122** | Which technology draws the custom installer: Tauri, or NSIS with an embedded browser? | 10 and 12 | 10-6, and 12-1's step list |
-| **Q123** | Do macOS and Linux get the custom installer too, or the platform convention? | 10 and 12 | Nothing in a build order; it changes 12-1's step list |
-| **Q124** | An app needs a capability no model on this machine has — does enabling it offer a download? | 01, read by 02, 07 and 08 | Nothing; it settles the enable card in 07 and 08 |
-| **Q125** | Does a model whose vendor publishes no parameter count ever qualify for `delegate`? | 02 and 04 | Nothing; it changes 04-8's gate and the maintained model table |
-| **Q126** | Does `github-pulls` publish agent tools at all? | 06, read by 07 | Nothing; it keeps or deletes 06-13 |
+| **Q127** | Does Hearthscale Server's dashboard shell stay on Tauri, or move to Electron? | Simon; 01, read by 03, 10 and 12 | 01-7's shell and 10-13's packaging, both tagged `[agent]` on the Electron branch |
+| **Q128** | Does `contributes.corePanels` survive as the launcher's switch, or is it deleted? | 04 and 06 | 04-7 and 06-2 cannot both land as written |
+| **Q129** | Which route lets the client start a model download? | 01 and 02, read by 08 and 12 | 08-8's Download button and 12-2's model step have nothing to call |
 
-### Q122. Which technology draws the custom installer: Tauri, or NSIS with an embedded browser? *(10 and 12)*
+### Q127. Does Hearthscale Server's dashboard shell stay on Tauri, as built today, or move to Electron? *(Simon; 01, read by 03, 10 and 12)*
 
-**Why it matters.** Q117 makes the Windows installer a signed program of ours
-that must open our design about a second after a double click, on a machine
-carrying nothing of ours. Two shapes render `packages/ui` as it is written. A
-Tauri window is four to eight megabytes and its renderer is built exactly as
-`apps/inference/shell/ui` is — that whole surface, React and the design system
-included, compiles to 213 KB in this repository today — but Q114 moves the
-dashboard off Tauri, so "a toolchain already in the tree" stops being an
-argument, and a single-file binary needs `+crt-static` proved on a Windows
-machine with no Visual C++ redistributable. NSIS with an embedded browser
-control is Firefox's proven shape and one artefact instead of two; it costs
-owning an `installer.nsi` of real size and a hand-written bridge, in a plugin
-ecosystem far thinner than Mozilla's in-tree one.
+**Why it matters.** Simon's answer to Q122 carried a sub-question — *"but what
+about the dashboard moving off tauri? is that the tray icon?"* — and it deserves
+its own entry, because it names a change three plans make and none of them puts
+to him.
 
-**Recommended.** Tauri, decided by the `+crt-static` experiment that opens 10-6:
-build the window with the C runtime statically linked, copy the one file to a
-Windows machine with no Visual C++ redistributable, and confirm it opens. If it
-does, build on it; if it does not, fall to the NSIS-plus-browser shape rather
-than to an Electron installer or to stock chrome.
+**What the dashboard is.** It is `hearthd`'s own window: Discover, My models,
+Loaded, Runtime, Local API, Surfaces and Account
+(`01-inference-engine.md:1216-1222`). It is the only surface with Discover, so
+without it an installed product has no way to obtain a model at all
+(`10-distribution-updates-performance.md:509-511`). **The tray icon is part of
+that same shell and not a separate thing:** `apps/inference/shell/src/main.rs:1-3`
+opens "The Tauri shell: the supervisor daemon with a tray", and the tray itself is
+built at `:65`. Moving the dashboard moves the tray with it, in either direction.
 
-**Otherwise.** The NSIS shape from the start — one artefact and one toolchain,
-and a larger script to own. What is not on the table is stock NSIS chrome, which
-is the thing the answer to Q117 rejects.
+**Why the plans moved it.** The answer to Q114 reads *"the Hearthscale server can
+ship standalone with its own electron app and tray icon and hearthd"*, and the
+plans took the word literally on 2026-09-06. That sentence answers a question
+about a **download** — whether the server ships as its own product — and it is not
+obvious it was also meant to choose a toolkit.
 
-**Blocks.** 10-6, and 12-1's step list, because which steps the installer can
-draw at all depends on what draws them.
+**The two costs run opposite ways.** Tauri is what is in the tree:
+`apps/inference/shell` builds today, its renderer is Vite plus `@hearthscale/ui`
+(`apps/inference/shell/ui/package.json`), and the Q122 answer puts a Tauri
+toolchain in the release anyway — the Windows bootstrapper is a Tauri window of
+four to eight megabytes (`10-…:574-576`), so one Rust GUI toolchain would serve
+both. Electron is what the client already ships: one UI stack, `packages/ui` built
+once, and `electron-builder` packaging both downloads in one signed run
+(`01-…:876-880`); its cost is a runtime of roughly 120 MB, which is precisely why
+plan 10 makes the client's dashboard a **window of the client** rather than a
+second program (`10-…:511-514`).
 
-### Q123. Do macOS and Linux get the custom installer too, or the platform convention? *(10 and 12)*
+**Recommended.** **Stay on Tauri.** The shell exists, compiles and already draws
+`packages/ui`; the installer decision puts its toolchain in the release whatever
+happens here; and Hearthscale Server is the download meant for a machine that
+lends compute, where 120 MB of Electron buys one window. Q114's answer is then
+read as it was asked — Hearthscale Server ships standalone, with its own window,
+its own tray and `hearthd` — and what draws that window is left where it is.
 
-**Why it matters.** On Windows the installer fills the download window with the
-first onboarding steps. macOS has no equivalent window to fill: a downloader
-`.app` is a distributed application in its own right — its own Developer ID
-signature, its own notarisation, its own stapling — on the platform with the
-least verification in the room, and the DMG it would sit inside is fifteen
-seconds every Mac user already knows. Linux has no install step at all: an
-AppImage is one file that runs.
+**Otherwise.** Electron, with plans 01, 03, 10 and 12 as written: one UI stack and
+one packaging tool, `apps/inference/shell` rebuilt as an `electron-vite` main
+process, and its Tauri files deleted in 01-7.
 
-**Recommended.** The convention on both — DMG drag-to-Applications, AppImage —
-with the identical flow drawn by the client on its first run, and the step list
-ordered so its first steps read correctly whether the installer or the client
-draws them: one step list, two entry points, and no copy that branches per
-platform.
+**Blocks.** 01-7 (the dashboard's shell) and 10-13 (the Hearthscale Server
+download's program). Both are tagged `[agent]` because their plans are written on
+one branch; neither starts before this is answered. The passages that flip, each
+verified in the working tree:
 
-**Otherwise.** The macOS signing surface doubles, a second notarised artefact
-joins every release, and Linux still gets nothing, because there is nothing
-there to decorate.
+- `01-inference-engine.md:872-880` — D12's "**The dashboard shell is Electron**"
+  paragraph: the deletion of `tauri.conf.json`, `build.rs`, `gen/` and
+  `src/main.rs`, the Electron main that takes their place, and the sentence
+  closing §14's open item.
+- `01-inference-engine.md:1213-1241` — slice 7, "The dashboard, on an Electron
+  shell": its title, the `electron-vite` main in its Changes, the four Tauri
+  deletions beside it, and the Verify's last clause, "a pairing request still
+  raises the native consent dialog on the Electron shell".
+- `01-inference-engine.md:1450-1454` — the supersede line that closes
+  `PLATFORM.md:2183`, "The server app's UI stack (Tauri today)". A Tauri answer
+  closes the same open item the other way; it does not leave it open.
+- `01-inference-engine.md:44` — the Where-we-stand row naming "a native consent
+  dialog in the Tauri shell", which stays true instead of being superseded.
+- `03-account-and-pairing.md:1019-1024` — plan 01 slice 3 replaces
+  `CorsLayer::permissive()` with "an allowlist of the dashboard's own origin",
+  verified through the dashboard itself (`App.tsx:17,64,70`). A Tauri window and
+  an Electron window present different origins, so the allowlist's value follows
+  this answer.
+- `03-account-and-pairing.md:1169-1174` — slice 4 presses "Sign in & link" in the
+  server app's dashboard and rewrites `apps/inference/shell/ui/src/App.tsx:486`.
+  The renderer file survives either way; which main process hosts it does not.
+- `10-distribution-updates-performance.md:509-521` — "One dashboard renderer, two
+  hosts": "plan 01's dashboard is an Electron program, not the Tauri shell
+  `apps/inference/shell` is today", the 120 MB argument that makes the client's
+  dashboard a window of the client, and "the same renderer under its own small
+  Electron main".
+- `10-…:1540-1543` — the assumes bullet naming "its own small Electron main in
+  Hearthscale Server".
+- `10-…:1918-1920` — slice 13's program, "the dashboard's own Electron main (plan
+  01's)".
+- `10-…:1990-1994` — the §1 supersession, whose "the client download … draws the
+  dashboard itself" rests on there being one runtime in the tree.
+- `10-…:1770-1775` — slice 6's third-workspace-root paragraph. On the Electron
+  answer `apps/installer` is the tree's only Tauri crate; on the Tauri answer it
+  is the second, and the two share a toolchain.
+- `12-onboarding.md:143-145` — "Plan 01's move of the dashboard to Electron
+  removes the Tauri crate this repository builds today, so the argument is the
+  size and the rendering, not a toolchain already in the tree." A Tauri answer
+  restores that argument; the Q122 decision above it stands either way.
 
-**Blocks.** Nothing in a build order — 10-10 and 10-12 build the convention
-either way. A yes adds a macOS downloader and its notarisation, and it changes
-12-1's step list.
+Nothing else depends on it. Plans 02, 04, 05, 06, 07, 08, 09 and 11 name neither
+toolkit, and no slice is added, deleted or retagged whichever way it goes.
 
-### Q124. An app needs a capability no model on this machine has — does enabling it offer a download? *(01, read by 02, 07 and 08)*
+### Q128. Does `contributes.corePanels` survive as the launcher's switch, or is it deleted? *(04 and 06)*
 
-**Why it matters.** Q08 settles that an app declares a requirement — a kind and
-the capabilities it needs — and that the platform picks the best model on this
-machine that meets it. Nothing yet says what happens when no row meets it. A
-small-tier machine carries the utility model and the 4B chat model and nothing
-that sees images (01-13), so an app that requires vision can be installed there
-and matched to nothing at all. **What a turn does when nothing matches is already
-decided** and is not what this asks: step 4 of role resolution refuses the turn
-with the requirement in words
-(`02-cloud-subscriptions-model-picker.md:881-884`), under either answer here. The
-open surface is the enable card — whether enabling an app that matches nothing
-offers the download that would fix it.
+**Why it matters.** Two plans decide one manifest field in opposite directions,
+and both slices are tagged `[agent]`, so whichever runs second silently undoes the
+first.
 
-**Recommended.** The enable card names the missing capability and offers the
-smallest curated row that meets it, as a download the user accepts or declines.
-Enabling without it is allowed, and the first turn that needs the capability
-fails with `model_unavailable` naming the capability — an install must never
-pull gigabytes by itself, and a stated gap beats a silent one.
+The field is declared at `packages/contract/src/app.ts:63` as
+`('browser' | 'files' | 'preview')[]` and mirrored at
+`packages/app-sdk/app.schema.json:108`. Nothing reads it: the launcher hard-codes
+a Browser row and a Files row
+(`apps/desktop/src/renderer/src/shell/RightPanel.tsx:475-486`).
 
-**Otherwise.** The app enables silently and the failure arrives in the middle of
-a conversation; or every tier grows a vision model, and the smallest machines
-carry weights and a projector they may never use.
+**Plan 04 deletes it.** Slice 7 removes it from the contract and from Ash's
+`app.json`, because adding `preview` to a field nobody reads would leave a dead
+field standing, which principle 2 forbids (`04-ash-agent-harness.md:946-951`,
+`:1354`).
 
-**Blocks.** Nothing in a build order — the catalogue, the pull job and the tiers
-are the same either way. It settles one thing: what the enable card offers in
-categories 07 and 08. Category 02's refusal stands under either branch.
+**Plan 06 makes it live.** Slice 2 deletes the hard-coded rows, passes
+`contributes.corePanels` into the launcher and makes the field the switch it was
+always declared to be (`06-coding-and-workspace-surfaces.md:733-746`); slice 3
+adds `'diff'` (`:757`), slice 6 adds `'terminal'` (`:807`), and slice 10 has the
+reference app declare `["files", "diff", "terminal"]` (`:866-869`). Plan 06 also
+promises the field to every other plan as "a manifest-driven launcher"
+(`:705-708`), and asks plan 04 for an Ash manifest declaring
+`corePanels: ["browser", "files", "diff", "terminal"]` (`:696`).
 
-### Q125. Does a model whose vendor publishes no parameter count ever qualify for `delegate`? *(02 and 04)*
+The phase order makes it worse rather than better: 04-7 sits in phase 6 and 06-2
+in phase 9, so the field would be deleted first and re-declared four phases later.
 
-**Why it matters.** Q38 puts `delegate` behind a parameter count of a hundred
-billion and above, measured against the `params` a catalogue row carries, and a
-row that states no count withholds the tool, because inventing one would be an
-invented default. A local GGUF states its size, and an open-weight cloud row can
-be stated from its publisher's own figure. No closed vendor publishes a count
-for its own models, so as the rule stands subagents run on a 120B open-weight
-model and never on a ChatGPT subscription — which reads backwards against the
-reason for the bar, that such a model is hard to run locally.
+**Recommended.** **The field survives, and 04-7 drops the one clause that deletes
+it.** Plan 04's reason was that the field is dead; plan 06 is what makes it live,
+with four consumers and a promise to every plan that adds a core panel. Nothing
+about artifacts changes: a `preview` tab is opened by an artifact card's click and
+never by a launcher row (`04-…:949-951`), so `'preview'` still leaves the union in
+06-2 exactly as plan 06 writes it. What changes is one line of 04-7's Changes
+paragraph, and Ash's manifest keeps its `corePanels` entry.
 
-**Recommended.** The two plans differ, and both readings are worth Simon's eye.
-Plan 02 recommends that **the count decides, exactly as written**: the
-maintained model table carries a row only where the vendor publishes a number, a
-card with no count does not qualify, and a table of our opinions about a model's
-class would be a claim dressed as a fact, stale the day a vendor changes a model
-behind an unchanged id. Plan 04 recommends **one explicit mark beside the
-count**: the maintained table marks a hosted row "strong enough to run a
-subagent", set by a person and never derived, and `admitTools` admits a
-`minParams` tool on a row carrying the mark or a count above the bar — two
-inputs, both stated, neither invented.
+**Otherwise.** The contract is changed twice for one field — deleted in phase 6,
+re-declared in phase 9 — or plan 06's launcher reads something else, at which
+point the manifest-driven launcher, the diff panel's placement, the terminal's
+placement and the reference app's declaration all need a second design.
 
-**Otherwise.** Under the count alone, `delegate` is a local and open-weight
-capability only, and a person on a subscription model never sees it. Under the
-mark, the gate reads our judgement, which goes wrong quietly rather than loudly.
+**Blocks.** Nothing outside the repository. It edits one clause of 04-7 or the
+whole of 06-2, so it is answered before phase 6.
 
-**Blocks.** Nothing. `ModelCard.params` lands in 02-1 either way; the answer
-changes 04-8's gate and the maintained model table's contents. **Plan 04's D-i is
-written on the count-decides branch today** — "a row that states no `params`
-withholds the tool" (`04-ash-agent-harness.md:1064-1066`), exercised by 04-8's
-verification — so the mark, if chosen, edits both.
+### Q129. Which route lets the client start a model download? *(01 and 02, read by 08 and 12)*
 
-### Q126. Does `github-pulls` publish agent tools at all, when the catalogue's other GitHub row already gives an agent read-only pull requests? *(06, read by 07)*
+**Why it matters.** Two surfaces the plans build press a button that starts a
+model pull from the desktop client, and no plan names the route behind it.
 
-**Why it matters.** Q109 moves the pull-request plugin into the marketplace,
-which puts it beside plan 07's `github` connector — the GitHub MCP server with
-`X-MCP-Toolsets: repos,issues,pull_requests` and `X-MCP-Readonly: true`. A user
-browsing then sees two GitHub rows, and an agent can read a pull request through
-either, behind two credentials and two consent cards.
+**The pull is `hearthd`'s.** `POST /local/models/pull`
+(`01-inference-engine.md:686`, built in 01-5) sits on the management plane, which
+01-3 closes with a bearer token from the keychain and an origin allowlist, and the
+same plan deletes the renderer's direct fetch of `127.0.0.1:7283`
+(`01-…:968-971`). The platform's relay is read-only and names three paths —
+`health`, `models`, `usage` — over `GET /inference/:what`
+(`packages/platform/src/server.ts:300-309`). No plan adds a POST relay to
+`/local/*`.
 
-**Recommended.** Keep 06-13. The plugin holds a working pasted token for its
-panel either way, so publishing its five read tools costs one manifest field and
-no second credential, and it is the path that works before the Hearthscale
-GitHub App is registered — an identity plan 07 still needs. The catalogue then
-carries one connector row for repositories and issues and one plugin row for the
-pull-request panel, and each browse description says so.
+**Two surfaces need one.** Plan 08's decision 18 puts a **Download** button under
+the "No model on this machine meets this" line on an app's page
+(`08-settings-and-ui-polish.md:1107-1118`), its slice 8 writes no download path in
+that file (`:1483-1493`), and its verification reads "Press one **Download**: the
+pull must start and progress exactly as the same model pulled from the dashboard
+does" (`:1503-1509`). Plan 12's first onboarding step offers the surveyed tier and
+says only "The step is client-side: it needs a running `hearthd`"
+(`12-onboarding.md:187-194`). Progress is already answered — `model/residency`
+reaches the surfaces as a `PlatformEvent` (`01-…:956-960`) — so only the start is
+missing.
 
-**Otherwise.** The plugin's `publishes` block and 06-13 are deleted, the panel
-keeps its token, and an agent reads pull requests only through plan 07's
-`github` connector.
+**One more sentence reads against both surfaces.** Plan 01's D15 assigns "model
+management, discovery, engine selection, load defaults, connected surfaces" to the
+dashboard and gives the desktop client "the composer, the model chip, the
+Providers page and the dashboard icon" (`01-…:1024-1026`). One offered download is
+not model management, but the row as written forbids what two plans now draw.
 
-**Blocks.** Nothing; it deletes one manifest field and one slice, or keeps both.
-**06-13 stands in the build order on the keep branch**, tagged `[agent]`
-(`06-coding-and-workspace-surfaces.md:1062`), listed in phase 9 and counted in
-the 123 slices; a no makes the totals 122 slices and 104 `[agent]`.
+**Recommended.** One relayed route on the platform, owned by plan 01 beside the
+catalogue it already relays, and one clause in D15 admitting it: the client may
+start a pull of a catalogue row a surface offered, and nothing else on the
+management plane. It is the smallest thing that makes two shipped buttons work, it
+adds no state, and it keeps the `hearthd` token on the platform where every other
+credential of `hearthd`'s already sits.
+
+**Otherwise.** The enable card's Download and onboarding's model step open the
+dashboard instead, so a first run crosses two windows before the first model
+arrives, and plan 12's C1 — every step has a settings surface that does the same
+thing — becomes a handover rather than a step.
+
+**Blocks.** Nothing in a build order today, because 08-8 and 12-2 are both written
+as though the route exists. It is answered before 01-5, which is where the pull is
+built.
 
 ---
 
 ## Answered on 2026-09-06
 
-The nineteen questions the first revision pass raised, each with the answer that
-settled it. They stay here rather than moving into the per-plan sections below,
-because every one of them was asked by more than one plan or by the plan set as
-a whole.
+The twenty-four questions the two revision passes raised — Q103 to Q121 from the
+first, Q122 to Q126 from the second — each with the answer that settled it. They
+stay here rather than moving into the per-plan sections below, because every one
+of them was asked by more than one plan or by the plan set as a whole.
 
 ### Q103. Which Mac and which Linux machine is everything verified on, and is the Apple membership current? *(01, 05, 09, 10, and read by 06 and 11)*
 
@@ -395,8 +443,9 @@ so it stays disabled until the user enables it either way, and bundling keeps
 plan 06 independent of the registry being live.
 
 **Otherwise.** `bundled/github` becomes a registry entry beside Ash, plan 07
-seeds a third row, and slices 06-11 to 06-13 wait on the marketplace working on
-the machine under test.
+seeds a third row, and the three slices that built the pull-request plugin and
+its connector (slices Q126 removed) wait on the marketplace working on the
+machine under test.
 
 **Blocks.** Nothing outright — it moves one folder and adds one registry row —
 but it settles `installBundledApps` before 07-3 seeds the catalogue in phase 8.
@@ -406,10 +455,12 @@ but it settles `installBundledApps` before 07-3 seeds the catalogue in phase 8.
 using should just come with ash, so ash publishes them all. When ash is
 installed it can be added to other apps, but also maybe as standalone plugins so
 ash doesn't need to be installed? Not actually sure, what's the advantage of
-having it in core?"*. Every plugin of Ash's own — the pull-request plugin and
-the artifacts plugin — is published by Ash's account as its own registry entry
-from its own repository, because the publish signal is a release tagged with the
-manifest's `version` and two products in one repository would collide on tags.
+having it in core?"*. Every plugin of Ash's own is published by Ash's account as
+its own registry entry from its own repository, because the publish signal is a
+release tagged with the manifest's `version` and two products in one repository
+would collide on tags. **Q126 leaves Ash one plugin**: the pull-request plugin is
+removed from the launch, so the artifacts plugin is the whole of what Ash
+publishes.
 Ash's manifest `recommends` them, so installing Ash offers them in the same
 step; each installs on its own and attaches to any app. `installBundledApps`
 keeps `bundled/browser` and the `schedules` plugin, and nothing else may join
@@ -423,9 +474,8 @@ whole client release, every user carries it whether they want it or not, it
 needs a reserved id the marketplace can never issue, and it makes "first-party
 means bundled" a second distribution path beside the one every other author
 uses. Only the browser and `schedules` earn it, because the platform depends on
-them before a catalogue can exist. The pull-request plugin takes the id
-`github-pulls`, because the seeded GitHub MCP connector already holds `github`
-and a duplicate connector publication is refused.
+them before a catalogue can exist. No plugin competes with the seeded GitHub MCP
+connector for the id `github`, because Q126 leaves no second GitHub entry.
 
 ### Q110. Does a settings nav group header carry a mark? *(08)*
 
@@ -584,6 +634,12 @@ Hearthscale Server. One UI stack, one packaging tool, no second desktop
 toolchain. 10-13 is `[agent]`, and §14's "the server app's UI stack (Tauri
 today)" closes here.
 
+**The shell half of that reading is Q127**, raised the same day from Simon's own
+sub-question to Q122. What is settled here is the **download**: Hearthscale
+Server ships standalone, with its own window, its own tray and `hearthd`.
+Whether that window is drawn with Tauri, as `apps/inference/shell` draws it
+today, or with Electron is what Q127 asks.
+
 ### Q115. What does the marketing page say at launch, and does the Pricing section survive? *(11)*
 
 **Why it matters.** The documentation and the marketing page sit on one origin
@@ -678,8 +734,10 @@ client's first window is up. It is one step list with two hosts and no copy that
 branches on the host. This reverses plan 10's decision that the installer is
 NSIS chrome with no pages of its own, and it restores `PLATFORM.md` §2 rule 13's
 installer as a `packages/ui` consumer and §3.5's payload streamed with our own
-progress UI. Two questions the answer creates are open: Q122, which technology
-draws the installer, and Q123, whether macOS and Linux get one too.
+progress UI. The two questions the answer created — Q122, which technology draws
+the installer, and Q123, whether macOS and Linux get one too — are both answered
+on 2026-09-06: a signed Tauri bootstrapper on Windows, and the platform
+convention on the other two with the client drawing the same flow.
 
 ### Q118. Can the onboarding flow be re-opened, and from where? *(12, read by 08)*
 
@@ -788,6 +846,253 @@ rule in `AGENTS.md` (`:22`, `:214-216`) and `CLAUDE.md` (`:60-64`) points at
 amend its entries. Every plan's supersedes list is therefore a record of what
 the archived documents say that a reader must not carry forward, not a to-do
 list, and no slice edits either document.
+
+### Q122. Which technology draws the custom installer: Tauri, or NSIS with an embedded browser? *(10 and 12)*
+
+**Why it matters.** Q117 makes the Windows installer a signed program of ours
+that must open our design about a second after a double click, on a machine
+carrying nothing of ours. Two shapes render `packages/ui` as it is written. A
+Tauri window is four to eight megabytes and its renderer is built exactly as
+`apps/inference/shell/ui` is — that whole surface, React and the design system
+included, compiles to 213 KB in this repository today — but Q114 moves the
+dashboard off Tauri, so "a toolchain already in the tree" stops being an
+argument, and a single-file binary needs `+crt-static` proved on a Windows
+machine with no Visual C++ redistributable. NSIS with an embedded browser
+control is Firefox's proven shape and one artefact instead of two; it costs
+owning an `installer.nsi` of real size and a hand-written bridge, in a plugin
+ecosystem far thinner than Mozilla's in-tree one.
+
+**Recommended.** Tauri, decided by the `+crt-static` experiment that opens 10-6:
+build the window with the C runtime statically linked, copy the one file to a
+Windows machine with no Visual C++ redistributable, and confirm it opens. If it
+does, build on it; if it does not, fall to the NSIS-plus-browser shape rather
+than to an Electron installer or to stock chrome.
+
+**Otherwise.** The NSIS shape from the start — one artefact and one toolchain,
+and a larger script to own. What is not on the table is stock NSIS chrome, which
+is the thing the answer to Q117 rejects.
+
+**Blocks.** 10-6, and 12-1's step list, because which steps the installer can
+draw at all depends on what draws them.
+
+**Decided 2026-09-06.** The recommended answer. Simon: *"default, but what about
+the dashboard moving off tauri? is that the tray icon?"*. The Windows download is
+a **signed Tauri bootstrapper** of four to eight megabytes that draws the first
+onboarding steps while it fetches the NSIS package and runs it silently, its
+renderer built exactly as `apps/inference/shell/ui` is. The `+crt-static`
+experiment opens 10-6 and is the one thing that can send the build to the second
+choice, which is named and priced: Firefox's shape, an NSIS script hosting a
+browser control. **Only one shape is ever built**, so nothing here is a fallback
+branch. One consequence is stated rather than left to be discovered:
+`apps/installer` is a **third workspace root** — its own Cargo workspace with
+`CARGO_TARGET_DIR` outside the repository, and `apps/installer/ui` added to
+`pnpm-workspace.yaml:14` as its only pnpm member — so 10-6 amends
+`AGENTS.md:147-149`, which says two workspaces today. 10-6 therefore becomes
+`[agent]`. Simon's sub-question is not answered by this: it is Q127.
+
+### Q123. Do macOS and Linux get the custom installer too, or the platform convention? *(10 and 12)*
+
+**Why it matters.** On Windows the installer fills the download window with the
+first onboarding steps. macOS has no equivalent window to fill: a downloader
+`.app` is a distributed application in its own right — its own Developer ID
+signature, its own notarisation, its own stapling — on the platform with the
+least verification in the room, and the DMG it would sit inside is fifteen
+seconds every Mac user already knows. Linux has no install step at all: an
+AppImage is one file that runs.
+
+**Recommended.** The convention on both — DMG drag-to-Applications, AppImage —
+with the identical flow drawn by the client on its first run, and the step list
+ordered so its first steps read correctly whether the installer or the client
+draws them: one step list, two entry points, and no copy that branches per
+platform.
+
+**Otherwise.** The macOS signing surface doubles, a second notarised artefact
+joins every release, and Linux still gets nothing, because there is nothing
+there to decorate.
+
+**Blocks.** Nothing in a build order — 10-10 and 10-12 build the convention
+either way. A yes adds a macOS downloader and its notarisation, and it changes
+12-1's step list.
+
+**Decided 2026-09-06.** The recommended answer. macOS keeps the DMG's drag to
+Applications and Linux keeps the single AppImage, and the client draws the
+identical flow on its first run: **one step list, two entry points, and no step
+whose copy branches on the host.** On Windows the bootstrapper draws its first
+steps while the payload arrives and the client continues at the first step whose
+live state is not yet true; on macOS and Linux the client draws the same steps
+from the first one. Windows is therefore the only platform with two entry points,
+and the installer's exclusive step — where the program installs, and the data root
+under it — has no counterpart on the other two, where the convention fixes both.
+Plan 12 owns the step list; plan 10 hands nothing across the boundary but one
+launch argument that is a hint for the window. The rejected option is recorded
+with its trigger: a downloader `.app` on macOS returns if a macOS install turns
+out to be something the client's first window cannot explain.
+
+### Q124. An app needs a capability no model on this machine has — does enabling it offer a download? *(01, read by 02, 07 and 08)*
+
+**Why it matters.** Q08 settles that an app declares a requirement — a kind and
+the capabilities it needs — and that the platform picks the best model on this
+machine that meets it. Nothing yet says what happens when no row meets it. A
+small-tier machine carries the utility model and the 4B chat model and nothing
+that sees images (01-13), so an app that requires vision can be installed there
+and matched to nothing at all. **What a turn does when nothing matches is already
+decided** and is not what this asks: step 4 of role resolution refuses the turn
+with the requirement in words
+(`02-cloud-subscriptions-model-picker.md:906-908`), under either answer here. The
+open surface is the enable card — whether enabling an app that matches nothing
+offers the download that would fix it.
+
+**Recommended.** The enable card names the missing capability and offers the
+smallest curated row that meets it, as a download the user accepts or declines.
+Enabling without it is allowed, and the first turn that needs the capability
+fails with `model_unavailable` naming the capability — an install must never
+pull gigabytes by itself, and a stated gap beats a silent one.
+
+**Otherwise.** The app enables silently and the failure arrives in the middle of
+a conversation; or every tier grows a vision model, and the smallest machines
+carry weights and a projector they may never use.
+
+**Blocks.** Nothing in a build order — the catalogue, the pull job and the tiers
+are the same either way. It settles one thing: what the enable card offers in
+categories 07 and 08. Category 02's refusal stands under either branch.
+
+**Decided 2026-09-06.** The recommended answer, **plus a seam that is stated
+rather than built**. Simon: *"default but we should note that this is the
+opportunity to upsell an eventual cloud product, when the user cannot run it, not
+something we build now but to keep in mind when initially building this"*.
+
+`resolve()` answers `no_match` carrying the missing capability in words **and the
+catalogue rows that meet it** — the smallest curated row per missing capability
+first (`01-inference-engine.md:987-998`). The matcher returns the same pair, and
+`GET /inference/models` carries it as one entry per **installed** app: either
+`{ model, chosen }` or `{ model: null, reason, candidates }`
+(`02-…:1164`). The enable card names the gap and offers those rows with a
+**Download** each: the Model section draws in the `found` state as well as the
+`enabled` one, so it stands above the Enable button rather than needing a second
+surface (`08-settings-and-ui-polish.md:1107-1126`). Enabling without accepting an
+offer is allowed, and the first turn that needs the capability is refused by name.
+
+**The seam is the offer list's shape.** The candidates are **catalogue rows, never
+a hard-coded local download path**, so a row this machine cannot run locally
+occupies the same place in the same words with no client change — which is where a
+first-party Hearthscale cloud row would be offered the day one exists. Nothing is
+built for it now: plans 01, 02, 07 and 08 each carry one Deferred row for the
+hosted offering, all behind plan 02's existing trigger, pricing decided. No price
+enters this surface's design, and no plan invents one.
+
+### Q125. Does a model whose vendor publishes no parameter count ever qualify for `delegate`? *(02 and 04)*
+
+**Why it matters.** Q38 puts `delegate` behind a parameter count of a hundred
+billion and above, measured against the `params` a catalogue row carries, and a
+row that states no count withholds the tool, because inventing one would be an
+invented default. A local GGUF states its size, and an open-weight cloud row can
+be stated from its publisher's own figure. No closed vendor publishes a count
+for its own models, so as the rule stands subagents run on a 120B open-weight
+model and never on a ChatGPT subscription — which reads backwards against the
+reason for the bar, that such a model is hard to run locally.
+
+**Recommended.** The two plans differ, and both readings are worth Simon's eye.
+Plan 02 recommends that **the count decides, exactly as written**: the
+maintained model table carries a row only where the vendor publishes a number, a
+card with no count does not qualify, and a table of our opinions about a model's
+class would be a claim dressed as a fact, stale the day a vendor changes a model
+behind an unchanged id. Plan 04 recommends **one explicit mark beside the
+count**: the maintained table marks a hosted row "strong enough to run a
+subagent", set by a person and never derived, and `admitTools` admits a
+`minParams` tool on a row carrying the mark or a count above the bar — two
+inputs, both stated, neither invented.
+
+**Otherwise.** Under the count alone, `delegate` is a local and open-weight
+capability only, and a person on a subscription model never sees it. Under the
+mark, the gate reads our judgement, which goes wrong quietly rather than loudly.
+
+**Blocks.** Nothing. `ModelCard.params` lands in 02-1 either way; the answer
+changes 04-8's gate and the maintained model table's contents.
+
+**Decided 2026-09-06.** Neither of the two branches the plans wrote: **an absent
+count is read as the vendor's silence on a hosted card, and it qualifies.** Simon:
+*"when a model does not carry a param count, it is likely coming from a codex sub
+or other source, or its a cloud model that means its big and powerful so it should
+have all the things enabled including delegate"*.
+
+`delegate`, and every other strength-gated capability, is admitted on a card at or
+above a hundred billion parameters **and** on a `location: 'cloud'` card carrying
+no count at all. **A card that runs on a machine is the other case:** a local GGUF
+always states its size from its own metadata, and a bring-your-own runtime row —
+Ollama, LM Studio — that reports none has a gap rather than a vendor's position, so
+it withholds. `admitTools` therefore takes the row's `params` and one boolean for
+whether the row is hosted, and reads nothing else about where a model runs
+(`04-ash-agent-harness.md:1085-1094`). That boolean is `ModelCard.location ===
+'cloud'`, and it is the one place any gate reads `location` — only ever to widen,
+never to withhold (`02-…:989-996`).
+
+**No mark of ours joins the table.** The maintained model table carries a count
+where the vendor publishes one and `null` where it does not, and it gains no
+"strong enough to run a subagent" field: that would be a table of our opinions,
+stale the day a vendor changes a model behind an unchanged id. The parameter
+strings the two local runtimes already publish are read as raw counts —
+Ollama's `details.parameter_size` and LM Studio's `params_string`.
+
+### Q126. Does `github-pulls` publish agent tools at all, when the catalogue's other GitHub row already gives an agent read-only pull requests? *(06, read by 07)*
+
+**Why it matters.** Q109 moves the pull-request plugin into the marketplace,
+which puts it beside plan 07's `github` connector — the GitHub MCP server with
+`X-MCP-Toolsets: repos,issues,pull_requests` and `X-MCP-Readonly: true`. A user
+browsing then sees two GitHub rows, and an agent can read a pull request through
+either, behind two credentials and two consent cards.
+
+**Recommended.** Keep 06-13. The plugin holds a working pasted token for its
+panel either way, so publishing its five read tools costs one manifest field and
+no second credential, and it is the path that works before the Hearthscale
+GitHub App is registered — an identity plan 07 still needs. The catalogue then
+carries one connector row for repositories and issues and one plugin row for the
+pull-request panel, and each browse description says so.
+
+**Otherwise.** The plugin's `publishes` block and 06-13 are deleted, the panel
+keeps its token, and an agent reads pull requests only through plan 07's
+`github` connector.
+
+**Blocks.** Nothing; it deletes one manifest field and one slice, or keeps both.
+
+**Decided 2026-09-06.** Not the recommendation, and further than the alternative:
+**there is no pull-request surface at launch at all.** Simon: *"i think we should
+just remove this github pulls entirely for now, we just create the github mcp
+connector and thats it, it can be enabled with everything it offers by a user,
+lets not do more than that for github"*.
+
+The `github-pulls` plugin is removed from the launch entirely — no plugin, no
+panel, no agent tools, no registry row, and no repository to publish it from.
+"Pull requests in the sidebar", one of the three lines plan 06 was asked for, is
+recorded as **dropped by decision** rather than quietly missing, and a
+pull-request surface of any kind sits in plan 06's Deferred with the trigger "a
+user asks to review pull requests inside the product".
+
+**GitHub is one MCP connector, and the entry narrows nothing.** Read against
+"everything it offers", `X-MCP-Toolsets` and `X-MCP-Readonly` come off the entry —
+each would decide once, for every user and every model, which half of GitHub the
+product can reach — the transport URL becomes the all-toolsets endpoint
+`https://api.githubcopilot.com/mcp/x/all`, and the one header left is
+`X-MCP-Lockdown: true`, which removes no tool: it hides issue and comment text
+written by accounts without push access, which a 7–14B model reads as
+instructions. Three consequences follow and are stated: the write tools arrive
+`mutating` from the server's own `readOnlyHint`, so a GitHub write meets the
+permission level's card like any other mutating call; whether the served
+definitions fit is a property of the model, and the tool budget refuses a turn by
+name when they do not, which is what the connector page's per-tool switches are
+for; and the install pins what is served on first sight. The connector GitHub App
+is therefore registered with the repository, issue and pull-request permissions
+the server's write tools need, not read-only ones — the App's own permissions and
+the repositories the user picks are the only bound.
+
+**What moves.** Plan 06 loses four slices: 06-11, 06-12 and 06-13 (the plugin and
+its connector) and 06-10 (`contributes.settings`), whose only launch consumer was
+the plugin's token field — building a typed field union and an app-secret route
+with no declaring app is the stub principle 2 forbids, so it goes to Deferred
+under canon's own trigger, "the first app declares it". Old 06-14 becomes 06-10,
+and plan 06 is ten slices, every one `[agent]`. Plan 04's `recommends` loses the
+row and names no GitHub plugin. Plan 07's registry seed is three rows — the GitHub
+connector, Ash, and Ash's artifacts plugin. Plan 12 has no pull-request step. The
+diff viewer and the terminal are untouched.
 
 ---
 
@@ -1664,11 +1969,12 @@ subagents should probably not be used unless it's like a 120+B param model which
 is hard to run locally"*. A catalogue row therefore carries the model's own
 parameter count — read from GGUF metadata for a local model, and from a
 maintained model table in our source for a cloud or subscription row — and
-`admitTools` withholds `delegate` below a hundred billion. A row that states no
-count withholds the tool, because a number invented for a missing input is what
-principle 3 forbids. `AppToolDecl.minParams` is how a tool declares the bar, and
-Ash declares it on `delegate` alone. What a hosted model with no published count
-does is Q125.
+`admitTools` withholds `delegate` below a hundred billion.
+`AppToolDecl.minParams` is how a tool declares the bar, and Ash declares it on
+`delegate` alone. What a hosted model with no published count does is Q125,
+answered the same day: on a `location: 'cloud'` card the absent count is the
+vendor's silence and it admits the tool, while a row that runs on a machine and
+states no count still withholds it.
 
 ### Q39. Do `@` mentions reach outside the session's workspace?
 
@@ -1923,11 +2229,13 @@ already lives in the panel.
 slice for a second row family.
 
 **Blocks.** Nothing while the recommendation stands; answered otherwise it
-reshapes 06-2, 06-6, 06-9, 06-11 and 06-12 and adds one slice.
+reshapes 06-2, 06-6, 06-9 and the two slices that built the pull-request plugin
+and its panel (slices Q126 removed), and adds one slice.
 
 **Decided 2026-09-05.** The recommended answer. “In the sidebar” is the right
-panel: the terminal and the pull-request pane are right-panel tabs, and the
-left column keeps its session rows.
+panel: the terminal and the diff viewer are right-panel tabs, and the left
+column keeps its session rows. Q126 (2026-09-06) removed the pull-request pane,
+so the right panel carries the diff viewer and the terminal alone.
 
 ### Q51. GitHub credentials: a pasted fine-grained token, or the OAuth device flow?
 
@@ -1940,10 +2248,12 @@ two paths may be able to share one registration.
 hosted client, no polling, nothing to register.
 
 **Otherwise.** The plugin gains the device-flow poll and the settings page gains
-a code screen, and the paste field is deleted rather than kept. 06-11 becomes
-`[blocked: a registered GitHub OAuth app with device flow enabled]`.
+a code screen, and the paste field is deleted rather than kept. The plugin's own
+slice becomes `[blocked: a registered GitHub OAuth app with device flow
+enabled]`.
 
-**Blocks.** 06-11, 06-12.
+**Blocks.** The slices that built the pull-request plugin and its connector —
+the slices Q126 removed.
 
 **Decided 2026-09-05.** Simon: “default, should just be the same as in claude
 or any coding harness, the user does the mcp auth themselves, needs to install
@@ -1951,6 +2261,17 @@ git and the stuff.” GitHub credentials are a fine-grained token the user
 pastes, held by `ctx.secrets` in the OS keychain; we register no OAuth
 application and run no loopback listener, and `git` on PATH is a stated
 prerequisite rather than a flow we run.
+
+**Superseded 2026-09-06 by Q126.** No app at launch declares a pasted
+credential. The pull-request plugin held the only one, and it is removed with
+its slices, so `contributes.settings` — the typed field union, its renderer and
+the route that writes an app secret — leaves the build order for plan 06's
+Deferred under the trigger “the first app that declares the field”. GitHub
+authorises instead through plan 07's `github` connector, which registers a
+GitHub App and runs the **device authorization grant** in 07-5. What survives of
+this answer is the rule beneath it: the user performs the connector's own
+authorisation, and `git` on PATH stays a stated prerequisite rather than a flow
+we run.
 
 ### Q52. Does Chat ship with the terminal panel offered to everyone?
 
@@ -1996,11 +2317,18 @@ rest.
 ordinary gate, the panel gains a review bar, and the token's required scopes
 grow, which changes the setup copy.
 
-**Blocks.** Nothing; answered otherwise it adds a slice after 06-12.
+**Blocks.** Nothing; answered otherwise it added a slice after the last of the
+pull-request slices Q126 removed.
 
-**Decided 2026-09-05.** The recommended answer. The pull-request panel is
-read-only at launch, “Open on GitHub” covers the rest, and the setup copy asks
-for a read-only token.
+**Moot 2026-09-06, superseded by Q126.** The question lost its subject: no
+pull-request surface ships at launch, so there is no panel to hold read-only, no
+setup copy to write and no token to scope. A pull-request surface of any kind —
+writes included — sits in plan 06's Deferred with the trigger “a user asks to
+review pull requests inside the product”
+(`06-coding-and-workspace-surfaces.md:949`). GitHub writes reach a user only
+through plan 07's `github` MCP connector, where they arrive `mutating` from the
+server's own `readOnlyHint` and meet the permission level's card like any other
+mutating call.
 
 ### Q55. What does "default diff viewer" promise: any session, or an attached repository?
 
@@ -2315,8 +2643,8 @@ from the app store to make sure this is understood, thats the best solution
 tbh.” Ash is not bundled: it is released on GitHub under the MIT licence,
 seeded into `bundled/registry.json` beside the GitHub connector, and installed
 from the marketplace during onboarding. **Q109 (2026-09-06) adds one row per
-plugin Ash publishes, so the shipped seed is four rows: the GitHub connector,
-Ash, `github-pulls` and `artifacts`.**
+plugin Ash publishes and Q126 (2026-09-06) removes the pull-request plugin, so
+the shipped seed is three rows: the GitHub connector, Ash, and `artifacts`.**
 
 ---
 

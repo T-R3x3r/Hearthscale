@@ -600,8 +600,10 @@ is the raw count the file states** — a 4-billion-parameter model reports
 `4022458880`, never `4` — and every plan that reads the field reads that number,
 because a rounded billions figure would be a derived value presented as a
 measurement (§15 rule 7). It is
-data, not policy: category 04 gates `delegate` on it, and a row that carries
-`null` does not qualify, because a count nobody published may not be guessed.
+data, not policy: this plan reports the count the file states and reports `null`
+where none is published, and category 04 owns the `delegate` gate that reads it —
+including what a `null` means there, which is not this plan's to decide. A local
+GGUF always states its own count, so no device row is ever `null`.
 
 **Id namespaces**, one scheme the contract, the log and the UI share: a device
 model is `<publisher>/<model>`; an external runtime's is `ollama:<model>` or
@@ -982,6 +984,18 @@ category 03 decides, never at the deleted `app.hearthscale.com`.
   `params`, `maxContextLength` and the row's location on every catalogue row —
   and `resolve()` is the function category 02's matching sits on. An app reaches
   a model only through a session turn, so every call it causes is disclosed.
+- **A requirement nothing meets answers with the gap and the rows that would
+  fill it** (decided 2026-09-06). `resolve()` answers `no_match` carrying the
+  missing capability in words and the catalogue rows that meet it — the smallest
+  curated row per missing capability first, then any other row in the merged
+  catalogue. The candidates are **rows, never a download path**: whatever the
+  catalogue holds is what can be offered, so a row this machine does not run
+  locally can appear among them without a redesign. Categories 07 and 08 draw
+  those rows on the enable card, which names the missing capability and offers
+  the download the user accepts or declines; enabling without it is allowed, and
+  the first turn that needs the capability is refused by category 02's step 4
+  with the requirement in words. An install never pulls gigabytes by itself, and
+  a stated gap beats a silent one.
 
 ### D14. Deleted and replaced
 
@@ -1029,7 +1043,8 @@ offers the surveyed tier this plan computes.
 **Provides to other categories:** a catalogue with per-model capabilities,
 `params`, `maxContextLength` and the allocated `instance.contextLength`, which
 is everything a requirement is matched against (02's resolver, 04's `delegate`
-gate); a real provider id per turn (02's disclosure, 04's transcript); the
+gate); the `no_match` answer and the candidate rows behind it (07 and 08's
+enable card); a real provider id per turn (02's disclosure, 04's transcript); the
 `model/residency` `PlatformEvent` frame and the SSE that feeds it (08's loading
 states); structured error codes (04's compaction and retry path);
 `capabilities.tools` as the honest input to any per-model tool gating (04); the
@@ -1330,32 +1345,38 @@ before that Mac sees a build.
 
 ## Open questions for Simon
 
-The three questions this plan carried are decided: app-declared models and
-`ctx.models` go and an app declares a requirement instead (2026-09-06, D13);
-macOS and Linux are built blind from Windows and Simon runs the machine checks
-afterwards (2026-09-06, slice 14); no voice capability ships (2026-09-05,
-confirmed 2026-09-06, D11). Every slice is `[agent]`, and nothing in the build
-order waits.
+**One: Q127, which toolkit draws the dashboard shell.** Every question this plan
+carried from its own drafting is decided: app-declared models and `ctx.models`
+go and an app declares a requirement instead (2026-09-06, D13); a requirement
+nothing meets answers `no_match` with the candidate rows, and the enable card
+offers them (2026-09-06, D13); macOS and Linux are built blind from Windows and
+Simon runs the machine checks afterwards (2026-09-06, slice 14); no voice
+capability ships (2026-09-05, confirmed 2026-09-06, D11).
 
-One question is left, and the answer above created it. It holds no slice: this
-plan builds the same catalogue, the same pull job and the same tiers either way.
+**Q127 — does Hearthscale Server's dashboard shell stay on Tauri, as built
+today, or move to Electron?** It is Simon's, and this plan owns it; it is
+written out in full in `OPEN-QUESTIONS.md` under "Still open". It arrived as his
+own sub-question to Q122, and no plan had put the toolkit to him. **This plan is
+written on the Electron branch**, because his Q114 answer says Hearthscale
+Server ships "with its own electron app and tray icon and hearthd"; the
+recommendation in the question is the other branch — stay on Tauri, because
+`apps/inference/shell` compiles today, already draws `packages/ui`, and the Q122
+installer puts a Tauri toolchain in the release whichever way this goes.
 
-1. **An app needs a capability no model on this machine has — does enabling it
-   offer a download?** An app now declares what it needs and the platform picks
-   the best model that meets it. A small-tier machine carries the utility model
-   and the 4B chat model and nothing that sees images (slice 13), so an app that
-   requires vision can be installed there and matched to nothing at all.
-   Recommended: **the enable card names the missing capability and offers the
-   smallest curated row that meets it, as a download the user accepts or
-   declines**; enabling without it is allowed and the first turn that needs the
-   capability fails with `model_unavailable` naming it, because an install must
-   never pull gigabytes by itself and a stated gap beats a silent one. Otherwise
-   the app enables silently and the failure arrives in the middle of a
-   conversation, or every tier grows a vision model and the smallest machines
-   carry weights and a projector they may never use.
-   *Blocks: nothing in this plan's build order. It settles what the enable card
-   offers in categories 07 and 08, and what category 02's requirement matching
-   does when nothing matches.*
+Two passages here flip on the answer and nothing else does: **D12, "The
+dashboard shell is Electron"** — the four Tauri deletions, the Electron main
+that replaces them, and the sentence closing `PLATFORM.md`'s open item — and
+**slice 7, "The dashboard, on an Electron shell"**, its Changes and its Verify.
+Two smaller lines follow them: the supersede entry that closes "The server app's
+UI stack (Tauri today)", which both branches close rather than leave open, and
+the Where-we-stand row naming the native consent dialog in the Tauri shell,
+which a Tauri answer leaves true. The renderer itself
+(`apps/inference/shell/ui`) survives either way; only the main process that
+hosts it changes.
+
+Every slice is tagged `[agent]`, and no slice waits on anything outside the
+repository; **01-7 waits on Q127**. The rest of the build order runs before it
+is answered.
 
 ---
 
@@ -1463,6 +1484,7 @@ what changes on that page is category 02's, not this plan's.
 | **Speech output and hands-free conversation** | Dictation shipped, and a hardware tier that answers inside the conversational budget. Kokoro-82M on sherpa-onnx is the pair, `POST /v1/audio/speech` the route, and a semantic turn detector a third resident model. |
 | **Multiple loaded instances of one model** | Two consumers needing different load configs for the same weights. LM Studio's `loaded_instances` array is the shape to adopt; one slot per model is simpler and probably right. |
 | **Embeddings as a product capability, and `POST /v1/embeddings` with it** | The first memory work (§10 already says so). `llama-server` serves the route already; `hearthd` proxies it when something calls it, and not before. |
+| **A Hearthscale cloud row among the enable card's candidates**, for the machine that cannot run the capability itself | Pricing decided and plan 03's account able to mint a key; the endpoint itself is plan 02's Deferred. The candidates are catalogue rows already (D13), so a hosted row costs one more row in the merged catalogue and no new surface. |
 | **A datacenter engine (vLLM, SGLang)** | The enterprise GPU-server shape, which is a different product. |
 | **`model.yaml` / modelyaml.org adoption** | The LM Studio catalogue becoming worth consuming directly, and the spec leaving Draft. |
 | **Per-app *load settings* for a model** | Two apps that disagree about how one model is loaded — a context length, an offload. Which model an app uses is not deferred and not this: the app declares a requirement, the resolver picks a row, and its settings page holds the choice (D13). Load settings are one resident instance's, so two apps disagreeing needs a product answer about who wins. |

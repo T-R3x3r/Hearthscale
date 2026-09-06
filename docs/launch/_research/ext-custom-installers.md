@@ -26,11 +26,15 @@ this digest is only how such a thing is built.
 **What that reverses.** Three written positions change, and they should change
 together or the plans contradict each other:
 
-| Where | What it says today |
+Line numbers are deliberately absent: all three positions have since been
+rewritten on the decision, so each is named by its document and its heading, and
+the column records what it said before the reversal.
+
+| Where | What it said before this decision |
 | --- | --- |
-| `10-distribution-updates-performance.md:352` | *"**Deleted and replaced.** `PLATFORM.md` §3.5's family installer… A bespoke installer costs its own UI, its own payload host, its own signature check and its own update protocol."* |
-| `OPEN-QUESTIONS.md:363` (Q117) | Recommended answer: hand-over — *"The installer shows no page of its own."* The decision takes the **Otherwise** branch instead. |
-| `12-onboarding.md:189` (C4) and `:203` (C7) | *"It is not a fourth rendering surface"*, and the one shape that keeps canon true is hand-over. |
+| Plan 10, the packaging decision that struck `PLATFORM.md` §3.5's family installer | *"**Deleted and replaced.** `PLATFORM.md` §3.5's family installer… A bespoke installer costs its own UI, its own payload host, its own signature check and its own update protocol."* |
+| `OPEN-QUESTIONS.md`, Q117 — "Is the installer literally one surface with onboarding, or does it hand over?" | Recommended answer: hand-over — *"The installer shows no page of its own."* The decision takes neither branch: one surface, and the installer is ours. |
+| Plan 12, constraints **C4** ("Both hosts draw from `packages/ui`") and **C7** ("The installer never becomes a second product") | *"It is not a fourth rendering surface"*, and the one shape that keeps canon true is hand-over. |
 
 **What it restores.** Both restored sentences are canon that plan 10 struck,
 so the decision moves the product back towards `PLATFORM.md`, not away from it:
@@ -323,7 +327,8 @@ needs its own Developer ID signature, its own notarisation and its own
 stapling, and any embedded helper inside it must be signed too or notarisation
 fails ([Revenera on notarisation](https://www.revenera.com/blog/software-installation/apples-application-notarization-for-macos/)).
 It doubles the macOS signing surface for a platform this project cannot yet
-verify on at all (`OPEN-QUESTIONS.md:40`, Q103).
+verify on at all (`OPEN-QUESTIONS.md`, Q103 — "Which Mac and which Linux machine
+is everything verified on, and is the Apple membership current?").
 
 **A `.pkg` cannot be restyled.** `Installer.app` owns the chrome; a
 `Distribution` XML plus an `InstallerPlugin` bundle can add a *pane*, not
@@ -601,6 +606,18 @@ it produces is unchanged.
 
 ## Open questions for Simon
 
+**Answered 2026-09-06.** Items 1 and 2 became Q122 and Q123 and are decided:
+**Q122** takes the recommendation — a signed Tauri bootstrapper, decided by the
+`+crt-static` experiment that opens 10-6, with NSIS-plus-embedded-browser as the
+named **second choice**; only one shape is ever built, so neither is a fallback
+branch beside the other. **Q123** takes the recommendation too — DMG on macOS,
+AppImage on Linux, with the client drawing the identical flow on first run.
+Items 3 to 6 are settled inside plans 10 and 12 rather than by a question: the
+step split, the repeated sandbox offer, the single download button and the
+bootstrapper's one lifetime are all written there. The items stand below as the
+survey's own reasoning, with their slice numbers corrected to plan 10's build
+order.
+
 1. **Which technology draws the bootstrapper: Tauri, or NSIS with an embedded
    browser?** Tauri is already in the tree, renders our design system unchanged
    and shares a workspace with `hearthd`; its risk is the single-file
@@ -608,8 +625,8 @@ it produces is unchanged.
    artefact instead of two; its cost is owning an `installer.nsi` and a
    hand-written bridge, in a plugin ecosystem far thinner than Mozilla's
    in-tree one. *Recommended:* Tauri, decided after the `+crt-static`
-   experiment, with NSIS-plus-browser as the named fallback if it fails.
-   *Blocks:* 10-4, and 12-1's step list.
+   experiment, with NSIS-plus-browser as the named second choice if it fails.
+   *Blocks:* 10-6, and 12-1's step list.
 
 2. **Do macOS and Linux get a custom installer too, or the platform convention
    with onboarding inside the client?** A macOS downloader `.app` needs its own
@@ -618,7 +635,7 @@ it produces is unchanged.
    install step to decorate at all. *Recommended:* the convention on both —
    DMG drag-to-Applications, AppImage — with the identical flow drawn by the
    client. *Otherwise:* the macOS signing surface doubles and Linux still gets
-   nothing. *Blocks:* 10-9, 10-10 and 12-1.
+   nothing. *Blocks:* 10-10, 10-12 and 12-1.
 
 3. **Which steps live in the bootstrapper, and which wait for the client?**
    Four steps cannot move — the account, the model bundle, Ash's marketplace
@@ -641,7 +658,7 @@ it produces is unchanged.
    no download at all leaves an air-gapped or proxy-blocked machine with
    nothing. *Recommended:* one button, and `/docs/install/` names the versioned
    package for the rare case — documentation, not a second product surface.
-   *Blocks:* 10-7's asset-name contract and plan 11's install page.
+   *Blocks:* 10-8's asset-name contract and plan 11's install page.
 
 6. **Does the bootstrapper ever run again?** It could be the repair and the
    reinstall path, since it already resolves, verifies and installs the latest

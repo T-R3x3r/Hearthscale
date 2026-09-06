@@ -389,18 +389,23 @@ the same account or organisation as the registry and releases repositories, so t
 "Published by" line a stranger reads on the example app's browse card names the account
 the product names everywhere else, and no second identity joins the publishing path.
 
-**Ash's own plugins are marketplace entries too, published from the same account**
-(2026-09-06). Ash uses plugins that are Ash's own — the GitHub pull-request plugin plan
-06 builds, and the artifacts plugin of D-h. None of them ships inside the client. Each is
-its own registry entry, released exactly as Ash is, and each sits in **its own
-repository**, because the publish signal is a release whose tag is the manifest's
-`version` (`_research/ext-marketplace-publishing.md` §7.1) and two products sharing one
-repository would collide on tags. Ash's manifest `recommends` them, so a person installing
-Ash is offered them in the same step, and each also installs on its own and attaches to
-any other app — Ash need not be installed for a plugin of Ash's to be useful. What stays
-inside the client is what is platform-level and nothing else: `installBundledApps`
-(`boot.ts:453`) installs `bundled/browser` and the `schedules` plugin plan 07 ships.
-Being first-party is not a reason to be bundled; being part of the platform is.
+**A plugin of Ash's is a marketplace entry too, published from the same account**
+(2026-09-06). Ash publishes one — the artifacts plugin of D-h — and it does not ship
+inside the client. It is its own registry entry, released exactly as Ash is, and it sits
+in **its own repository**, because the publish signal is a release whose tag is the
+manifest's `version` (`_research/ext-marketplace-publishing.md` §7.1) and two products
+sharing one repository would collide on tags. Ash's manifest `recommends` it, so a person
+installing Ash is offered it in the same step, and it also installs on its own and
+attaches to any other app — Ash need not be installed for a plugin of Ash's to be useful.
+What stays inside the client is what is platform-level and nothing else:
+`installBundledApps` (`boot.ts:453`) installs `bundled/browser` and the `schedules` plugin
+plan 07 ships. Being first-party is not a reason to be bundled; being part of the platform
+is.
+
+**Ash recommends no GitHub plugin** (2026-09-06). GitHub reaches an agent through plan
+07's `github` MCP connector alone, which a person enables with every toolset that server
+offers. There is no pull-request plugin to publish, to recommend or to install, no
+pull-request panel, and Ash's `recommends` names no GitHub entry.
 
 **A machine with no network installs nothing, and says so** (2026-09-06). A machine that
 cannot reach the marketplace opens the product with no app, no session and nothing to type
@@ -499,12 +504,13 @@ over it **refuses the turn** instead of dropping what does not fit.
 So the harness is one function, `admitTools`, in `packages/platform/src/harness.ts`:
 
 ```
-admitTools(tools, { contextTokens, params })
+admitTools(tools, { contextTokens, params, hosted })
   -> { tools; dropped: { connector, tools, tokens }[]; withheld: { name, minParams }[];
        mandatoryTokens; budgetTokens; refusal }
 
 1. A declared tool whose `minParams` is above the model's `params` is withheld before
-   anything is measured, and a model row carrying no `params` withholds it too (D-i).
+   anything is measured. A row that states no `params` admits the tool when the row is
+   hosted and withholds it when the model runs on a machine (D-i).
 2. budget    = floor(contextTokens * TOOL_BUDGET_FRACTION)
    mandatory = every admitted tool whose origin is not 'connector'  // core + the app's own
    cost(t)   = ceil(JSON.stringify(t.definition).length / 4)        // today's measure
@@ -555,10 +561,12 @@ generic model calls tools and meets the `tools` capability. A generic model with
 window already gets a small budget, and that is enough. Adding a second rule for it would
 be a judgement number with nothing measured behind it.
 
-**`location: 'cloud'` is disclosed, not enforced.** `admitTools` does not read it, and
-where a model is hosted is **not an axis**: no tool is withheld from a model because it
-runs somewhere else, and the axes are the model's own capability, its window and its size
-— what decides what it can hold and what it can do with it. The fact that a turn ran on a
+**`location: 'cloud'` is disclosed, not enforced.** `admitTools` reads it in one place
+only — a row that states no parameter count, where being hosted is what makes the absence
+a published fact rather than a gap (D-i) — and where a model is hosted is **not an axis**:
+no tool is withheld from a model because it runs somewhere else, and the axes are the
+model's own capability, its window and its size — what decides what it can hold and what
+it can do with it. The fact that a turn ran on a
 cloud provider is disclosed instead: the chip marks the model,
 `AssistantEntry.inference` records the provider on every turn, and plan 02 owns the
 copy. A person who picks a cloud model in the picker picks it deliberately, and silently
@@ -580,6 +588,10 @@ input."
   is the app's own statement of what it needs (D-a), so a model failing it is refused, not
   accommodated.
 
+A missing parameter count is not a fourth input, and it never fails a turn: D-i reads it
+by where the row comes from rather than by a default, and it withholds one declared tool
+at most.
+
 **Order of resolution inside `runSessionTurn`**, complete, replacing today's order:
 
 ```
@@ -590,7 +602,8 @@ info      = inference.resolve(model)                       // plan 01
             -> fails the app's agent.model requirement     -> refuse, card names the lack
 ctx       = info.contextLength                             // not the first chat model's
 all       = await agent.tools(sessionId)
-admitted  = admitTools(all, { contextTokens: ctx, params: info.params })
+admitted  = admitTools(all, { contextTokens: ctx, params: info.params,
+                              hosted: info.location === 'cloud' })
             -> admitted.refusal                            -> refuse, as §8's ladder ends today
 prompt    = await agent.prompt(sessionId, { contextTokens: ctx, tools: admitted.tools })
 compacted = await maybeCompact(store, sessionId, prompt, { contextTokens: ctx, … })
@@ -1060,16 +1073,25 @@ Against the session model as it is:
   parameters**. The seam is declarative, because nothing in the platform may know an app's
   tool by name (D-a): `AppToolDecl` (`packages/contract/src/app.ts:30-39`) gains
   `minParams?: number` — the smallest model the tool is offered on, as a **raw parameter
-  count** — the unit plan 01's catalogue row states (`01-inference-engine.md:597-604`), so
-  a 4-billion-parameter row reads `4022458880` and not `4`. `admitTools`
-  withholds a declared tool whose `minParams` is above it. **A row that states no `params`
-  withholds the tool**, because a missing count is a missing input and nothing is invented
-  from it. Ash declares `minParams: 100_000_000_000` on `delegate` and on nothing else, so a
-  7-billion-parameter model simply has no such tool and the model is never told about one.
-  The chip's harness row names the withheld tool and the size it asks for, so the absence
-  is legible rather than mysterious. `minParams` is not a consented fact: it withholds a
-  tool and never grants one, so `consentedFacts` (`packages/contract/src/app.ts:306-331`)
-  is unchanged and no enable card gains a line for it.
+  count**, the unit plan 01's catalogue row states, so a 4-billion-parameter row reads
+  `4022458880` and not `4`. `admitTools` withholds a declared tool whose `minParams` is
+  above the row's count. Ash declares `minParams: 100_000_000_000` on `delegate` and on
+  nothing else, so a 7-billion-parameter model simply has no such tool and is never told
+  about one. The chip's harness row names the withheld tool and the size it asks for, so
+  the absence is legible rather than mysterious. `minParams` is not a consented fact: it
+  withholds a tool and never grants one, so `consentedFacts`
+  (`packages/contract/src/app.ts:306-331`) is unchanged and no enable card gains a line
+  for it.
+- **A hosted row that states no count admits the tool** (2026-09-06). No closed vendor
+  publishes a parameter count for its own models, so on a subscription or cloud row the
+  absence is what the vendor states and not a number we failed to read, and a model
+  reached that way is above the bar by the same reasoning that set the bar — a model of
+  that size is hard to run locally. A model that runs on a machine is the other case: a
+  GGUF always states its own size, so a device or paired row without a count does not
+  exist, and a bring-your-own runtime whose row reports none has a gap rather than a fact
+  and **withholds** the tool. `admitTools` therefore takes the row's `params` and one
+  boolean for whether the row is hosted, and reads nothing else about where the model
+  runs.
 - **Asks.** A child's tool call raises its ask in the **child's** session, where the
   card's context is correct. The parent's spawn card shows a live "needs you" count from
   the `ask/opened` and `ask/closed` events the shell already handles, and clicking it
@@ -1111,10 +1133,10 @@ the document that holds the platform token.
 
 | From | What |
 | --- | --- |
-| 01 — inference engine and models | A resolved `ModelInfo` for the **session's** model, per turn, before the first token, with a **non-zero `contextLength` on every catalogue row**; `contextTokens` taken from that model rather than the bundle's first chat model (`inference.ts:184`). `HEARTHSCALE_CTX` must override **that** resolved window, so compaction and tool admission read one number. Without all three the harness measures the wrong model. Also `params` — the raw parameter count the GGUF states — on every local catalogue row that states one, which is what `minParams` is measured against, and the deletion of `AppModel`, `AppProvider` and `ctx.models` (`packages/contract/src/app.ts:106`, `:121`, `:168-169`) in 01-12, so an app declares a requirement and never a model. Plan 01 also owns the core `turn` prompt layer that states where a turn ran, which D-a's persona no longer claims. |
-| 02 — cloud, subscriptions and the model picker | The merged catalogue served through the platform, `body.model` validated against it, a real window on every cloud row (`hearthd` publishes `context_length: 0` today), and the model chip menu that hosts the harness row. Also the `agent.model` block's shape, the capability flags a requirement is matched against (`tools`, `vision`) on every catalogue row, the resolver that picks the best model on this machine meeting an app's requirement, the per-app choice on an app's settings page, and `params` for cloud and subscription rows from the maintained model table. Plan 02 also owns the copy that marks a cloud model on the chip, which is the whole of what this plan does about where a model runs. |
+| 01 — inference engine and models | A resolved `ModelInfo` for the **session's** model, per turn, before the first token, with a **non-zero `contextLength` on every catalogue row**; `contextTokens` taken from that model rather than the bundle's first chat model (`inference.ts:184`). `HEARTHSCALE_CTX` must override **that** resolved window, so compaction and tool admission read one number. Without all three the harness measures the wrong model. Also `params` — the raw parameter count the GGUF states — on **every** device row, which is what `minParams` is measured against and why a locally-run model never reaches the harness without a size (D-i), and the deletion of `AppModel`, `AppProvider` and `ctx.models` (`packages/contract/src/app.ts:106`, `:121`, `:168-169`) in 01-12, so an app declares a requirement and never a model. Plan 01 also owns the core `turn` prompt layer that states where a turn ran, which D-a's persona no longer claims. |
+| 02 — cloud, subscriptions and the model picker | The merged catalogue served through the platform, `body.model` validated against it, a real window on every cloud row (`hearthd` publishes `context_length: 0` today), and the model chip menu that hosts the harness row. Also the `agent.model` block's shape, the capability flags a requirement is matched against (`tools`, `vision`) on every catalogue row, the resolver that picks the best model on this machine meeting an app's requirement, the per-app choice on an app's settings page, and `params` for cloud and subscription rows from the maintained model table — `null` where the vendor publishes none, with no second mark beside it, because a hosted row with no count admits a `minParams` tool (D-i). Also the card's `location`, which the harness reads as one boolean and for nothing else. Plan 02 also owns the copy that marks a cloud model on the chip, which is the whole of what this plan does about where a model runs. |
 | 05 — permissions and approvals | The `sessions.spawn` grant row on the Permissions page's "Other" list, which this plan gives its first minting path. |
-| 07 — plugins, connectors and marketplace | The registry seed that carries Ash **and Ash's own plugins — the GitHub plugin and the artifacts plugin**, each its own entry — and a marketplace that installs them on a first run, offering an app's `recommends` in the same step; without it Ash reaches no machine and D-h's panel reaches no app. Also a stable attachment order, which is the order `admitTools` walks connectors in, and the bind card's measured per-connector cost, which is the measurement `GET /session/:id/harness` reports. |
+| 07 — plugins, connectors and marketplace | The registry seed that carries Ash **and the artifacts plugin**, each its own entry — and a marketplace that installs them on a first run, offering an app's `recommends` in the same step; without it Ash reaches no machine and D-h's panel reaches no app. Also a stable attachment order, which is the order `admitTools` walks connectors in, and the bind card's measured per-connector cost, which is the measurement `GET /session/:id/harness` reports. |
 | 08 — settings and UI polish | A Skills page over the session-less `GET /skill` slice 5 builds. Also what every settings page reads with no app installed at all. |
 | 09 — design system | The vocabulary: the class names and tokens for `Diagram`, `Chart` and `ArtifactCard`, the three new icon roles listed below, and the transcript's Remix line roles this plan lets an app name (D-j). **The components themselves are built in this plan**, in slices 2 and 7, each with its `CLASSES.md` row and its `.design-sync/config.json` row in the same commit and `packages/ui` rebuilt. |
 | 12 — onboarding | The step that installs Ash from the marketplace and ends on its enable card. Nothing in the platform enables an app by itself, so onboarding is how Ash reaches a person's machine and the card is how it is consented to. |
@@ -1355,8 +1377,9 @@ their `ctx.sessions` members in `app-host.cjs`; `sessions.context`, `onRewound` 
 `app:<target>` minted on the first spawn into another app;
 `uses: ["sessions", "sessions.spawn"]` added to Ash's manifest; a
 `delegate({ task, title, app? })` tool in Ash's manifest and backend with
-`timeoutMs: 630000` and `minParams: 100_000_000_000`; `AppToolDecl.minParams` in the contract and in
-`app.schema.json`, the withholding rule in `admitTools`, and `params` and `withheld` on
+`timeoutMs: 630000` and `minParams: 100_000_000_000`; `AppToolDecl.minParams` in the
+contract and in `app.schema.json`, the withholding rule in `admitTools` with its
+hosted-row admission, and `params` and `withheld` on
 `GET /session/:id/harness` — the rule lands with its only declarer and never before it;
 `Sidebar.tsx` gains the `subagent` row kind and its height constant; `ChatView` gains the
 spawn card.
@@ -1371,9 +1394,11 @@ app's principal, and the row appears in Permissions under "Other". Ask a child t
 delegate; the tool returns `sessions.depth` and the model says so in words. Ask for five
 children; the fifth is refused by name. Delete the parent while two children are live;
 both children go with it and `GET /session?spawnedBy=` returns nothing. Switch the session
-to a model whose row carries fewer than 100 billion parameters, and then to one whose row
-carries no count at all: in both, `delegate` is absent from the request, the model never
-mentions it, and the chip's harness row names the tool and the size it asks for.
+to a model whose row carries fewer than 100 billion parameters, and then to a
+bring-your-own runtime row that carries no count at all: in both, `delegate` is absent
+from the request, the model never mentions it, and the chip's harness row names the tool
+and the size it asks for. Switch to a hosted model whose row carries no count; `delegate`
+is in the request and a child session runs on it.
 
 **9. Interactive artifacts, as a plugin of Ash's. [agent]**
 *Goal:* an artifact that runs, and any app can have one.
@@ -1408,28 +1433,12 @@ Ash and confirm the plugin still installs and still serves the other app.
 
 ## Open questions for Simon
 
-Everything this plan asked on 2026-09-05 is answered and stated above as a decision: the
-id is `ash`, depth is 1 and fan-out is 4, Ash's repository belongs to the account that
-owns the registry, and a first run with no network shows the offline state and installs
-nothing. One question the answers create is open.
-
-**1. What qualifies a hosted model for `delegate`, when its vendor publishes no parameter
-count?**
-*Blocks nothing in this plan; it decides whether `delegate` ever appears on a
-subscription or cloud model.*
-Delegation is offered at 100 billion parameters and above, measured against the `params`
-a catalogue row carries, and a row that states no count withholds the tool (D-i), because
-inventing one would be an invented default. A local GGUF states its size and an
-open-weight cloud row can be stated from its publisher's own figure. The frontier hosted
-models — the ones a person is most likely to want a subagent on — publish no parameter
-count at all, so as the rule stands `delegate` appears on none of them, which is the
-opposite of what the rule is for.
-*Recommended:* the maintained model table carries one explicit mark for a hosted row —
-"strong enough to run a subagent" — set by a person and never derived, and `admitTools`
-admits a `minParams` tool on a row that carries the mark or a count above the bar. Two
-inputs, both stated, neither invented, and a local row still qualifies on its real size.
-*Otherwise:* `delegate` is a local-model and open-weight capability only, and a person on
-a subscription model never sees it.
+None. Everything this plan asked is answered and stated above as a decision: the id is
+`ash`, depth is 1 and fan-out is 4, Ash's repository belongs to the account that owns the
+registry, a first run with no network shows the offline state and installs nothing, a
+hosted row that publishes no parameter count is large enough to delegate (2026-09-06),
+and GitHub reaches an agent as one MCP connector rather than as a plugin of Ash's
+(2026-09-06). Every slice in the build order is `[agent]`.
 
 ---
 

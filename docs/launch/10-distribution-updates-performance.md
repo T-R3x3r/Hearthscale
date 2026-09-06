@@ -553,8 +553,8 @@ sections, and `/S` runs every one of them. Under `/S` the package does not
 launch the app, which is why step 5 is ours: the installer chooses the moment
 its own window gives way.
 
-**WebView2 is a prerequisite, not a fallback.** Both candidate technologies
-host a WebView2 window. Windows 11 carries the runtime and most Windows 10
+**WebView2 is a prerequisite, not a fallback.** The installer's window is a
+WebView2 window. Windows 11 carries the runtime and most Windows 10
 machines do; where the registry probe finds none, the installer runs
 Microsoft's 2 MB `MicrosoftEdgeWebview2Setup.exe /silent /install` first. That
 is one short unstyled moment on a small minority of machines, with one outcome
@@ -571,21 +571,34 @@ argument is a hint for the window it opens, never a fact about the user. A
 machine that loses power mid-install resumes correctly because nothing was
 remembered.
 
-**Which technology draws it is open (Q122).** The research recommends a Tauri
-window — four to eight megabytes, rendering `packages/ui` unchanged — after a
-`+crt-static` single-file experiment on a clean Windows machine, with Firefox's
-NSIS-plus-embedded-browser shape as the named second choice if that experiment
-fails. Plan 01's move of the dashboard to Electron removes the Tauri crate this
-repository builds today, so "a toolchain already in the tree" is no longer an
-argument for it; the size and the design are.
+**A Tauri window draws it, decided 2026-09-06.** Four to eight megabytes, and
+its renderer is built exactly as `apps/inference/shell/ui` is — Vite,
+`@hearthscale/ui`, one HTML entry — so `packages/ui` renders as written and
+there is no second design vocabulary to keep in step. Slice 6 opens with the
+`+crt-static` single-file experiment on a Windows machine carrying no Visual
+C++ redistributable, because a bootstrapper that needs a redistributable is not
+a bootstrapper; Firefox's NSIS-plus-embedded-browser shape is the named second
+choice if that one file does not open, and only one shape is ever built. The
+Windows release leg already runs `cargo` for `hearthd`, so the installer adds a
+crate to a build that has the toolchain, not a toolchain to the build.
 
-**macOS keeps the DMG and Linux keeps the AppImage.** A macOS downloader `.app`
-is a distributed application in its own right — its own Developer ID signature,
-its own notarisation, its own stapling — which doubles the macOS signing
-surface on the platform with the least verification; an AppImage has no install
-step to decorate at all. On both, the first pixel Hearthscale draws is the
-client's first window and the whole flow runs there. Q123 asks whether that
-stands.
+`apps/installer` is a **third workspace root**: its own Cargo workspace, built
+with `CARGO_TARGET_DIR` outside the repository by the same house rule as
+`apps/inference`, with `apps/installer/ui` added to `pnpm-workspace.yaml:14`
+beside `apps/inference/shell/ui` as its only pnpm member. `AGENTS.md:147-149`
+says two workspaces today, and slice 6 is where that sentence names three.
+
+**macOS keeps the DMG and Linux keeps the AppImage, decided 2026-09-06.** A
+macOS downloader `.app` is a distributed application in its own right — its own
+Developer ID signature, its own notarisation, its own stapling — which doubles
+the macOS signing surface on the platform with the least verification; an
+AppImage has no install step to decorate at all. On both, the first pixel
+Hearthscale draws is the client's first window and the whole flow runs there.
+So the flow is **one step list with two entry points**: on Windows the
+bootstrapper draws its first steps while the payload arrives and the client
+continues at the first step whose live state is not yet true; on macOS and
+Linux the client draws the same steps from the first one. Plan 12 owns the
+list, and no step's copy branches per platform.
 
 **One button, and the package is documented rather than offered.** The download
 page offers the installer and nothing else. `/docs/install/` names the versioned
@@ -1746,14 +1759,17 @@ mark returns with it; press the mark twice quickly and confirm the second press
 is ignored; turn the automatic check off and confirm no further request leaves
 the machine.
 
-**Slice 6 — the Windows installer surface. [needs Simon: Q122]**
+**Slice 6 — the Windows installer surface. [agent]**
 *Goal:* the first thing a user sees is ours, and the payload arrives behind it.
 *Changes:*
-- The `+crt-static` single-file experiment first, because it decides the
-  technology: build a WebView2 window with the CRT statically linked, copy the
-  one file to a Windows machine with no Visual C++ redistributable, and confirm
-  it opens. Q122 is answered on what that shows.
-- `apps/installer` — the window; a renderer built exactly as
+- The `+crt-static` single-file experiment first, because it is the one thing
+  that can send the build to the second choice: build a Tauri WebView2 window
+  with the CRT statically linked, copy the one file to a Windows machine with
+  no Visual C++ redistributable, and confirm it opens. Only if it does not is
+  the NSIS-plus-embedded-browser shape built instead.
+- `apps/installer` — its own Cargo workspace, `apps/installer/ui` added to
+  `pnpm-workspace.yaml:14` and `AGENTS.md:147-149` amended to name three
+  workspaces; the Tauri window; a renderer built exactly as
   `apps/inference/shell/ui` is (Vite, `@hearthscale/ui`, one HTML entry); the
   `latest.yml` read; the download with progress; the `sha512` check; the
   WebView2 registry probe and Microsoft's silent runtime install where it finds
@@ -1927,48 +1943,36 @@ guess that it might be needed.
 
 ## Open questions for Simon
 
-1. **Q122 — which technology draws the Windows installer: Tauri, or NSIS with an
-   embedded browser?**
-   The installer is a signed program that must open our design about a second
-   after a double click, on a machine with nothing of ours on it. Two shapes
-   render `packages/ui` as written. A Tauri window is four to eight megabytes
-   and its renderer is built exactly as `apps/inference/shell/ui` is — that
-   whole surface, React and the design system included, compiles to 213 KB
-   here — but plan 01's move of the dashboard to Electron takes away the Tauri
-   crate this repository builds today, and a single-file binary needs
-   `+crt-static` proved on a machine with no Visual C++ redistributable.
-   NSIS with an embedded browser is Firefox's proven shape and one artefact
-   instead of two; it costs owning an `installer.nsi` of real size and a
-   hand-written bridge, in a plugin ecosystem far thinner than Mozilla's
-   in-tree one.
-   *Recommended:* Tauri, decided by the `+crt-static` experiment that opens
-   slice 6, with the NSIS shape as the named second choice if that experiment
-   fails. Only one shape is ever built, so neither is a fallback branch.
-   *If otherwise:* the NSIS shape from the start, which is one artefact and one
-   toolchain and a larger script to own. What is not on the table is stock
-   chrome, which is the thing your answer rejects.
-   *Blocks:* Slice 6, and plan 12's step list, because which steps the
-   installer can draw at all depends on what draws them.
+**One: Q127, which main process hosts the dashboard renderer.** The two
+questions this plan carried from its own drafting are decided, both on
+2026-09-06. **The Windows download is a signed Tauri bootstrapper** that draws
+the first onboarding steps while it fetches the NSIS package and runs it
+silently, with Firefox's NSIS-plus-embedded-browser shape as the named second
+choice if the `+crt-static` experiment that opens slice 6 fails; only one shape
+is ever built. **macOS keeps the DMG and Linux keeps the AppImage**, and the
+client draws the identical flow on its first run — one step list, two entry
+points, no copy that branches per platform. Both are stated in the Design
+section.
 
-2. **Q123 — do macOS and Linux get a custom installer too, or the platform
-   convention?**
-   On Windows the installer fills the download window with the first steps.
-   macOS has no equivalent window to fill: a downloader `.app` is a
-   distributed application in its own right — its own Developer ID signature,
-   its own notarisation, its own stapling — on the platform with the least
-   verification, and the DMG it would sit inside is fifteen seconds every Mac
-   user already knows. Linux has no install step at all: an AppImage is one
-   file that runs.
-   *Recommended:* the convention on both, with the identical flow drawn by the
-   client on its first run, and the step list ordered so its first steps read
-   correctly whether the installer or the client draws them — one step list,
-   two entry points, no copy that branches per platform.
-   *If otherwise:* the macOS signing surface doubles, a second notarised
-   artefact joins every release, and Linux still gets nothing, because there is
-   nothing there to decorate.
-   *Blocks:* nothing in this build order — Slice 10 and Slice 12 build the
-   convention either way. A yes adds a macOS downloader and its notarisation,
-   and it changes plan 12's step list.
+**Q127 — does Hearthscale Server's dashboard shell stay on Tauri, as built
+today, or move to Electron?** It is Simon's, plan 01 owns it, and it is written
+out in full in `OPEN-QUESTIONS.md` under "Still open". Its answer decides which
+main process hosts the dashboard renderer, which this plan packages. **This plan
+is written on the Electron branch**, and five passages carry that branch: "One
+dashboard renderer, two hosts" (:509-521), which states that plan 01's dashboard
+is an Electron program and makes the client's dashboard a window of the client
+on the 120 MB argument; the assumes bullet naming "its own small Electron main
+in Hearthscale Server" (:1540-1543); slice 13's program, "the dashboard's own
+Electron main (plan 01's)" (:1918-1920); the §1 supersession whose "the client
+download … draws the dashboard itself" rests on one runtime being in the tree
+(:1990-1994); and slice 6's third-workspace-root paragraph (:1770-1775), where
+`apps/installer` is the tree's only Tauri crate on the Electron answer and its
+second on the Tauri answer, the two then sharing a toolchain.
+
+**Slice 13 waits on Q127**; it is tagged `[agent]` because this plan is written
+on one branch, not because the branch is settled. Of the rest, none waits on
+Simon: the three that are held are held by an account, a repository and a
+signing identity outside this tree, each named in its tag.
 
 ---
 
@@ -2021,7 +2025,8 @@ not carry forward.
   are deleted; the payload is public.
 - §12, line 1848 — **"api/ the directory service, the download endpoints, the
   waitlist."** The same deletion. §12's tree also names no `.github/`, no
-  `Dockerfile` and no `tools/release/`, all of which this plan adds.
+  `Dockerfile`, no `tools/release/` and no `apps/installer`, all of which this
+  plan adds.
 - §13 Slice 5, line 1953 — **"the sandbox, Windows only"** as the shape of the
   product. macOS and Linux ship at launch; plan 05 builds their providers.
 - §14, line 2191 — **"The Windows code-signing certificate"** as blocked on a

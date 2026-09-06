@@ -1,5 +1,12 @@
 # 11 — Documentation and help
 
+Planned 2026-09-05 against `feat/greenfield` at `60e9f49`, revised 2026-09-06 at
+HEAD `0002c8d`. This is a plan. It contains no implementation code. Simon's
+answers of both rounds are folded in: the decisions dated 2026-09-05 are the
+first, and those dated 2026-09-06 the second.
+
+---
+
 ## The ask
 
 > docs/help markdown based on website and then linking it up the client

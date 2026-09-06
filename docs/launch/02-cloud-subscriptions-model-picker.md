@@ -1,13 +1,15 @@
 # 02 — Cloud, subscriptions and the model picker
 
 Planned 2026-09-05, revised 2026-09-06. Branch `feat/greenfield`, which merges
-to `main` when the rebuild is done. Every decision here is decided: the ones
-dated 2026-09-05 stand as written, and the four that were still pending an
+to `main` when the rebuild is done. **Nothing in this plan is open.** The
+decisions dated 2026-09-05 stand as written; the four that were pending an
 explanation — what an app declares about models, how far the picker reverses
 "they do not pick models", whether a private per-turn MCP adapter fires the
-shelved inward tier, and what a parameter count is for — are decided 2026-09-06
-and dated where they land. The statements in the older documents that this plan
-makes false are listed at the end, under their own heading.
+shelved inward tier, and what a parameter count is for — and the two that came
+back after them — what an absent parameter count means, and what an app is
+offered when no model on this machine meets its requirement — are all decided
+2026-09-06 and dated where they land. The statements in the older documents that
+this plan makes false are listed at the end, under their own heading.
 
 ## The ask
 
@@ -303,9 +305,10 @@ interface ModelCard {
   /** The endpoint shape. An app declares the kind its agent needs. */
   kind: ModelKind;
   /** Derived from the resolved host for every kind that has one, whatever the
-   *  kind: `127.0.0.1`, `::1` and `localhost` give `local`, any other host
-   *  gives `lan`. `codex` has no host — the binary reaches the vendor — so
-   *  its cards are `cloud` as a property of the kind.
+   *  kind: `127.0.0.1`, `::1` and `localhost` give `local`; a private or
+   *  link-local address, a `.local` name and a single-label host name give
+   *  `lan`; every other host gives `cloud`. `codex` has no host — the binary
+   *  reaches the vendor — so its cards are `cloud` as a property of the kind.
    *  Recomputed whenever a base URL changes. */
   location: 'local' | 'lan' | 'cloud';
   /** The effective window, in tokens. Absent when neither the provider nor
@@ -319,9 +322,10 @@ interface ModelCard {
   vision: boolean;
   /** The model's own parameter count, in the raw unit plan 01's catalogue row
    *  states — a 4-billion-parameter model carries `4022458880`, never `4`.
-   *  Absent when the provider reports none
-   *  and the maintained table carries none; absent is not zero, and a card
-   *  with no count never satisfies anything that reads it. */
+   *  Absent when neither the provider nor the maintained table states one.
+   *  Absent is not zero: on a `cloud` card it is what the vendor publishes,
+   *  which a strength gate admits, and on any other card it is a gap, which
+   *  withholds. */
   params?: number;
 }
 ```
@@ -339,13 +343,26 @@ not exist yet; the Deferred entry says what adding one costs.
 2026-09-06). `vision` is what plan 01's described-image path keys on: when the
 **resolved** card cannot take image parts, `hearthp` describes the image with the
 vision model before the turn, so the resolver must know which of the two a card
-is. `params` is what plan 04's `delegate` gate keys on — the tool is admitted
-only on a model of at least a hundred billion parameters. Both follow the `tools`
-rule to the letter: a provider that reports the fact supplies it, a record the
-user created carries what the user stated, and a fact nobody reports and nobody
-stated is false or absent — which withholds a capability rather than claiming
-something untrue about a model. `minContext` stays gone: no manifest declares
-one, and a card with no window is already refused.
+is. `params` is what plan 04's `delegate` gate keys on. Both follow the `tools`
+rule for where a value comes from: a provider that reports the fact supplies it,
+a record the user created carries what the user stated, and nothing is guessed.
+What absence *means* differs by field, and each field says so where it is
+defined: an unreported `vision` is a plain no, and an unreported `params` is
+unknown. `minContext` stays gone: no manifest declares one, and a card with no
+window is already refused.
+
+**An absent count is unknown, and on a hosted card unknown qualifies** (decided
+2026-09-06). `delegate` and every other strength-gated capability are admitted on
+a card at or above a hundred billion parameters, and on a `location: 'cloud'`
+card carrying no count at all: no closed vendor publishes a count for its own
+models, so there the absence is what the vendor states rather than a figure we
+failed to read, and a model reached that way is above the bar by the reasoning
+that set it. A card that runs on a machine is the other case — a GGUF always
+states its own size, so a `hearthd` card without a count does not exist, and a
+bring-your-own runtime row reporting none has a gap rather than a fact and
+withholds the tool. Ollama states `details.parameter_size` and LM Studio
+`params_string`, so that gap is rare. Plan 04's `admitTools` therefore reads two
+card fields, `params` and `location`, and nothing else about where a model runs.
 
 **`roles` is not on the card.** Only `hearthd` reports a role, so a `roles` array
 on a card would be empty for every kind but one, and a user who set `roles.chat`
@@ -687,21 +704,29 @@ The two capability fields come off the same call:
 | Kind | `vision` | `params` |
 | --- | --- | --- |
 | `hearthd` | `capabilities.vision` | plan 01's `params`, read from the GGUF metadata and `null` where the file publishes none |
-| `ollama` | `capabilities` contains `"vision"` | `POST /api/show`, if it reports a parameter count — slice 4's first step reads whether it does |
-| `lmstudio` | `capabilities.vision` | `GET /api/v1/models`, if it reports one — read in the same step |
+| `ollama` | `capabilities` contains `"vision"` | `details.parameter_size` on `GET /api/tags` — `"3.2B"` read as a raw count |
+| `lmstudio` | `capabilities.vision` | `params_string` on `GET /api/v1/models` — `"26B-A4B"` read as its total, 26B |
 | `openai-compatible` | the record's `vision` | the maintained model table |
 | `codex` | the maintained model table | the maintained model table |
+
+Both runtimes state a rounded string in a call the adapter already makes, so a
+bring-your-own runtime's rows carry a count as the engine's own do.
 
 **The maintained model table is a small file in our source**,
 `packages/platform/src/model-table.ts`, keyed by the model half of a card id. It
 exists because a hosted endpoint reports neither a parameter count nor image
 support, and `GET /v1/models` never will. It carries what the vendor itself
-publishes about a named model and nothing else, so a model with no row keeps no
-count — which withholds `delegate` on that card rather than guessing at its
-class — and no `vision`, which costs it nothing, because an image is described
-before the turn instead. It is maintained by us and refreshed at a release;
-fetching it from a URL is a Deferred item, since that is phoning home and §1 says
-"no telemetry, ever".
+publishes about a named model and nothing else: a count where the vendor states
+one, which is what holds a small open-weight model behind a hosted endpoint below
+the bar; **`null` where it states none**, which is most closed vendors, and on a
+hosted card that silence admits `delegate` rather than guessing at the model's
+class; and no `vision`, which costs a card nothing, because an image is described
+before the turn instead. **It adds no field of its own.** A "strong enough" mark
+would be a table of our opinions, a claim dressed as a fact, stale the day a
+vendor changes a model behind an unchanged id, so the gate reads what the card
+already carries and nothing else. The table is maintained by us and refreshed at
+a release; fetching it from a URL is a Deferred item, since that is phoning home
+and §1 says "no telemetry, ever".
 
 **Why the catalogue's claim is never the window.** LM Studio's
 `max_context_length` is what the weights support (262144 in the sample) while
@@ -964,9 +989,12 @@ plan assumes only that the composer draws the chip from `turn/started`.
 ### Where a model is hosted narrows nothing
 
 **Decided: a model is judged by what it can do, never by where it runs.** A
-cloud or subscription model gets the same tool set as a local one, the tool
-gates read the card's `tools` flag and its window and never its `location`, and
-no surface offers a "local only" tier. The only axis is capability.
+cloud or subscription model gets the same tool set as a local one, and no surface
+offers a "local only" tier. **No gate ever withholds a tool on `location`**: what
+narrows a tool set is the card's `tools` flag, its window and its parameter
+count. `location` is read by one gate and only ever to widen — a hosted card with
+no published count clears the strength bar rather than falling below it (the
+parameter count) — so the rule holds in the direction it was written for.
 
 Reasoning: §2 rule 1 separates capacity from authority, and §10 states the brake
 plainly — "Role resolution is automatic and does not consider what a turn will
@@ -1031,6 +1059,20 @@ not a capability negotiation. The picker for a session lists only cards that mee
 it, so a chat agent never sees an embedding model and an app that needs tools
 never sees a model that cannot take them.
 
+**When nothing meets the block, the matcher names what would** (decided
+2026-09-06). Resolution is not a boolean: for an app no usable card meets, it
+returns the reason **and the candidate rows** — every card in the merged
+catalogue that meets the block and is not usable today, which is a curated model
+the engine has not downloaded (`state: 'absent'` on plan 01's catalogue row) or a
+card behind a provider that is not `ready`. Plans 07 and 08 draw whatever that
+list holds on the enable card and offer a curated row as a download the user
+accepts or declines; enabling without it is allowed. Because the list is
+catalogue rows rather than a hard-coded local download, a first-party cloud row
+appears there the day one exists (Deferred). A candidate is the enable card's,
+never the menu's: the picker still lists only the cards a turn could run on. What
+a turn does when nothing matches is unchanged: step 4 of role resolution refuses
+with the requirement in words, and an install never pulls gigabytes by itself.
+
 **`vision` admits image parts into the app's turns, and narrows nothing.** An
 app that declares `vision: false` may not send an image part, and a `user` entry
 carrying one is refused; an app that declares `vision: true` sends them, and the
@@ -1052,17 +1094,22 @@ the answer to "the best model this machine can run":
    apps beats anything computed.
 2. A card whose model id is named in `models`, because the author has run the app
    on it.
-3. The highest `params`. A card with no count sorts below every card with one; a
-   count is never guessed, so a model nobody published a size for loses a tie it
-   cannot prove it wins.
+3. The highest `params`. A card with no count sorts below every card with one —
+   not because it is small, since on a hosted card an absent count is what admits
+   a strength-gated capability, but because this step answers "the best model
+   this machine can run" and a hosted model answers a different question. A
+   person who wants their turns to run off this machine picks that card for the
+   session or the app, or names it in `roles.chat`, which is this ordering's
+   first step.
 4. Catalogue order, so the pick is stable between two identical cards.
 
-Cards that cannot run on this machine are not in the list to be ordered: the
-engine's own catalogue marks a local model `unavailable` with its reason, and a
-provider that is not `ready` contributes nothing. That is the whole of "based on
-the hardware" — the engine already decides what fits, and this plan does not
-second-guess it. Location is not in the ordering at all, because a model is
-judged by what it can do and never by where it runs.
+Cards that cannot run on this machine are not in the list to be ordered — the
+engine's own catalogue marks a local model `unavailable` or `absent` with its
+reason, and a card behind a provider that is not `ready` cannot serve a turn —
+and those same cards are what the candidate list is made of. That is the whole
+of "based on the hardware": the engine already decides what fits, and this plan
+does not second-guess it. `location` is not a term in the ordering — it reads
+the author's list and the count, and never where a card runs.
 
 **The user may override the pick, per app.** The app's settings page carries one
 **Model** row: **Automatic** first, then every card meeting the block, with the
@@ -1114,7 +1161,7 @@ interface ProviderStatus {
 
 | Route | Answers |
 | --- | --- |
-| `GET /inference/models` | `{ providers: ProviderStatus[]; models: ModelCard[]; roles: { chat?, utility? }; apps: Record<string, { model: string; chosen: boolean }> }` — the merged catalogue, plus the card each enabled app resolves to right now and whether a person chose it. `chosen: false` is the automatic pick, and it is what the chip draws before a session's first turn. No longer a relay to the engine. |
+| `GET /inference/models` | `{ providers: ProviderStatus[]; models: ModelCard[]; roles: { chat?, utility? }; apps: Record<string, { model: string; chosen: boolean } \| { model: null; reason: string; candidates: string[] }> }` — the merged catalogue, plus one entry per **installed** app: the card it resolves to right now and whether a person chose it, or the reason it resolves to none and the candidate rows the enable card offers. `chosen: false` is the automatic pick, and it is what the chip draws before a session's first turn. No longer a relay to the engine. |
 | `GET /provider` | `ProviderStatus[]`. The same rows the catalogue carries, without the models. |
 | `POST /provider` | `{ id, kind, label?, baseUrl?, key?, contextTokens?, tools?, vision?, remote? }` → creates a record, writes the key to `provider:<id>`, probes once, returns the status. It accepts two kinds and no others: `openai-compatible` from the Add form, with an id slugged from the label, and `hearthd` with a `remote { endpointId, name }` block, which is the call plan 03's "which computer" control makes when the user picks a paired engine. A subscription record is never created here (the provider record). |
 | `PATCH /provider/:id` | `{ label?, baseUrl?, key?, contextTokens?, tools?, vision?, binPath?, remote? }`. One route for both: on a record the user created it edits the record, and on a derived record it writes `overrides.<id>`. Changing `baseUrl` recomputes `location` on every card the record serves. This is how the user states an Ollama window, moves LM Studio to another host, or points at a binary PATH does not carry. |
@@ -1199,19 +1246,25 @@ naming LM Studio's Require Authentication setting, and its row carries the same
 write-only key field a cloud row has.
 
 **`location` is derived from the host, for every kind that has one.**
-`127.0.0.1`, `::1` and `localhost` give `local`; any other host gives `lan`. The
-rule does not branch on kind, because a kind is not a place: an
-`openai-compatible` record pointed at `http://127.0.0.1:8080/v1` — the llama.cpp
-endpoint the research names — is `local` and must not claim the bytes left, and
-an `ollama` record pointed at `https://ollama.example.com` is not `local` and
-must not claim they stayed. A `hearthd` record with `remote` set gives `lan`,
-because the bytes reach another machine the user owns.
+`127.0.0.1`, `::1` and `localhost` give `local`; a private or link-local
+address, a `.local` name and a single-label host name give `lan`; every other
+host gives `cloud`. The rule does not branch on kind, because a kind is not a
+place: an `openai-compatible` record pointed at `http://127.0.0.1:8080/v1` — the
+llama.cpp endpoint the research names — is `local` and must not claim the bytes
+left; an `ollama` record pointed at `http://192.168.1.40:11434` is `lan`; and one
+pointed at `https://ollama.example.com` is `cloud`, because those bytes reach
+someone else's machine. A `hearthd` record with `remote` set gives `lan` without
+reading a host at all, because iroh dials an endpoint id and the machine is one
+the user owns.
 
-Only `codex` gives `cloud`, and it gives it as a property of the kind rather
-than of a host: there is no base URL at all, the child binary reaches the
-vendor, and every card that record serves leaves the machine. That is the one
-place the rule reads a kind, and it reads it because the kind genuinely has no
-host.
+`codex` gives `cloud` as a property of the kind rather than of a host: there is
+no base URL at all, the child binary reaches the vendor, and every card that
+record serves leaves the machine. That is the one place the rule reads a kind,
+and it reads it because the kind genuinely has no host.
+
+**`location: 'cloud'` is the hosted mark plan 04's strength gate reads** beside
+`params`, so what counts as hosted is derived once, here, from the address the
+bytes actually go to.
 
 `location` is recomputed whenever `PATCH /provider/:id` changes a base URL, so a
 user who points their Ollama record at a machine down the hall gets the LAN
@@ -1478,16 +1531,20 @@ namespace, `POST /provider` as the way a picked engine becomes a row, and
 remote engine is **added** beside the local one rather than swapped for it, so
 plan 03 needs no engine-swap route and no rule folding two rows into one.
 
-**Provides to plan 04:** `ModelCard.params`, the parameter count `admitTools`
-gates `delegate` on, on every card that has one; and the requirement block as the
-thing Ash's manifest declares instead of naming a model. A card with no count
-never clears the gate, so the count's absence is a decision plan 04 reads rather
-than a hole it fills.
+**Provides to plan 04:** the two card fields `admitTools` reads —
+`ModelCard.params`, the parameter count `delegate` is gated on, and
+`ModelCard.location`, whose `cloud` value is the hosted mark that makes an absent
+count a vendor's silence rather than a gap; and the requirement block, as the
+thing Ash's manifest declares instead of naming a model. Absence is a value plan
+04 reads rather than a hole it fills.
 
-**Provides to plan 08 (settings and UI polish):** the app settings page's
-**Model** row — `PUT /inference/app/:appId/model`, the per-app entry in
-`providers.json`, and `GET /inference/models`'s `apps` map, which tells the row
-whether the current model was chosen or picked automatically.
+**Provides to plans 07 and 08 (marketplace, settings and UI polish):** the app
+settings page's **Model** row — `PUT /inference/app/:appId/model`, the per-app
+entry in `providers.json`, and `GET /inference/models`'s `apps` map, which tells
+the row whether the current model was chosen or picked automatically. The same
+map is what the enable card reads: for an app whose requirement nothing meets,
+its entry carries the reason and the candidate rows those two plans offer as a
+download.
 
 **Provides to plan 05 (permissions):** the `turn/started` disclosure. The
 refusal rule for scheduled turns on subscription providers is **built here**, in
@@ -1635,8 +1692,9 @@ the resolver gains the requirement predicate and the ordering behind the
 automatic pick, so slice 1's "highest `params`" becomes "the highest `params`
 among the cards that meet the block, after the author's own list";
 `apps.<appId>` in `providers.json` and `PUT /inference/app/:appId/model` land,
-and `GET /inference/models` gains the `apps` map the chip and plan 08's Model row
-both read;
+and `GET /inference/models` gains the `apps` map — one entry per installed app,
+carrying either the resolved card or the reason and the candidate rows — which
+the chip, plan 08's Model row and the enable card all read;
 `POST /session/:id/message` validates `body.model` against the merged catalogue
 and refuses an image part from an app whose block declares `vision: false`;
 the refusal lands for an unresolvable session model, an unresolvable per-app
@@ -1656,7 +1714,10 @@ slice does on a real data root. Then enable an app whose manifest declares
 the model block. With two chat models installed, confirm a session that nobody
 picked a model for runs on the larger one and that the chip marks that row;
 install a model the block excludes and confirm it is absent from the menu
-altogether. Set that app's model by hand through `PUT /inference/app/:appId/model`,
+altogether. Install an app declaring `vision: true` on a machine holding no
+model that reads images, and confirm its `apps` entry carries the reason and
+names the curated row that would meet it rather than an empty list. Set that
+app's model by hand through `PUT /inference/app/:appId/model`,
 confirm the next turn uses it, clear it with `{ "model": null }`, and confirm the
 pick returns. Send `{"model":"nonsense/x"}` on `POST /session/:id/message` through
 the drive recipe and confirm a 400 naming the id. Set a session's model, remove
@@ -1677,14 +1738,15 @@ responses (the fourth unverified item). If a loaded instance's window is
 reported, take it as Ollama's effective window exactly as LM Studio's is taken,
 and delete in this slice the "listed disabled until the user states one" rule,
 the Ollama **Context window** field on the Providers page and the paragraph
-under discovery that defends it. Read the same two responses, and LM Studio's
-`GET /api/v1/models`, for a **parameter count**: what either runtime reports
-lands on the card as `params`, and what neither reports is absent rather than
-guessed, which withholds `delegate` on those cards.
+under discovery that defends it. Confirm in the same step that
+`details.parameter_size` is on every `GET /api/tags` row and `params_string` on
+every `GET /api/v1/models` row: a row from a runtime the user brought is not
+hosted, so one with no count withholds a strength-gated tool (the parameter
+count).
 Changes: `ollama` and `lmstudio` kinds in the registry, the probes described
 under discovery, the catalogue mappings of the adapter design including `vision`
-and whatever `params` the first step found, `location` derived
-from the resolved host for both,
+and the parameter string each runtime states read as a raw count, `location`
+derived from the resolved host for both,
 derived records recomputed at every daemon start with `overrides` applied, the
 Ollama window taken from the override and its cards listed disabled while it is
 unset (or from `/api/ps` if the first step finds one), and the LM Studio 404
@@ -1770,7 +1832,9 @@ subscription card refused with the reason in words** — the origin is already
 distinguishable at `server.ts:1486` and `runScheduled` at `server.ts:1885-1916`
 — and `tools: false` on Codex cards, so Ash (which declares `tools: true`) does
 **not** list them until slice 8; `vision` and `params` on a Codex card come from
-the maintained model table, and a model the table does not carry has neither.
+the maintained model table, and a model the table does not carry has neither; the
+absent count is what admits a strength-gated capability on it (the parameter
+count).
 Verify: run `codex login` by hand, open Settings → Providers, confirm the row
 shows the account email and plan. Sign out with `codex logout`, press Check
 again, confirm the row reads "Sign in with `codex login`". Rename the binary out
@@ -1802,7 +1866,9 @@ the sandbox, not Codex's own executor.
 
 ## Open questions for Simon
 
-The three this plan carried on 2026-09-05 are decided, all on 2026-09-06.
+**Nothing here is open.** The three this plan carried on 2026-09-05 and the two
+raised on its revisions are decided, all on 2026-09-06.
+
 **What an app declares:** a requirement, never a model — the block, the
 predicate and the automatic pick are stated with it, `ctx.models` and the
 app-declared model and provider are deleted, and the user's per-app override
@@ -1811,29 +1877,14 @@ pick models":** a switch, a cross-app preference and a per-app override, and onl
 a person who brought their own runtime is ever asked for a window or a
 capability. **The private per-turn MCP server:** an adapter and a named
 exception, not the shelved inward tier, so slice 8 ships and Ash can run on a
-subscription.
-
-One new question, and no slice waits on it.
-
-1. **Does a cloud or subscription model whose vendor publishes no parameter
-   count qualify for `delegate`?**
-   Why it matters: the count is data this plan puts on the card and plan 04's
-   gate reads — `delegate` at a hundred billion parameters and above. No closed
-   vendor publishes a count for its own models, so under the rule as written
-   subagents run on a 120B open-weight model, locally or through a cloud
-   endpoint, and never on a ChatGPT subscription. That reads backwards against
-   the reason for the bar, which is that such a model is hard to run locally.
-   Recommended: the count decides, exactly as written. The maintained table
-   carries a row only where the vendor publishes a number, a card with no count
-   does not qualify, and nothing is guessed — a table of our opinions about a
-   model's class would be a claim dressed as a fact, and stale the day a vendor
-   changes a model behind an unchanged id.
-   Otherwise: the gate reads a second, coarser field — the maintained table
-   marks a named cloud model as frontier class and `delegate` is admitted on it
-   — which is our judgement, maintained by us, and wrong quietly rather than
-   loudly.
-   Blocks: nothing here. `ModelCard.params` lands in slice 1 either way; the
-   answer changes plan 04's gate and the maintained table's contents.
+subscription. **A model whose vendor publishes no parameter count:** on a hosted
+card the absent count qualifies for `delegate` and for every other strength-gated
+capability, because the silence is the vendor's rather than a figure we failed to
+read; the maintained table leaves the closed vendors null and carries no class
+mark of ours. **An app whose requirement nothing on this
+machine meets:** the matcher returns the reason and the candidate rows, the
+enable card offers a curated row as a download, and a turn's refusal is
+unchanged.
 
 ## What the older documents say that this plan supersedes
 
@@ -1935,7 +1986,10 @@ and the engine still ships.
   signature and not an engineering step.
 - **A first-party Hearthscale cloud endpoint.** Trigger: pricing decided and
   plan 03's account able to mint a key. The record shape and the custody exist
-  after slice 6; nothing else is needed.
+  after slice 6; nothing else is needed. **The enable card is where it would be
+  offered**: an app whose requirement no row on this machine meets already draws
+  the candidate rows the matcher returned, so a hosted row of ours joins that
+  list beside a download and needs no redesign.
 - **Per-model options** (reasoning effort, service tier, thinking budget).
   Trigger: a user asks for a reasoning level, or a shipped model's default effort
   is visibly wrong. Cards would gain a small descriptor list; today every model

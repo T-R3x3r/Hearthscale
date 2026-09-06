@@ -2,9 +2,9 @@
 
 Plan owner: Simon. Written 2026-09-05 against `feat/greenfield` at `f7fbde2`,
 revised the same day with Simon's answers, and revised again on 2026-09-06 with
-the second round. This plan stands on its own: the statements in the older
-documents that it makes false are listed at the end, and nothing here is decided
-anywhere else.
+the second and third rounds. This plan stands on its own: the statements in the
+older documents that it makes false are listed at the end, and nothing here is
+decided anywhere else.
 
 ## The ask
 
@@ -13,6 +13,13 @@ anywhere else.
 > terminal in sidebar
 
 > pull requests in sidebar
+
+**The third line is dropped by decision (2026-09-06).** Pull requests ship in no
+form at launch: no panel, no plugin, no pull-request tools for an agent. GitHub is
+served by plan 07's seeded `github` MCP connector alone, which a user enables with
+everything it offers. A pull-request surface returns when a user asks to review
+pull requests inside the product; it sits in Deferred with that trigger. The first
+two lines are this plan, and they are unchanged by it.
 
 ## Where we stand
 
@@ -49,24 +56,20 @@ manifest in Ash's repository, not to a folder inside the client. Nothing else in
 this plan changes because of it: the manifest fields, the launcher and the panels
 behave the same wherever the app was installed from.
 
-The **pull-request plugin arrives the same way** (decided 2026-09-06): published
-by the account that publishes Ash, from its own repository, as its own registry
-entry — the crawl reads one release per repository and writes one entry per id
-(`_research/ext-marketplace-publishing.md` §7.2). What stays inside the client is
-platform-level and nothing else: `bundled/browser` and the `schedules` plugin.
-This plan therefore writes no folder under `bundled/`, and installs what it tests
-with `hearthscale dev` (`apps/hearthp/src/cli.ts:493`).
+What stays inside the client is platform-level and nothing else:
+`bundled/browser` and the `schedules` plugin. This plan therefore writes no folder
+under `bundled/`, and installs what it tests with `hearthscale dev`
+(`apps/hearthp/src/cli.ts:493`).
 
 ### What the manifest declares and nothing reads
 
-Four surfaces this plan leans on are declared and dead, and the plan has to build
+Three surfaces this plan leans on are declared and dead, and the plan has to build
 each one before it can use it.
 
 | Declared | Read by | Consequence for this plan |
 | --- | --- | --- |
 | `contributes.corePanels` (`contract/src/app.ts:63`, `app-sdk/app.schema.json:108`, `PLATFORM.md:929`, `bundled/chat/app.json:30`) | **nothing.** `grep -rn corePanels` finds only those four | the launcher hard-codes a Browser row and a Files row for every `core-session` app (`RightPanel.tsx:474-489`) and `Shell.tsx:1120` passes only `contributes.panels`. Declaring `diff` or `terminal` buys nothing until the launcher reads the field |
 | `'preview'` in that union | **nothing.** the body dispatch has three arms — `browser`, `files`, `app:<id>/<panel>` (`RightPanel.tsx:515-541`) | a third value with no renderer; rule 2 forbids "stubs for capabilities nothing calls" and this plan rewrites that line |
-| `contributes.settings: { title, fields?: unknown[] }` (`app.ts:65`) | **nothing.** `settings/pages/App.tsx` draws Information, Permissions, Connectors, Publishes, Tools, Schedules and Sessions; the realm slot union is `main \| panel` (`main/realms.ts:150`), so the boot script's `client.settings(c)` (`server.ts:1197`) is never dispatched | it is deferred on "the first app declares it", and its slot is between About and Permissions on the per-app page. This plan is that first app |
 | `panel.place` in `GrantCapability` | **nothing mints it.** `POST /grant` refuses every capability that is not `fs.read` or `fs.write` (`server.ts:648-654`), requires a `path`, and writes the label itself (line 657) | the routes are `GET /grant`, `POST /grant`, `POST /grant/revoke` (`server.ts:639,641,674`), mirrored by `api.ts:182-193`. Minting `panel.place` or `terminal` means changing that route |
 
 Two more shapes are not what a first reading suggests.
@@ -107,7 +110,7 @@ classes but **none of its JavaScript**; an app that wants a component must bundl
 its own into the one served `ui.js` (`server.ts:1119-1128` allows `ui.js`,
 `ui.css`, `icon.svg` and `assets/**`).
 
-### Canon on these three surfaces
+### Canon on these two surfaces
 
 - **Diff.** It exists only as the reference app's own panel: §7 "the second
   consumer is `examples/coding-app`: a coding app with a diff panel, its own
@@ -121,8 +124,6 @@ its own into the one served `ui.js` (`server.ts:1119-1128` allows `ui.js`,
   role list, and §7.6 uses the word for the developer's own console. `run/output`
   (`packages/contract/src/platform.ts:408`) is per tool call, not a process.
   There is no pty dependency anywhere.
-- **Pull requests.** Absent from all three canon documents: no git, no VCS type,
-  no GitHub client in `apps/desktop` or `packages/*`.
 - **Placing a panel elsewhere is already decided.** §7.3: "**Placing a panel into
   another app's window is a user act.** An app declares `offersTo`; the settings
   action records a `panel.place` grant; the client draws the tab and the app
@@ -198,8 +199,6 @@ the idea and write our own code.
 | `node-pty` as the pty | `apps/server/src/terminal/NodePtyAdapter.ts` | MIT (Microsoft) | Copied as the dependency choice. |
 | The `spawn-helper` chmod-on-first-load trap on non-Windows packaged builds | same | MIT | Copied as a packaging note for plan 10. |
 | The renderer | T3 uses libghostty-vt in WebAssembly | MIT | **Rejected.** It costs a Zig toolchain, a vendored C ABI pin and a Canvas renderer. We use `@xterm/xterm` (MIT), which the digest itself recommends. |
-| PR list/detail field sets, `--limit N+1` to detect truncation, the five error sentences ("GitHub CLI is not authenticated…") | `apps/server/src/pullRequest/GitHubPullRequestCli.ts` | MIT | **Adapted**: the same fields and the same honest sentences, over HTTPS instead of `gh`. |
-| `gh` as the transport | same | MIT | **Rejected.** An app cannot spawn a process (`ctx.sandbox.exec` refuses without enforcement and cannot start a binary outside its tree on Windows), and a CLI on the user's PATH is a hard external dependency. |
 | A right panel as an ordered list of typed surface descriptors with a one-line disabled reason per kind | `apps/web/src/rightPanelStore.ts` | MIT | Adapted; Hearthscale already has `PanelTab`. |
 
 **The diff behaviours we copy, named.** Writing our own viewer is not licence to
@@ -265,20 +264,18 @@ far as this machine reaches, and confirmed on the real hardware afterwards.
 
 ## Design
 
-### The three surfaces split two ways, and the split is by who owns the resource
+### Both surfaces are host-drawn core panels, because the core owns what they show
 
 **Decision.** The **diff viewer** and the **terminal** are host-drawn core
-panels; the **pull-request pane** is an app's own panel, drawn in that app's
-realm and placed into another app's window under `panel.place`.
+panels, the way `browser` and `files` are today.
 
 The reason is not taste. A core panel is right when the panel renders something
-the core already owns and every app needs the same view of it — that is why
-`browser` and `files` are host-drawn today. A patch is a view over the file kit,
-which the core owns and confines; a pty is a long-lived OS process, and §7.8
-already forbids an app rigging a runtime capability out of its Node access. A
-pull request is a third party's product with a third party's vocabulary; it
-belongs behind a manifest with `disclosures.network`, in its own realm, which is
-canon's rule for app UI.
+the core already owns and every app needs the same view of it. A patch is a view
+over the file kit, which the core owns and confines; a pty is a long-lived OS
+process, and §7.8 already forbids an app rigging a runtime capability out of its
+Node access. Anything that is a third party's product with a third party's
+vocabulary is the opposite case: it belongs behind a manifest with
+`disclosures.network`, in its own realm, which is canon's rule for app UI.
 
 Two facts settle the diff case beyond the principle. First, "default diff
 viewer" means the shipped app shows diffs; an app's own panel cannot be drawn
@@ -286,13 +283,12 @@ inside another app's window without the placement grant, and even with it, the
 panel would be a second diff implementation bundled into a realm that cannot load
 the design system's JavaScript. Second, the diff view wants virtualised rows and
 a lot of shared style, and a realm's CSP forbids the worker that would carry the
-heavy part. One diff implementation, in `packages/ui`, drawn by the shell, fed by
-whoever has the patch.
+heavy part. One diff implementation, in `packages/ui`, drawn by the shell.
 
 ### "In the sidebar" is the right panel
 
-**Decision (2026-09-05).** The terminal and the pull-request pane are
-right-panel tabs. The left sidebar keeps its row model —
+**Decision (2026-09-05).** The terminal and the diff viewer are right-panel
+tabs. The left sidebar keeps its row model —
 `new-project | project | session` (`Sidebar.tsx:106-109`) — and gains nothing.
 
 Reason: the left column is the session list, and its windowing arithmetic
@@ -334,11 +330,14 @@ PanelTab = { id, kind, title, url?, icon?, path?, driven?,
              source?: DiffSource,      // kind === 'diff'
              term?: { cwd: string, shell: string } }   // kind === 'terminal'
 
-DiffSource =
-  | { kind: 'git'; root: string; scope: 'working' | 'staged' | 'branch';
-      base?: string; paths?: string[] }
-  | { kind: 'app'; app: string; call: string; args: JsonValue }
+DiffSource = { root: string; scope: 'working' | 'staged' | 'branch';
+               base?: string; paths?: string[] }
 ```
+
+`DiffSource` names a repository and a scope and nothing else, because `git` is the
+only thing that produces a patch at launch. A patch an app holds is in Deferred;
+the day an app holds one, `DiffSource` becomes a union whose second member names
+that app and the call that returns the patch.
 
 `term` carries no id: a terminal tab's pty id **is** `tab.id`, which is why attach
 needs no correlation table. Slice 8 writes `id`, `kind`, `title`, `path`, `url`,
@@ -401,12 +400,6 @@ the user attached, read in one viewer, with no per-app implementations. Diffing 
 workspace that is not a repository would need the core to record before-and-after
 for every `edit` and `write`, which it does not do; that is in Deferred with its
 trigger.
-
-**The `app` source** is how a pull-request pane, or any future app, shows a patch
-without owning a renderer: the shell calls `POST /app/:id/call` with
-`{ name, body }` and expects a patch string back. The app is named by the tab,
-and when the app opened the tab itself the main process stamps its own id, so an
-app can only ever feed its own patches.
 
 **Transcript link.** The turn summary already computes "Changed N files" from the
 turn's `ToolItem`s (`ChatView.tsx:377-441`), but **its subjects are display
@@ -597,153 +590,6 @@ inside our chrome, which is exactly what the browser panel's `<webview>` already
 is. The 16 ANSI colours are fixed per scheme in `packages/ui`; background,
 foreground, cursor and selection come from the colourway tokens.
 
-### Pull requests
-
-**Decision (2026-09-06).** A **plugin published to the marketplace**, `github-pulls`,
-released from its own repository by the account that publishes Ash. It is not
-inside the client and there is no `bundled/github`. It publishes a connector of
-read-only PR tools for any app's agent, and it contributes one panel, `pulls`,
-offered to every app. It reaches `https://api.github.com` itself over HTTPS with a
-**fine-grained token the user pastes** (decided 2026-09-05), held by `ctx.secrets`
-in the OS keychain. It is installed by the user and **enabled by the user**, per
-§15 rule 4 ("Nothing that discloses to a third party ships enabled").
-
-**Ash offers it, and never installs it.** Ash's manifest recommends the
-`github-pulls` connector id, which plan 07 makes the attachment: enabling Ash
-attaches every recommended connector whose publisher is installed and enabled,
-and a recommended id that is not installed is one line on Ash's settings page
-naming the Marketplace row that installs it. A user who wants pull requests meets
-them where Ash is, installs one entry and reads its disclosures on the enable
-card; a user who does not never downloads a byte of it. The plugin is equally
-installable on its own and attachable to any other app: it is an ordinary
-registry entry with nothing about Ash in it.
-
-**The id is `github-pulls` because `github` is taken.** Plan 07's launch registry
-carries a hand-written **connector** entry with id `github`, the GitHub MCP
-server, and registry ids are global and claimed once
-(`_research/ext-marketplace-publishing.md` §7.2). A second `github` would be
-refused inside the product too: `packages/platform/src/boot.ts:344-350` logs
-`connector id "<id>" is already taken; the publication is refused` and the
-plugin's tools would silently never appear. The manifest id, the published
-connector id and `registry/<id>.json` are therefore all `github-pulls`, the shown
-name is "GitHub pull requests", and the panel keeps the id `pulls`, so a
-placement subject is still `ash/pulls`.
-
-The token is the user's own credential, and the product treats it the way a
-coding harness treats any credential a user holds: we register no OAuth
-application for it, host no client document, run no loopback listener and poll
-nothing. The user pastes a token they made; revoking it on GitHub is the
-revocation that counts, and the panel says so when GitHub refuses it.
-
-It is a plugin, not an app, because it has no agent and no main view, so
-`isPlugin` (`contract/src/app.ts:213`) is true: it never appears in the sidebar
-and it lives in the Plugins section of settings, where its token field and its
-panel offer sit.
-
-**A plugin may contribute a placed panel.** Canon's plugin sentence says a plugin
-"only publishes a connector for other apps to bind; it has **no window of its
-own**". A `pulls` panel with a list, filters, a detail view, checks and a timeline
-is drawn in that plugin's realm, which that sentence forbids even though the
-`isPlugin` predicate happily returns true. This plan decides the narrower rule: a
-plugin may contribute panels other apps place, and a placed panel is not "a window
-of its own" — it opens only where a user placed it, inside another app's window,
-never as a sidebar row and never as a main view. The predicate keeps its shape.
-
-**Manifest sketch.**
-
-```
-{ "id": "github-pulls", "name": "GitHub pull requests", "api": 1,
-  "license": "MIT",
-  "disclosures": { "network": ["https://api.github.com"], "pathsOutsideDataRoot": [] },
-  "uses": ["secrets"],
-  "publishes": { "connector": "github-pulls" },
-  "tools": [ pr_list, pr_view, pr_diff, pr_comments, pr_checks ],   // all outbound, none mutating
-  "contributes": { "panels": [{ "id": "pulls", "title": "Pull requests",
-                                "icon": "pulls", "offersTo": "*" }] } }
-```
-
-**Where the token is typed.** `contributes.settings` is canon's answer
-(§7.2: "One settings tab; declared typed fields the client renders without app
-code") and it has no producer and no renderer; it is deferred on "the first app
-declares it", in the slot between About and Permissions on the per-app page.
-**This plan is that first app**, so the field shape and its renderer are a
-prerequisite slice of their own (slice 10), not a line inside the plugin's.
-That slice also adds the route that puts a value into an app's `ctx.secrets` —
-none exists today; only the connector upsert writes secrets
-(`server.ts:764,778`).
-
-**The panel** lists pull requests with T3's filter set (state, author,
-involvement) and its truncation trick — ask for `limit + 1` and let the extra row
-say "there are more" — then a detail view with the summary, the checks and the
-timeline. **No remote images**: the realm's CSP is `img-src 'self' data:`, so an
-author is a login name, not an avatar. "View changes" calls
-`open({ patch: { title, call: 'pr.patch', args: { number } } })` and the shell
-opens a core `diff` tab whose source is this app's call — one diff surface,
-fed by the app that has the patch.
-
-**Reads only, at launch** (decided 2026-09-05). Approve, comment and create are
-not built; the panel offers "Open on GitHub" through the existing `open`
-capability, and the setup copy asks for a token with read access and nothing
-more. Writes are in Deferred with their trigger.
-
-**What the realm hand-writes, and why that is allowed here when a second diff
-was not.** `/ui/*` serves only `.css` and `.woff2` (`server.ts:1161-1163`), so
-the realm gets the design vocabulary's tokens and classes and **none of its
-JavaScript**; every control in `ui.js` is written in the app. The list is:
-a row, three select controls, a search field, a segmented state filter, a
-loading state, an empty state, an error state, a "there are more" row, a tabbed
-detail header, a checks list and a timeline list. Each is markup over
-`packages/ui`'s existing classes — no new visual vocabulary, nothing another
-surface would ever reuse, no behaviour beyond fetch, filter and select.
-
-The diff was different in kind, and the difference is the test we apply: a diff
-view is a virtualised renderer with a parser, row windowing, collapse runs and
-line selection, wanted by the shell itself and by every app that shows a patch;
-building a second one inside a realm would be a second implementation of the same
-component. `AGENTS.md:189-191` ("Every UI element starts from that package. Add
-reusable product UI there, never as a one-off in an app") is about **reusable**
-product UI, and a pull-request row is GitHub's vocabulary, not the product's — it
-is exactly the app-shaped UI §7 says belongs in a realm. If any part of the pulls
-panel turns out to be reusable, it goes to `packages/ui` and the realm loses it.
-
-T3's equivalent is 45 files, so the work is sized as **two slices, not one**:
-list and filters first (slice 11), detail with checks and timeline second
-(slice 12).
-
-**What the panel says when it cannot show a list.** §15 rule 17 wants "Offline",
-"preparing" and "empty" to be three states a user can tell apart, so the panel
-has four states and one row, each with its sentence:
-
-| State | Sentence |
-| --- | --- |
-| Loading | "Reading your pull requests…" |
-| Empty | "No open pull requests match these filters." |
-| Offline | "No connection. Pull requests will load when this computer is back online." |
-| Error | one of the five below |
-| Truncated (a list that loaded) | "There are more than N. Narrow the filters to see the rest." — a row under the list, never the empty state |
-
-**The five error sentences**, written for this transport. T3's five name `gh`
-("GitHub CLI is not authenticated. Run `gh auth login` and retry.") and cannot be
-shown by an HTTPS client with a pasted token, so only the *shape* is copied — one
-named cause, one plain sentence, one action:
-
-1. No token — "Add a GitHub token in Settings → Plugins → GitHub pull requests to
-   read pull requests."
-2. Rejected token (401) — "GitHub refused this token. It may have been revoked or
-   it may have expired. Add a new one in Settings."
-3. Missing scope (403 without a rate-limit header) — "This token cannot read pull
-   requests in `<owner>/<repo>`. It needs read access to that repository's pull
-   requests."
-4. Rate limited (403 or 429 with `x-ratelimit-reset`) — "GitHub's hourly limit for
-   this token is used up. It resets at `<local time>`."
-5. Not found (404) — "`<owner>/<repo>` is not visible to this token. Check the
-   repository name, or that the token covers private repositories."
-
-**Why not `gh`.** An app cannot spawn a process; the core could, but then the PR
-pane would be a core surface reading a third party's API, which is what
-`disclosures.network` exists to prevent. HTTPS from the app host also removes a
-hard dependency on a CLI that many Windows machines do not have.
-
 ### Placing a panel: `panel.place` gets its minting path
 
 **Decision.** Build what §7.3 already decided. An app's settings page gains a
@@ -751,9 +597,18 @@ hard dependency on a CLI that many Windows machines do not have.
 (`offersTo === '*'` or the list names it). A switch records the grant:
 
 ```
-Grant { principal: { kind: 'app', id: 'github-pulls' }, capability: 'panel.place',
-        subject: 'ash/pulls', label: 'Pull requests shows inside Ash' }
+Grant { principal: { kind: 'app', id: 'artifacts' }, capability: 'panel.place',
+        subject: 'ash/artifact', label: 'Artifacts shows inside Ash' }
 ```
+
+The launch consumer is plan 04's artifacts plugin, which contributes
+`{ id: 'artifact', kind: 'own', offersTo: '*' }` and draws inside Ash's window.
+That plugin is a plugin by `isPlugin` (`contract/src/app.ts:213`) — it publishes a
+connector, has no agent and no main view — so canon's plugin sentence, "it has no
+window of its own", has to be read narrowly, and this plan reads it so: **a plugin
+may contribute a panel another app places, and a placed panel is not a window of
+its own.** It opens only where a user placed it, inside another app's window,
+never as a sidebar row and never as a main view. The predicate keeps its shape.
 
 The section sits beside the Connectors section on the same page, and like it the
 click is the consent, so there is no card. The launcher then lists placed panels
@@ -777,8 +632,8 @@ group.
 
 **The route has to change to mint it.** `POST /grant` today requires a `path`,
 resolves it, refuses any capability that is not `fs.read` or `fs.write`, and
-builds the label itself. `panel.place`'s subject is `ash/pulls` and `terminal`'s
-is a folder whose card wording is not "read <path>", while canon defines
+builds the label itself. `panel.place`'s subject is `ash/artifact` and
+`terminal`'s is a folder whose card wording is not "read <path>", while canon defines
 `Grant.label` as "what the user was shown, verbatim". So the body becomes
 `{ principal, capability, subject, label }`; the route validates that the subject
 resolves to a real path **only** for `fs.read` and `fs.write`, and takes the
@@ -801,18 +656,11 @@ an ordinary tool call, so the effect is small and exact:
 | `GET /vcs/*` inside a granted root | never asks | never asks | never asks |
 | `GET /vcs/*` outside every root | the existing `root` ask, raised by the user's click | the same ask | the same ask |
 | Placing a panel | no card at any level (the switch is the consent) | same | same |
-| `github-pulls` read tools called by the agent | plan 05's connector row: one `connector.use` ask per app and connector, which mints the `connector` grant | the same ask, the same grant | silent, mints nothing |
 
 The rule behind the table: **a card a user's own click raised is never
 auto-answered**, at any level, and **the command reviewer governs the agent's
 `bash` tool, never the user's terminal**. Plan 05 states the same for rows that
 are user clicks; this plan depends on that line surviving review.
-
-The `github-pulls` row is plan 05's, verbatim, not this plan's: plan 05 makes a
-connector tool outbound under canon §8 and raises one `connector.use` ask per app
-and connector that mints a `connector` grant. Two launch plans cannot answer the
-same call differently, so this one follows 05. Slice 13's verification therefore
-shows one card on the first `github-pulls` tool call in Ash and none afterwards.
 
 ### What is deleted and replaced
 
@@ -845,25 +693,21 @@ shows one card on the first `github-pulls` tool call in Ash and none afterwards.
 
 | From | What |
 | --- | --- |
-| 04 Ash harness | the composer's chip row (attachments today) taking a second chip kind; the turn-summary row being clickable; Ash's manifest, wherever its repository puts it, declaring `corePanels: ["browser", "files", "diff", "terminal"]` and `recommends: ["github-pulls"]`; **`@file` completion, which this plan does not build** — if it ships at launch it is 04's, and the parts to copy are T3's `composerTrigger.ts` and `composerInlineTokens.ts` (MIT, dependency-free, with the 512-character bound and the scoped-package guard already solved) |
-| 05 permissions | the level picker, and the rule that a user-click card is never auto-answered; the `terminal` capability appearing in the level surface; **`terminal` in 05's §4.5 rewrite** — 05 replaces the ask-kind list with a closed shipped set, which excludes it; **05's connector row governs the `github-pulls` tools**, and this plan follows it; the macOS and Linux sandbox providers, which this plan deliberately does not use for the terminal |
-| 07 plugins and connectors | the registry seeding Ash **and Ash's own plugins**, this one among them, and keeping the id `github` for its GitHub MCP connector row; `recommends` as the attachment, which is how Ash offers this plugin without installing it; the decision that a plugin disclosing to a third party is enabled by the user; the connector attach flow (already built); `hearthscale dev`, which is how every verification below installs what it tests |
-| 09 design system | the `packages/ui` build ritual for two new icon roles, one new component pair, and the diff colour tokens. Both roles are **interface** icons; the transcript's tool marks are a separate, separately authorable vocabulary that plan 09 owns |
+| 04 Ash harness | the composer's chip row (attachments today) taking a second chip kind; the turn-summary row being clickable; Ash's manifest, wherever its repository puts it, declaring `corePanels: ["browser", "files", "diff", "terminal"]`; the artifacts plugin, which is the app that places a panel this plan mints the grant for; **`@file` completion, which this plan does not build** — if it ships at launch it is 04's, and the parts to copy are T3's `composerTrigger.ts` and `composerInlineTokens.ts` (MIT, dependency-free, with the 512-character bound and the scoped-package guard already solved) |
+| 05 permissions | the level picker, and the rule that a user-click card is never auto-answered; the `terminal` capability appearing in the level surface; **`terminal` in 05's §4.5 rewrite** — 05 replaces the ask-kind list with a closed shipped set, which excludes it; the macOS and Linux sandbox providers, which this plan deliberately does not use for the terminal |
+| 09 design system | the `packages/ui` build ritual for one new icon role, one new component pair, and the diff colour tokens. The role is an **interface** icon; the transcript's tool marks are a separate, separately authorable vocabulary that plan 09 owns |
 | 10 distribution | packaging a native module: `node-pty` unpacked from the asar, per-platform prebuilds, the `spawn-helper` executable bit on macOS and Linux, and that helper and the `.node` signed with the same Developer ID before notarisation (`_research/ext-sandbox-mac-linux.md` §7.4) — the signing half is the one piece of this plan's macOS work that waits on the Apple Developer ID, and it waits inside plan 10; **shipping `THIRD-PARTY-NOTICES.md` with the app** |
 
 ### What this plan gives other plans
 
-- A **core diff panel any app can feed** through `open({ patch })` — the shape an
-  artifacts or review plan would otherwise invent.
+- A **core diff panel** over any repository the user attached, which every app's
+  window offers by declaring one manifest value.
 - A **manifest-driven launcher**: `contributes.corePanels` finally decides which
   core panels an app's window offers, Browser and Files included, so any plan
   that adds a core panel adds one union member and one arm.
 - A **core terminal** any app can place by declaring `corePanels: ["terminal"]`.
-- **`contributes.settings` built**: declared typed fields, including a masked
-  secret field, rendered by the client between About and Permissions, and a route
-  that writes an app secret. Every later app that needs a key uses it.
 - **`panel.place` minted**, so any app may offer a panel to another app; this is
-  the seam a marketplace app needs.
+  the seam plan 04's artifacts plugin and every later marketplace app needs.
 - A **VCS read surface** (`/vcs/*`) with the root-set guard, reusable by anything
   that needs a patch or a branch name.
 
@@ -878,9 +722,9 @@ shows one card on the first `github-pulls` tool call in Ash and none afterwards.
    *Changes:* `THIRD-PARTY-NOTICES.md` at the repository root carrying the
    verbatim MIT notices of T3 Tools, Microsoft's `node-pty` and `@xterm/xterm`,
    and Remix Icon's Apache-2.0 notice; `packages/ui/src/shell-icons.tsx` gains
-   `remix('branch', 'git-branch-line')` and `remix('pulls', 'git-pull-request-line')`
-   — the names are the `remixicon` package's SVG file names with **no `ri-`
-   prefix**, which is what `scripts/remix-icons.mjs` looks up and what every
+   `remix('branch', 'git-branch-line')` — the name is the `remixicon` package's
+   SVG file name with **no `ri-` prefix**, which is what
+   `scripts/remix-icons.mjs` looks up and what every
    existing glyph uses (`remix('terminal', 'terminal-box-fill')`); that script is
    run; `.design-sync/config.json` and `packages/ui/CLASSES.md` gain their rows;
    `RightPanel.tsx` reads `contributes.panels[].icon`; `packages/ui` rebuilt.
@@ -917,7 +761,7 @@ shows one card on the first `github-pulls` tool call in Ash and none afterwards.
    pasted into it from `git diff`. Read the patch in both colourways and both
    schemes, collapse and expand a context run, and scroll to the last row of a
    long patch to prove the row window's geometry. No file-reading diff source is
-   built here — the only two sources are `git` (slice 4) and `app` (slice 12).
+   built here — the one source is `git`, and it lands in slice 4.
 
 4. **`/vcs/*` and the real diff.** [agent]
    *Goal:* the panel shows the working tree of a repository the user attached.
@@ -1011,67 +855,14 @@ shows one card on the first `github-pulls` tool call in Ash and none afterwards.
    *Note:* the `POST /grant` and `createGrant` change belongs to slice 6, where
    `terminal` first needs it. If the ABI check blocked slice 6, it lands here
    instead — one new capability or two, it is the same route change.
-   *Verify:* `hearthscale dev` the example coding app, place its panel into Ash
-   from Ash's settings page, open it from the launcher, then revoke it in
-   Permissions and watch the row leave the launcher; then revoke the providing
-   app's permissions and watch the same row leave.
+   *Verify:* `hearthscale dev` the example coding app — which still declares a
+   panel of its own until slice 10 — place its panel into Ash from Ash's settings
+   page, open it from the launcher, then revoke it in Permissions and watch the
+   row leave the launcher; then revoke the providing app's permissions and watch
+   the same row leave. The app that uses this seam at launch is plan 04's
+   artifacts plugin.
 
-10. **`contributes.settings`: declared fields and an app secret.** [agent]
-    *Goal:* an app can ask the user for a value, and for a key, without a
-    hand-written page.
-    *Changes:* `contributes.settings.fields` becomes a typed union in
-    `packages/contract/src/app.ts` and `app.schema.json` —
-    `{ id, kind: 'text' | 'secret' | 'select' | 'switch', title, hint?, options? }`
-    is the whole of it, and nothing more is added until an app needs it;
-    `settings/pages/App.tsx` renders the declared section in its canon slot
-    between About and Permissions; a `text`, `select` or `switch` value writes
-    through the app's existing `ctx.store`, and a `secret` field writes through a
-    new `POST /app/:id/secret` `{ name, value }` — write-only, never read back,
-    landing in the keychain at `app:<id>/<name>` (`secrets.ts:16-42`) — with a
-    **Clear** control that calls `DELETE /app/:id/secret/:name`.
-    *Verify:* declare one field of each kind on the example app, set each, restart
-    the platform, confirm the values survive, confirm the secret's field shows
-    dots and never its value, and confirm Clear empties it.
-
-11. **The `github-pulls` plugin: the list.** [agent]
-    *Goal:* pull requests in the panel.
-    *Changes:* the plugin's own repository — `app.json`, `backend.js`, `ui.js`,
-    a `LICENSE` and the `license` field the registry requires — dev-linked with
-    `hearthscale dev` (`apps/hearthp/src/cli.ts:493`) for the whole of this plan's
-    verification, and released for the registry by plan 07's publishing path; its
-    declared `settings.fields` carry the masked token field from slice 10; the
-    `pulls` panel with rows, the three filters, the four states and the "there are
-    more" row; the five error sentences.
-    *Verify:* dev-link the plugin, paste a fine-grained token, place the panel
-    into Ash, list your own open pull requests, then read each failure by causing
-    it: clear the token, paste a revoked one, paste one without the repository,
-    and pull the network cable for the offline state. A dev link enables the app
-    itself and mints its disclosure grants (`apps.ts:544-563`), so the install and
-    the enable card are the marketplace path's and plan 07 verifies them; nothing
-    in this slice waits for the registry.
-
-12. **The `github-pulls` plugin: the detail.** [agent]
-    *Goal:* one pull request reads in full, and its patch opens in the diff panel.
-    *Changes:* the detail view with the summary, the checks and the timeline;
-    `pr.patch` feeding the core diff through `open({ patch })`; the `app` arm of
-    `DiffSource` and the calling-app stamp.
-    *Verify:* open a pull request with a failing check, read the check and the
-    timeline, click "View changes" and read the patch in the core diff panel;
-    confirm a second app cannot open a diff tab naming `github-pulls`'s call.
-
-13. **The `github-pulls` connector for agents.** [agent]
-    *Goal:* the model can read a pull request.
-    *Changes:* the plugin's declared tools reach any app that attaches the
-    connector; Ash recommends `github-pulls`, so enabling Ash with the plugin
-    already enabled attaches it, and Ash's settings page attaches it by hand in
-    the other order.
-    *Verify:* enable Ash with the plugin already enabled and find the connector
-    attached on Ash's page with no click; detach it, attach it again from that
-    page, ask "what is failing on PR 12", read the one `connector.use` card plan
-    05 raises, approve it, read the answer with the tool chips, and confirm the
-    second question raises no card.
-
-14. **The reference app follows the product.** [agent]
+10. **The reference app follows the product.** [agent]
     *Goal:* no second diff implementation anywhere in the repository.
     *Changes:* `examples/coding-app/ui.js` deleted; its manifest declares
     `corePanels: ["files", "diff", "terminal"]` and contributes no panels.
@@ -1082,22 +873,12 @@ shows one card on the first `github-pulls` tool call in Ash and none afterwards.
 
 ## Open questions for Simon
 
-1. **Does `github-pulls` publish agent tools at all, when the catalogue's other
-   GitHub row already gives an agent read-only pull requests?** Moving this
-   plugin into the marketplace puts it beside plan 07's `github` connector — the
-   GitHub MCP server with `X-MCP-Toolsets: repos,issues,pull_requests` and
-   `X-MCP-Readonly: true` — so a user browsing sees two GitHub rows, and an agent
-   can read a pull request through either, behind two credentials and two consent
-   cards. *Recommended:* keep slice 13. The plugin holds a working token for its
-   panel either way, so publishing its five read tools costs one manifest field
-   and no second credential, and it is the path that works before the Hearthscale
-   GitHub App is registered — an identity plan 07 still needs. The catalogue then
-   carries one connector row for repositories and issues and one plugin row for
-   the pull-request panel, and each browse description says so. *If otherwise:* the plugin's `publishes` block and slice 13 are
-   deleted, the panel keeps its token, and an agent reads pull requests only
-   through plan 07's connector.
-   **Blocks:** nothing; it deletes one manifest field and one slice, or keeps
-   both.
+**None.** The one question this plan carried on 2026-09-06 — whether the
+pull-request plugin published agent tools beside the seeded `github` connector —
+is answered by the decision that removed the plugin: GitHub reaches both a user
+and an agent through that one connector, enabled with everything it offers, and a
+pull-request surface of our own is deferred with its trigger. No slice here waits
+on anything outside the repository.
 
 ## What the older documents say that this plan supersedes
 
@@ -1111,10 +892,6 @@ are listed, not amended.
   arm ever rendered, and adds `'diff'` and `'terminal'`. The same row reads as
   though the field decides which core panels an app places; it does not — the
   launcher hard-codes Browser and Files, and this plan makes the field the switch.
-- §7.2, the same table (`:931`): `contributes.settings: { title, fields?: … }`,
-  "One settings tab; declared typed fields the client renders without app code".
-  The fields are untyped and nothing renders them; this plan types them and
-  builds the renderer.
 - §7 (`:882`) and the folder map (`:1854`): "The second consumer is
   `examples/coding-app`: a coding app with a diff panel, its own sandbox, its own
   memory and the shared mail connector." The diff panel is host-drawn; the
@@ -1132,12 +909,7 @@ are listed, not amended.
   `terminal` ask is none of those, and a user's click raises it rather than a
   tool.
 - §6.3, the route table (`:756`): it is the platform's whole route surface, and
-  this plan adds three groups to it — the VCS reads, the terminal routes and the
-  app secret routes.
-- §7.4, the client bridge (`:1201`):
-  `open(target: { url } | { file: FileHandleRef })`. A third form,
-  `{ patch: { title, call, args } }`, opens the host's diff panel over a patch the
-  calling app returns.
+  this plan adds two groups to it — the VCS reads and the terminal routes.
 - §7.11, the plugin definition (`:1502`): a plugin "has no window of its own,
   never appears in the sidebar". A plugin may contribute a panel another app
   places, which is a body inside another app's window and not a window of its
@@ -1153,18 +925,18 @@ are listed, not amended.
   open projects, unread marks)". The right panel's tabs per session join that
   list.
 - `:294`, the drop-in icon role list ending "tune, copy, close, globe": `branch`
-  and `pulls` join it.
+  joins it.
 - `:377`: "the three without a minting path (`connector`, `sessions.spawn`,
   `panel.place`) in an **Other** sub-list inside the app group — empty today".
   `panel.place` gets a minting path and leaves that list, and `terminal` grants
   render in a **Terminals** list of their own.
-- `:970`, the not-built table: "App-declared settings fields
-  (`contributes.settings`) — The first app declares it." This plan is that app,
-  and builds the field union, the renderer and the secret route.
+
+`:970`, the not-built row for app-declared settings fields
+(`contributes.settings`), stays true: no app this plan builds declares them, so
+the field union, its renderer and an app-secret route wait for the app that does.
 
 **`docs/SOMEDAY.md`** — nothing in it becomes false. The shared secrets vault
-stays deferred: `github-pulls` is the first app to ask the user for a key, not
-the second.
+stays deferred: no app this plan builds asks the user for a key.
 
 ## Deferred
 
@@ -1174,13 +946,12 @@ the second.
 | Split view, word wrap, ignore-whitespace, and word-level highlighting inside a changed pair | a review too long to read unified |
 | A code editor in the panel | never by this plan: the agent edits, the panel reads; revisit only if a user must fix a line by hand mid-review |
 | Diffing a session workspace that is not a git repository, and inline per-call diffs in the transcript | the core recording before-and-after for `edit` and `write`, which it does not do today |
-| PR writes: approve, comment, create, request changes | a user asks to answer a review inside the product; the setup copy then asks for a token with the scopes they need |
-| GitLab, Azure DevOps, Bitbucket | a user whose work is not on GitHub |
-| Avatars and other remote images in the PR panel | the realm CSP gaining an image disclosure, which is a §7.2 change with its own reason |
+| A pull-request surface of any kind: the panel, the plugin that would draw it, its agent tools, PR writes, and hosts other than GitHub | a user asks to review pull requests inside the product. GitHub is served meanwhile by plan 07's seeded `github` MCP connector, which a user enables with everything it offers |
 | Terminal splits, several terminals in one tab, tab labels from the running subprocess | two or more terminals open at once as normal use |
 | A terminal that survives a platform restart | the platform running as its own program rather than inside the Electron main process (§3.5's installed topology) |
 | A workspace file index (`@file` completion candidates) | a directory walk makes the composer's completion menu lag a keystroke on a real repository |
-| Cross-app diff sources beyond `open({ patch })` — an app opening arbitrary panels | a second app that needs it; one narrow verb beats a general one |
+| An app feeding the core diff panel: the third `open` form `{ patch: { title, call, args } }`, a second `DiffSource` member naming an app call, and the calling-app stamp | an app that holds a patch a user wants to read; one narrow verb beats a general one, so an app opening arbitrary panels stays out with it |
+| `contributes.settings`: the typed field union, its renderer in the canon slot between About and Permissions, and a route that writes an app secret | the first app that declares the field; canon's own trigger, and no app this plan builds declares it |
 | Sandboxing the terminal | a fence that can start the machine's own shell on **all three** platforms, so one card and one behaviour still describe the product; Windows cannot today |
 | Two surfaces attached to one terminal | a second paired surface exists and a user asks to watch a build started on the other device |
 | A surface that lists running terminals (and the `GET /terminal` route behind it) | a surface that draws the list; the route arrives with it, not before |

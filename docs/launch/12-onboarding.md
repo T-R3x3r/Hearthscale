@@ -88,7 +88,7 @@ and "empty" are three states a user can tell apart.
 `electron-builder` configuration; plan 10 slice 4 builds the NSIS package that
 becomes the payload.
 
-**The technology for a styled installer is already in the tree.**
+**A styled installer's technology has a working precedent in the tree.**
 `apps/inference/shell` is a Tauri 2 application — `Cargo.toml:11` and `:17` — that
 renders `apps/inference/shell/ui`, whose `package.json:12` depends on
 `@hearthscale/ui` at `workspace:*`; its bundler is idle at `tauri.conf.json:26`
@@ -134,16 +134,22 @@ answers the first steps, verifies its `sha512` against `latest.yml`, runs it wit
 window is up, and exits. The client's first window continues the same flow, in
 the same design, with the steps that need a running platform.
 
-`_research/ext-custom-installers.md` prices the five shapes a custom installer can
-take and recommends a Tauri bootstrapper — four to eight megabytes, rendering
-`packages/ui` unchanged. Which technology is finally used is **Q122**; the shape
-of the flow does not change with the answer.
+**Decided 2026-09-06 (Q122): that bootstrapper is a Tauri program** — four to
+eight megabytes, rendering `packages/ui` unchanged, chosen over the four other
+shapes `_research/ext-custom-installers.md` §1 prices. Its one risk is the
+single-file build, so plan 10's installer slice opens on the `+crt-static`
+experiment of §5.3; if that experiment fails, the second choice is already named
+and priced — Firefox's shape, an NSIS script hosting a browser control (§1,
+shape 3). Plan 01's move of the dashboard to Electron removes the Tauri crate
+this repository builds today, so the argument is the size and the rendering, not
+a toolchain already in the tree. The step surface is identical under either
+shape, and so is this flow.
 
 **Where the boundary falls.** Four steps cannot run before the platform runs: the
 account, the model bundle, Ash's marketplace install and Ash's enable card. Every
 other known step may live in either host, and Simon's design pass decides which.
-The installer additionally owns the one step the client can never show — where
-the program installs and where the data root is, over plan 10's install layout.
+The installer additionally owns the one step the client cannot draw — where the
+program installs, and the data root under it, over plan 10's install layout.
 **One step list, two entry points, no copy that branches on the host.**
 
 **Nothing is handed over, and that is the design's most important property.** C2
@@ -162,11 +168,14 @@ therefore worded as an offer rather than a re-ask. The alternative grows the
 single "first run seen" fact into a record of what the user refused, which is
 exactly the state C2 exists to prevent.
 
-**macOS and Linux keep their convention** — the DMG's drag to Applications, the
-single AppImage — and draw the whole flow inside the client, because a macOS
-downloader `.app` doubles the Developer ID signing and notarisation surface and
-Linux has no install step to decorate at all
-(`_research/ext-custom-installers.md` §§6 and 7). **Q123** confirms it.
+**Decided 2026-09-06 (Q123): macOS and Linux keep their convention** — the DMG's
+drag to Applications, the single AppImage — and draw the whole flow inside the
+client, because a macOS downloader `.app` doubles the Developer ID signing and
+notarisation surface and Linux has no install step to decorate at all
+(`_research/ext-custom-installers.md` §§6 and 7). Windows is therefore the only
+platform with two entry points, and the installer's own step has no counterpart
+on the other two, where the convention fixes both the install location and the
+data root under it.
 
 ### The steps that are known, and who lays the groundwork
 
@@ -221,12 +230,15 @@ seed catalogue carries the GitHub connector **and Ash as its first app entry**
 (Q69), the Marketplace surface and the one-click install path work on a first run
 with no prior state, and `installBundledApps` installs **only the browser and the
 `schedules` plugin** — the sentence 07-11 writes and this step quotes unchanged.
-Q109 settles what does not join that list: Ash's own plugins, the GitHub
-pull-request plugin among them, are published by Ash's account as their own
-registry entries, and Ash's manifest `recommends` them, so one press offers Ash
-and its plugins in the same step (07-11's `recommends` attachment). *Groundwork
-plan 04 must leave:* Ash lives in its own open-source repository and release, not
-in `bundled/`, and the app id is data that no client surface hardcodes.
+Q109 settles what does not join that list: Ash's own plugins — the artifacts
+plugin — are published by Ash's account as their own registry entries, and Ash's
+manifest `recommends` them, so one press offers Ash and its plugins in the same
+step (07-11's `recommends` attachment). **Decided 2026-09-06 (Q126): there is no
+pull-request plugin at launch**, so no step of this flow installs or introduces
+one; GitHub is the `github` MCP connector alone, which a user enables from
+Connectors afterwards. *Groundwork plan 04 must leave:* Ash lives in its own
+open-source repository and release, not in `bundled/`, and the app id is data
+that no client surface hardcodes.
 
 **6. Ash's enable card. — plans 04 and 07.** **Decided 2026-09-06 (Q120): the
 step ends on the enable card**, drawn inside the flow exactly as it is drawn
@@ -316,7 +328,7 @@ chrome we did not draw, and the installed client's first window continues the
 same flow to a first reply through Ash, installed from the marketplace by the
 user's own press.
 *Changes:* one step surface built from `packages/ui`, rendered by both hosts —
-the installer's React app beside plan 10's bootstrapper crate, built in the shape
+the installer's React app beside plan 10's Tauri bootstrapper crate, in the shape
 `apps/inference/shell/ui` already uses (Vite, `@hearthscale/ui`, one HTML entry),
 and the client's own first window; one "first run seen" fact in the client's own
 state (C2); one settings row on the General page that re-opens the flow (Q118);
@@ -342,32 +354,12 @@ differs.
 
 ## Open questions for Simon
 
-Both are stated in full in [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md), which is
-where each is numbered and where the cost of either branch is argued. This plan
-names them and says what each changes here.
-
-1. **Q122 — which technology draws the bootstrapper: Tauri, or NSIS with an
-   embedded browser?** Whatever draws it must open our design about a second
-   after a double click, on a machine carrying nothing of ours.
-   *Recommended:* Tauri, decided by the `+crt-static` experiment of
-   `_research/ext-custom-installers.md` §5.3, with the NSIS-plus-browser shape as
-   the named second choice if that experiment fails. Plan 01's move of the
-   dashboard to Electron removes the Tauri crate this repository builds today, so
-   "a toolchain already in the tree" is no longer an argument for it; the size and
-   the design are.
-   *Otherwise:* the NSIS shape from the start — one artefact and one toolchain,
-   and an `installer.nsi` of real size to own.
-   *Blocks:* 10-6, and 12-1's step list.
-
-2. **Q123 — do macOS and Linux get a custom installer too, or the platform
-   convention with onboarding inside the client?** The answer decides whether
-   this plan's one step list has one entry point on those platforms or two.
-   *Recommended:* the convention on both — DMG drag-to-Applications, AppImage —
-   with the identical flow drawn by the client.
-   *Otherwise:* the macOS signing surface doubles and Linux still gets nothing.
-   *Blocks:* nothing in a build order — 10-10 and 10-12 build the convention
-   either way. A yes adds a macOS downloader and its notarisation; either way it
-   settles 12-1's step list.
+**None.** Q122 (which technology draws the bootstrapper) and Q123 (whether macOS
+and Linux get one too) were this plan's last two, and both are decided above and
+dated 2026-09-06. What stands between this plan and a build is not a question but
+a design pass, and that pass is slice 1: the steps, their order, their host and
+their words, drawn by hand. Everything a step needs is owned by another plan and
+listed against it in "The steps that are known".
 
 ---
 
@@ -408,6 +400,11 @@ deferred and gains its trigger below.
   conversation. Every source in "What we copy" ships steps, not a tour.
   *Trigger:* a first-run drop-off Simon can see — a user who finishes the flow
   and sends no message.
+- **A downloader `.app` on macOS.** It would draw the first steps before the
+  client exists, the way the Windows bootstrapper does, and it would double the
+  Developer ID signing, notarisation and stapling surface
+  (`_research/ext-custom-installers.md` §6) for an install that is one drag.
+  *Trigger:* a macOS install the client's first window cannot explain.
 - **Importing non-credential data from another AI app** — chat exports, memory
   files, MCP configs. `SOMEDAY.md:154-155` keeps it unplanned; onboarding is
   where it would appear. *Trigger:* a documented, supported export from a product
