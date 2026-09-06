@@ -153,6 +153,7 @@ async function start(): Promise<void> {
   // persist; a hung close must still not trap the user in a zombie
   // process.
   app.on('window-all-closed', () => {
+    for (const sessionId of [...headlessWindows.keys()]) destroyHeadless(sessionId);
     void Promise.race([conn.close(), new Promise((resolve) => setTimeout(resolve, 2000))]).finally(
       () => app.quit(),
     );
@@ -290,9 +291,13 @@ async function start(): Promise<void> {
 
   // A site's own favicon, fetched from the site once and kept on disk as the
   // data URL a row draws. A site that offers none is not asked again while
-  // the app runs.
+  // the app runs, up to the last 256 such hosts.
   const faviconDir = join(app.getPath('userData'), 'favicons');
   const faviconMisses = new Set<string>();
+  const missed = (host: string) => {
+    faviconMisses.add(host);
+    if (faviconMisses.size > 256) faviconMisses.delete(faviconMisses.values().next().value!);
+  };
   ipcMain.handle('hs:favicon', async (_event, origin: string) => {
     let site: URL;
     try {
@@ -319,7 +324,7 @@ async function start(): Promise<void> {
       await writeFile(file, url);
       return url;
     } catch {
-      faviconMisses.add(site.host);
+      missed(site.host);
       return null;
     }
   });
@@ -354,43 +359,78 @@ async function start(): Promise<void> {
   // session on the one persistent profile, for a `headless` open or a
   // session the user is not viewing. A hidden `BrowserWindow` loads and
   // runs script reliably where an offscreen `<webview>` guest does not,
-  // and shares the default session's cookies with the visible tabs.
+  // and shares the default session's cookies with the visible tabs. Only a
+  // navigate creates one; five idle minutes destroy it, and a command on a
+  // destroyed one fails by name rather than answering from a blank page.
+  const HEADLESS_IDLE_MS = 300_000;
   const headlessWindows = new Map<string, BrowserWindow>();
-  const headlessWindow = (sessionId: string): BrowserWindow => {
-    const existing = headlessWindows.get(sessionId);
-    if (existing && !existing.isDestroyed()) return existing;
-    const win = new BrowserWindow({
-      show: false,
-      width: 1280,
-      height: 800,
-      webPreferences: { session: session.defaultSession, backgroundThrottling: false },
-    });
-    headlessWindows.set(sessionId, win);
-    return win;
+  const headlessTimers = new Map<string, NodeJS.Timeout>();
+  const destroyHeadless = (sessionId: string) => {
+    const timer = headlessTimers.get(sessionId);
+    if (timer) clearTimeout(timer);
+    headlessTimers.delete(sessionId);
+    const win = headlessWindows.get(sessionId);
+    if (win && !win.isDestroyed()) win.destroy();
+    headlessWindows.delete(sessionId);
+  };
+  const touchHeadless = (sessionId: string) => {
+    const timer = headlessTimers.get(sessionId);
+    if (timer) clearTimeout(timer);
+    headlessTimers.set(
+      sessionId,
+      setTimeout(() => destroyHeadless(sessionId), HEADLESS_IDLE_MS),
+    );
+  };
+  const liveHeadless = (sessionId: string): BrowserWindow | null => {
+    const win = headlessWindows.get(sessionId);
+    return win && !win.isDestroyed() ? win : null;
   };
   const headlessInfo = (win: BrowserWindow) => ({
     url: win.webContents.getURL(),
     title: win.webContents.getTitle(),
     wcId: win.webContents.id,
   });
+  // The page runs at full speed only while a command is in flight.
+  const unthrottled = async <T,>(win: BrowserWindow, run: () => Promise<T>): Promise<T> => {
+    win.webContents.setBackgroundThrottling(false);
+    try {
+      return await run();
+    } finally {
+      if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(true);
+    }
+  };
   ipcMain.handle('hs:hb:navigate', async (_event, sessionId: string, url: string) => {
-    const win = headlessWindow(String(sessionId));
-    await win.loadURL(String(url)).catch(() => {
-      // A redirect chain aborts the first load; the info below reports
-      // wherever the page settled.
-    });
+    const id = String(sessionId);
+    let win = liveHeadless(id);
+    if (!win) {
+      win = new BrowserWindow({
+        show: false,
+        width: 1280,
+        height: 800,
+        webPreferences: { session: session.defaultSession },
+      });
+      headlessWindows.set(id, win);
+    }
+    touchHeadless(id);
+    await unthrottled(win, () =>
+      win.loadURL(String(url)).catch(() => {
+        // A redirect chain aborts the first load; the info below reports
+        // wherever the page settled.
+      }),
+    );
     return headlessInfo(win);
   });
   ipcMain.handle('hs:hb:exec', async (_event, sessionId: string, code: string) => {
-    const win = headlessWindow(String(sessionId));
-    const result = await win.webContents.executeJavaScript(String(code), true);
+    const id = String(sessionId);
+    const win = liveHeadless(id);
+    if (!win) throw new Error('this browse session was closed; navigate again');
+    touchHeadless(id);
+    const result = await unthrottled(win, () =>
+      win.webContents.executeJavaScript(String(code), true),
+    );
     return { result, ...headlessInfo(win) };
   });
-  ipcMain.handle('hs:hb:close', (_event, sessionId: string) => {
-    const win = headlessWindows.get(String(sessionId));
-    if (win && !win.isDestroyed()) win.destroy();
-    headlessWindows.delete(String(sessionId));
-  });
+  ipcMain.handle('hs:hb:close', (_event, sessionId: string) => destroyHeadless(String(sessionId)));
 
   // The one elevated step (§9): provisions the sandbox account and the
   // network fence behind a single UAC prompt. Dismissal is a choice the
@@ -614,7 +654,9 @@ async function start(): Promise<void> {
     };
     setInterval(async () => {
       const labels = new Map<number, string>();
-      for (const wc of webContents.getAllWebContents()) labels.set(wc.getOSProcessId(), label(wc));
+      for (const wc of webContents.getAllWebContents()) {
+        if (!wc.isDestroyed()) labels.set(wc.getOSProcessId(), label(wc));
+      }
       const procs = app.getAppMetrics().map((m) => ({
         pid: m.pid,
         type: m.type,

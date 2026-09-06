@@ -105,6 +105,13 @@ function sortSessions(list: SessionSummary[]): SessionSummary[] {
   return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.rank - a.rank);
 }
 
+function dropKey<T>(map: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in map)) return map;
+  const rest = { ...map };
+  delete rest[key];
+  return rest;
+}
+
 interface SessionMemory {
   draft?: string;
   /** Files handed to the next message as context, by absolute path. */
@@ -225,7 +232,9 @@ export function Shell() {
         if (event.type === 'session/deleted') {
           setSessions((rows) => rows.filter((r) => r.id !== event.sessionId));
           setUnread((s) => dropFrom(s, event.sessionId));
+          setMemory((m) => dropKey(m, event.sessionId));
         }
+        if (event.type === 'app/disabled') setMemory((m) => dropKey(m, `new:${event.app}`));
         if (event.type === 'project/changed') {
           void listProjects()
             .then(setProjects)

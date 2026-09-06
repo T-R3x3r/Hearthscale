@@ -20,7 +20,12 @@ interface Realm {
   /** The slot last shown; re-sent when the realm document signals ready,
    *  because the first send races the page load. */
   lastSlot: { kind: 'main' | 'panel'; id?: string } | null;
+  /** Runs while the realm is hidden; on expiry the renderer is closed. */
+  idle: NodeJS.Timeout | null;
 }
+
+/** How long a hidden realm keeps its renderer before it is closed. */
+const REALM_IDLE_MS = 60_000;
 
 export class RealmManager {
   private readonly realms = new Map<string, Realm>();
@@ -103,6 +108,13 @@ export class RealmManager {
                   data: event.data,
                 });
               }
+              if (event.type === 'app/disabled' && event.app) this.close(event.app);
+              if (event.type === 'app/changed') {
+                await this.refreshCatalog();
+                for (const appId of this.realms.keys()) {
+                  if (!this.catalog.has(appId)) this.close(appId);
+                }
+              }
             }
           }
         }
@@ -125,7 +137,7 @@ export class RealmManager {
         sandbox: false,
       },
     });
-    const realm: Realm = { view, appId, attached: false, lastSlot: null };
+    const realm: Realm = { view, appId, attached: false, lastSlot: null, idle: null };
     // Half of the headless verification hook: realm pages print to the
     // terminal like the shell renderer does. Dev-run only, off unless set.
     if (process.env.HEARTHSCALE_SHOT) {
@@ -137,9 +149,10 @@ export class RealmManager {
       });
     }
     this.realms.set(appId, realm);
-    this.byWebContents.set(view.webContents.id, appId);
+    const webContentsId = view.webContents.id;
+    this.byWebContents.set(webContentsId, appId);
     view.webContents.on('destroyed', () => {
-      this.byWebContents.delete(view.webContents.id);
+      this.byWebContents.delete(webContentsId);
     });
     void view.webContents.loadURL(`${this.conn.url}/realm/${appId}`);
     return realm;
@@ -151,6 +164,10 @@ export class RealmManager {
     bounds: Electron.Rectangle,
   ): void {
     const realm = this.ensure(appId);
+    if (realm.idle) {
+      clearTimeout(realm.idle);
+      realm.idle = null;
+    }
     if (!realm.attached) {
       this.win.contentView.addChildView(realm.view);
       realm.attached = true;
@@ -172,10 +189,24 @@ export class RealmManager {
 
   hide(appId: string): void {
     const realm = this.realms.get(appId);
-    if (realm?.attached) {
+    if (!realm) return;
+    if (realm.attached) {
       this.win.contentView.removeChildView(realm.view);
       realm.attached = false;
     }
+    if (realm.idle) clearTimeout(realm.idle);
+    realm.idle = setTimeout(() => this.close(appId), REALM_IDLE_MS);
+  }
+
+  /** Closes the realm's renderer; only `webContents.close()` reclaims the
+   *  process, a detached or hidden view keeps it alive. */
+  close(appId: string): void {
+    const realm = this.realms.get(appId);
+    if (!realm) return;
+    if (realm.idle) clearTimeout(realm.idle);
+    if (realm.attached) this.win.contentView.removeChildView(realm.view);
+    this.realms.delete(appId);
+    realm.view.webContents.close();
   }
 
   /** The app whose realm a webContents renders, or null for any other. */

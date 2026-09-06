@@ -1,7 +1,7 @@
 /**
  * A site's own favicon for the rows that name an origin. The main process
  * fetches it from the site once and keeps it on disk; this side keeps the
- * answer for the window's life, so a list of grants asks once per host.
+ * last 64 answers, so a list of grants asks once per host.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -16,6 +16,7 @@ function ask(origin: string): Promise<string | null> {
       .catch(() => null)
       .then((icon) => {
         cache.set(origin, icon);
+        if (cache.size > 64) cache.delete(cache.keys().next().value!);
         inFlight.delete(origin);
         return icon;
       });
