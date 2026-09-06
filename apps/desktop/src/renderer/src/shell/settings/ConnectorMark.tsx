@@ -25,7 +25,7 @@ export function ConnectorMark({
         boxShadow: 'inset 0 1px 0 var(--glossline), var(--ring)',
         color: 'var(--mut)',
         fontSize: Math.round(size * 0.5),
-        fontWeight: 620,
+        fontWeight: 'var(--fw-strong)',
         textTransform: 'uppercase',
         flex: 'none',
       }}

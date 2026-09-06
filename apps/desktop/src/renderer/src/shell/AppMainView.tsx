@@ -32,9 +32,16 @@ function MarkdownMain({ app }: { app: string }) {
   return (
     <div
       className="hs-scroll hs-md"
-      style={{ position: 'absolute', inset: 0, overflow: 'hidden auto', padding: 32 }}
+      style={{
+        position: 'absolute',
+        inset: 0,
+        overflow: 'hidden auto',
+        padding: 32,
+        fontSize: 'var(--chat-size)',
+        lineHeight: 'var(--chat-lh)',
+      }}
     >
-      {error && <span style={{ color: 'var(--bad)', fontSize: 13 }}>{error}</span>}
+      {error && <span style={{ color: 'var(--bad)', fontSize: 'var(--fs-row)' }}>{error}</span>}
       {text !== null && <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>}
     </div>
   );

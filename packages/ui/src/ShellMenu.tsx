@@ -118,7 +118,7 @@ export function MItem({
         alignItems: 'center',
         gap: 9,
         padding: '7px 10px',
-        fontSize: 12,
+        fontSize: 'var(--fs-sm)',
         color: danger ? 'var(--bad)' : disabled ? 'var(--dim)' : 'var(--mut)',
         cursor: disabled ? 'default' : 'pointer',
         userSelect: 'none',
@@ -135,7 +135,7 @@ export function MItem({
         >
           {label}
         </span>
-        {sub && <span style={{ fontSize: 10.5, color: 'var(--dim)' }}>{sub}</span>}
+        {sub && <span style={{ fontSize: 'var(--fs-mono-xs)', color: 'var(--dim)' }}>{sub}</span>}
       </span>
       {chip && (
         <span
@@ -143,7 +143,7 @@ export function MItem({
             padding: '2px 6px',
             borderRadius: 'var(--r-ctl)',
             background: 'var(--hov)',
-            fontSize: 10.5,
+            fontSize: 'var(--fs-mono-xs)',
             color: 'var(--mut)',
             flex: 'none',
           }}
@@ -247,7 +247,7 @@ export function MSection({ children, note }: { children: ReactNode; note?: strin
           style={{
             marginTop: 3,
             fontFamily: 'var(--font-sans)',
-            fontSize: 10.5,
+            fontSize: 'var(--fs-mono-xs)',
             letterSpacing: 0,
             color: 'var(--dim)',
           }}
@@ -292,17 +292,23 @@ export function Tip({
         ...style,
       }}
     >
-      <span style={{ fontSize: 11.5, color: 'var(--text)', fontWeight: sub ? 600 : undefined }}>
+      <span
+        style={{
+          fontSize: 'var(--fs-cap)',
+          color: 'var(--text)',
+          fontWeight: sub ? 'var(--fw-semi)' : undefined,
+        }}
+      >
         {title}
       </span>
-      {sub && <span style={{ fontSize: 10.5, color: 'var(--mut)' }}>{sub}</span>}
+      {sub && <span style={{ fontSize: 'var(--fs-mono-xs)', color: 'var(--mut)' }}>{sub}</span>}
       {chip && (
         <span
           style={{
             padding: '2px 6px',
             borderRadius: 'var(--r-ctl)',
             background: 'var(--hov)',
-            fontSize: 10.5,
+            fontSize: 'var(--fs-mono-xs)',
             color: 'var(--mut)',
           }}
         >

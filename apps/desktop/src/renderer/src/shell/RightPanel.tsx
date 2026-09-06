@@ -124,7 +124,7 @@ const PANEL_FIELD: CSSProperties = {
   background: 'var(--hov)',
   outline: 'none',
   fontFamily: 'var(--font-app)',
-  fontSize: 12,
+  fontSize: 'var(--fs-sm)',
   color: 'var(--text)',
 };
 
@@ -402,7 +402,7 @@ export function RightPanel({
                     gap: 7,
                     height: 30,
                     padding: '0 5px 0 10px',
-                    fontSize: 12,
+                    fontSize: 'var(--fs-sm)',
                     color: 'var(--mut)',
                     cursor: 'pointer',
                     maxWidth: 260,
@@ -556,7 +556,7 @@ function ZoomStep({ label, onClick }: { label: string; onClick: () => void }) {
         width: 22,
         height: 22,
         borderRadius: 'var(--r-ctl)',
-        fontSize: 13,
+        fontSize: 'var(--fs-row)',
         color: 'var(--text)',
         cursor: 'pointer',
         userSelect: 'none',
@@ -591,7 +591,7 @@ function LauncherRow({
         maxWidth: 400,
         boxSizing: 'border-box',
         padding: '0 14px',
-        fontSize: 13,
+        fontSize: 'var(--fs-row)',
         color: 'var(--text)',
         cursor: 'pointer',
         userSelect: 'none',
@@ -606,7 +606,7 @@ function LauncherRow({
             padding: '2px 7px',
             borderRadius: 'var(--r-ctl)',
             background: 'var(--hov)',
-            fontSize: 10.5,
+            fontSize: 'var(--fs-mono-xs)',
             color: 'var(--mut)',
             flex: 'none',
           }}
@@ -830,7 +830,13 @@ function BrowserTab({
                   style={{ position: 'absolute', left: -4, top: 24, zIndex: 40, paddingTop: 10 }}
                 >
                   <div className="hs-menu" style={{ ...PANEL_MENU, padding: '11px 13px', gap: 8 }}>
-                    <span style={{ fontSize: 13, fontWeight: 620, color: 'var(--text)' }}>
+                    <span
+                      style={{
+                        fontSize: 'var(--fs-row)',
+                        fontWeight: 'var(--fw-strong)',
+                        color: 'var(--text)',
+                      }}
+                    >
                       {hostOf(tab.url ?? '')}
                     </span>
                     <span
@@ -838,7 +844,7 @@ function BrowserTab({
                         display: 'flex',
                         alignItems: 'center',
                         gap: 7,
-                        fontSize: 12,
+                        fontSize: 'var(--fs-sm)',
                         color: 'var(--mut)',
                       }}
                     >
@@ -876,7 +882,7 @@ function BrowserTab({
                 flex: 1,
                 minWidth: 0,
                 textAlign: 'center',
-                fontSize: 12,
+                fontSize: 'var(--fs-sm)',
                 color: 'var(--mut)',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -962,7 +968,7 @@ function BrowserTab({
                     alignItems: 'center',
                     gap: 8,
                     padding: '5px 10px',
-                    fontSize: 12,
+                    fontSize: 'var(--fs-sm)',
                     color: 'var(--mut)',
                   }}
                 >
@@ -1041,7 +1047,7 @@ function BrowserTab({
           />
           <span
             style={{
-              fontSize: 11.5,
+              fontSize: 'var(--fs-cap)',
               color: 'var(--dim)',
               minWidth: 46,
               textAlign: 'right',
@@ -1082,10 +1088,19 @@ function BrowserTab({
             }}
           >
             <GlobeGlyph size={40} style={{ color: 'var(--dim)' }} />
-            <span style={{ fontSize: 15, fontWeight: 620, color: 'var(--text)', marginTop: 4 }}>
+            <span
+              style={{
+                fontSize: 15,
+                fontWeight: 'var(--fw-strong)',
+                color: 'var(--text)',
+                marginTop: 4,
+              }}
+            >
               Start browsing
             </span>
-            <span style={{ fontSize: 12, color: 'var(--mut)' }}>Enter a URL to open a page</span>
+            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+              Enter a URL to open a page
+            </span>
           </div>
         </div>
       )}
@@ -1514,7 +1529,11 @@ function FilesTab({
                 style={{ display: 'flex', alignItems: 'center', flex: 'none' }}
               >
                 {i > 0 && (
-                  <span style={{ color: 'var(--dim)', fontSize: 11, padding: '0 1px' }}>›</span>
+                  <span
+                    style={{ color: 'var(--dim)', fontSize: 'var(--fs-mono)', padding: '0 1px' }}
+                  >
+                    ›
+                  </span>
                 )}
                 <span
                   className="hs-hovbox-ink"
@@ -1525,7 +1544,7 @@ function FilesTab({
                   style={{
                     padding: '3px 6px',
                     borderRadius: 5,
-                    fontSize: 12,
+                    fontSize: 'var(--fs-sm)',
                     color: 'var(--mut)',
                     whiteSpace: 'nowrap',
                     cursor: 'pointer',
@@ -1575,10 +1594,10 @@ function FilesTab({
                   }}
                 >
                   <LockClosedGlyph size={20} style={{ color: 'var(--mut)' }} />
-                  <span style={{ fontSize: 13, color: 'var(--text)' }}>
+                  <span style={{ fontSize: 'var(--fs-row)', color: 'var(--text)' }}>
                     {baseName(preview.path)}
                   </span>
-                  <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>
+                  <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)', lineHeight: 1.5 }}>
                     {preview.denied} Approve the card in the chat to open it.
                   </span>
                 </div>
@@ -1602,7 +1621,7 @@ function FilesTab({
                     gap: 12,
                   }}
                 >
-                  <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+                  <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
                     {fileKind(preview.path)}, {fileSize(preview.size)}
                   </span>
                   <button
@@ -1614,7 +1633,7 @@ function FilesTab({
                       gap: 8,
                       height: 30,
                       padding: '0 13px 0 10px',
-                      fontSize: 12,
+                      fontSize: 'var(--fs-sm)',
                       fontFamily: 'var(--font-app)',
                       color: 'var(--text)',
                       cursor: 'pointer',
@@ -1639,7 +1658,7 @@ function FilesTab({
                   padding: '12px 14px',
                   overflow: 'auto',
                   fontFamily: 'var(--font-mono)',
-                  fontSize: 11,
+                  fontSize: 'var(--fs-mono)',
                   lineHeight: 1.6,
                   color: 'var(--mut)',
                   whiteSpace: 'pre-wrap',
@@ -1661,10 +1680,17 @@ function FilesTab({
                 }}
               >
                 <FolderGlyph size={36} style={{ color: 'var(--dim)' }} />
-                <span style={{ fontSize: 15, fontWeight: 620, color: 'var(--text)', marginTop: 4 }}>
+                <span
+                  style={{
+                    fontSize: 15,
+                    fontWeight: 'var(--fw-strong)',
+                    color: 'var(--text)',
+                    marginTop: 4,
+                  }}
+                >
                   Open file
                 </span>
-                <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+                <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
                   Select a file from the workspace tree
                 </span>
               </div>
@@ -1781,7 +1807,7 @@ function TreeRow({
         height: 27,
         padding: '0 8px',
         borderRadius: 'var(--r-ctl)',
-        fontSize: 12,
+        fontSize: 'var(--fs-sm)',
         color: 'var(--mut)',
         cursor: 'pointer',
         userSelect: 'none',

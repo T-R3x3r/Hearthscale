@@ -101,7 +101,9 @@ export function KeybindingsPage() {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 2px' }}>
-              <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>{c.title}</span>
+              <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+                {c.title}
+              </span>
               {differs && !isRecording && (
                 <span
                   className="hs-hovink"
@@ -109,7 +111,7 @@ export function KeybindingsPage() {
                     resetBinding(c.id);
                     setClash(null);
                   }}
-                  style={{ fontSize: 12, color: 'var(--mut)', cursor: 'pointer' }}
+                  style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)', cursor: 'pointer' }}
                 >
                   Reset
                 </span>
@@ -122,7 +124,7 @@ export function KeybindingsPage() {
                     background: 'var(--barbg)',
                     outline: '1px solid var(--mut)',
                     fontFamily: 'var(--font-mono)',
-                    fontSize: 11,
+                    fontSize: 'var(--fs-mono)',
                     color: 'var(--text)',
                     minWidth: 92,
                     textAlign: 'center',
@@ -146,7 +148,7 @@ export function KeybindingsPage() {
                         ? 'var(--bw) solid transparent'
                         : 'var(--bw) dashed var(--cardb)',
                       fontFamily: 'var(--font-mono)',
-                      fontSize: 11,
+                      fontSize: 'var(--fs-mono)',
                       color: combo ? 'var(--mut)' : 'var(--dim)',
                       cursor: 'pointer',
                       userSelect: 'none',
@@ -167,7 +169,7 @@ export function KeybindingsPage() {
                         placeItems: 'center',
                         width: 18,
                         height: 18,
-                        fontSize: 12,
+                        fontSize: 'var(--fs-sm)',
                         color: 'var(--dim)',
                         cursor: 'pointer',
                         userSelect: 'none',
@@ -186,7 +188,7 @@ export function KeybindingsPage() {
                   alignItems: 'center',
                   gap: 10,
                   padding: '0 2px 10px',
-                  fontSize: 12,
+                  fontSize: 'var(--fs-sm)',
                   color: 'var(--warn)',
                 }}
               >
@@ -220,7 +222,7 @@ export function KeybindingsPage() {
       <SettingsSection>Composer</SettingsSection>
       <InfoRow title="Send message" value="Enter" />
       <InfoRow title="New line" value="Shift+Enter" />
-      <span style={{ fontSize: 12, color: 'var(--dim)', marginTop: 14 }}>
+      <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)', marginTop: 14 }}>
         Stored in keybindings.json in the shared folder. A change made there by hand applies at the
         next launch.
       </span>

@@ -127,11 +127,11 @@ export function GrantGroups({
     if (rows.length === 0 && (!empty || q)) return null;
     return (
       <div key={key} style={{ display: 'flex', flexDirection: 'column' }}>
-        <span style={{ padding: '12px 2px 4px', fontSize: 12, color: 'var(--mut)' }}>
+        <span style={{ padding: '12px 2px 4px', fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
           {caption}
         </span>
         {rows.length === 0 && (
-          <span style={{ fontSize: 12.5, color: 'var(--dim)', padding: '4px 2px 6px' }}>
+          <span style={{ fontSize: 'var(--fs-body)', color: 'var(--dim)', padding: '4px 2px 6px' }}>
             {empty}
           </span>
         )}
@@ -146,7 +146,12 @@ export function GrantGroups({
           <span
             className="hs-hovink"
             onClick={() => setShowAll((m) => ({ ...m, [key]: true }))}
-            style={{ fontSize: 12, color: 'var(--mut)', padding: '6px 2px', cursor: 'pointer' }}
+            style={{
+              fontSize: 'var(--fs-sm)',
+              color: 'var(--mut)',
+              padding: '6px 2px',
+              cursor: 'pointer',
+            }}
           >
             Show all ({rows.length})
           </span>
@@ -210,7 +215,7 @@ export function GrantGroups({
         {action}
       </div>
       {groups.length === 0 && (
-        <span style={{ fontSize: 13, color: 'var(--mut)', padding: '10px 2px' }}>
+        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)', padding: '10px 2px' }}>
           {q ? `Nothing matches “${filter.trim()}”.` : 'Nothing granted yet.'}
         </span>
       )}
@@ -264,10 +269,16 @@ export function GrantGroups({
                   mark={<PackageGlyph size={16} />}
                 />
               </span>
-              <span style={{ fontSize: 13.5, fontWeight: 620, color: 'var(--text)' }}>
+              <span
+                style={{
+                  fontSize: 'var(--fs-md)',
+                  fontWeight: 'var(--fw-strong)',
+                  color: 'var(--text)',
+                }}
+              >
                 {g.name}
               </span>
-              <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+              <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
                 {counts.length ? counts.join(', ') : 'nothing granted'}
               </span>
               <span style={{ flex: 1 }} />
@@ -339,7 +350,7 @@ function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
           minWidth: 0,
           // The profile row names no identifier, so it reads as prose.
           fontFamily: site ? undefined : 'var(--font-mono)',
-          fontSize: 12.5,
+          fontSize: 'var(--fs-body)',
           color: 'var(--text)',
           whiteSpace: 'nowrap',
           overflow: 'hidden',
@@ -353,14 +364,14 @@ function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
           padding: '1px 7px',
           borderRadius: 'var(--r-ctl)',
           background: 'var(--hov)',
-          fontSize: 11,
+          fontSize: 'var(--fs-mono)',
           color: 'var(--mut)',
           flex: 'none',
         }}
       >
         {chip}
       </span>
-      <span style={{ fontSize: 11.5, color: 'var(--dim)', flex: 'none', minWidth: 44 }}>
+      <span style={{ fontSize: 'var(--fs-cap)', color: 'var(--dim)', flex: 'none', minWidth: 44 }}>
         {shortDate(grant.createdAt)}
       </span>
       <span className="hs-rowact" style={{ display: 'flex', flex: 'none' }}>

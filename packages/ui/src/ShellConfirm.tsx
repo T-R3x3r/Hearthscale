@@ -21,8 +21,8 @@ export function ShellConfirm({ title, body, action, onConfirm, onCancel }: Shell
       onClick={onClick}
       style={{
         padding: '5px 14px',
-        fontSize: 12.5,
-        fontWeight: danger ? 600 : undefined,
+        fontSize: 'var(--fs-body)',
+        fontWeight: danger ? 'var(--fw-semi)' : undefined,
         color: danger ? 'var(--bad)' : 'var(--text)',
         cursor: 'pointer',
         userSelect: 'none',
@@ -58,8 +58,18 @@ export function ShellConfirm({ title, body, action, onConfirm, onCancel }: Shell
           gap: 10,
         }}
       >
-        <span style={{ fontSize: 14, fontWeight: 620, color: 'var(--text)' }}>{title}</span>
-        <span style={{ fontSize: 12.5, lineHeight: 1.55, color: 'var(--mut)' }}>{body}</span>
+        <span
+          style={{
+            fontSize: 'var(--fs-dialog)',
+            fontWeight: 'var(--fw-strong)',
+            color: 'var(--text)',
+          }}
+        >
+          {title}
+        </span>
+        <span style={{ fontSize: 'var(--fs-body)', lineHeight: 1.55, color: 'var(--mut)' }}>
+          {body}
+        </span>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
           {button('Cancel', onCancel, false)}
           {button(action, onConfirm, true)}

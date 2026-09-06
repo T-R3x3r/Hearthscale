@@ -13,7 +13,12 @@ export function NavHeader({ children }: { children: ReactNode }) {
   return (
     <span
       className="hs-navhead"
-      style={{ padding: '10px 10px 5px', fontSize: 12, fontWeight: 620, color: 'var(--text)' }}
+      style={{
+        padding: '10px 10px 5px',
+        fontSize: 'var(--fs-sm)',
+        fontWeight: 'var(--fw-strong)',
+        color: 'var(--text)',
+      }}
     >
       {children}
     </span>
@@ -43,7 +48,7 @@ export function NavRow({
         gap: 8,
         height: 31,
         padding: '0 10px',
-        fontSize: 13.5,
+        fontSize: 'var(--fs-md)',
         color: 'var(--mut)',
         cursor: 'pointer',
         userSelect: 'none',
@@ -61,7 +66,14 @@ export function NavRow({
 /** A page's title. @category Settings */
 export function SettingsTitle({ title }: { title: string }) {
   return (
-    <span style={{ fontSize: 18, fontWeight: 620, color: 'var(--text)', marginBottom: 14 }}>
+    <span
+      style={{
+        fontSize: 'var(--fs-title)',
+        fontWeight: 'var(--fw-strong)',
+        color: 'var(--text)',
+        marginBottom: 14,
+      }}
+    >
       {title}
     </span>
   );
@@ -87,7 +99,7 @@ export function SettingsSection({
         justifyContent: 'space-between',
         gap: 12,
         fontSize: 15,
-        fontWeight: 620,
+        fontWeight: 'var(--fw-strong)',
         color: 'var(--text)',
         margin: first ? '4px 0 6px' : '40px 0 6px',
         paddingTop: first ? undefined : 24,
@@ -197,7 +209,7 @@ export function SettingsSelect<T extends string>({
           gap: 8,
           height: 30,
           padding: '0 10px',
-          fontSize: 12.5,
+          fontSize: 'var(--fs-body)',
           color: 'var(--text)',
           cursor: 'pointer',
           userSelect: 'none',
@@ -263,10 +275,10 @@ export function ToggleRow({
     >
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>{title}</span>
+          <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>{title}</span>
           {help && <HelpTip text={help} />}
         </span>
-        {sub && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{sub}</span>}
+        {sub && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>{sub}</span>}
       </span>
       <span
         className="hs-tog"
@@ -309,12 +321,12 @@ export function InfoRow({
     >
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>{title}</span>
+          <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>{title}</span>
           {help && <HelpTip text={help} />}
         </span>
-        {sub && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{sub}</span>}
+        {sub && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>{sub}</span>}
       </span>
-      <span style={{ fontSize: 12, color: 'var(--mut)', flex: 'none' }}>{value}</span>
+      <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)', flex: 'none' }}>{value}</span>
     </div>
   );
 }
@@ -336,8 +348,8 @@ export function ModeChip({
       style={{
         background: selected ? 'var(--hov)' : undefined,
         border: `var(--bw) solid ${selected ? 'var(--accent)' : 'var(--cardb)'}`,
-        fontSize: 12.5,
-        fontWeight: selected ? 600 : undefined,
+        fontSize: 'var(--fs-body)',
+        fontWeight: selected ? 'var(--fw-semi)' : undefined,
         color: selected ? 'var(--text)' : 'var(--mut)',
         cursor: 'pointer',
         userSelect: 'none',
@@ -373,8 +385,8 @@ export function SettingsButton({
         alignItems: 'center',
         gap: 7,
         padding: '5px 14px',
-        fontSize: 12.5,
-        fontWeight: strong ? 600 : undefined,
+        fontSize: 'var(--fs-body)',
+        fontWeight: strong ? 'var(--fw-semi)' : undefined,
         color: danger ? 'var(--bad)' : 'var(--text)',
         cursor: 'pointer',
         userSelect: 'none',

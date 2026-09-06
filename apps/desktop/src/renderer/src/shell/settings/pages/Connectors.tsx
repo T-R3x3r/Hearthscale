@@ -93,7 +93,7 @@ export function ConnectorsPage({
     border: 'var(--bw) solid var(--cardb)',
     background: 'var(--hov)',
     color: 'var(--text)',
-    fontSize: 12.5,
+    fontSize: 'var(--fs-body)',
     outline: 'none',
   };
 
@@ -143,16 +143,28 @@ export function ConnectorsPage({
         <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <ConnectorMark connector={c} />
           <span style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <span style={{ fontSize: 18, fontWeight: 620, color: 'var(--text)' }}>
+            <span
+              style={{
+                fontSize: 'var(--fs-title)',
+                fontWeight: 'var(--fw-strong)',
+                color: 'var(--text)',
+              }}
+            >
               {c.config.id}
             </span>
-            <span style={{ fontSize: 12.5, color: stateColor[c.state] ?? 'var(--mut)' }}>
+            <span
+              style={{ fontSize: 'var(--fs-body)', color: stateColor[c.state] ?? 'var(--mut)' }}
+            >
               {c.state.replace(/_/g, ' ')}
             </span>
           </span>
         </span>
-        {notice && <span style={{ fontSize: 12.5, color: 'var(--bad)' }}>{notice}</span>}
-        {c.error && <span style={{ fontSize: 12.5, color: 'var(--bad)' }}>{c.error}</span>}
+        {notice && (
+          <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)' }}>{notice}</span>
+        )}
+        {c.error && (
+          <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)' }}>{c.error}</span>
+        )}
 
         <SettingsSection>Information</SettingsSection>
         <FactRow label="Transport" value={c.config.transport.kind} />
@@ -171,7 +183,7 @@ export function ConnectorsPage({
 
         <SettingsSection>Tools</SettingsSection>
         {accepted.length === 0 && (
-          <span style={{ fontSize: 13, color: 'var(--dim)', padding: '8px 2px' }}>
+          <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '8px 2px' }}>
             None accepted yet.
           </span>
         )}
@@ -228,7 +240,9 @@ export function ConnectorsPage({
               void act(c.config.id, () => removeConnector(c.config.id)).then(() => onOpen(null))
             }
           />
-          {busy === c.config.id && <span style={{ fontSize: 12, color: 'var(--mut)' }}>…</span>}
+          {busy === c.config.id && (
+            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>…</span>
+          )}
         </div>
       </>
     );
@@ -237,9 +251,9 @@ export function ConnectorsPage({
   return (
     <>
       <SettingsTitle title="Connectors" />
-      {notice && <span style={{ fontSize: 12.5, color: 'var(--bad)' }}>{notice}</span>}
+      {notice && <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)' }}>{notice}</span>}
       {connectors.length === 0 && (
-        <p style={{ fontSize: 13, color: 'var(--mut)' }}>Nothing installed yet.</p>
+        <p style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)' }}>Nothing installed yet.</p>
       )}
       {GROUPS.map(([title, pick]) => [title, connectors.filter(pick)] as const)
         .filter(([, rows]) => rows.length > 0)
@@ -275,12 +289,18 @@ export function ConnectorsPage({
                       minWidth: 0,
                     }}
                   >
-                    <span style={{ fontSize: 13.5, fontWeight: 620, color: 'var(--text)' }}>
+                    <span
+                      style={{
+                        fontSize: 'var(--fs-md)',
+                        fontWeight: 'var(--fw-strong)',
+                        color: 'var(--text)',
+                      }}
+                    >
                       {c.config.id}
                     </span>
                     <span
                       style={{
-                        fontSize: 12,
+                        fontSize: 'var(--fs-sm)',
                         color: 'var(--mut)',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
@@ -291,7 +311,9 @@ export function ConnectorsPage({
                       {used.length ? `used by ${used.join(', ')}` : 'not attached to any app'}
                     </span>
                   </span>
-                  <span style={{ fontSize: 12, color: stateColor[c.state] ?? 'var(--mut)' }}>
+                  <span
+                    style={{ fontSize: 'var(--fs-sm)', color: stateColor[c.state] ?? 'var(--mut)' }}
+                  >
                     {c.state.replace(/_/g, ' ')}
                   </span>
                   <ChevronRightGlyph size={12} style={{ color: 'var(--dim)' }} />

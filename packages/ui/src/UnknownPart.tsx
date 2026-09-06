@@ -28,7 +28,7 @@ export function UnknownPart({
         padding: '8px 12px',
         borderRadius: 'var(--r-row)',
         border: 'var(--bw) solid var(--tipline, rgba(128,128,128,0.25))',
-        fontSize: 12,
+        fontSize: 'var(--fs-sm)',
       }}
     >
       <div
@@ -45,7 +45,7 @@ export function UnknownPart({
             margin: '6px 0 0',
             whiteSpace: 'pre-wrap',
             fontFamily: 'var(--font-mono, monospace)',
-            fontSize: 11,
+            fontSize: 'var(--fs-mono)',
             color: 'var(--text, inherit)',
           }}
         >
@@ -59,7 +59,7 @@ export function UnknownPart({
             whiteSpace: 'pre-wrap',
             wordBreak: 'break-all',
             fontFamily: 'var(--font-mono, monospace)',
-            fontSize: 11,
+            fontSize: 'var(--fs-mono)',
             color: 'var(--mut, #888)',
           }}
         >

@@ -76,7 +76,7 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
             padding: '10px 2px 14px',
           }}
         >
-          <span style={{ fontSize: 13, color: 'var(--text)' }}>{sandbox.status}</span>
+          <span style={{ fontSize: 'var(--fs-row)', color: 'var(--text)' }}>{sandbox.status}</span>
           {/* The elevated step provisions the Windows sandbox account and
               its network fence; no other platform has one, so elsewhere the
               status sentence — which names the missing program — is the
@@ -91,7 +91,7 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
             />
           )}
           {setupNote && (
-            <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>
+            <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)' }}>
               {setupNote} A restart of Hearthscale applies it.
             </span>
           )}
@@ -180,8 +180,8 @@ function LeftoverSection({ onRemoved }: { onRemoved: () => void }) {
             <span
               style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}
             >
-              <span style={{ fontSize: 13.5, color: 'var(--text)' }}>{row.id}</span>
-              <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+              <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>{row.id}</span>
+              <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
                 No folder on disk. Still holds {held.length ? held.join(', ') : 'a consent record'}.
               </span>
             </span>
@@ -241,10 +241,16 @@ function ReadersSection() {
           }}
         >
           <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <span style={{ fontSize: 13, color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>
+            <span
+              style={{
+                fontSize: 'var(--fs-row)',
+                color: 'var(--text)',
+                fontFamily: 'var(--font-mono)',
+              }}
+            >
               {claim.ext}
             </span>
-            <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
               {claim.promoted
                 ? `${claim.promoted} serves every app`
                 : `${claim.apps.join(', ')} — own reads only`}
@@ -328,7 +334,7 @@ function FolderPicker({
         <SettingsButton label="Up" onClick={up} />
         <span
           style={{
-            fontSize: 12,
+            fontSize: 'var(--fs-sm)',
             fontFamily: 'var(--font-mono)',
             color: 'var(--text)',
             wordBreak: 'break-all',
@@ -337,7 +343,7 @@ function FolderPicker({
           {listing?.path ?? '…'}
         </span>
       </div>
-      {error && <span style={{ fontSize: 12, color: 'var(--bad)' }}>{error}</span>}
+      {error && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{error}</span>}
       <div
         className="hs-scroll"
         style={{
@@ -360,7 +366,7 @@ function FolderPicker({
             style={{
               padding: '4px 8px',
               borderRadius: 'var(--r-ctl)',
-              fontSize: 12.5,
+              fontSize: 'var(--fs-body)',
               color: 'var(--mut)',
               cursor: 'pointer',
               userSelect: 'none',

@@ -103,8 +103,16 @@ export function SettingsView(props: {
       : [{ name: pageName(props.page, props.apps) }];
   const body = props.hits ? (
     <>
-      <span style={{ fontSize: 18, fontWeight: 620, color: 'var(--text)' }}>Search</span>
-      <span style={{ fontSize: 13, color: 'var(--mut)', marginBottom: 14 }}>
+      <span
+        style={{
+          fontSize: 'var(--fs-title)',
+          fontWeight: 'var(--fw-strong)',
+          color: 'var(--text)',
+        }}
+      >
+        Search
+      </span>
+      <span style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)', marginBottom: 14 }}>
         {props.hits.length === 0
           ? `Nothing matches “${props.query.trim()}”.`
           : `${props.hits.length} result${props.hits.length === 1 ? '' : 's'} for “${props.query.trim()}”`}
@@ -126,7 +134,7 @@ export function SettingsView(props: {
             color: 'var(--mut)',
           }}
         >
-          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>
+          <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
             <span style={{ color: 'var(--mut)' }}>{pageName(hit.page, props.apps)}</span>
             {hit.id !== 'page' && (
               <>
@@ -135,7 +143,7 @@ export function SettingsView(props: {
               </>
             )}
           </span>
-          {hit.sub && <span style={{ fontSize: 12 }}>{hit.sub}</span>}
+          {hit.sub && <span style={{ fontSize: 'var(--fs-sm)' }}>{hit.sub}</span>}
         </div>
       ))}
     </>
@@ -230,7 +238,12 @@ export function SettingsView(props: {
             <GearGlyph size={17} />
           </span>
           <span
-            style={{ fontSize: 15.5, fontWeight: 620, color: 'var(--mut)', whiteSpace: 'nowrap' }}
+            style={{
+              fontSize: 'var(--fs-lead)',
+              fontWeight: 'var(--fw-strong)',
+              color: 'var(--mut)',
+              whiteSpace: 'nowrap',
+            }}
           >
             Settings
           </span>
@@ -240,7 +253,7 @@ export function SettingsView(props: {
             <span
               style={{
                 fontSize: 18.5,
-                fontWeight: 620,
+                fontWeight: 'var(--fw-strong)',
                 color: 'var(--dim)',
                 transform: 'scaleY(1.12)',
               }}
@@ -251,8 +264,8 @@ export function SettingsView(props: {
               className={crumb.page ? 'hs-hovbox' : undefined}
               onClick={crumb.page ? () => props.onPage(crumb.page!) : undefined}
               style={{
-                fontSize: 15.5,
-                fontWeight: 620,
+                fontSize: 'var(--fs-lead)',
+                fontWeight: 'var(--fw-strong)',
                 color: i === trail.length - 1 ? 'var(--text)' : 'var(--mut)',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',

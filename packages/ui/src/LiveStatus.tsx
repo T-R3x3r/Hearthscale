@@ -42,7 +42,7 @@ export function LiveStatus({ icon, label, meta, failed }: LiveStatusProps) {
         alignItems: 'center',
         gap: 6,
         margin: '4px 0 2px',
-        fontSize: 13.5,
+        fontSize: 'var(--fs-md)',
         lineHeight: '24px',
       }}
     >

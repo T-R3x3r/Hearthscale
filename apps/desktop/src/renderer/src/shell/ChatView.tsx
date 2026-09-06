@@ -223,8 +223,8 @@ function TurnRail({
         >
           <span
             style={{
-              fontSize: 13,
-              fontWeight: 620,
+              fontSize: 'var(--fs-row)',
+              fontWeight: 'var(--fw-strong)',
               lineHeight: 1.45,
               color: 'var(--text)',
               display: '-webkit-box',
@@ -238,7 +238,7 @@ function TurnRail({
           {active.reply && (
             <span
               style={{
-                fontSize: 12.5,
+                fontSize: 'var(--fs-body)',
                 lineHeight: 1.5,
                 color: 'var(--mut)',
                 display: '-webkit-box',
@@ -1175,7 +1175,7 @@ export function ChatView(props: ChatViewProps) {
               <span
                 style={{
                   alignSelf: 'center',
-                  fontSize: 11.5,
+                  fontSize: 'var(--fs-cap)',
                   color: 'var(--dim)',
                   margin: '0 0 6px',
                 }}
@@ -1265,7 +1265,7 @@ export function ChatView(props: ChatViewProps) {
                   style={{
                     marginBottom: 24,
                     textAlign: 'center',
-                    fontSize: 27,
+                    fontSize: 'var(--fs-hero)',
                     fontWeight: 640,
                     letterSpacing: '-0.01em',
                     color: 'var(--text)',
@@ -1451,7 +1451,7 @@ function Composer({
           background: 'transparent',
           resize: 'none',
           fontFamily: 'var(--font-app)',
-          fontSize: 14.5,
+          fontSize: 'var(--chat-size)',
           lineHeight: 1.55,
           color: 'var(--text)',
         }}
@@ -1644,7 +1644,7 @@ const UserBubble = memo(function UserBubble({
           style={{
             width: '62%',
             padding: '9px 14px',
-            fontSize: 14.5,
+            fontSize: 'var(--chat-size)',
             lineHeight: 1.5,
             borderRadius: '10px 10px 2px 10px',
             background: 'var(--bubu)',
@@ -1661,7 +1661,7 @@ const UserBubble = memo(function UserBubble({
           style={{
             maxWidth: '62%',
             padding: '9px 14px',
-            fontSize: 14.5,
+            fontSize: 'var(--chat-size)',
             lineHeight: 1.5,
             borderRadius: '10px 10px 2px 10px',
             background: 'var(--bubu)',
@@ -1690,7 +1690,7 @@ const UserBubble = memo(function UserBubble({
               gap: 2,
               marginRight: 6,
               fontFamily: 'var(--font-mono)',
-              fontSize: 11,
+              fontSize: 'var(--fs-mono)',
               color: 'var(--dim)',
               userSelect: 'none',
             }}
@@ -1760,7 +1760,7 @@ const AssistantTurn = memo(function AssistantTurn({
           style={{
             padding: '4px 4px 8px',
             borderBottom: 'var(--bw) solid var(--line)',
-            fontSize: 13.5,
+            fontSize: 'var(--fs-md)',
             color: 'var(--mut)',
             fontVariantNumeric: 'tabular-nums',
             userSelect: 'none',
@@ -1812,7 +1812,7 @@ const AssistantTurn = memo(function AssistantTurn({
             >
               <ChatIcon name={summaryIcon(tools)} />
             </span>
-            <span style={{ fontSize: 13.5, color: 'var(--mut)', userSelect: 'none' }}>
+            <span style={{ fontSize: 'var(--fs-md)', color: 'var(--mut)', userSelect: 'none' }}>
               {turnSummary(tools)}
             </span>
           </div>
@@ -1862,7 +1862,7 @@ const AssistantTurn = memo(function AssistantTurn({
             className="hs-md"
             style={{
               fontSize: 'var(--chat-size)',
-              lineHeight: 1.65,
+              lineHeight: 'var(--chat-lh)',
               color: 'var(--text)',
               margin: '6px 0 2px',
             }}
@@ -1942,7 +1942,7 @@ function ToolLine({
           >
             <ChatIcon name={phrase.icon} />
           </span>
-          <span style={{ fontSize: 13.5, color: 'var(--mut)' }}>{phrase.text}…</span>
+          <span style={{ fontSize: 'var(--fs-md)', color: 'var(--mut)' }}>{phrase.text}…</span>
         </div>
         {tool.output && (
           <pre
@@ -1956,7 +1956,7 @@ function ToolLine({
               background: 'var(--tipbg)',
               border: 'var(--bw) solid var(--tipline)',
               fontFamily: 'var(--font-mono)',
-              fontSize: 10.5,
+              fontSize: 'var(--fs-mono-xs)',
               lineHeight: 1.6,
               color: 'var(--mut)',
               whiteSpace: 'pre-wrap',
@@ -1995,7 +1995,7 @@ function ToolLine({
         </span>
         <span
           style={{
-            fontSize: 13.5,
+            fontSize: 'var(--fs-md)',
             color: tool.isError ? 'var(--bad)' : 'var(--mut)',
             userSelect: 'none',
           }}
@@ -2066,7 +2066,7 @@ function MonoBlock({ label, text }: { label: string; text: string }) {
           background: 'var(--tipbg)',
           border: 'var(--bw) solid var(--tipline)',
           fontFamily: 'var(--font-mono)',
-          fontSize: 10.5,
+          fontSize: 'var(--fs-mono-xs)',
           lineHeight: 1.6,
           color: 'var(--mut)',
           whiteSpace: 'pre-wrap',
@@ -2161,7 +2161,7 @@ function PermissionAsk({
   const denied = [...(ask.facts.paths ?? []), ...(ask.facts.hosts ?? [])];
   const chip: CSSProperties = {
     fontFamily: 'var(--font-mono)',
-    fontSize: 11.5,
+    fontSize: 'var(--fs-cap)',
     padding: '1px 6px',
     borderRadius: 'var(--r-ctl)',
     background: 'var(--hov)',
@@ -2204,7 +2204,7 @@ function PermissionAsk({
         <span
           style={{
             fontFamily: 'var(--font-mono)',
-            fontSize: 9.5,
+            fontSize: 'var(--fs-pip)',
             letterSpacing: '0.12em',
             color: 'var(--mut)',
           }}
@@ -2212,7 +2212,7 @@ function PermissionAsk({
           {label}
         </span>
       </div>
-      <span style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.6 }}>
+      <span style={{ fontSize: 'var(--fs-row)', color: 'var(--text)', lineHeight: 1.6 }}>
         {origin !== null && (
           <>
             {who} wants to read websites through your browser profile. Your cookies go with the
@@ -2256,7 +2256,7 @@ function PermissionAsk({
         {ask.facts.sandbox && <> It runs under the app's own sandbox ({ask.facts.sandbox}).</>}
       </span>
       {review && (
-        <span style={{ fontSize: 12.5, color: 'var(--mut)', lineHeight: 1.6 }}>
+        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)', lineHeight: 1.6 }}>
           The review sent this to you: {review.reason}
           {review.correctness && <> It also found a likely mistake: {review.correctness}</>}
         </span>
@@ -2268,7 +2268,7 @@ function PermissionAsk({
             onClick={() => onAlways(folderOf(path as string))}
             style={{
               padding: '5px 12px',
-              fontSize: 12,
+              fontSize: 'var(--fs-sm)',
               color: 'var(--mut)',
               cursor: 'pointer',
               userSelect: 'none',
@@ -2285,7 +2285,7 @@ function PermissionAsk({
           onClick={onDeny}
           style={{
             padding: '5px 14px',
-            fontSize: 12.5,
+            fontSize: 'var(--fs-body)',
             color: 'var(--text)',
             cursor: 'pointer',
             userSelect: 'none',
@@ -2298,8 +2298,8 @@ function PermissionAsk({
           style={{
             padding: '5px 16px',
             borderRadius: 'var(--r-row)',
-            fontSize: 12.5,
-            fontWeight: 600,
+            fontSize: 'var(--fs-body)',
+            fontWeight: 'var(--fw-semi)',
             color: 'var(--accent-ink)',
             cursor: 'pointer',
             userSelect: 'none',
@@ -2347,7 +2347,7 @@ function ErrorCard({ error }: { error: string }) {
         <span
           style={{
             fontFamily: 'var(--font-mono)',
-            fontSize: 9.5,
+            fontSize: 'var(--fs-pip)',
             letterSpacing: '0.12em',
             color: 'var(--mut)',
           }}
@@ -2362,7 +2362,7 @@ function ErrorCard({ error }: { error: string }) {
           borderRadius: 'var(--r-row)',
           background: 'var(--tipbg)',
           fontFamily: 'var(--font-mono)',
-          fontSize: 10.5,
+          fontSize: 'var(--fs-mono-xs)',
           lineHeight: 1.6,
           color: 'var(--mut)',
           whiteSpace: 'pre-wrap',

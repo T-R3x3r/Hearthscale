@@ -27,8 +27,8 @@ export function LevelRow({
       style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 2px' }}
     >
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <span style={{ fontSize: 13.5, color: 'var(--text)' }}>Permission level</span>
-        <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+        <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>Permission level</span>
+        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
           {own === null
             ? `Follows the global level (${PERMISSION_LEVEL_LABELS[inForce]})`
             : PERMISSION_LEVEL_LABELS[inForce]}

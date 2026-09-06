@@ -1388,6 +1388,33 @@ every list row and menu item follow. Confirm the app is otherwise pixel-identica
 eight type reconciliations and the three weight reconciliations are **not** in this
 slice.
 
+**Notes from the build (2026-09-06).**
+
+- The `.hs-md` nested sizes are at `theme.css:1089-1102` (the four heading rules),
+  `:1141` (`code`) and `:1171` (`table`), about 74 lines below the numbers above,
+  because the `.chat-markdown` deletion and slices 4 and 5's tokens moved them.
+- The `em` arithmetic off the 15px body: 20/15 = `1.3333em`, 17.5/15 = `1.1667em`,
+  16/15 = `1.0667em`, 15/15 = `1em`, 12.5/15 = `0.8333em` and 13.5/15 = `0.9em`.
+- `.hs-md` has a second call site, `AppMainView.tsx:34`, which sets no body size and so
+  inherits the document's 16px, and the `em` ladder therefore scales that page's
+  headings, code and tables by 16/15 while the transcript stays where it was.
+- No `.hs-shell` rule in `theme.css` declares `font-weight: 600` or `500` — the only
+  600 and 500 in the file are `@font-face` descriptors — so the stylesheet's one weight
+  convert is `.hs-md th`'s 620, and `--fw-semi` and `--fw-med` are read from `style`
+  props alone.
+- `PermissionLevelControl.tsx` is shell scope and carries an 11.5px caption, so it joins
+  the `packages/ui` list above.
+- Left literal in `packages/ui`: `settings.tsx:89`'s 15px and `ShellMenu.tsx:239`'s 9px,
+  both off the 12-size table and owed to 6a; `settings.tsx:99`'s `fontWeight: 400`,
+  which resets an inherited weight rather than naming a role; and the line heights
+  `ShellConfirm.tsx:62` (1.55), `ShellTextSheet.tsx:73, 98` (1.5) and
+  `LiveStatus.tsx:46` (`'24px'`), none of which sits beside `var(--chat-size)`.
+
+*2026-09-06:* The markdown app view (`AppMainView.tsx`) is `.hs-md`'s second
+call site and inherited the document's 16px, so it now reads `--chat-size` and
+`--chat-lh` like the transcript: one body size under the `em` ladder, and the
+chat size control moves an app's markdown page with the reply.
+
 ### 6a. The reconciliations — [agent]
 
 **Goal.** The stray radii, weights and type sizes come to the house roles.

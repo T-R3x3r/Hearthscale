@@ -230,8 +230,8 @@ function Tile({
       </div>
       <span
         style={{
-          fontSize: 12.5,
-          fontWeight: selected ? 620 : undefined,
+          fontSize: 'var(--fs-body)',
+          fontWeight: selected ? 'var(--fw-strong)' : undefined,
           color: selected ? 'var(--text)' : 'var(--mut)',
           textAlign: 'center',
         }}
@@ -382,7 +382,9 @@ function ColourwayTile({
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'center', gap: 22 }}>{children}</div>
-      <span style={{ fontSize: 12.5, color: 'var(--mut)', textAlign: 'center' }}>{label}</span>
+      <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)', textAlign: 'center' }}>
+        {label}
+      </span>
       {corner}
     </div>
   );
@@ -468,8 +470,14 @@ function AccentPicker({
             flex: 'none',
           }}
         />
-        <span style={{ fontSize: 12.5, color: 'var(--text)', fontWeight: 600 }}>{title}</span>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5, color: 'var(--dim)' }}>
+        <span
+          style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 'var(--fw-semi)' }}
+        >
+          {title}
+        </span>
+        <span
+          style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-cap)', color: 'var(--dim)' }}
+        >
           {hex(value)}
         </span>
       </span>
@@ -520,7 +528,7 @@ function Stepper({
         width: 26,
         height: 26,
         borderRadius: 7,
-        fontSize: 14,
+        fontSize: 'var(--fs-dialog)',
         color: 'var(--text)',
         cursor: enabled ? 'pointer' : 'default',
         opacity: enabled ? 1 : 0.4,
@@ -539,7 +547,7 @@ function Stepper({
           minWidth: 46,
           textAlign: 'center',
           fontFamily: 'var(--font-mono)',
-          fontSize: 12,
+          fontSize: 'var(--fs-sm)',
           color: 'var(--text)',
         }}
       >
@@ -826,7 +834,7 @@ export function AppearancePage() {
                 background: 'var(--hov)',
                 border: 'var(--bw) solid var(--tipline)',
                 outline: 'none',
-                fontSize: 13,
+                fontSize: 'var(--fs-row)',
                 color: 'var(--text)',
               }}
             />
@@ -842,7 +850,7 @@ export function AppearancePage() {
             onChange={(accent) => setDraft({ ...draft, [draft.editing]: accent })}
           />
           {(!validColourwayName(draft.name) || !complete) && (
-            <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
               {[
                 !validColourwayName(draft.name) &&
                   "A name is needed, and it becomes the folder's name.",
@@ -875,7 +883,7 @@ export function AppearancePage() {
         Interface
       </SettingsSection>
       <div className="hs-setrow" data-row="icons" style={rowStyle}>
-        <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Icon set</span>
+        <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>Icon set</span>
         <SettingsSelect
           value={prefs.icons ?? ''}
           options={[
@@ -889,7 +897,7 @@ export function AppearancePage() {
         />
       </div>
       <div className="hs-setrow" data-row="font" style={rowStyle}>
-        <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Font</span>
+        <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>Font</span>
         <SettingsSelect
           value={prefs.font ?? ''}
           options={[
@@ -905,11 +913,13 @@ export function AppearancePage() {
 
       <SettingsSection>Glass</SettingsSection>
       <div className="hs-setrow" data-row="glass" style={rowStyle}>
-        <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Glass opacity</span>
+        <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+          Glass opacity
+        </span>
         <span
           style={{
             fontFamily: 'var(--font-mono)',
-            fontSize: 12,
+            fontSize: 'var(--fs-sm)',
             color: 'var(--text)',
             minWidth: 40,
             textAlign: 'right',
@@ -930,7 +940,9 @@ export function AppearancePage() {
 
       <SettingsSection>Typography</SettingsSection>
       <div className="hs-setrow" data-row="uisize" style={rowStyle}>
-        <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Interface size</span>
+        <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+          Interface size
+        </span>
         <Stepper
           value={prefs.uiSize}
           min={UI_SIZE.min}
@@ -941,7 +953,9 @@ export function AppearancePage() {
         />
       </div>
       <div className="hs-setrow" data-row="chatsize" style={rowStyle}>
-        <span style={{ flex: 1, fontSize: 13.5, color: 'var(--text)' }}>Chat text size</span>
+        <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+          Chat text size
+        </span>
         <Stepper
           value={prefs.chatSize}
           min={CHAT_SIZE.min}

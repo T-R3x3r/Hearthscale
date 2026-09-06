@@ -27,7 +27,7 @@ export function SchedulesPage() {
     <>
       <SettingsTitle title="Schedules" />
       {rows.length === 0 && (
-        <span style={{ fontSize: 13, color: 'var(--mut)', padding: '10px 2px' }}>
+        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)', padding: '10px 2px' }}>
           No schedules yet.
         </span>
       )}
@@ -44,13 +44,13 @@ export function SchedulesPage() {
           }}
         >
           <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <span style={{ fontSize: 13, color: 'var(--text)' }}>
+            <span style={{ fontSize: 'var(--fs-row)', color: 'var(--text)' }}>
               {row.app}
               {row.heartbeat ? ' (heartbeat)' : ''}
             </span>
             <span
               style={{
-                fontSize: 12,
+                fontSize: 'var(--fs-sm)',
                 color: 'var(--mut)',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -60,14 +60,14 @@ export function SchedulesPage() {
               {row.prompt}
             </span>
             {row.lastFiredAt && (
-              <span style={{ fontSize: 11.5, color: 'var(--mut)' }}>
+              <span style={{ fontSize: 'var(--fs-cap)', color: 'var(--mut)' }}>
                 last ran {new Date(row.lastFiredAt).toLocaleString()}
               </span>
             )}
           </span>
           <span
             style={{
-              fontSize: 12,
+              fontSize: 'var(--fs-sm)',
               color: 'var(--mut)',
               fontFamily: 'var(--font-mono)',
               flex: 'none',

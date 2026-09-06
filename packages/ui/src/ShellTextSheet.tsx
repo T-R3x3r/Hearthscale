@@ -32,8 +32,8 @@ export function ShellTextSheet({
       onClick={onClick}
       style={{
         padding: '5px 14px',
-        fontSize: 12.5,
-        fontWeight: strong ? 600 : undefined,
+        fontSize: 'var(--fs-body)',
+        fontWeight: strong ? 'var(--fw-semi)' : undefined,
         color: 'var(--text)',
         cursor: 'pointer',
         userSelect: 'none',
@@ -69,8 +69,18 @@ export function ShellTextSheet({
           gap: 10,
         }}
       >
-        <span style={{ fontSize: 14, fontWeight: 620, color: 'var(--text)' }}>{title}</span>
-        <span style={{ fontSize: 12.5, lineHeight: 1.5, color: 'var(--mut)' }}>{hint}</span>
+        <span
+          style={{
+            fontSize: 'var(--fs-dialog)',
+            fontWeight: 'var(--fw-strong)',
+            color: 'var(--text)',
+          }}
+        >
+          {title}
+        </span>
+        <span style={{ fontSize: 'var(--fs-body)', lineHeight: 1.5, color: 'var(--mut)' }}>
+          {hint}
+        </span>
         <textarea
           className="hs-ta"
           autoFocus
@@ -94,7 +104,7 @@ export function ShellTextSheet({
             background: 'var(--barbg)',
             border: 'var(--bw) solid var(--tipline)',
             color: 'var(--text)',
-            fontSize: 13,
+            fontSize: 'var(--fs-row)',
             lineHeight: 1.5,
             fontFamily: 'inherit',
             outline: 'none',

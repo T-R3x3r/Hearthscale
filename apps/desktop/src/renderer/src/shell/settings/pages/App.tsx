@@ -105,11 +105,19 @@ export function AppPage({
           />
         </span>
         <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-          <span style={{ fontSize: 18, fontWeight: 620, color: 'var(--text)' }}>
+          <span
+            style={{
+              fontSize: 'var(--fs-title)',
+              fontWeight: 'var(--fw-strong)',
+              color: 'var(--text)',
+            }}
+          >
             {app.manifest.name}
           </span>
           {app.manifest.description && (
-            <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>{app.manifest.description}</span>
+            <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)' }}>
+              {app.manifest.description}
+            </span>
           )}
         </span>
       </div>
@@ -125,10 +133,12 @@ export function AppPage({
             gap: 8,
           }}
         >
-          <span style={{ fontSize: 13, color: 'var(--text)' }}>
+          <span style={{ fontSize: 'var(--fs-row)', color: 'var(--text)' }}>
             This app asks for more than you approved:
           </span>
-          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text)' }}>
+          <ul
+            style={{ margin: 0, paddingLeft: 18, fontSize: 'var(--fs-body)', color: 'var(--text)' }}
+          >
             {(app.review ?? []).map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -141,7 +151,9 @@ export function AppPage({
         </div>
       )}
       {app.error && (
-        <span style={{ fontSize: 12.5, color: 'var(--bad)', margin: '6px 0 0' }}>{app.error}</span>
+        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)', margin: '6px 0 0' }}>
+          {app.error}
+        </span>
       )}
 
       <SettingsSection>Information</SettingsSection>
@@ -226,7 +238,7 @@ export function AppPage({
             Connectors
           </SettingsSection>
           {attached.length === 0 && (
-            <span style={{ fontSize: 13, color: 'var(--dim)', padding: '10px 2px' }}>
+            <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '10px 2px' }}>
               {(app.manifest.recommends ?? []).length > 0
                 ? `Nothing attached. ${(app.manifest.recommends ?? []).join(', ')} is worth attaching.`
                 : 'Nothing attached.'}
@@ -252,10 +264,16 @@ export function AppPage({
                 <span
                   style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}
                 >
-                  <span style={{ fontSize: 13.5, fontWeight: 620, color: 'var(--text)' }}>
+                  <span
+                    style={{
+                      fontSize: 'var(--fs-md)',
+                      fontWeight: 'var(--fw-strong)',
+                      color: 'var(--text)',
+                    }}
+                  >
                     {c.config.id}
                   </span>
-                  <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+                  <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
                     {pinned} tool{pinned === 1 ? '' : 's'}
                     {off ? ', switched off' : ''}
                   </span>

@@ -19,7 +19,7 @@ export function ArchiveSection({ app }: { app: string }) {
     <>
       <SettingsSection>Archive</SettingsSection>
       {rows.length === 0 && (
-        <span style={{ fontSize: 13, color: 'var(--dim)', padding: '10px 2px' }}>
+        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '10px 2px' }}>
           Nothing archived.
         </span>
       )}
@@ -38,7 +38,7 @@ export function ArchiveSection({ app }: { app: string }) {
           <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
             <span
               style={{
-                fontSize: 13,
+                fontSize: 'var(--fs-row)',
                 color: 'var(--text)',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -47,7 +47,7 @@ export function ArchiveSection({ app }: { app: string }) {
             >
               {s.title}
             </span>
-            <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
               {new Date(s.updatedAt).toLocaleDateString(undefined, {
                 month: 'short',
                 day: 'numeric',

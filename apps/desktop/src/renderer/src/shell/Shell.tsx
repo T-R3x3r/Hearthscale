@@ -1028,8 +1028,8 @@ export function Shell() {
                     </span>
                     <span
                       style={{
-                        fontSize: 15.5,
-                        fontWeight: 620,
+                        fontSize: 'var(--fs-lead)',
+                        fontWeight: 'var(--fw-strong)',
                         color: 'var(--mut)',
                         whiteSpace: 'nowrap',
                       }}
@@ -1043,7 +1043,7 @@ export function Shell() {
                       <span
                         style={{
                           fontSize: 18.5,
-                          fontWeight: 620,
+                          fontWeight: 'var(--fw-strong)',
                           color: 'var(--dim)',
                           transform: 'scaleY(1.12)',
                         }}
@@ -1052,8 +1052,8 @@ export function Shell() {
                       </span>
                       <span
                         style={{
-                          fontSize: 15.5,
-                          fontWeight: 620,
+                          fontSize: 'var(--fs-lead)',
+                          fontWeight: 'var(--fw-strong)',
                           color: 'var(--text)',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
@@ -1087,7 +1087,7 @@ export function Shell() {
                       <span
                         style={{
                           fontFamily: 'var(--font-mono)',
-                          fontSize: 11,
+                          fontSize: 'var(--fs-mono)',
                           letterSpacing: '0.1em',
                           color: 'var(--mut)',
                           textTransform: 'uppercase',
@@ -1516,10 +1516,16 @@ export function Shell() {
               whiteSpace: 'nowrap',
             }}
           >
-            <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text)' }}>
+            <span
+              style={{
+                fontSize: 'var(--fs-cap)',
+                fontWeight: 'var(--fw-semi)',
+                color: 'var(--text)',
+              }}
+            >
               Context {ctxPct}% full
             </span>
-            <span style={{ fontSize: 10.5, color: 'var(--mut)' }}>
+            <span style={{ fontSize: 'var(--fs-mono-xs)', color: 'var(--mut)' }}>
               {100 - ctxPct}% remaining before compaction
             </span>
           </div>
@@ -1547,8 +1553,8 @@ function AskButton({
       onClick={onClick}
       style={{
         padding: '5px 14px',
-        fontSize: 12.5,
-        fontWeight: strong ? 600 : undefined,
+        fontSize: 'var(--fs-body)',
+        fontWeight: strong ? 'var(--fw-semi)' : undefined,
         cursor: 'pointer',
         userSelect: 'none',
       }}
@@ -1565,14 +1571,14 @@ function AskButton({
 function GlobalAskBody({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: AskAnswer) => void }) {
   const mono: CSSProperties = {
     fontFamily: 'var(--font-mono)',
-    fontSize: 11.5,
+    fontSize: 'var(--fs-cap)',
     padding: '1px 6px',
     borderRadius: 'var(--r-ctl)',
     background: 'var(--hov)',
     wordBreak: 'break-all',
   };
   const row: CSSProperties = { display: 'flex', justifyContent: 'flex-end', gap: 8 };
-  const text: CSSProperties = { fontSize: 13, color: 'var(--text)', lineHeight: 1.6 };
+  const text: CSSProperties = { fontSize: 'var(--fs-row)', color: 'var(--text)', lineHeight: 1.6 };
 
   if (ask.kind === 'connector.tools') {
     return (
@@ -1591,7 +1597,7 @@ function GlobalAskBody({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: AskAnsw
           }}
         >
           {(ask.facts.tools ?? []).map((tool) => (
-            <span key={tool.name} style={{ fontSize: 12, lineHeight: 1.5 }}>
+            <span key={tool.name} style={{ fontSize: 'var(--fs-sm)', lineHeight: 1.5 }}>
               <span style={mono}>{tool.name}</span>{' '}
               <span style={{ color: 'var(--mut)' }}>{tool.description}</span>
             </span>
