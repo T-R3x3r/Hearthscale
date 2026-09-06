@@ -195,7 +195,8 @@ function TurnRail({
                 borderRadius: 1,
                 background: bright ? 'var(--text)' : 'var(--dim)',
                 opacity: bright ? 1 : 0.6,
-                transition: 'width 0.13s ease, background 0.13s ease, opacity 0.13s ease',
+                transition:
+                  'width var(--dur) var(--ease), background var(--dur) var(--ease), opacity var(--dur) var(--ease)',
               }}
             />
           </span>
@@ -212,8 +213,8 @@ function TurnRail({
             width: 320,
             padding: '11px 13px',
             background: 'var(--tipbg)',
-            backdropFilter: 'blur(14px) saturate(1.35)',
-            WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+            backdropFilter: 'var(--blur-surface)',
+            WebkitBackdropFilter: 'var(--blur-surface)',
             pointerEvents: 'none',
             display: 'flex',
             flexDirection: 'column',
@@ -1300,8 +1301,8 @@ export function ChatView(props: ChatViewProps) {
                       placeItems: 'center',
                       width: 30,
                       height: 30,
-                      backdropFilter: 'blur(14px) saturate(1.35)',
-                      WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+                      backdropFilter: 'var(--blur-surface)',
+                      WebkitBackdropFilter: 'var(--blur-surface)',
                       color: 'var(--text)',
                       cursor: 'pointer',
                       padding: 0,
@@ -1380,8 +1381,8 @@ function Composer({
         zIndex: 1,
         borderRadius: 'var(--r-card)',
         background: 'var(--pane)',
-        backdropFilter: 'blur(14px) saturate(1.35)',
-        WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+        backdropFilter: 'var(--blur-surface)',
+        WebkitBackdropFilter: 'var(--blur-surface)',
         border: 'var(--bw) solid var(--tipline)',
         boxShadow: 'inset 0 1px 0 var(--glossline), var(--shadow-float)',
         overflow: 'hidden',

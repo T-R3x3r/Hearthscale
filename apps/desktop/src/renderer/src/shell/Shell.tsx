@@ -94,9 +94,6 @@ import { SettingsView } from './settings/SettingsView.tsx';
 import { searchSettings, useSettingsIndex } from './settings/search.ts';
 import { PlatformEvents } from '../events.ts';
 
-const GRAIN =
-  'url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E)';
-
 /** The picker's fixed order: this computer, then the network, then
  *  everything hosted elsewhere. */
 const PLACE_ORDER: Record<ModelCard['location'], number> = { local: 0, lan: 1, cloud: 2 };
@@ -814,8 +811,8 @@ export function Shell() {
           inset: 0,
           pointerEvents: 'none',
           background: 'var(--glass)',
-          backdropFilter: 'blur(36px) saturate(1.45)',
-          WebkitBackdropFilter: 'blur(36px) saturate(1.45)',
+          backdropFilter: 'var(--blur-sheet)',
+          WebkitBackdropFilter: 'var(--blur-sheet)',
         }}
       />
       <div
@@ -834,7 +831,7 @@ export function Shell() {
           pointerEvents: 'none',
           zIndex: 90,
           opacity: 'var(--grain)' as unknown as number,
-          backgroundImage: GRAIN,
+          backgroundImage: 'var(--grain-image)',
           backgroundSize: '140px 140px',
         }}
       />

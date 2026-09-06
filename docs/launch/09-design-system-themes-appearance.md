@@ -1334,6 +1334,27 @@ here as well as in the generator.
 frame loses its noise and its blur with no other change. Turn on the OS "reduce
 motion" setting and confirm the sidebar, menus, sweep and spinner stop animating.
 
+**Notes from the build (2026-09-06).**
+
+- The blur audit matches: 12 sites, 24 declarations, and every literal in the shell is
+  one of the four token values — no site is left over.
+- Four `theme.css` durations and one inline one are `0.12s`, and `shell-icons.tsx`'s is
+  `0.14s`; each takes its nearest speed, `--dur-fast` and `--dur`.
+- `shell-icons.tsx` carries `opacity 0.14s` on the session status glyph, not a
+  `color 0.1s`; the `color 0.1s` literal is `.hs-utilbtn`'s, in `theme.css`.
+- `hsSweep 2.2s`, `hsSpin 0.9s` and `hsFlash 1.2s` are outside the three speeds and keep
+  their literals, so the reduced-motion block no longer stops the sweep or the spinner,
+  and the Verified step's claim about those two does not hold.
+- `--ease` replaces the easing word on transitions only: `hsPop` and `hsPopX` keep
+  `ease-out`, because `--ease` is a different curve and the pops would change at the
+  default.
+- No mark in the shell is a mask span — every icon is an inline `svg` — so the press rule
+  names `svg`, and it names the buttons, while rows take the hover lift alone.
+
+*2026-09-06:* The sweep, the spinner and the search flash keep their own
+durations, so the reduced-motion block stops the three by name with
+`animation: none` beside the three duration tokens it shortens.
+
 ### 6. Type tokens — [agent]
 
 **Goal.** Every font size in the shell is a variable, and the chat size scales the whole

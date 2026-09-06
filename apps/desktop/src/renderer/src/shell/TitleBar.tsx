@@ -109,7 +109,7 @@ function CaptionSymbols() {
             // its red plate; a second one under it only thickens the mark.
             visibility: hovered === 2 && i === 2 ? 'hidden' : undefined,
             color: hovered === i ? 'var(--text)' : 'var(--capt)',
-            transition: 'color 0.1s',
+            transition: 'color var(--dur-fast)',
           }}
         >
           {glyph}

@@ -304,7 +304,7 @@ export function SessionStatusGlyph({
   size = 14,
   style,
 }: GlyphProps & { state: 'rest' | 'working' | 'unread' }) {
-  const fade = (on: boolean) => ({ opacity: on ? 1 : 0, transition: 'opacity 0.14s' });
+  const fade = (on: boolean) => ({ opacity: on ? 1 : 0, transition: 'opacity var(--dur)' });
   return (
     <svg width={size} height={size} viewBox="0 0 14 14" style={{ flex: 'none', ...style }}>
       <circle

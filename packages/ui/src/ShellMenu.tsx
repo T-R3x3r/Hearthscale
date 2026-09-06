@@ -1,10 +1,9 @@
 /**
- * The shell's one popup primitive, two frost levels: hover tips use the
- * light recipe (1px blur), context menus and pickers the heavy frost
- * (blur 14 / saturate 1.35). Anchors are runtime values measured from the
- * clicked element — the one sanctioned style-hole. A 12px grace halo
- * around every menu dismisses on mouse-leave. Requires an `.hs-shell`
- * token scope.
+ * The shell's one popup primitive, two frost levels: hover tips use
+ * `--blur-tip`, context menus and pickers `--blur-surface`. Anchors are
+ * runtime values measured from the clicked element — the one sanctioned
+ * style-hole. A 12px grace halo around every menu dismisses on mouse-leave.
+ * Requires an `.hs-shell` token scope.
  */
 import {
   useState,
@@ -72,8 +71,8 @@ export function MenuSurface({
           gap: 2,
           padding: 6,
           background: 'var(--tipbg)',
-          backdropFilter: 'blur(14px) saturate(1.35)',
-          WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+          backdropFilter: 'var(--blur-surface)',
+          WebkitBackdropFilter: 'var(--blur-surface)',
         }}
       >
         {children}
@@ -213,8 +212,8 @@ export function MSub({
               gap: 2,
               padding: 6,
               background: 'var(--tipbg)',
-              backdropFilter: 'blur(14px) saturate(1.35)',
-              WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+              backdropFilter: 'var(--blur-surface)',
+              WebkitBackdropFilter: 'var(--blur-surface)',
             }}
           >
             {children}
@@ -283,12 +282,12 @@ export function Tip({
         gap: sub ? 2 : 8,
         padding: sub ? '9px 12px' : '8px 11px',
         background: 'var(--tipbg)',
-        backdropFilter: 'blur(1px)',
-        WebkitBackdropFilter: 'blur(1px)',
+        backdropFilter: 'var(--blur-tip)',
+        WebkitBackdropFilter: 'var(--blur-tip)',
         whiteSpace: 'nowrap',
         opacity: 0,
         pointerEvents: 'none',
-        transition: 'opacity .12s',
+        transition: 'opacity var(--dur-fast)',
         zIndex: 10,
         ...style,
       }}

@@ -110,8 +110,8 @@ const PANEL_MENU: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   background: 'var(--tipbg)',
-  backdropFilter: 'blur(14px) saturate(1.35)',
-  WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+  backdropFilter: 'var(--blur-surface)',
+  WebkitBackdropFilter: 'var(--blur-surface)',
 };
 
 /** The bordered text field the panel types into: the browser's find bar
@@ -338,8 +338,8 @@ export function RightPanel({
             flex: 1,
             minWidth: 300,
             background: 'var(--pane)',
-            backdropFilter: 'blur(14px) saturate(1.35)',
-            WebkitBackdropFilter: 'blur(14px) saturate(1.35)',
+            backdropFilter: 'var(--blur-surface)',
+            WebkitBackdropFilter: 'var(--blur-surface)',
             borderLeft: 'var(--bw) solid var(--tipline)',
             display: 'flex',
             flexDirection: 'column',
