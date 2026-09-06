@@ -84,6 +84,10 @@ pub fn grants_file() -> PathBuf {
     data_dir().join("grants.json")
 }
 
+pub fn knocks_file() -> PathBuf {
+    data_dir().join("knocks.json")
+}
+
 pub fn ensure_dirs() -> std::io::Result<()> {
     std::fs::create_dir_all(partial_dir())?;
     std::fs::create_dir_all(engines_dir())?;

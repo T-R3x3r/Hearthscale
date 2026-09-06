@@ -1,6 +1,8 @@
 //! The iroh transport: the identical contract router served over iroh.
-//! Each accepted bi-stream carries one HTTP/1.1 connection; a peer without
-//! a grant is disconnected after the handshake.
+//! Each accepted bi-stream carries one HTTP/1.1 connection. A peer without
+//! a grant is refused the moment it dials, and its knock is recorded for
+//! whichever surface answers it; the peer connects on its next dial after
+//! the grant is written.
 
 use anyhow::Result;
 use axum::Router;
@@ -11,8 +13,8 @@ use iroh::endpoint::Connection;
 use iroh::{Endpoint, SecretKey};
 
 use crate::contract::IROH_ALPN;
-use crate::grants;
-use crate::paths;
+use crate::events::LocalEvent;
+use crate::{grants, knocks, paths};
 
 /// The device keypair, created on first run. The public half is the
 /// device's identity everywhere: grants, pairing, the directory service.
@@ -47,43 +49,28 @@ pub async fn bind(key: SecretKey) -> Result<Endpoint> {
     Ok(endpoint)
 }
 
-/// An ungranted peer knocking. `approve == true` creates a standing grant.
-pub struct ConsentRequest {
-    pub peer: String,
-    pub reply: tokio::sync::oneshot::Sender<bool>,
-}
-
-pub type ConsentTx = tokio::sync::mpsc::Sender<ConsentRequest>;
-
-pub async fn serve(
-    endpoint: Endpoint,
-    router: Router,
-    state: crate::state::SharedState,
-    consent: Option<ConsentTx>,
-) {
+pub async fn serve(endpoint: Endpoint, router: Router, state: crate::state::SharedState) {
     while let Some(incoming) = endpoint.accept().await {
         let router = router.clone();
         let state = state.clone();
-        let consent = consent.clone();
         tokio::spawn(async move {
             match incoming.await {
-                Ok(conn) => serve_connection(conn, router, state, consent).await,
+                Ok(conn) => serve_connection(conn, router, state).await,
                 Err(e) => tracing::debug!("iroh handshake failed: {e}"),
             }
         });
     }
 }
 
-async fn serve_connection(
-    conn: Connection,
-    router: Router,
-    state: crate::state::SharedState,
-    consent: Option<ConsentTx>,
-) {
+async fn serve_connection(conn: Connection, router: Router, state: crate::state::SharedState) {
     let remote = conn.remote_id();
-    if !grants::is_granted(&remote) && !ask_consent(consent, &remote).await {
-        tracing::info!("rejecting ungranted peer {remote}");
-        conn.close(1u32.into(), b"no grant");
+    if !grants::is_granted(&remote) {
+        tracing::info!("refusing ungranted peer {remote}; its knock is recorded");
+        match knocks::record(&remote.to_string()) {
+            Ok(knock) => state.events.local(LocalEvent::PeerKnock { knock }),
+            Err(e) => tracing::error!("recording knock failed: {e}"),
+        }
+        conn.close(1u32.into(), b"not_approved");
         return;
     }
     tracing::info!("peer {remote} connected");
@@ -104,34 +91,4 @@ async fn serve_connection(
     }
     state.peers.lock().unwrap().remove(&remote.to_string());
     tracing::info!("peer {remote} disconnected");
-}
-
-/// Hold the connection while the shell asks the person at the machine.
-/// No shell, no answer, or a decline all mean no. Approval writes the
-/// standing grant before the connection proceeds.
-async fn ask_consent(consent: Option<ConsentTx>, remote: &iroh::EndpointId) -> bool {
-    let Some(tx) = consent else { return false };
-    let (reply, answer) = tokio::sync::oneshot::channel();
-    let sent = tx
-        .send(ConsentRequest {
-            peer: remote.to_string(),
-            reply,
-        })
-        .await
-        .is_ok();
-    if !sent {
-        return false;
-    }
-    let approved = tokio::time::timeout(std::time::Duration::from_secs(120), answer)
-        .await
-        .ok()
-        .and_then(|r| r.ok())
-        .unwrap_or(false);
-    if approved {
-        if let Err(e) = grants::add(&remote.to_string()) {
-            tracing::error!("writing grant failed: {e}");
-            return false;
-        }
-    }
-    approved
 }

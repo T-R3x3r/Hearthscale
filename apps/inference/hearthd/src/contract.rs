@@ -27,59 +27,123 @@ pub struct HelloResponse {
     pub outdated: Option<String>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TierBundle {
-    pub tier: String,
-    pub version: String,
-    pub models: Vec<ModelInfo>,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelInfo {
-    pub id: String,
-    /// Human name for surfaces; the id stays the API handle.
-    pub name: String,
-    pub role: String,
-    pub tool_call_format: String,
-    pub context_length: u32,
-    /// "cloud" for provider-proxied models. Absent means local — surfaces
-    /// must render cloud models visibly distinct; a cloud path is never
-    /// silent.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub location: Option<String>,
-}
-
-/// Eviction is synchronous — a killed engine process — so it is never an
-/// observable state.
-#[derive(Clone, Copy, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ModelLoadState {
-    Cold,
-    Loading,
-    Resident,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelStatus {
-    pub id: String,
-    pub state: ModelLoadState,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DownloadProgress {
-    pub model_id: String,
-    pub received_bytes: u64,
-    pub total_bytes: u64,
-}
-
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HealthStatus {
     pub ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    pub engines: Vec<EngineState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub degraded: Option<bool>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineState {
+    pub name: String,
+    pub version: String,
+    pub state: EngineRunState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EngineRunState {
+    Running,
+    Stopped,
+    Failed,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CatalogModelState {
+    Absent,
+    Downloading,
+    Present,
+    Loading,
+    Resident,
+    Failed,
+    Unavailable,
+}
+
+/// What the engine allocated for a loaded model; present only while it is
+/// loaded.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelInstance {
+    pub context_length: u32,
+    pub flash_attention: bool,
+    pub loaded_at: u64,
+    pub keep_alive_seconds: u64,
+    pub pinned: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tokens_per_second: Option<f64>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogCapabilities {
+    pub vision: bool,
+    pub tools: bool,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadProgressBytes {
+    pub received_bytes: u64,
+    pub total_bytes: u64,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogModel {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+    pub engine: String,
+    pub format: String,
+    pub quantization: String,
+    pub size_bytes: u64,
+    pub params: Option<u64>,
+    pub max_context_length: Option<u32>,
+    pub planned_context_length: Option<u32>,
+    pub capabilities: CatalogCapabilities,
+    pub location: &'static str,
+    pub provider: &'static str,
+    pub state: CatalogModelState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<DownloadProgressBytes>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instance: Option<ModelInstance>,
+    pub curated: bool,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelCatalog {
+    pub catalog_version: String,
+    pub tier: String,
+    pub vision_model: Option<String>,
+    pub models: Vec<CatalogModel>,
+}
+
+/// The frames on `GET /control/events`.
+#[derive(Clone, Serialize)]
+#[serde(tag = "type")]
+pub enum ControlEvent {
+    #[serde(rename = "model/residency", rename_all = "camelCase")]
+    ModelResidency {
+        model_id: String,
+        state: CatalogModelState,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        progress: Option<DownloadProgressBytes>,
+    },
+    #[serde(rename = "engine/state")]
+    EngineState { engines: Vec<EngineState> },
+    #[serde(rename = "catalog/changed")]
+    CatalogChanged,
 }

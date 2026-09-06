@@ -1,14 +1,16 @@
-//! The Tauri shell: the supervisor daemon with a tray. The tray shows
-//! model states, the consent dialog answers ungranted iroh peers, and
-//! quitting shuts the engines down. No windows yet; onboarding comes later.
+//! The Tauri shell: the daemon with a tray and a window. The tray shows
+//! model states, a pending knock raises a native dialog whose answer goes
+//! through the daemon's one knock answer, and quitting shuts the engines
+//! down.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use hearthd::contract::CatalogModelState;
 use hearthd::daemon::Daemon;
-use hearthd::iroh_srv::ConsentRequest;
+use hearthd::events::LocalEvent;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager};
@@ -16,6 +18,13 @@ use tauri::{AppHandle, Manager};
 static DAEMON: OnceLock<Daemon> = OnceLock::new();
 
 const TRAY_ID: &str = "hearthscale";
+
+/// The install's bearer token, for the dashboard's requests to the daemon
+/// this process embeds.
+#[tauri::command]
+fn inference_token() -> Result<String, String> {
+    hearthd::token::token().map_err(|e| e.to_string())
+}
 
 fn main() {
     tracing_subscriber::fmt()
@@ -26,14 +35,14 @@ fn main() {
         .init();
 
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![inference_token])
         .setup(|app| {
-            let (consent_tx, consent_rx) = tokio::sync::mpsc::channel(4);
-            tauri::async_runtime::spawn(answer_consent(consent_rx));
-
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                match hearthd::daemon::start(Some(consent_tx)).await {
+                match hearthd::daemon::start().await {
                     Ok(daemon) => {
+                        let knocks = daemon.state.events.local.subscribe();
+                        tauri::async_runtime::spawn(answer_knocks(knocks));
                         let _ = DAEMON.set(daemon);
                         // The UI's Stop button fires the daemon's quit
                         // signal; honor it as a full application exit.
@@ -102,11 +111,21 @@ fn show_window(app: &AppHandle) {
     }
 }
 
-/// Each consent request becomes a native yes/no dialog; the answer flows
-/// back to the connection holding for it.
-async fn answer_consent(mut rx: tokio::sync::mpsc::Receiver<ConsentRequest>) {
-    while let Some(req) = rx.recv().await {
-        let peer = req.peer.clone();
+/// Each pending knock becomes a native yes/no dialog; the answer is the
+/// daemon's one answer to that knock. A knock already answered raises
+/// nothing.
+async fn answer_knocks(mut rx: tokio::sync::broadcast::Receiver<LocalEvent>) {
+    loop {
+        let event = match rx.recv().await {
+            Ok(event) => event,
+            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+        };
+        let LocalEvent::PeerKnock { knock } = event;
+        if knock.approved.is_some() {
+            continue;
+        }
+        let peer = knock.endpoint_id.clone();
         let approved = tokio::task::spawn_blocking(move || {
             rfd::MessageDialog::new()
                 .set_title("Hearthscale Inference")
@@ -119,7 +138,14 @@ async fn answer_consent(mut rx: tokio::sync::mpsc::Receiver<ConsentRequest>) {
         })
         .await
         .unwrap_or(false);
-        let _ = req.reply.send(approved);
+        match hearthd::knocks::answer(&knock.endpoint_id, approved) {
+            Ok(answered) => {
+                if let Some(daemon) = DAEMON.get() {
+                    daemon.state.events.local(LocalEvent::PeerKnock { knock: answered });
+                }
+            }
+            Err(e) => tracing::error!("answering knock failed: {e}"),
+        }
     }
 }
 
@@ -147,34 +173,31 @@ fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     }
 }
 
-/// Rebuild the tray menu from live state every few seconds. Menus touch
-/// the OS and must be built on the main thread.
+/// Rebuild the tray menu from the catalogue every few seconds. Menus
+/// touch the OS and must be built on the main thread.
 async fn refresh_tray(handle: AppHandle) {
     loop {
         tokio::time::sleep(Duration::from_secs(3)).await;
         let Some(daemon) = DAEMON.get() else { continue };
 
-        let mut lines: Vec<String> = daemon
-            .state
-            .statuses()
-            .await
-            .into_iter()
-            .map(|s| {
-                let model = daemon.state.model(&s.id);
-                let name = model.as_ref().map(|m| m.name.as_str()).unwrap_or(&s.id);
-                let label = if model.as_ref().is_some_and(|m| m.role == "image") {
-                    "on demand"
+        let catalog = daemon.state.catalog_document().await;
+        let lines: Vec<String> = catalog
+            .models
+            .iter()
+            .map(|m| {
+                let label = if m.role == "image" {
+                    "on demand".to_string()
                 } else {
-                    state_label(s.state)
+                    state_label(m.state, m.progress.map(|p| (p.received_bytes, p.total_bytes)))
                 };
-                format!("{name} — {label}")
+                format!("{} — {label}", m.name)
             })
             .collect();
-        for p in daemon.state.download_progress() {
-            let pct = p.received_bytes * 100 / p.total_bytes.max(1);
-            lines.push(format!("downloading {} — {pct}%", p.model_id));
-        }
-        let resident = lines.iter().filter(|l| l.ends_with("— running")).count();
+        let resident = catalog
+            .models
+            .iter()
+            .filter(|m| m.state == CatalogModelState::Resident)
+            .count();
 
         let handle2 = handle.clone();
         let _ = handle.run_on_main_thread(move || {
@@ -221,10 +244,17 @@ async fn refresh_tray(handle: AppHandle) {
     }
 }
 
-fn state_label(state: hearthd::contract::ModelLoadState) -> &'static str {
+fn state_label(state: CatalogModelState, progress: Option<(u64, u64)>) -> String {
     match state {
-        hearthd::contract::ModelLoadState::Cold => "not running",
-        hearthd::contract::ModelLoadState::Loading => "starting…",
-        hearthd::contract::ModelLoadState::Resident => "running",
+        CatalogModelState::Absent => "not downloaded".to_string(),
+        CatalogModelState::Downloading => match progress {
+            Some((got, total)) => format!("downloading {}%", got * 100 / total.max(1)),
+            None => "downloading".to_string(),
+        },
+        CatalogModelState::Present => "not running".to_string(),
+        CatalogModelState::Loading => "starting…".to_string(),
+        CatalogModelState::Resident => "running".to_string(),
+        CatalogModelState::Failed => "failed".to_string(),
+        CatalogModelState::Unavailable => "unavailable".to_string(),
     }
 }

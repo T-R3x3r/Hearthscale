@@ -1,30 +1,43 @@
-//! Daemon assembly: the engine set, the library, the router, the sweeper,
-//! the loopback server and the iroh endpoint, started as background tasks.
-//! The caller owns shutdown.
+//! Daemon assembly: the token, the engine set, the library, the router,
+//! the sweeper, the loopback server and the iroh endpoint, started as
+//! background tasks. The caller owns shutdown.
+//!
+//! Two principals, decided by the channel: on loopback every request on
+//! either plane carries the install's bearer token, and a browser page
+//! reaches nothing because only the dashboard's own origin passes CORS;
+//! over iroh the granted endpoint id is the principal and no token is
+//! sent, and only the contract plane is served there.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use axum::extract::{Request, State};
+use axum::http::{header, HeaderValue, StatusCode};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use serde_json::json;
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
-use crate::iroh_srv::ConsentTx;
 use crate::state::SharedState;
-use crate::{contract, engines, iroh_srv, library, paths, server, settings, state};
+use crate::{contract, engines, iroh_srv, library, paths, server, settings, state, token};
 
 pub struct Daemon {
     pub state: SharedState,
     pub endpoint: iroh::Endpoint,
 }
 
-/// Bring the whole daemon up. With a consent channel, an ungranted iroh
-/// peer becomes an approval question; without one it is refused outright.
-pub async fn start(consent: Option<ConsentTx>) -> Result<Daemon> {
+/// Bring the whole daemon up.
+pub async fn start() -> Result<Daemon> {
     paths::ensure_dirs()?;
     let key = iroh_srv::secret_key()?;
+    let token = token::token().context("the install's bearer token")?;
     let settings = settings::load();
     let engines = engines::load().await;
     let catalog = library::catalog().context("the release's catalogue")?;
     let models = library::load(&catalog);
-    let state = state::AppState::new(&catalog, models, engines, settings, key.clone());
+    let state = state::AppState::new(&catalog, models, engines, settings, token, key.clone());
 
     if let Err(e) = state.router_start().await {
         tracing::warn!("text engine not started: {e:#}");
@@ -38,12 +51,21 @@ pub async fn start(consent: Option<ConsentTx>) -> Result<Daemon> {
     });
 
     let router = server::router(state.clone());
-    // The shell UI's webview is a different origin than the loopback
-    // server; management stays local by binding, not by origin checks.
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::list([
+            HeaderValue::from_static("http://tauri.localhost"),
+            HeaderValue::from_static("tauri://localhost"),
+        ]))
+        .allow_methods(Any)
+        .allow_headers(Any);
     let local = router
         .clone()
         .merge(server::local_router(state.clone()))
-        .layer(tower_http::cors::CorsLayer::permissive());
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::new(state.token.clone()),
+            require_token,
+        ))
+        .layer(cors);
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", contract::LOOPBACK_PORT))
         .await
@@ -58,15 +80,27 @@ pub async fn start(consent: Option<ConsentTx>) -> Result<Daemon> {
     let endpoint = iroh_srv::bind(key).await?;
     tracing::info!("endpoint id: {}", endpoint.id());
 
-    tokio::spawn(iroh_srv::serve(
-        endpoint.clone(),
-        router,
-        state.clone(),
-        consent,
-    ));
+    tokio::spawn(iroh_srv::serve(endpoint.clone(), router, state.clone()));
     tokio::spawn(async move { axum::serve(listener, local).await });
 
     Ok(Daemon { state, endpoint })
+}
+
+/// Every loopback request presents the install's token.
+async fn require_token(State(token): State<Arc<String>>, req: Request, next: Next) -> Response {
+    let presented = req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "));
+    if presented == Some(token.as_str()) {
+        return next.run(req).await;
+    }
+    (
+        StatusCode::UNAUTHORIZED,
+        Json(json!({ "error": { "code": "not_approved", "message": "this route needs the install's bearer token" } })),
+    )
+        .into_response()
 }
 
 impl Daemon {

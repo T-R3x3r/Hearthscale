@@ -611,7 +611,11 @@ allocated, present only while the model is loaded, and it is the one §10 calls
 the effective value; `--fit` may have made it smaller than the plan. A row that
 carries neither of the last two has no window, and D13 says what happens then.
 `hearthd` serves device rows and nothing else, so the field states one value and
-exists so the merged document reads the same shape. The merged catalogue's
+exists so the merged document reads the same shape. **`instance` carries no
+`gpuOffload` until slice 6 (2026-09-06):** with `--fit` deciding the offload
+and no load setting resolved by `hearthd` yet, the daemon has no value of its
+own to state, and a constant would be a derived claim; the field arrives with
+the resolved load config of D8. The merged catalogue's
 location is category 02's `ModelCard.location` — `local`, `lan` or `cloud`,
 derived from the resolved host — and this plan defines no second vocabulary for
 it. A row `hearthp` merges on top of this document carries its own two context

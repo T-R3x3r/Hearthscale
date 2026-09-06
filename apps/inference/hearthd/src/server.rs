@@ -1,37 +1,40 @@
-//! The contract router: control routes answered from supervisor state,
-//! generation routes proxied to the engine router for the requested model.
-//! The same router serves loopback HTTP and iroh streams.
+//! The two planes. The contract plane — served on loopback and to granted
+//! iroh peers — reads the catalogue and uses models. The local plane —
+//! loopback only — changes the host: engines, loads, pulls, settings,
+//! grants, knocks.
+
+use std::convert::Infallible;
 
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::StatusCode;
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::json;
 
-use crate::contract::{HealthStatus, HelloRequest, HelloResponse, ModelInfo, TierBundle, CONTRACT_VERSION};
+use crate::contract::{ControlEvent, HelloRequest, HelloResponse, CONTRACT_VERSION};
+use crate::events::LocalEvent;
+use crate::fail::fail;
 use crate::state::SharedState;
 
 pub fn router(state: SharedState) -> Router {
     Router::new()
         .route("/hello", post(hello))
-        .route("/control/bundle", get(bundle))
-        .route("/control/models", get(models))
-        .route("/control/downloads", get(downloads))
+        .route("/control/models", get(control_models))
+        .route("/control/events", get(control_events))
         .route("/control/health", get(health))
         .route("/control/endpoint", get(endpoint_info))
-        .route("/control/load", post(load))
-        .route("/control/evict", post(evict))
-        .route("/control/pull", post(pull))
         .route("/v1/models", get(v1_models))
         .route("/v1/chat/completions", post(chat))
         .route("/v1/images/generations", post(images))
         .with_state(state)
 }
 
-/// Management routes for the shell UI and CLI. Served on loopback only —
-/// never over iroh: a granted peer may use models, not administer them.
+/// Management routes for the shell UI, the platform and the CLI. Served on
+/// loopback only — never over iroh: a granted peer may use models, not
+/// administer them.
 pub fn local_router(state: SharedState) -> Router {
     Router::new()
         .route("/local/host", get(host))
@@ -39,12 +42,15 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/engines", get(local_engines))
         .route("/local/engines/install", post(local_engines_install))
         .route("/local/engines/select", post(local_engines_select))
+        .route("/local/models/load", post(local_models_load))
         .route("/local/models/unload", post(local_models_unload))
+        .route("/local/models/pull", post(local_models_pull))
         .route("/local/models/estimate", post(local_models_estimate))
         .route("/local/settings", get(local_settings).patch(local_settings_patch))
+        .route("/local/knocks", get(local_knocks))
+        .route("/local/knocks/{endpoint_id}", post(local_knock_answer))
+        .route("/local/events", get(local_events))
         .route("/local/appearance", get(local_appearance))
-        .route("/local/plugins", get(local_plugins))
-        .route("/local/plugins/{id}/{file}", get(local_plugin_file))
         .route("/local/grants", get(local_grants))
         .route("/local/revoke", post(local_revoke))
         .route("/local/peers", get(local_peers))
@@ -71,82 +77,40 @@ async fn hello(Json(req): Json<HelloRequest>) -> Json<HelloResponse> {
     })
 }
 
-/// The library as a bundle: every row, with the context length the
-/// catalogue asks the engine to allocate.
-async fn bundle(State(state): State<SharedState>) -> Response {
-    let models = state
-        .models()
-        .iter()
-        .map(|m| ModelInfo {
-            id: m.id.clone(),
-            name: m.name.clone(),
-            role: m.role.clone(),
-            tool_call_format: if m.capabilities.tools { "native" } else { "none" }.to_string(),
-            context_length: m
-                .defaults
-                .load
-                .context_length
-                .or(m.max_context_length)
-                .unwrap_or(0),
-            location: None,
-        })
-        .collect();
-    Json(TierBundle {
-        tier: state.tier.clone(),
-        version: state.catalog_version.clone(),
-        models,
-    })
-    .into_response()
+async fn control_models(State(state): State<SharedState>) -> Response {
+    Json(state.catalog_document().await).into_response()
 }
 
-/// Start downloading a model. Answers as soon as the download task is
-/// spawned; progress is on /control/downloads. The only gate beyond the
-/// caller's consent is actual free disk space.
-async fn pull(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Response {
-    let Some(model) = state.model(&m.id) else {
-        return error(StatusCode::NOT_FOUND, anyhow::anyhow!("unknown model: {}", m.id));
-    };
-    if crate::library::present(&model) {
-        return StatusCode::NO_CONTENT.into_response();
-    }
-    if state
-        .runtime
-        .lock()
-        .unwrap()
-        .get(&m.id)
-        .is_some_and(|r| r.downloading.is_some())
-    {
-        return StatusCode::ACCEPTED.into_response();
-    }
-    let needed: u64 = model.files.iter().map(|f| f.size_bytes).sum();
-    if let Ok(free) = fs4::available_space(crate::paths::models_dir()) {
-        if free < needed {
-            return error(
-                StatusCode::INSUFFICIENT_STORAGE,
-                crate::fail::fail(
-                    "disk_full",
-                    format!("{} needs {needed} bytes; {free} free", model.id),
-                ),
-            );
+/// One SSE frame per broadcast event; a subscriber that falls behind
+/// misses frames and refetches the document.
+fn sse_of<T: serde::Serialize + Clone + Send + 'static>(
+    rx: tokio::sync::broadcast::Receiver<T>,
+) -> Response {
+    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
+        loop {
+            match rx.recv().await {
+                Ok(event) => {
+                    let data = serde_json::to_string(&event).expect("event serialises");
+                    return Some((Ok::<Event, Infallible>(Event::default().data(data)), rx));
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+            }
         }
-    }
-    state.pull(model);
-    StatusCode::ACCEPTED.into_response()
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default()).into_response()
 }
 
-async fn models(State(state): State<SharedState>) -> Response {
-    Json(state.statuses().await).into_response()
+async fn control_events(State(state): State<SharedState>) -> Response {
+    sse_of(state.events.control.subscribe())
 }
 
-async fn downloads(State(state): State<SharedState>) -> Response {
-    Json(state.download_progress()).into_response()
+async fn local_events(State(state): State<SharedState>) -> Response {
+    sse_of(state.events.local.subscribe())
 }
 
-async fn health() -> Json<HealthStatus> {
-    Json(HealthStatus {
-        ok: true,
-        detail: Some(format!("hearthd {}", env!("CARGO_PKG_VERSION"))),
-    })
+async fn health(State(state): State<SharedState>) -> Response {
+    Json(state.health().await).into_response()
 }
 
 async fn endpoint_info(State(state): State<SharedState>) -> Response {
@@ -160,7 +124,7 @@ struct ModelRef {
 
 /// Loads a model the way a turn would, and lets it go at once; the sweeper
 /// unloads it after the keep-alive like any turn-loaded model.
-async fn load(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Response {
+async fn local_models_load(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Response {
     match state.ensure_loaded(&m.id).await {
         Ok(()) => {
             state.release(&m.id);
@@ -170,13 +134,67 @@ async fn load(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Resp
     }
 }
 
-/// The dashboard's Stop: never forced, so a model answering a request
-/// stays until the request ends.
-async fn evict(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Response {
-    match state.unload(&m.id, false).await {
+#[derive(serde::Deserialize)]
+struct UnloadRequest {
+    id: String,
+    #[serde(default)]
+    force: bool,
+}
+
+async fn local_models_unload(
+    State(state): State<SharedState>,
+    Json(req): Json<UnloadRequest>,
+) -> Response {
+    match state.unload(&req.id, req.force).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => error(StatusCode::CONFLICT, e),
     }
+}
+
+#[derive(serde::Deserialize)]
+struct PullRequest {
+    catalogue: String,
+}
+
+/// Starts downloading a catalogue row. Answers as soon as the task is
+/// spawned; progress rides the residency frame. The only gate beyond the
+/// caller's consent is actual free disk space.
+async fn local_models_pull(
+    State(state): State<SharedState>,
+    Json(req): Json<PullRequest>,
+) -> Response {
+    let Some(model) = state.model(&req.catalogue) else {
+        return error(
+            StatusCode::NOT_FOUND,
+            fail("model_unknown", format!("no model named {}", req.catalogue)),
+        );
+    };
+    if crate::library::present(&model) {
+        return StatusCode::NO_CONTENT.into_response();
+    }
+    if state
+        .runtime
+        .lock()
+        .unwrap()
+        .get(&model.id)
+        .is_some_and(|r| r.downloading.is_some())
+    {
+        return StatusCode::ACCEPTED.into_response();
+    }
+    let needed: u64 = model.files.iter().map(|f| f.size_bytes).sum();
+    if let Ok(free) = fs4::available_space(crate::paths::models_dir()) {
+        if free < needed {
+            return error(
+                StatusCode::INSUFFICIENT_STORAGE,
+                fail(
+                    "disk_full",
+                    format!("{} needs {needed} bytes; {free} free", model.id),
+                ),
+            );
+        }
+    }
+    state.pull(model);
+    StatusCode::ACCEPTED.into_response()
 }
 
 async fn v1_models(State(state): State<SharedState>) -> Response {
@@ -189,8 +207,10 @@ async fn v1_models(State(state): State<SharedState>) -> Response {
 }
 
 /// Proxy a chat completion to the router, loading the model first if
-/// needed. The engine's response streams through untouched; the model's
-/// active count drops when the stream ends.
+/// needed. The engine's response streams through untouched, except that
+/// its final timings are read for the catalogue; the model's active count
+/// drops when the stream ends. The engine's own overflow answer becomes
+/// `context_overflow`.
 async fn chat(State(state): State<SharedState>, body: axum::body::Bytes) -> Response {
     let Ok(req) = serde_json::from_slice::<serde_json::Value>(&body) else {
         return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("body is not JSON"));
@@ -227,6 +247,21 @@ async fn chat(State(state): State<SharedState>, body: axum::body::Bytes) -> Resp
     };
 
     let status = resp.status();
+    if !status.is_success() {
+        let text = resp.text().await.unwrap_or_default();
+        let engine: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+        let kind = engine.pointer("/error/type").and_then(|t| t.as_str()).unwrap_or("");
+        let message = engine
+            .pointer("/error/message")
+            .and_then(|m| m.as_str())
+            .unwrap_or(&text)
+            .to_string();
+        return if kind == "exceed_context_size_error" {
+            error(StatusCode::BAD_REQUEST, fail("context_overflow", message))
+        } else {
+            error(StatusCode::BAD_GATEWAY, fail("engine_failed", message))
+        };
+    }
     let content_type = resp
         .headers()
         .get("content-type")
@@ -238,7 +273,14 @@ async fn chat(State(state): State<SharedState>, body: axum::body::Bytes) -> Resp
         (resp, Some(guard)),
         |(mut resp, guard)| async move {
             match resp.chunk().await {
-                Ok(Some(chunk)) => Some((Ok::<_, std::io::Error>(chunk), (resp, guard))),
+                Ok(Some(chunk)) => {
+                    if let Some(guard) = guard.as_ref() {
+                        if let Some(tps) = predicted_per_second(&chunk) {
+                            guard.state.touch(&guard.model, |r| r.tokens_per_second = Some(tps));
+                        }
+                    }
+                    Some((Ok::<_, std::io::Error>(chunk), (resp, guard)))
+                }
                 _ => {
                     drop(guard);
                     None
@@ -252,6 +294,15 @@ async fn chat(State(state): State<SharedState>, body: axum::body::Bytes) -> Resp
         .header("content-type", content_type)
         .body(Body::from_stream(stream))
         .unwrap()
+}
+
+/// The engine's own `predicted_per_second`, where a chunk carries the
+/// final timings.
+fn predicted_per_second(chunk: &[u8]) -> Option<f64> {
+    let text = std::str::from_utf8(chunk).ok()?;
+    let rest = &text[text.rfind("\"predicted_per_second\":")? + "\"predicted_per_second\":".len()..];
+    let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == 'e' || c == '-'))?;
+    rest[..end].parse().ok()
 }
 
 #[derive(serde::Deserialize)]
@@ -271,12 +322,12 @@ async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>)
         None => state.models().into_iter().find(|m| m.role == "image"),
     };
     let Some(model) = model.filter(|m| m.engine == "stable-diffusion.cpp") else {
-        return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("no image model"));
+        return error(StatusCode::BAD_REQUEST, fail("model_unknown", "no image model"));
     };
     let Some(weights) = crate::library::weights_path(&model).filter(|p| p.exists()) else {
         return error(
             StatusCode::CONFLICT,
-            crate::fail::fail("model_unavailable", format!("{} is not downloaded", model.id)),
+            fail("model_unavailable", format!("{} is not downloaded", model.id)),
         );
     };
 
@@ -310,19 +361,15 @@ async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>)
 }
 
 async fn host(State(state): State<SharedState>) -> Response {
-    let engines = state.engines.lock().unwrap();
-    let selected: Vec<_> = engines
-        .selected
-        .iter()
-        .map(|(kind, name)| json!({ "engine": kind, "name": name }))
-        .collect();
+    let engines = state.engine_states().await;
+    let devices = state.engines.lock().unwrap().devices.clone();
     Json(json!({
         "endpointId": state.endpoint_id.to_string(),
         "version": env!("CARGO_PKG_VERSION"),
         "tier": state.tier,
         "catalogVersion": state.catalog_version,
-        "engines": selected,
-        "devices": engines.devices,
+        "engines": engines,
+        "devices": devices,
     }))
     .into_response()
 }
@@ -357,10 +404,15 @@ async fn local_survey(State(state): State<SharedState>) -> Response {
             "status": r.status,
         })).collect::<Vec<_>>(),
     });
-    let mut guard = state.engines.lock().unwrap();
-    guard.rows = engines.rows;
-    guard.devices = engines.devices;
-    guard.save();
+    {
+        let mut guard = state.engines.lock().unwrap();
+        guard.rows = engines.rows;
+        guard.devices = engines.devices;
+        guard.save();
+    }
+    state.events.control(ControlEvent::EngineState {
+        engines: state.engine_states().await,
+    });
     Json(body).into_response()
 }
 
@@ -385,6 +437,10 @@ async fn local_engines_select(
         if let Err(e) = state.router_start().await {
             tracing::warn!("text engine not started: {e:#}");
         }
+    } else {
+        state.events.control(ControlEvent::EngineState {
+            engines: state.engine_states().await,
+        });
     }
     StatusCode::NO_CONTENT.into_response()
 }
@@ -435,36 +491,24 @@ async fn local_engines_install(
         })
         .await;
         let (status, _) = crate::engines::survey(&spec).await;
-        let mut engines = st.engines.lock().unwrap();
-        if let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == name) {
-            row.installing = None;
-            row.installed = crate::engines::binary(&spec).exists();
-            row.status = status;
+        {
+            let mut engines = st.engines.lock().unwrap();
+            if let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == name) {
+                row.installing = None;
+                row.installed = crate::engines::binary(&spec).exists();
+                row.status = status;
+            }
+            engines.save();
         }
-        engines.save();
         match result {
             Ok(()) => tracing::info!("engine {name} installed"),
             Err(e) => tracing::error!("engine {name} install failed: {e:#}"),
         }
+        st.events.control(ControlEvent::EngineState {
+            engines: st.engine_states().await,
+        });
     });
     StatusCode::ACCEPTED.into_response()
-}
-
-#[derive(serde::Deserialize)]
-struct UnloadRequest {
-    id: String,
-    #[serde(default)]
-    force: bool,
-}
-
-async fn local_models_unload(
-    State(state): State<SharedState>,
-    Json(req): Json<UnloadRequest>,
-) -> Response {
-    match state.unload(&req.id, req.force).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(e) => error(StatusCode::CONFLICT, e),
-    }
 }
 
 #[derive(serde::Deserialize)]
@@ -490,12 +534,12 @@ async fn local_models_estimate(
     Json(req): Json<EstimateRequest>,
 ) -> Response {
     let Some(model) = state.model(&req.id) else {
-        return error(StatusCode::NOT_FOUND, anyhow::anyhow!("unknown model: {}", req.id));
+        return error(StatusCode::NOT_FOUND, fail("model_unknown", format!("no model named {}", req.id)));
     };
     let Some(weights) = crate::library::weights_path(&model).filter(|p| p.exists()) else {
         return error(
             StatusCode::CONFLICT,
-            crate::fail::fail("model_unavailable", format!("{} is not downloaded", model.id)),
+            fail("model_unavailable", format!("{} is not downloaded", model.id)),
         );
     };
     let exe = match state.engines.lock().unwrap().selected_binary("llama.cpp") {
@@ -572,6 +616,31 @@ async fn local_settings_patch(
     Json(merged).into_response()
 }
 
+async fn local_knocks() -> Response {
+    Json(crate::knocks::list()).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct KnockAnswer {
+    approve: bool,
+}
+
+/// The one answer to one knock: approval writes the standing grant,
+/// refusal is recorded; either way the frame tells every surface.
+async fn local_knock_answer(
+    State(state): State<SharedState>,
+    axum::extract::Path(endpoint_id): axum::extract::Path<String>,
+    Json(answer): Json<KnockAnswer>,
+) -> Response {
+    match crate::knocks::answer(&endpoint_id, answer.approve) {
+        Ok(knock) => {
+            state.events.local(LocalEvent::PeerKnock { knock: knock.clone() });
+            Json(knock).into_response()
+        }
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
 fn read_json_file(path: &std::path::Path) -> serde_json::Value {
     std::fs::read_to_string(path)
         .ok()
@@ -615,65 +684,6 @@ async fn local_appearance() -> Response {
     let light = sheet(light_name, "light.css");
     let dark = sheet(dark_name, "dark.css");
     Json(json!({ "scheme": scheme, "light": light, "dark": dark })).into_response()
-}
-
-/// The enabled plugin ids, from the machine-shared plugins.json that
-/// lives beside the plugins folder.
-fn enabled_plugins(plugins_dir: &std::path::Path) -> Vec<String> {
-    plugins_dir
-        .parent()
-        .and_then(|shared| std::fs::read_to_string(shared.join("plugins.json")).ok())
-        .and_then(|text| {
-            serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')).ok()
-        })
-        .and_then(|v| serde_json::from_value(v.get("enabled")?.clone()).ok())
-        .unwrap_or_default()
-}
-
-/// The plugin catalog as the shell UI needs it: raw manifests, enabled
-/// state, and which loadable files each folder ships.
-async fn local_plugins() -> Response {
-    let dir = crate::paths::plugins_dir();
-    let enabled = enabled_plugins(&dir);
-    let mut list = Vec::new();
-    let Ok(folders) = std::fs::read_dir(&dir) else {
-        return Json(list).into_response();
-    };
-    for folder in folders.flatten() {
-        let manifest = read_json_file(&folder.path().join("manifest.json"));
-        if manifest.is_null() {
-            continue;
-        }
-        let name = folder.file_name().to_string_lossy().to_string();
-        list.push(json!({
-            "manifest": manifest,
-            "enabled": enabled.contains(&name),
-            "hasRenderer": folder.path().join("renderer.js").exists(),
-            "hasStyles": folder.path().join("styles.css").exists(),
-        }));
-    }
-    Json(list).into_response()
-}
-
-async fn local_plugin_file(
-    axum::extract::Path((id, file)): axum::extract::Path<(String, String)>,
-) -> Response {
-    if !matches!(file.as_str(), "renderer.js" | "styles.css")
-        || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-    {
-        return error(StatusCode::NOT_FOUND, anyhow::anyhow!("no such file"));
-    }
-    match std::fs::read_to_string(crate::paths::plugins_dir().join(&id).join(&file)) {
-        Ok(text) => {
-            let kind = if file.ends_with(".js") { "text/javascript" } else { "text/css" };
-            Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", kind)
-                .body(Body::from(text))
-                .unwrap()
-        }
-        Err(_) => error(StatusCode::NOT_FOUND, anyhow::anyhow!("no such file")),
-    }
 }
 
 async fn local_grants() -> Response {

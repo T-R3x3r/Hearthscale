@@ -19,8 +19,10 @@ enum Command {
         #[arg(long)]
         client: bool,
     },
-    /// Grant an endpoint id access over iroh.
+    /// Grant an endpoint id access over iroh; answers its knock if one is pending.
     Grant { endpoint_id: String },
+    /// List the recorded knocks: the ungranted peers that dialled, and how each was answered.
+    Knocks,
     /// Revoke a granted endpoint id.
     Revoke { endpoint_id: String },
     /// List granted endpoint ids.
@@ -52,7 +54,7 @@ async fn main() -> Result<()> {
 
     match Cli::parse().command.unwrap_or(Command::Run) {
         Command::Run => {
-            let daemon = daemon::start(None).await?;
+            let daemon = daemon::start().await?;
             tokio::select! {
                 _ = tokio::signal::ctrl_c() => {}
                 _ = daemon.state.quit.notified() => {}
@@ -70,8 +72,22 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Command::Grant { endpoint_id } => {
-            grants::add(&endpoint_id)?;
+            hearthd::knocks::answer(&endpoint_id, true)?;
             println!("granted {endpoint_id}");
+            Ok(())
+        }
+        Command::Knocks => {
+            for k in hearthd::knocks::list() {
+                let answer = match k.approved {
+                    None => "pending",
+                    Some(true) => "approved",
+                    Some(false) => "refused",
+                };
+                println!(
+                    "{} {answer} dials={} first={} last={}",
+                    k.endpoint_id, k.dials, k.first_seen, k.last_seen
+                );
+            }
             Ok(())
         }
         Command::Revoke { endpoint_id } => {

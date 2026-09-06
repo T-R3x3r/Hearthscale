@@ -12,37 +12,18 @@ import {
   SectionLabel,
   StackedLockup,
 } from '@hearthscale/ui';
-import { PluginPanels } from './plugins.tsx';
-
-const BASE = 'http://127.0.0.1:7283';
+import type { CatalogModel, ModelCatalog } from '@hearthscale/contract';
+import { get, post, subscribe } from './daemon.ts';
 
 interface Host {
   endpointId: string;
   version: string;
   tier: string;
   catalogVersion: string;
-  /** The selected engine per kind. */
-  engines: { engine: string; name: string }[];
+  /** Each engine kind with the state of its selection. */
+  engines: { name: string; version: string; state: string; reason?: string }[];
   /** What the selected text engine can see. */
   devices: { id: string; name: string; totalMib: number; freeMib: number }[];
-}
-
-interface ModelStatus {
-  id: string;
-  state: 'cold' | 'loading' | 'resident';
-}
-
-interface ModelInfo {
-  id: string;
-  name: string;
-  role: string;
-  contextLength: number;
-}
-
-interface Download {
-  modelId: string;
-  receivedBytes: number;
-  totalBytes: number;
 }
 
 interface Peer {
@@ -78,28 +59,12 @@ interface EngineSet {
   selected: Record<string, string>;
 }
 
-async function get<T>(path: string): Promise<T> {
-  const resp = await fetch(`${BASE}${path}`);
-  if (!resp.ok) throw new Error(`${path}: ${resp.status}`);
-  return resp.json() as Promise<T>;
-}
-
-async function post(path: string, body?: unknown): Promise<void> {
-  await fetch(`${BASE}${path}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-}
-
 const gb = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 const shortKey = (id: string) => `${id.slice(0, 8)}…${id.slice(-8)}`;
 
 export function App() {
   const [host, setHost] = useState<Host | null>(null);
-  const [models, setModels] = useState<ModelStatus[]>([]);
-  const [bundle, setBundle] = useState<ModelInfo[]>([]);
-  const [downloads, setDownloads] = useState<Download[]>([]);
+  const [models, setModels] = useState<CatalogModel[]>([]);
   const [grants, setGrants] = useState<string[]>([]);
   const [peers, setPeers] = useState<Peer[]>([]);
   const [account, setAccount] = useState<Account>({ linked: false, linking: null });
@@ -109,20 +74,16 @@ export function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [h, m, b, d, g, p, a, e] = await Promise.all([
+      const [h, m, g, p, a, e] = await Promise.all([
         get<Host>('/local/host'),
-        get<ModelStatus[]>('/control/models'),
-        get<{ models: ModelInfo[] }>('/control/bundle'),
-        get<Download[]>('/control/downloads'),
+        get<ModelCatalog>('/control/models'),
         get<string[]>('/local/grants'),
         get<Peer[]>('/local/peers'),
         get<Account>('/local/account'),
         get<EngineSet>('/local/engines'),
       ]);
       setHost(h);
-      setModels(m);
-      setBundle(b.models);
-      setDownloads(d);
+      setModels(m.models);
       setGrants(g);
       setPeers(p);
       setAccount(a);
@@ -133,10 +94,12 @@ export function App() {
     }
   }, []);
 
+  // The daemon pushes every change; the page refetches on each frame and
+  // reconnects to the stream when it drops.
   useEffect(() => {
     void refresh();
-    const timer = setInterval(refresh, 2000);
-    return () => clearInterval(timer);
+    const stop = subscribe(() => void refresh());
+    return stop;
   }, [refresh]);
 
   if (stopped) {
@@ -161,14 +124,13 @@ export function App() {
     );
   }
 
-  const setupRunning = downloads.length > 0;
+  const setupRunning = models.some((m) => m.state === 'downloading');
   return setupRunning ? (
-    <Onboarding host={host} downloads={downloads} models={models} bundle={bundle} />
+    <Onboarding models={models} />
   ) : (
     <Dashboard
       host={host}
       models={models}
-      bundle={bundle}
       grants={grants}
       peers={peers}
       account={account}
@@ -198,20 +160,10 @@ function Center({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Onboarding({
-  host,
-  downloads,
-  models,
-  bundle,
-}: {
-  host: Host;
-  downloads: Download[];
-  models: ModelStatus[];
-  bundle: ModelInfo[];
-}) {
+function Onboarding({ models }: { models: CatalogModel[] }) {
+  const downloads = models.filter((m) => m.state === 'downloading');
   const total = models.length;
   const done = total - downloads.length;
-  const name = (id: string) => bundle.find((m) => m.id === id)?.name ?? id;
   return (
     <Center>
       <div style={{ marginBottom: 12 }}>
@@ -229,9 +181,9 @@ function Onboarding({
       <div style={{ width: 380, display: 'flex', flexDirection: 'column', gap: 10 }}>
         {downloads.map((d) => (
           <ProgressRow
-            key={d.modelId}
-            label={name(d.modelId)}
-            fraction={d.totalBytes ? d.receivedBytes / d.totalBytes : 0}
+            key={d.id}
+            label={d.name}
+            fraction={d.progress?.totalBytes ? d.progress.receivedBytes / d.progress.totalBytes : 0}
           />
         ))}
       </div>
@@ -274,7 +226,6 @@ function ProgressRow({ label, fraction }: { label: string; fraction: number }) {
 function Dashboard({
   host,
   models,
-  bundle,
   grants,
   peers,
   account,
@@ -282,8 +233,7 @@ function Dashboard({
   onStop,
 }: {
   host: Host;
-  models: ModelStatus[];
-  bundle: ModelInfo[];
+  models: CatalogModel[];
   grants: string[];
   peers: Peer[];
   account: Account;
@@ -292,7 +242,7 @@ function Dashboard({
 }) {
   const [copied, setCopied] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const info = (id: string) => bundle.find((m) => m.id === id);
+  const [refused, setRefused] = useState<string | null>(null);
 
   return (
     <div
@@ -326,31 +276,64 @@ function Dashboard({
         <Card flush>
           {models.map((m, i) => (
             <ListRow key={m.id} divided={i > 0}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
-                <StateDot state={m.state} />
-                <span style={{ fontSize: 13.5 }}>{info(m.id)?.name ?? m.id}</span>
-                <MonoLabel>{info(m.id)?.role ?? ''}</MonoLabel>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <StateDot state={m.state} />
+                  <span style={{ fontSize: 13.5 }}>{m.name}</span>
+                  <MonoLabel>{m.role}</MonoLabel>
+                </div>
+                {m.instance && (
+                  <span style={{ fontSize: 12, color: 'var(--fg2)', marginLeft: 17 }}>
+                    {m.instance.contextLength} tokens of context
+                    {m.instance.tokensPerSecond
+                      ? ` · ${m.instance.tokensPerSecond.toFixed(1)} tokens/s`
+                      : ''}
+                  </span>
+                )}
+                {refused === m.id && (
+                  <span style={{ fontSize: 12, color: 'var(--danger)', marginLeft: 17 }}>
+                    Still answering a request; it unloads when the request ends.
+                  </span>
+                )}
+                {m.reason && (
+                  <span style={{ fontSize: 12, color: 'var(--danger)', marginLeft: 17 }}>
+                    {m.reason}
+                  </span>
+                )}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ fontSize: 12, color: 'var(--fg2)' }}>
-                  {info(m.id)?.role === 'image' ? 'on demand' : stateLabel(m.state)}
+                  {m.role === 'image' && m.state === 'present' ? 'on demand' : stateLabel(m.state)}
                 </span>
                 {m.state === 'resident' && (
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => post('/control/evict', { id: m.id })}
+                    onClick={() => {
+                      void post('/local/models/unload', { id: m.id }).then((r) =>
+                        setRefused(r.status === 409 ? m.id : null),
+                      );
+                    }}
                   >
                     Stop
                   </Button>
                 )}
-                {m.state === 'cold' && info(m.id)?.role !== 'image' && (
+                {m.state === 'present' && m.role !== 'image' && (
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => post('/control/load', { id: m.id })}
+                    onClick={() => post('/local/models/load', { id: m.id })}
                   >
                     Start
+                  </Button>
+                )}
+                {(m.state === 'absent' || m.state === 'failed') && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => post('/local/models/pull', { catalogue: m.id })}
+                  >
+                    Download
                   </Button>
                 )}
               </div>
@@ -464,8 +447,6 @@ function Dashboard({
           </div>
         </Card>
       </section>
-
-      <PluginPanels />
 
       {helpOpen && (
         <Modal title="What this device serves" onClose={() => setHelpOpen(false)} width={500}>
@@ -664,13 +645,26 @@ function AccountSection({ account }: { account: Account }) {
   );
 }
 
-function stateLabel(state: ModelStatus['state']): string {
-  if (state === 'resident') return 'running';
-  if (state === 'loading') return 'starting…';
-  return 'not running';
+function stateLabel(state: CatalogModel['state']): string {
+  switch (state) {
+    case 'resident':
+      return 'running';
+    case 'loading':
+      return 'starting…';
+    case 'present':
+      return 'not running';
+    case 'downloading':
+      return 'downloading';
+    case 'absent':
+      return 'not downloaded';
+    case 'failed':
+      return 'failed';
+    case 'unavailable':
+      return 'unavailable';
+  }
 }
 
-function StateDot({ state }: { state: ModelStatus['state'] }) {
+function StateDot({ state }: { state: CatalogModel['state'] }) {
   if (state === 'loading') return <HearthPulse state="thinking" size={10} />;
   return (
     <span

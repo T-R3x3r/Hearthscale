@@ -14,13 +14,19 @@ dashboard UI, and in the default download beside the desktop app.
   `catalog.json` in the bundle root), one `llama-server` in router mode driven
   through `hearthscale.ini` with autoload off, the residency plan (LRU at
   `maxLoaded`, keep-alive sweeper, unload refused while a request streams),
-  `stable-diffusion.cpp` per image request, the inference contract over
-  loopback HTTP and over iroh with peer grants and a consent knock,
-  plugin-declared models and cloud providers, account linking against the
-  device directory.
-- **`shell`** — the Tauri shell: tray, consent dialogs, a dashboard with the
-  model states, the account card, and a plugin panel runtime. The UI stack of
-  the server app is open (`docs/archive/PLATFORM.md` §14).
+  `stable-diffusion.cpp` per image request, the inference contract in two
+  planes — the contract plane (`/hello`, `/control/models`, `/control/events`,
+  `/control/health`, `/v1/*`) on loopback and to granted iroh peers, the local
+  plane (`/local/*`: engines, loads, pulls, settings, grants, knocks) on
+  loopback only — one bearer token per install on every loopback request
+  (keychain `hearthscale` / `inference-token`; a file under the data root on
+  Linux), a CORS allowlist of the dashboard's origin, pending knocks in
+  `knocks.json` answered by the dashboard's dialog or `hearthd grant`, and
+  account linking against the device directory.
+- **`shell`** — the Tauri shell: tray, the knock dialog, a dashboard that
+  reads the catalogue and follows the daemon's event streams (models, the
+  Runtime section with the engine set, grants, the account card), and the
+  one Tauri command that hands the dashboard the install's token.
 
 It serves requesters exclusively through `packages/contract`. Same-machine
 discovery uses the well-known loopback port, never the directory service, and

@@ -16,6 +16,7 @@ use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::contract::{CatalogModelState, ControlEvent};
 use crate::library::{self, ModelRecord};
 use crate::paths;
 
@@ -33,6 +34,18 @@ pub struct RouterModel {
     /// 0..1 while loading, from the router's progress events.
     pub progress: f64,
     pub exit_code: Option<i64>,
+    /// The context the child allocated, while loaded.
+    pub n_ctx: Option<u32>,
+}
+
+/// The catalogue state a router status stands for.
+pub fn catalog_state(status: RouterStatus) -> CatalogModelState {
+    match status {
+        RouterStatus::Loaded => CatalogModelState::Resident,
+        RouterStatus::Loading => CatalogModelState::Loading,
+        RouterStatus::Failed => CatalogModelState::Failed,
+        RouterStatus::Unloaded => CatalogModelState::Present,
+    }
 }
 
 pub struct Router {
@@ -45,6 +58,8 @@ pub struct Router {
     pub models: Arc<Mutex<HashMap<String, RouterModel>>>,
     /// Woken on every status change, so a load can wait without polling.
     pub changed: Arc<tokio::sync::Notify>,
+    /// Where residency frames go on every status change.
+    events: tokio::sync::broadcast::Sender<ControlEvent>,
 }
 
 /// Writes `hearthscale.ini`: one section per present llama.cpp model,
@@ -83,6 +98,7 @@ impl Router {
         max_loaded: u32,
         cache_ram_mib: u32,
         http: reqwest::Client,
+        events: tokio::sync::broadcast::Sender<ControlEvent>,
     ) -> Result<Router> {
         let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
         let api_key = hex::encode(rand::random::<[u8; 16]>());
@@ -119,6 +135,7 @@ impl Router {
             http,
             models: Arc::new(Mutex::new(HashMap::new())),
             changed: Arc::new(tokio::sync::Notify::new()),
+            events,
         };
         for _ in 0..150 {
             if let Some(status) = router.child.try_wait()? {
@@ -159,9 +176,16 @@ impl Router {
             exit_code: Option<i64>,
         }
         #[derive(Deserialize)]
+        struct Meta {
+            #[serde(default)]
+            n_ctx: Option<u32>,
+        }
+        #[derive(Deserialize)]
         struct Row {
             id: String,
             status: Status,
+            #[serde(default)]
+            meta: Option<Meta>,
         }
         #[derive(Deserialize)]
         struct List {
@@ -177,25 +201,39 @@ impl Router {
             .error_for_status()?
             .json()
             .await?;
-        let mut models = self.models.lock().unwrap();
-        let mut seen = HashMap::new();
-        for row in list.data {
-            let previous = models.get(&row.id);
-            seen.insert(
-                row.id,
-                RouterModel {
-                    status: status_of(&row.status.value),
-                    progress: match status_of(&row.status.value) {
-                        RouterStatus::Loading => previous.map(|p| p.progress).unwrap_or(0.0),
-                        RouterStatus::Loaded => 1.0,
-                        _ => 0.0,
+        let mut changed = Vec::new();
+        {
+            let mut models = self.models.lock().unwrap();
+            let mut seen = HashMap::new();
+            for row in list.data {
+                let status = status_of(&row.status.value);
+                let previous = models.get(&row.id);
+                if previous.map(|p| p.status) != Some(status) {
+                    changed.push((row.id.clone(), status));
+                }
+                seen.insert(
+                    row.id,
+                    RouterModel {
+                        status,
+                        progress: match status {
+                            RouterStatus::Loading => previous.map(|p| p.progress).unwrap_or(0.0),
+                            RouterStatus::Loaded => 1.0,
+                            _ => 0.0,
+                        },
+                        exit_code: row.status.exit_code,
+                        n_ctx: row.meta.and_then(|m| m.n_ctx),
                     },
-                    exit_code: row.status.exit_code,
-                },
-            );
+                );
+            }
+            *models = seen;
         }
-        *models = seen;
-        drop(models);
+        for (id, status) in changed {
+            let _ = self.events.send(ControlEvent::ModelResidency {
+                model_id: id,
+                state: catalog_state(status),
+                progress: None,
+            });
+        }
         self.changed.notify_waiters();
         Ok(())
     }
@@ -278,6 +316,7 @@ impl Router {
         let http = self.http.clone();
         let models = self.models.clone();
         let changed = self.changed.clone();
+        let events = self.events.clone();
         tokio::spawn(async move {
             let Ok(res) = http.get(&url).header("authorization", bearer).send().await else {
                 return;
@@ -306,7 +345,9 @@ impl Router {
                             status: RouterStatus::Unloaded,
                             progress: 0.0,
                             exit_code: None,
+                            n_ctx: None,
                         });
+                        let before = entry.status;
                         entry.status = status_of(status);
                         entry.progress = match entry.status {
                             RouterStatus::Loaded => 1.0,
@@ -314,7 +355,18 @@ impl Router {
                             _ => 0.0,
                         };
                         entry.exit_code = payload.get("exit_code").and_then(|c| c.as_i64());
+                        if entry.status != RouterStatus::Loaded {
+                            entry.n_ctx = None;
+                        }
+                        let after = entry.status;
                         drop(map);
+                        if before != after {
+                            let _ = events.send(ControlEvent::ModelResidency {
+                                model_id: id.to_string(),
+                                state: catalog_state(after),
+                                progress: None,
+                            });
+                        }
                         changed.notify_waiters();
                     }
                 }

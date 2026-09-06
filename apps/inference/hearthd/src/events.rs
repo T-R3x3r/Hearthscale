@@ -1,0 +1,38 @@
+//! The two push streams: the contract plane's `/control/events`, which a
+//! granted peer may read, and the loopback-only `/local/events`, which
+//! carries host administration such as a pending knock.
+
+use serde::Serialize;
+use tokio::sync::broadcast;
+
+use crate::contract::ControlEvent;
+use crate::knocks::Knock;
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "type")]
+pub enum LocalEvent {
+    #[serde(rename = "peer/knock")]
+    PeerKnock { knock: Knock },
+}
+
+pub struct Events {
+    pub control: broadcast::Sender<ControlEvent>,
+    pub local: broadcast::Sender<LocalEvent>,
+}
+
+impl Events {
+    pub fn new() -> Events {
+        Events {
+            control: broadcast::channel(256).0,
+            local: broadcast::channel(64).0,
+        }
+    }
+
+    pub fn control(&self, event: ControlEvent) {
+        let _ = self.control.send(event);
+    }
+
+    pub fn local(&self, event: LocalEvent) {
+        let _ = self.local.send(event);
+    }
+}

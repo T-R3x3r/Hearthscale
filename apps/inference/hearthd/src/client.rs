@@ -67,7 +67,8 @@ async fn loopback_request(
     let req = match method {
         "POST" => client.post(url).json(&body),
         _ => client.get(url),
-    };
+    }
+    .bearer_auth(crate::token::token()?);
     let resp = req.send().await?;
     if !resp.status().is_success() {
         let status = resp.status();

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ThemeRoot } from '@hearthscale/ui';
 import '@hearthscale/ui/ui.css';
 import { App } from './App.tsx';
-import { bootPlugins } from './plugins.tsx';
+import { get, loadToken } from './daemon.ts';
 
 interface Appearance {
   scheme: 'system' | 'light' | 'dark';
@@ -18,15 +18,15 @@ interface Appearance {
  *  defaults, exactly like a machine with no preference set. */
 async function appearance(): Promise<Appearance> {
   try {
-    return (await (await fetch('http://127.0.0.1:7283/local/appearance')).json()) as Appearance;
+    return await get<Appearance>('/local/appearance');
   } catch {
     return { scheme: 'system', light: null, dark: null };
   }
 }
 
 void (async () => {
+  await loadToken();
   const a = await appearance();
-  void bootPlugins();
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <ThemeRoot
