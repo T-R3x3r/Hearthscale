@@ -116,8 +116,7 @@ and dark on `data-theme`; documented `hs-*` class names as versioned API (the
 top maintenance cost in Obsidian is undocumented class names that move); an
 explicit `@layer` cascade (base → components → theme → snippets) and no
 `!important` in themes; a snippets folder; hot reload of `theme.css`; theme
-settings declared in the manifest and rendered by the shell; vendored fonts
-(`theme.css` still imports JetBrains Mono from Google Fonts). Themes are
+settings declared in the manifest and rendered by the shell. Themes are
 client-local files; only the selection follows the user; the shell pushes the
 theme string into every app realm. What a theme cannot change, even in
 Obsidian: the app icon, the app name, native menus. Frontend work entirely.

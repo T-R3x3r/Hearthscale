@@ -44,10 +44,20 @@ The full vocabulary — use these names exactly:
 | Danger | `--danger`, `--danger-soft` (its hover tint) |
 | Shape | `--r-sm` 6px, `--r` 8px, `--r-lg` 12px, `--shadow` |
 | Type | `--font-app` (native UI stack), `--font-mono` (JetBrains Mono) |
-| Chat type | `--fs-chat` 14.5px, `--lh-chat` 1.75 (assistant prose) |
+| Chat type | `--chat-size` (the conversation body size, set by the desktop) |
+| Glass | `--gs` (the glass factor, -1..1), `--glassrgb`, `--glassa`, `--glass`, `--wino`, `--panergb`, `--pane`, `--gloss`, `--glossline`, `--grain`, `--glimmer` |
+| Shell surfaces | `--win`, `--winb`, `--card`, `--cardb`, `--sline`, `--barbg`, `--wshadow` |
+| Shell text | `--text`, `--mut`, `--dim`, `--capt` (the caption glyphs) |
+| Shell states | `--hov`, `--act`, `--btnhov`, `--ok`, `--warn`, `--bad` |
+| Shell accent | `--accent`, `--accent-ink`, `--accent-grad`, `--accent-grad-off`, `--accent-shadow` |
+| Bubbles | `--bubu`, `--bubut` (the user bubble and its text), `--buba`, `--bubat` (the assistant's) |
+| Tips | `--tiprgb`, `--tipa`, `--tipbg`, `--tipline` |
+| Scroll | `--scroll`, `--scrollhov` |
+| Brand | `--font-brand` (the wordmark's face; it never follows the interface font) |
 
-Four helper classes ship too: `hs-gold-text` (gradient text), `chat-markdown`
-(assistant prose), `hs-stream-tail` and `hs-caret` (the streaming caret).
+One helper class ships too: `hs-gold-text` (gradient text). The tokens from
+`--gs` down are the desktop shell's, defined on `.hs-shell`; the rest are
+`.hs-app`'s.
 
 ### Icons
 
@@ -91,7 +101,7 @@ session-title fade), `hs-jump` (the scroll-to-latest button).
 - **One gold thing per view.** `<Button variant="gold">` is the single primary
   action on a screen. Everything else is `variant="outline"` or `"ghost"`.
   Gold also marks selection (`SegmentedControl`), presence (`StatusDot`) and
-  liveness (`StreamingIndicator`) — never decoration.
+  liveness (`HearthPulse`) — never decoration.
 - **Captions are mono.** Any label under ~11px uses `<MonoLabel>`: uppercase,
   wide-tracked, `--fg3`. Never set a small caption in the UI font.
 - **Say what is wrong and offer one remedy.** Blocked states are a `<Notice>`
@@ -101,8 +111,11 @@ session-title fade), `hs-jump` (the scroll-to-latest button).
   the row to 45% and disables it. Ship the surface, admit it is inert.
 - **Desktop dialog, phone sheet.** `<Modal>` on desktop; `<Sheet>` below `md`.
   The sheet has no close button on purpose — drag it down or tap the backdrop.
-- **Icons come from here only.** 33 glyphs, one 20×20 stroked style. Never mix
-  in another icon set; if one is missing, say so rather than substituting.
+- **Icons come from Remix Icon only.** The shell's vocabulary is
+  `shell-icons.tsx`: Remix roles on a 24-unit box, fill variants by default,
+  plus the four sidebar and panel rectangles on a 20-unit box; `icons.tsx` is
+  the landing's 20×20 stroked set. Never mix in another icon set; a missing
+  mark is picked and named on remixicon.com, never substituted.
 - **Brand geometry is fixed.** Use `<Lockup>` for mark + wordmark. Never place
   a bare `<Mark>` beside hand-set text.
 - **One kind of tooltip.** Every hoverable control that needs a label hosts a

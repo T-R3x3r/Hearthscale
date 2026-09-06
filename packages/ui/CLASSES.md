@@ -27,9 +27,12 @@ Scopes:
 | `hs-spin`                                          | the turning arc of a session status mark                      |
 | `hs-utilbtn`                                       | a title-bar utility button (help, profile, settings)          |
 | `hs-rpanel`, `hs-rview`, `hs-ptab`, `hs-tabscroll` | the right panel, a panel view, a panel tab, the tab strip     |
+| `hs-crow`                                          | the content row: the inner window beside the right panel     |
+| `hs-fold`                                          | a section that folds shut; `data-open` says which way        |
 | `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`       | the panel browser's address field and its parts               |
 | `hs-scroll`                                        | a scroll container with the shell's scrollbar                 |
 | `hs-menu`, `hs-mitem`                              | a floating menu surface and one item                          |
+| `hs-waytile`, `hs-orb`                             | a colourway tile and one of its orbs; `data-sel` marks the pick |
 | `hs-confirm`                                       | a confirmation dialog over the shell                          |
 | `hs-sheet-shell`                                   | a small text sheet over the shell                             |
 | `hs-tip`, `hs-tipwrap`                             | a tooltip and the element that anchors one                    |
@@ -58,7 +61,8 @@ Scopes:
 | `hs-work`                                | a tool disclosure line ("Worked · n steps")              |
 | `hs-abar`                                | the per-turn action bar (copy, retry)                    |
 | `hs-jump`                                | scroll-to-latest                                         |
-| `hs-chat-bubble`, `hs-system-message`    | a user bubble, a system note                             |
+| `hs-chat-bubble`                         | a user bubble                                            |
+| `hs-unknown-part`                        | a transcript part no registered view claims              |
 | `hs-live`, `hs-shimmer`, `hs-shimmer-hi` | the live status line, its swept phrase, the bright layer |
 
 ## Product components (`packages/ui/src`)
@@ -72,7 +76,7 @@ One class per component, named after it: `hs-button`, `hs-card`,
 `hs-option-number`, `hs-page-header`, `hs-page-title`, `hs-permission-card`,
 `hs-plan-row`, `hs-pulse`, `hs-question-card`, `hs-section-label`,
 `hs-segmented-control`, `hs-setting-row`, `hs-sheet`, `hs-sheet-backdrop`,
-`hs-sidebar-item`, `hs-streaming-indicator`, `hs-text-field`,
+`hs-sidebar-item`, `hs-text-field`,
 `hs-timeline-entry`, `hs-timeline-stub`, `hs-timeline-collapse`,
 `hs-timeline-collapse-strip`, `hs-toggle`, `hs-tool-chip`,
 `hs-web-search-card`, `hs-working-status`, `hs-gold-text`, `hs-gold-link`,

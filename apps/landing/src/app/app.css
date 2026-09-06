@@ -1,8 +1,8 @@
 /*
  * Tailwind + theme for the product surface (app.hearthscale.com).
  *
- * The theme itself — both palettes, every token, the gradient-text and
- * chat-markdown treatments — lives in `@hearthscale/ui` and is imported here,
+ * The theme itself — both palettes, every token, the gradient-text
+ * treatment — lives in `@hearthscale/ui` and is imported here,
  * not restated. That package is the design system uploaded to Claude Design,
  * so a colour defined twice is a colour that eventually disagrees with itself.
  * Everything below the import is app-only: presentation that has no meaning

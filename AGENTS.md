@@ -133,8 +133,6 @@ bundled/
 examples/
   coding-app/  The reference third-party app: own tools, per-session memory,
                a diff panel drawn in its own realm.
-  theme-example/
-               The reference community theme (packages/ui README).
 tools/
   create-hearthscale-app/
                The scaffolder: the smallest app that runs.

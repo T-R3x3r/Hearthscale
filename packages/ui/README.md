@@ -17,34 +17,7 @@ import '@hearthscale/ui/ui.css';
 </ThemeRoot>;
 ```
 
-## The theme API
-
-Community themes restyle every surface through two frozen contracts: the
-token variables and the stable class names below. Both are public API the
-moment a theme exists — renames and removals are breaking changes and need a
-deliberate, dated decision (the theme workstream in `docs/SOMEDAY.md`).
-
-### A theme is a folder
-
-```text
-<shared>/themes/<name>/
-  manifest.json   { "name", "version", "author", "base": "light" | "dark" }
-  theme.css
-```
-
-`base` names the built-in palette the stylesheet extends; it pins
-`data-theme` on `.hs-app` while the theme is active. The host injects
-`theme.css` after this package's own stylesheet, inside the `<ThemeRoot>`.
-The reference theme lives at `examples/theme-example/`.
-
-**Selector rule:** token overrides go on `.hs-app[data-theme]`, not bare
-`.hs-app`. The built-in palettes define their values on
-`.hs-app[data-theme='dark']` at that same specificity, and the theme's
-stylesheet loads later, so the tie breaks toward the theme; a bare `.hs-app`
-block loses. Component restyles combine that scope with a stable class:
-`.hs-app[data-theme] .hs-button[data-variant='gold'] { … }`.
-
-### Tokens
+## Tokens
 
 Defined on `.hs-app` in `src/theme.css`:
 
@@ -54,13 +27,12 @@ Defined on `.hs-app` in `src/theme.css`:
 | Text            | `--fg` `--fg2` `--fg3`                                                       |
 | Accent          | `--gold` `--gold2` `--goldink` `--grad` `--danger` `--danger-soft`           |
 | Depth and shape | `--shadow` `--r` `--r-lg` `--r-sm`                                           |
-| Chat typography | `--fs-chat` `--lh-chat`                                                      |
+| Chat and glass  | `--chat-size` `--gs` (set inline by the desktop)                              |
 | Fonts           | `--font-app` `--font-mono`                                                   |
 
-The set grows as components move hard-coded values onto variables; it never
-shrinks.
+The set grows as components move hard-coded values onto variables.
 
-### Stable class names
+## Stable class names
 
 Every exported component carries its class on the root element. Components
 whose styling branches on an enum prop mirror it as a `data-*` attribute.
@@ -99,8 +71,7 @@ whose styling branches on an enum prop mirror it as a `data-*` attribute.
 | WorkingStatus                                           | `hs-working-status`                                                        |                                |
 | WebSearchCard                                           | `hs-web-search-card`                                                       |                                |
 | CodeBlock                                               | `hs-code-block`                                                            |                                |
-| ChatBubble / SystemMessage                              | `hs-chat-bubble` / `hs-system-message`                                     |                                |
-| TypingDots / StreamingIndicator                         | `hs-typing-dots` / `hs-streaming-indicator`                                |                                |
+| ChatBubble                                              | `hs-chat-bubble`                                                           |                                |
 | HearthPulse                                             | `hs-hearth-pulse`                                                          | `data-variant`, `data-state`   |
 | HearthAvatar                                            | `hs-hearth-avatar`                                                         | `data-state`                   |
 

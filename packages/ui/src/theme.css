@@ -88,10 +88,6 @@
   --r-lg: 12px;
   --r-sm: 6px;
 
-  /* chat typography */
-  --fs-chat: 14.5px;
-  --lh-chat: 1.75;
-
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-app);
@@ -875,107 +871,6 @@
   50% {
     opacity: 1;
   }
-}
-
-/* ---------------------------------------------------------------------------
- * Assistant Markdown. Presentation only; every rule resolves through the theme
- * variables so one set serves light and dark.
- * ------------------------------------------------------------------------- */
-
-.chat-markdown {
-  font-size: var(--fs-chat);
-  line-height: var(--lh-chat);
-}
-
-.chat-markdown > :first-child {
-  margin-top: 0;
-}
-
-.chat-markdown > :last-child {
-  margin-bottom: 0;
-}
-
-.chat-markdown p,
-.chat-markdown ul,
-.chat-markdown ol,
-.chat-markdown blockquote,
-.chat-markdown table {
-  margin: 0 0 14px;
-}
-
-.chat-markdown h1,
-.chat-markdown h2,
-.chat-markdown h3 {
-  margin: 1.5rem 0 0.75rem;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.chat-markdown h1 {
-  font-size: 1.25rem;
-}
-
-.chat-markdown h2 {
-  font-size: 1.1rem;
-}
-
-.chat-markdown h3 {
-  font-size: 1rem;
-}
-
-.chat-markdown ul,
-.chat-markdown ol {
-  padding-left: 1.4rem;
-}
-
-.chat-markdown ul {
-  list-style: disc;
-}
-
-.chat-markdown ol {
-  list-style: decimal;
-}
-
-.chat-markdown a {
-  background: var(--grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  text-decoration: underline;
-  text-decoration-color: var(--gold);
-  text-underline-offset: 3px;
-}
-
-.chat-markdown blockquote {
-  border-left: 2px solid var(--gold);
-  padding-left: 1rem;
-  color: var(--fg2);
-}
-
-.chat-markdown :not(pre) > code {
-  border: 1px solid var(--line);
-  background: var(--panel2);
-  border-radius: 4px;
-  padding: 0.1rem 0.3rem;
-  font-family: var(--font-mono);
-  font-size: 0.85em;
-}
-
-.chat-markdown table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.85rem;
-}
-
-.chat-markdown th,
-.chat-markdown td {
-  border: 1px solid var(--line);
-  padding: 0.45rem 0.6rem;
-  text-align: left;
-}
-
-.chat-markdown th {
-  background: var(--panel2);
 }
 
 .hs-jump {

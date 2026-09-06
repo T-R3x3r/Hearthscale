@@ -193,7 +193,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
     return { folder: name, name, light: made.light, dark: made.dark };
   },
   /** Writes the machine-shared appearance preference; the caller applies it
-   *  in place. `theme: null` selects the built-in look. */
+   *  in place. A null colourway, icon set or font names the built-in one. */
   setAppearance: (next: Appearance): void => {
     writeFileSync(join(sharedDir, 'appearance.json'), JSON.stringify(next, null, 2));
     ipcRenderer.send('hs:appearance');

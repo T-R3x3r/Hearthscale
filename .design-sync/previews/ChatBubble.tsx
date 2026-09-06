@@ -31,7 +31,7 @@ export function InThread() {
     <div style={thread}>
       <ChatBubble>Summarise what changed for Windows users in 0.3.0.</ChatBubble>
       <div style={{ marginBottom: 30 }}>
-        <div className="chat-markdown">
+        <div>
           <p>
             Three things landed for Windows in 0.3.0: the app is now called Hearthscale everywhere
             (including the installer and tray), the data directory moved and migrates itself on

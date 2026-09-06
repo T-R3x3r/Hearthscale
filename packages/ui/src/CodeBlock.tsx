@@ -11,8 +11,8 @@ export interface CodeBlockProps {
  * Fenced code inside an assistant reply: a bordered `--panel2` block with the
  * language and a copy control in its header bar.
  *
- * This is the product's only code presentation — inline `code` spans get the
- * `.chat-markdown` treatment instead, never a block.
+ * This is the product's only code presentation — an inline `code` span is
+ * never a block.
  * @category Chat
  */
 export function CodeBlock({ code, language }: CodeBlockProps) {

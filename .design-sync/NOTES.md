@@ -56,11 +56,12 @@ folder is the source of truth for the design vocabulary the package implements.
 
 ## Fonts
 
-The product ships no font files. `--font-app` is the native system stack, and
-JetBrains Mono is fetched at runtime from Google Fonts — exactly as
-`apps/web/index.html` loads it. `theme.css` carries the same `@import url(...)`,
-which turns `[FONT_MISSING]` into the informational `[FONT_REMOTE]`. If a
-sync ever prints `[FONT_MISSING]` again, that `@import` was dropped.
+JetBrains Mono is vendored: its woff2 faces sit in `packages/ui/src/fonts/`
+and `theme.css` declares them with `@font-face`, so mono captions render the
+same with no network. `--font-app` is the native UI stack, and the desktop's
+font picker can replace it with a drop-in folder under `<shared>/fonts/`.
+`--font-brand` is the wordmark's face and follows neither. A sync that prints
+`[FONT_MISSING]` means the `@font-face` block was dropped.
 
 ## Known render warns
 
@@ -93,20 +94,6 @@ components have `componentSrcMap` entries and `@category` tags
 Wide agent cards carry `cardMode: "column"` overrides in `config.json` —
 keep that override when adding similar full-width transcript cards.
 
-## Re-sync 2026-08-17 — the extension platform froze the theme API
-
-29 components re-uploaded (the `hs-*` class-name freeze with
-`data-variant`/`size`/`tone`/`state` hooks, `ThemeRoot`'s `themeCss`/
-`themeBase`, `HearthPulse`'s `className`), plus styling (`--fs-chat`,
-`--lh-chat`), bundle and aux. Render check 85/85 clean, nothing to grade.
-Two rot cases fixed during the run: `HelpIcon` and `StackedLockup` were
-missing from `componentSrcMap` (entries added), and `Lockup`'s doc block
-— with its `@category Brand` tag — was attached to `StackedLockupProps`
-in `Logo.tsx` instead of the `Lockup` function, dropping it to `general`
-(doc moved onto the function; verify the card sits in brand after the
-next sync too). `conventions.md` gained the chat-type tokens and the
-stable-class-name rule. New in the project: `guidelines/redesign-handoff.md`
-and its screenshots — the brief for the redesign pass.
 
 ## Re-sync 2026-08-26 — the shell primitives joined the library
 
@@ -141,9 +128,6 @@ transcript's tool marks (`chat-icons.tsx`) are a separate vocabulary.
   with no doc; a deletion leaves a dead entry. Add an entry AND an `@category`
   tag with every new component (TimelineCollapse landed without the tag and
   fell into `general` until fixed).
-- **The mono font is network-dependent.** If Google Fonts is unreachable where
-  the design agent renders, every mono caption falls back to the system mono.
-  Shipping the OFL woff2 under `cfg.extraFonts` would remove that dependency.
 - **`conventions.md` names tokens, classes and components explicitly.** All of
   them verified against the build on 2026-07-31. Re-verify after any rename —
   a wrong name there makes the design agent emit vocabulary that resolves to

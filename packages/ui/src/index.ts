@@ -1,5 +1,5 @@
 /**
- * @hearthscale/ui — the components app.hearthscale.com is built from.
+ * @hearthscale/ui — the design system every Hearthscale surface is built from.
  *
  * Everything must render inside a single `<ThemeRoot>`; see README.
  */
@@ -92,7 +92,7 @@ export { PlanRow, type PlanRowProps, type PlanStepState } from './PlanRow.js';
 export { WorkingStatus, type WorkingStatusProps } from './WorkingStatus.js';
 export { WebSearchCard, type WebSearchCardProps, type WebSearchSource } from './WebSearchCard.js';
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';
-export { ChatBubble, SystemMessage, TypingDots, StreamingIndicator } from './Message.js';
+export { ChatBubble } from './Message.js';
 export { HearthPulse, type HearthPulseProps, type PulseVariant } from './HearthPulse.js';
 export {
   HearthAvatar,
