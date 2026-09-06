@@ -58,8 +58,13 @@ behave the same wherever the app was installed from.
 
 What stays inside the client is platform-level and nothing else:
 `bundled/browser` and the `schedules` plugin. This plan therefore writes no folder
-under `bundled/`, and installs what it tests with `hearthscale dev`
-(`apps/hearthp/src/cli.ts:493`).
+under `bundled/`. Every slice that edits Ash's manifest works on a checkout of
+Ash's repository dev-linked with `hearthscale dev`
+(`apps/hearthp/src/cli.ts:493`), which is what each verification opens; the
+released artefact and plan 07's seed row
+(`07-plugins-connectors-marketplace.md`, the seed catalogue) advance with Ash's
+next release, after slice 10, so one release carries
+`corePanels: ["browser", "files", "diff", "terminal"]` rather than three.
 
 ### What the manifest declares and nothing reads
 
@@ -68,7 +73,7 @@ each one before it can use it.
 
 | Declared | Read by | Consequence for this plan |
 | --- | --- | --- |
-| `contributes.corePanels` (`contract/src/app.ts:63`, `app-sdk/app.schema.json:108`, `PLATFORM.md:929`, `bundled/chat/app.json:30`) | **nothing.** `grep -rn corePanels` finds only those four | the launcher hard-codes a Browser row and a Files row for every `core-session` app (`RightPanel.tsx:474-489`) and `Shell.tsx:1120` passes only `contributes.panels`. Declaring `diff` or `terminal` buys nothing until the launcher reads the field |
+| `contributes.corePanels` (`contract/src/app.ts:63`, `app-sdk/app.schema.json:108`, `docs/archive/PLATFORM.md:929`, `bundled/chat/app.json:30`) | **nothing.** `grep -rn corePanels` finds only those four | the launcher hard-codes a Browser row and a Files row for every `core-session` app (`RightPanel.tsx:474-489`) and `Shell.tsx:1120` passes only `contributes.panels`. Declaring `diff` or `terminal` buys nothing until the launcher reads the field |
 | `'preview'` in that union | **nothing.** the body dispatch has three arms — `browser`, `files`, `app:<id>/<panel>` (`RightPanel.tsx:515-541`) | a third value with no renderer; rule 2 forbids "stubs for capabilities nothing calls" and this plan rewrites that line |
 | `panel.place` in `GrantCapability` | **nothing mints it.** `POST /grant` refuses every capability that is not `fs.read` or `fs.write` (`server.ts:648-654`), requires a `path`, and writes the label itself (line 657) | the routes are `GET /grant`, `POST /grant`, `POST /grant/revoke` (`server.ts:639,641,674`), mirrored by `api.ts:182-193`. Minting `panel.place` or `terminal` means changing that route |
 
@@ -170,8 +175,9 @@ makes untrue and corrects in the same change (slice 4). The bash tool resolves
 **Git Bash** on Windows (`findBash`, `shell.ts:26`), which is not the shell a
 terminal panel opens — see "The terminal". `COMMANDS`
 (`shell/keybindings.ts:18-24`) holds five ids. A session's workspace is
-`~/Hearthscale/<App name>/<Project name>/`, minted by the platform
-(`apps.ts:187-191`). Asks with no `sessionId` render in the global card
+`~/Hearthscale/<App name>/` (`workspaceRoot`, `apps.ts:188-191`), with the
+project's own folder inside it (`sessionCwd`, `apps.ts:198-211`), both minted by
+the platform. Asks with no `sessionId` render in the global card
 (`Shell.tsx:161,243,1104-1108`); only `tool`, `sandbox.violation`, `origin.read`
 and `app:<id>/<kind>` park below a transcript (`sessionCardKind`,
 `ChatView.tsx:2129-2136`). `GrantGroups.tsx:105-111` buckets a grant by
@@ -237,8 +243,9 @@ copyright notice and the permission notice to travel with copied material, and
 code principle 1 forbids a comment that explains where an idea came from, so the
 notice cannot live as a comment. This plan creates `THIRD-PARTY-NOTICES.md` at
 the repository root in slice 1, holding the verbatim MIT notices of T3 Tools, of
-Microsoft's `node-pty` and of `@xterm/xterm`, and Remix Icon's Apache-2.0 notice;
-plan 10 ships that file with the packaged app. Its wording is the licence text
+Microsoft's `node-pty` and of `@xterm/xterm`, and Remix Icon's Apache-2.0 notice; slice 1 also adds the file to the
+`extraResources` of the `electron-builder` configuration 10-4 creates, so it lands
+beside `resources/` in every packaged tree. Its wording is the licence text
 itself, so there is nothing in it for anyone to decide.
 
 **The `node-pty` ABI check is a prerequisite of this plan, not of one slice.**
@@ -249,10 +256,14 @@ slice 6 starts, is that `node-pty`'s published prebuilds are N-API and therefore
 load under both without a rebuild. If they do, the terminal ships as planned and
 plan 10 only unpacks the module from the asar. If they do not, we do **not** ship
 two native builds picked at load — that is the fallback branch rule 3 forbids.
-The terminal then ships only where the platform runs as its own program
-(`hearthp`, §3.5's installed topology), the Electron-hosted platform has no
-terminal launcher row, and slice 6 becomes `[blocked: the platform running as
-`hearthp` on Simon's machine]`.
+If they do not, the terminal ships in **no** host until they do: slice 6 becomes
+`[blocked: `node-pty` prebuilds that load under the shipped Electron and under
+plain Node from one install]`, slices 7 and the terminal halves of 8 go with it,
+and Ash's manifest declares `corePanels: ["browser", "files", "diff"]`. A terminal
+row that exists under `hearthp` and not under the client is the same "two products
+under one name" this plan refuses for the fence, and two native builds picked at
+load is the fallback branch rule 3 forbids. The diff half of this plan is
+unaffected and ships whole.
 
 **The check covers three platforms and only one of them is under this machine's
 hands** (2026-09-06). Windows is checked by loading the module in both runtimes;
@@ -336,7 +347,7 @@ view, word wrap and ignore-whitespace are deferred.
 ```
 PanelTab = { id, kind, title, url?, icon?, path?, driven?,
              source?: DiffSource,      // kind === 'diff'
-             term?: { cwd: string, shell: string } }   // kind === 'terminal'
+             term?: { cwd: string } }  // kind === 'terminal'
 
 DiffSource = { root: string; scope: 'working' | 'staged' | 'branch';
                base?: string; paths?: string[] }
@@ -349,8 +360,9 @@ that app and the call that returns the patch.
 
 `term` carries no id: a terminal tab's pty id **is** `tab.id`, which is why attach
 needs no correlation table. Slice 8 writes `id`, `kind`, `title`, `path`, `url`,
-`source` and `term` durably; `icon`, `driven` and everything a live pty knows
-(pid, status, scrollback) are recomputed on attach and never stored.
+`source` and `term` durably; `icon`, `driven` and everything a live pty knows —
+its shell, its status and its scrollback — are recomputed on attach and never
+stored.
 
 Core routes, guarded exactly like `GET /fs/read` — the root must be inside a
 granted `fs.read`/`fs.write` subject, and a path outside raises the existing
@@ -358,9 +370,9 @@ granted `fs.read`/`fs.write` subject, and a path outside raises the existing
 
 | Route | Answers |
 | --- | --- |
-| `GET /vcs/repo?path=` | `{ root, branch, upstream, dirty }` or `{ error: 'not-a-repo' }` |
-| `GET /vcs/refs?root=` | `{ current, branches: string[], remotes: string[] }` |
-| `GET /vcs/diff?root=&scope=&base=&paths=` | `{ patch: string, base: string\|null, head: string\|null, truncated: boolean }` |
+| `GET /vcs/repo?path=` | `{ root, branch }` or `{ error: 'not-a-repo' }` |
+| `GET /vcs/refs?root=` | `{ current, branches: string[] }` |
+| `GET /vcs/diff?root=&scope=&base=&paths=` | `{ patch: string, truncated: boolean }` |
 
 **`git` is the user's own, exactly as in any coding harness** (2026-09-05). We do
 not ship it, install it, or wrap an installer around it, any more than we sign a
@@ -396,8 +408,9 @@ corrects that sentence to name the bash tool and the sandboxed bash, because
 leaving a comment that describes the code wrongly is worse than no comment.
 
 **The diff panel serves repositories the user attached, and says so**
-(decided 2026-09-05). A session's workspace `~/Hearthscale/<App name>/<Project
-name>/` is minted by the platform (`apps.ts:187-191`); nothing in
+(decided 2026-09-05). A session's workspace is `~/Hearthscale/<App name>/`
+(`workspaceRoot`, `apps.ts:188-191`) with the project's own folder inside it
+(`sessionCwd`, `apps.ts:198-211`), both minted by the platform; nothing in
 `packages/platform/src` runs `git`, so that folder is not a repository and
 `GET /vcs/repo` answers `{ error: 'not-a-repo' }` for it. The repo picker in the
 panel toolbar lists the granted roots that answer `/vcs/repo` — no ambient
@@ -525,6 +538,9 @@ not below the transcript: `sessionCardKind` admits only `tool`,
 `sandbox.violation`, `origin.read` and `app:<id>/<kind>`, and this plan does not
 change it. It borrows the *sentence* the unsandboxed-run card uses
 (`ChatView.tsx:2162-2179`), not its place. One card per app and folder, ever.
+`AskKind` is open (`packages/contract/src/platform.ts:74`), so the `terminal` kind
+needs no union member and no change in plan 05; slice 6 adds the global card's arm
+and its sentences and nothing else.
 
 **Where it shows in Permissions.** `GrantGroups.tsx:105-111` would drop a
 `terminal` grant into the catch-all **Other** list, which is reserved for
@@ -548,7 +564,7 @@ knows its own id, and a route nothing calls is the stub rule 2 forbids. If a
 draws it.
 
 ```
-TerminalSnapshot = { id, app, cwd, shell, pid: number|null,
+TerminalSnapshot = { id, app, cwd, shell,
                      status: 'running'|'exited', history: string,
                      exitCode: number|null }
 ```
@@ -636,7 +652,12 @@ permissions also removes the panels it shows inside other apps".
 
 This closes a capability that has sat in `GrantCapability` with no minting path,
 so it leaves the **Other** list and renders as one line in the providing app's
-group.
+group. Plan 05 leaves this capability in the **Other** list and once deferred
+deleting it from `GrantCapability` under the trigger "an app placing a panel in
+another app's window". That trigger fires here: plan 04's artifacts plugin is that
+app, so the capability is **minted rather than deleted**, and this slice — which
+lands in phase 9, after all of plan 05 — removes the row plan 05 leaves in
+**Other** and closes that deferral.
 
 **The route has to change to mint it.** `POST /grant` today requires a `path`,
 resolves it, refuses any capability that is not `fs.read` or `fs.write`, and
@@ -647,8 +668,9 @@ builds the label itself. `panel.place`'s subject is `ash/artifact` and
 resolves to a real path **only** for `fs.read` and `fs.write`, and takes the
 caller's label for every capability. `addGrant(path, capability, app)` in
 `apps/desktop/src/renderer/src/api.ts:184` is replaced by
-`createGrant(grant: Omit<Grant, 'createdAt'>)`; the two existing call sites move
-to it in the same change, because rule 3 leaves no old signature behind.
+`createGrant(grant: Omit<Grant, 'createdAt'>)`; its one call site —
+`settings/pages/Permissions.tsx:321`, imported at `:26` — moves to it in the same
+change, because rule 3 leaves no old signature behind.
 
 ### What the permission levels from plan 05 mean here
 
@@ -666,9 +688,12 @@ an ordinary tool call, so the effect is small and exact:
 | Placing a panel | no card at any level (the switch is the consent) | same | same |
 
 The rule behind the table: **a card a user's own click raised is never
-auto-answered**, at any level, and **the command reviewer governs the agent's
-`bash` tool, never the user's terminal**. Plan 05 states the same for rows that
-are user clicks; this plan depends on that line surviving review.
+auto-answered**, at any level. The rule is already plan 05's, and it is the
+enumerated one: no level answers an ask raised outside a session, because a
+session-less yes is written down nowhere and would mint a grant whose label claims
+a card nobody saw. The `terminal` ask carries no `sessionId`, so slice 6 adds
+`terminal` to that list in the same change that adds the kind, and the command
+reviewer governs the agent's `bash` tool and never the user's terminal.
 
 ### What is deleted and replaced
 
@@ -680,8 +705,8 @@ are user clicks; this plan depends on that line surviving review.
   the app group.
 - The `DocGlyph` stand-in for every app panel in the launcher
   (`RightPanel.tsx:489`) is deleted; the launcher reads
-  `contributes.panels[].icon` and falls to the panel's kind mark only when the
-  manifest names none.
+  `contributes.panels[].icon` and falls to the app's own `AppManifest.icon` when
+  the manifest names none.
 - The **hard-coded Browser and Files launcher rows** (`RightPanel.tsx:474-486`)
   are deleted. The launcher and the tab strip draw one row per
   `contributes.corePanels` entry instead, so the manifest is the switch it was
@@ -693,7 +718,7 @@ are user clicks; this plan depends on that line surviving review.
   line is touched. Plan 04's artifact preview is a tab kind an artifact card's
   click opens, never a launcher row, so it needs no member of this union.
 - `addGrant(path, capability, app)` in `api.ts:184` is deleted and replaced by
-  `createGrant(grant)`; its two call sites move in the same change.
+  `createGrant(grant)`; its one call site moves in the same change.
 - `shell.ts`'s comment "`executeShell` is the one spawn path" (`shell.ts:6`) is
   corrected to name what it is: the spawn path for the bash tool and the
   platform's sandboxed bash.
@@ -702,10 +727,11 @@ are user clicks; this plan depends on that line surviving review.
 
 | From | What |
 | --- | --- |
-| 04 Ash harness | the composer's chip row (attachments today) taking a second chip kind; the turn-summary row being clickable; Ash's manifest, wherever its repository puts it, declaring `corePanels: ["browser", "files", "diff", "terminal"]`, and `contributes.corePanels` left standing when 04 prunes the manifest; the artifacts plugin, which is the app that places a panel this plan mints the grant for; **`@file` completion, which this plan does not build** — if it ships at launch it is 04's, and the parts to copy are T3's `composerTrigger.ts` and `composerInlineTokens.ts` (MIT, dependency-free, with the 512-character bound and the scoped-package guard already solved) |
-| 05 permissions | the level picker, and the rule that a user-click card is never auto-answered; the `terminal` capability appearing in the level surface; **`terminal` in 05's §4.5 rewrite** — 05 replaces the ask-kind list with a closed shipped set, which excludes it; the macOS and Linux sandbox providers, which this plan deliberately does not use for the terminal |
-| 09 design system | the `packages/ui` build ritual for one new icon role, one new component pair, and the diff colour tokens. The role is an **interface** icon; the transcript's tool marks are a separate, separately authorable vocabulary that plan 09 owns |
-| 10 distribution | packaging a native module: `node-pty` unpacked from the asar, per-platform prebuilds, the `spawn-helper` executable bit on macOS and Linux, and that helper and the `.node` signed with the same Developer ID before notarisation (`_research/ext-sandbox-mac-linux.md` §7.4) — the signing half is the one piece of this plan's macOS work that waits on the Apple Developer ID, and it waits inside plan 10; **shipping `THIRD-PARTY-NOTICES.md` with the app** |
+| 08 settings and polish | `FileChip` in `packages/ui` (`08-settings-and-ui-polish.md`, slice 08-2), which slice 5's review-comment chip draws with — `mark` is the `branch` glyph slice 1 adds, `name` is the file and line range, `onRemove` drops the chip. 08-2 lands in phase 1, so the component exists before this plan starts |
+| 04 Ash harness | Ash's manifest, wherever its repository puts it, declaring `corePanels: ["browser", "files", "diff", "terminal"]`, and `contributes.corePanels` left standing when 04 prunes the manifest; the artifacts plugin, which is the app that places a panel this plan mints the grant for; **`@file` completion, which this plan does not build** — if it ships at launch it is 04's, and the parts to copy are T3's `composerTrigger.ts` and `composerInlineTokens.ts` (MIT, dependency-free, with the 512-character bound and the scoped-package guard already solved) |
+| 05 permissions | the level picker, and the rule that a user-click card is never auto-answered; the macOS and Linux sandbox providers, which this plan deliberately does not use for the terminal |
+| 09 design system | the `packages/ui` build ritual — a `remix()` role, `remix-icons.mjs` re-run, a `CLASSES.md` row, a `.design-sync/config.json` entry and a `dist` rebuild in one commit — and the status colours 09-3 lands, which slice 3's diff tokens are `color-mix`ed from so every colourway inherits them. The role is an **interface** icon; the transcript's tool marks are a separate, separately authorable vocabulary that plan 09 owns |
+| 10 distribution | packaging a native module: `node-pty` unpacked from the asar, per-platform prebuilds, the `spawn-helper` executable bit on macOS and Linux, and that helper and the `.node` signed with the same Developer ID before notarisation (`_research/ext-sandbox-mac-linux.md` §7.4) — the signing half is the one piece of this plan's macOS work that waits on the Apple Developer ID, and it waits inside plan 10 |
 
 ### What this plan gives other plans
 
@@ -716,7 +742,12 @@ are user clicks; this plan depends on that line surviving review.
   that adds a core panel adds one union member and one arm.
 - A **core terminal** any app can place by declaring `corePanels: ["terminal"]`.
 - **`panel.place` minted**, so any app may offer a panel to another app; this is
-  the seam plan 04's artifacts plugin and every later marketplace app needs.
+  the seam plan 04's artifacts plugin and every later marketplace app needs. Until
+  this slice lands, an `offersTo` panel is offered and not placeable, so plan 04
+  slice 9's "confirm it opens in the panel" is the one half of that slice's
+  verification re-run after this one; everything else 04-9 checks — the artifact
+  document's CSP, its network, the connector's attachment and detachment — stands
+  on its own.
 - A **VCS read surface** (`/vcs/*`) with the root-set guard, reusable by anything
   that needs a patch or a branch name.
 
@@ -736,9 +767,22 @@ are user clicks; this plan depends on that line surviving review.
    `scripts/remix-icons.mjs` looks up and what every
    existing glyph uses (`remix('terminal', 'terminal-box-fill')`); that script is
    run; `.design-sync/config.json` and `packages/ui/CLASSES.md` gain their rows;
-   `RightPanel.tsx` reads `contributes.panels[].icon`; `packages/ui` rebuilt.
+   `packages/ui` rebuilt; `THIRD-PARTY-NOTICES.md` added to the `extraResources`
+   of the `electron-builder` configuration 10-4 creates. This is the mark plan
+   09's rule reserves for a plan that draws its own surface, one of the marks
+   named outside plan 09's own set and counted in the shipped drop-in list that
+   plan keeps. `RightPanel.tsx` reads `contributes.panels[].icon`, which is a path
+   inside the app's own folder, served by the `assets/**` arm of
+   `GET /app/:id/ui/*` (`server.ts:1119-1128`) — an app brings its own drawing, as
+   every app icon does (`AppManifest.icon`, `contract/src/app.ts:139`). Where the
+   manifest names none, the row draws the app's own `AppManifest.icon`, so a panel
+   is always marked by the app it belongs to and no new interface role is spent on
+   a kind. `examples/coding-app/app.json` gains `"icon": "assets/diff.svg"` and the
+   file beside it, so the change is visible.
    *Verify:* open the right panel in Ash; the launcher shows the correct mark
-   per row and the example app's panel no longer shows a document glyph.
+   per row, the example app's panel draws the icon its manifest names rather than
+   a document glyph, and `resources/THIRD-PARTY-NOTICES.md` is in the packaged
+   tree.
 
 2. **The launcher reads the manifest.** [agent]
    *Goal:* `contributes.corePanels` is the switch it was always declared to be,
@@ -749,14 +793,19 @@ are user clicks; this plan depends on that line surviving review.
    row per `corePanels` entry in manifest order, then one per contributed panel,
    and the tab strip opens only kinds the selected app declares. An app that
    declares no `corePanels` gets no core rows — with no contributed panels either,
-   the empty state reads "This app offers no panels." `'preview'` is deleted from
+   the empty state reads "This app offers no panels."
+   `Shell.tsx:490-500`'s `tab.new` and `files.open` arms return without opening a
+   tab when the selected app's `contributes.corePanels` does not name `browser` or
+   `files`, so the keystroke and the row answer to one switch; `keyChip` still
+   draws the chip on the row that exists. `'preview'` is deleted from
    the union in `packages/contract/src/app.ts:63` and from
    `packages/app-sdk/app.schema.json:108`; Ash's manifest keeps
    `["browser", "files"]` until slices 3 and 6 add to it.
    *Note:* the field itself survives plan 04's manifest pruning, which deletes
    `contributes.toolViews` and `contributes.commands` only.
    *Verify:* remove `"browser"` from Ash's manifest, restart, and find the
-   Browser row and `Ctrl+T` gone; put it back and find them return.
+   Browser row and `Ctrl+T` gone; remove `"files"` and find the Files row and
+   `Ctrl+P` gone; put both back and find them return.
 
 3. **The patch parser and the diff view.** [agent]
    *Goal:* a unified patch renders in the panel.
@@ -798,12 +847,17 @@ are user clicks; this plan depends on that line surviving review.
    `write`/`edit` `ToolItem.arguments`, uses it for both the count and the diff
    filter, and becomes a button only when a path sits inside a repository the
    picker offers; line selection in `Diff.tsx`; a review-comment chip in the
-   composer row; the `<review_comment>` block appended on send; `SessionMemory`
-   gains `comments`.
+   composer row, drawn with `packages/ui`'s `FileChip`; the `<review_comment>`
+   block appended on send; `SessionMemory` gains `comments` — each comment holds
+   the file path, the old and new line numbers of its anchor and the excerpt, and
+   on every re-read of the patch a comment whose anchor no longer matches is
+   dropped silently, never re-pointed and never guessed at.
    *Verify:* ask Ash to change two files in an attached repository, confirm the
    summary says two and the tab shows exactly those two, select lines, comment,
-   send, and read a reply that quotes those lines. Then ask for a change through
-   `bash` and confirm the summary stays a plain sentence with no link.
+   send, and read a reply that quotes those lines. Then edit the file so the
+   commented hunk moves, refresh the tab, and confirm the chip is gone rather than
+   pointing at the wrong lines. Then ask for a change through `bash` and confirm
+   the summary stays a plain sentence with no link.
 
 6. **The pty and the terminal routes.** [agent]
    *Goal:* a working shell in the panel.
@@ -814,9 +868,16 @@ are user clicks; this plan depends on that line surviving review.
    path only for the fs capabilities, and `api.ts` gains `createGrant`; the global
    ask card gains the `terminal` kind and its sentences; `GrantGroups.tsx` gains
    the **Terminals** list inside the app group; `packages/ui/src/Terminal.tsx`
-   wraps xterm with the fit addon and the token-derived theme; `RightPanel` gains
-   the `terminal` arm; `PanelTab` gains `term`; `corePanels` gains `'terminal'`;
-   Ash's manifest declares it.
+   wraps xterm with the fit addon and the token-derived theme;
+   `packages/ui/src/index.ts` exports it, `packages/ui/CLASSES.md` and
+   `.design-sync/config.json` gain its rows with a
+   `.design-sync/previews/Terminal.tsx`, and `packages/ui` is rebuilt, because the
+   desktop consumes `dist`, not `src`; `RightPanel` gains the `terminal` arm, and
+   a terminal tab's `title` is the snapshot's `shell` followed by the folder's
+   base name, recomputed on every attach, so the strip always names the binary
+   that is running; `PanelTab` gains `term`; `corePanels` gains `'terminal'`;
+   `terminal` joins plan 05's list of session-less asks no level answers; Ash's
+   manifest declares it.
    *Verify:* open Terminal, read the card — it must name the shell binary, the
    folder and that the shell can leave it — approve, run a build that prints
    thousands of lines, resize the window, close the tab and reopen it to see the
@@ -833,7 +894,10 @@ are user clicks; this plan depends on that line surviving review.
 
 7. **Terminal manners.** [agent]
    *Goal:* it behaves like a terminal.
-   *Changes:* `Control+Backquote` as `terminal.open` in `COMMANDS`; copy and
+   *Changes:* ``Control+` `` as `terminal.open` in `COMMANDS`
+   (`shell/keybindings.ts:18-24`) — the canonical form is the symbol, not the
+   code, because `keyName` maps `Backquote` through `PUNCTUATION`
+   (`keybindings.ts:36-56`); copy and
    paste; click-to-open for URLs through the existing `openExternal`; "Send
    selection to the composer" as a chip.
    *Verify:* by hand, including a `Ctrl+C` into a running command and a paste of
@@ -850,8 +914,10 @@ are user clicks; this plan depends on that line surviving review.
    **Restart** control the user clicks, because the snapshot's `status` and
    `exitCode` are the state the user came to read, and the scrollback of a process
    the platform ended is gone.
-   *Note:* if plan 04 or plan 08 lands this first, this slice is dropped rather
-   than duplicated.
+   *Note:* this slice is the only one that makes `PanelState` durable. Plan 08
+   names it as such and cuts its own Deferred row for a surviving draft to the
+   half neither this plan nor plan 10 owns, so nothing here is duplicated
+   anywhere.
    *Verify:* open a browser tab, a diff tab and a terminal, quit, relaunch, find
    the same three tabs, and find the terminal showing its exit code with a
    Restart control rather than a fresh prompt.
@@ -936,7 +1002,7 @@ are listed, not amended.
   open projects, unread marks)". The right panel's tabs per session join that
   list.
 - `:294`, the drop-in icon role list ending "tune, copy, close, globe": `branch`
-  joins it.
+  joins it, as one of the marks added beyond that list; plan 09 keeps the count.
 - `:377`: "the three without a minting path (`connector`, `sessions.spawn`,
   `panel.place`) in an **Other** sub-list inside the app group — empty today".
   `panel.place` gets a minting path and leaves that list, and `terminal` grants

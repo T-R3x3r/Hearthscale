@@ -6,102 +6,488 @@ merged, and the merge names the plans that share them. Each entry gives the
 question, why it matters, the recommended default, what changes if it is decided
 otherwise, and the slice it blocks.
 
-**131 questions, of which 2 are still open.** Q01 to Q102 were put to Simon on
-2026-09-05, and Q103 to Q129 on 2026-09-06. Every one of them now carries its
-answer on a **Decided** line, or — where a later answer removed the question's
-subject — a **Superseded** or **Moot** line naming the question that replaced
-it. Q130 and Q131 are new, and both were raised by the
-pass that folded Q127 to Q129 into the plans: the Tauri answer puts the consent
-dialog in a shell that a client-only machine does not run, and it hands the
-Hearthscale Server download to a bundler whose installer panels are not ours.
-Build phases are the ones in [`README.md`](README.md).
+**168 questions, and none of them is open.** Q01 to Q102 were put to Simon on
+2026-09-05, and Q103 to Q131 on 2026-09-06. Every one of them carries its answer
+on a **Decided** line, or — where a later answer removed the question's subject
+— a **Superseded** or **Moot** line naming the question that replaced it. Q132
+is Simon's own decision after the approval; Q133 to Q168 are the gaps the
+completeness audit found in the plans afterwards, each closed by the owning plan's
+own best recommendation and never put to him. The
+last two he was asked, Q130 and Q131, were raised by the pass that folded Q127 to
+Q129 into the plans: the Tauri answer put the consent dialog in a shell that a client-only
+machine does not run, and it handed the Hearthscale Server download to a bundler
+whose installer panels are not ours. Both were answered on 2026-09-06, and the
+plan was approved with them. Build phases are the ones in
+[`README.md`](README.md).
 
 ---
 
-## Still open (2026-09-06)
+## Approved (2026-09-06)
 
-Two questions, both Simon's. Q130 holds no slice at all. Q131 sits inside 12-1,
-which is `[needs Simon]` for its design work anyway, and reaches 10-13, which is
-`[agent]` because plan 10 is written on one branch of the answer — which is
-exactly why it is listed here rather than left for whoever starts that slice to
-discover.
+Every question in this file is answered. Q01 to Q168 each carry a **Decided**
+line, and Simon approved the launch plan on 2026-09-06 in the same message that
+answered the last two: *"Approved. Hold off on coding, I want to make sure this
+is the full plan first, no more questions."* Nothing in `docs/launch/` waits on
+him, and no plan's "Open questions for Simon" section holds a question. The one
+slice still tagged `[needs Simon]` is 12-1, which is his own design pass over the
+two onboarding step lists rather than an unanswered question.
 
-| # | Question | Owner | Blocks |
-| --- | --- | --- | --- |
-| **Q130** | Where the client supervises `hearthd`, what asks the person to approve an incoming engine? | 03, read by 01, 05 and 10 | Nothing in a build order. It stands before a client-only computer is offered as a source of models |
-| **Q131** | Does the Hearthscale Server download get the installer's own surface, or the bundler's chrome? | 12, read by 10 | 12-1's step list, and 10-13's packaging |
+A gap found in a plan after that approval is not put to him. It is closed by the
+plan's own best recommendation, written into that plan as a dated decision, and
+recorded below.
 
-### Q130. Where the client supervises `hearthd`, what asks the person to approve an incoming engine? *(03, read by 01, 05 and 10)*
+## Decided by Simon after approval (2026-09-06)
 
-**Why it matters.** The consent dialog belongs to Hearthscale Server's Tauri
-shell, which runs the daemon inside its own process
-(`apps/inference/shell/src/main.rs:35`, the dialog at `:105-124`), and
-`ask_consent` holds the knock for 120 seconds waiting for that answer
-(`apps/inference/hearthd/src/iroh_srv.rs:112-125`). Where the client is the only
-download on a machine it spawns `hearthd` as a child process
-(`10-distribution-updates-performance.md:700-704`), and a child process takes no
-in-process consent channel; `apps/inference/hearthd/src/daemon.rs:15-16` states
-the consequence in the code's own words — "With a consent channel, an ungranted
-iroh peer becomes an approval question; without one it is refused outright."
-Such a machine still links as an inference device and is still offered under
-**Add a computer**, so a person can add it and then read E4's "has not approved"
-row for ever, with `hearthd grant <endpointId>` in a terminal the only way out.
-`PLATFORM.md` §15 rule 18 asks for the class to be fixed rather than the
-instance.
+### Q132. The Server window ships inside the combined install, and the title bar opens it *(01, 03, 05, 08, 09, 10)*
 
-**Recommended.** The knock becomes a question on `hearthd`'s local plane that
-whichever surface is present answers: the shell's native dialog where the shell
-runs, an approval card in the client where the client supervises the daemon, and
-`hearthd grant` on a headless box. Plan 01 would own the route, plan 05 the
-client's card, and plan 03 the words.
+**Why it mattered.** Q130 made an ungranted peer's knock a durable question on
+`hearthd`'s local plane and left the surface that answers it to whichever program
+the machine had — the Server shell's popup where the Hearthscale Server download
+was installed, a new approval card in the desktop client where it was not, and a
+command on a headless box. That is three surfaces for one question, and it also
+left the client spawning and supervising `hearthd` itself while the Server
+download supervised its own.
 
-**Otherwise.** A person whose second computer runs only the client adds it, sees
-"has not approved this computer. Approve it there and check again", and finds
-nothing on that machine to approve with — a compromise the surface would be
-presenting as the design.
+**Decided by Simon, 2026-09-06.** In his words: *"the desktop client should ship
+with the same server window on the combined client! It should be an option to
+open that window from the top bar, next to the help icon, should be the CPU icon
+which then opens a separate app which is just the server. So basically it just
+tacks onto the desktop client. It's the same as the server only installs but can
+be opened from the desktop client if both are installed on the same machine."*
+And on the headless case: *"on headless boxes I guess it shows in the terminal
+and the user can approve in the terminal UI or with a command."*
 
-**Blocks.** Nothing in a build order: 03-6 verifies against Hearthscale Server on
-one machine. It stands before a client-only computer is offered as a source of
-models, which is the cross-machine verification plan 03 already defers.
+What that settles:
 
-### Q131. Does the Hearthscale Server download get the installer's own surface, or the bundler's chrome? *(12, read by 10)*
+- **One Server program in every install.** The Tauri Server app — the dashboard
+  window, the tray, the knock popup and `hearthd` under it — ships inside the
+  combined install exactly as it ships alone. The desktop client never spawns
+  `hearthd`; at launch it starts the Server executable hidden, with `--no-tray`,
+  and the combined install's updater carries both.
+- **The title bar's CPU mark.** A fourth utility button, left of Help, launches
+  that executable with `--show`; Tauri's single-instance plugin forwards the
+  argument to the running copy, which shows and focuses its window.
+- **One tray in the combined install, the client's.** Its Quit stops the client,
+  the platform, the Server app and the engine, in plan 10's drain order. The
+  Server app draws its own tray only when it runs alone.
+- **One approval surface.** Every install that carries an engine carries the
+  Server window, so the incoming-connection question is always that app's popup.
+  The approval card in the desktop client is **dropped**. On a headless box —
+  still deferred — the pending knock prints in `hearthd`'s terminal output and is
+  answered there: an interactive prompt where a TTY is attached, otherwise
+  `hearthd grant <endpointId>`.
 
-**Why it matters.** Windows has two downloads: the client, and **Hearthscale
-Server** — `hearthd`, the dashboard and the engine set with no client, its own
-artefact in plan 10's download table
-(`10-distribution-updates-performance.md:361`). The client's file is a signed
-bootstrapper of ours that never shows a panel we did not draw. Under Q127 the
-server's file is produced by the Tauri bundler
-(`10-…:1968-1987`), so as written it opens that bundler's own installer panels:
-one product, installed twice on one machine, with two looks. The step lists are
-not the same list either — the server has no account step, no app to install and
-no permission level — so what is asked is how much of that surface travels, not
-what its copy says.
+**Where it is carried.** Plan 01 D12 ("One Server program, in every install"),
+D7's two surfaces and D15; plan 03 E4; plan 05 ("The engine knock is not this
+plan's card", and its slice 10 deleted); plan 08 decision 20 and its new slice 9;
+plan 09's `server` role; plan 10's supervision, tray, artefact table and
+approval-surface sections. README loses 05-10 and gains 08-9.
 
-**Recommended.** The server download runs the same bootstrapper over a two-step
-list: where it installs, and one line naming what the machine lends and what can
-reach it. The window, the design and the mechanics already exist, and Q127 puts
-their toolchain in the same signed release, so the cost is a second step list and
-a second bundling target.
+## Answered by recommendation after approval (2026-09-06)
 
-**Otherwise.** The server download ships the bundler's own panels and
-`/docs/install/` says plainly that the compute-only download installs like an
-ordinary program. Plan 12's surface then stays the client's alone, and its
-constraint C7 — no chrome we did not draw — binds the client download only.
+Each entry names a gap a plan found in itself after the approval of 2026-09-06,
+the recommendation that closed it, and the plan and slice that now carry it —
+never a question waiting on an answer.
 
-**Blocks.** 12-1, which cannot draw a step list without knowing whether there is
-one list or two, and 10-13, which packages whichever answer this gets. 12-2 then
-builds it. **Decide before 12-1.**
+### Q133. Which role, glyph and size the title bar's Server mark takes *(08, 09, 10, 01)*
+
+**Why it mattered.** Q132 names the CPU icon and leaves the role name and the
+optical size to the reviser, and two plans were separately about to add a mark
+for the same button.
+
+**Decided 2026-09-06.** One role, `server`, drawn from Remix `cpu-line` — the
+glyph `LaptopGlyph` already uses at `packages/ui/src/shell-icons.tsx:133` — at
+18.5 px between Help 20 and Profile 18.5. Plan 09 slice 2 lands the role, plan 08
+slice 9 draws the button, plan 10 owns the launch-and-forward, and plan 01 slice
+7 draws the same mark and adds none. A drop-in icon set that replaced `laptop`
+would otherwise replace the title bar's mark too, which is why it is its own
+role.
+
+### Q134. What `CatalogModel.location` may say *(01, 02)*
+
+**Why it mattered.** Plan 01 gave the field four values and plan 02 gave the
+merged card three under the same name, and `hearthd` can produce only one of
+plan 01's four.
+
+**Decided 2026-09-06.** `hearthd` serves device rows and nothing else, so the
+field states `device` and exists so the merged document reads the same shape. The
+merged catalogue's location is plan 02's `ModelCard.location` — `local`, `lan` or
+`cloud`, derived from the resolved host — and plan 01 defines no second
+vocabulary. Plan 02 deletes `CatalogModel.location` and `CatalogModel.provider`
+in its slice 1, with the merge that made them necessary.
+
+### Q135. One id scheme across the contract, the log and the UI *(01, 02)*
+
+**Why it mattered.** Plan 01 spelled an external runtime `ollama:<model>` and a
+cloud upstream `cloud:<provider>/<model>`; plan 02 owns the scheme and spells
+every id `<providerId>/<modelId>`. A colon before the first slash makes the split
+ambiguous.
+
+**Decided 2026-09-06.** `<providerId>/<modelId>`, the provider id one path
+segment: `hearthd`, `hearthd-<endpointId8>`, `ollama`, `lmstudio`, one per
+configured provider. There is no `cloud:` prefix, and plan 02's slice 1 deletes
+the synthesis that made one.
+
+### Q136. Where a cloud upstream is configured *(01, 02)*
+
+**Why it mattered.** Plan 01 slice 12 kept `cloud_chat` proxying inside
+`hearthd`, added `providers.json` under the inference data root and served four
+`/local/providers*` routes — in phase 11, eight phases after plan 02's slice 1
+deletes exactly those things. That is the compatibility resurrection rule 3
+forbids.
+
+**Decided 2026-09-06.** Cloud upstreams are not `hearthd`'s. `ProviderDecl`,
+`cloud_chat` and `POST /control/provider/key` are deleted by plan 02's registry
+slice; the upstream record and its key live in `hearthp`'s
+`<data>/providers.json` and the OS keychain; `hearthd` holds no cloud row,
+proxies no cloud turn and serves no `/local/providers*` route. Plan 01 slice 12
+keeps only its app-manifest half.
+
+### Q137. Where the `bundle` engine root resolves before packaging exists *(01, 10)*
+
+**Why it mattered.** Plan 01 slice 1 is phase 2 and verifies that the Runtime
+page shows which root each engine lives in; the first slice that packages
+anything is phase 7, so in a source checkout `resourcesPath` resolves to nothing.
+
+**Decided 2026-09-06.** `paths.rs` resolves the `bundle` root from the running
+executable's own directory — `<exe dir>/resources/inference/engines` — which is
+where a `cargo build` leaves it and where plan 10 places it inside the app bundle
+unchanged. One rule finds the engines in a source checkout and in an installed
+tree; `engines.json` records `root: "bundle" | "data"` and no third value.
+
+### Q138. Which file parts a model may declare *(01)*
+
+**Why it mattered.** `part: weights | projector | shard | vae` admitted a value
+no curated row and no extension rule produces.
+
+**Decided 2026-09-06.** `part: weights | projector | shard`. A new part kind
+arrives with the first model that has one, in the same change as that model's
+row.
+
+### Q139. One list of `settings.json`'s keys *(01)*
+
+**Why it mattered.** Three lists of the same file disagreed:
+`imageUnderstanding` had no reader anywhere, `renderGateSeconds` reached no route
+and no slice, and `visionModel` was called a setting that nothing could write.
+
+**Decided 2026-09-06.** One list, in the tree, on `GET|PATCH /local/settings` and
+in the slices: keepAlive, maxLoaded, port, engine selection, autostart, JIT,
+`renderGateSeconds` (slice 4) and `visionModel` (slice 9, with the one control on
+the dashboard's My models page). `imageUnderstanding` is deleted.
+
+### Q140. Who presses `POST /local/models/estimate` *(01)*
+
+**Why it mattered.** The route was built in slice 2 and no surface called it,
+which is the stub the plan's own rule refuses.
+
+**Decided 2026-09-06.** The Defaults gear calls it as the five load fields change
+and prints one line — `fits`, the device bytes and the total, labelled an
+estimate and never a promise — so a context length that cannot fit is seen before
+the load rather than after it. Slice 6 builds it and verifies it.
+
+### Q141. How a download reports its progress *(01)*
+
+**Why it mattered.** `GET /control/events` carried both `download/progress` and
+`model/residency`, and the same plan's D13 states that progress has one channel.
+
+**Decided 2026-09-06.** There is no separate download frame. A download is a
+state of a catalogue row, so `model/residency` carries it with `receivedBytes`
+and `totalBytes`, and a pull started from the client and one started from the
+dashboard report through the same frame.
+
+### Q142. How `CatalogModel.role` maps onto a card kind *(01, 02)*
+
+**Why it mattered.** The mapping read "everything else is `chat`", which turned
+the vision helper into a chat card an app could name, and it named an `image`
+role plan 01 did not state — so `create_image` resolved to nothing on every
+machine.
+
+**Decided 2026-09-06.** A closed set. `chat` and `utility` give `kind: 'chat'`;
+`image` gives `kind: 'image'`, and plan 01's image row carries `role: "image"`;
+`vision` gives no card at all, because the vision model is the core's
+described-image helper; `embedding` has no `hearthd` producer until the first
+memory work, so an embedding card comes only from a runtime the user brought. A
+role outside that set breaks loudly.
+
+### Q143. How a paired computer becomes a provider record *(02, 03)*
+
+**Why it mattered.** Plan 03 sent `POST /provider { kind: 'hearthd-remote', … }`
+and plan 02's union has no such kind.
+
+**Decided 2026-09-06.** A computer the user paired is a `hearthd` record carrying
+`remote: { endpointId, name }`. There is no `hearthd-remote` kind: a paired
+engine and this machine's engine speak the same wire and differ only in whether
+`remote` is set, and a sixth kind would be a second code path for one adapter.
+
+### Q144. Which rows may be candidates on an enable card *(02, 07, 08)*
+
+**Why it mattered.** Plan 02 pushed an id test onto the surfaces — draw a
+Download only where the id starts `hearthd/` — while plans 07 and 08 state that
+the offer list is data and draw a button on every row the answer carries.
+
+**Decided 2026-09-06.** The filter belongs to the producer. `candidates` carries
+only rows this device's engine can pull — a curated `hearthd/` row in
+`state: 'absent'`. A row behind a paired engine is another machine's disk and a
+row from a runtime the user brought is another program's library, so neither is a
+candidate at all. The surfaces test nothing about an id.
+
+### Q145. Whether a paired computer can be re-pointed *(02)*
+
+**Why it mattered.** `PATCH /provider/:id` accepted `remote`, and no surface
+calls it.
+
+**Decided 2026-09-06.** `remote` is not on the PATCH body. An endpoint id is the
+record's identity — it is what `hearthd-<endpointId8>` is derived from and what
+every stored session model names — so a computer is detached and added again
+rather than re-pointed, which is what the Providers page draws.
+
+### Q146. What happens to the fields the merge made dead *(01, 02)*
+
+**Why it mattered.** After the merge moved into `hearthp`,
+`CatalogModel.location` and `CatalogModel.provider` had no reader, and no plan's
+delete table named them.
+
+**Decided 2026-09-06.** Both are deleted in plan 02's slice 1, in the same commit
+that stops merging anything into `hearthd`'s document. A row is a fact about a
+model; where it runs and who serves it are facts about the record.
+
+### Q147. Who deletes `SurfaceStore.noteAddresses` *(03)*
+
+**Why it mattered.** Plan 03 named it dead code with no caller anywhere in the
+tree and handed it to "whoever touches that file next", which is nobody.
+
+**Decided 2026-09-06.** Plan 03 slice 6 deletes it, in the slice that already
+edits the remote-surface path it was written for.
+
+### Q148. When `AppToolDecl.icon` lands *(04)*
+
+**Why it mattered.** The field was added in 04-1 with no declarer anywhere in the
+product until 04-8, which is the stub principle 2 forbids — and the neighbouring
+`minParams` already carries the opposite rule.
+
+**Decided 2026-09-06.** `AppToolDecl.icon` lands in slice 8, with Ash's
+`delegate`, its only declarer, checked at install against the 20 chat role names
+plan 09 slice 2 published.
+
+### Q149. Which level answers a cross-app spawn *(04, 05)*
+
+**Why it mattered.** Plan 05's table silenced `sessions.spawn` at Auto and Skip
+all, while the same plan's floor rule says no level answers an ask raised outside
+a session — and the spawn is raised from an app RPC handler with no `sessionId`.
+
+**Decided 2026-09-06.** `sessions.spawn` is on the floor. It asks once per app
+and target at every level and mints the grant; the row in the Permissions page's
+**Other** list is what plan 05 owns, and the card and the grant are the delegate
+work's.
+
+### Q150. What the shipped ask kinds are, and what a click means *(05, 06)*
+
+**Why it mattered.** Plan 06 waited on a "closed shipped set" plan 05 never
+wrote, and on a user-click rule plan 05 stated for one list only.
+
+**Decided 2026-09-06.** `AskKind` stays an open string, because an app declares
+its own; the kinds a shipped build raises are named in plan 05 — `tool`,
+`sandbox.violation`, `origin.read`, `connector.use`, `connector.tools`,
+`connector.login`, `schedule`, `root`, `app.dev` and the app-declared
+`app:<id>/<kind>` — and plan 06 adds `terminal` to that list and to the
+session-less asks no level answers. A card a user's own click raised is never
+auto-answered, at any level.
+
+### Q151. The cap on open asks per session *(05)*
+
+**Why it mattered.** The clause named no number, so an agent could not build the
+slice without inventing one, and the archived canon it came from carries none
+either.
+
+**Decided 2026-09-06.** The cap is deleted. The agent loop gates one call at a
+time and an unattended ask now fails at once, so a cap could only drop a card a
+person is looking at.
+
+### Q152. What mark a contributed panel's launcher row draws *(06)*
+
+**Why it mattered.** The plan deleted the `DocGlyph` stand-in and fell back to
+"the panel's kind mark", and `kind` is `'own' | 'markdown'` — neither has a mark.
+
+**Decided 2026-09-06.** `contributes.panels[].icon` is a path inside the app's
+own folder, served by the `assets/**` arm of `GET /app/:id/ui/*`; where the
+manifest names none, the row draws the app's own `AppManifest.icon`. No new
+interface role is spent on a panel kind.
+
+### Q153. What happens if `node-pty` cannot load in both runtimes *(06)*
+
+**Why it mattered.** The stated second outcome shipped the terminal under
+`hearthp` and not under the client, which is the per-host degradation the same
+plan refuses for the fence, and it tagged one slice both shipped and blocked.
+
+**Decided 2026-09-06.** The terminal then ships in **no** host until the
+prebuilds load from one install: slice 6 becomes blocked, slice 7 and the
+terminal halves of slice 8 go with it, and Ash's manifest declares
+`corePanels: ["browser", "files", "diff"]`. The diff half is unaffected.
+
+### Q154. The declared fields no surface reads *(06)*
+
+**Why it mattered.** `GET /vcs/repo`'s `upstream` and `dirty`, `GET /vcs/refs`'s
+`remotes`, `GET /vcs/diff`'s `base` and `head`, `TerminalSnapshot.pid` and
+`PanelTab.term.shell` had no reader, and the last contradicted the plan's own
+durability rule three lines below it.
+
+**Decided 2026-09-06.** All six are deleted. Each is the field a later slice adds
+with the surface that draws it, which is the rule the plan already applies to the
+terminal list route it refuses to build.
+
+### Q155. What the compiled registry document carries *(07)*
+
+**Why it mattered.** `schema`, `generated` and `source.visibility` had no reader:
+the client replaces its cache wholesale, shows its own `fetchedAt`, and prints
+"source not public" from the absence of `repo`.
+
+**Decided 2026-09-06.** The compiled file carries the entries and nothing else. A
+format version would be a compatibility field with no reader; the crawler's audit
+trail stays in `status.json` and in the Action's commit history.
+
+### Q156. When the publishing page is written *(07, 11)*
+
+**Why it mattered.** 07-13 was tagged `[agent]` in phase 8, and every artefact it
+writes — the repository README, the policies, the removed list, the de-listing —
+lives in the `hearthscale/registry` repository slice 8 is blocked on.
+
+**Decided 2026-09-06.** 07-13 is blocked on the `hearthscale/registry` repository
+of slice 8 and moves to phase 12, after 07-8. Its landing-page half is handed to
+plan 11 slice 9 as the publishing half of `apps/landing/docs/marketplace.md`.
+
+### Q157. Whether a nav group header's mark is optional *(08)*
+
+**Why it mattered.** The prop was optional and every one of the three call sites
+passes one.
+
+**Decided 2026-09-06.** `NavHeader`'s `icon` is required. A header with no mark
+is a state the nav does not have.
+
+### Q158. The blur token nothing reached, and the sites that stay computed *(09)*
+
+**Why it mattered.** The tooltip's `blur(1px)` veil mapped to no token, so a
+theme that turned the glass off left one blurred surface; and four radius sites
+and two type sites are computed rather than written, with no stated rule.
+
+**Decided 2026-09-06.** A fifth material token, `--blur-tip`, covers the veil, so
+the vocabulary is 42 new properties and 114 in all. The two prompt-bubble tails
+and `ConnectorMark`'s corner join the reconciliations; `Appearance.tsx`'s preview
+pill and `ConnectorMark`'s glyph size stay computed, because a tile draws a
+picture of a control and a mark's size is derived from its own box.
+
+### Q159. Where the theme format is documented *(09, 11)*
+
+**Why it mattered.** Plan 09 invents a format a person authors and asked plan 11
+for a page plan 11 does not carry.
+
+**Decided 2026-09-06.** `/docs/themes/`, in the Extending section — the folder
+shape, the 42 tokens, the four cascade layers, the `hs-*` class API and the
+lint — written when 11-9 lands, from the "The theme API" section plan 09 slice 8
+writes into `packages/ui/README.md`. A format a person authors gets a page of its
+own rather than a paragraph inside the appearance page.
+
+### Q160. How far an app may author the transcript's marks *(04, 09)*
+
+**Why it mattered.** Q102 ends "chat icons may even be authored by the app it is
+running it if wanted by that app", and both plans build the naming half only.
+
+**Decided 2026-09-06, narrowing Q102.** An app authors the transcript's marks by
+**naming** a role from the published closed list, never by shipping a drawing,
+because app-authored markup must never enter the document that holds the platform
+token. The drawing half is deferred with that as its trigger.
+
+### Q161. The release checklist *(10)*
+
+**Why it mattered.** Three passages invoked "the release checklist written into
+this plan", and no such list existed, so a slice's change list read "write the
+missing part of the plan".
+
+**Decided 2026-09-06.** The checklist is written into plan 10's release-pipeline
+section as six numbered steps — the version stamp, `--publish never`,
+`publisherName`, the enumeration of every signed binary, the installed-artefact
+rule and the one-release upload — and slice 8 runs it for the first time.
+
+### Q162. `UpdateState.context` *(10)*
+
+**Why it mattered.** Two reducers wrote it and nothing read it.
+
+**Decided 2026-09-06.** The field is deleted. The renderer derives its one
+available action from `status`, and the human error text is `message`.
+
+### Q163. Where the engine binaries come from at build time *(01, 10)*
+
+**Why it mattered.** Plan 01 assigns plan 10 the mirroring of the upstream
+llama.cpp and `sd-cli` assets so a first run never depends on GitHub, and plan
+10's staging script described a copy of files nothing produced.
+
+**Decided 2026-09-06.** `tools/release/stage-inference.mjs` fetches each pinned
+asset for the leg's platform and accelerator, checks its `sha256` against the
+pin, unpacks it into `resources/inference/engines/…`, and skips the fetch when
+the directory already carries that build. A hash that does not match fails the
+build.
+
+### Q164. Where the Hearthscale Server download is documented *(10, 11)*
+
+**Why it mattered.** Plan 10 ships a second download and README's phase 12
+promises pages that claim two downloads; plan 11's page set described one.
+
+**Decided 2026-09-06.** `/docs/server/`, in the Extending section — what a
+machine lends, the second download and its two-step install, the dashboard
+window, opening it from the client, and how a new version is installed — waiting
+on plan 10 slice 13 and plan 01 slice 7.
+
+### Q165. What the documentation pages load *(11)*
+
+**Why it mattered.** Every page was told to copy `index.html`'s Google Fonts
+links, on a site that promises no telemetry and pages built to ship no script.
+
+**Decided 2026-09-06.** The head carries no font link. The four JetBrains Mono
+faces are vendored and declared by `@font-face` in `packages/ui/src/theme.css`,
+which the landing already imports, so the typeface arrives on a stylesheet the
+manifest links and an offline copy keeps its face.
+
+### Q166. `DOCS_ROOT` *(11)*
+
+**Why it mattered.** It was an exported constant with no importer: the build
+script reads the JSON map, and the client calls the two functions.
+
+**Decided 2026-09-06.** The root is module-private. Every URL the client can
+produce comes out of `docsUrl` and `helpUrl`, and a second way to build one is a
+second place a URL can be wrong.
+
+### Q167. What the bootstrapper hands the client *(12)*
+
+**Why it mattered.** The plan gave the launched client "a single argument, a hint
+for the window it opens", and no slice built a reader for it.
+
+**Decided 2026-09-06.** The bootstrapper starts the installed client with no
+arguments. The client opens the flow because its own "first run seen" fact is
+unset, and it opens at the first step whose live state is not yet true.
+
+### Q168. Who adds an icon role when two plans draw the same mark *(01, 05, 06, 07, 08, 09)*
+
+**Why it mattered.** Plan 05 slice 9 and plan 09 slice 2 both added the three
+`level-*` roles, and plan 01 slice 7 and plan 09 both wanted the Server mark; the
+shipped drop-in count was short of the marks other plans name in their own
+slices.
+
+**Decided 2026-09-06.** A role is added once, by the slice the design system
+names — plan 09 slice 2 for the sixteen it lands, including `server` and the
+three `level-*` marks — and a plan that needs a mark of its own names it in its
+own slice, as 07-7 does with `download-fill` and 06-1 with `branch`. Every other
+slice draws a role and re-runs no script. Plan 09 keeps the count, and the
+shipped drop-in list is **81** — the 60 the archived desktop document names, plan
+09's sixteen, 04-7's three, 07-7's `download-fill` and 06-1's `branch`.
 
 ---
 
 ## Answered on 2026-09-06
 
-The twenty-seven questions the revision passes raised — Q103 to Q121 from the
-first, Q122 to Q126 from the second, Q127 to Q129 from the third — each with the
-answer that settled it. They stay here rather than moving into the per-plan
-sections below, because every one of them was asked by more than one plan or by
-the plan set as a whole.
+The twenty-nine questions the revision passes raised — Q103 to Q121 from the
+first, Q122 to Q126 from the second, Q127 to Q129 from the third, and Q130 and
+Q131 from the fourth — each with the answer that settled it. They stay here
+rather than moving into the per-plan sections below, because every one of them
+was asked by more than one plan or by the plan set as a whole.
 
 ### Q103. Which Mac and which Linux machine is everything verified on, and is the Apple membership current? *(01, 05, 09, 10, and read by 06 and 11)*
 
@@ -314,7 +700,7 @@ stopped being the rule. When this was asked, plans 04, 07 and 12 said one thing 
 06 still shipped `bundled/github`, found and not enabled. That was the one entry
 left undecided, and the answers did not say which side of the line a first-party
 plugin falls on. Plans 04, 06, 07 and 12 now say one thing
-(`06-coding-and-workspace-surfaces.md:56`).
+(`06-coding-and-workspace-surfaces.md:59-60`).
 
 **Recommended.** Keep it inside the client, and add it to the list. It is the
 client's answer to "pull requests in the sidebar", it discloses to a third party
@@ -839,13 +1225,13 @@ something we build now but to keep in mind when initially building this"*.
 
 `resolve()` answers `no_match` carrying the missing capability in words **and the
 catalogue rows that meet it** — the smallest curated row per missing capability
-first (`01-inference-engine.md:987-998`). The matcher returns the same pair, and
+first (`01-inference-engine.md:1105-1110`). The matcher returns the same pair, and
 `GET /inference/models` carries it as one entry per **installed** app: either
 `{ model, chosen }` or `{ model: null, reason, candidates }`
-(`02-…:1164`). The enable card names the gap and offers those rows with a
+(`02-…:1190`). The enable card names the gap and offers those rows with a
 **Download** each: the Model section draws in the `found` state as well as the
 `enabled` one, so it stands above the Enable button rather than needing a second
-surface (`08-settings-and-ui-polish.md:1107-1126`). Enabling without accepting an
+surface (`08-settings-and-ui-polish.md:1138-1148`, `:1162-1168`). Enabling without accepting an
 offer is allowed, and the first turn that needs the capability is refused by name.
 
 **The seam is the offer list's shape.** The candidates are **catalogue rows, never
@@ -898,9 +1284,9 @@ always states its size from its own metadata, and a bring-your-own runtime row �
 Ollama, LM Studio — that reports none has a gap rather than a vendor's position, so
 it withholds. `admitTools` therefore takes the row's `params` and one boolean for
 whether the row is hosted, and reads nothing else about where a model runs
-(`04-ash-agent-harness.md:1085-1094`). That boolean is `ModelCard.location ===
+(`04-ash-agent-harness.md:1113-1115`). That boolean is `ModelCard.location ===
 'cloud'`, and it is the one place any gate reads `location` — only ever to widen,
-never to withhold (`02-…:989-996`).
+never to withhold (`02-…:1002`).
 
 **No mark of ours joins the table.** The maintained model table carries a count
 where the vendor publishes one and `null` where it does not, and it gains no
@@ -979,9 +1365,9 @@ to him.
 
 **What the dashboard is.** It is `hearthd`'s own window: Discover, My models,
 Loaded, Runtime, Local API, Surfaces and Account
-(`01-inference-engine.md:1216-1222`). It is the only surface with Discover, so
+(`01-inference-engine.md:981-989`). It is the only surface with Discover, so
 without it an installed product has no way to obtain a model at all
-(`10-distribution-updates-performance.md:510-512`). **The tray icon is part of
+(`10-distribution-updates-performance.md:532`). **The tray icon is part of
 that same shell and not a separate thing:** `apps/inference/shell/src/main.rs:1-3`
 opens "The Tauri shell: the supervisor daemon with a tray", and the tray itself is
 built at `:65`. Moving the dashboard moves the tray with it, in either direction.
@@ -1067,19 +1453,19 @@ The field is declared at `packages/contract/src/app.ts:63` as
 a Browser row and a Files row
 (`apps/desktop/src/renderer/src/shell/RightPanel.tsx:475-486`).
 
-**Plan 04 deletes it.** Slice 7 removes it from the contract and from Ash's
-`app.json`, because adding `preview` to a field nobody reads would leave a dead
-field standing, which principle 2 forbids (`04-ash-agent-harness.md:946-951`,
-`:1354`).
+**Plan 04 deleted it.** Its manifest pruning removed the field from the contract
+and from Ash's `app.json`, because adding `preview` to a field nobody reads would
+leave a dead field standing, which principle 2 forbids. Plan 04 now carries the
+opposite clause (`04-ash-agent-harness.md:968-970`).
 
-**Plan 06 makes it live.** Slice 2 deletes the hard-coded rows, passes
+**Plan 06 made it live.** Slice 2 deletes the hard-coded rows, passes
 `contributes.corePanels` into the launcher and makes the field the switch it was
-always declared to be (`06-coding-and-workspace-surfaces.md:733-746`); slice 3
-adds `'diff'` (`:757`), slice 6 adds `'terminal'` (`:807`), and slice 10 has the
-reference app declare `["files", "diff", "terminal"]` (`:866-869`). Plan 06 also
+always declared to be (`06-coding-and-workspace-surfaces.md:787-792`); slice 3
+adds `'diff'` (`:817`), slice 6 adds `'terminal'` (`:878`), and slice 10 has the
+reference app declare `["files", "diff", "terminal"]` (`:944-945`). Plan 06 also
 promises the field to every other plan as "a manifest-driven launcher"
-(`:705-708`), and asks plan 04 for an Ash manifest declaring
-`corePanels: ["browser", "files", "diff", "terminal"]` (`:696`).
+(`:740-742`), and asks plan 04 for an Ash manifest declaring
+`corePanels: ["browser", "files", "diff", "terminal"]` (`:731`).
 
 The phase order makes it worse rather than better: 04-7 sits in phase 6 and 06-2
 in phase 9, so the field would be deleted first and re-declared four phases later.
@@ -1088,7 +1474,7 @@ in phase 9, so the field would be deleted first and re-declared four phases late
 it.** Plan 04's reason was that the field is dead; plan 06 is what makes it live,
 with four consumers and a promise to every plan that adds a core panel. Nothing
 about artifacts changes: a `preview` tab is opened by an artifact card's click and
-never by a launcher row (`04-…:949-951`), so `'preview'` is deleted from the union
+never by a launcher row (`04-…:971-973`), so `'preview'` is deleted from the union
 in 06-2 exactly as plan 06 writes it. What changes is one line of 04-7's Changes
 paragraph, and Ash's manifest keeps its `corePanels` entry.
 
@@ -1112,7 +1498,7 @@ was always declared to be, 06-3 and 06-6 add `'diff'` and `'terminal'`, and
 artifact card's click opens, never a launcher row, so it needs no member of the
 union. `PLATFORM.md` §7.2's `corePanels` row is superseded by plan 06 alone.
 Plans 04 and 06 state the decision in the same words
-(`04-ash-agent-harness.md:947-952`, `06-coding-and-workspace-surfaces.md:272-278`).
+(`04-ash-agent-harness.md:968-970`, `06-coding-and-workspace-surfaces.md:787-789`).
 
 ### Q129. Which route lets the client start a model download? *(01 and 02, read by 08 and 12)*
 
@@ -1120,23 +1506,23 @@ Plans 04 and 06 state the decision in the same words
 model pull from the desktop client, and no plan names the route behind it.
 
 **The pull is `hearthd`'s.** `POST /local/models/pull`
-(`01-inference-engine.md:686`, built in 01-5) sits on the management plane, which
+(`01-inference-engine.md:710`, built in 01-5) sits on the local plane, which
 01-3 closes with a bearer token from the keychain and an origin allowlist, and the
 same plan deletes the renderer's direct fetch of `127.0.0.1:7283`
-(`01-…:968-971`). The platform's relay is read-only and names three paths —
+(`01-…:1086`). The platform's relay is read-only and names three paths —
 `health`, `models`, `usage` — over `GET /inference/:what`
 (`packages/platform/src/server.ts:300-309`). No plan adds a POST relay to
 `/local/*`.
 
 **Two surfaces need one.** Plan 08's decision 18 puts a **Download** button under
 the "No model on this machine meets this" line on an app's page
-(`08-settings-and-ui-polish.md:1107-1117`), its slice 8 draws that button and adds
-no route of its own (`:1501-1514`), and its verification reads "Press one
+(`08-settings-and-ui-polish.md:1138-1148`), its slice 8 draws that button and adds
+no route of its own (`:1559-1571`), and its verification reads "Press one
 **Download**: the pull must start and progress exactly as the same model pulled
-from the dashboard" (`:1516-1530`). Plan 12's first onboarding step offers the surveyed tier and
-says only "The step is client-side: it needs a running `hearthd`"
-(`12-onboarding.md:187-194`). Progress is already answered — `model/residency`
-reaches the surfaces as a `PlatformEvent` (`01-…:956-960`) — so only the start is
+from the dashboard" (`:1583-1585`). Plan 12's first onboarding step offers the surveyed tier and
+says only that "it needs a running `hearthd`"
+(`12-onboarding.md:231`). Progress is already answered — `model/residency`
+reaches the surfaces as a `PlatformEvent` (`01-…:1047-1050`) — so only the start is
 missing.
 
 **One more sentence reads against both surfaces.** Plan 01's D15 assigns "model
@@ -1182,6 +1568,125 @@ provider registry, which passes it through for this device's engine only. 01-5
 builds it, and the same slice verifies that a pull started through it shows the
 same row, the same progress and the same finish on the dashboard as one started
 there.
+
+### Q130. Where the client supervises `hearthd`, what asks the person to approve an incoming engine? *(03, read by 01, 05 and 10)*
+
+**Why it matters.** The consent dialog belongs to Hearthscale Server's Tauri
+shell, which runs the daemon inside its own process
+(`apps/inference/shell/src/main.rs:35`, the dialog at `:105-124`), and
+`ask_consent` holds the knock for 120 seconds waiting for that answer
+(`apps/inference/hearthd/src/iroh_srv.rs:112-125`). Where the client is the only
+download on a machine it spawns `hearthd` as a child process
+(`10-distribution-updates-performance.md`, "`hearthd` is supervised by the
+client"), and a child process takes no in-process consent channel;
+`apps/inference/hearthd/src/daemon.rs:15-16` states the consequence in the code's
+own words — "With a consent channel, an ungranted
+iroh peer becomes an approval question; without one it is refused outright."
+Such a machine still links as an inference device and is still offered under
+**Add a computer**, so a person can add it and then read E4's "has not approved"
+row for ever, with `hearthd grant <endpointId>` in a terminal the only way out.
+`docs/archive/PLATFORM.md` §15 rule 18 asks for the class to be fixed rather
+than the instance.
+
+**Recommended.** The knock becomes a question on `hearthd`'s local plane that
+whichever surface is present answers: the shell's native dialog where the shell
+runs, an approval card in the client where the client supervises the daemon, and
+`hearthd grant` on a headless box. Plan 01 would own the route, plan 05 the
+client's card, and plan 03 the words.
+
+**Otherwise.** A person whose second computer runs only the client adds it, sees
+"has not approved this computer. Approve it there and check again", and finds
+nothing on that machine to approve with — a compromise the surface would be
+presenting as the design.
+
+**Blocks.** Nothing in a build order: 03-6 verifies against Hearthscale Server on
+one machine. It stands before a client-only computer is offered as a source of
+models, which is the cross-machine verification plan 03 already defers.
+
+**Decided 2026-09-06.** The recommended answer. Simon: *"default the connections
+has to be approved if not approved it just stays on has not approved forever, but
+the incoming connection should be a UI popup on the server, if I understand
+correctly?"*. A knock is a **durable question on `hearthd`'s local plane**. An
+ungranted iroh peer that dials is refused at once with `not_approved`, the knock
+is written to `knocks.json` beside `grants.json` with its endpoint id, its first
+and last sighting and its dial count, it never expires, and nothing is ever
+granted automatically. `GET /local/knocks` lists what is pending;
+`POST /local/knocks/:endpointId` carries the one answer, where `{ approve: true }`
+writes the standing grant and `{ approve: false }` records the refusal; and a
+loopback-only `GET /local/events` carries the `peer/knock` frame. That frame is
+deliberately not on the contract plane's `GET /control/events`: a knock is host
+administration, and a granted peer must not learn who else is asking for the
+machine. The 120-second in-process consent hold
+(`apps/inference/hearthd/src/iroh_srv.rs:112-129`) goes with `ConsentTx` and
+`ConsentRequest`, because a question that may be answered an hour later cannot
+live inside one TCP connection; the peer re-dials once the grant is written.
+
+**Superseded in part by Q132 (2026-09-06):** the client's approval card is
+dropped, because every install that carries an engine now carries the Server
+window. What stands is the durable record, the route, the frame and the wording.
+
+**Two surfaces answer the one question through the one route.** The Server app's
+own popup, on every machine with a screen
+(`apps/inference/shell/src/main.rs:107-123`); and, on the deferred headless
+install, `hearthd`'s terminal output — an interactive prompt where a TTY is
+attached, otherwise `hearthd grant <endpointId>`
+(`apps/inference/hearthd/src/main.rs:22-27`). Plan 01 owns the record, the two
+routes and the frame (D7, slice 3); plan 03
+owns the words on the row — "<name> has not approved this computer. Approve it on
+that computer, then check again." — and plan 10 states which download carries
+which surface. Unapproved stays unapproved for ever: no timer, no first-turn
+exception, and no automatic grant for a computer on the same account. **Check
+again** asks the question at that machine again.
+
+### Q131. Does the Hearthscale Server download get the installer's own surface, or the bundler's chrome? *(12, read by 10)*
+
+**Why it matters.** Windows has two downloads: the client, and **Hearthscale
+Server** — `hearthd`, the dashboard and the engine set with no client, its own
+artefact in plan 10's download table
+(`10-distribution-updates-performance.md`, "The launch downloads: one version,
+one signed set"). The client's file is a signed bootstrapper of ours that never
+shows a panel we did not draw. Under Q127 the server's file is produced by the
+Tauri bundler (`10-…`, the Hearthscale Server download's slice), so as written it
+opens that bundler's own installer panels: one product, installed twice on one
+machine, with two looks. The step lists are
+not the same list either — the server has no account step, no app to install and
+no permission level — so what is asked is how much of that surface travels, not
+what its copy says.
+
+**Recommended.** The server download runs the same bootstrapper over a two-step
+list: where it installs, and one line naming what the machine lends and what can
+reach it. The window, the design and the mechanics already exist, and Q127 puts
+their toolchain in the same signed release, so the cost is a second step list and
+a second bundling target.
+
+**Otherwise.** The server download ships the bundler's own panels and
+`/docs/install/` says plainly that the compute-only download installs like an
+ordinary program. Plan 12's surface then stays the client's alone, and its
+constraint C7 — no chrome we did not draw — binds the client download only.
+
+**Blocks.** 12-1, which cannot draw a step list without knowing whether there is
+one list or two, and 10-13, which packages whichever answer this gets. 12-2 then
+builds it. **Decide before 12-1.**
+
+**Decided 2026-09-06.** The recommended answer, taken as written. The Hearthscale
+Server download runs the **same signed bootstrapper** as the client download:
+10-6's program, built a second time from the one crate, reading `server.yml`
+instead of `latest.yml` and running the Tauri bundler's NSIS package instead of
+`electron-builder`'s. Its list is **two steps and no third** — where it installs,
+and one line naming what the machine lends and what can reach it, tied to the
+approval surface Q130 settles. There is no account step, no model step, no app
+step and no permission level, and the program exits into the dashboard. macOS and
+Linux keep the DMG and the AppImage, exactly as Q123 decided for the client.
+
+One product installed twice on one machine must not have two looks, and the
+window, the design and the mechanics already exist, so the whole cost is a second
+step list and a second bundling target. The release gains
+`Hearthscale-Server-Setup-x64.exe` as a second unversioned installer that
+accumulates its own SmartScreen reputation, the versioned server package behind
+it, and `server.yml` — four keys, written by the release job, because the Tauri
+bundler writes no manifest — and the signing step covers both installer binaries.
+Plan 10 slice 13 builds it and slice 7 signs it; plan 12 owns the words of both
+step lists, and plan 12 slice 1 is Simon's design pass over them.
 
 ---
 
@@ -2414,7 +2919,7 @@ pull-request surface ships at launch, so there is no panel to hold read-only, no
 setup copy to write and no token to scope. A pull-request surface of any kind —
 writes included — sits in plan 06's Deferred with the trigger “a user asks to
 review pull requests inside the product”
-(`06-coding-and-workspace-surfaces.md:949`). GitHub writes reach a user only
+(`06-coding-and-workspace-surfaces.md:1026`). GitHub writes reach a user only
 through plan 07's `github` MCP connector, where they arrive `mutating` from the
 server's own `readOnlyHint` and meet the permission level's card like any other
 mutating call.
@@ -3398,7 +3903,7 @@ categories, and plan 12 owns the flow but does not design it.
 ### Q102. Do the transcript's tool marks move to Remix, or stay Lucide?
 
 **Why it matters.** `packages/ui/src/chat-icons.tsx` draws the 20 tool-line and
-status marks from `lucide-react`, 16 px at a 1.8 stroke, and `DESKTOP.md:614`
+status marks from `lucide-react`, 16 px at a 1.8 stroke, and `docs/archive/DESKTOP.md:614`
 records that. They were kept outside the drop-in icon sets deliberately, so a
 folder in `<shared>/icons` never touches them. `AGENTS.md`'s icon rule says every
 icon comes from Remix Icon, named in `shell-icons.tsx`. Both rules stand today
@@ -3413,7 +3918,7 @@ mix, which the rest of the interface already wears.
 
 **Otherwise.** Slice 09-2 shrinks to writing the exception down: the icon rule
 in `AGENTS.md` and `CLAUDE.md` gains "except the transcript's tool marks, which
-are Lucide through `ChatIcon` and outside every icon set", `DESKTOP.md:614`
+are Lucide through `ChatIcon` and outside every icon set", `docs/archive/DESKTOP.md:614`
 stands, `lucide-react` stays a dependency of `packages/ui`.
 
 **Blocks.** 09-2, in phase 1. **Decide first.**

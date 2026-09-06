@@ -49,7 +49,7 @@ it makes false, and no slice here waits on an amendment to either.
 
 Two rules do bind, because they say how the product is written rather than what it
 decides: `AGENTS.md:189-196` — every surface renders from `packages/ui`, and every
-icon comes from Remix Icon, "never drawn by hand"; and `PLATFORM.md` §12 — "The
+icon comes from Remix Icon, "never drawn by hand"; and `docs/archive/PLATFORM.md` §12 — "The
 avatar rig is vendored, and no theme, app or client patches it; presets and colorways
 are spec JSON only."
 
@@ -84,14 +84,17 @@ Counted over `apps/desktop/src/renderer/src/**` plus `packages/ui/src/**` today:
 | --- | ---: | --- |
 | `borderRadius` inline | 123 | 104 in the renderer, 19 in `packages/ui`; 121 in `.hs-shell` scope, 2 in `.hs-app` |
 | `fontSize` inline | 181 | 148 in the renderer, 33 in `packages/ui`; 178 in `.hs-shell` scope, 3 in `.hs-app`. Exactly one reads a variable (`ChatView.tsx:1869`, `var(--chat-size)`) |
-| `blur(...)` | 24 | `blur(14px) saturate(1.35)` ×12, `blur(36px) saturate(1.45)` ×1, `blur(24px) saturate(1.4)` ×2 |
-| `boxShadow` inline | ~23 | mostly `inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)` — half token, half literal |
+| `blur(...)` | 24 declarations in 12 sites, each written prefixed and unprefixed | `blur(14px) saturate(1.35)` ×8 sites, `blur(24px) saturate(1.4)` ×2, `blur(36px) saturate(1.45)` ×1, `blur(1px)` ×1 |
+| `boxShadow` inline | 32 | 27 in `.hs-shell` scope, 5 in `.hs-app`; mostly `inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)` — half token, half literal |
 | `transition` inline | 14 | plus ~40 literal durations in `theme.css` |
 
 The radius distribution matches `.design-sync/conventions.md:113-115` almost exactly —
-6px ×35, 8px ×35, 10px ×5, 12px ×15, 50% ×12, 3px ×4 — so **the rule is real and simply
+6px ×35, 8px ×35, 10px ×5, 12px ×15, 50% ×11, 3px ×4 — so **the rule is real and simply
 is not expressed as a token**. Twelve sites are outside it: 1px ×3, 2px ×1, 4px ×2,
-5px ×2, 7px ×3 and 14px ×1.
+5px ×2, 7px ×3 and 14px ×1. Four more are not a plain literal at all: the user's prompt
+bubble and its edit box (`ChatView.tsx:1651, 1668`) carry the compound tail
+`'10px 10px 2px 10px'`, `Appearance.tsx:74` carries `borderRadius: height / 2` and
+`ConnectorMark.tsx:23` carries `Math.round(size * 0.3)`.
 
 `theme.css` carries **six `!important` declarations** (lines 362, 370, 383, 509, 609,
 626 — verified today; the design-system digest says five). There is no `@layer` of
@@ -161,7 +164,7 @@ while `web/brand/wordmark.svg` sits unused.
   `packages/ui`), used by `ChatView.tsx:1205, 1818, 1948, 2002` for every tool line
   and the live status. No role names; `setIconSet` cannot touch them. This contradicts
   `AGENTS.md:189-196`.
-- `icons.tsx` — the 30-export 20×20 stroked product set, used by the landing only.
+- `icons.tsx` — the 35-export 20×20 stroked product set, used by the landing only.
 
 **Verified today: every one of the 20 has a Remix line variant** in `remixicon@4.9.1`,
 which `packages/ui/node_modules/remixicon/icons` holds — `arrow-left-line`,
@@ -183,17 +186,17 @@ the script reads a second file.
 | F2 | The reference community theme is in the deleted format and cannot load | `examples/theme-example/manifest.json` is `{ name, version, author, base }` + one `theme.css`; `readColourway` demands `light.css` and `dark.css` |
 | F3 | `packages/ui/README.md:20-46` documents the deleted theme API as current | verified today |
 | F5 | `.design-sync` is 33 previews and seven commits stale | verified today: 169 mapped, 136 previews, the 33 named below |
-| F6 | `NOTES.md:58-63` and `SOMEDAY.md:119-120` claim JetBrains Mono is fetched from Google Fonts | it is vendored |
+| F6 | `NOTES.md:58-63` and `docs/SOMEDAY.md:119-120` claim JetBrains Mono is fetched from Google Fonts | it is vendored |
 | F7 | Six live `hs-*` classes are absent from `CLASSES.md` | `hs-crow`, `hs-fold`, `hs-orb`, `hs-typing-dots`, `hs-unknown-part`, `hs-waytile` — five are promoted; `hs-typing-dots` leaves with the dead component that owns it (F17) |
 | F8 | The icon rule has one undocumented exception and one contradiction | Lucide in `chat-icons.tsx` |
 | F9 | `packages/ui/src/index.ts:2` describes a deleted product | "the components app.hearthscale.com is built from" |
 | F11 | `--grain` is never overridden in the light scheme | `theme.css:238` sets it once on the dark base |
-| F13 | Two parallel chat-type systems, and "Chat text size" moves only the body | `--fs-chat`/`--lh-chat` on `.hs-app` versus `--chat-size` on `.hs-shell`; `.hs-md` nested sizes are literals |
+| F13 | Two parallel chat-type systems on the same scope, and "Chat text size" moves only the body | `--fs-chat`/`--lh-chat` styling a class nothing renders, against `--chat-size`, which `main.tsx:36` writes onto the token root and the shell inherits; `.hs-md` nested sizes are literals |
 | F14 | `.chat-markdown` (`theme.css:880-979` with its comment header) is rendered by nothing | verified today: `.design-sync/previews/ChatBubble.tsx:34`, `.design-sync/previews/StreamingIndicator.tsx:19`, a comment at `apps/landing/src/app/app.css:5`, a doc comment at `packages/ui/src/CodeBlock.tsx:15`, and `.design-sync/conventions.md:49` |
 | F15 | `preload/index.ts:196` documents a field that does not exist | "`theme: null` selects the built-in look" — `Appearance` has no `theme` |
 | F16 | The turn mark is Hearthscale orange under every colourway and every theme | `shell-icons.tsx:358-359` hard-codes the gradient stops `#ffd77e` and `#ef8409` |
 | F17 | Three exported components are rendered by nothing | `TypingDots`, `SystemMessage` and `StreamingIndicator` (`Message.tsx:27,48,53`, exported at `index.ts:95`) appear only in `.design-sync/previews/`; `ChatBubble` beside them is live (`apps/landing/src/App.tsx:672`) |
-| F18 | Nothing writes the per-app appearance override the reader merges | `shared/appearance.ts:43` merges `<dataDir>/appearance.json` and `main/index.ts:544` watches it; no code in the repository writes that file, and D15 decides client preferences are machine-wide |
+| F18 | Nothing writes the per-app appearance override the reader merges | `shared/appearance.ts:43` merges `<dataDir>/appearance.json` and `main/index.ts:544` watches it; no code in the repository writes that file, and `docs/archive/DESKTOP.md`'s D15 decides client preferences are machine-wide |
 | F19 | A `.hs-shell` class carries no radius of its own, so no stylesheet can restyle its corners | `.hs-glassbtn` (`theme.css:377`) sets no `border-radius`; 13 of its 15 call sites set `borderRadius: 8` inline, one sets 7 and one is round. `.hs-utilbtn` (`:385`) sets no radius and neither does its one call site, so it is reachable already |
 
 Three digest findings this plan does not carry as defects: **F4** (icons have no
@@ -286,7 +289,7 @@ what picking a theme writes into them.
 
 A folder the user dropped into `<shared>/themes` carries a remove control on its tile,
 and a bundled one does not — the behaviour the colourway grid already has
-(`DESKTOP.md:568-571`), now read once for every kind a folder can be.
+(`docs/archive/DESKTOP.md:568-571`), now read once for every kind a folder can be.
 
 **Deleted and replaced:** `readColourway`'s three-file requirement
 (`shared/appearance.ts:59-73`), the `Colourway` interface in `palette.ts:28`, the
@@ -441,7 +444,7 @@ colourway would silently stop recolouring the light scheme. The layer takes that
 over. **The selector change therefore lands in the same commit as the layers (slice 7),
 never before.**
 
-### 4. The token set a theme writes: 41 new properties on `.hs-shell`
+### 4. The token set a theme writes: 42 new properties on `.hs-shell`
 
 Every value below is the literal in use today. **The conversion moves no pixel except
 at the 22 sites listed under "The reconciliations" at the end of this section**, which
@@ -458,7 +461,7 @@ across `apps/desktop/src/renderer/src/**` and the shell-scope files of
 | `--r-row` | 8px | 35 sites — rows, list items, bubbles |
 | `--r-mark` | 10px | 5 sites — marks, openers, logo plates |
 | `--r-card` | 12px | 15 sites — cards, the inner window, popups |
-| `--r-round` | 50% | 12 sites — send button, orbs, status dots |
+| `--r-round` | 50% | 11 sites — send button, orbs, status dots |
 | `--r-xs` | 3px | 4 sites — favicons, insertion pips |
 
 There is **no `--corner` token**. `corner-shape` is set nowhere in the codebase, so it
@@ -483,13 +486,14 @@ no hairlines sets it to 0.
 | `--ring` | `inset 0 0 0 1px var(--cardb)` | the inset ring idiom, 4 sites |
 | `--shadow-raise` | `none` | on `:hover` of shell buttons and rows, beside the background change: a look whose controls rise instead of tinting has no other hook |
 
-**Material — 4.**
+**Material — 5.**
 
 | Token | Value | Where |
 | --- | --- | --- |
-| `--blur-surface` | `blur(14px) saturate(1.35)` | 12 sites |
+| `--blur-surface` | `blur(14px) saturate(1.35)` | 8 sites |
 | `--blur-overlay` | `blur(24px) saturate(1.4)` | 2 sites |
 | `--blur-sheet` | `blur(36px) saturate(1.45)` | the frame |
+| `--blur-tip` | `blur(1px)` | the tooltip's veil (`ShellMenu.tsx:277-278`) — a theme that turns the glass off must reach every `backdrop-filter`, or one veil survives |
 | `--grain-image` | the `feTurbulence` data URL | moved out of `Shell.tsx:93-94` |
 
 `--grain` (opacity) and `--fadeL` (six radial gradients) already exist and are the
@@ -517,7 +521,9 @@ token, so no other text resizes:
 | `--fs-hero` | 27 | 1 | the empty-transcript hero |
 
 Weights `--fw-med` 500, `--fw-semi` 600, `--fw-strong` 620. `--chat-lh: 1.65` replaces
-the literal beside `var(--chat-size)` at `ChatView.tsx:1869`.
+the literal beside `var(--chat-size)` at `ChatView.tsx:1869`, and is declared beside
+`--chat-size` on the `.hs-app` token root the shell nests inside (`theme.css:61`), so
+the pair stays in one place.
 
 **The three 14.5px sites take the chat size, not a token.** The composer
 (`ChatView.tsx:1450`), the user's prompt bubble (`:1649`) and its edit box (`:1666`)
@@ -555,11 +561,11 @@ The token and the rule land in slice 4, which already touches every control they
 a theme then restyles the ring like any other token, and the port leaves it at the base
 value (§11).
 
-**The count.** Shape 6 + border 1 + depth 6 + material 4 + type 16 (12 sizes, 3
-weights, `--chat-lh`) + motion 4 + hover/press 3 + focus 1 = **41 new theme tokens**.
+**The count.** Shape 6 + border 1 + depth 6 + material 5 + type 16 (12 sizes, 3
+weights, `--chat-lh`) + motion 4 + hover/press 3 + focus 1 = **42 new theme tokens**.
 Slice 3 adds two more on the colour axis — `--mark-hi` and `--mark-lo`, which unfreeze
 the turn mark's gradient (F16) — so beside the 70 that exist today the vocabulary is
-**113 properties**, against the ~150 `SOMEDAY.md:113` estimates for a credible rebrand,
+**114 properties**, against the ~150 `docs/SOMEDAY.md:113` estimates for a credible rebrand,
 with the remainder being per-component surface colour, which is what the `hs-*` class
 API supplies.
 
@@ -572,10 +578,11 @@ Density is reached the other way — through the class rule (§5), which is how 
 24px controls and `4px 12px` menu rows land. `.hs-tog`'s 40 × 23 and `.hs-range`'s
 180 × 4 are already class rules in `theme.css` and are already reachable.
 
-**Scope.** All 41 land on `.hs-shell` only. `.hs-app` keeps `--r/--r-sm/--r-lg` and
+**Scope.** All of them land on `.hs-shell` except `--chat-lh`, which sits beside its
+partner. `.hs-app` keeps `--r/--r-sm/--r-lg` and
 `--shadow` as they are; its consumer is `apps/landing`, whose design pass no plan in
 this set owns. A theme restyles the desktop client. That is what a theme is for. A
-theme may also scope any of the 41 under `.hs-shell[data-theme='light']` and
+theme may also scope any of them under `.hs-shell[data-theme='light']` and
 `.hs-shell[data-theme='dark']`: a colourway replaces colours and not shadows, so a
 depth construction that differs between the schemes — as the ported one does, white
 inner bevels in light against white hairlines in dark — has to live in `theme.css` to
@@ -584,15 +591,29 @@ survive a colourway swap.
 **The type accounting.** 181 inline `fontSize` occurrences in all, 178 of them in
 `.hs-shell` scope: one already reads `var(--chat-size)` (`ChatView.tsx:1869`), three
 more take it (§9), and the rest are numeric literals mapping onto the 12 tokens above,
-whose site counts sum to 172 with the folds included. The three outside that scope are
-the ones named above that stay literal. Of the 123 inline
+whose site counts sum to 172 with the folds included, plus the two sites that are
+computed rather than written. `Sidebar.tsx:205`'s `bold ? 12.5 : 12` becomes
+`bold ? 'var(--fs-body)' : 'var(--fs-sm)'` in slice 6, because both roles already
+exist. `ConnectorMark.tsx:27`'s `Math.round(size * 0.5)` stays computed and joins the
+three literals that stay, with the same reason: it is derived from the mark's own box,
+so it is geometry rather than a type role. 172 + 3 + 1 + 1 + 1 = 178. The three outside
+that scope are the ones named above that stay literal. Of the 123 inline
 `borderRadius` occurrences, 121 are `.hs-shell`-scope and convert; the two left alone
 are `Message.tsx:15` (`'12px 12px 4px 12px'`, the landing's bubble tail) and
 `icons.tsx:344` (`'50%'`), both `.hs-app` only.
 
-**The reconciliations — 22 sites that do move.** Every one is a deliberate change to a
+Four of the 121 are not a plain literal. The user's prompt bubble and its edit box
+(`ChatView.tsx:1651, 1668`) carry the compound tail `'10px 10px 2px 10px'`; it becomes
+`var(--r-mark) var(--r-mark) var(--r-xs) var(--r-mark)`, which moves the tail from 2px
+to 3px, so both join the reconciliations. `Appearance.tsx:74`'s `height / 2` draws the
+miniature control inside a preview tile and `ConnectorMark.tsx:23`'s
+`Math.round(size * 0.3)` scales a corner to its own box, which `conventions.md:113-115`
+forbids: the preview pill stays computed, because a tile draws a picture of a control
+and not a control, and `ConnectorMark` takes `--r-row` in slice 6a.
+
+**The reconciliations — 26 sites that do move.** Every one is a deliberate change to a
 look tuned by hand, so they are collected into slice 6a and kept out of the two slices
-that claim to move no pixel. All 22 go through: a rule with twenty-two exceptions is not
+that claim to move no pixel. All 26 go through: a rule with twenty-six exceptions is not
 a rule, and no change is larger than 2px.
 
 | Sites | Today | Becomes | Why |
@@ -603,7 +624,9 @@ a rule, and no change is larger than 2px.
 | `RightPanel.tsx:1531`, `Appearance.tsx:143` | `borderRadius: 5` | `--r-ctl` (6px) | as above |
 | `Appearance.tsx:515, 745`, `Sidebar.tsx:1016` | `borderRadius: 7` | `--r-row` (8px) | as above |
 | `App.tsx:114` | `borderRadius: 14` on a 52px logo plate | `--r-card` (12px) | "never a radius scaled to the element" is already the rule |
-| the two `fontWeight: 640` sites | 640 | `--fw-strong` 620 | one strong weight, not two |
+| the three `fontWeight: 640` sites (`ChatView.tsx:1250`, `theme.css:1010`, `:1051`) | 640 | `--fw-strong` 620 | one strong weight, not two |
+| `ChatView.tsx:1651, 1668` | `'10px 10px 2px 10px'` | `var(--r-mark) var(--r-mark) var(--r-xs) var(--r-mark)` | the tail moves 2px to 3px; four roles, not five |
+| `ConnectorMark.tsx:23` | `Math.round(size * 0.3)` | `--r-row` (8px) | "never a radius scaled to the element" |
 | `ChatView.tsx` ×1 | `fontSize: 10` | `--fs-mono-xs` (10.5) | +0.5px, one site |
 | `RightPanel.tsx` ×2, `settings.tsx` ×1 | `fontSize: 15` | `--fs-lead` (15.5) | +0.5px |
 | `SettingsView.tsx` ×1, `Shell.tsx` ×1 | `fontSize: 18.5` | `--fs-title` (18) | −0.5px |
@@ -651,10 +674,10 @@ names are already versioned API. Three limits, each with its answer:
    they cannot read.
 
    The answer is the fourth layer. `hs.guard` is declared last, after `hs.colourway`,
-   and holds one rule per approval surface pinning the properties a person must be able
-   to see: `display`, `visibility`, `opacity`, `pointer-events`, `position`,
-   `font-size` and `color` on the confirm dialog's title, body and both buttons, and on
-   a grant row and its switch. Those rules resolve through tokens, so a **colourway**
+   and holds one rule each for `.hs-confirm` and its title, body and both buttons, for
+   `.hs-grantrow`, and for the `.hs-tog` inside one — three classes, all already in
+   `packages/ui/CLASSES.md` — pinning `display`, `visibility`, `opacity`,
+   `pointer-events`, `position`, `font-size` and `color`. Those rules resolve through tokens, so a **colourway**
    still recolours them — a colourway assigns variables, and a variable is inherited,
    not overridden per rule. A **theme** cannot unset them, because `hs.guard` beats
    `hs.theme`. The lint (limit 3) also rejects a theme sheet that names those classes
@@ -663,9 +686,10 @@ names are already versioned API. Three limits, each with its answer:
 3. **A theme must stay offline and must not break out of its layer.** A load-time lint
    rejects a sheet and names the file and line when it contains:
    - `@import`, `url(http`, `url(https`, `url(//` — the client stays offline and
-     private, which is `PLATFORM.md` §1's promise;
+     private, which is `docs/archive/PLATFORM.md` §1's promise;
    - `!important` — it would beat the colourway layer above it;
-   - the approval-surface class names of limit 2;
+   - `.hs-confirm`, `.hs-grantrow` or `.hs-tog` named directly, which are the
+     approval-surface class names of limit 2;
    - **unbalanced braces.** The layer is applied by string concatenation
      (`@layer hs.theme { ${themeCss} }`), so one stray top-level `}` closes the wrapper
      early and every rule after it is parsed **unlayered** — and an unlayered rule beats
@@ -674,7 +698,7 @@ names are already versioned API. Three limits, each with its answer:
      sheet that does not return to depth zero, or that would reach depth zero before its
      end.
 
-A theme **may not** patch the avatar rig: `PLATFORM.md` §12 fixes that, and this plan
+A theme **may not** patch the avatar rig: `docs/archive/PLATFORM.md` §12 fixes that, and this plan
 does not reopen it. A theme also does not change the app icon, the app name or the
 native menus; those are the operating system's, not the stylesheet's.
 
@@ -740,8 +764,11 @@ reads the folder's root, and `IconSetData` gains `chat`. A folder may carry only
 `chat/`, only the interface roles, or both, so the two vocabularies are authored,
 shipped and replaced independently while the Appearance page keeps **one** icon picker.
 
-**An app names a mark; it never supplies one.** `setChatIconSet` and the `chat/` folder
-are the **user's** seam alone. An app reaches the transcript's vocabulary through
+**An app names a mark; it never supplies one** (decided 2026-09-06, narrowing Q102: an
+app authors the transcript's marks by naming roles, not by shipping drawings, because
+app-authored markup must never enter the document that holds the platform token — the
+naming half of the ask is built, the drawing half is not). `setChatIconSet` and the
+`chat/` folder are the **user's** seam alone. An app reaches the transcript's vocabulary through
 `AppToolDecl.icon` — a chat role name from a closed list published in
 `packages/app-sdk/app.schema.json` and checked at install (`04-ash-agent-harness.md`
 D-j) — and the transcript draws that role from the table this package ships. The reason
@@ -777,9 +804,9 @@ and never masked — an icon set replaces our roles, not an app's identity — w
 `SiteIcon`'s `--r-xs` corners and its `drop-shadow(0 0 1px var(--glimmer))` hairline, so
 a black icon stays visible on the dark scheme.
 
-**Fifteen new interface roles**, each picked on remixicon.com and verified present in
+**Sixteen new interface roles**, each picked on remixicon.com and verified present in
 `remixicon@4.9.1` on 2026-09-06, so this plan takes the drop-in role list from the
-**60** `DESKTOP.md` names to **75**:
+**60** `docs/archive/DESKTOP.md` names to **76**:
 
 | Role | Remix name | Drawn by |
 | --- | --- | --- |
@@ -791,16 +818,27 @@ a black icon stays visible on the dark scheme.
 | `update` | `download-2-fill` | the title bar when an update is ready, in the accent (plan 10) |
 | `progress-1` … `progress-8` | `progress-<n>-fill` | that same mark while the download runs — eight eighths, one role each, because a mask replaces one mark at a time and a set that names none keeps the built-in ring |
 | `restart` | `refresh-fill` | the mark once the download is in place (plan 10) — the fill variant, so the three marks of one control share it with `download-2-fill` and `progress-<n>-fill` |
+| `server` | `cpu-line` | the client's title bar, left of Help, opening the Hearthscale Server window (plan 08) — at the title bar's optical size beside Help 20, Profile 18.5 and Settings 18 |
 
-**A plan may name a mark of its own, in its own slice.** These fifteen are the ones
-whose surfaces this plan builds. 07-7 names a sixteenth for the Marketplace —
-`DownloadGlyph` = `download-fill`
-(`07-plugins-connectors-marketplace.md:1356-1357`) — picked on remixicon.com and
-written the same way: `shell-icons.tsx`, `remix-icons.mjs` re-run, `CLASSES.md`
-and `.design-sync/config.json` updated in the same commit. It is not in the
-fifteen because the slice that draws it adds it, and phase 8 runs before this
-plan's slice 2. **The shipped drop-in list is therefore 76**, of which this plan
-adds fifteen.
+Decided 2026-09-06: the title bar's mark is its own role rather than a second call site
+of `laptop`, because a drop-in icon set that replaced one would replace both. 05-9 draws
+the three `level-*` marks and adds none: the roles land here, in phase 1, so
+`PermissionLevelControl` reads them from `shell-icons.tsx` and plan 05's slice re-runs no
+script — decided 2026-09-06, because a role added twice is a role added by nobody in
+particular. 01-7 draws the `server` mark and adds none, for the same reason.
+
+**A plan may name a mark of its own, in its own slice.** These sixteen are the ones
+whose surfaces this plan builds. Five more are named elsewhere and written the same way —
+`shell-icons.tsx`, `remix-icons.mjs` re-run, `CLASSES.md` and `.design-sync/config.json`
+updated in the same commit: the transcript's `table` = `table-fill`, `diagram` =
+`flow-chart` and `chart` = `bar-chart-fill` (04-7), the Marketplace's `DownloadGlyph` =
+`download-fill` (07-7) and the diff panel's `branch` = `git-branch-line` (06-1). None is
+in this plan's sixteen because the slice that draws it adds it: 04-7 lands in phase 6,
+07-7 in phase 8 and 06-1 in phase 9, after this plan's slice 2, and each re-runs
+`remix-icons.mjs` in its own commit. **The shipped drop-in list is
+therefore 81** — 60 today, this plan's sixteen, `table`, `diagram` and `chart` in 04-7,
+`download-fill` in 07-7 and `branch` in 06-1 — and the list grows with every plan that
+names a mark in its own slice.
 
 **The caption glyphs stay outside every set.** `.design-sync/conventions.md:121-126`
 requires `WinMinGlyph`, `WinMaxGlyph`, `WinRestoreGlyph` and `WinCloseGlyph` to "stroke
@@ -897,8 +935,8 @@ One bundled theme at `apps/desktop/resources/themes/cupertino/`, carrying
 `fonts/`. It is a **port of `aaaaalexis/obsidian-cupertino` 3.2.12 under MIT**: its
 values are that theme's, read file by file in `_research/ext-cupertino-values.md` and
 written into our token names. It is also the completeness test — if the port cannot
-express the look with the 41 tokens plus `hs-*` class rules, the vocabulary is wrong and
-grows in slice 10, exactly as `PLATFORM.md` §10 uses the router app as its contract test.
+express the look with the 42 tokens plus `hs-*` class rules, the vocabulary is wrong and
+grows in slice 10, exactly as `docs/archive/PLATFORM.md` §10 uses the router app as its contract test.
 
 **It is called Cupertino and it credits its author** (decided 2026-09-06). The folder id
 is `cupertino`, the manifest is `{ "name": "Cupertino", "author": "Alexis C" }`, and
@@ -967,8 +1005,8 @@ bundled theme does another.
 `light.css` and `dark.css` carry Cupertino's palette with every `color-mix()` and
 `hsl(from …)` expanded to a literal, so the frame reader keeps working (§6).
 `fonts/manifest.json` names the OS stack with `faces: []` — no face is bundled, because
-SF Pro cannot be redistributed. `icons/` carries the Remix line variants of the 75
-interface roles and of the 20 chat roles, so the port changes the product's texture as
+SF Pro cannot be redistributed. `icons/` carries the Remix line variants of every
+interface role the tree holds when the port lands and of the 20 chat roles, so the port changes the product's texture as
 well as its shape.
 
 ### 12. Process boundaries
@@ -995,22 +1033,24 @@ push is in Deferred with its trigger.
 
 **Provides to the other categories:**
 
-- The 113-property token vocabulary and the `hs-*` class list every new surface must
+- The 114-property token vocabulary and the `hs-*` class list every new surface must
   use instead of an inline literal, plus §5's rule that a resting declaration on a
   classed element — colour, shape, depth **and geometry** — lives in the class rule,
   never in the `style` prop. `--focus` and its one `:focus-visible` rule are in that
   vocabulary, so no plan writes a focus treatment of its own.
-- Two icon vocabularies from one source: 76 interface roles in `shell-icons.tsx`,
-  fifteen of them this plan's and one 07-7's,
+- Two icon vocabularies from one source: 81 interface roles in `shell-icons.tsx`,
+  sixteen of them this plan's, three 04-7's, one 07-7's and one 06-1's,
   reached through the `UiIcon` table, and the transcript's 20 chat roles in
   `chat-icons.tsx`. Both are Remix Icon; any plan that needs a mark picks it on
   remixicon.com, names it in the right table, and no plan adds a second icon library.
   The marks these plans asked for are named in §7: `level-manual`, `level-auto` and
   `level-skip` for plan 05's level picker, `integrations` and `skills` for plan 08's
-  nav, `update`, `progress-1…8` and `restart` for plan 10's update control. A plan
-  that needs one more names it in its own slice, as 07-7 does with the
-  Marketplace's `download-fill`, which is why the shipped list is 76 and this
-  plan's fifteen take it to 75.
+  nav, `update`, `progress-1…8` and `restart` for plan 10's update control, and
+  `server` for plan 08's title-bar button. A plan that needs one more names it in its
+  own slice, as 04-7 does with `table`, `diagram` and `chart`, 07-7 with the
+  Marketplace's `download-fill` and 06-1 with the diff panel's `branch`, which is
+  why the shipped list is 81 rather than this plan's 76.
+  01-7 and 05-9 draw marks this plan already lands and add none.
 - The size rule for an app's own icon (§7): it takes the size of the role mark it
   replaces, in a square box, drawn as an image in its own colours. Plans 07, 08 and 12
   size it from the mark their own surface already draws.
@@ -1023,12 +1063,15 @@ push is in Deferred with its trigger.
   item for the landing.
 - A tokenised type scale and row vocabulary `08-settings-and-ui-polish.md` can build
   new pages against without inventing sizes.
-- **`11-documentation.md` needs two things from this plan.** Its `/docs/appearance/`
-  page (`11-documentation.md:430`) lists "Scheme, colourways, the maker, icon sets,
-  fonts, glass, sizes" and must gain a **Theme** section; and it needs a new
-  **"Write a theme"** page covering the folder shape, the 41 tokens, the four layers,
-  the `hs-*` class API and the lint, because this plan invents a format a person is
-  meant to author. Neither exists in that plan today.
+- **`11-documentation.md` owes this plan one page.** `/docs/appearance/` already
+  carries themes (`11-documentation.md:775`) and 11-9's table names this plan as its
+  owner, so that half is done. What is missing is one page: **`/docs/themes/`, in the
+  Extending section — the folder shape, the 42 tokens, the four layers, the `hs-*`
+  class API and the lint** — owned by this plan and written when 11-9 lands, from the
+  "The theme API" section slice 8 writes into `packages/ui/README.md`. Decided
+  2026-09-06: a format a person authors gets a page of its own rather than a paragraph
+  inside the appearance page, because the appearance page is written for a user
+  choosing a theme and this one is written for a person making one.
 
 **Assumes from the other categories:**
 
@@ -1039,7 +1082,8 @@ push is in Deferred with its trigger.
   the same line at its `:42`. Its macOS and Linux packaging is what slice 14 reads
   against, built blind on Windows as this plan's own macOS half is.
 - **`11-documentation.md`** builds `.hs-doc` "modelled on the existing `.chat-markdown`
-  block at `theme.css:885-980`" (`:185, :352-355`) — the block slice 1 deletes. Slice 1
+  block at `theme.css:885-980`" (`11-documentation.md:305, :522`) — the block slice 1
+  deletes. Slice 1
   quotes the block into its commit message, so `.hs-doc` is authored from that text
   whenever plan 11 reaches it and the order of the two slices stops mattering. `.hs-doc`
   is a `.hs-app`-scope class of its own and does not become `.hs-md`.
@@ -1113,9 +1157,10 @@ is exported beside `setIconSet`. `packages/ui/scripts/remix-icons.mjs` scans
 `chat-icons.tsx` as well as `shell-icons.tsx` and is re-run. **Deleted:**
 `lucide-react` from `packages/ui/package.json` and its imports.
 
-`shell-icons.tsx` gains the **fifteen** new `remix()` roles of §7 — `level-manual`
+`shell-icons.tsx` gains the **sixteen** new `remix()` roles of §7 — `level-manual`
 (`hand`), `level-auto` (`shield-check-fill`), `level-skip` (`shield-line`),
-`integrations`, `skills`, `update`, `progress-1` … `progress-8`, `restart` — so the
+`integrations`, `skills`, `update`, `progress-1` … `progress-8`, `restart`, `server`
+(`cpu-line`) — so the
 plans that draw them have their marks; `ui-icons.tsx` gains `integrations` and `skills`
 in its `UiIconName` union and its `ICONS` table.
 
@@ -1162,7 +1207,7 @@ at the end of a reply is green, and the background blob field matches `moss`.
 a classed surface's corners and its geometry, and a keyboard user can see where they are.
 
 **Changes.** 14 tokens on `.hs-shell` — shape 6, `--bw`, depth 6, `--focus` — and the
-**121 `.hs-shell`-scope inline `borderRadius` sites**, ~37 `border` sites and ~23
+**121 `.hs-shell`-scope inline `borderRadius` sites**, ~37 `border` sites and 27
 `boxShadow` sites converted. The two `.hs-app`-scope sites (`Message.tsx:15`,
 `icons.tsx:344`) are left alone.
 
@@ -1209,7 +1254,8 @@ defaults; the 12 radius reconciliations are **not** in this slice.
 
 **Goal.** Blur, texture and animation flow through variables.
 
-**Changes.** `--blur-surface`, `--blur-overlay`, `--blur-sheet` over the 15 sites;
+**Changes.** `--blur-surface`, `--blur-overlay`, `--blur-sheet` and `--blur-tip` over
+the 12 sites, 24 declarations;
 `GRAIN` moves out of `Shell.tsx:93-94` into `--grain-image`; four motion tokens over
 the ~40 literal durations in `theme.css` and the 14 inline transitions; one
 reduced-motion block replacing the special case at `theme.css:590-594`.
@@ -1230,7 +1276,10 @@ reply and the user's own prompt.
 `.hs-shell`-scope numeric `fontSize` literals converted; `.hs-md`'s nested sizes at
 `theme.css:1014-1025, 1065, 1095` re-expressed in `em` (F13); and the three 14.5px
 sites — the composer (`ChatView.tsx:1450`), the user's prompt bubble (`:1649`) and its
-edit box (`:1666`) — reading `var(--chat-size)` (§9). The three literals §4 names stay:
+edit box (`:1666`) — reading `var(--chat-size)` (§9); `Sidebar.tsx:205`'s
+`bold ? 12.5 : 12` becomes `bold ? 'var(--fs-body)' : 'var(--fs-sm)'`, and
+`ConnectorMark.tsx:27`'s `Math.round(size * 0.5)` stays computed with the three literals
+§4 names. Those three literals stay:
 `Logo.tsx:77` and `:122` (the lockup's tuned geometry) and `Typography.tsx:24` (a prop
 default in `.hs-app` scope).
 
@@ -1248,17 +1297,19 @@ body instead of ending up smaller than it, and the prompt bubble, its edit box a
 composer grow with them. Set it back to 12 and read the same four. Set `--fs-row: 16px`
 in devtools and watch
 every list row and menu item follow. Confirm the app is otherwise pixel-identical; the
-eight type reconciliations and the two weight reconciliations are **not** in this slice.
+eight type reconciliations and the three weight reconciliations are **not** in this
+slice.
 
 ### 6a. The reconciliations — [agent]
 
 **Goal.** The stray radii, weights and type sizes come to the house roles.
 
-**Changes.** All 22 sites in §4's reconciliation table go through, and nothing else.
+**Changes.** All 26 sites in §4's reconciliation table go through, and nothing else.
 Each one is a one-line edit from a literal to a token, and each moves the look:
-**twelve radii** (eleven by 1-2px, plus the App page's 52px logo plate from 14px to
-12px), **two weights** from 640 to 620, and **eight type sites** by 0.5px each. A rule
-with twenty-two exceptions is not a rule, and no change here is larger than 2px.
+**fifteen radii** (eleven by 1-2px, the App page's 52px logo plate from 14px to 12px,
+`ConnectorMark`'s computed corner to `--r-row`, and the two prompt-bubble tails from 2px
+to 3px), **three weights** from 640 to 620, and **eight type sites** by 0.5px each. A
+rule with twenty-six exceptions is not a rule, and no change here is larger than 2px.
 
 **A slice of its own** because it changes the look, which is what slices 4 and 6 claim
 not to: splitting them out is what makes "pixel-identical" a checkable statement there.
@@ -1331,8 +1382,13 @@ only `manifest.json` and a `theme.css` that sets `--r-card: 24px` into it while 
 runs: it appears in the list without a restart. Select it — corners change with no
 window reload. Edit the file and save: the shell follows within a second. Add
 `!important`: the theme is listed with the reason and cannot be selected. Paste a theme
-with one stray closing brace: it is listed as failed and **no** rule of it applies
-anywhere. Delete the folder while it is worn: the shell returns to the built-in look and
+whose background is `url(https://example.com/x.png)` and one that writes
+`.hs-confirm span { display: none }`: both are listed with the file and the line and
+neither can be selected. Paste a theme with one stray closing brace: it is listed as
+failed and **no** rule of it applies anywhere. Then edit a colourway so `--bg` is a
+`color-mix()` and confirm its tile names the problem and the window frame keeps the
+built-in colour rather than substituting one in silence — F12 closed, and read as a
+message rather than guessed at. Delete the folder while it is worn: the shell returns to the built-in look and
 the preference clears. Search the settings for the folder's name and confirm it is found
 once per kind its files make it.
 
@@ -1419,7 +1475,7 @@ returns Segoe UI while the lockup stays where it is.
 
 **Goal.** The design system describes the product that exists.
 
-**Changes.** `conventions.md` gains the 41 new tokens, the four-layer rule, the radius
+**Changes.** `conventions.md` gains the 42 new tokens, the four-layer rule, the radius
 role names, the motion grammar, §5's inline-declaration rule, the two icon vocabularies
 and their role lists, and the sentence that the corner rule at `:113-115` binds the
 built-in look and every new surface but **not** a theme — departing from the house style
@@ -1429,7 +1485,12 @@ exceptions. `config.json` gains a `componentSrcMap` entry per new component; **`
 was never mapped, so nothing is removed for it** — do not touch `"NewChatIcon"` at
 `config.json:99`, which is the landing's own live mark. The three entries that do go are
 `StreamingIndicator`, `SystemMessage` and `TypingDots`, deleted with their components in
-slice 1. Author the 33 missing previews. Then run the pipeline exactly as
+slice 1. Author the 33 missing previews, and everything the phases before this slice
+added: plan 06's diff colour tokens and its `branch` role (06-1), 07-7's
+`download-fill`, 05-9's `PermissionLevelControl`, 08-2's `FileChip`, and this plan's
+`server` role — each already carrying its own `CLASSES.md` row and `config.json` entry
+from its own commit, so this slice checks them rather than writing them, and every one
+gets a preview. Then run the pipeline exactly as
 `.design-sync/NOTES.md` records it:
 
 1. `pnpm --filter @hearthscale/ui build`.
@@ -1446,8 +1507,10 @@ slice 1. Author the 33 missing previews. Then run the pipeline exactly as
 
 **Verified.** The verdict reports `ok: true` with all four stages green, the render
 check clean, every mapped component carrying a preview (169 mapped today, less the three
-deleted in slice 1, plus one per new component), and the design project shows the
-current marks, the current tokens and no floor cards.
+deleted in slice 1, plus one per new component — 06-1's `branch`, 07-7's
+`download-fill`, 05-9's `PermissionLevelControl`, 08-2's `FileChip` and this plan's
+`server` among them), and the design project shows the current marks, the current tokens
+and no floor cards.
 
 ### 14. The other two platforms — [agent]
 
@@ -1504,9 +1567,8 @@ tagged `[agent]`.
 ## What the older documents say that this plan supersedes
 
 These sentences stand in the three older documents and this plan makes them false. They
-are listed, not amended: when the launch plan is approved, `PLATFORM.md` and
-`DESKTOP.md` are archived under `docs/archive/` and `SOMEDAY.md` stays live (decided
-2026-09-06).
+are listed, not amended: the launch plan is approved and both documents are archived
+under `docs/archive/`, dated 2026-09-06, while `docs/SOMEDAY.md` stays live.
 
 **`docs/archive/DESKTOP.md:143-146` (§1, D14. Appearance).**
 
@@ -1573,7 +1635,7 @@ prohibition rather than firing it.
 
 **`docs/archive/PLATFORM.md` — nothing.** §12's Design paragraph and its avatar-rig sentence
 ("no theme, app or client patches it; presets and colorways are spec JSON only",
-`PLATFORM.md:1918`) stand as written.
+`docs/archive/PLATFORM.md:1918`) stand as written.
 
 Two documents outside the three change with the work rather than being superseded:
 `.design-sync/conventions.md`, whose token tables, corner rule and inline-declaration
@@ -1590,6 +1652,7 @@ slice 1 and whose icon rule loses its undeclared exception in slice 2.
 | A snippets folder and a cascade layer of its own between `hs.colourway` and `hs.guard` | a user asks to change one thing and a whole theme is the wrong unit |
 | A theme gallery, submission and in-app install | a theme written outside the project exists |
 | A theme's CSS reaching an app realm | the first app with its own main view ships |
+| An app supplying a transcript mark as a drawing rather than naming a role | the transcript is rendered in a document that does not hold the platform token |
 | `preview.png` gallery images | the gallery |
 | Merging the `.hs-app` and `.hs-shell` token vocabularies (`--bg` and `--line` mean different things in each) | a landing design pass, which no plan in this set owns; if the landing ships unchanged at launch, this never fires |
 | Icon size and stroke tokens | an icon set whose marks read wrong at 16px |

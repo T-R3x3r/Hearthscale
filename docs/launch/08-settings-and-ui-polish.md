@@ -75,7 +75,7 @@ const trail = props.hits
 
 `settings/search.ts` hand-writes the General and Appearance hits in `FIXED` and
 generates the rest from apps, connectors, grants, schedules and `COMMANDS`.
-`Shell.tsx:404-407` turns the hits into `visiblePages`, which is what hides a
+`Shell.tsx:404-407` turns the hits into `settingsPages`, which is what hides a
 group whose rows all filtered out.
 
 `packages/ui/src/ui-icons.tsx` holds a **closed 14-member union** `UiIconName`
@@ -382,6 +382,13 @@ And the rule every slice below obeys: a slice that adds or removes a
 `.design-sync/config.json` in the same commit and rebuilds `packages/ui` — the
 desktop consumes `dist`, not `src`.
 
+Slices 2 and 3 land in phase 1 and write the literals the shell uses today; 09-6a
+moves them onto the house roles with the other reconciliations. Slices 1, 6, 7 and
+8 land after 09-6, so every number quoted in decisions 7, 9, 16 and 17 is the
+value its token carries and the code writes the token: `--fs-title` for the 18 px
+name, `--fs-body` for the 12.5 px second line, `--fs-sm` for the chip's 12 px,
+`--r-card` for the plate, `--r-row` for the chip.
+
 The client ships on **Windows, macOS and Linux** at launch. Everything in this
 plan draws the same on all three; the one place a platform decides anything is
 the thumbnail, in decision 11.
@@ -518,7 +525,7 @@ is an addition rather than an amendment. Plan 07 adds a **Marketplace** page
 after Schedules: it is a client page, so it joins **General**, at the position
 plan 07 names, by carrying `group: 'General'` — no new group, and nothing to
 keep in step. 07-7 is the slice that does it
-(`07-plugins-connectors-marketplace.md:1354-1367`), and the same slice makes the
+(`07-plugins-connectors-marketplace.md`, "The Marketplace surface"), and the same slice makes the
 sidebar's dormant `Plugin Marketplace` row (`Sidebar.tsx:507,1001`) open the
 page and drops its "(coming soon)" title. The `group` field this plan adds is
 the whole seam that page needs.
@@ -546,9 +553,13 @@ export const CORE_PAGES: { id: string; name: string; icon: ReactNode; group: str
   { id: 'providers',   name: 'Providers',   icon: …, group: 'General' },
   { id: 'permissions', name: 'Permissions', icon: …, group: 'General' },
   { id: 'schedules',   name: 'Schedules',   icon: …, group: 'General' },
+  { id: 'marketplace', name: 'Marketplace', icon: …, group: 'General' },
   { id: 'connectors',  name: 'Connectors',  icon: …, group: 'Integrations' },
 ];
 ```
+
+07-7 adds the Marketplace row in phase 8, before the field exists; slice 6 gives
+it the group's words with the rest.
 
 `group` holds the header's own words. `SettingsNav.tsx` walks the visible core
 rows in array order and draws a `NavHeader` whenever a row's `group` differs from
@@ -617,7 +628,7 @@ when plan 04 arrives. `pageName` already answers for any id in `CORE_PAGES`.
 
 **6. The search index does not change for the regrouping.** `search.ts` is
 untouched, and it is in no slice's change list until slice 7: a hit names a
-*page*, and `visiblePages` is a set of page ids, so a group hides when none of
+*page*, and `settingsPages` is a set of page ids, so a group hides when none of
 its pages hold a hit, and the run rule of decision 2 draws no header for it.
 Plan 04's page brings its own generated skill hits, added in slice 7.
 
@@ -697,9 +708,8 @@ wordmark test in `SettingsNav.tsx:22-29` and the one in `pages/App.tsx:121-125`.
 Every app and plugin wears the icon its own manifest names, and the `app` or
 `plugin` role mark stands where a manifest names none — decision 17 states how
 the icon is fetched and drawn. The same test
-sits a third time on the Permissions page (`settings/GrantGroups.tsx:256`), a
-page this plan does not open; it is named here so the plan that opens it deletes
-it too.
+sits a third time on the Permissions page (`settings/GrantGroups.tsx:256`), and
+slice 1 deletes it with the other two.
 
 **9. The connector detail page adopts the same header in the same change, and
 moves slightly.** `pages/Connectors.tsx:143-153` builds the same lockup by hand —
@@ -720,7 +730,11 @@ intended change, not a regression:
 | column gap | 1 | 3 |
 | bottom margin | none | 6 |
 | header height | 40 (the mark) | 41 (22 + 3 + 16) |
+| the App page's plate | 52 px, radius 14 | 52 px, `--r-card` |
 | a long connector id | wrapped | one line, ellipsised |
+
+09-6a has already taken the plate from 14 px to 12 px; that change is plan 09's
+and is not counted in the shift below.
 
 Total downward shift of everything under the header: **7 px**, and the two terms
 are the only vertical ones — header height `41 − 40 = +1`, bottom margin
@@ -1028,12 +1042,17 @@ an app whose main view is its own (`Shell.tsx:1117`), so a chip that opened a
 file would work inside Ash and do nothing in the next app. `FileChip` therefore
 takes no `onOpen`, and the only control it ever draws is the composer's dismiss.
 
+Plan 06's review-comment chip sits in the same row and is 28 px tall for the same
+reason, so the cap stays exactly three rows.
+
 ### The marks a group and an app wear
 
 **16. Every nav group header carries its mark.** `NavHeader`
 (`packages/ui/src/settings.tsx:12-21`) draws 12 px semibold words and nothing
-else. It gains one optional `icon` prop and draws it before the words, at 14 px
-in the header's own ink. All four groups carry one: General wears `general`,
+else. It gains one required `icon` prop and draws it before the words, at 14 px
+in the header's own ink. Every call site passes one, so the prop is required
+rather than optional: a header with no mark is a state the nav does not have. All
+four groups carry one: General wears `general`,
 Integrations wears `puzzle-fill` under a new `integrations` role, Apps wears
 `app` and Plugins wears `plugin`. A header is the only surface a group has — the
 collapsed rail draws hairlines, not labels — so this is what makes `puzzle-fill`
@@ -1083,6 +1102,16 @@ at 34 px; a nav row draws it at 14 px expanded and 16 px in the rail; a grant
 group's head draws it at 16 px. Every one of them uses `objectFit: 'contain'`,
 so a non-square icon keeps its proportions.
 
+**20. The title bar carries a Server button** (2026-09-06). A fourth
+`hs-utilbtn` sits left of Help in `TitleBar.tsx`, wearing a `server` role drawn
+from Remix `cpu-line`, at 18.5 px between Help 20 and Profile 18.5. Pressing it
+launches the Server executable with `--show`; Tauri's single-instance plugin
+forwards the argument to the running copy, which shows and focuses its window, so
+nothing starts a second one. Plan 10 owns the launch-and-forward mechanism and
+plan 09 owns the role and its `.design-sync` preview; this plan owns the button's
+place, its size and its order — the update mark of plan 10 sits left of it when
+it is visible.
+
 ### The app's model, and one more row on General
 
 **18. An app's settings page carries one Model row.** An app declares what it
@@ -1100,7 +1129,9 @@ titled **Model**:
 - its value is a `SettingsSelect` (`packages/ui/src/settings.tsx:178`) whose
   first option is **Automatic**, carrying the resolved model's name as the
   option's `sub`, and whose other options are the compatible models on this
-  machine — the same list plan 02's picker filters by the same block;
+  machine — the same list plan 02's picker filters by the same block, through the
+  one predicate plan 02 slice 3 exports and this page imports rather than
+  restating;
 - a model that does not meet the requirement is not listed at all, disabled or
   otherwise, because the app cannot run on it.
 
@@ -1158,13 +1189,10 @@ and what it says, and it still touches none of the three `comingSoon` toggles.
 
 ### Boundaries
 
-Everything in this plan is **shell-side but for one string**: `icon.png` joins
-the allow-list of `GET /app/:id/ui/*` (`packages/platform/src/server.ts:1128`).
-No other route changes, no contract change, no `hearthd` change. One
-main-process handler changes (`hs:file-icon`), with the preload signature and
-its `Window` typing; two new renderer-side modules
-(`apps/desktop/src/shared/imageKinds.ts` and
-`apps/desktop/src/renderer/src/appIcons.ts`). Four `packages/ui` additions —
+Everything in this plan is **shell-side**: no route changes, no contract change,
+no `hearthd` change. One main-process handler changes (`hs:file-icon`), with the
+preload signature and its `Window` typing, and one new renderer-side module
+(`apps/desktop/src/shared/imageKinds.ts`). Four `packages/ui` additions —
 `SettingsHeader`, `FileChip`, the `skills` role and the `integrations` role —
 plus `NavHeader`'s optional mark, each with its `.design-sync` entry, its
 `CLASSES.md` row and a `packages/ui` rebuild.
@@ -1178,8 +1206,9 @@ without a price appearing in this surface's design.
 ### What this plan assumes from others
 
 - **Plan 04 (skills)** provides the `/skill` route group in
-  `packages/platform/src`, a client function in
-  `apps/desktop/src/renderer/src/api.ts`, and a `SkillsPage`. This plan provides
+  `packages/platform/src` and the client function in
+  `apps/desktop/src/renderer/src/api.ts`. The page itself is this plan's, built
+  in slice 7. This plan provides
   the group it lands in, the nav row, the two-level breadcrumb and the page-id
   convention `skills` / `skills/<name>`. **The shape plan 04 ships today does not
   answer for a settings page**, and slice 7 states the requirement being sent
@@ -1204,14 +1233,21 @@ without a price appearing in this surface's design.
   job does. Plan 12's model step presses the same route. This plan draws the
   offer and adds no route of its own.
 - **Plan 04 (the app contract)** keeps `AppManifest.icon`
-  (`packages/contract/src/app.ts:139`), because decision 17 draws it. Its
-  slice 1 deletes `contributes.toolViews` and `contributes.commands` and leaves
-  `icon` alone.
+  (`packages/contract/src/app.ts:139`), adds `icon.png` to
+  `GET /app/:id/ui/*`'s allow-list (`packages/platform/src/server.ts:1128`) and,
+  because 04-1's rail draws an app's own mark in phase 1, creates
+  `apps/desktop/src/renderer/src/appIcons.ts` with `useAppIcon` — one fetch per
+  app id per window through `request()`, held as a data URL, `null` where the
+  manifest names none or the fetch fails. This plan calls it from the settings
+  plate, the nav row and the grant head, and writes no second fetch. Its slice 1
+  deletes `contributes.toolViews` and `contributes.commands` and leaves `icon`
+  alone.
 - **Plan 10 (distribution and updates)** replaces the General page's
-  automatic-updates row with an Updates section, and owns the title bar's update
+  automatic-updates row with an Updates section, owns the title bar's update
   marks — the accent-coloured `download-2-fill` left of Help, the progress ring
-  it becomes, the restart mark and its confirmation. This plan adds no title-bar
-  element and touches none of the three General rows.
+  it becomes, the restart mark and its confirmation — and owns the
+  launch-and-forward mechanism behind decision 20's Server button. This plan
+  places that button and touches none of the three General rows.
 - **Plan 07 (marketplace)** puts a Marketplace page in the nav and is where an
   app comes from, Ash included. This plan's `group` field is how that page joins.
 - **Plan 12 (onboarding)** installs Ash from the marketplace and holds the
@@ -1219,7 +1255,11 @@ without a price appearing in this surface's design.
   page, in the commit that builds the flow the row opens. If the client ever
   grows an account page, it joins General by carrying the group's words, like
   any other client page.
-- **Plan 06 (workspace surfaces)** makes the session's `PanelState` durable, and
+- **Plan 06 (workspace surfaces)** puts a review-comment chip in the same
+  composer row in its turn-link slice. The row is the bounded one of decision 12,
+  so that chip is 28 px tall like a `FileChip` and scrolls with the rest; a taller
+  chip would make the 104 px cap stop being exactly three rows. Plan 06 also
+  makes the session's `PanelState` durable, and
   **plan 10** decides when a `SessionMemory` entry is dropped. Both act on the
   object the Deferred row for a surviving draft describes, so that row is cut to
   the half neither of them owns.
@@ -1276,20 +1316,24 @@ plugin, and the logo is the app's own where it ships one.
   `LongName`.
 - `apps/desktop/.../settings/Facts.tsx:14`: **delete** `wordBreak: 'break-all'`;
   add `overflowWrap: 'anywhere'`. No signature change, no caller change.
-- `packages/platform/src/server.ts:1128`: `icon.png` joins the allow-list of
-  `GET /app/:id/ui/*`.
-- `apps/desktop/src/renderer/src/appIcons.ts`: new; `useAppIcon`, one fetch per
-  app id per window through `request()`, held as a data URL, `null` where the
-  manifest names no icon or the fetch fails.
-- `apps/desktop/.../settings/pages/App.tsx`: **delete** the inline header block
-  at lines 106-134 and, inside it, the `id === 'chat'` wordmark test at
-  `:121-125`; use `SettingsHeader` with the 52×52 plate as `plate`, holding the
-  app's own icon at 34 px with `objectFit: 'contain'` and the `app` or `plugin`
-  role mark where `useAppIcon` answers `null`; add the Description `FactRow`
-  as the first row of the Information section.
-- `apps/desktop/.../settings/pages/Connectors.tsx`: **delete** the inline lockup
-  at lines 141-152; use `SettingsHeader`.
+- `apps/desktop/.../settings/pages/App.tsx`: **delete** the hand-built header
+  lockup — the flex row holding the 52 px plate and the name-and-description
+  column, today lines 107-135 — and, inside it, the `id === 'chat'` wordmark
+  test; use `SettingsHeader` with the 52×52 plate as `plate`, holding the app's
+  own icon at 34 px with `objectFit: 'contain'` and the `app` or `plugin` role
+  mark where `useAppIcon` answers `null`; add the Description `FactRow` as the
+  first row of the Information section.
+- `apps/desktop/.../settings/pages/Connectors.tsx`: **delete** the hand-built
+  lockup — the flex row holding `ConnectorMark`, the id and the state line, today
+  lines 143-153; use `SettingsHeader`.
+- `apps/desktop/.../settings/GrantGroups.tsx:256`: **delete** the `g.id ===
+  'chat'` wordmark test; the group head draws the app's own icon at 16 px from
+  `useAppIcon` with `objectFit: 'contain'`, and the `app` or `plugin` role mark
+  where that answers `null`.
 - Rebuild `packages/ui`.
+
+Both pages are edited by 07-7 and 09-6a before this slice, so the blocks are
+found by their shape rather than by their line numbers.
 
 **Verified on Simon's machine.** Open Settings ▸ Apps ▸ the installed app, then
 Plugins ▸ **Browser**, then back, several times. The logo plate and the name must
@@ -1298,7 +1342,9 @@ An app whose manifest names an icon must draw that icon, upright and in its own
 colours; an app whose manifest names none must draw its role mark; no wordmark
 may appear anywhere in the page. Rename an app's `icon.svg` on disk and re-open
 its page: the role mark must stand and nothing may draw a broken image. Drop an
-`icon.png` beside a manifest that names it: it must draw the same way.
+`icon.png` beside a manifest that names it: it must draw the same way. Open
+Settings ▸ Permissions: every app group's head must wear its own icon, or its
+role mark where its manifest names none, and no wordmark may appear.
 Browser's
 full 200-character description must read as a wrapped Description row under
 Information, breaking between words and never inside one. Then open Settings ▸
@@ -1356,8 +1402,8 @@ no chip may re-animate on the switch.
   `objectFit: 'cover'` with `borderRadius: 3` on the `img` at lines 128-129;
   rewrite the file's doc comment (lines 1-8) to state all three keys.
   `primeIcons` is untouched.
-- `apps/desktop/.../shell/ChatView.tsx`: the composer's and the transcript's
-  `FileChip` marks pass `thumbnail`. **No other `SystemIcon` caller changes.**
+- `apps/desktop/.../shell/ChatView.tsx`: the composer's `FileChip` mark passes
+  `thumbnail`. **No other `SystemIcon` caller changes.**
 
 **Verified.** Attach three different PNGs and one PDF from
 `~/Hearthscale/Chat/`. Each PNG must draw its own picture, and a landscape
@@ -1386,7 +1432,8 @@ edit.
   `confirm` state at `:606` gains `files: string[]`; `rewindTo` takes and
   re-posts the file paths and writes them into `confirm`; **all three call sites
   pass them** — `:1099` edit submit, `:1103` Regenerate, `:1218` the
-  confirmation's `onConfirm`.
+  confirmation's `onConfirm`; the transcript's `FileChip` mark passes
+  `thumbnail`, so a sent picture reads as the picture.
 
 **Verified.** Send "summarise this" with two files attached. The prompt must show
 two chips above a one-line bubble. Press Copy: the clipboard must hold only
@@ -1398,7 +1445,8 @@ tool rows must name the files again — this is the path the confirmation takes 
 the one that used to drop them. Send a prompt with one picture and no words: one
 chip, no bubble, no Copy action. Hover its rail mark: the preview must read the
 picture's file name. Press Edit on it, type a word, submit: it must send. Press
-Regenerate on it: it must re-send with the picture.
+Regenerate on it: it must re-send with the picture. Send a picture and confirm
+the sent chip draws the same thumbnail the composer drew.
 
 ### 5. The breadcrumb learns two-level pages — [agent]
 
@@ -1431,7 +1479,7 @@ expanded column and in the rail.
   from `useAppIcon` — 14 px in a row, 16 px in the rail — and its role mark
   where that answers `null`; add the rail hairline between adjacent non-empty
   groups.
-- `packages/ui/src/settings.tsx`: `NavHeader` gains its optional 14 px mark.
+- `packages/ui/src/settings.tsx`: `NavHeader` gains its required 14 px mark.
 - `packages/ui/src/ui-icons.tsx`: the `integrations` member;
   `packages/ui/src/shell-icons.tsx`: its `remix()` role, `puzzle-fill`;
   `packages/ui/CLASSES.md` and `.design-sync/config.json`; rebuild
@@ -1439,7 +1487,8 @@ expanded column and in the rail.
   named `integrations.svg`.
 
 **Verified.** Open settings. The column must read **General** (General,
-Appearance, Keybindings, Providers, Permissions, Schedules), **Integrations**
+Appearance, Keybindings, Providers, Permissions, Schedules, Marketplace),
+**Integrations**
 (Connectors), **Apps** (the installed app, or no header at all where none is
 installed), **Plugins** (Browser) — no header repeated and no empty header —
 and each header must carry its own mark before its words: `general`,
@@ -1469,6 +1518,10 @@ slice therefore sits after 04-5 and builds nothing on the platform.
   `{ id: 'skills', name: 'Skills', icon: <UiIcon name="skills" />, group: 'Integrations' }`
   — the same string as the Connectors row, or the run rule of decision 2 draws a
   second header.
+- `apps/desktop/.../settings/pages/Skills.tsx`: new; the list page, one row per
+  entry with its `source` and its `app`, the `collisions` line naming which copy
+  is in use, and the detail body for `skills/<name>`; drawn with `SettingsTitle`,
+  `SettingsSection` and `SettingRow` from `packages/ui`, with no new component.
 - `apps/desktop/.../settings/SettingsView.tsx`: one arm in the page ladder,
   `root === 'skills' ? <SkillsPage openName={detail} … /> : …`.
 - `apps/desktop/.../settings/search.ts`: generated hits from the skills list.
@@ -1495,8 +1548,12 @@ take another that meets what the app asked for.
 platform resolved for the app, where a per-app choice is written, and — where
 nothing qualifies — the rows the matching offers instead. From plan 01:
 `POST /inference/models/pull`, the route the **Download** button presses, which
-relays to `hearthd`'s `POST /local/models/pull`. This slice therefore sits after
-plan 02's picker slice and after 01-5, and builds nothing on the platform.
+relays to `hearthd`'s `POST /local/models/pull`. Plan 02 slice 3 puts the
+requirement predicate in one place the renderer imports — the same function its
+composer picker filters with — and this slice's select calls it over
+`GET /inference/models`'s `models` array and the app's manifest block; this plan
+writes no second predicate. This slice therefore sits after plan 02's picker
+slice and after 01-5, and builds nothing on the platform.
 
 **Changes.**
 - `apps/desktop/.../settings/pages/App.tsx`: a `SettingsSection` **Model** above
@@ -1528,6 +1585,26 @@ model on this machine meets this", offer the rows the answer carries with a
 from the dashboard of Hearthscale Server's Tauri shell (`apps/inference/shell`)
 does. Send a turn in the enabled app before that pull finishes: the refusal must
 name the missing capability.
+
+### 9. The Server button in the title bar — [agent]
+
+**Goal.** The Server window is one press away, in the client that starts it.
+
+**What this slice reads, built by plans 09 and 10.** From plan 09: the `server`
+role, drawn from Remix `cpu-line`, with its `.design-sync` preview. From plan 10:
+the launch-and-forward mechanism — the preload member that starts the installed
+Server executable with `--show`, which Tauri's single-instance plugin forwards to
+the copy already running. This slice sits after 10-4 and builds neither.
+
+**Changes.**
+- `apps/desktop/.../shell/TitleBar.tsx`: a fourth `hs-utilbtn` left of Help,
+  drawing the `server` role at 18.5 px and calling the preload member plan 10
+  names; the update mark plan 10 draws sits left of it when it is visible.
+
+**Verified.** On a combined install, press the mark: the Server window must
+appear and take focus. Press it twice and confirm one window and one process.
+With an update offered, confirm the update mark sits left of the Server mark and
+neither moves the other.
 
 ---
 

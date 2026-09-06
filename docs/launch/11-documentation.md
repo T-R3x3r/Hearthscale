@@ -22,9 +22,9 @@ file path is repository-relative to
 
 ### There is no documentation anywhere
 
-`docs/` holds `PLATFORM.md`, `DESKTOP.md`, `SOMEDAY.md` and `docs/launch/`.
-`AGENTS.md:22` says "Nothing else in `docs/` exists." So user documentation
-cannot live there. The landing site has no docs route, no markdown and no
+`docs/` holds `docs/launch/`, `SOMEDAY.md` and `docs/archive/`, which carries the
+two plans this one replaced. `AGENTS.md:22` says "Nothing else in `docs/`
+exists." So user documentation cannot live there. The landing site has no docs route, no markdown and no
 content directory: `apps/landing/src/main.tsx:10-20` declares three routes —
 `/` (`App.tsx`), `/roadmap` (`RoadmapPage.tsx`, whose `<main>` is empty) and
 `*` → `<Navigate to="/" replace />`. The file comment says the site "links to
@@ -47,7 +47,7 @@ which already handles the fixed 68 px header with
 only, not headings.
 
 `vite.config.ts:17` sets `build.outDir: 'dist'`, and `dist/` is git-ignored
-(`.gitignore`). `apps/landing/tsconfig.json:20` sets
+(`.gitignore`). `apps/landing/tsconfig.json:19` sets
 `"include": ["src", "vite.config.ts"]`, so a new config file at the app root is
 not typechecked unless it is added there.
 
@@ -288,7 +288,7 @@ shapes that carry them differ:
 | `providers` | `device` | `InfoRow` (`Providers.tsx:17`) |
 | `connectors` | `install` | a bare `<div data-row="install">` (`Connectors.tsx:306`) |
 | `permissions` | `sandbox` | a bare `<div className="hs-setrow" data-row="sandbox">` (`Permissions.tsx:79-83`) |
-| `permissions` | `skip` | `ToggleRow` (`Permissions.tsx:107`) |
+| `permissions` | `level` | plan 05 slice 1's level control, which replaces the `skip` `ToggleRow` at `Permissions.tsx:107` |
 | `permissions` | `access`, `readers` | `<span data-row>` wrapping a `SettingsSection` heading (`:115`, `:238`) |
 | `permissions` | `grant` | a `<span data-row="grant">` around a `SettingsButton` (`:134`) |
 | `keys` | `k-<command>` | generated in `search.ts` from `COMMANDS`, not hand-written |
@@ -324,22 +324,22 @@ are `go` (`arrow-right-up-line`) and `globe`.
 
 ### Canon that binds this plan
 
-- `PLATFORM.md` §2 rule 13: "Four consumers render outside the Electron client:
+- `docs/archive/PLATFORM.md` §2 rule 13: "Four consumers render outside the Electron client:
   the installer, the api-served approval page, the server app's dashboard and
   `apps/landing`." Every UI element comes from `packages/ui`.
-- `PLATFORM.md` §1: "An icon in the desktop's top row, beside help, opens the
+- `docs/archive/PLATFORM.md` §1: "An icon in the desktop's top row, beside help, opens the
   server app's dashboard." Canon names a Help button and decides no
   destination.
-- `PLATFORM.md` §1: "99% of people never learn that three programs exist."
-- `PLATFORM.md` §1: "The core product is free … Every number is open.
+- `docs/archive/PLATFORM.md` §1: "99% of people never learn that three programs exist."
+- `docs/archive/PLATFORM.md` §1: "The core product is free … Every number is open.
   **Internal — do not communicate publicly**, like the store and the platform
   ambition, until the SDK is published on purpose."
-- `PLATFORM.md` §1: "Nothing leaves the machine unless the user made it so. No
+- `docs/archive/PLATFORM.md` §1: "Nothing leaves the machine unless the user made it so. No
   telemetry, ever."
-- `PLATFORM.md` §12 line 1849 lists `landing/  hearthscale.com`, and line 1857
+- `docs/archive/PLATFORM.md` §12 line 1849 lists `landing/  hearthscale.com`, and line 1857
   lists `docs/` as "PLATFORM.md and SOMEDAY.md".
 - `AGENTS.md:112`: "`landing/`     hearthscale.com — the marketing site."
-- `PLATFORM.md` §15 rule 20: "A stale note is worse than the path it
+- `docs/archive/PLATFORM.md` §15 rule 20: "A stale note is worse than the path it
   describes." Rule 22: "a compromise is never marketed as the design."
 - `AGENTS.md:66-73`: a tool a person runs is not one of the programmatic tests
   rule 4 forbids.
@@ -355,9 +355,9 @@ are `go` (`arrow-right-up-line`) and `globe`.
 | Source | What we take | Verified |
 | --- | --- | --- |
 | **unified / remark / rehype** (MIT) | The markdown pipeline: `unified` → `remark-parse` → `remark-gfm` → `remark-heading-id` → `remark-rehype` → `rehype-slug` → `rehype-autolink-headings` → `rehype-stringify` | Core packages verified present in `pnpm-lock.yaml`; the pipeline shape is inferred |
-| **`remark-heading-id`** (MIT) | The `{#id}` syntax itself. Nothing else in the pipeline reads it: GFM does not define it, and `rehype-slug` would slug the literal text, so `## Skip approvals {#skip}` would print `{#skip}` on screen and take the id `skip-approvals-skip`. This plugin runs on the mdast, before `remark-rehype`, strips the marker from the heading text and sets the node's id; `rehype-slug` then only fills in the headings that have none | The need is verified from the pipeline; confirm the package's licence and current API when the dependency is added |
+| **`remark-heading-id`** (MIT) | The `{#id}` syntax itself. Nothing else in the pipeline reads it: GFM does not define it, and `rehype-slug` would slug the literal text, so `## Skip approvals {#skip}` would print `{#skip}` on screen and take the id `skip-approvals-skip`. This plugin runs on the mdast, before `remark-rehype`, strips the marker from the heading text and sets the node's id; `rehype-slug` then only fills in the headings that have none | The need is verified from the pipeline; the current API is read when the dependency is added |
 | **`js-yaml` 4.3.0** | Front matter parsing. `remark-frontmatter` only adds a YAML node to the tree and exposes no values, and `js-yaml` is **already resolved in `pnpm-lock.yaml`**, so the rule "reach for the dependencies already in the project" picks it. `markdown.ts` splits the leading fence itself and parses it with `js-yaml`, and `remark-frontmatter` is not used at all | Lockfile presence verified |
-| **`rehype-slug` / `github-slugger`** | GitHub's heading-slug algorithm, so `## Colour scheme` gives `id="colour-scheme"` for every heading that is not a contract anchor | Permissive licence family; the digest's direct npm check returned HTTP 403, so confirm the licence when the dependency is added |
+| **`rehype-slug` / `github-slugger`** | GitHub's heading-slug algorithm, so `## Colour scheme` gives `id="colour-scheme"` for every heading that is not a contract anchor | Permissive licence family; the notice travels in the notices file plan 06 slice 1 builds, and nothing waits on a check |
 | **LM Studio** (`lmstudio.ai/docs`) | Two things. The URL contract: an HTML page, the same page as raw markdown, `/llms.txt`, `/llms-full.txt`, and a real 404 for a miss in either shape. And the **page structure**: a left sidebar of sections and the pages inside them, the article column and the on-this-page column. **Not** its renderer: its `.md` twins are a re-serialised MDX tree that has lost its heading markers and prints unevaluated components, and its copy button and its search field both need JavaScript | The URL contract measured 2026-09-05 in `ext-docs-markdown-sites.md` §1; the four regions measured 2026-09-06 in §1.8; the sidebar's sections-and-pages convention is §1.7 |
 | **`llmstxt.org`** | The `llms.txt` shape: an H1 with the project name, a blockquote summary, then H2 sections of `[name](url): note` lines. And its own recommendation to serve "a clean markdown version of those pages at the same URL as the original page" | Quoted from the specification |
 | **Obsidian help** (`github.com/obsidianmd/obsidian-help`) | The permalink rule, copied as a principle: "This permalink functions as a unique ID and path" — the stable id is the permalink, never the filename or the title. Also the shape: plain markdown, rendered by the product's own site, no docs framework. Their developer docs are a separate property (`docs.obsidian.md`) | Verified |
@@ -390,7 +390,7 @@ Rejected, with the reason:
   own goal, and it adds a recurring cost in the area canon marks as open.
 - **Pagefind** (MIT, 1.5.2): the right search engine, at the wrong time. It is a
   new binary dependency, a second rollup input, a hydrated island and a set of
-  `data-pagefind-*` attributes, in exchange for finding one of seventeen pages
+  `data-pagefind-*` attributes, in exchange for finding one of nineteen pages
   that the sidebar already lists in full. The ask does not contain search, rule
   5 forbids the machinery, and this plan's own trigger for a search surface is
   about thirty pages. It is deferred with that trigger, and the prerendered
@@ -475,7 +475,7 @@ apps/landing/
     index.md  install.md  conversations.md  panels.md  models.md  apps.md
     connectors.md  permissions.md  schedules.md  appearance.md  keyboard.md
     settings.md  privacy.md  troubleshooting.md  marketplace.md  skills.md
-    account.md
+    account.md  themes.md  server.md
   src/docs/
     markdown.ts               splits the front matter (js-yaml), runs the unified
                               pipeline, returns { html, headings, frontmatter }
@@ -497,7 +497,7 @@ Build order in `apps/landing/package.json`:
 ```
 
 **The authoring loop is that second script, on its own.** A copy edit to one of
-the seventeen pages must not cost a `tsc --noEmit` and a full Tailwind and React
+the nineteen pages must not cost a `tsc --noEmit` and a full Tailwind and React
 build of the 1,580-line marketing page. `pnpm --filter @hearthscale/landing docs`
 runs the SSR build and the emit only, reusing the client build already in
 `dist`; the writer refreshes the page in the browser. It reads
@@ -564,7 +564,6 @@ implementation detail:
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#050a13" />
-    <!-- the font links index.html carries, verbatim -->
     <!-- one <link rel="stylesheet"> per entry in the manifest's css array -->
   </head>
   <body>{renderToStaticMarkup(<DocPage …/>)}</body>
@@ -573,9 +572,17 @@ implementation detail:
 
 `{title}` and `{description}` are the front matter's, and `{path}` is the page's
 URL path. The canonical link carries the trailing slash the URL scheme's rule 1
-fixes. The font links are `index.html`'s Google Fonts links copied verbatim,
-because the documentation and the marketing page are one site with one typeface;
-the self-hosted-fonts entry already in `SOMEDAY.md` covers both at once.
+fixes.
+
+**The head carries no font link.** The four JetBrains Mono faces are vendored in
+`packages/ui/src/fonts/` and declared by `@font-face` in
+`packages/ui/src/theme.css`, which `src/app/app.css` imports and `src/main.tsx`
+imports in turn, so the typeface arrives on the stylesheet the manifest already
+links. A page that promises no telemetry does not open a connection to a third
+party to draw its own text, and an offline copy of the tree keeps its face. The
+interface face plan 09 slice 12 vendors arrives the same way; the lockup in
+`DocsHeader` keeps `--font-brand`, which that slice states is never derived from
+`--font-app`.
 
 **There is exactly one source for the page's `<h1>`: the front matter's
 `title`.** A markdown file carries **no** `#` heading — its headings start at
@@ -628,9 +635,9 @@ replaced by the two things it carried:
 
 Three properties follow, and each is why a rule elsewhere exists. The injected
 `#` heading restores the one heading the source deliberately lacks, so the HTML
-and the markdown have the same outline. The explicit `{#skip}` anchors survive
+and the markdown have the same outline. The explicit `{#level}` anchors survive
 into the twin, so an agent reading the markdown can construct
-`/docs/permissions/#skip` — the same deep link the client uses — without
+`/docs/permissions/#level` — the same deep link the client uses — without
 guessing a slug; this is exactly the information LM Studio's re-serialised MDX
 loses. And because nothing is re-serialised, there is no `remark-stringify`, no
 round trip, and no way for the twin to disagree with the page.
@@ -652,7 +659,7 @@ ordered by the `order` key that already drives the sidebar:
 ```
 
 Entries link the **twin**, not the page, which saves an agent a hop through HTML
-it cannot use. There is no `## Optional` section: seventeen pages are all
+it cannot use. There is no `## Optional` section: nineteen pages are all
 primary. The blockquote is never invented by the build and never copied from the
 marketing page's own description, which prices the product; it is the index
 page's `description`, written with the index page in slice 2.
@@ -661,7 +668,7 @@ page's `description`, written with the index page in slice 2.
 a blank line, with one substitution on each section's first line: `# {title}`
 becomes `# [{title}](https://hearthscale.com/docs/<path>/)`. That single change
 makes the corpus citable — every section carries the canonical URL of the page a
-human can read — and the file stays a pure function of the twins. At seventeen
+human can read — and the file stays a pure function of the twins. At nineteen
 pages it is well under 200 kB; the number to watch is the file's size, not the
 page count.
 
@@ -715,7 +722,7 @@ Rules:
    rule. Nothing is translated at launch; reserving the shape costs nothing and
    cannot be retrofitted into shipped links.
 6. **Anchors are written explicitly** in the markdown as
-   `## Skip approvals {#skip}`, read by `remark-heading-id`, and the id equals
+   `## Permission level {#level}`, read by `remark-heading-id`, and the id equals
    the settings row's `data-row`. A copy edit to a heading must never break a
    shipped link.
 7. A page slug is frozen at publication. There is no redirect layer, so a
@@ -735,7 +742,7 @@ Rules:
 
 ### The launch page set
 
-Sixteen pages and the index, seventeen files. Settings pages map onto concept
+Eighteen pages and the index, nineteen files. Settings pages map onto concept
 pages instead of duplicating them, which is the Raycast lesson: one short slug
 per feature.
 
@@ -743,7 +750,7 @@ The set is the client **the launch ships**, not the client on this branch today,
 so it carries the surfaces the sibling launch plans add. The "Owner" column names
 the plan whose wording the page waits on; a page with no owner is written from
 the shipped UI and from canon. **No page waits on Simon**: the index and the
-privacy page are written from `PLATFORM.md`, and the marketing page they sit
+privacy page are written from `docs/archive/PLATFORM.md`, and the marketing page they sit
 beside is not this plan's.
 
 Four sections, in this order, and every page carries the name of its own in front
@@ -751,7 +758,7 @@ matter:
 
 | URL | Section | What it holds | Anchors that are contract | Owner |
 | --- | --- | --- | --- | --- |
-| `/docs/` | Start here | What Hearthscale is, what it does on the user's machine, and where to start. It does **not** describe the three programs: `PLATFORM.md` §1 says "99% of people never learn that three programs exist" | — | — |
+| `/docs/` | Start here | What Hearthscale is, what it does on the user's machine, and where to start. It does **not** describe the three programs: `docs/archive/PLATFORM.md` §1 says "99% of people never learn that three programs exist" | — | — |
 | `/docs/install/` | Start here | Download for Windows, macOS and Linux, install, first run and its onboarding, what goes where, uninstall | — | plan 10, plan 12 |
 | `/docs/account/` | Start here | Signing in, linking a computer, the account menu on the title bar, and what an account is not needed for | — | plan 03 |
 | `/docs/conversations/` | Everyday use | Starting and renaming a session, generated titles, projects, pins and archive, the composer and its `+` menu, attachments, Regenerate and Edit, branches and fork | — | — |
@@ -759,14 +766,16 @@ matter:
 | `/docs/apps/` | Everyday use | What an app is, installing one, the enable card, workspaces and projects. Ash, the chat app, is installed from the marketplace like any other app | — | plan 07 |
 | `/docs/schedules/` | Everyday use | What a schedule is, who creates one, how to revoke it | — | — |
 | `/docs/marketplace/` | Extending | The Marketplace page: what the registry lists, installing from it, publishing to it, and what an install does not grant | — | plan 07 |
-| `/docs/connectors/` | Extending | What a connector is, installing one, attaching it to an app, what a connector may do, and what a **plugin** is — an app that publishes a connector with no agent and no main view | `plugins` | plan 07 |
+| `/docs/connectors/` | Extending | What a connector is, installing one, attaching it to an app, what a connector may do, what a **plugin** is — an app that publishes a connector with no agent and no main view — and the one line that says why a connector we cannot authorise cannot be added yet | `plugins` | plan 07 |
 | `/docs/skills/` | Extending | What a skill is and where it comes from | — | plan 08 (the page), plan 04 (the concept) |
-| `/docs/models/` | Extending | What runs on the hardware, the bundle, loading, how a cloud model an app declares is marked, and how a model is chosen | `device` | plan 02 |
-| `/docs/settings/` | Settings and privacy | The settings mode, its nav groups and its search, and the Updates section: the version, Check now, Download, Restart. Launch at startup and Start minimized are the two rows that stay **designed and not built** — rule 22 forbids marketing a compromise as the design | — | plan 10 (Updates), plan 08 (groups) |
+| `/docs/models/` | Extending | What runs on the hardware, the bundle, loading, the picker, the disclosure ladder for a turn that does not run locally, why a card can be listed and disabled, and how a model is chosen when an app states a requirement instead of naming one | `device` | plan 02 |
+| `/docs/themes/` | Extending | Writing a theme: the folder shape, the 42 tokens, the four cascade layers, the `hs-*` classes a theme may select on, what a theme cannot change, and the lint that refuses a bad one | — | plan 09 |
+| `/docs/server/` | Extending | Hearthscale Server: what a machine lends when it runs one, the second download and its two-step install, the dashboard window, opening it from the client, and how a new version is installed | — | plan 10, plan 01 |
+| `/docs/settings/` | Settings and privacy | The settings mode, its nav groups and its search, the Updates section (the version, Check now, Download, Restart) and the General row that re-opens onboarding. Launch at startup and Start minimized are the two rows that stay **designed and not built** — rule 22 forbids marketing a compromise as the design | — | plan 10 (Updates), plan 08 (groups), plan 12 (the onboarding row) |
 | `/docs/appearance/` | Settings and privacy | Scheme, colourways, the maker, icon sets, themes, fonts, glass, sizes | — | plan 09 (themes) |
-| `/docs/keyboard/` | Settings and privacy | The five commands in `shell/keybindings.ts`, their combinations on each platform, and how to change one | — | — |
-| `/docs/permissions/` | Settings and privacy | Silent reads and consented mutations, the cards, the three levels, the sandbox on each platform, the terminal grant, the authority log | `sandbox`, `skip` | plan 05 (+ plan 06 for the terminal grant) |
-| `/docs/privacy/` | Settings and privacy | What leaves the machine, and when. Product behaviour only; the legal policy lives at `/legal/privacy/` | — | — |
+| `/docs/keyboard/` | Settings and privacy | The commands `COMMANDS` holds in `shell/keybindings.ts`, their combinations on each platform, and how to change one. The page lists the commands and states no total, so a plan that adds one adds a line and nothing else | — | plan 06 (the `terminal.open` command) |
+| `/docs/permissions/` | Settings and privacy | Silent reads and consented mutations, the cards, the three levels, the sandbox on each platform, the terminal grant, the authority log | `sandbox`, `level` | plan 05 (+ plan 06 for the terminal grant) |
+| `/docs/privacy/` | Settings and privacy | What leaves the machine, and when — including the one line about the marketplace catalogue and the pictures its rows carry. Product behaviour only; the legal policy lives at `/legal/privacy/` | — | plan 07 (the catalogue line) |
 | `/docs/troubleshooting/` | Settings and privacy | The client cannot reach the daemon; `hearthscale doctor` and `hearthscale logs`; where the log file is on each platform | — | — |
 
 `/docs/privacy/` is the highest-leverage page. It is what a sceptical reader
@@ -781,7 +790,7 @@ names and the build therefore checks.
 against a running client, and the two areas canon marks as not decided are one
 careless sentence away. So, as a rule of this plan: **no page states a price, a
 tier, a device limit, a store or marketplace fee, an SDK, or a roadmap promise.**
-`PLATFORM.md` §1 marks all of them "Internal — do not communicate publicly", and
+`docs/archive/PLATFORM.md` §1 marks all of them "Internal — do not communicate publicly", and
 §14 leaves every number open. A free-for-local-use claim is allowed only as a
 quotation of a canon sentence — "no online sign-in is required for local use" —
 and never as a price. The marketing page's own "Personal use is free", "Up to 3
@@ -861,16 +870,16 @@ closes is a script too; LM Studio instead hides its right column outright
 
 The other two are additions. The left column carries the **whole** tree, where
 LM Studio's carries the current top-level section only and puts the rest behind
-a control that opens a dialog (§1.8) — seventeen pages fit, and a reader should
+a control that opens a dialog (§1.8) — nineteen pages fit, and a reader should
 never need a script to learn what else exists. And both feet are ours: LM Studio
 serves no previous/next pair and no `<footer>` element at all, while a page set
 with one `order` has an obvious next page and one site footer to share.
 
 The left column is sections and pages, so the sidebar reads as a structure rather
-than a list of seventeen. The four sections are the ones the launch page set
+than a list of nineteen. The four sections are the ones the launch page set
 fixes, and a page's `section` key puts it in one.
 
-**There is no search field.** LM Studio has one; with seventeen pages, all of
+**There is no search field.** LM Studio has one; with nineteen pages, all of
 them in the sidebar of every page, an index and a hydrated island buy nothing.
 Search returns when the page count makes a full list stop working. The trigger,
 recorded in `SOMEDAY.md`, is about thirty pages, and it is the same trigger as
@@ -892,8 +901,10 @@ import a `.ts` module; `tsconfig.base.json:10` already sets
     "keys":        { "path": "keyboard",    "rows": [] },
     "providers":   { "path": "models",      "rows": ["device"] },
     "connectors":  { "path": "connectors",  "rows": ["plugins"] },
-    "permissions": { "path": "permissions", "rows": ["sandbox", "skip"] },
-    "schedules":   { "path": "schedules",   "rows": [] }
+    "permissions": { "path": "permissions", "rows": ["sandbox", "level"] },
+    "schedules":   { "path": "schedules",   "rows": [] },
+    "marketplace": { "path": "marketplace", "rows": [] },
+    "skills":      { "path": "skills",      "rows": [] }
   },
   "concepts": {
     "app": { "path": "apps", "rows": [] }
@@ -918,7 +929,8 @@ them: a page-level concept is reached by the Help button, which needs no anchor.
 ```ts
 export type CorePageId =
   | 'general' | 'appearance' | 'keys' | 'providers'
-  | 'connectors' | 'permissions' | 'schedules';
+  | 'connectors' | 'permissions' | 'schedules'
+  | 'marketplace' | 'skills';
 
 export const CORE_PAGES: {
   id: CorePageId; name: string; icon: ReactNode; group: string;
@@ -929,20 +941,25 @@ export const CORE_PAGES: {
 nav headers from it, so this slice adds only the `CorePageId` type and the
 annotation. Adding a settings page without a documentation page then fails
 `tsc --noEmit` in `apps/desktop`, which is the direction the build check cannot
-cover. Plans 07 and 08 each add an id to `CORE_PAGES` (`marketplace`, `skills`), so each of them
-adds its `CorePageId` member, its `docs-map.json` key and its markdown page in
-the same slice.
+cover. The union and the map are written in slice 4 against the settings nav as
+it stands in phase 13, which is nine pages: the seven that ship today plus the
+Marketplace page plan 07 slice 7 adds and the Skills page plan 08 slice 7 adds.
+Because 11-4 lands after both, neither plan writes a `CorePageId` member; the
+same-slice rule binds only a plan that adds a settings page after 11-4.
 
-The module is `apps/desktop/src/renderer/src/docs.ts`, and it has to compile
+The module is `apps/desktop/src/renderer/src/shell/docs.ts`, and it has to compile
 under `noUncheckedIndexedAccess` and `noUnusedLocals`. Its shape:
 
 ```ts
 type DocsEntry = { path: string; rows: string[] };
 
-export const DOCS_ROOT = 'https://hearthscale.com/docs';
 export function docsUrl(page: string, row?: string): string;
 export function helpUrl(page: string | null, apps: AppCatalogEntry[]): string;
 ```
+
+The root is not exported. Every URL the client can produce comes out of these two
+functions, which is the whole point of the module; a second way to build one is a
+second place a URL can be wrong.
 
 Four properties it must satisfy, and each one is why a line exists:
 
@@ -984,7 +1001,7 @@ export function HelpTip({ text, onOpen }: { text: string; onOpen?: () => void })
 link is depth. This extends the client's existing tip rule rather than inventing
 a second explanation surface. When `onOpen` is set the glyph is a `<button>` and
 the cursor is `pointer` instead of `help`. `packages/ui` never imports Electron
-(`PLATFORM.md` §12), so the opener is injected: `ToggleRow` and `InfoRow` gain
+(`docs/archive/PLATFORM.md` §12), so the opener is injected: `ToggleRow` and `InfoRow` gain
 `helpOpen?: () => void`, forwarded to `HelpTip`.
 
 **Three rows get a link, and no more.** The budget is the rows a user can get
@@ -996,8 +1013,22 @@ one click away through the Help button, which opens the whole page.
 | page | row | shape, and where exactly the mark hangs | why |
 | --- | --- | --- | --- |
 | `permissions` | `sandbox` | bare `<div className="hs-setrow">` (`Permissions.tsx:79-93`), whose first child is the status `<span>`. The status span and a `<HelpTip text=… onOpen=… />` are wrapped in one flex row, `alignItems: center`, gap 6, so the mark sits at the end of the status line. `HelpTip` is imported from `@hearthscale/ui` directly | enforcement differs by platform |
-| `permissions` | `skip` | `ToggleRow` (`Permissions.tsx:107`) — `helpOpen` | it silences every ask for an app or for everything |
-| `providers` | `device` | `InfoRow` (`Providers.tsx:17`) — `helpOpen` | how a model is chosen, and what runs locally |
+| `permissions` | `level` | the level control plan 05 slice 1 builds in `packages/ui` and mounts above the groups, on each app group and on each app page. The `?` hangs on the control's own label, and the component takes `helpOpen` from plan 05's own prop list | one dial silences every ask for an app or for everything |
+| `providers` | `device` | the **This device** row plan 02 slice 5 leaves — `helpOpen` | how a model is chosen, and what runs locally |
+
+`ToggleRow` gains `helpOpen` only if a `ToggleRow` still carries a `?` when this
+slice runs; if plan 05's level control is the only remaining call site, the prop
+is not added and `HelpTip`'s `onOpen` reaches it directly, because a prop with no
+consumer is the stub principle 2 forbids.
+
+Two of the three shapes are rewritten before this slice runs — plan 05 replaces
+the skip with the level, and plan 02 slice 5 turns the Providers page read-write.
+This slice is built against the pages as they then stand, and the rule that
+decides where each mark hangs does not change: a `?` hangs on a row's own label
+or on the status line inside a bare row, and never on a section heading. If plan
+02 leaves **This device** as a section heading rather than a row, the `device`
+mark is not drawn, the anchor stays in `docs-map.json` because the Help button
+still opens `/docs/models/#device`, and the budget is two.
 
 `connectors`/`install` is deliberately **not** in the budget, and the reason is
 the shape. `Connectors.tsx:306-370` is a bare dashed card whose first child is an
@@ -1152,7 +1183,7 @@ are the site redesign's, which happens after the build.
 
 ### What this plan does not build
 
-- **No search.** Seventeen pages, all in the sidebar, against a binary
+- **No search.** Nineteen pages, all in the sidebar, against a binary
   dependency and a hydrated island.
 - **No in-app documentation viewer.** Every link opens the system browser
   through `openExternal`. A second markdown renderer inside the shell is a
@@ -1167,11 +1198,13 @@ are the site redesign's, which happens after the build.
 - **No copy button on a page.** The `Markdown` link and the `rel="alternate"`
   deliver the stated purpose with no script.
 - **No help popover, no `help.open` keybinding.** `Shift+/` is free and legal
-  in the keybinding format, and Linear's pattern is a good one. With seventeen
+  in the keybinding format, and Linear's pattern is a good one. With nineteen
   pages, "open the page for what you are looking at" is a better answer than a
   menu whose first item is a search field.
-- **No developer documentation.** `PLATFORM.md` §1 marks the SDK and the
-  platform ambition Internal "until the SDK is published on purpose". A
+- **No developer documentation.** A theme is not developer documentation: it is a
+  folder a user writes for a page the client already draws, and `/docs/themes/`
+  is where its shape is written down. `docs/archive/PLATFORM.md` §1 marks the SDK
+  and the platform ambition Internal "until the SDK is published on purpose". A
   developer property is a separate, deliberate act, and both Obsidian and
   Raycast keep it on a separate host. `app.schema.json` is served because a
   scaffolded manifest already points at it, and a JSON file nobody links is not
@@ -1200,7 +1233,7 @@ Everything is in the shell, `packages/ui`, the landing and one function in
 no new capability. The desktop change is one new module, one new type export in
 `corePages.tsx`, one new prop on `TitleBar`, one new optional prop on `HelpTip`,
 `ToggleRow` and `InfoRow`, and three call sites — two through the row prop
-(`skip`, `device`), one rendering `HelpTip` directly inside the bare `sandbox`
+(`level`, `device`), one rendering `HelpTip` directly inside the bare `sandbox`
 row.
 
 ### What this plan assumes from others, and gives back
@@ -1220,6 +1253,8 @@ row.
   are one designed surface, so `/docs/install/` describes the installer's own
   walk-through rather than inventing one, and it waits for that design on all
   three platforms.
+- **Distribution** also owns the Hearthscale Server download and its dashboard
+  host, so `/docs/server/` waits on plan 10 slice 13 and plan 01 slice 7.
 - **The public download URL** is plan 10's, with the release assets. The site's
   own way in from the marketing page — a Docs entry in its header — belongs to
   the redesign that replaces that page after the build.
@@ -1236,6 +1271,15 @@ row.
   settings pages this plan adds props to, the Skills page and the themes half of
   `/docs/appearance/`. The `.hs-doc` block lands after the design system's first
   slice, or it is written against tokens that then move.
+
+**One rule per plan that moves a row this plan anchors.** A plan that renames or
+replaces an anchored control renames the anchor with it, in its own slice:
+
+| Plan | The slice | What it also changes here |
+| --- | --- | --- |
+| 05 permissions and approvals | the slice that replaces the skip with the level | the `level` anchor in `apps/landing/docs/permissions.md`, the `level` entry in `docs-map.json`, and whether the level control carries a `?` |
+| 06 coding and workspace surfaces | the slice that adds `terminal.open` to `COMMANDS` | that command's line in `apps/landing/docs/keyboard.md` |
+| 09 design system, themes and appearance | the theme format, its loader and its lint | the themes section of `apps/landing/docs/appearance.md` and the whole of `apps/landing/docs/themes.md` |
 
 **Gives.** A URL for every user-facing explanation, and one function that
 produces it. A second representation of every page — raw markdown, an index and
@@ -1286,7 +1330,11 @@ Changes: add `remark-heading-id`, `rehype-slug`, `rehype-autolink-headings`,
 `remark-gfm` to `apps/landing/package.json` — the last four and `js-yaml` are
 already resolved in the lockfile, the first four are new. New
 `src/docs/markdown.ts` (front matter split plus `js-yaml`, then the pipeline
-with `remark-heading-id` before `remark-rehype`), `src/docs/DocsHeader.tsx` (the
+with `remark-heading-id` before `remark-rehype`); `.hs-doc` in
+`packages/ui/src/theme.css`, authored from the `.chat-markdown` block plan 09
+slice 1 deletes and quotes into its own commit message — read it out of that
+commit message; it is not in the tree — as a `.hs-app`-scope class of its own
+and not `.hs-md`; `src/docs/DocsHeader.tsx` (the
 lockup, linking `/`, and nothing else), `src/docs/DocPage.tsx` — the four regions
 the design fixes: the tree of sections and pages, the article with its `Markdown`
 link, the on-this-page column, and prev/next above `SiteFooter` —
@@ -1297,7 +1345,7 @@ for `src/main.tsx`'s `css` array, and `index.md` beside every `index.html`).
 `vite.docs.config.ts`. `.gitignore` gains `dist-ssr/`. `package.json` gains the
 `docs` script and calls it from `build`. New `docs/index.md`, written in full —
 its opening paragraph and its `description` say what Hearthscale is and what it
-does on the user's machine, from `PLATFORM.md` §1 and never from the marketing
+does on the user's machine, from `docs/archive/PLATFORM.md` §1 and never from the marketing
 page, and the `description` is also `llms.txt`'s blockquote — and
 `docs/keyboard.md`, which prints both renderings of every combination. New
 `.hs-doc` block in `packages/ui/src/theme.css`, with `packages/ui/CLASSES.md`
@@ -1341,9 +1389,10 @@ against the real UI. Open each page's `#anchor` cold, and fetch each page's
 Goal: a settings page cannot exist without a documentation page, and one module
 owns every URL the client can produce.
 Changes: new `apps/desktop/src/renderer/src/shell/docs-map.json` (`pages` and
-`concepts`, exactly as the design writes them) and `shell/docs.ts` (`DOCS_ROOT`,
-`docsUrl`, `helpUrl`); `shell/settings/corePages.tsx` exports `CorePageId` and
-types `CORE_PAGES` with it.
+`concepts`, exactly as the design writes them) and `shell/docs.ts`, exporting
+`docsUrl` and `helpUrl` over a module-private `DOCS_ROOT`;
+`shell/settings/corePages.tsx` exports `CorePageId` and types `CORE_PAGES` with
+it.
 Verify: `pnpm --filter @hearthscale/desktop typecheck` is green. Add an eighth
 id to `CORE_PAGES` and confirm the typecheck fails on the `satisfies` clause in
 `docs.ts`; remove it. Delete the `connectors` key from `docs-map.json` and
@@ -1376,14 +1425,17 @@ Changes: `packages/ui/src/settings.tsx` — `HelpTip` gains `onOpen?: () => void
 and renders a `<button>` with `cursor: 'pointer'` when it is set; `ToggleRow`
 and `InfoRow` gain `helpOpen?: () => void`, forwarded. `CLASSES.md` and
 `.design-sync/config.json` updated in the same commit; `packages/ui` rebuilt.
-Three call sites: `Permissions.tsx` `skip` (`helpOpen`) and `sandbox` (the
-status `<span>` and a `HelpTip` wrapped in one centred flex row inside the bare
-`hs-setrow` div), `Providers.tsx` `device` (`helpOpen`).
+Three call sites: plan 05's level control on `Permissions.tsx` (`helpOpen`),
+`Permissions.tsx` `sandbox` (the status `<span>` and a `HelpTip` wrapped in one
+centred flex row inside the bare `hs-setrow` div), and the **This device** row
+plan 02 slice 5 leaves on `Providers.tsx` (`helpOpen`, or none if that slice
+makes it a section heading).
 Verify: run the client; hover each of the three `?` marks and read the tip;
 click each and compare the opened URL with the row table; confirm every other
 `?` in settings still shows a tip, keeps `cursor: help`, and does nothing on
 click; confirm no `?` appears on a section heading, and none on the Connectors
-page's install card.
+page's install card; confirm the settings search still finds the level row under
+its own id.
 
 **7. The machine-readable surface: the sitemap, `robots.txt` and the two
 `llms` files.** `[agent]`
@@ -1414,8 +1466,8 @@ Verify: `GET /app.schema.json` returns JSON with the right `content-type`, not
 `index.html`. Open a scaffolded `app.json` in an editor and confirm the schema
 resolves.
 
-**9. The pages other plans decide.** `[blocked: plans 02, 03, 05, 06, 07, 08
-and 10]`
+**9. The pages other plans decide.** `[blocked: plans 02, 03, 05, 06, 07, 08,
+09, 10 and 12]`
 Goal: the surfaces still being designed get their pages once their wording is
 frozen.
 Changes, each waiting on the plan beside it — the same table the link check
@@ -1423,19 +1475,20 @@ hands to those plans, read from this side:
 
 | Page | Waits on |
 | --- | --- |
-| `docs/permissions.md` (anchors `sandbox`, `skip`) | plan 05 for the cards, the three levels and the sandbox on each platform; plan 06 for the terminal's grant |
-| `docs/connectors.md` (anchor `plugins`) | plan 07 for what a connector may do, how one is installed, and what a plugin is |
+| `docs/permissions.md` (anchors `sandbox`, `level`) | plan 05 for the cards, the three levels and the sandbox on each platform; plan 06 for the terminal's grant |
+| `docs/connectors.md` (anchor `plugins`) | plan 07 for what a connector may do, how one is installed, what a plugin is, and the one line that says why a connector we cannot authorise cannot be added yet |
 | `docs/marketplace.md` | plan 07 for the registry, the install and the publishing paths |
 | `docs/models.md` (anchor `device`) | plan 02 for how a model is chosen |
 | `docs/skills.md` | plan 08 for the page, plan 04 for the concept |
 | `docs/account.md` | plan 03 |
-| `docs/settings.md` | plan 10 for the Updates section, plan 08 for the nav groups. Only **Launch at startup** and **Start minimized** stay "designed and not built" |
+| `docs/settings.md` | plan 10 for the Updates section, plan 08 for the nav groups, plan 12 for the General row that re-opens onboarding. Only **Launch at startup** and **Start minimized** stay "designed and not built" |
 | the diff and terminal sections of `docs/panels.md`, **including the `git` prerequisite line** the diff panel's named error points at | plan 06 |
-| the themes section of `docs/appearance.md` | plan 09 |
+| the themes section of `docs/appearance.md`, and the whole of `docs/themes.md` | plan 09 for the theme format, its loader and its lint |
+| the sixth command in `docs/keyboard.md` — `terminal.open`, ``Control+` `` | plan 06 for the terminal panel |
+| `docs/server.md` | plan 10 for the second download, its two-step install and the replace-in-place line; plan 01 for the dashboard window and the local plane's pending-knock answer |
 
 Why blocked: an agent writing any of them first would write copy the next plan
-deletes. Each row lands as its plan lands, so this is nine small changes, not
-one.
+deletes. Each row lands as its plan lands, so this is twelve small changes, not one.
 Verify: `pnpm --filter @hearthscale/landing docs`, then serve; walk each page
 beside the running client; open every contract anchor cold.
 
@@ -1445,15 +1498,23 @@ Goal: the pages that describe the product rather than the UI.
 Changes: `docs/install.md`, `docs/privacy.md`, `docs/troubleshooting.md`.
 `/docs/install/` carries one section per platform — Windows, macOS and Linux —
 the download link plan 10 fixes, the first run and its onboarding, what is
-written where, and how to uninstall. `/docs/troubleshooting/` opens with
+written where, and how to uninstall. From plan 10 it also carries: the versioned
+package behind each download, for the machine that cannot run a bootstrapper;
+the Linux `apt` line for `bubblewrap`, `socat` and `ripgrep`; the AppArmor
+profile command; the libfuse2 line; the "run the AppImage, do not extract it"
+sentence; the one `ln -s` line that puts `hearthscale` on PATH on macOS and
+Linux; and the line that says a new version is installed by running the current
+installer over the old one. `/docs/troubleshooting/` opens with
 `hearthscale doctor` and `hearthscale logs`, then prints the real log path for
 each platform, never the placeholder "`<data root>`". `/docs/privacy/` describes
 what leaves the machine and when, and nothing about what the company undertakes.
 Why blocked: there is no installer, no uninstaller and no first-run flow to
 describe; plan 10 builds the first and plan 12 designs the second, and the two
-are one surface, so the install page describes one walk-through and not two.
+are one surface, so the install page describes one walk-through and not two. The
+privacy page's catalogue line waits on plan 07 slice 3, which decides what the
+registry client fetches.
 **Not blocked on a Mac or a Linux machine**: all three sections are written now.
-Verify, in two passes. Now: read all three against `PLATFORM.md` §1, §4.4 and §9
+Verify, in two passes. Now: read all three against `docs/archive/PLATFORM.md` §1, §4.4 and §9
 line by line and against the writing rule; install on Windows and follow the
 Windows section step by step; run the Linux section's commands — the package
 install, the PATH link, the log path, `hearthscale doctor` — under WSL2 and
@@ -1476,7 +1537,7 @@ every page, every `llms.txt` link resolving, no relative path in any source, and
 `dist/app.schema.json` present and parsing.
 Why here and not beside slice 4: the map names `/docs/models/`,
 `/docs/connectors/`, `/docs/permissions/` and `/docs/settings/`, and the anchors
-`device`, `plugins`, `sandbox` and `skip` — and slices 9 and 10 are what write
+`device`, `plugins`, `sandbox` and `level` — and slices 9 and 10 are what write
 them. Turning the check on any earlier stops the landing building until those
 plans land.
 Verify: build — green. Rename one anchor in `permissions.md`, build again, and
@@ -1532,10 +1593,10 @@ tree and the download URL.
 ## What the older documents say that this plan supersedes
 
 Statements in the three older documents that this plan makes false. No wording
-is proposed for them here; the plan itself is the record. When the launch plan is
-approved `PLATFORM.md` and `DESKTOP.md` are archived under `docs/archive/` and
-`docs/launch/` becomes canon (decided 2026-09-06), so this list is what the
-archive note has to carry for this plan.
+is proposed for them here; the plan itself is the record. The launch plan is
+approved: `PLATFORM.md` and `DESKTOP.md` are archived under `docs/archive/` and
+`docs/launch/` is the plan of record (2026-09-06), so this list is a record of
+what was retired.
 
 **`docs/archive/PLATFORM.md`**
 
@@ -1592,7 +1653,7 @@ archive note has to carry for this plan.
 | A `?` on a section heading (`access`, `readers`, `colourway`) | Never while section headings carry no marks; the Help button opens the page instead |
 | Documentation versioning | Two supported client majors at once |
 | A second language | A market decision; the URL shape `/<lang>/docs/<path>/` is reserved now so nothing has to be retrofitted |
-| Developer documentation and a `docs.hearthscale.com` property | The SDK is published on purpose (`PLATFORM.md` §1) |
+| Developer documentation and a `docs.hearthscale.com` property | The SDK is published on purpose (`docs/archive/PLATFORM.md` §1) |
 | A public documentation repository and community contributions | The repository becomes public |
 | Screenshots and short recordings in the pages | The UI stops moving; every image is a maintenance cost that the stale-note rule punishes |
 | A "Report a problem" route inside the client | `SOMEDAY.md`'s feedback entry gets its server, its public list and its moderation answer |

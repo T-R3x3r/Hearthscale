@@ -126,7 +126,12 @@ Numbered from the two codebase digests; each is repaired by a named slice below.
     `props.contextTokens`. Nothing in the product has ever read the engine's
     `prompt_tokens`, which §15 rule 10 asks for.
 
-### What canon already decides
+### What the archived platform document already recorded
+
+`§n` throughout this plan means `docs/archive/PLATFORM.md` §n. That document was
+archived on 2026-09-06 and binds nothing; it is cited as the record of what the
+code in the tree was written against, and where this plan contradicts it, this
+plan is what is built.
 
 `hearthd` owns "models, engines, downloads, residency" (§1). Inference and
 action are separate: "`hearthd` never executes a tool" (§2 rule 1). Apps reach
@@ -186,10 +191,11 @@ D3's gate governs the models `hearthd` loaded and nothing else. Ollama and LM
 Studio hold the same device on their own schedule: they can take memory
 `hearthd` had just fitted a model into, and they can start a load while a render
 holds the device. We do not arbitrate that and we do not pretend to. The
-client's Providers page carries the sentence — *"Ollama manages its own memory;
-Hearthscale does not plan around it"* — beside every external row, and a turn on
-an external model that fails for want of memory reports the runtime's own
-message under `upstream_unavailable`. The honest scope of Simon's "the compute
+client's Providers page states this beside every external row — category 02 owns
+the page and its words, and its registry design already commits the row to say
+that an external runtime is outside our GPU gate — and a turn on an external
+model that fails for want of memory reports the runtime's own message under
+`upstream_unavailable`. The honest scope of Simon's "the compute
 is never overloaded" is the models this product loaded.
 
 ### D2. One `llama-server` in router mode replaces the supervisor.
@@ -395,7 +401,9 @@ there is one installer, one signed set, and no program folder of its own — pla
 in the data root, beside `engines.json`, because an uninstaller never touches a
 data root and 645 MB left behind for ever is the exact defect that rule was
 written about. `engines.json` records both roots, each row carrying
-`root: "bundle" | "data"`, and `selected` may name a row in either.
+`root: "bundle" | "data"`, and `selected` may name a row in either. The two roots
+are named `bundle` and `data`; category 10 resolves `bundle` to
+`<resourcesPath>/inference/engines` in a packaged install.
 
 **All four rows ship at launch** (decided 2026-09-05: Windows, macOS and Linux
 are launch platforms). One row per platform per role, and the roles a platform
@@ -452,8 +460,8 @@ The path is both the local key and the remote identifier — LM Studio's best
 cheap idea:
 
 ```
-%LOCALAPPDATA%\Programs\Hearthscale\Inference\
-  hearthd.exe, the dashboard shell
+<install>\resources\inference\
+  hearthd.exe, the Server app
   engines\<engine>-<build>-<platform>-<accel>\          llama-server, llama-fit-params, sd-cli
   catalog.json                                          the curated set of this release
 
@@ -470,13 +478,15 @@ cheap idea:
       model.json
     stable-diffusion-v1-5\sd-1-5\v1-5-pruned-emaonly.safetensors + model.json
     .partial\<sha256>.part                               resumable, hashed before it lands
-  providers.json         cloud upstreams; keys live in the OS keychain
   settings.json          keepAlive, maxLoaded, port, engine selection, autostart,
-                         JIT, imageUnderstanding, renderGateSeconds
+                         JIT, renderGateSeconds, visionModel
   hearthscale.ini        the router preset, written from model.json
-  device.key, client.key, grants.json
+  device.key, client.key, grants.json, knocks.json
   logs\hearthd-*.log     rotating, §3.4
 ```
+
+There is one program folder for the family and it is category 10's; the
+inference tree is a directory inside it, never an install of its own.
 
 The layout under `models\` is the router's own: one GGUF per file at the top of
 a model directory, a projector whose file name starts with `mmproj`, and shards
@@ -526,8 +536,10 @@ bullet says the downloads are "also not text models", and the shapes differ: a
 vision model is weights plus an `mmproj` projector, a large GGUF is a numbered
 shard set, and a diffusion model is a `.safetensors`. So `files[]` carries every
 part with its own `sha256` and
-`part: weights | projector | shard | vae`, the pull is one job over the set,
-and the row reaches `present` only when every file has landed and verified.
+`part: weights | projector | shard`, the pull is one job over the set, and the
+row reaches `present` only when every file has landed and verified. A new part
+kind arrives with the first model that has one, in the same change as that
+model's row.
 
 **Where a hash comes from.** A curated row's hash is in `catalog.json`, which
 ships in the installer. A Hugging Face row's hash is the repository file
@@ -567,7 +579,7 @@ list are deleted and replaced by one document — LM Studio's
     "maxContextLength": 262144,                // what the weights support
     "plannedContextLength": 16384,             // the resolved load config's value
     "capabilities": { "vision": false, "tools": true },
-    "location": "device",                   // device | external | remote | cloud
+    "location": "device",                   // every row this engine serves
     "provider": "hearthd",                  // recorded on every turn
     "state": "resident",                    // absent|downloading|present|loading|
                                             // resident|failed|unavailable
@@ -580,6 +592,12 @@ list are deleted and replaced by one document — LM Studio's
     "curated": true }] }
 ```
 
+**`role` is a closed set of four**: `chat`, `utility`, `vision` (D10's
+described-image helper) and `image` (the model
+`POST /v1/images/generations` renders with). Category 02 maps them onto its card
+kinds and admits no fifth value; a row carrying one is a contract violation that
+breaks loudly.
+
 **Three context numbers, and each says a different thing.**
 `maxContextLength` is the weights' claim, shown in My models and never used as a
 budget. `plannedContextLength` is the load config `hearthd` resolved for this
@@ -587,10 +605,13 @@ row and will ask the engine for. `instance.contextLength` is what the engine
 allocated, present only while the model is loaded, and it is the one §10 calls
 the effective value; `--fit` may have made it smaller than the plan. A row that
 carries neither of the last two has no window, and D13 says what happens then.
-An `external` row is `hearthp`'s, merged on top of this document: the same two
-numbers come from that runtime's own answer, and a runtime that reports nothing
-gives a row `unavailable` with `context_unknown` rather than a window we
-invented. `tokensPerSecond` is the engine's own
+`hearthd` serves device rows and nothing else, so the field states one value and
+exists so the merged document reads the same shape. The merged catalogue's
+location is category 02's `ModelCard.location` — `local`, `lan` or `cloud`,
+derived from the resolved host — and this plan defines no second vocabulary for
+it. A row `hearthp` merges on top of this document carries its own two context
+numbers from that runtime's own answer, and a runtime that reports nothing gives
+a row `unavailable` with `context_unknown` rather than a window we invented. `tokensPerSecond` is the engine's own
 `timings.predicted_per_second` passed through unchanged, so the Loaded page
 reports a measurement rather than a derived number (§15 rule 7).
 
@@ -605,14 +626,12 @@ where none is published, and category 04 owns the `delegate` gate that reads it 
 including what a `null` means there, which is not this plan's to decide. A local
 GGUF always states its own count, so no device row is ever `null`.
 
-**Id namespaces**, one scheme the contract, the log and the UI share: a device
-model is `<publisher>/<model>`; an external runtime's is `ollama:<model>` or
-`lmstudio:<model>`; a cloud upstream's is `cloud:<provider>/<model>`; a remote
-engine's ids are its own, disambiguated by `provider`. **Provider ids are one
-path segment**, the shape plan 02's registry owns and splits `<providerId>/<modelId>`
-on: this machine's engine is `hearthd`, a paired remote engine is
-`hearthd-<endpointId8>`, and an external runtime or a cloud upstream is its own
-segment — `ollama`, `lmstudio`, one per configured provider. The resolved
+**Id namespaces**, one scheme the contract, the log and the UI share:
+`<providerId>/<modelId>`, and the provider id is one path segment: this machine's
+engine is `hearthd`, a paired remote engine is `hearthd-<endpointId8>`, and an
+external runtime or a cloud upstream is its own segment — `ollama`, `lmstudio`,
+one per configured provider. There is no `cloud:` prefix; category 02 deletes the
+synthesis that made one, so nothing parses an id for presentation. The resolved
 provider id is written on every `assistant` entry, which repairs defect 1.
 
 ### D7. The `hearthd` HTTP surface, in two planes
@@ -650,7 +669,7 @@ token exists only for a caller on this machine's loopback.
 | --- | --- | --- |
 | `POST /hello` | `{ contractVersion }` | `{ contractVersion, outdated? }` |
 | `GET /control/models` | — | the catalogue document of D6 |
-| `GET /control/events` | SSE | `model/residency`, `download/progress`, `render/progress`, `engine/state`, `catalog/changed` |
+| `GET /control/events` | SSE | `model/residency`, `render/progress`, `engine/state`, `catalog/changed` |
 | `GET /control/health` | — | `{ ok, detail, engines: [{ name, version, state }], degraded? }` — real state, not a constant |
 | `GET /control/endpoint` | — | `{ endpointId }` |
 | `GET /v1/models` | — | OpenAI list |
@@ -658,6 +677,11 @@ token exists only for a caller on this machine's loopback.
 | `POST /v1/images/generations` | `{ model?, prompt, size?, steps?, seed?, negativePrompt? }` | `{ jobId }`, at once — a render is minutes long and D3 makes it a queued job, so the route answers a job rather than an image and the platform's relay changes with it |
 | `GET /control/renders/:jobId` | — | `{ state: queued\|waiting\|running\|done\|cancelled\|failed, progress, data?: [{ b64Json }], error? }` |
 | `POST /control/renders/:jobId/cancel` | — | `{ cancelled: true }`; the submitter may cancel its own render, which is using a model, not administering the host |
+
+There is no separate download frame. A download is a state of a catalogue row,
+so `model/residency` carries it with `receivedBytes` and `totalBytes`, and a pull
+started from the client and one started from the dashboard report through the
+same frame.
 
 There is no `POST /v1/audio/transcriptions` either, for the same reason: no
 engine serves it, and it returns with the engine (D11).
@@ -689,18 +713,55 @@ not a second name for it; it does not exist.
 | `POST /local/models/unload` | `{ id, force? }`; refuses while busy without `force` |
 | `POST /local/models/estimate` | `{ id, config? }` → `{ fits, gpuBytes, totalBytes, args[] }` from `llama-fit-params`, labelled an estimate |
 | `PUT /local/models/:id/defaults` | per-model load defaults |
-| `GET|PATCH /local/settings` | keepAlive, maxLoaded, port, autostart, JIT on/off |
-| `GET /local/providers` · `PUT /local/providers/:id` · `DELETE` · `POST /local/providers/:id/key` | cloud upstreams; the key is write-only and goes to the keychain |
+| `GET|PATCH /local/settings` | keepAlive, maxLoaded, port, engine selection, autostart, JIT, renderGateSeconds, visionModel |
 | `GET /local/surfaces` | **who is using this engine**: each paired platform and each granted peer, with the models each is holding |
+| `GET /local/knocks` | the pending knocks: endpoint id, first seen, last seen, and how many times it has dialled |
+| `POST /local/knocks/:endpointId` | the one answer to one knock — `{ approve: true }` writes the standing grant, `{ approve: false }` records the refusal |
+| `GET /local/events` | SSE, loopback only: `peer/knock` when a knock arrives or is answered |
 | existing | `/local/appearance`, `/local/grants`, `/local/revoke`, `/local/peers`, `/local/quit`, `/local/account`, `/local/link`, `/local/unlink`, `/local/directory` |
+
+**A pending knock is a question on this plane, and every surface answers the
+same one** (decided 2026-09-06). An ungranted peer that dials is refused at once
+with `not_approved`, and `hearthd` records the knock in `knocks.json` beside
+`grants.json`. **The record outlives the dial and never expires**: an unanswered
+knock stays pending for ever, nothing is ever granted automatically, and the peer
+re-dials after the grant is written — plan 03 owns the words the dialling side
+shows while it stays unapproved. No surface holds a connection open while it
+asks. The dial is refused the moment it arrives, the record is what waits, and
+the peer connects on its next dial after the grant is written — so no answer is
+bounded by a socket's lifetime and none is lost when the daemon restarts.
+
+This deletes the hold at `apps/inference/hearthd/src/iroh_srv.rs:112-129`, where
+the connection waits 120 seconds on an in-process channel to the Tauri shell and
+a machine with no shell answers no: a question that may be answered an hour later
+cannot live inside one TCP connection. `ConsentTx` and `ConsentRequest`
+(`iroh_srv.rs:51-56`) go with it.
+
+**Two surfaces, one question.** The Server app raises its native popup
+(`apps/inference/shell/src/main.rs:107-123`) when the `peer/knock` frame arrives
+and answers with `POST /local/knocks/:endpointId`, and every install that carries
+an engine carries that app (D12), so the popup is the answer wherever a screen
+exists. On a headless box the pending knock prints in `hearthd`'s terminal
+output and is answered there: an interactive prompt where a TTY is attached, and
+`hearthd grant <endpointId>` (`apps/inference/hearthd/src/main.rs:22-27`) where
+none is, both listing the record with `hearthd knocks` and calling the same route
+over loopback. Slice 3 builds `hearthd knocks` beside the existing `grant`
+command; the interactive prompt arrives with the headless install category 10
+defers, because that install is the only shape with no window. Category 10 states
+which surface each download carries.
+
+The frame is on the **local** stream and not on `/control/events` because a knock
+is host administration: a granted peer reads the contract plane's stream and must
+not learn who else is asking for this machine.
 
 **Errors are structured everywhere.** `{ "error": { "code", "message" } }` with
 codes `contract_version`, `model_unknown`, `model_unavailable`,
 `context_overflow`, `no_capacity`, `engine_failed`, `upstream_auth`,
 `upstream_rate_limit`, `upstream_unavailable`, `disk_full`,
-`checksum_mismatch`. `hearthd` maps the engine's own overflow answer to
-`context_overflow`, so `hearthp` keys on a code and never on prose. This is the
-§10 sentence, built.
+`checksum_mismatch`, `checksum_unavailable`, `engine_absent`, `not_approved`.
+`hearthd` maps the engine's own overflow
+answer to `context_overflow`, so `hearthp` keys on a code and never on prose.
+This is the §10 sentence, built.
 
 ### D8. Model settings: five, then the advanced set, and where each lives
 
@@ -862,19 +923,30 @@ would ask nothing; the operating-system microphone permission is the client's.
 
 ### D12. The dashboard — the LM Studio-shaped surface
 
-`PLATFORM.md` §1 already places it: "An icon in the desktop's top row, beside
-help, opens the server app's dashboard." That icon is built, from Remix Icon,
-named in `packages/ui/src/shell-icons.tsx` like every other mark, and never
-drawn by hand. It opens the local dashboard window; when the engine is a
-different machine, the client's Providers page names that machine instead,
-because a dashboard is a local surface.
+`docs/archive/PLATFORM.md` §1 already places it: "An icon in the desktop's top
+row, beside help, opens the server app's dashboard." That mark is the role
+`server`, drawn from Remix `cpu-line` and named in
+`packages/ui/src/shell-icons.tsx` like every other mark, never drawn by hand. It
+opens the Server program's window; when the engine is a different machine, the
+client's Providers page names that machine instead, because a dashboard is a
+local surface.
+
+**One Server program, in every install** (decided 2026-09-06). The Tauri Server
+app — the dashboard window, the tray, the knock popup and `hearthd` under it —
+ships inside the combined install exactly as it ships alone. The desktop client
+never spawns `hearthd`: at launch it starts the Server executable hidden, with
+`--no-tray`, so one program supervises the engine on every machine, and the
+combined install's updater carries both. Pressing the title bar's CPU button
+launches that executable with `--show`; Tauri's single-instance plugin forwards
+the argument to the running copy, which shows and focuses its window, so nothing
+starts a second one. The Server app draws its own tray only when it runs alone.
 
 **The dashboard shell is the Tauri 2 application at `apps/inference/shell`**
 (decided 2026-09-06), rendering `packages/ui` like every other surface in the
 product. It keeps what it already holds — the window, the tray
-(`apps/inference/shell/src/main.rs:65`), the native consent dialog category 03
-owns, and `hearthd` started and stopped beside it — and it gains the three
-things that make its window the client's twin:
+(`apps/inference/shell/src/main.rs:65`), the native knock dialog D7 drives and
+whose words category 03 owns, and `hearthd` started and stopped beside it — and
+it gains the three things that make its window the client's twin:
 
 - **A custom title bar**: `decorations: false` in `tauri.conf.json`, a drag
   region, the lockup on the left, and caption buttons drawn from the glyphs
@@ -909,9 +981,9 @@ Pages, drawn from `packages/ui`:
 | Page | Contents |
 | --- | --- |
 | **Discover** | A Hugging Face search field, results with size and quantisation, a paste-a-URL path, and the curated set shown first. Search runs only on a keystroke the user made; nothing polls a third party in the background. |
-| **My models** | The library: name, publisher, size, quantisation, context, capabilities, state dot, disk path, Delete, and a per-model **Defaults** gear holding the five load settings and the advanced disclosure. |
+| **My models** | The library: name, publisher, size, quantisation, context, capabilities, state dot, disk path, Delete, a per-model **Defaults** gear holding the five load settings and the advanced disclosure — which calls `POST /local/models/estimate` as the five fields change and prints one line, `fits`, the device bytes and the total, labelled an estimate and never a promise — and the one control that sets `visionModel`, a select over the rows whose role is `vision`, and None. |
 | **Loaded** | What is resident now, with its resolved load config, the context length the engine allocated, the engine's own tokens per second, a keep-alive countdown, a pin toggle and Stop (which refuses while busy). Any render holding the device is a row here too, with its progress and a cancel. |
-| **Runtime** | The engine set with the root each engine lives in, the hardware survey with reasons, the engine-kind→engine selection, the optional CUDA pack, and Update. |
+| **Runtime** | The engine set with the root each engine lives in and the build each carries, the hardware survey with reasons, the engine-kind→engine selection, and the optional CUDA or ROCm pack. There is no update control here: an engine moves with the app version, and the update card is the client's. |
 | **Local API** | The loopback endpoint, the one bearer token with a copy button and a line saying it works on this machine only, JIT loading, keep-alive, maximum loaded models, and one line naming the platform's own OpenAI endpoint. |
 | **Surfaces** | Who consumes this engine: each paired platform and each granted peer, the models each holds, and Revoke. External runtimes are not listed here — they are `hearthp`'s, and they appear on the client's Providers page (D1). |
 | **Account** | Kept, with `hearthd`'s own linking client behind it — "Each program links its own identity", below. |
@@ -997,7 +1069,10 @@ category 03 decides, never at the deleted `app.hearthscale.com`.
   surface invents a second progress shape. A row whose `location` is not
   `device` is refused with `model_unavailable` naming the machine that holds
   that engine, because the local plane is loopback only and the platform reaches
-  a remote `hearthd` on the contract plane alone (D7). Its callers are the
+  a remote `hearthd` on the contract plane alone (D7). The refusal is keyed on
+  the provider id and not on a location value: a row served by any provider other
+  than this machine's `hearthd` is refused with `model_unavailable` naming the
+  machine that holds that engine. Its callers are the
   enable card's **Download** button (categories 07 and 08) and onboarding's
   model step (category 12); category 02's registry passes it through for the
   device engine and writes no download path of its own. The dashboard does not
@@ -1049,33 +1124,37 @@ category 03 decides, never at the deleted `app.hearthscale.com`.
 | `manifest.rs`: `include_str!`, `vram_bytes` for text models, `plugin_extensions`, `enabled_plugins`, `PluginManifestFile`, `PluginModelEntry` | `catalog.json` + `model.json` |
 | `server.rs`: `/control/bundle`, `/control/downloads`, `/local/plugins`, `/local/plugins/{id}/{file}`; `/control/{load,evict,pull,provider/key}` from the shared router | the catalogue document, the event stream, the local plane |
 | `apps/inference/shell/ui/src/plugins.tsx` (the `new Function` runtime, the `controlUrl` hand-out) | nothing — §17 reversed in-process `require` plugins; §12 says the `controlUrl` hand-out goes |
-| `contract/src/control.ts`: `TierBundle`, `DownloadProgress`, `ModelStatus.progress` | `ModelCatalog` and `CatalogModel` |
-| `contract/src/app.ts`: `AppModel`, `AppProvider`, `AppManifest.models/providers`, their `app.schema.json` entries and the two enable-card lines | the `agent.model` requirement block category 02 owns; an app declares what it needs and brings no model |
+| `contract/src/control.ts`: `TierBundle`, `ModelInfo` with its `role: string`, `location?: 'cloud'` and `toolCallFormat`, `ModelStatus`, `ModelLoadState` and `DownloadProgress`, with the `contract.rs` mirror | `ModelCatalog` and `CatalogModel` |
+| `app-sdk/src/index.ts`: `ModelInfo` (`:57-61`) with `ctx.models` (`:190-194`) | nothing; an app states a requirement and reaches a model only through a session turn |
+| `contract/src/app.ts`: `AppModel` with its `toolCallFormat` (`:115`), `AppProvider`, `AppManifest.models/providers`, their `app.schema.json` entries and the two enable-card lines | the `agent.model` requirement block category 02 owns; an app declares what it needs and brings no model |
 | `inference.ts`: `HEARTHSCALE_CTX`, the constant `providerId`, the forever cache | the resolver and the subscription |
 | `apps.ts`'s `.catch(() => 16_384)` and `Shell.tsx`'s `?? 16384` | the row's `plannedContextLength` before a load and `instance.contextLength` after it, and `model_unavailable` when it carries neither |
 | `ChatView.tsx`'s `JSON.stringify(messages).length / 4` ring | `usage.prompt_tokens` on the `assistant` entry plus the since-estimate (§15 rule 10) |
 | `app-sdk`'s unhandled `ctx.models` | nothing; §10's sentence goes in the same commit |
 | `sd.rs`: the CUDA-only skip, the shared `%TEMP%` file name | the Vulkan/CPU/macOS builds and a per-request temp name |
+| `iroh_srv.rs`: `ConsentTx`, `ConsentRequest` and the 120-second consent hold | `knocks.json`, `GET /local/knocks`, `POST /local/knocks/:endpointId` and the `peer/knock` frame — one pending question, answered by whichever surface is present |
 | The `CorsLayer::permissive()` management hole | a bearer token and an origin allowlist |
 
 ### D15. Process boundaries, restated in one place
 
 | Concern | Process |
 | --- | --- |
-| Model weights, engine binaries, downloads, residency, the GPU gate, cloud upstream keys | `hearthd` |
-| Role resolution, per-turn provider disclosure, context budgets, compaction, the image-description path, session files | `hearthp` |
-| The composer, the model chip, the Providers page, the dashboard icon | the desktop client |
-| Model management, discovery, engine selection, load defaults, connected surfaces | the dashboard (the server app) |
+| Model weights, engine binaries, downloads, residency, the GPU gate | `hearthd` |
+| Role resolution, per-turn provider disclosure, context budgets, compaction, the image-description path, session files, cloud upstream records and keys | `hearthp` |
+| The composer, the model chip, the Providers page, the title bar's Server button | the desktop client |
+| Model management, discovery, engine selection, load defaults, connected surfaces, the knock popup | the Server app, in every install |
 
 ### D16. What this plan assumes, and what it provides
 
 **Assumes from other categories:** 02 owns the `Providers` page, the external
 runtime probe and its merged rows, who may add a cloud upstream, what the
 client's model chip offers, the `agent.model` requirement block and the matching
-that turns it into a chosen row; 03 owns the account, the directory and the origin
-the dashboard's Account card points at; 08 owns the settings-page copy; 09 owns
-the design vocabulary the dashboard mark is reviewed against, while this plan
-lands it in `packages/ui` with its `.design-sync/config.json` and
+that turns it into a chosen row; 03 owns the account, the directory, the origin
+the dashboard's Account card points at and the words a peer shows while it stays
+unapproved; 08 owns the
+settings-page copy; 09 owns the design vocabulary the dashboard mark is reviewed
+against, while this plan lands it in `packages/ui` with its
+`.design-sync/config.json` and
 `packages/ui/CLASSES.md` rows; 10 owns the installer that carries the engine
 binaries inside the app bundle, the third-party licence notices for those
 binaries and the curated weights, the signing that makes them run without a
@@ -1090,7 +1169,8 @@ enable card); a real provider id per turn (02's disclosure, 04's transcript); th
 `model/residency` `PlatformEvent` frame and the SSE that feeds it (08's loading
 states, and the progress of every download whoever started it); the
 client-facing `POST /inference/models/pull` (07 and 08's **Download** button,
-12's model step); structured error codes (04's compaction and retry path);
+12's model step); the pending-knock record, its route and its `peer/knock` frame
+(03's pairing words, 10's statement of which surface each download carries); structured error codes (04's compaction and retry path);
 `capabilities.tools` as the honest input to any per-model tool gating (04); the
 vision description path (04's transcript rendering); the surveyed tier and the
 pull job behind it (12's onboarding).
@@ -1125,7 +1205,12 @@ and `selected`; the survey and its status enum; `GET /local/survey`,
 `GET /local/engines`, `POST /local/engines/{install,select}`; llama.cpp moves to
 a current pinned build, staged into the packaged bundle at
 `resources/inference/engines/` (Q99), with an optional CUDA or ROCm pack
-downloading into the data root. `probe.rs` stays until slice 2: `daemon.rs`,
+downloading into the data root; `paths.rs` resolves the `bundle` root from the
+running executable's own directory — `<exe dir>/resources/inference/engines` —
+which is where a `cargo build` leaves it and where category 10 places it inside
+the app bundle unchanged, so one rule finds the engines in a source checkout and
+in an installed tree, this slice verifies now and 10-4 changes no path.
+`probe.rs` stays until slice 2: `daemon.rs`,
 `engine.rs`, `sd.rs`, `state.rs` and `server.rs` all read it, and a slice that
 does not compile is not a slice.
 Verify: on the NVIDIA desktop the survey names CUDA and Vulkan compatible, the
@@ -1154,13 +1239,19 @@ models move to `<publisher>/<model>/` with `model.json`; `hearthscale.ini` is
 written from the library, carrying `np` in its `[*]` globals if the pinned slot
 won the bench check; the TTL sweeper; the GPU gate, which in this slice only
 admits turns, because nothing holds the device exclusively until slice 4;
-`llama-fit-params` behind `POST /local/models/estimate`.
+`llama-fit-params` behind `POST /local/models/estimate`;
+`/local/models/unload` takes `{ id, force? }` and refuses with `no_capacity`
+while `active > 0` without it, and the row's `active` count is incremented and
+decremented by the generation path, including on client disconnect.
 Verify: two models resident at once on the 12 GB card; a third load evicts the
 least-recently-used one; a request naming an unloaded model is refused by the
 router instead of loading it, which is how autoload being off is seen; a chat
 turn while a model loads does not overcommit; an idle model unloads after ten
 minutes and the next turn reloads it; the second turn of a long session reaches
-its first token measurably sooner than the first, and the number is recorded.
+its first token measurably sooner than the first, and the number is recorded;
+press Stop on a model while a turn is streaming through it: the unload is
+refused, the stream finishes its sentence, and the model unloads when the turn
+ends.
 
 **3. The catalogue, the two planes and the TypeScript client — [agent]**
 Goal: one catalogue document, push instead of polling, a management plane a web
@@ -1171,17 +1262,28 @@ routes and their only callers cannot move apart** — `inference.ts:173`,
 commits.
 Changes, commit A — `hearthd` grows the new surface: `GET /control/models`
 returns the D6 document; `GET /control/events` carries `model/residency`,
-`download/progress`, `engine/state` and `catalog/changed`;
+`engine/state` and `catalog/changed`;
 structured error bodies; `/control/health` reports real engine state; the
-mutating routes appear under `/local/*`; `contract.rs` and
-`packages/contract/src/control.ts` change together.
+mutating routes appear under `/local/*`; the pending knock becomes a record in
+`knocks.json` with `GET /local/knocks`, `POST /local/knocks/:endpointId`, the
+loopback-only `GET /local/events` carrying `peer/knock`, and `hearthd knocks`
+beside the existing `grant` command, while `iroh_srv.rs` loses `ConsentTx`,
+`ConsentRequest` and the 120-second hold and `shell/src/main.rs`'s dialog is
+raised by the frame and answered by the route in the same commit; `contract.rs`
+and `packages/contract/src/control.ts` change together.
 Changes, commit B — every caller moves and the old surface dies in the same
 commit: `packages/platform/src/inference.ts` rewritten (subscription,
 `resolve()`, the window read from the row — `plannedContextLength` before a load
 and `instance.contextLength` after it — the used count from `usage`, structured
 codes, `HEARTHSCALE_CTX` deleted);
 `packages/contract/src/platform.ts` gains the `model/residency` frame and
-`usage` on the `assistant` entry, with the Rust mirror; `server.ts` writes the
+`usage` on the `assistant` entry, with the Rust mirror;
+`packages/contract/src/control.ts` loses `TierBundle`, `ModelInfo` with its
+`role`, `location?: 'cloud'` and `toolCallFormat`, `ModelStatus`,
+`ModelLoadState` and `DownloadProgress`, with the `contract.rs` mirror, because
+this is the commit that moves every one of their readers — the SDK's own
+`ModelInfo` goes with `ctx.models` in slice 12, which is the commit that deletes
+its only referent; `server.ts` writes the
 resolved provider id per turn, relays the residency frame, keys overflow on the
 code, and drops both the `/inference/usage` relay and the
 `models -> /control/bundle` relay; `apps.ts` loses `.catch(() => 16_384)`;
@@ -1199,14 +1301,19 @@ delete; a turn on the utility model records the utility model's provider and the
 context the engine allocated; the composer's ring matches the engine's
 `prompt_tokens` after the first turn; a deliberately over-long session compacts
 once and completes; with `hearthd` stopped the chip says the engine is absent
-and no ring is drawn at all.
+and no ring is drawn at all. An ungranted peer dialling while the dialog is
+dismissed is refused at once, and its knock is still listed by `hearthd knocks`
+after the daemon restarts; approving that knock writes the grant and the peer's
+next dial connects; refusing it grants nothing and the peer keeps saying it is
+not approved.
 
 **4. Image renders as a queued job — [agent]**
 Goal: images run on the engine this machine has, and never at chat latency.
 Changes: `sd.rs` widened to the Vulkan, CPU and macOS-arm64 assets, the
 CUDA-only skip deleted, a per-request temp file name; the render queue with job
 ids; the gate's `closing` and `held` states driven by a render, which unloads
-every resident model as it enters; `render/progress` added to `/control/events`;
+every resident model as it enters; `render/progress` added to `/control/events`; `renderGateSeconds` joins
+`/local/settings` with the render gate that reads it;
 `POST /v1/images/generations` gains `size`, `steps`, `seed` and
 `negativePrompt` and answers a job id, with `GET /control/renders/:jobId` and
 `POST /control/renders/:jobId/cancel` beside it, and the platform's `/v1` relay
@@ -1230,7 +1337,9 @@ its engines, an empty library and a page that says so; resumable
 `.partial` downloads with pause, cancel and delete; the free-disk check on every
 pull; a failed download resets the row to `absent` and says why; a pull is one
 job over the whole `files[]` set and the row reaches `present` only when every
-file has landed and verified; `POST /local/models/pull|cancel`,
+file has landed and verified; a Hugging Face file whose repository listing
+publishes no LFS `oid` is refused before a byte is written, with
+`checksum_unavailable` and the file name on screen; `POST /local/models/pull|cancel`,
 `DELETE /local/models/:id`; and the platform's `POST /inference/models/pull`
 relaying the catalogue form of the pull with the install's bearer token, its
 answer the catalogue row and its progress the `model/residency` frame slice 3
@@ -1241,7 +1350,8 @@ pulling a vision model brings weights and `mmproj`, and the row stays
 `downloading` until both have verified; pulling a sharded model brings every
 numbered shard and verifies each; deleting a model frees the disk and the row
 goes back to `absent`; a corrupted `.part` is caught by hash and re-fetched,
-never loaded; a pull started through `POST /inference/models/pull` shows the
+never loaded; a repository file that publishes no hash refuses the pull by name
+rather than downloading it unverified; a pull started through `POST /inference/models/pull` shows the
 same row, the same progress and the same finish on the dashboard as one started
 there, and the same route asked for a cloud or a remote row answers
 `model_unavailable` naming the machine that holds that engine.
@@ -1251,20 +1361,26 @@ Goal: LM Studio's settings, in the order LM Studio learned to give them.
 Changes: `LoadConfig` (the public five, then the advanced set); resolution
 engine default → `defaults.load` → the user's per-model default → the request;
 the resolved config echoed; the V-cache validation error;
-`PUT /local/models/:id/defaults`.
+`PUT /local/models/:id/defaults`; and the Defaults gear calls
+`POST /local/models/estimate` as the five fields change and prints one line —
+`fits`, the device bytes and the total, labelled an estimate and never a
+promise — so a context length that cannot fit is seen before the load rather
+than after it.
 Verify: setting `contextLength` to 32768 on the 4B model and reloading shows
 32768 in the echo, in `instance.contextLength` on the Loaded page, and in the
 composer's ring; asking for a V-cache quantisation without flash attention
 returns a message that names the reason; loading the same model at
 `gpuOffload: 0.5` and at `max` and sending the same prompt shows the engine's
 own tokens per second fall on the Loaded page — the setting is observable
-because that number is reported, not because it is felt.
+because that number is reported, not because it is felt; raise `contextLength`
+past what the card holds and watch the estimate line turn to a stated shortfall
+before the load is pressed.
 
 **7. The dashboard, in the Tauri shell — [agent]**
 Goal: the surface Simon described, built from `packages/ui`, in a window that
 reads as the client's twin.
-Changes: `apps/inference/shell` keeps its Tauri main process, its tray and its
-consent dialog, and gains the window D12 describes — `decorations: false`, a
+Changes: `apps/inference/shell` keeps its Tauri main process, its tray and the
+knock dialog of D7, and gains the window D12 describes — `decorations: false`, a
 drag region, the lockup, caption buttons from `packages/ui`'s window glyphs
 wired to minimize, maximize/restore and close, and the client's glass;
 `apps/inference/shell/ui` rebuilt as Discover, My models, Loaded,
@@ -1273,12 +1389,15 @@ Runtime, Local API, Surfaces, Account; `GET /local/discover*`,
 gated repositories, written into the keychain and never read back; the library
 built by scanning `models/<publisher>/<name>/` so a hand-dropped GGUF with a
 `model.json` appears with no UI at all; the Loaded page's tokens-per-second and
-allocated-context readouts. One mark, in the same commit: a new dashboard mark
-in `packages/ui/src/shell-icons.tsx`, picked and named on remixicon.com, entered
-in `.design-sync/config.json` with its `@category` tag and in
-`packages/ui/CLASSES.md`, with `packages/ui` rebuilt because the desktop
-consumes `packages/ui/dist`; then the desktop's top-row icon. This plan lands it
-and category 09 reviews it against the vocabulary.
+allocated-context readouts; the shell accepts `--show`, which shows and focuses
+the window, and `--no-tray`, which draws no tray, with Tauri's single-instance
+plugin forwarding either argument to the copy already running. One mark, in the
+same commit: the role `server`, drawn from Remix `cpu-line` — the same glyph
+`LaptopGlyph` already uses at `packages/ui/src/shell-icons.tsx:133`, taken at the
+title bar's optical size beside Help. Category 09's slice 2 lands that role with
+its `.design-sync/config.json` entry, its `packages/ui/CLASSES.md` row and the
+regenerated `remix-paths.ts`, in phase 1; this slice draws it and adds no role,
+and category 08 draws the title-bar button that opens this window.
 Verify: search "qwen3" in Discover, download a quantisation, see it in My
 models, load it, see it in Loaded with its keep-alive counting down and the
 engine's tokens per second moving while a turn runs, use it in the desktop chat,
@@ -1287,8 +1406,14 @@ into the library folder by hand and see the row appear; paste a Hugging Face
 token and pull a gated repository, and confirm no surface can read the token
 back. On the shell itself: the dashboard window opens from the desktop's
 top-row icon and from its own tray, quitting the tray leaves no `hearthd` and no
-`llama-server.exe`, a pairing request still raises the native consent dialog,
-and the three caption buttons minimize, maximize, restore and close the window.
+`llama-server.exe`, a knock from an ungranted peer still raises the native
+popup, and the three caption buttons minimize, maximize, restore and close the
+window. Start the shell a second time with `--show` while it is already
+running: the single-instance plugin forwards the argument, the running window is
+shown and focused, and no second process exists. Start it with `--no-tray` and
+confirm it draws no tray. The dashboard's Stop button never sends `force`: press
+it on a model a turn is streaming through and read the refusal rather than a
+killed stream.
 Put the two windows side by side on the same appearance: the title bars, the
 glass and the controls must read as one product.
 
@@ -1300,7 +1425,10 @@ Changes: a `vision` role model with its `mmproj` in the catalogue;
 cache, the 512-token cap, the ten-image cap, serial description and the
 untrusted labelling; the three failure texts; the transcript's collapsed
 "described by" disclosure, its reprocess action, and the sentence for a request
-that needs the pixels.
+that needs the pixels; `visionModel` joins `/local/settings` and the dashboard's
+My models page carries the one control that sets it — a select over the rows
+whose role is `vision`, and None — because a setting nothing can reach is a
+setting nobody has.
 Verify: drop a screenshot of a compiler error into a chat on the text-only 4B
 model; the reply quotes the error text; the disclosure shows the description and
 names the model; reprocess produces a second description; the same image asked
@@ -1313,8 +1441,12 @@ and name the cap.
 Goal: §3.3 and §3.4, built.
 Changes: attach-or-spawn against the well-known port, a pid file swept at the
 next start, a Windows Job Object so children die with the daemon, a rotating log
-under the data root, a drain on shutdown, the tray label "Quit Hearthscale
-(inference)", and the version on `/control/health` for the update card.
+under the data root, and the version on `/control/health` for the update card.
+The drain on shutdown is the Server app's, because that program supervises the
+engine in every install: its Quit — from its own tray when it runs alone, or from
+the client's tray through the client that started it — stops `llama-server` and
+`sd-cli`, then `hearthd`, then itself, in that order. The tray it draws when it
+runs alone is labelled "Quit Hearthscale (inference)".
 `link.rs` and `device-token.json` stay where they are — each program links its
 own identity (D12) — and the Account card's origin follows category 03.
 Verify: two `hearthd` starts leave one daemon; killing the daemon with Task
@@ -1324,22 +1456,24 @@ log rotates at its cap.
 
 **12. Cloud upstreams re-homed, and the app-facing model surface settled —
 [agent]**
-Goal: one place a cloud upstream is configured, with the key in the keychain,
-and an app that declares what it needs instead of what it brings.
-Changes: `providers.json` and `POST /local/providers/:id/key` replace the plugin
-folder scan; `cloud_chat` keeps proxying; the dashboard gains the provider rows;
-per-turn disclosure already carries `cloud:<provider>`; `AppModel`,
-`AppProvider`, `AppManifest.models/providers`, their `app.schema.json` entries
-and the two enable-card lines are deleted; and `ctx.models` is deleted from
-`packages/app-sdk/src/index.ts` with §10's sentence in the same commit. The
-requirement block that replaces them is category 02's, and it may land before or
-after this slice: the two changes touch different fields of the same manifest and
-neither waits on the other.
-Verify: add an upstream with a key on the dashboard, pick its model in chat, and
-see `cloud:<provider>` on the turn and the cloud mark in the chip; an app that
-declares a model fails validation with a message naming the deleted field and
-pointing at the requirement block; an app that declares a requirement runs a turn
-on the model the resolver picked, and the transcript names that model.
+Goal: an app that declares what it needs instead of what it brings.
+Changes: `AppModel`, `AppProvider`, `AppManifest.models/providers`, their
+`app.schema.json` entries and the two enable-card lines are deleted; the SDK's
+`ModelInfo` (`packages/app-sdk/src/index.ts:57-61`) goes with them; and
+`ctx.models` is deleted from `packages/app-sdk/src/index.ts` with §10's sentence
+in the same commit. The requirement block that replaces them is category 02's,
+and it may land before or after this slice: the two changes touch different
+fields of the same manifest and neither waits on the other.
+Cloud upstreams are not `hearthd`'s. `ProviderDecl`, `cloud_chat` and
+`POST /control/provider/key` are deleted by category 02's registry slice, and the
+upstream record and its key live in `hearthp`'s `<data>/providers.json` and the
+OS keychain. `hearthd` holds no cloud row, proxies no cloud turn and serves no
+`/local/providers*` route.
+Verify: an app that declares a model fails validation with a message naming the
+deleted field and pointing at the requirement block; an app that declares a
+requirement runs a turn on the model the resolver picked, the transcript names
+that model, and a turn on a cloud upstream shows the upstream's own provider id
+on the turn and the cloud mark in the chip.
 
 **13. Tier bundles — [agent]**
 Goal: what a first run actually downloads.
@@ -1402,13 +1536,15 @@ the Tauri 2 application at `apps/inference/shell`, with the title bar, caption
 buttons and glass that make its window the client's twin (2026-09-06, Q127,
 D12 and slice 7); the client-facing download route is
 `POST /inference/models/pull` on the platform, relaying to the engine's local
-plane, with progress on the `model/residency` frame (2026-09-06, Q129, D13);
-app-declared models and `ctx.models` go and an app declares a requirement
-instead (2026-09-06, D13); a requirement nothing meets answers `no_match` with
-the candidate rows, and the enable card offers them (2026-09-06, D13); macOS and
-Linux are built blind from Windows and Simon runs the machine checks afterwards
-(2026-09-06, slice 14); no voice capability ships (2026-09-05, confirmed
-2026-09-06, D11).
+plane, with progress on the `model/residency` frame (2026-09-06, Q129, D13); a
+peer's knock is a durable question on that same local plane, answered by
+whichever surface the machine has and never granted automatically (2026-09-06,
+Q130, D7 and slice 3); app-declared models and `ctx.models` go and an app
+declares a requirement instead (2026-09-06, D13); a requirement nothing meets
+answers `no_match` with the candidate rows, and the enable card offers them
+(2026-09-06, D13); macOS and Linux are built blind from Windows and Simon runs
+the machine checks afterwards (2026-09-06, slice 14); no voice capability ships
+(2026-09-05, confirmed 2026-09-06, D11).
 
 Every slice is tagged `[agent]`, no slice waits on a decision, and no slice waits
 on anything outside the repository.
@@ -1436,7 +1572,7 @@ own provider id, and the core resolves a role or an id to a row before the first
 token of a turn.
 
 **`docs/archive/PLATFORM.md` §10** — *"The context length used by budgets is the
-engine's effective value, never the catalogue's claim"* (PLATFORM.md:1742) names
+engine's effective value, never the catalogue's claim"* (docs/archive/PLATFORM.md:1742) names
 one number where there are three. A row carries what the weights support, what
 the residency plan resolved and will ask for, and — only while it is loaded —
 what the engine allocated. A row that carries neither of the last two has no
@@ -1451,12 +1587,12 @@ a requirement — a kind and the capabilities it needs — reaches a model only
 through a session turn, and brings none of its own.
 
 **`docs/archive/PLATFORM.md` §10** — *"The generation request carries a stable session
-key so `hearthd` can pin a session to an engine slot"* (PLATFORM.md:1765) is
+key so `hearthd` can pin a session to an engine slot"* (docs/archive/PLATFORM.md:1765) is
 true only if slice 2's bench check chooses the pinned slot. If the engine's own
 prompt cache wins, no such field exists and the sentence goes.
 
 **`docs/archive/PLATFORM.md` §10** — *"Voice is a v0.5 capability; the `parts` shape
-(§5.2) reserves its place"* (PLATFORM.md:1775). No voice capability ships, in
+(§5.2) reserves its place"* (docs/archive/PLATFORM.md:1775). No voice capability ships, in
 any version numbered here; the `parts` shape stands for images.
 
 **`docs/archive/PLATFORM.md` §10** — nothing in it says where the residency plan's
@@ -1465,7 +1601,7 @@ measured against free device memory, with no written estimate anywhere; and
 nothing in it splits `hearthd`'s HTTP surface, which this plan divides into a
 contract plane a granted peer may reach and a local plane it may not.
 
-**`docs/archive/PLATFORM.md` §6.3, the relay table** (PLATFORM.md:768) — *"`GET
+**`docs/archive/PLATFORM.md` §6.3, the relay table** (docs/archive/PLATFORM.md:768) — *"`GET
 /inference/health`, `GET /inference/models`, `GET /inference/usage` (relayed
 from `hearthd`, §10)"*. `/control/usage` does not exist and never did, so the
 `usage` relay is deleted; `/inference/models` returns the merged catalogue;
@@ -1473,23 +1609,23 @@ from `hearthd`, §10)"*. `/control/usage` does not exist and never did, so the
 route; the platform subscribes to an event stream instead of polling; and an
 image request answers a job id, because a render is minutes long.
 
-**`docs/archive/PLATFORM.md` §6.4, the event table** (PLATFORM.md:816) lists
+**`docs/archive/PLATFORM.md` §6.4, the event table** (docs/archive/PLATFORM.md:816) lists
 `model/residency` as a server-scope event. No `PlatformEvent` member admits it,
 so the row describes a frame no type has. This plan adds the frame and the
 emitter behind it.
 
 **`docs/archive/PLATFORM.md` §11** — *"The linking client moves from `hearthd/link.rs`
-into `hearthp`"* (PLATFORM.md:1812). Each program links its own identity: a
+into `hearthp`"* (docs/archive/PLATFORM.md:1812). Each program links its own identity: a
 device token is bound to the key that signed for it, and a machine that runs
 only the engine has no `hearthp` to link on its behalf.
 
 **`docs/archive/PLATFORM.md` §14, Open** — *"Reference machines and tier-bundle
-contents"* (PLATFORM.md:2174) and *"The server app's UI stack (Tauri today)"*
-(PLATFORM.md:2183) are no longer open: slice 13 fixes the tiers and the
+contents"* (docs/archive/PLATFORM.md:2174) and *"The server app's UI stack (Tauri today)"*
+(docs/archive/PLATFORM.md:2183) are no longer open: slice 13 fixes the tiers and the
 reference machines, and the UI stack closes as **Tauri, decided** — the shell at
 `apps/inference/shell`, rendering `packages/ui` in a window whose title bar,
 caption buttons and glass match the client's.
-*"Embeddings: per model or one resident small model"* (PLATFORM.md:2176) stays
+*"Embeddings: per model or one resident small model"* (docs/archive/PLATFORM.md:2176) stays
 open, and this plan builds neither the choice nor the route.
 
 **`docs/archive/PLATFORM.md` §13, Build status** — its record of the inference plane is

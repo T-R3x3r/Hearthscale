@@ -53,7 +53,8 @@ the host's major, so the `api.mismatch` error of §7.7 has no producer;
 `packages/app-sdk/app.schema.json` still lists the deleted `connectors` field
 and lacks `publishes`, `recommends`, `sessions` and `projects`; and the
 scaffold points `$schema` at `https://hearthscale.com/app.schema.json`, which
-`apps/landing` does not serve.
+`apps/landing` does not serve — 11-8 copies the file into the landing's `dist/` at
+build time, so it resolves at the `$id` it already carries.
 
 The shell already draws the destination-less surface. `Sidebar.tsx:493-508`
 renders a `<span className="hs-glassbtn">` holding `MarketGlyph` with
@@ -83,7 +84,7 @@ from the protected-resource document, the `code_challenge_methods_supported`
 refusal, `403 insufficient_scope` step-up, any confidential-client path, and
 the device authorization grant.
 
-Attachment follows `DESKTOP.md` D11: `PUT/DELETE/PATCH
+Attachment follows `docs/archive/DESKTOP.md` D11: `PUT/DELETE/PATCH
 /connector/attach/:app/:connector`, stored in `connector-grants.json` as
 `{ bindings: { app, connector, disabled? }[], pins: Record<connector,
 Record<tool, sha256(description)>> }`. `toolsFor(app)`
@@ -129,7 +130,11 @@ for declared triggers across a restart, because their `lastFiredAt` is never
 saved. §8's "the scheduler checks connector health before it fires" is
 unimplemented. No shipped app declares a schedule or uses `scheduler`.
 
-### Canon that binds this plan
+### What the older documents said, and what this plan keeps
+
+`docs/archive/PLATFORM.md` and `docs/archive/DESKTOP.md` bind nothing since
+2026-09-06. The statements below are the reasoning this plan keeps and builds on;
+the last section lists the ones it makes false.
 
 - §7.9 service table: **"Scheduler and heartbeat | core, opt-in | … the core
   owns the timer"**; §7.3: **"The core owns the timer and the durable record
@@ -238,8 +243,8 @@ per entry under `registry/<id>.json`, compiled by a GitHub Action in **that**
 repository — not in the product repository, which has no CI and needs none —
 into `registry.json` and published to GitHub Pages at
 **`https://apps.hearthscale.com/registry.json`**. Both names are decided
-(2026-09-05) and are the same pass as the domain hardening `PLATFORM.md` §14
-holds open. Pages, not `raw.githubusercontent.com`, because Pages is outside the
+(2026-09-05) and are the same pass as the domain hardening
+`docs/archive/PLATFORM.md` §14 holds open. Pages, not `raw.githubusercontent.com`, because Pages is outside the
 anonymous throttle and honours `ETag`.
 
 **No author writes an entry.** Every `app` and `plugin` entry is written by the
@@ -306,10 +311,13 @@ id is the folder name under `<data>/apps/`, so it is a contract change and a
 filesystem change rather than a registry field. The defence against a squatter
 taking a good name is the publisher line on every card (D4), not a review.
 
+The compiled file carries the entries and nothing else: the client replaces its
+cache wholesale, so a format version would be a compatibility field with no
+reader, and the date a person sees is the client's own `fetchedAt`. The crawler's
+own audit trail stays in `status.json` and in the Action's commit history.
+
 ```jsonc
 {
-  "schema": 1,
-  "generated": "2026-09-05T09:00:00Z",
   "entries": [
     {
       "kind": "app",                    // "app" | "plugin" | "connector"
@@ -330,10 +338,11 @@ taking a good name is the publisher line on every card (D4), not a review.
       // crawler and mirrored beside it. Absent when the manifest names none.
       "icon": "https://github.com/hearthscale/registry/releases/download/notes-1.2.0/icon.svg",
       // Written by the crawler from the installation it read the release
-      // through. `repo` is published only for a public repository.
+      // through. `repo` is written only for a public repository, and its
+      // absence is what the provenance line prints as "source not public";
+      // there is no second field naming the visibility.
       "source": {
         "repo": "jane/hearthscale-notes",
-        "visibility": "public",
         "publisher": "jane",
         "firstPublished": "2026-08-20T10:00:00Z"
       },
@@ -490,7 +499,8 @@ key, exactly like the other two.
 
 The six hours are not decoration: an update, and the removal notice of D4, reach
 a machine only through a refresh, and a daemon that runs for weeks between
-visits to the Marketplace page would learn neither.
+visits to the Marketplace page would learn neither. `stale` is one comparison and
+no second setting: `fetchedAt` older than the same six hours.
 
 **Where "came from the registry" is written down.** Nothing on disk records
 that today: `apps.json` holds `{ enabled, facts }` per app, `connectors.json`
@@ -676,6 +686,11 @@ this installer consumes, so it changes in the **same slice as the installer**
 (slice 6), not with the registry repository: today `pack` writes a
 `<name>-dist/` folder, which the installer cannot read, so the installer could
 not otherwise be verified against anything.
+
+The section is drawn by 08-8 on the app's page, above Information and therefore
+above the Enable button, from the reason and the candidate rows plan 02 puts on
+`GET /inference/models`. This plan builds no part of it and authors none of the
+list.
 
 ### D4. Publishing is a GitHub release in a repository where the Hearthscale App is installed
 
@@ -1207,7 +1222,7 @@ detachable on the app page, and the connector's first use raises its own card
 
 **Decision.** `DELETE /app/:id` stops the host and deletes `<data>/apps/<id>`;
 the existing `GET /app/leftover` and `DELETE /app/leftover/:id` then offer the
-consent record, grants, attachments, skip entry, `app-data/<id>` and sessions.
+consent record, grants, attachments, level entry, `app-data/<id>` and sessions.
 The control sits on the app's settings page beside Disable, not in the sidebar.
 §7.1 names installation and `hearthscale dev` as the only writers of the apps
 tree; the installer and the uninstaller are writers too, and the last section
@@ -1225,13 +1240,13 @@ consequence of revoke, and it is not wired to it.
 Remove is wired to deletion, and nothing about it is silent:
 
 - `DELETE /app/:id` removes the folder and the id from `market.json`'s
-  `installed`. Grants, attachments, `app-data/<id>`, the skip entry and the
-  sessions all survive it, exactly as they survive an app folder that moved.
+  `installed`. Grants, attachments, `app-data/<id>`, the app's level entry and
+  the sessions all survive it, exactly as they survive an app folder that moved.
 - The app then appears under `GET /app/leftover`, and
   `DELETE /app/leftover/:id` is the one call that clears the rest.
   `removeLeftover` (`apps.ts:426-445`) already revokes every grant, calls
   `connectors.detachApp(id)` — so the attachments go there, on an explicit
-  request — clears the trust entry, deletes the consent record and
+  request — clears the level entry, deletes the consent record and
   `app-data/<id>`, and appends `app.removed` to the authority log.
 - Pins and the `off` set are untouched by either call, and correctly so: both
   are keyed by connector, not by app. Removing an app that used a connector
@@ -1256,10 +1271,9 @@ installer is how the product's own main app arrives. From the app plan:
 things, so the seed can carry a row for it. From the inference and model plans:
 the matcher's answer when an app's model requirement meets no row on this
 machine — the missing capability, and the rows that would meet it — which the
-enable card draws. From documentation: the
-publishing page, the developer policies, the privacy line about the catalogue
-and its pictures, and the one line that tells a Slack user why Slack cannot be
-added yet. From onboarding: the step that installs Ash from the Marketplace.
+enable card draws, and from the settings plan: 08-8's Model section, which is
+where the enable card's offered rows are drawn. From onboarding: the step that
+installs Ash from the Marketplace.
 
 **Provides.** To the app and chat plans: four `schedules_*` tools once attached,
 the per-tool narrowing that makes any large connector fit the budget, and the
@@ -1274,7 +1288,11 @@ the same picture the installed app will wear. To a future account-wide memory
 app: the caller-scoped
 published-call mechanism, including the strict subject resolution and the
 subject-scoped `list`. To documentation: the registry repository README, the
-developer policies and the hosted `app.schema.json`. To distribution: the
+developer policies, the publishing half of `apps/landing/docs/marketplace.md`,
+the `docs/privacy.md` sentence about the catalogue and its pictures, the
+`docs/connectors.md` sentence that says why a server we cannot authorise cannot
+be added yet, and the regenerated `app.schema.json`, which plan 11 slice 8 serves
+at its `$id`. To distribution: the
 `hearthscale pack` output every release consumes, and the `api.mismatch`
 producer that §7.7 has never had.
 
@@ -1346,10 +1364,22 @@ fetch condition, read from `installed`), `server.ts` (`GET /market`, `POST
 /market/refresh`). The `market/install` event is not added here: its only
 emitter is the download path of slice 6, and a contract member with no emitter
 is a stub.
+Until slice 8 mirrors them, the Ash and artifacts rows point at the author's own
+public release asset on each repository, packed by hand into the one-zip shape D3
+defines and re-packed by `pack` from slice 6, so the same bytes answer both;
+slice 8's regeneration replaces both URLs with the mirrored ones. The six-hourly
+repeat runs only while `installed` is not empty and `boot.ts`'s `close()` clears
+it with the other timers.
 *Verify:* with the network off the seeded catalogue lists through `GET
-/market`, every row carrying its own icon; with it on, `POST /market/refresh`
-returns 304 on the second call; with `installed` empty, no fetch happens at
-start-up.
+/market`, every row carrying its own icon; each artifact row's `sha256` and
+`bytes` match the released asset, and nothing is installed here, which is slice 6.
+With the network on, `POST /market/refresh` returns 304 on the second call — the
+conditional GET is exercised against a `registry.json` published by hand on the
+Pages site of the same ordinary personal GitHub repository these slices release
+against, which is what proves the `ETag` path, and the shipped URL becomes
+`https://apps.hearthscale.com/registry.json` in slice 8, when that host exists.
+With one id in `installed`, confirm the repeat is scheduled and that a shutdown
+clears it; with `installed` empty, no fetch happens at start-up.
 
 **4. `headers` and `scope` on the http transport, and connector install.
 [agent]**
@@ -1361,12 +1391,16 @@ wins over the challenge's), `market.ts` (a `connector` entry installs as
 `upsert` plus the `installed` append; a refreshed catalogue never rewrites an
 installed connector, and the changed-entry line), `server.ts` (`POST
 /market/install/:id`, which handles `connector` entries only until slice 6),
-`settings/pages/Connectors.tsx` (the changed-entry line and Re-install).
+`settings/pages/Connectors.tsx` (the changed-entry line and Re-install);
+`server.ts:789`'s `DELETE /connector/:id` drops the id from `market.json`'s
+`installed`, so removing the last registry-installed connector ends the periodic
+fetch.
 *Verify:* install the seeded GitHub entry; the Connectors settings page shows
 GitHub `needs_auth`; the daemon log shows the request going to `/mcp/x/all`
 carrying `X-MCP-Lockdown` and no narrowing header; edit the seed's headers,
 refresh, and confirm `connectors.json` is unchanged and the page shows the one
-changed-entry line.
+changed-entry line; then remove the GitHub connector, confirm `installed` is
+empty and that no fetch happens at the next start-up.
 
 **5. The device authorization grant. [blocked: the connector GitHub App,
 registered with the device flow enabled and with the repository, issue and
@@ -1416,7 +1450,12 @@ the leftovers.
 `packages/ui/CLASSES.md` and `.design-sync/config.json` and rebuild
 `packages/ui` in the same commit; `settings/corePages.tsx` (a Marketplace page
 after Schedules), a new `settings/pages/Marketplace.tsx` (search, rows drawing
-each entry's `icon` and falling to the kind's role mark where there is none,
+each entry's `icon` in an `<img>` only when it is `https:`, `data:image/svg+xml`
+or `data:image/png` and falling to the kind's role mark — `app`, `plugin` or
+`connectors` in `packages/ui/src/ui-icons.tsx` — for anything else and for an
+entry with no icon, a row whose `api` is not the host's major drawing "needs a
+newer Hearthscale" or "built for an older Hearthscale" from `entry.api` and
+offering no Install button,
 detail rendering the entry's `facts` through the existing `settings/Facts.tsx`
 before any download, the provenance line of D4, Install with the recommended
 rows the user may keep or clear, the four install phases as text in a
@@ -1430,7 +1469,10 @@ drawn with `SettingRow`, `Button`, `Notice` and `Card`.
 *Verify:* click the sidebar row, search, open an entry, read the same fact
 lines the enable card will show and the provenance line beside them, install,
 and see the app row offer an update after the seed advances; confirm the phases
-read as words and no progress bar was drawn. Then install Ash from the seed and
+read as words and no progress bar was drawn. Put a `javascript:` icon and an
+inline `<script>` inside a seed row's SVG; the row draws the role mark, and
+nothing runs. Raise and lower a seed row's `api` by one and read both lines, with
+no Install button in either state and no download attempted. Then install Ash from the seed and
 confirm the artifacts plugin is offered as a row under Install, that a kept row
 installs before Ash does and appears under Plugins, and that a cleared one is a
 line on Ash's page instead — the attachment those rows exist for is slice 11's,
@@ -1438,9 +1480,10 @@ and is verified there. Finally pull the network cable on a scratch data root: th
 rows list with their icons, Install shows the one line, and the shell stays
 usable with no app installed.
 
-**8. The registry repository, the crawler and the hosted schema. [blocked: the
-`hearthscale/registry` repository, and the registry GitHub App with its private
-key in that repository's secrets]**
+**8. The registry repository, the crawler and the compiled catalogue. [blocked:
+the `hearthscale/registry` repository, the registry GitHub App with its private
+key in that repository's secrets, and the `apps.hearthscale.com` DNS record
+pointing at that repository's Pages site]**
 *Goal:* anyone can publish, from a public or a private repository.
 *Changes:* the public `hearthscale/registry` repository holding
 `registry/<id>.json`, `status.json` and the mirrored artifacts on its own
@@ -1453,10 +1496,10 @@ write) and the compile step that publishes
 `consentedFacts` and its one duplicated `isPlugin` line; in this repository,
 `apps/hearthp/src/cli.ts` (`doctor` fails a bundle importing anything but
 `@hearthscale/app` and Node core), `packages/app-sdk/app.schema.json`
-regenerated from the contract and served at
-`https://apps.hearthscale.com/app.schema.json`,
-`tools/create-hearthscale-app/index.mjs` pointed at it, and
-`bundled/registry.json` **regenerated** from the compiled file — the same rows
+regenerated from the contract — the schema is served at the `$id` it already
+carries (`app.schema.json:3`), by plan 11 slice 8, which copies it into the
+landing's `dist/` at build time; this plan regenerates the file and hosts nothing
+— and `bundled/registry.json` **regenerated** from the compiled file — the same rows
 slice 3 wrote by hand, now produced by the crawler from Ash's and its plugins'
 own repositories rather than created for the first time, with the seed's icons
 inlined as `data:` URLs by that regeneration, because the seed is exactly the
@@ -1465,7 +1508,7 @@ publishes to npm in this slice, because an author outside this repository cannot
 build against it otherwise.
 *Verify:* install the App on a **private** repository, `hearthscale pack` the
 scaffold app, publish a release with the zip attached, wait one cycle, and
-confirm the entry appears with `source.visibility: "private"` and no `repo`,
+confirm the entry appears with no `repo` and the card reads "source not public",
 the artifact and the icon mirrored on the registry's own release, and the sha256
 computed by the crawler; install it from the Marketplace on this machine over the
 mirrored URL and read its icon on the card before the download.
@@ -1521,7 +1564,10 @@ instead of failing mid-turn.
 **11. The `schedules` plugin and `recommends` as the attachment. [agent]**
 *Goal:* Simon's central point for schedules across agents, reached without the
 platform naming an app.
-*Changes:* new `bundled/schedules/{app.json,backend.js}`, so **the one sentence
+*Changes:* in Ash's repository, `recommends` gains `schedules`, released as a new
+version; `bundled/registry.json`'s Ash row is rewritten from that release, so its
+`facts` carry the `recommends:schedules` line the enable card draws; new
+`bundled/schedules/{app.json,backend.js}`, so **the one sentence
 about what `installBundledApps` installs is written here and quoted nowhere
 else: the browser and the `schedules` plugin, and nothing else may join them**
 (2026-09-06 — every first-party plugin that is not platform-level is a registry
@@ -1562,11 +1608,20 @@ chat model — it does not fit, so switch tools off on the connector page until 
 turn runs, and confirm the same list needs nothing switched off on a
 large-context model.
 
-**13. The publishing page and the developer policies. [agent]**
+**13. The publishing page and the developer policies. [blocked: the
+`hearthscale/registry` repository of slice 8]**
 *Goal:* the store says exactly what it does and does not claim.
-*Changes:* the registry repository README and the publishing page — the three
-author steps, the `Contents: read` disclosure and the "a private repository is
-not a private app" paragraph, both in the first screen; the developer policies
+*Changes:* the `hearthscale/registry` repository README — the three author steps,
+the `Contents: read` disclosure and the "a private repository is not a private
+app" paragraph, both in the first screen — and the same text handed to plan 11 as
+the publishing half of `apps/landing/docs/marketplace.md`, which 11-9 places. No
+page in `apps/landing` is written here. Two strings this plan writes and plan 11
+places go with it: the `docs/privacy.md` sentence saying the catalogue and the
+pictures beside it are fetched from a host that keeps an access log Hearthscale
+does not control, and that the periodic fetch runs only while something from the
+catalogue is installed (11-10); and the `docs/connectors.md` sentence saying a
+server that accepts only a client secret cannot be added, with Slack named (11-9).
+Then the developer policies
 (no telemetry, no obfuscation, disclosed network use, removal on violation),
 published and not agreed to; the provenance-line copy; the `removed` list, the
 deletion of a removed entry's mirrored asset, and the one line an installed
@@ -1590,12 +1645,17 @@ named in the build-order tag of the slice that waits on it.
 
 Each statement below is false once this plan is built. What replaces it is in
 the Design decision named beside it; nothing here proposes wording for the older
-document. Once the launch plan is approved, `PLATFORM.md` and `DESKTOP.md` are
+document. The launch plan is approved: `PLATFORM.md` and `DESKTOP.md` are
 archived under `docs/archive/` and `docs/launch/` is the plan of record
 (2026-09-06), so this list is the record of what those documents said while they
 were canon.
 
 **`docs/archive/PLATFORM.md`**
+
+- §5.1 (`docs/archive/PLATFORM.md:505-521`), the data-root layout: it lists
+  neither `<data>/market.json`, the catalogue cache and the installed list, nor
+  `<data>/market-staging/`, which is outside the watched apps tree on purpose
+  (D2, D3).
 
 - §1: "We host nothing on the hot path; the two things we host — the device
   directory and the hash-pinned OAuth client document (§8) — carry no
