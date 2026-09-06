@@ -625,7 +625,7 @@ connect-src 'self' <manifest disclosures.network…>
   to Anthropic's separate-origin design (own partition, own CSP, bridge only).
 
 - **The browser is already an app-published connector**, which is the template.
-  `docs/PLATFORM.md` §7.11: the browser is a *plugin* (`isPlugin`,
+  `docs/archive/PLATFORM.md` §7.11: the browser is a *plugin* (`isPlugin`,
   `packages/contract/src/app.ts`) that `publishes: { connector: 'browser' }` over
   a third transport `{ kind: 'app', app }`; "the providing app's enablement is the
   connector's lifecycle, tool calls ride the existing app-host channel, and the

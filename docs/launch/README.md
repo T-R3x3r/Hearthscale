@@ -105,7 +105,7 @@ And, in the same standing:
   CI on this branch until plan 10 slice 8 adds the release workflow and slice 9
   restores the deploy workflow; neither runs tests.
 - **The older documents do not bind, and they are archived when this plan is
-  approved.** `docs/PLATFORM.md` and `docs/DESKTOP.md` are the pre-launch plans
+  approved.** `docs/archive/PLATFORM.md` and `docs/archive/DESKTOP.md` are the pre-launch plans
   of record; where a launch plan contradicts one, the launch plan is what is
   built, and the plan lists the statement it supersedes rather than proposing an
   amendment. No decision number is allocated in either document. On the day the
@@ -993,7 +993,7 @@ in either document. Both documents are archived under `docs/archive/` on the day
 this plan is approved, so this list is a **record** of what a reader must not
 carry forward, and no slice carries an editing chore for it.
 
-### `docs/PLATFORM.md`
+### `docs/archive/PLATFORM.md`
 
 | Section | The statement that becomes false | Plan |
 | --- | --- | --- |
@@ -1041,7 +1041,7 @@ carry forward, and no slice carries an editing chore for it.
 | §16 (:2151) | "send mail → a card, unless the skip is set" | 05 |
 | §17 (:2323-2326) | "Not adopted: approvals are two-state with one skip"; the scheduler as core-only; the per-file `sha256.json` | 05, 07 |
 
-### `docs/DESKTOP.md`
+### `docs/archive/DESKTOP.md`
 
 | Where | The statement that becomes false | Plan |
 | --- | --- | --- |

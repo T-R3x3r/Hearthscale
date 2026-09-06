@@ -1920,7 +1920,7 @@ unchanged.
 Each line is a statement in one of the three older documents that this plan
 makes false, with where it sits. Nothing here proposes replacement wording.
 
-**`docs/PLATFORM.md` §1.**
+**`docs/archive/PLATFORM.md` §1.**
 
 - Line 84, the disclosure ladder: "An app-declared cloud provider: opt-in,
   marked in the model list and on every turn." No app declares a provider; a
@@ -1931,17 +1931,17 @@ makes false, with where it sits. Nothing here proposes replacement wording.
   brings a runtime that reports no window states one. What stays true, and what
   §1 is amended to, is that nobody is asked about a model Hearthscale ships.
 
-**`docs/PLATFORM.md` §2.**
+**`docs/archive/PLATFORM.md` §2.**
 
 - Line 151: "The **noun budget is eleven**: App, Session, Entry, Tool, Ask,
   Grant, Principal, Connector, Event, Skip, Run." Provider is a twelfth, and §2's
   own twelfth-noun test is answered above.
 
-**`docs/PLATFORM.md` §5.2.** The `assistant` entry's field list carries no
+**`docs/archive/PLATFORM.md` §5.2.** The `assistant` entry's field list carries no
 `usage`, and the `compaction` entry's carries no `inference`. This plan writes
 both, so the lists are short by one field each.
 
-**`docs/PLATFORM.md` §6.3.**
+**`docs/archive/PLATFORM.md` §6.3.**
 
 - Line 768, the Inference row: "`GET /inference/health`, `GET /inference/models`,
   `GET /inference/usage` (relayed from `hearthd`, §10)." Two of the three are
@@ -1950,7 +1950,7 @@ both, so the lists are short by one field each.
 - Line 773: "About 55 routes. Growth happens under `/app/<id>/…`, never in the
   core table." The core table grows by one group, for a noun the runtime owns.
 
-**`docs/PLATFORM.md` §7.2.**
+**`docs/archive/PLATFORM.md` §7.2.**
 
 - Line 943, the manifest table: "`models`, `providers` — as the inference
   contract defines." Both are deleted from the manifest: an app declares no
@@ -1963,7 +1963,7 @@ both, so the lists are short by one field each.
   machine's keychain without passing through the app." A provider key is the
   platform's, in its own keychain namespace, and never reaches `hearthd`.
 
-**`docs/PLATFORM.md` §8.** Lines 1606-1610: "MCP is the outward boundary only…
+**`docs/archive/PLATFORM.md` §8.** Lines 1606-1610: "MCP is the outward boundary only…
 An inward tools-only MCP tier stays shelved with a named trigger: the first app
 whose author cannot write TypeScript." Slice 8 runs one inward MCP server, as a
 per-turn adapter reachable only by the child the core spawned, exposing that
@@ -1971,7 +1971,7 @@ turn's tools and gone when it ends. §8 records it as one named exception with
 that confinement written down (decided 2026-09-06), and the shelved tier keeps
 its trigger.
 
-**`docs/PLATFORM.md` §10.**
+**`docs/archive/PLATFORM.md` §10.**
 
 - Line 1717: "Apps reach models through `ctx.models` and nothing else. There is
   no provider registration API." `ctx.models` is deleted, so apps reach models
@@ -1992,7 +1992,7 @@ its trigger.
   with the router app." The taxonomy is decided here, in the core: five provider
   kinds, three model kinds, two roles.
 
-**`docs/DESKTOP.md`.** Line 245: "The `Providers` page stays read-only." It is
+**`docs/archive/DESKTOP.md`.** Line 245: "The `Providers` page stays read-only." It is
 read-write for the providers the user brought, and read-only only for the
 `hearthd` rows.
 

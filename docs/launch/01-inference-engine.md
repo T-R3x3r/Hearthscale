@@ -1421,7 +1421,7 @@ These statements in the three older documents become false when this plan is
 built. They are listed, not amended: what replaces each is the Design section
 above.
 
-**`docs/PLATFORM.md` §1, "What Hearthscale is"** — *"They do not pick models,
+**`docs/archive/PLATFORM.md` §1, "What Hearthscale is"** — *"They do not pick models,
 quantizations or context sizes; they install one app and it works."* The
 dashboard is a surface of the same product, opened by an icon this plan puts in
 the desktop's top row, and it offers a Hugging Face search with a quantisation
@@ -1429,13 +1429,13 @@ choice, a per-model context length and an engine selection. What stays true is
 narrower: the default path picks nothing, and the dashboard is a place a person
 opens on purpose.
 
-**`docs/PLATFORM.md` §10, first bullet** — *"The core holds one
+**`docs/archive/PLATFORM.md` §10, first bullet** — *"The core holds one
 `InferenceProvider` per configured inference client and the model catalogue from
 `hearthd`'s control API."* There is one merged catalogue, each row carrying its
 own provider id, and the core resolves a role or an id to a row before the first
 token of a turn.
 
-**`docs/PLATFORM.md` §10** — *"The context length used by budgets is the
+**`docs/archive/PLATFORM.md` §10** — *"The context length used by budgets is the
 engine's effective value, never the catalogue's claim"* (PLATFORM.md:1742) names
 one number where there are three. A row carries what the weights support, what
 the residency plan resolved and will ask for, and — only while it is loaded —
@@ -1443,29 +1443,29 @@ what the engine allocated. A row that carries neither of the last two has no
 window at all, and the turn fails rather than composing against a number nobody
 agreed to.
 
-**`docs/PLATFORM.md` §10, opening** — *"Apps reach models through `ctx.models`
+**`docs/archive/PLATFORM.md` §10, opening** — *"Apps reach models through `ctx.models`
 and nothing else"*, and the whole **"App-declared models are second-class on
 purpose"** bullet with its app-declared cloud providers. `ctx.models`,
 `AppModel`, `AppProvider` and the manifest fields are deleted; an app declares
 a requirement — a kind and the capabilities it needs — reaches a model only
 through a session turn, and brings none of its own.
 
-**`docs/PLATFORM.md` §10** — *"The generation request carries a stable session
+**`docs/archive/PLATFORM.md` §10** — *"The generation request carries a stable session
 key so `hearthd` can pin a session to an engine slot"* (PLATFORM.md:1765) is
 true only if slice 2's bench check chooses the pinned slot. If the engine's own
 prompt cache wins, no such field exists and the sentence goes.
 
-**`docs/PLATFORM.md` §10** — *"Voice is a v0.5 capability; the `parts` shape
+**`docs/archive/PLATFORM.md` §10** — *"Voice is a v0.5 capability; the `parts` shape
 (§5.2) reserves its place"* (PLATFORM.md:1775). No voice capability ships, in
 any version numbered here; the `parts` shape stands for images.
 
-**`docs/PLATFORM.md` §10** — nothing in it says where the residency plan's
+**`docs/archive/PLATFORM.md` §10** — nothing in it says where the residency plan's
 memory arithmetic comes from, and this plan makes it the engine's `--fit`,
 measured against free device memory, with no written estimate anywhere; and
 nothing in it splits `hearthd`'s HTTP surface, which this plan divides into a
 contract plane a granted peer may reach and a local plane it may not.
 
-**`docs/PLATFORM.md` §6.3, the relay table** (PLATFORM.md:768) — *"`GET
+**`docs/archive/PLATFORM.md` §6.3, the relay table** (PLATFORM.md:768) — *"`GET
 /inference/health`, `GET /inference/models`, `GET /inference/usage` (relayed
 from `hearthd`, §10)"*. `/control/usage` does not exist and never did, so the
 `usage` relay is deleted; `/inference/models` returns the merged catalogue;
@@ -1473,17 +1473,17 @@ from `hearthd`, §10)"*. `/control/usage` does not exist and never did, so the
 route; the platform subscribes to an event stream instead of polling; and an
 image request answers a job id, because a render is minutes long.
 
-**`docs/PLATFORM.md` §6.4, the event table** (PLATFORM.md:816) lists
+**`docs/archive/PLATFORM.md` §6.4, the event table** (PLATFORM.md:816) lists
 `model/residency` as a server-scope event. No `PlatformEvent` member admits it,
 so the row describes a frame no type has. This plan adds the frame and the
 emitter behind it.
 
-**`docs/PLATFORM.md` §11** — *"The linking client moves from `hearthd/link.rs`
+**`docs/archive/PLATFORM.md` §11** — *"The linking client moves from `hearthd/link.rs`
 into `hearthp`"* (PLATFORM.md:1812). Each program links its own identity: a
 device token is bound to the key that signed for it, and a machine that runs
 only the engine has no `hearthp` to link on its behalf.
 
-**`docs/PLATFORM.md` §14, Open** — *"Reference machines and tier-bundle
+**`docs/archive/PLATFORM.md` §14, Open** — *"Reference machines and tier-bundle
 contents"* (PLATFORM.md:2174) and *"The server app's UI stack (Tauri today)"*
 (PLATFORM.md:2183) are no longer open: slice 13 fixes the tiers and the
 reference machines, and the UI stack closes as **Tauri, decided** — the shell at
@@ -1492,7 +1492,7 @@ caption buttons and glass match the client's.
 *"Embeddings: per model or one resident small model"* (PLATFORM.md:2176) stays
 open, and this plan builds neither the choice nor the route.
 
-**`docs/PLATFORM.md` §13, Build status** — its record of the inference plane is
+**`docs/archive/PLATFORM.md` §13, Build status** — its record of the inference plane is
 overtaken: `probe.rs`, the per-model spawn supervisor, `/control/bundle` and the
 permissive CORS layer are gone, and `model/residency` gains both a type and an
 emitter. The §10 remote engine stays unverified for want of a second machine.
@@ -1503,7 +1503,7 @@ measurably beats llama.cpp's Metal backend on the mid tier's reference
 machine"* keeps its shape but gains a sharper test — prefill included, on a Mac
 in the reference set — and the reference set is no longer an open question.
 
-**`docs/DESKTOP.md`** — nothing in it is made false by this plan. The
+**`docs/archive/DESKTOP.md`** — nothing in it is made false by this plan. The
 `Providers` page keeps its name and stays read-only about every `hearthd` row;
 what changes on that page is category 02's, not this plan's.
 

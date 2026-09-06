@@ -104,7 +104,7 @@ build, so nothing at launch reads a `build` field and nothing draws the card.
 
 ### Canon, and where the shipped shape has already left it
 
-From `_research/codebase-canon-digest.md` §10 and `docs/PLATFORM.md` §1, §3.3,
+From `_research/codebase-canon-digest.md` §10 and `docs/archive/PLATFORM.md` §1, §3.3,
 §3.5, §14, §15:
 
 - §1: **"Three programs, two downloads, and a headless install."** The desktop
@@ -2054,7 +2054,7 @@ archived under `docs/archive/` and `docs/launch/` becomes the plan of record
 (decided 2026-09-06); this list is what each of them says that a reader must
 not carry forward.
 
-### `docs/PLATFORM.md`
+### `docs/archive/PLATFORM.md`
 
 - §1, line 44 — **"Three programs, two downloads, and a headless install."**
   The launch is a client download and a Hearthscale Server download per
@@ -2102,7 +2102,7 @@ not carry forward.
 - §14, line 2191 — **"The Windows code-signing certificate"** as blocked on a
   human. The purchase is decided; only the account creation remains.
 
-### `docs/DESKTOP.md`
+### `docs/archive/DESKTOP.md`
 
 - Slice 2, lines 312-313 — **"The three General rows (launch at login, start
   minimized, automatic updates) stay as `comingSoon` rows with no state and no

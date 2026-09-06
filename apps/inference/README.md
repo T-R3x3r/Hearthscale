@@ -1,7 +1,7 @@
 # Hearthscale inference client
 
 The inference plane as its own program, in Rust. It is a separate project from
-the platform daemon and the desktop client (`docs/PLATFORM.md` §1) and is
+the platform daemon and the desktop client (`docs/archive/PLATFORM.md` §1) and is
 shelved while the platform is rebuilt; only its contract matters to the
 platform. It ships in the **server app** download together with its own
 dashboard UI, and in the default download beside the desktop app.
@@ -14,7 +14,7 @@ dashboard UI, and in the default download beside the desktop app.
   account linking against the device directory.
 - **`shell`** — the Tauri shell: tray, consent dialogs, a dashboard with the
   model states, the account card, and a plugin panel runtime. The UI stack of
-  the server app is open (`docs/PLATFORM.md` §14).
+  the server app is open (`docs/archive/PLATFORM.md` §14).
 
 It serves requesters exclusively through `packages/contract`. Same-machine
 discovery uses the well-known loopback port, never the directory service, and

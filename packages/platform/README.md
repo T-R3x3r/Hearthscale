@@ -1,6 +1,6 @@
 # @hearthscale/platform — identity, consent, the session API
 
-The platform (`docs/PLATFORM.md` §12): everything between the engine and a
+The platform (`docs/archive/PLATFORM.md` §12): everything between the engine and a
 surface. It becomes the `hearthp` daemon's body; today the desktop's main
 process hosts it in-process, and `dev/serve.ts` runs it headless.
 

@@ -44,7 +44,7 @@ and state the constraints his design cannot break.
 
 ## Where we stand
 
-Sources: `docs/PLATFORM.md` §3.5, §14 and §15; `_research/codebase-canon-digest.md`
+Sources: `docs/archive/PLATFORM.md` §3.5, §14 and §15; `_research/codebase-canon-digest.md`
 §§ on §3.5 and §14; `_research/codebase-desktop-shell.md`;
 `_research/ext-sandbox-mac-linux.md` §4.4; `_research/ext-custom-installers.md`;
 and the launch plans 01, 03, 04, 05, 07 and 10. Every file and line below was
@@ -425,7 +425,7 @@ slice 1.**
 list is therefore a **record of what was retired**, not a to-do list, and no
 slice below carries an editing chore.
 
-### `docs/PLATFORM.md`
+### `docs/archive/PLATFORM.md`
 
 | Section | What becomes false |
 | --- | --- |
@@ -434,7 +434,7 @@ slice below carries an editing chore.
 | §14, line 2201-2203 | *"The design pass for the installer and the onboarding flow (the elevated step, self-pairing the supervising desktop, the chat app's enable card, the model-bundle choice, the data-root location check)"* — the pass has an owner and a date: plan 12 slice 1, covering both halves. Its contents were already wrong for the same four reasons. |
 | §13 | Build status: first-run onboarding moves from "no owner" to a named surface with its two slices. |
 
-### `docs/DESKTOP.md`
+### `docs/archive/DESKTOP.md`
 
 Nothing. It is an older document that the launch plans supersede as a whole, and
 this plan allocates no decision number.

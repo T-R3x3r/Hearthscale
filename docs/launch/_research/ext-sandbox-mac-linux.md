@@ -300,7 +300,7 @@ The vendor's instructions: `apt-get install bubblewrap socat` /
 `dnf install bubblewrap socat` / `pacman -S bubblewrap`, with ripgrep from the
 distribution.
 
-> **Canon correction.** `PLATFORM.md` §9 (`docs/PLATFORM.md:1621`, the bundled
+> **Canon correction.** `PLATFORM.md` §9 (`docs/archive/PLATFORM.md:1621`, the bundled
 > provider bullet) states: *"Linux bubblewrap plus seccomp, **with static
 > binaries bundled so no `apt install` is asked of the user**"*. At 0.0.74 that
 > is true of `apply-seccomp` **only**. `bwrap`, `socat` and `rg` are resolved

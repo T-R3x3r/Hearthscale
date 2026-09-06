@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 See [`AGENTS.md`](AGENTS.md) for the full guide: the layout, the commands and
-the decided canon. The plan is [`docs/PLATFORM.md`](docs/PLATFORM.md). The
+the decided canon. The plan is [`docs/launch/`](docs/launch/). The
 rules below are the ones that must never be missed.
 
 ## Code principles
@@ -53,15 +53,14 @@ implements it and is the only source of UI components. Every icon comes from
 Remix Icon (https://remixicon.com/), named in `packages/ui/src/shell-icons.tsx`,
 never drawn by hand.
 
-**Three documents are canon**: `docs/PLATFORM.md` (the platform plan, dated
-decisions, the build order, what is open), `docs/DESKTOP.md` (the desktop
-client plan: the shell, its settings, sidebar and transcript, and the platform
-pieces those need) and `docs/SOMEDAY.md` (deferred ideas with their triggers).
-`docs/launch/` holds the pre-launch plan: its README is the build order, its
-numbered files are the category plans, and `OPEN-QUESTIONS.md` is what the
-user must still decide. It proposes; nothing in it is decided until a slice
-lands and writes its canon changes into the three documents. Nothing else in
-`docs/` exists. A decision that is in neither plan is not decided.
+**The plan of record is `docs/launch/`**: its `README.md` is the build order,
+`01-…` to `12-…` are the category plans, and `OPEN-QUESTIONS.md` records every
+decision with its date. `docs/SOMEDAY.md` holds deferred ideas with their
+triggers. `docs/archive/` holds `PLATFORM.md` and `DESKTOP.md`, replaced on
+2026-09-06; nothing in the archive binds a slice, and nothing is written back
+into it. A decision that is in no plan is not decided. Nothing else in `docs/`
+exists.
 
-**Pricing and legal are the open areas** and must not be assumed. Everything
-`PLATFORM.md` decides is settled — follow it rather than re-deciding.
+**Pricing is the open area** and must not be assumed; there are no legal
+gates. Everything a launch plan decides is settled — follow it rather than
+re-deciding.

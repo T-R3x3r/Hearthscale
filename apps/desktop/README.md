@@ -7,7 +7,7 @@ in-process; the renderer is a client of the session API, reached with the
 keychain token handed over IPC. Every app's UI runs in its own realm: a
 `WebContentsView` per app (`src/main/realms.ts`), whose preload exposes the
 §7.4 bridge and whose requests the main process stamps with the app — the
-token never enters an app's document. `docs/PLATFORM.md` finishes the move:
+token never enters an app's document. `docs/archive/PLATFORM.md` finishes the move:
 the client reaches a platform on another machine over iroh with no renderer
 change beyond the URL (Slice 6).
 

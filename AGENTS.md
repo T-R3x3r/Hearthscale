@@ -12,14 +12,14 @@ here.
 There are **no CI workflows**. Nothing is checked automatically — run the
 commands below yourself.
 
-**Three documents are canon.** [`docs/PLATFORM.md`](docs/PLATFORM.md) is the
-platform plan: the architecture, every dated decision, the build order, what is
-open and what is blocked on a human. [`docs/DESKTOP.md`](docs/DESKTOP.md) is
-the desktop client plan: the shell, its settings surface, sidebar and
-transcript, and the platform pieces those need, with its own dated decisions
-and build order. [`docs/SOMEDAY.md`](docs/SOMEDAY.md) holds deferred ideas
-with the trigger that would move each into a plan. [`docs/launch/`](docs/launch/) holds the pre-launch plan: a build order, twelve
-category plans, the open questions and their research — proposals, decided only when a slice lands its canon changes. Nothing else in `docs/` exists, and a decision that is in neither plan is not decided. The
+**The plan of record is [`docs/launch/`](docs/launch/).** Its `README.md` is the
+build order, `01-…` to `12-…` are the category plans, and `OPEN-QUESTIONS.md`
+records every decision with its date. [`docs/SOMEDAY.md`](docs/SOMEDAY.md) holds
+deferred ideas with the trigger that would move each into a plan.
+[`docs/archive/`](docs/archive/) holds `PLATFORM.md` and `DESKTOP.md`, the plans
+this one replaced on 2026-09-06; each launch plan ends with the list of their
+statements it supersedes, and nothing in the archive binds a slice. A plan
+decides by title inside its own file, and a decision that is in no plan is not decided. Nothing else in `docs/` exists. The
 design vocabulary's source of truth is [`.design-sync/`](.design-sync/);
 [`packages/ui`](packages/ui/src) implements it.
 
@@ -138,7 +138,7 @@ examples/
 tools/
   create-hearthscale-app/
                The scaffolder: the smallest app that runs.
-docs/          PLATFORM.md, DESKTOP.md, SOMEDAY.md and launch/ (the pre-launch plan and its research). Nothing else.
+docs/          launch/ (the plan of record and its research), SOMEDAY.md, and archive/ (PLATFORM.md and DESKTOP.md, replaced 2026-09-06). Nothing else.
 web/brand/     Brand assets: the mark, the icon set, and the scripts that regenerate them.
 infra/caddy/   The public router container for the site and the api.
 .design-sync/  The design system's vocabulary and conventions — the source of truth.
@@ -176,7 +176,7 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
 
 **Respect these. Do not re-open them; do not invent the rest.**
 
-1. **The plan** — [`docs/PLATFORM.md`](docs/PLATFORM.md), decided 2026-09-01.
+1. **The plan** — [`docs/launch/`](docs/launch/), decided 2026-09-06, over [`docs/archive/PLATFORM.md`](docs/archive/PLATFORM.md) of 2026-09-01 where the two agree.
    Three programs (the desktop client, the `hearthp` platform daemon, the
    `hearthd` inference daemon), two downloads; apps as separate programs inside
    the platform; one kind of paired surface with full authority; silent reads
@@ -207,14 +207,14 @@ user-facing surface.
 
 ## Conventions
 
-- **Decisions live in `docs/PLATFORM.md` or `docs/DESKTOP.md`, dated.** A
-  platform decision goes to `PLATFORM.md` (strike it from §14); a client
-  decision goes to `DESKTOP.md` §1; where a client decision changes a
-  `PLATFORM.md` reference table, that table gets a one-line pointer. A
-  deferred idea goes to `docs/SOMEDAY.md` with its trigger. The pre-launch
-  plan in `docs/launch/` proposes; a proposal becomes a decision only when the
-  slice that builds it writes the change into one of those three files, dated.
-  No other planning documents are created.
+- **Decisions live in `docs/launch/`, stated by title and dated.** A decision
+  goes into the plan that owns it, and `OPEN-QUESTIONS.md` records the answer
+  that made it; nothing is written back into `docs/archive/`, ever. A deferred
+  idea goes to `docs/SOMEDAY.md` with its trigger. When a slice finds its plan
+  wrong, the plan is corrected in the same commit, dated, before the code
+  lands; a slice never builds what its plan does not say. No other planning
+  documents are created, and no decision number is allocated anywhere: a
+  decision is named by its title and the plan that holds it.
 - **Brand changes go through `web/brand/`**: everything visual is regenerable
   from `web/brand/mark.svg` plus the two gradient stops.
 - **`packages/contract` is hand-mirrored in Rust.** The TypeScript shapes in

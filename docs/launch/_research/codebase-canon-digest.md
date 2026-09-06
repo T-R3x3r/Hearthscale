@@ -10,7 +10,7 @@ Sources, all read in full:
 
 Rule that governs the whole digest, `AGENTS.md:15-22`:
 
-> **Three documents are canon.** [`docs/PLATFORM.md`](docs/PLATFORM.md) is the platform plan… [`docs/DESKTOP.md`](docs/DESKTOP.md) is the desktop client plan… [`docs/SOMEDAY.md`](docs/SOMEDAY.md) holds deferred ideas with the trigger that would move each into a plan. Nothing else in `docs/` exists, and **a decision that is in neither plan is not decided.**
+> **Three documents are canon.** [`docs/archive/PLATFORM.md`](docs/archive/PLATFORM.md) is the platform plan… [`docs/archive/DESKTOP.md`](docs/archive/DESKTOP.md) is the desktop client plan… [`docs/SOMEDAY.md`](docs/SOMEDAY.md) holds deferred ideas with the trigger that would move each into a plan. Nothing else in `docs/` exists, and **a decision that is in neither plan is not decided.**
 
 And `AGENTS.md:201-203`:
 

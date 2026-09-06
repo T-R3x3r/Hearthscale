@@ -443,7 +443,7 @@ Verified constraints from this repository:
   surface: "The inference client serves these shapes on OpenAI-compatible
   routes (`/v1/chat/completions`, `/v1/models`, `/v1/embeddings`,
   `/v1/images/generations`, **`/v1/audio/*`**)".
-- **[V]** `docs/PLATFORM.md` §10: "**Voice is a v0.5 capability**; the `parts`
+- **[V]** `docs/archive/PLATFORM.md` §10: "**Voice is a v0.5 capability**; the `parts`
   shape (§5.2) reserves its place; recordings live in `sessions/<id>/files/`
   under the artifact budget; formats, streaming events and the first surface
   stay open."

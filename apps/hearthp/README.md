@@ -1,6 +1,6 @@
 # hearthp — the `hearthscale` CLI
 
-The developer loop and the person-run checks of `docs/PLATFORM.md` §7.6. It
+The developer loop and the person-run checks of `docs/archive/PLATFORM.md` §7.6. It
 finds the running daemon through the discovery file and the keychain token;
 `dev` starts a scratch daemon under the OS temp path when none runs.
 

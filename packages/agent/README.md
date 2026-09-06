@@ -1,6 +1,6 @@
 # @hearthscale/agent — the engine
 
-The agent engine (`docs/PLATFORM.md` §12): the loop, the session log,
+The agent engine (`docs/archive/PLATFORM.md` §12): the loop, the session log,
 compaction and the core tools. No listener, no identity, no consent
 decisions — who may do what is decided in `@hearthscale/platform`, behind
 the `ToolGate` seam this package defines.

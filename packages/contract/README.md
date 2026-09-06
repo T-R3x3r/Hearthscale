@@ -15,7 +15,7 @@ wire vocabulary between the platform and every surface.
   `PLATFORM_API`, principals, grants, the skip, asks and their answers, the
   turn and platform events, the session shape, the `GET /hello` payload.
   Node-free, so browser renderers import it directly.
-- **App** (`src/app.ts`) — the app contract of `docs/PLATFORM.md` §7: the
+- **App** (`src/app.ts`) — the app contract of `docs/archive/PLATFORM.md` §7: the
   manifest schema (`parseAppManifest`), the consented facts, the catalog
   entry, the core-tool names.
 

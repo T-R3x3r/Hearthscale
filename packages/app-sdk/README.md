@@ -1,6 +1,6 @@
 # @hearthscale/app — the app contract
 
-The one package with a stability promise (`docs/PLATFORM.md` §7.5): the typed
+The one package with a stability promise (`docs/archive/PLATFORM.md` §7.5): the typed
 surface every app is built against. Types only until Slice 3 forks the first
 app host; `defineApp`, the `tool` helper and the esbuild preset land with it.
 

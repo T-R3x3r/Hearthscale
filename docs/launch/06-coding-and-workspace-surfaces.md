@@ -896,7 +896,7 @@ on anything outside the repository.
 These statements in the older documents become false when this plan lands. They
 are listed, not amended.
 
-**`docs/PLATFORM.md`**
+**`docs/archive/PLATFORM.md`**
 
 - §7.2, the `contributes` table (`:929`): `contributes.corePanels` is
   `('browser' | 'files' | 'preview')[]`. This plan deletes `'preview'`, which no
@@ -930,7 +930,7 @@ are listed, not amended.
   launch, so this plan's terminal sits outside a fence that exists, by decision,
   rather than outside one that is missing.
 
-**`docs/DESKTOP.md`**
+**`docs/archive/DESKTOP.md`**
 
 - `:152`: "`localStorage` holds only one window's view state (collapsed sidebar,
   open projects, unread marks)". The right panel's tabs per session join that

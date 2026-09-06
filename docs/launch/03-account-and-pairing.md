@@ -69,7 +69,7 @@ was re-read in the repository at HEAD `f7fbde2`.
 - §14 keeps open pricing, relay hosting, directory hosting and the operator
   console. This plan assumes none of them. §14's remaining line for this
   category — "The domain: registry lock and CAA, one decision for the api and
-  the OAuth client document" (`docs/PLATFORM.md:2198`) — is answered here: the
+  the OAuth client document" (`docs/archive/PLATFORM.md:2198`) — is answered here: the
   origin is the apex `https://hearthscale.com` (decided 2026-09-05).
 
 ### The cloud half — built, and deployed from `main`
@@ -236,7 +236,7 @@ answers on and the one the apex replaces. Its local routes are
 18. **No route removes a sibling device.** `directory.ts:50-58` revokes
     `self.id` only, and §11 fixes that as canon: the device token "authorizes
     exactly listing the account's devices and unlinking itself"
-    (`docs/PLATFORM.md:1808`).
+    (`docs/archive/PLATFORM.md:1808`).
 
 **Items 7 and 13 to 17 belong to plan 02's provider registry**, which replaces
 `packages/platform/src/inference.ts` with one record per provider, moves the
@@ -304,14 +304,14 @@ sentence is *the endpoint is bound to dial and accepts nothing* — not "the
 listener stays unbound", which is what the code would make false. §2 rule 14
 ("`hearthp` binds no iroh listener before… a written threat model for a
 full-authority remote surface exists. That is a rule, not a schedule item.",
-`docs/PLATFORM.md:147-149`) holds in substance because nothing can be dialled
+`docs/archive/PLATFORM.md:147-149`) holds in substance because nothing can be dialled
 *to*, and the plan says plainly that in the letter it no longer holds.
 
 **Launch accepts the publication, and says so where it starts (decided
 2026-09-05).** Adding a computer starts publishing this machine's relay URL and
 direct addresses to `dns.iroh.link`, which engages §1 ("Nothing leaves the
 machine unless the user made it so. No telemetry, ever.",
-`docs/PLATFORM.md:76-79`). It is accepted because **adding the computer is the
+`docs/archive/PLATFORM.md:76-79`). It is accepted because **adding the computer is the
 user act that starts it** and the platform publishes nothing before it: no
 listener binds, no packet is sent, and an install that never adds one never
 appears in n0's DNS. The Providers page carries that as one line of fact where
@@ -468,7 +468,7 @@ history, not a store any surface reads back.
 signed-out branch shows one **Continue with Google** button. §2 rule 13 lists
 "the api-served approval page" and "the server app's dashboard" among the four
 consumers rendering `packages/ui` outside the Electron client
-(`docs/PLATFORM.md:142-146`), so `link.ts:215-237`'s hand-written palette goes.
+(`docs/archive/PLATFORM.md:142-146`), so `link.ts:215-237`'s hand-written palette goes.
 
 **The page is a React render on the server, because `hs-*` class names carry no
 styling.** `packages/ui/dist/ui.css` holds no rule for `.hs-button`, `.hs-card`
@@ -605,7 +605,7 @@ call that can fail, not a fallback: nothing carries on with an invented store.
 
 **A device is removed only from itself.** §11 fixes the device token as
 authorizing "listing the account's devices and unlinking itself"
-(`docs/PLATFORM.md:1808`), and `directory.ts:50-58` implements exactly that.
+(`docs/archive/PLATFORM.md:1808`), and `directory.ts:50-58` implements exactly that.
 This plan does **not** widen it: no `DELETE /api/directory/device/:endpointId`,
 no sibling-row control in the menu, and no sentence anywhere promising that the
 Account menu prunes the list. The listing is read-only about other computers.
@@ -1297,7 +1297,7 @@ verified brand plus a privacy policy URL and a terms URL. Without verification
 the flow is capped and shows a warning screen to every new user. The URLs are
 `/legal/privacy/` and `/legal/terms/` on the same origin, written by whoever
 owns legal and linked unchanged from here.
-*The release script needs no new line:* `docs/PLATFORM.md:2158-2161` already
+*The release script needs no new line:* `docs/archive/PLATFORM.md:2158-2161` already
 carries "link this computer to an account → the approval page, then the device
 listed in `GET /account/directory`; unlink → gone from both".
 *Verified:* first the database, then the flow. List the objects in the
@@ -1358,63 +1358,63 @@ canon that AGENTS.md and CLAUDE.md name; `SOMEDAY.md` stays live (decided
 2026-09-06). Until then they are canon, so the lines below are what they say
 today that this plan makes false.
 
-### `docs/PLATFORM.md` §11 — the directory service
+### `docs/archive/PLATFORM.md` §11 — the directory service
 
 - "The linking client moves from `hearthd/link.rs` into `hearthp`. The device
   token moves into the keychain under a `core:` prefix and the JSON file is
-  deleted." (`docs/PLATFORM.md:1812-1814`) — each program links its own
+  deleted." (`docs/archive/PLATFORM.md:1812-1814`) — each program links its own
   identity, and `hearthd`'s token stays in a file beside `device.key`, the key
   it is bound to (E6, A4).
 - "the Account card is either unlinked (one 'Sign in and link' button) or
   linked (account name, the account's other computers, Unlink)"
-  (`docs/PLATFORM.md:1790-1792`) — there are four states, not two: linking, with
+  (`docs/archive/PLATFORM.md:1790-1792`) — there are four states, not two: linking, with
   a Cancel; and linked with the api unreachable, which shows no name at all
   because no device stores one (D1, B3).
 - "It has never run against the deployed api, because the api deploys from
-  `main` and this branch does not merge." (`docs/PLATFORM.md:1819-1822`) — the
+  `main` and this branch does not merge." (`docs/archive/PLATFORM.md:1819-1822`) — the
   branch merges to `main`, and slice 7 runs the whole flow against the deployed
   api.
 
-### `docs/PLATFORM.md` §6.3 — the route table
+### `docs/archive/PLATFORM.md` §6.3 — the route table
 
 - The Account group is exactly "`GET /account`, `POST /account/link`, `POST
-  /account/unlink`, `GET /account/directory`" (`docs/PLATFORM.md:769`). There is
+  /account/unlink`, `GET /account/directory`" (`docs/archive/PLATFORM.md:769`). There is
   a fifth: `DELETE /account/link` cancels a link in flight, mints nothing, and
   leaves the api's link id to expire (C).
 
-### `docs/PLATFORM.md` §2 rule 14 and §13 — the iroh listener
+### `docs/archive/PLATFORM.md` §2 rule 14 and §13 — the iroh listener
 
 - "`hearthp` binds no iroh listener before Slice 6, and none before a written
   threat model for a full-authority remote surface exists."
-  (`docs/PLATFORM.md:147-149`) — false in the letter once slice 6 lands: the
+  (`docs/archive/PLATFORM.md:147-149`) — false in the letter once slice 6 lands: the
   dial worker binds an endpoint. It advertises no ALPN and accepts nothing, so
   nothing can be dialled to, and the rule's substance holds (A2).
 - "**iroh remote surfaces are turned off.** … every entry point that launches
   the platform … passes `iroh: false`, pending the desktop pair-by-ticket UI and
-  the platform picker." (`docs/PLATFORM.md:1980-1983`) — adding a computer binds
+  the platform picker." (`docs/archive/PLATFORM.md:1980-1983`) — adding a computer binds
   a dial-only endpoint and publishes this machine's relay URL and direct
   addresses to `dns.iroh.link`, with no pair-by-ticket UI involved.
 - "`boot.ts` reads `<data>/inference.json` and dials a remote `hearthd` over
   iroh when it names one, but nothing writes that file"
-  (`docs/PLATFORM.md:1984-1986`) — **Add a computer** writes the record, and
+  (`docs/archive/PLATFORM.md:1984-1986`) — **Add a computer** writes the record, and
   plan 02 replaces that file with the provider registry.
 - "the platform's `/account/*` routes and the desktop Account card are not
   built … This blocks the account-wide memory app."
-  (`docs/PLATFORM.md:1973-1979`) — slices 3 and 5 build them, and the block
+  (`docs/archive/PLATFORM.md:1973-1979`) — slices 3 and 5 build them, and the block
   lifts.
 
-### `docs/PLATFORM.md` §14 — what is open
+### `docs/archive/PLATFORM.md` §14 — what is open
 
 - "The domain: registry lock and CAA, one decision for the api and the OAuth
-  client document." (`docs/PLATFORM.md:2198`) — the origin is decided: the apex
+  client document." (`docs/archive/PLATFORM.md:2198`) — the origin is decided: the apex
   `https://hearthscale.com`, with `app.` and `admin.` staying deleted.
 
-### `docs/DESKTOP.md`
+### `docs/archive/DESKTOP.md`
 
-- "The `Providers` page stays read-only." (`docs/DESKTOP.md:245`) — the page is
+- "The `Providers` page stays read-only." (`docs/archive/DESKTOP.md:245`) — the page is
   read-write, and this plan adds **Add a computer** to it (E5).
 - The not-built table's "Project memory | The account-wide memory app
-  (`PLATFORM.md` §11)" (`docs/DESKTOP.md:976`) — its trigger is met the moment
+  (`PLATFORM.md` §11)" (`docs/archive/DESKTOP.md:976`) — its trigger is met the moment
   slice 3 lands.
 
 ### `docs/SOMEDAY.md`

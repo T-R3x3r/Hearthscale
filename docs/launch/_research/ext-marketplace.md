@@ -43,7 +43,7 @@ the working tree. Everything marked *inferred* is my reading, not a quotation.
   (`apps/hearthp/src/cli.ts:539`). The per-app *workspace* is separate:
   `join(homedir(), 'Hearthscale', manifest.name)` (`apps.ts:191`).
 - `AppCatalogEntry.state` is `'found' | 'enabled' | 'needs-review' | 'quarantined'`.
-- `docs/PLATFORM.md` §7.6 already decides the producer side: *"`hearthscale pack`
+- `docs/archive/PLATFORM.md` §7.6 already decides the producer side: *"`hearthscale pack`
   produces the distributable folder plus a `sha256` manifest and the import
   list."* And §7.5: *"the shape that lets Obsidian be closed source, free and
   login-free with a large ecosystem, and it is why `packages/app-sdk` is the

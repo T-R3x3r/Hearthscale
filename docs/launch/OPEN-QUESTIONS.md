@@ -2866,7 +2866,7 @@ font, vendored into `packages/ui/src/fonts/` with its OFL notice as
 
 ### Q77. Which fixed face does the wordmark wear?
 
-**Why it matters.** `docs/DESKTOP.md:306-308` decides the wordmark is set in
+**Why it matters.** `docs/archive/DESKTOP.md:306-308` decides the wordmark is set in
 `--font-brand`, "the product's own face, and never follows the interface font".
 That line stands and is not up for amendment: neither Q76, nor a drop-in font
 set, nor a theme ever moves the wordmark. Today `--font-brand` is a copy of the

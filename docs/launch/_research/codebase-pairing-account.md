@@ -14,7 +14,7 @@ This digest answers five questions for a planner who will not read the code:
 
 ## 1. Canon that binds this topic (verbatim)
 
-### 1.1 `docs/PLATFORM.md` §2 rules 3, 4 and 14
+### 1.1 `docs/archive/PLATFORM.md` §2 rules 3, 4 and 14
 
 > 3. **Pairing is the only act that creates authority, and it happens on the platform machine.** A paired surface has full authority — a remote desktop and a local desktop are the same kind of thing. No wire message pairs a surface; nothing a surface says widens what pairing gave it.
 > 4. **Every call carries a principal.** A surface, an app, or the core. The core knows the principal from the channel — the fork IPC channel for an app, the keychain token for the local desktop, the peer key for an iroh connection — never from a token the caller could copy.
@@ -129,7 +129,7 @@ This digest answers five questions for a planner who will not read the code:
 - "**Compute sharing across people.**" — unsolved disclosure; "_Constraint carried now:_ no copy describes it as a capability." (lines 132-137)
 - "**Enterprise and a multi-user edition.** [...] a redesign, not a feature." (lines 139-142)
 
-`docs/DESKTOP.md` has no decision on a Devices page or an Account card. Its §4 table lists "Cross-surface unread state — A second paired surface ships; it needs a read cursor per surface and session." (line 974) and "Project memory — The account-wide memory app (`PLATFORM.md` §11)." (line 976). Its settings nav (D1, line 325) is: General, Appearance, Keybindings, Providers, Connectors, Permissions, Schedules; "The `Providers` page stays read-only" (line 245).
+`docs/archive/DESKTOP.md` has no decision on a Devices page or an Account card. Its §4 table lists "Cross-surface unread state — A second paired surface ships; it needs a read cursor per surface and session." (line 974) and "Project memory — The account-wide memory app (`PLATFORM.md` §11)." (line 976). Its settings nav (D1, line 325) is: General, Appearance, Keybindings, Providers, Connectors, Permissions, Schedules; "The `Providers` page stays read-only" (line 245).
 
 ---
 

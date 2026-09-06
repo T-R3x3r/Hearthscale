@@ -84,14 +84,14 @@ group whose rows all filtered out.
 `plugin`, `marketplace`). `publishes`, `connectors` and `plugin` all resolve to
 `PlugGlyph`; `app` and `providers` both resolve to `PackageGlyph`.
 
-The older desktop plan names three sections. `docs/DESKTOP.md:24-28`:
+The older desktop plan names three sections. `docs/archive/DESKTOP.md:24-28`:
 
 > In the mode the sidebar becomes the settings nav — a search field on top, then
 > the sections **Settings**, **Apps** and **Plugins**, and a left-aligned
 > **← Back** in the foot slot — and the body becomes one centred column under a
 > breadcrumb.
 
-and `docs/DESKTOP.md:325` repeats the order: **Settings** (General, Appearance,
+and `docs/archive/DESKTOP.md:325` repeats the order: **Settings** (General, Appearance,
 Keybindings, Providers, Connectors, Permissions, Schedules), then **Apps**, then
 **Plugins**. This plan stands on its own and takes nothing from that document;
 the sentences of it that stop being true are listed in the last section but one.
@@ -349,7 +349,7 @@ session would want back after a restart.
 
 `pages/General.tsx` is 14 lines: a title and three `ToggleRow`s — Launch at
 startup, Start minimized, Automatic updates — all `on={false} comingSoon`,
-writing nothing (`docs/DESKTOP.md:312` describes the same three rows). Plan 10
+writing nothing (`docs/archive/DESKTOP.md:312` describes the same three rows). Plan 10
 replaces the updates row with an Updates section and owns the title bar's update
 marks with it, and plan 12 adds a fourth row that re-opens onboarding, whose
 place and words are decision 19. This plan touches none of the three rows; it
@@ -1553,39 +1553,39 @@ waits on Simon.
 
 ## What the older documents say that this plan supersedes
 
-`docs/DESKTOP.md` is read as history here, and this plan takes nothing from it.
+`docs/archive/DESKTOP.md` is read as history here, and this plan takes nothing from it.
 These are the statements in it that this plan makes false, and the two sentences
-of `docs/PLATFORM.md` that one string changes. Nothing in `docs/SOMEDAY.md`
+of `docs/archive/PLATFORM.md` that one string changes. Nothing in `docs/SOMEDAY.md`
 becomes false, and the platform facts this plan leans on — §4.3's minted read
 grant, §5.6's session files, §7.3's skill discovery, §12's rule that
 `packages/ui` never imports Electron — all stand as written.
 
-- `docs/PLATFORM.md:793` — `GET /app/:id/ui/*` serves "`ui.js`, `ui.css`,
+- `docs/archive/PLATFORM.md:793` — `GET /app/:id/ui/*` serves "`ui.js`, `ui.css`,
   `icon.svg` and `assets/**`". It serves `icon.png` as well, so an app may ship
   a raster icon.
-- `docs/PLATFORM.md:896` — the app folder listing, whose icon line reads
+- `docs/archive/PLATFORM.md:896` — the app folder listing, whose icon line reads
   `icon.svg   optional`. The line is `icon.svg` **or** `icon.png`, and the
   manifest's `icon` field names which.
 
-- `docs/DESKTOP.md:24-28` — "the sections **Settings**, **Apps** and
+- `docs/archive/DESKTOP.md:24-28` — "the sections **Settings**, **Apps** and
   **Plugins**". The settings nav has four groups: General, Integrations, Apps
   and Plugins.
-- `docs/DESKTOP.md:325` — "**Settings** section (General, Appearance,
+- `docs/archive/DESKTOP.md:325` — "**Settings** section (General, Appearance,
   Keybindings, Providers, Connectors, Permissions, Schedules), then **Apps**,
   then **Plugins**". Connectors leaves that run for Integrations, and Skills
   joins it there.
-- `docs/DESKTOP.md:31-33` — "a connector's own page is `Settings / Connectors /
+- `docs/archive/DESKTOP.md:31-33` — "a connector's own page is `Settings / Connectors /
   <id>`", written as the one two-level trail the breadcrumb draws. Every trail
   is derived from the page id by splitting it, so `skills/<name>` reads the same
   way with no further rule and no page has a special case.
-- `docs/DESKTOP.md:245` — "The `Providers` page stays read-only." The page is
+- `docs/archive/DESKTOP.md:245` — "The `Providers` page stays read-only." The page is
   read-write for cloud and subscription providers; only its `hearthd` rows are
   read-only, and that is what puts it in General on the ask's terms rather than
   on its powers.
-- `docs/DESKTOP.md:287-295` — the icon-set role list, enumerated in full and
+- `docs/archive/DESKTOP.md:287-295` — the icon-set role list, enumerated in full and
   ending at "globe". It gains `skills` and `integrations`; an icon set that
   draws its own marks supplies one SVG per added role.
-- `docs/DESKTOP.md:324-328` — the settings sidebar described as bare section
+- `docs/archive/DESKTOP.md:324-328` — the settings sidebar described as bare section
   words over rows, with "the collapsed rail shows page icons". Every group
   header carries a mark of its own, and an app's row and rail mark are the icon
   its manifest names, with a role mark only where it names none.

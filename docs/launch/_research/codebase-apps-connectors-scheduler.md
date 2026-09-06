@@ -2,7 +2,7 @@
 
 Repository: `C:\Users\Bebob\Dropbox\Coding_Projects\Hearthscale`, branch `feat/greenfield`, read 2026-09-05 at commit `f7fbde2`. All paths below are relative to that root. Line numbers are from the files as read; they move with the next edit.
 
-Canon read: `AGENTS.md`, `docs/PLATFORM.md`, `docs/DESKTOP.md`, `docs/SOMEDAY.md`. Code read: `packages/contract/src/{app,platform}.ts`, `packages/platform/src/{apps,connectors,scheduler,oauth,consent,boot,server,sandbox,secrets,grants,authority,trust,surfaces,host-rpc}.ts`, `packages/platform/host/app-host.cjs`, `packages/app-sdk/src/index.ts`, `packages/app-sdk/app.schema.json`, `bundled/{chat,browser}/{app.json,backend.js}`, `examples/coding-app/*`, `tools/create-hearthscale-app/index.mjs`, `apps/hearthp/src/cli.ts`, and the desktop settings surface under `apps/desktop/src/renderer/src/shell/settings/`.
+Canon read: `AGENTS.md`, `docs/archive/PLATFORM.md`, `docs/archive/DESKTOP.md`, `docs/SOMEDAY.md`. Code read: `packages/contract/src/{app,platform}.ts`, `packages/platform/src/{apps,connectors,scheduler,oauth,consent,boot,server,sandbox,secrets,grants,authority,trust,surfaces,host-rpc}.ts`, `packages/platform/host/app-host.cjs`, `packages/app-sdk/src/index.ts`, `packages/app-sdk/app.schema.json`, `bundled/{chat,browser}/{app.json,backend.js}`, `examples/coding-app/*`, `tools/create-hearthscale-app/index.mjs`, `apps/hearthp/src/cli.ts`, and the desktop settings surface under `apps/desktop/src/renderer/src/shell/settings/`.
 
 ---
 

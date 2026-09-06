@@ -6,7 +6,7 @@ leaves the machine unless the user made it so.
 ## State
 
 This is the `feat/greenfield` branch: a solo rebuild that does not merge to
-`main` during the trial. The plan is [`docs/PLATFORM.md`](docs/PLATFORM.md);
+`main` during the trial. The plan is [`docs/archive/PLATFORM.md`](docs/archive/PLATFORM.md);
 deferred ideas are in [`docs/SOMEDAY.md`](docs/SOMEDAY.md); how to work here
 is in [`AGENTS.md`](AGENTS.md).
 

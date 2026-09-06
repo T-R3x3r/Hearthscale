@@ -27,7 +27,7 @@ plugin.
 
 ## 2. Canon that binds this topic (verbatim)
 
-`docs/PLATFORM.md` §2 rule 1 (lines 101-104):
+`docs/archive/PLATFORM.md` §2 rule 1 (lines 101-104):
 
 > **Inference and action are separate concerns.** Where a model runs is a capacity question; what a model may do is an authority question. Providing compute never grants control. A model's tool-call output is output format, never authority; `hearthd` never executes a tool.
 
@@ -85,7 +85,7 @@ cloud access through app-declared providers already exists; this would be
 ours." Lines 132-137: compute sharing across people is unsolved; "no copy
 describes it as a capability."
 
-`docs/DESKTOP.md` line 245: "The `Providers` page stays read-only."
+`docs/archive/DESKTOP.md` line 245: "The `Providers` page stays read-only."
 
 ---
 

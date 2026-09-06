@@ -3,7 +3,7 @@
 Every class below is public API from the moment the first app renders
 against it: themes select on these names, and the top maintenance cost in
 comparable ecosystems is undocumented class names that move. Renaming or
-removing one is a break under the policy of `docs/PLATFORM.md` §7.5 — one
+removing one is a break under the policy of `docs/archive/PLATFORM.md` §7.5 — one
 major per release train, named in the release notes. Adding a name is free.
 
 Scopes:

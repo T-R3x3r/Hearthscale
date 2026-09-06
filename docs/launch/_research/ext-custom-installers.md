@@ -39,12 +39,12 @@ the column records what it said before the reversal.
 **What it restores.** Both restored sentences are canon that plan 10 struck,
 so the decision moves the product back towards `PLATFORM.md`, not away from it:
 
-- `docs/PLATFORM.md:144-145` — *"Four consumers render outside the Electron
+- `docs/archive/PLATFORM.md:144-145` — *"Four consumers render outside the Electron
   client: **the installer**, the api-served approval page, the server app's
   dashboard and `apps/landing`."*
-- `docs/PLATFORM.md:266` — *"**The payload is streamed** from our own origin
+- `docs/archive/PLATFORM.md:266` — *"**The payload is streamed** from our own origin
   with our own progress UI."*
-- `docs/PLATFORM.md:271` — *"**The installer ends in first-run onboarding**."*
+- `docs/archive/PLATFORM.md:271` — *"**The installer ends in first-run onboarding**."*
 
 **What is not reopened.** Plan 10's Design **a** keeps its whole install
 layout, its `extraResources` list, its `asarUnpack` globs, its
@@ -707,7 +707,7 @@ order.
 
 ## Local sources read
 
-* `docs/PLATFORM.md` — §2 rule 13 (`:144-145`), §3.5 (`:258`, `:266`, `:271`)
+* `docs/archive/PLATFORM.md` — §2 rule 13 (`:144-145`), §3.5 (`:258`, `:266`, `:271`)
 * `docs/launch/10-distribution-updates-performance.md` — Design **a**
   (`:326-476`), the feed (`:570-611`), the install sequence (`:730-805`),
   signing (`:876-961`), Linux (`:962-1000`), slices 4, 5, 7, 9, 10

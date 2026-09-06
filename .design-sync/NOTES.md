@@ -24,7 +24,7 @@ pixel-identical.
 
 **Consumption status (2026-09-01):** `apps/landing` and `apps/desktop` import
 `@hearthscale/ui`; the old web app is deleted. `packages/ui` is the sole source
-of UI components for every surface (`docs/PLATFORM.md` §2, rule 13), and this
+of UI components for every surface (`docs/archive/PLATFORM.md` §2, rule 13), and this
 folder is the source of truth for the design vocabulary the package implements.
 
 ## Repo-specific gotchas

@@ -58,14 +58,14 @@ authorization flow:
 - Tokens go to the keychain at `connector:<id>/token` with `issuer`,
   `tokenEndpoint`, `clientId`, `resource`.
 
-`docs/PLATFORM.md` §8 already decides the identity ladder: "pre-registered
+`docs/archive/PLATFORM.md` §8 already decides the identity ladder: "pre-registered
 `clientId` → the hosted Client ID Metadata Document → dynamic registration →
 `needs_client_registration`", with the hosted document not yet deployed
 (dated 2026-09-02).
 
 ### The Windows stdio situation
 
-Already resolved (`docs/PLATFORM.md` §8, commit 2c77219): the sandbox account
+Already resolved (`docs/archive/PLATFORM.md` §8, commit 2c77219): the sandbox account
 on Windows cannot execute a command binary outside its working tree, so
 `sandbox.canFenceConnectors()` returns false there and a stdio connector runs
 as an ordinary child process with the user's permissions. It is **not** a

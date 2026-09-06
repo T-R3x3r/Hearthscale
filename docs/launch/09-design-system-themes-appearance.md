@@ -30,7 +30,7 @@ with the repository facts I re-verified today marked as such.
 
 ### What the older documents say, and what binds
 
-`docs/DESKTOP.md:139-148` (**D14. Appearance**) records the product as it is built
+`docs/archive/DESKTOP.md:139-148` (**D14. Appearance**) records the product as it is built
 today:
 
 > Scheme is System, Light or Dark and always applies. A **colourway** is a recolour:
@@ -43,7 +43,7 @@ today:
 > Typography is the interface size and the chat text size. Contrast, accent picking
 > and density are not built.
 
-`docs/DESKTOP.md` and `docs/SOMEDAY.md` are older documents describing the product
+`docs/archive/DESKTOP.md` and `docs/SOMEDAY.md` are older documents describing the product
 before this plan. **This plan decides**; the last section lists the sentences in them
 it makes false, and no slice here waits on an amendment to either.
 
@@ -1508,7 +1508,7 @@ are listed, not amended: when the launch plan is approved, `PLATFORM.md` and
 `DESKTOP.md` are archived under `docs/archive/` and `SOMEDAY.md` stays live (decided
 2026-09-06).
 
-**`docs/DESKTOP.md:143-146` (§1, D14. Appearance).**
+**`docs/archive/DESKTOP.md:143-146` (§1, D14. Appearance).**
 
 > Full themes — the kind that changes radius, shadows, icons, glass, everything — are
 > undecided and stay in `SOMEDAY.md`; the page carries no control for them.
@@ -1516,12 +1516,12 @@ are listed, not amended: when the launch plan is approved, `PLATFORM.md` and
 A theme is decided here (§1–§7), one ships in the box (§11), and the Appearance page
 carries a Theme section above the colourway grid (§8).
 
-**`docs/DESKTOP.md:139-141` (§1, D14).** The folder is "`manifest.json { name }`,
+**`docs/archive/DESKTOP.md:139-141` (§1, D14).** The folder is "`manifest.json { name }`,
 `light.css` and `dark.css`", all three required. §1 makes every file optional but the
 manifest, reads the kind of a folder from the files present, and gives the manifest an
 optional `author`.
 
-**`docs/DESKTOP.md:571-572`.**
+**`docs/archive/DESKTOP.md:571-572`.**
 
 > A colourway only recolours: no radius, no spacing, no layout. A full theme editor over
 > the whole palette is part of the undecided theme system.
@@ -1529,27 +1529,27 @@ optional `author`.
 The first sentence stands. The second is false twice: there is no in-app theme editor,
 decided (§8), and radius, depth, material, type and motion are the theme's (§4).
 
-**`docs/DESKTOP.md:306` (Slice 6).** "A theme brings its icons and fonts by dropping such
+**`docs/archive/DESKTOP.md:306` (Slice 6).** "A theme brings its icons and fonts by dropping such
 folders in on install." A theme's `icons/` and `fonts/` subfolders are read where they
 lie; nothing is copied into `<shared>/icons` or `<shared>/fonts` (§1).
 
-**`docs/DESKTOP.md:493-494` (Keybindings, the recorder).** "the shell's own focus
+**`docs/archive/DESKTOP.md:493-494` (Keybindings, the recorder).** "the shell's own focus
 vocabulary, `theme.css:575-578`; there is no gold focus ring in the shell". Slice 4 gives
 the shell a ring — one `--focus` token and one base `:focus-visible` rule (§4) — in the
 colourway's accent, and the recorder's pill keeps the outline it draws itself. The
 pointer is stale as well: `theme.css:575-578` is now the spinner keyframes.
 
-**`docs/DESKTOP.md:614`.** "The transcript's marks come from Lucide (ISC) through
+**`docs/archive/DESKTOP.md:614`.** "The transcript's marks come from Lucide (ISC) through
 `ChatIcon` in `packages/ui/src/chat-icons.tsx`, 16 px at a 1.8 stroke". They come from
 Remix Icon's line variants through the same component, they are replaceable by a set,
 and `lucide-react` is a dependency of no package (§7).
 
-**`docs/DESKTOP.md` Slice 2's drop-in role list of 60 names.** It is 76 — this
+**`docs/archive/DESKTOP.md` Slice 2's drop-in role list of 60 names.** It is 76 — this
 plan's fifteen and 07-7's one (§7). Its
 neighbouring sentence at `:270` — "The transcript's tool marks are not in it" — stays
 true: the two vocabularies remain separate, by decision rather than by accident.
 
-**`docs/DESKTOP.md:972-973` (§4, Not built).** The rows "Full themes (radius, shadows,
+**`docs/archive/DESKTOP.md:972-973` (§4, Not built).** The rows "Full themes (radius, shadows,
 icons, glass, everything) and a theme editor" and "Contrast, density, window materials"
 name what is built here: the theme, its `--blur-*` and `--grain*` materials, and the
 decision against an editor. Contrast and density controls are the only part still unbuilt.
@@ -1571,7 +1571,7 @@ the app name or the native menus.
 **`docs/SOMEDAY.md`, Avatar presets and colorways.** Unchanged: §5 restates the
 prohibition rather than firing it.
 
-**`docs/PLATFORM.md` — nothing.** §12's Design paragraph and its avatar-rig sentence
+**`docs/archive/PLATFORM.md` — nothing.** §12's Design paragraph and its avatar-rig sentence
 ("no theme, app or client patches it; presets and colorways are spec JSON only",
 `PLATFORM.md:1918`) stand as written.
 

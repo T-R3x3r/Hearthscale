@@ -124,7 +124,7 @@ behind a question mark, for the same case."*, rendered as `{help && <HelpTip
 text={help} />}`. Live usage, `settings/pages/App.tsx:372` **[V]**:
 `help="Stored on this machine, in the platform's session log."`
 
-`docs/DESKTOP.md` makes this canon **[V]**:
+`docs/archive/DESKTOP.md` makes this canon **[V]**:
 > l.35 `…never an explanation — an explanation goes behind a `HelpTip` or nowhere,`
 > l.257 `or nothing; anything else that needs saying goes behind `HelpTip`.`
 

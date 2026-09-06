@@ -998,7 +998,7 @@ show it without every surface re-measuring.
 The tool-budget refusal text is rewritten to name the connector page, and the
 sentence naming `a.tools.connector(slot, { include, max })` is **deleted** from
 `server.ts` and from canon — §8, and **both** places §7.3 names it: the prose
-at `docs/PLATFORM.md:1088-1089` and the working agent-builder example at
+at `docs/archive/PLATFORM.md:1088-1089` and the working agent-builder example at
 `:1098`. Deleting the prose and leaving the example would leave canon showing a
 call that compiles nowhere.
 
@@ -1595,7 +1595,7 @@ archived under `docs/archive/` and `docs/launch/` is the plan of record
 (2026-09-06), so this list is the record of what those documents said while they
 were canon.
 
-**`docs/PLATFORM.md`**
+**`docs/archive/PLATFORM.md`**
 
 - §1: "We host nothing on the hot path; the two things we host — the device
   directory and the hash-pinned OAuth client document (§8) — carry no
@@ -1605,13 +1605,13 @@ were canon.
   platform ambition, until the SDK is published on purpose." The store is public
   at launch, publishing is open to everyone from day one, and `@hearthscale/app`
   publishes in the same slice (D4).
-- §7.1 (`docs/PLATFORM.md:910-911`): "installation and `hearthscale dev` are the
+- §7.1 (`docs/archive/PLATFORM.md:910-911`): "installation and `hearthscale dev` are the
   only writers." The marketplace installer writes the apps tree and
   `DELETE /app/:id` deletes from it (D3, D8).
 - §7.2, the manifest table: `contributes.schedules[].session` is
   `'new' | 'named'`. A third value, `'here'`, exists at runtime and is refused
   in a manifest (D7).
-- §7.3 (`docs/PLATFORM.md:1088-1089`), its agent-builder example (`:1098`) and
+- §7.3 (`docs/archive/PLATFORM.md:1088-1089`), its agent-builder example (`:1098`) and
   §8's narrowing order (`:1590`): `a.tools.connector(slot, { include, max })`.
   No such method exists in the SDK or the host, and narrowing is per-tool
   switches on the connector page (D6).
@@ -1621,32 +1621,32 @@ were canon.
   owns the timer". The timer, the durable record and the fire path stay in the
   core, but the authoring surface is a bundled plugin publishing a connector,
   and a trigger it creates runs under the calling app's principal (D7).
-- §8 (`docs/PLATFORM.md:1616`): "defaults live in an editable file, never in a
+- §8 (`docs/archive/PLATFORM.md:1616`): "defaults live in an editable file, never in a
   constant." There is no defaults file and no built-in connector: a shipped
   default is a catalogue entry, and nothing enters `connectors.json` until the
   user installs it (D1, D5).
-- §8 (`docs/PLATFORM.md:1600`): the identity ladder "pre-registered `clientId` →
+- §8 (`docs/archive/PLATFORM.md:1600`): the identity ladder "pre-registered `clientId` →
   dynamic registration → `needs_client_registration`". The device authorization
   grant is chosen first when the server advertises it, and a confidential-only
   server is refused by name before any browser opens (D5).
-- §12 (`docs/PLATFORM.md:1909`): "The trademark check (Blizzard's
+- §12 (`docs/archive/PLATFORM.md:1909`): "The trademark check (Blizzard's
   _Hearthstone_) is due before `@hearthscale/app` is published." No check gates
   the publication (2026-09-05).
-- §14 (`docs/PLATFORM.md:2171`), the open list "Pricing numbers, legal, the
+- §14 (`docs/archive/PLATFORM.md:2171`), the open list "Pricing numbers, legal, the
   trademark check, the enterprise per-seat rate": the trademark check is not an
   open item, because there is no check (2026-09-05). Pricing and the rest of
   legal stay open, and nothing here touches them.
 
-**`docs/DESKTOP.md`**
+**`docs/archive/DESKTOP.md`**
 
-- D11 (`docs/DESKTOP.md:114-124`): "A manifest may name `recommends` — a hint
+- D11 (`docs/archive/DESKTOP.md:114-124`): "A manifest may name `recommends` — a hint
   the page offers, carrying no behaviour." A recommendation **is** the
   attachment, made at enable, disclosed on the enable card and recorded (D7).
 - D11, the same paragraph: "that click is the consent, so there is no bind
   card". A connector's first use raises one card per app and connector (D6),
   and an attachment can come from an enable rather than from an attach click
   (D7).
-- D18 (`docs/DESKTOP.md:169-171`): "`POST /app/:id/revoke` drops connector
+- D18 (`docs/archive/DESKTOP.md:169-171`): "`POST /app/:id/revoke` drops connector
   bindings as well as grants and roots" and "Remove app is wired to it only
   then". Revoke leaves attachments alone, and Remove is a separate control
   wired to deletion (D8).

@@ -264,7 +264,7 @@ references to `hearthscale.com` anywhere in `apps/desktop`**.
 and `InfoRow` (287) take `help?: string` and render
 `{help && <HelpTip text={help} />}`. `HelpTip` is exported from
 `@hearthscale/ui`, so any page can render one directly. The client's own rule,
-at `docs/DESKTOP.md:35-37`, is that a row "shows a second line only when that
+at `docs/archive/DESKTOP.md:35-37`, is that a row "shows a second line only when that
 line is data … an explanation goes behind a `HelpTip` or nowhere", and that
 "Section headings carry no marks: icons belong to the nav alone". This plan
 keeps both.
@@ -343,7 +343,7 @@ are `go` (`arrow-right-up-line`) and `globe`.
   describes." Rule 22: "a compromise is never marketed as the design."
 - `AGENTS.md:66-73`: a tool a person runs is not one of the programmatic tests
   rule 4 forbids.
-- `docs/DESKTOP.md:197-200`: a change that adds or removes a `packages/ui` class
+- `docs/archive/DESKTOP.md:197-200`: a change that adds or removes a `packages/ui` class
   or component updates `packages/ui/CLASSES.md` and `.design-sync/config.json`
   in the same commit, and rebuilds `packages/ui`.
 - `SOMEDAY.md:165-167`: "The landing site's outstanding work. Real marketing
@@ -1537,7 +1537,7 @@ approved `PLATFORM.md` and `DESKTOP.md` are archived under `docs/archive/` and
 `docs/launch/` becomes canon (decided 2026-09-06), so this list is what the
 archive note has to carry for this plan.
 
-**`docs/PLATFORM.md`**
+**`docs/archive/PLATFORM.md`**
 
 - §12, the repository tree, line 1849: "`landing/         hearthscale.com`".
   `apps/landing` also carries the user documentation, its markdown sources and
@@ -1556,7 +1556,7 @@ archive note has to carry for this plan.
   404 status, the one-client-side-route rule and the `FRONTEND_DIST`-only
   resolution are stated in this plan instead.
 
-**`docs/DESKTOP.md`**
+**`docs/archive/DESKTOP.md`**
 
 - Nothing in it becomes false. This plan keeps its `HelpTip` rule (line 35-37)
   and its section-heading rule, keeps the `person` icon role (line 287) because

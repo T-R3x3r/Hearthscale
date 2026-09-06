@@ -1,6 +1,6 @@
 # `@hearthscale/db`
 
-The Postgres schema behind `apps/api` — the device directory (`docs/PLATFORM.md`
+The Postgres schema behind `apps/api` — the device directory (`docs/archive/PLATFORM.md`
 §11) — plus the pool factory and the migrator.
 
 ## Tables

@@ -648,7 +648,7 @@ the merge script against them.
 ## Recommendation for Hearthscale
 
 Context checked in-repo: `apps/desktop` is `electron-vite` + Electron 43 with
-**no packaging or updater at all yet**, and `docs/PLATFORM.md` already decides
+**no packaging or updater at all yet**, and `docs/archive/PLATFORM.md` already decides
 "the desktop client updates the daemon it supervises" and "a planned restart
 drains turns first".
 

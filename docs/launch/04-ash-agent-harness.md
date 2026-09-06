@@ -1451,7 +1451,7 @@ amendment; it is the list. When the launch plan is approved, `PLATFORM.md` and
 `docs/launch/` (decided 2026-09-06), so this list is a record of what was retired and
 nobody edits either document.
 
-### `docs/PLATFORM.md`
+### `docs/archive/PLATFORM.md`
 
 - **§7.9, the service table** (`PLATFORM.md:1382`): "Chat | first-party app, shipped
   enabled; `bundled/chat`, installed into `<data>/apps/chat`". The app is Ash, it is not
@@ -1488,7 +1488,7 @@ nobody edits either document.
   in slice 7, and no page shows them: a number nobody may change needs no control, and a
   control that only reports would be a settings row with nothing to set.
 
-### `docs/DESKTOP.md`
+### `docs/archive/DESKTOP.md`
 
 - **D17, the composer `+` menu** (`DESKTOP.md:163-167`): a file offers itself from the
   files panel's tree or the native dialog. It now also offers itself from an `@` mention.

@@ -6,7 +6,7 @@ This digest maps every place the product decides "may this run", what the user s
 
 ## 1. Canon that binds this topic (verbatim)
 
-`docs/PLATFORM.md` §2 rule 2:
+`docs/archive/PLATFORM.md` §2 rule 2:
 
 > **Silent reads, consented mutations.** A tool that changes nothing on the machine and sends nothing off it runs silently. Every mutation and every outbound action asks, unless a durable grant the user created covers it or the user has set the skip (§4.4).
 
@@ -76,7 +76,7 @@ interface Grant {
 
 §17 What was reversed: "**A one-shot egress card after reading untrusted content**, and a never-auto-approve rule for unsandboxed `bash`. Not adopted: approvals are two-state with one skip."
 
-`docs/DESKTOP.md` D11: "The user attaches an installed connector to an app from the app's settings page — that click is the consent, so there is no bind card". D12: "Grants group by app. `fs.read`/`fs.write` subjects are **Local files**; `origin.read` subjects are **Websites**; [...] The global skip toggle stays above the groups; each app's skip is in its group."
+`docs/archive/DESKTOP.md` D11: "The user attaches an installed connector to an app from the app's settings page — that click is the consent, so there is no bind card". D12: "Grants group by app. `fs.read`/`fs.write` subjects are **Local files**; `origin.read` subjects are **Websites**; [...] The global skip toggle stays above the groups; each app's skip is in its group."
 
 `docs/SOMEDAY.md`: "**An automatic approval classifier.** [...] A classifier model that decides on the user's behalf — with the skip's authority and a record of every decision — is the way to make the middle ground safe. _Trigger:_ a local model small enough to run beside the chat model and good enough to be trusted with it."
 

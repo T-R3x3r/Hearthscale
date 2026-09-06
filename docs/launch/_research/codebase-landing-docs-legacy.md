@@ -13,7 +13,7 @@ changed.
 
 ## 1. Canon that binds this topic
 
-The three canon documents are `docs/PLATFORM.md`, `docs/DESKTOP.md` and
+The three canon documents are `docs/archive/PLATFORM.md`, `docs/archive/DESKTOP.md` and
 `docs/SOMEDAY.md`. `AGENTS.md:21-22`: "Nothing else in `docs/` exists, and a
 decision that is in neither plan is not decided." The `docs/` folder holds
 exactly those three files (verified: `ls docs`). **Consequence:** user-facing

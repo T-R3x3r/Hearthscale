@@ -1251,7 +1251,7 @@ decision. Decided 2026-09-06: once the launch plan is approved, `PLATFORM.md` an
 `CLAUDE.md` points at `docs/launch/` instead; `SOMEDAY.md` stays live, so the
 `SOMEDAY.md` entry below is struck in place rather than archived with the rest.
 
-### `docs/PLATFORM.md`
+### `docs/archive/PLATFORM.md`
 
 - **§2 rule 2** (`:107-108`) — "unless a durable grant the user created covers it
   or the user has set the skip (§4.4)".
@@ -1304,7 +1304,7 @@ decision. Decided 2026-09-06: once the launch plan is approved, `PLATFORM.md` an
 - **§17** (`:2323-2326`) — "Not adopted: approvals are two-state with one skip,
   and the consequences are written in §4.4 and §9."
 
-### `docs/DESKTOP.md`
+### `docs/archive/DESKTOP.md`
 
 - **D11, the last clause** (`:123-125`) — "revoking its permissions leaves its
   attachments alone: a connector the user chose is a setting, not a grant".

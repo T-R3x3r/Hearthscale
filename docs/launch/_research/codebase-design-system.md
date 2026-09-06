@@ -18,7 +18,7 @@ working tree at commit `f7fbde2` (2026-09-05).
 > its icon by its remixicon.com name; a new mark is picked there and named, never
 > drawn by hand.
 
-`docs/DESKTOP.md:139-148` (**D14. Appearance**), the decision that bounds every
+`docs/archive/DESKTOP.md:139-148` (**D14. Appearance**), the decision that bounds every
 theming question:
 
 > Scheme is System, Light or Dark and always applies. A **colourway** is a recolour:
@@ -31,7 +31,7 @@ theming question:
 > Typography is the interface size and the chat text size. Contrast, accent picking
 > and density are not built.
 
-`docs/DESKTOP.md:571-572`: "a colourway only recolours: no radius, no spacing, no
+`docs/archive/DESKTOP.md:571-572`: "a colourway only recolours: no radius, no spacing, no
 layout. A full theme editor over the whole palette is part of the undecided theme
 system."
 
