@@ -2,9 +2,9 @@
  * The inner window in settings mode: a breadcrumb in the header slot the
  * chat header uses, then one centred column holding the page — or, while
  * the search field has text, the result list. A page id of the form
- * `connectors/<id>` is one connector's own page, and the breadcrumb walks
- * back to the list. Escape clears the search first and leaves the mode
- * second.
+ * `<page>/<detail>` is one item's own page under a list page, and the
+ * breadcrumb walks back to the list. Escape clears the search first and
+ * leaves the mode second.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { AppCatalogEntry, ConnectorInfo, TierBundle } from '@hearthscale/contract';
@@ -94,12 +94,12 @@ export function SettingsView(props: {
   };
 
   const app = appOfPage(props.page, props.apps);
-  const [root, connector] = props.page.split('/');
+  const [root = '', detail] = props.page.split('/');
   /** The crumbs after "Settings": each but the last leads to its page. */
   const trail: { name: string; page?: string }[] = props.hits
     ? [{ name: 'Search' }]
-    : connector
-      ? [{ name: 'Connectors', page: 'connectors' }, { name: connector }]
+    : detail
+      ? [{ name: pageName(root, props.apps), page: root }, { name: detail }]
       : [{ name: pageName(props.page, props.apps) }];
   const body = props.hits ? (
     <>
@@ -150,7 +150,7 @@ export function SettingsView(props: {
   ) : root === 'connectors' ? (
     <ConnectorsPage
       apps={props.apps}
-      openId={connector ?? null}
+      openId={detail ?? null}
       onOpen={(id) => props.onPage(id ? `connectors/${id}` : 'connectors')}
     />
   ) : props.page === 'permissions' ? (
