@@ -144,5 +144,20 @@ export type ControlEvent =
       state: CatalogModelState;
       progress?: DownloadProgressBytes;
     }
+  | ({ type: 'render/progress'; jobId: string } & RenderState)
   | { type: 'engine/state'; engines: EngineState[] }
   | { type: 'catalog/changed' };
+
+/** A render job as `GET /control/renders/:jobId` and the progress frame
+ *  state it: `waiting` is a job at the head that stepped back because
+ *  turns were still running. */
+export type RenderState =
+  | { state: 'queued' }
+  | { state: 'waiting'; running: number }
+  | { state: 'running'; progress: number }
+  | { state: 'done' }
+  | { state: 'cancelled' }
+  | { state: 'failed'; error: string };
+
+/** `GET /control/renders/:jobId`: the state, and the image once done. */
+export type RenderJob = RenderState & { data?: { b64Json: string }[] };

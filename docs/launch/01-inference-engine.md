@@ -684,8 +684,9 @@ token exists only for a caller on this machine's loopback.
 | `GET /v1/models` | — | OpenAI list |
 | `POST /v1/chat/completions` | OpenAI body, `content` as a string or content parts (`text`, `image_url`, `input_audio`), **plus `sessionKey` if D9's bench check chooses the pinned slot** | SSE, `usage` on the final frame |
 | `POST /v1/images/generations` | `{ model?, prompt, size?, steps?, seed?, negativePrompt? }` | `{ jobId }`, at once — a render is minutes long and D3 makes it a queued job, so the route answers a job rather than an image and the platform's relay changes with it |
-| `GET /control/renders/:jobId` | — | `{ state: queued\|waiting\|running\|done\|cancelled\|failed, progress, data?: [{ b64Json }], error? }` |
-| `POST /control/renders/:jobId/cancel` | — | `{ cancelled: true }`; the submitter may cancel its own render, which is using a model, not administering the host |
+| `GET /control/renders` | — | `[{ jobId, model, prompt, state, progress?, running? }]`, every render that has not ended, in submission order — what the dashboard's Loaded page lists and cancels from (added 2026-09-06, slice 4: the dashboard needs the live jobs on open, not only the frames that arrive after) |
+| `GET /control/renders/:jobId` | — | `{ state: queued\|waiting\|running\|done\|cancelled\|failed, progress?, running?, data?: [{ b64Json }], error? }` |
+| `POST /control/renders/:jobId/cancel` | — | `{ cancelled: true }`, or `{ cancelled: false }` for a job that had already ended; the submitter may cancel its own render, which is using a model, not administering the host |
 
 There is no separate download frame. A download is a state of a catalogue row,
 so `model/residency` carries it with `receivedBytes` and `totalBytes`, and a pull

@@ -12,7 +12,7 @@ import {
   SectionLabel,
   StackedLockup,
 } from '@hearthscale/ui';
-import type { CatalogModel, ModelCatalog } from '@hearthscale/contract';
+import type { CatalogModel, ModelCatalog, RenderState } from '@hearthscale/contract';
 import { get, post, subscribe } from './daemon.ts';
 
 interface Host {
@@ -59,6 +59,9 @@ interface EngineSet {
   selected: Record<string, string>;
 }
 
+/** A render that has not ended, as `GET /control/renders` lists it. */
+type RenderRow = { jobId: string; model: string; prompt: string } & RenderState;
+
 const gb = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 const shortKey = (id: string) => `${id.slice(0, 8)}…${id.slice(-8)}`;
 
@@ -69,18 +72,20 @@ export function App() {
   const [peers, setPeers] = useState<Peer[]>([]);
   const [account, setAccount] = useState<Account>({ linked: false, linking: null });
   const [engines, setEngines] = useState<EngineSet>({ engines: [], selected: {} });
+  const [renders, setRenders] = useState<RenderRow[]>([]);
   const [stopped, setStopped] = useState(false);
   const [unreachable, setUnreachable] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [h, m, g, p, a, e] = await Promise.all([
+      const [h, m, g, p, a, e, r] = await Promise.all([
         get<Host>('/local/host'),
         get<ModelCatalog>('/control/models'),
         get<string[]>('/local/grants'),
         get<Peer[]>('/local/peers'),
         get<Account>('/local/account'),
         get<EngineSet>('/local/engines'),
+        get<RenderRow[]>('/control/renders'),
       ]);
       setHost(h);
       setModels(m.models);
@@ -88,6 +93,7 @@ export function App() {
       setPeers(p);
       setAccount(a);
       setEngines(e);
+      setRenders(r);
       setUnreachable(false);
     } catch {
       setUnreachable(true);
@@ -135,6 +141,7 @@ export function App() {
       peers={peers}
       account={account}
       engines={engines}
+      renders={renders}
       onStop={async () => {
         await post('/local/quit');
         setStopped(true);
@@ -174,8 +181,8 @@ function Onboarding({ models }: { models: CatalogModel[] }) {
           Setting up your local AI
         </h2>
         <p style={{ margin: 0, color: 'var(--fg2)', fontSize: 12 }}>
-          Hearthscale downloads its models once. Everything after this runs on your computer,
-          fully private.
+          Hearthscale downloads its models once. Everything after this runs on your computer, fully
+          private.
         </p>
       </div>
       <div style={{ width: 380, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -230,6 +237,7 @@ function Dashboard({
   peers,
   account,
   engines,
+  renders,
   onStop,
 }: {
   host: Host;
@@ -238,6 +246,7 @@ function Dashboard({
   peers: Peer[];
   account: Account;
   engines: EngineSet;
+  renders: RenderRow[];
   onStop: () => Promise<void>;
 }) {
   const [copied, setCopied] = useState(false);
@@ -341,6 +350,40 @@ function Dashboard({
           ))}
         </Card>
       </section>
+
+      {renders.length > 0 && (
+        <section>
+          <SectionLabel>Renders</SectionLabel>
+          <Card flush>
+            {renders.map((r, i) => (
+              <ListRow key={r.jobId} divided={i > 0}>
+                <div
+                  style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minWidth: 0 }}
+                >
+                  <span
+                    style={{
+                      fontSize: 13,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {r.prompt}
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--fg2)' }}>{renderLabel(r)}</span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => post(`/control/renders/${r.jobId}/cancel`)}
+                >
+                  Cancel
+                </Button>
+              </ListRow>
+            ))}
+          </Card>
+        </section>
+      )}
 
       <section>
         <SectionLabel>Connected devices</SectionLabel>
@@ -643,6 +686,19 @@ function AccountSection({ account }: { account: Account }) {
       </Card>
     </section>
   );
+}
+
+function renderLabel(r: RenderState): string {
+  switch (r.state) {
+    case 'queued':
+      return 'queued';
+    case 'waiting':
+      return `waiting for ${r.running} running turn${r.running === 1 ? '' : 's'}`;
+    case 'running':
+      return `rendering ${Math.round(r.progress * 100)}%`;
+    default:
+      return r.state;
+  }
 }
 
 function stateLabel(state: CatalogModel['state']): string {

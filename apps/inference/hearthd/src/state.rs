@@ -71,8 +71,8 @@ pub struct AppState {
     pub endpoint_id: iroh::EndpointId,
     /// Currently connected iroh peers: endpoint id → unix seconds connected.
     pub peers: std::sync::Mutex<HashMap<String, u64>>,
-    /// One image render at a time; the transient sd process owns the GPU.
-    pub image_lock: tokio::sync::Mutex<()>,
+    /// The render queue and the device gate it drives.
+    pub renders: crate::render::Renders,
     /// Fired by /local/quit; whoever runs the daemon shuts down on it.
     pub quit: tokio::sync::Notify,
     /// The device keypair; account linking signs with it.
@@ -108,7 +108,7 @@ impl AppState {
             http: reqwest::Client::new(),
             endpoint_id: key.public(),
             peers: std::sync::Mutex::new(HashMap::new()),
-            image_lock: tokio::sync::Mutex::new(()),
+            renders: crate::render::Renders::new(),
             quit: tokio::sync::Notify::new(),
             key,
             linking: std::sync::Mutex::new(None),
@@ -386,6 +386,18 @@ impl AppState {
         if !library::present(&model) {
             return Err(fail("model_unavailable", format!("{id} is not downloaded")));
         }
+        if let Some((job, job_state)) = self.renders.holder() {
+            let progress = match job_state {
+                crate::render::JobState::Running { progress } => {
+                    format!(" ({:.0}% done)", progress * 100.0)
+                }
+                _ => " (waiting for running turns)".to_string(),
+            };
+            return Err(fail(
+                "no_capacity",
+                format!("render {job} holds the device{progress}"),
+            ));
+        }
         let _plan = self.residency.lock().await;
         self.router_start().await?;
         let router = self.router.lock().await;
@@ -482,6 +494,20 @@ impl AppState {
         }
         self.touch(id, |r| r.loaded_at = None);
         Ok(())
+    }
+
+    /// Unloads every resident model; a render takes the whole device.
+    pub async fn unload_all(&self) {
+        let _plan = self.residency.lock().await;
+        let router = self.router.lock().await;
+        let Some(router) = router.as_ref() else { return };
+        for id in router.loaded_ids() {
+            tracing::info!("unloading {id} for a render");
+            if let Err(e) = router.unload(&id).await {
+                tracing::warn!("could not unload {id}: {e:#}");
+            }
+            self.touch(&id, |r| r.loaded_at = None);
+        }
     }
 
     /// Unloads every idle, unpinned model past the keep-alive.
@@ -617,7 +643,19 @@ impl AppState {
         });
     }
 
+    /// Ends the running render, then the router.
     pub async fn shutdown(&self) {
+        let running = self
+            .renders
+            .jobs
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(_, j)| matches!(j.state, crate::render::JobState::Running { .. }))
+            .map(|(id, _)| id.clone());
+        if let Some(id) = running {
+            self.renders.cancel(&id);
+        }
         self.router_stop().await;
     }
 }

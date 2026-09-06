@@ -144,6 +144,12 @@ pub enum ControlEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         progress: Option<DownloadProgressBytes>,
     },
+    #[serde(rename = "render/progress", rename_all = "camelCase")]
+    RenderProgress {
+        job_id: String,
+        #[serde(flatten)]
+        state: crate::render::JobState,
+    },
     #[serde(rename = "engine/state")]
     EngineState { engines: Vec<EngineState> },
     #[serde(rename = "catalog/changed")]

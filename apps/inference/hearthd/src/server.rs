@@ -29,6 +29,9 @@ pub fn router(state: SharedState) -> Router {
         .route("/v1/models", get(v1_models))
         .route("/v1/chat/completions", post(chat))
         .route("/v1/images/generations", post(images))
+        .route("/control/renders", get(render_list))
+        .route("/control/renders/{job_id}", get(render_status))
+        .route("/control/renders/{job_id}/cancel", post(render_cancel))
         .with_state(state)
 }
 
@@ -306,16 +309,23 @@ fn predicted_per_second(chunk: &[u8]) -> Option<f64> {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ImageRequest {
     #[serde(default)]
     model: Option<String>,
     prompt: String,
     #[serde(default)]
+    negative_prompt: Option<String>,
+    #[serde(default)]
     size: Option<String>,
+    #[serde(default)]
+    steps: Option<u32>,
+    #[serde(default)]
+    seed: Option<i64>,
 }
 
-/// OpenAI images shape, one image per request, rendered by the selected
-/// image engine one at a time.
+/// OpenAI images shape, answered with a job id at once; the render runs
+/// from the queue and `/control/renders/:jobId` carries its outcome.
 async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>) -> Response {
     let model = match req.model.as_deref() {
         Some(id) => state.model(id),
@@ -324,39 +334,66 @@ async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>)
     let Some(model) = model.filter(|m| m.engine == "stable-diffusion.cpp") else {
         return error(StatusCode::BAD_REQUEST, fail("model_unknown", "no image model"));
     };
-    let Some(weights) = crate::library::weights_path(&model).filter(|p| p.exists()) else {
+    if !crate::library::present(&model) {
         return error(
             StatusCode::CONFLICT,
             fail("model_unavailable", format!("{} is not downloaded", model.id)),
         );
-    };
-
-    let (w, h) = req
+    }
+    if let Err(e) = state.engines.lock().unwrap().selected_binary("stable-diffusion.cpp") {
+        return error(StatusCode::CONFLICT, e);
+    }
+    let (width, height) = req
         .size
         .as_deref()
         .and_then(|s| s.split_once('x'))
         .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
         .unwrap_or((512, 512));
+    let job_id = state.renders.submit(crate::render::Job {
+        submitted: 0,
+        model: model.id,
+        prompt: req.prompt,
+        negative: req.negative_prompt.unwrap_or_default(),
+        width,
+        height,
+        steps: req.steps.unwrap_or(20),
+        seed: req.seed.unwrap_or(-1),
+        state: crate::render::JobState::Queued,
+        png: None,
+        cancel: false,
+    });
+    Json(json!({ "jobId": job_id })).into_response()
+}
 
-    let exe = match state.engines.lock().unwrap().selected_binary("stable-diffusion.cpp") {
-        Ok(exe) => exe,
-        Err(e) => return error(StatusCode::CONFLICT, e),
+/// Every render that has not ended.
+async fn render_list(State(state): State<SharedState>) -> Response {
+    Json(state.renders.active()).into_response()
+}
+
+/// A render job's state, and its image once done.
+async fn render_status(
+    State(state): State<SharedState>,
+    axum::extract::Path(job_id): axum::extract::Path<String>,
+) -> Response {
+    let jobs = state.renders.jobs.lock().unwrap();
+    let Some(job) = jobs.get(&job_id) else {
+        return error(StatusCode::NOT_FOUND, fail("invalid_request", format!("no render {job_id}")));
     };
-    let _serial = state.image_lock.lock().await;
-    match crate::sd::generate(&exe, &weights, &req.prompt, w, h).await {
-        Ok(png) => {
-            use base64::Engine;
-            let b64 = base64::engine::general_purpose::STANDARD.encode(png);
-            Json(json!({
-                "created": std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_secs())
-                    .unwrap_or(0),
-                "data": [{ "b64_json": b64 }],
-            }))
-            .into_response()
-        }
-        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    let mut body = serde_json::to_value(&job.state).unwrap_or_default();
+    if let Some(png) = &job.png {
+        use base64::Engine;
+        body["data"] = json!([{ "b64Json": base64::engine::general_purpose::STANDARD.encode(png) }]);
+    }
+    Json(body).into_response()
+}
+
+async fn render_cancel(
+    State(state): State<SharedState>,
+    axum::extract::Path(job_id): axum::extract::Path<String>,
+) -> Response {
+    match state.renders.cancel(&job_id) {
+        Some(cancelled) => Json(json!({ "cancelled": cancelled })).into_response(),
+        None => error(StatusCode::NOT_FOUND, fail("invalid_request", format!("no render {job_id}"))),
     }
 }
 

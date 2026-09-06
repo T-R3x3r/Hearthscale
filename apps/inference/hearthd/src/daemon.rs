@@ -50,6 +50,7 @@ pub async fn start() -> Result<Daemon> {
             st.sweep().await;
         }
     });
+    tokio::spawn(crate::render::worker(state.clone()));
 
     let router = server::router(state.clone());
     let cors = CorsLayer::new()

@@ -16,6 +16,7 @@ pub mod library;
 pub mod link;
 pub mod log;
 pub mod paths;
+pub mod render;
 pub mod router;
 pub mod sd;
 pub mod server;
