@@ -1,4 +1,4 @@
-# Hearthscale — launch plan (2026-09-05)
+# Hearthscale — launch plan (2026-09-06)
 
 ## How to read this
 
@@ -9,20 +9,28 @@ it makes, a build order of slices, the questions it still cannot answer, the
 statements in the older documents that it supersedes, and what it defers. The
 research the plans are built on lives beside them in `_research/`.
 
-Simon answered Q01 to Q102 on 2026-09-05, and the plans are written against
-those answers: what was a proposal is now a decision, stated by title inside the
-plan that owns it. **Twenty-five questions are still open** — six where he asked
-for an explanation before deciding, and nineteen the revision pass raised. A
-slice tagged `[needs Simon]` or `[blocked]` does not start at all; an agent that
-starts one builds the wrong scope rather than a smaller one. Every slice carries
-exactly one of three tags: `[agent]` means it is decided end to end and an agent
-can build and verify it alone; `[needs Simon]` means a product or design
-judgement inside the slice is open; `[blocked]` means something outside this
-repository is missing — a machine, an account, a certificate or a live origin.
-No slice carries two.
+Simon answered Q01 to Q102 on 2026-09-05 and Q103 to Q121 on 2026-09-06, and the
+plans are written against both rounds: what was a proposal is now a decision,
+stated by title inside the plan that owns it. **Five questions are still open**,
+every one of them raised by the second revision pass, and only one of them holds
+a slice. A slice tagged `[needs Simon]` or `[blocked]` does not start at all; an
+agent that starts one builds the wrong scope rather than a smaller one. Every
+slice carries exactly one of three tags: `[agent]` means it is decided end to end
+and an agent can build and verify it alone; `[needs Simon]` means a product or
+design judgement inside the slice is open; `[blocked]` means something outside
+this repository is missing — a machine, an account, a certificate or a live
+origin. No slice carries two.
 
-There are **121 slices**: 96 `[agent]`, 6 `[needs Simon]`, 19 `[blocked]`, and
-**121 questions**, 25 of them open.
+There are **123 slices**: 105 `[agent]`, 2 `[needs Simon]`, 16 `[blocked]`, and
+**126 questions**, 5 of them open.
+
+**macOS and Linux are built now, from this Windows machine, and Simon verifies
+them on his own machines afterwards** (Q103). Every slice for those two platforms
+is `[agent]`, and each names in its Verified paragraph what is checked here —
+under WSL2, in the Hyper-V Ubuntu 24.04 guest Windows 11 Pro provides, or on a
+GitHub Actions runner — and what Simon checks on the real machine later. The one
+half that still waits on the outside world is macOS code signing and
+notarisation, which needs the Apple Developer ID.
 
 ## The rules every slice follows
 
@@ -80,13 +88,16 @@ And, in the same standing:
   fast-forward, and `apps/api` and the site reach the internet through main's
   existing pipeline — `deploy.yml` to a Lightsail container service in
   eu-west-2, behind Caddy and a Cloudflare Tunnel, over PlanetScale. There is no
-  CI on this branch until plan 10 slice 7 adds the release workflow and slice 8
+  CI on this branch until plan 10 slice 8 adds the release workflow and slice 9
   restores the deploy workflow; neither runs tests.
-- **The older documents do not bind.** `docs/PLATFORM.md` and `docs/DESKTOP.md`
-  are the pre-launch plans of record; where a launch plan contradicts one, the
-  launch plan is what is built, and the plan lists the statement it supersedes
-  rather than proposing an amendment. No decision number is allocated in either
-  document. Whether they are deleted or archived is Q121.
+- **The older documents do not bind, and they are archived when this plan is
+  approved.** `docs/PLATFORM.md` and `docs/DESKTOP.md` are the pre-launch plans
+  of record; where a launch plan contradicts one, the launch plan is what is
+  built, and the plan lists the statement it supersedes rather than proposing an
+  amendment. No decision number is allocated in either document. On the day the
+  launch plan is approved both move under `docs/archive/`, the canon rule in
+  `AGENTS.md` and `CLAUDE.md` points at `docs/launch/`, and `SOMEDAY.md` stays
+  live because the plans still fire and amend its entries.
 
 ## Build order across categories
 
@@ -102,35 +113,39 @@ Read `A → B` as "A needs something from B".
 
 | Plan | Needs, and for what |
 | --- | --- |
-| 01 inference engine | 02 (the provider registry the cloud upstreams re-home into; the Providers page) · 03 (the account the dashboard's Account card links) · 09 (the vocabulary the dashboard's new mark is reviewed against) · 10 (the installer that carries the engines and the signed set) · 12 (the step that offers the surveyed tier) |
-| 02 cloud and the picker | **01** (the catalogue with `capabilities.tools`, the rewritten TypeScript client, a real window per row) · 04 (Ash's manifest declaring `agent.model`; the composer's chip) · 09 (the two picker marks) |
-| 03 account and pairing | **01** (`hearthd`'s bearer token and origin allowlist) · **02** (the provider registry, and the Providers page this plan adds one row to) · 10 (a packaged install carrying `@number0/iroh`, and the deploy after the merge) |
-| 04 Ash and the harness | **01** (a resolved model per turn with a real window) · **02** (the merged catalogue and the validated `body.model`) · 05 (the `sessions.spawn` grant row) · 07 (the registry seed and the install path that puts Ash on a machine) · 08 (the Skills page over the session-less `/skill`) · 09 (two icon vocabularies, the tokens) · 12 (the step that installs Ash) |
-| 05 permissions | 02 (the utility role the Auto reviewer resolves through) · 04 (the cross-app `delegate` that mints `sessions.spawn`) · 08 (the Permissions page's grouping) · 09 (two new marks, `CLASSES.md`, the `dist` rebuild) · **10** (the elevated Windows sandbox step; the Linux desktop session 05-4's WSL2 check cannot stand in for) |
-| 06 workspace surfaces | **05** (the level; the `terminal` ask kind inside 05's closed rewrite; the connector row) · **07** (`installBundledApps` carrying `bundled/github`) · 04 (Ash's manifest declaring the panels; the composer's chip row) · 09 (two icon roles, the diff tokens) · **10** (`node-pty` packaged; the notices file) · 11 (the `git` prerequisite line) |
-| 07 marketplace and connectors | **10** (a packaged install where `bundledAppsDir` is not a source path; the signing identity that also registers both GitHub Apps) · 05 (the connector card and its grant) · 04 (Ash as the first app entry) · 06 (whether `bundled/github` is a client folder or a registry row — Q109) · 11 (the publishing page and the policies) |
-| 08 settings and polish | **04** (the session-less `/skill` listing 04-5 builds; Ash's departure from the tree) · 02 (the Providers page's read-write half) · 05 (the Permissions page's cards and the level) · 06 (a durable `PanelState`) · 07 (the Marketplace row) · 10 (the Updates section) |
-| 09 design and themes | **10** (`resources/themes` and `dist/fonts` in the artifact; the two other platforms) · 11 (`.hs-doc` ordering against the deleted `.chat-markdown`) · 08 (the Appearance page keeps its nav slot) · 04 (`AppToolDecl.icon`, the role name an app declares against this plan's closed list) |
-| 10 distribution | **01** (`hearthd`, the dashboard, the survey, the three engine sets) · **05** (the macOS and Linux fences the two new platforms depend on) · 03 (the live origin; the api's `@hearthscale/ui` dependency) · 08 (the General page's other two rows) · 12 (the hand-over from the installer) |
+| 01 inference engine | 02 (the provider registry the cloud upstreams re-home into; the Providers page; the requirement block an app's model is matched against) · 03 (the account the dashboard's Account card links) · 09 (the vocabulary the dashboard's new mark is reviewed against) · 10 (the installer that carries the engines and the signed set; the Electron packaging both dashboard hosts sit in) · 12 (the step that offers the surveyed tier) |
+| 02 cloud and the picker | **01** (the catalogue with `capabilities.tools`, `capabilities.vision`, `params` and a real window per row; the rewritten TypeScript client) · 04 (Ash's manifest declaring `agent.model`; the composer's chip) · 08 (the Model row its resolver feeds) · 09 (the three level marks the picker draws) |
+| 03 account and pairing | **01** (`hearthd`'s bearer token and origin allowlist) · **02** (the provider registry, and the Providers page this plan adds one row to) · 10 (a packaged install carrying `@number0/iroh`; the cutover that drops and recreates the `hearthscale` schema, and the deploy after the merge) |
+| 04 Ash and the harness | **01** (a resolved model per turn with a real window, and `params` on the row) · **02** (the merged catalogue, the requirement matching and the validated `body.model`) · 05 (the `sessions.spawn` grant row) · 07 (the registry seed that carries Ash and Ash's own plugins, and the install path that puts them on a machine) · 08 (the Skills page over the session-less `/skill`; the app page's Model row) · 09 (two icon vocabularies, the tokens) · 12 (the step that installs Ash) |
+| 05 permissions | 02 (the utility role the Auto reviewer resolves through) · 04 (the cross-app `delegate` that mints `sessions.spawn`) · 08 (the Permissions page's grouping) · 09 (three new level marks, `CLASSES.md`, the `dist` rebuild) · **10** (the elevated Windows sandbox step) |
+| 06 workspace surfaces | **05** (the level; the `terminal` ask kind inside 05's closed rewrite; the connector row) · **07** (the registry seeding Ash and Ash's own plugins, `recommends` as the attachment, and `hearthscale dev` as the install path this plan verifies through) · 04 (Ash's manifest declaring the panels and recommending `github-pulls`; the composer's chip row) · 09 (two icon roles, the diff tokens) · **10** (`node-pty` packaged and signed; the notices file) · 11 (the `git` prerequisite line) |
+| 07 marketplace and connectors | **10** (a packaged install where `bundledAppsDir` is not a source path; the signing identity that also registers both GitHub Apps) · 05 (the connector card and its grant) · 04 (Ash as the first app entry, and its two published plugins as two more) · 06 (the `github-pulls` plugin as its own registry entry, taking an id the seeded `github` connector does not hold) · 11 (the publishing page and the policies) |
+| 08 settings and polish | **04** (the session-less `/skill` listing 04-5 builds; Ash's departure from the tree) · **02** (the requirement matching, the resolved model and the per-app choice the Model row draws) · 05 (the Permissions page's cards and the level) · 06 (a durable `PanelState`) · 07 (the Marketplace row) · 10 (the Updates section) · 12 (the row that re-opens onboarding) |
+| 09 design and themes | **10** (`resources/themes` and `dist/fonts` in the artifact; the two other platforms' packaging) · 11 (`.hs-doc` ordering against the deleted `.chat-markdown`) · 08 (the Appearance page keeps its nav slot) · 04 (`AppToolDecl.icon`, the role name an app declares against this plan's closed list) |
+| 10 distribution | **01** (`hearthd`, the dashboard renderer, the survey, the three engine sets) · **05** (the macOS and Linux fences the two new platforms depend on) · 03 (the live origin; the drop list its cutover runs; the api's `@hearthscale/ui` dependency) · 08 (the General page's other two rows) · **12** (the steps the installer's own window draws) |
 | 11 documentation | 02, 03, 04, 05, 06, 07, 08, 09, 10, 12 — every page waits on the plan that freezes the surface it describes, and the publish slice waits on the merge and plan 10's deploy slice |
-| 12 onboarding | 01 (the survey and the tier bundle) · 03 (the account step's routes and pages) · 04 (Ash outside the tree, and its enable card) · 05 (the level on a fresh install; the sandbox control) · 07 (the seed, the install path and the Marketplace surface) · 08 (a General row that re-opens the flow; pages that read with zero apps) · 10 (the signed installer and the hand-over) |
+| 12 onboarding | 01 (the survey and the tier bundle) · 03 (the account step's routes and pages) · 04 (Ash outside the tree, and its enable card) · 05 (the level on a fresh install; the sandbox control) · 07 (the seed, the install path, the Marketplace surface and the recommended rows) · 08 (a General row that re-opens the flow; pages that read with zero apps) · **10** (the signed installer program whose window draws the first steps) |
 
 The graph has cycles at plan level; every one is broken at slice level by the
 phase order below, and these are the breaks that carry the order:
 
 - **01↔02** — 01-3 serves the catalogue before 02-1 re-homes the registry on it.
 - **01↔10** — 01-1 to 01-3 land before 10-4 packages `hearthd` and its engines.
+- **02↔08** — 02-3 lands the requirement matching, the resolved model and the
+  per-app choice before 08-8 draws the one Model row over them.
 - **04↔07** — 07-3 seeds Ash's row from its released artefact, which 04-1 cut
   from this tree in phase 1.
 - **04↔08** — 04-5 builds the session-less `/skill` listing before 08-7 draws it.
 - **05↔08** — 05-1 to 05-8 settle the cards and the level before 08-1 and 08-6
   reshape the page that holds them; 05-9 lands after, on the settled nav.
-- **05↔10** — 05-4 and 05-5 build the two fences before 10-9 and 10-10 package
+- **05↔10** — 05-4 and 05-5 build the two fences before 10-10 and 10-12 package
   the platforms that need them; the elevated Windows step waits on 10-4.
-- **06↔07** — 07-6's install path lands in phase 8, before 06-11's GitHub plugin
-  in phase 9.
-- **07↔11**, **09↔11**, **10↔12** — documentation and onboarding are phase 13,
-  after every surface they describe.
+- **06↔07** — 07-6's install path lands in phase 8, before 06-11's `github-pulls`
+  plugin in phase 9.
+- **10↔12** — 10-6 builds the installer as a program that draws its payload's
+  progress; 12-2 fills its window with the steps, in phase 13.
+- **07↔11**, **09↔11** — documentation is phase 13, after every surface it
+  describes.
 
 ---
 
@@ -148,23 +163,23 @@ picture `[agent]` · 08-5 The breadcrumb learns two-level pages `[agent]`.
 **Why here.** Nothing in the repository waits on any of it. Every slice either
 deletes something dead, repairs a written statement that is already false, or
 produces a number the later phases are measured against. The two icon
-vocabularies land before the seven plans that each add a mark to one of them.
-04-1 sits here because the shell selects `chat` by id today: until the six
-hard-coded literals are gone, every later slice would be written into a folder
-that then moves, and plan 02's slice 1 would delete a line inside a folder that
-is about to leave. The metrics sampler lands before any slice that could make
-memory worse.
+vocabularies land before the seven plans that each add a mark to one of them, and
+09-2 now carries fifteen new interface roles rather than fourteen, because the
+permission level takes three marks and not two. 04-1 sits here because the shell
+selects `chat` by id today: until the six hard-coded literals are gone, every
+later slice would be written into a folder that then moves. 04-1 **keeps**
+`AppManifest.icon` and deletes `contributes.toolViews`, `contributes.commands`
+and `contributes.main.icon`, because an app brings its own mark as a file it
+ships and names no role for it. The metrics sampler lands before any slice that
+could make memory worse.
 
 **What it unblocks.** Every later UI slice adds to one of two icon tables and
 one class list. Every later app slice reads an app id as data. 11-2 must land
 after 09-1, or `.hs-doc` is authored against tokens 09-1 deletes.
 
-**Questions first.** Q106 (which account owns Ash's repository — 04-1 moves the
-folder into it), Q107 (a first run with no network — 04-1's first-run
-verification), Q108 (the shield glyph and the level's three words — 09-2 adds
-the roles), Q111 (whether an app draws its own icon — 04-1 deletes
-`AppManifest.icon`, and re-adding it in phase 10 is what rule 3 forbids),
-Q116 (a Copy Markdown button — 11-2's template).
+**Questions first.** None. The five that used to reach this phase — the account
+that owns Ash's repository, a first run with no network, the level's marks and
+words, an app's own icon, and the Copy Markdown button — are all decided.
 
 ### Phase 2 — The engine: one router, one catalogue, two planes
 
@@ -181,15 +196,16 @@ slices are strictly sequential: 01-1 keeps `probe.rs` alive because five files
 read it, 01-2 deletes it with all five readers in one commit, and 01-3 moves
 every caller of `/control/bundle` in the same commit that deletes the route.
 
-**What it unblocks.** 02-1, 02-2, 03-4, 03-6, 04-6, 10-4. It also closes eight
-of the fifteen defects plan 01 lists, including the open management plane
+**What it unblocks.** 02-1, 02-2, 03-4, 03-6, 04-6, 10-4. The catalogue row 01-3
+serves is also where `capabilities.vision` and `params` live, which is what plan
+02's requirement matching and plan 04's `delegate` gate read. It closes eight of
+the fifteen defects plan 01 lists, including the open management plane
 (`CorsLayer::permissive()` with no token) and the invented `16_384` context
 default in two places.
 
-**Questions first.** None. Q06 and Q07 are answered, so the engine table 01-1
-writes carries Vulkan on all three platforms with CUDA and ROCm as packs. The
-prompt-cache choice is a bench measurement inside 01-2, not a question, and only
-the winning mechanism is built.
+**Questions first.** None. The engine table 01-1 writes carries Vulkan on all
+three platforms with CUDA and ROCm as packs. The prompt-cache choice is a bench
+measurement inside 01-2, not a question, and only the winning mechanism is built.
 
 ### Phase 3 — Where a turn runs, and it says so
 
@@ -209,9 +225,9 @@ because 02-1 moves the `/v1` relay's base URL into the registry.
 the right one), 03-6, 02-3 to 02-8, and the honest per-turn disclosure every
 later surface draws.
 
-**Questions first.** None. Q16 and Q17 are applied provisionally and block
-nothing; Q03's answer already cut plan 01's slice 8 and put discovery in
-`hearthp`.
+**Questions first.** None. The picker's reach and the private per-turn MCP
+adapter are both decided, and 02-1 seeds `roles.utility` alone — a seeded
+`roles.chat` would pre-empt the automatic pick 02-3 builds.
 
 ### Phase 4 — The permission level, the review, and two new fences
 
@@ -220,7 +236,7 @@ level reaches the sandbox and the origin gate `[agent]` · 05-3 Auto reviews
 every command `[agent]` · 05-6 Connector tools come under the gate `[agent]` ·
 05-7 The browser profile becomes one card per app `[agent]` · 05-8 The ask
 surface tells the truth when nobody is there `[agent]` · 05-4 The fence on Linux
-`[agent]` · 05-5 The same fence on macOS `[blocked: a Mac to verify on]`.
+`[agent]` · 05-5 The same fence on macOS `[agent]`.
 
 **Why here.** Plans 04, 06 and 07 all read the level, the ask-kind list and the
 connector decision, and 06's `terminal` kind must land inside 05's closed
@@ -234,13 +250,11 @@ gate stops deciding on a different absolute path than the file kit opens.
 connector gate), 04-8's grant row, 08-1 and 08-6 (the Permissions page's shape),
 and the macOS and Linux packaging of phase 12.
 
-**Questions first.** Q103's Mac half, for 05-5 alone. **05-4 needs no machine
-Q103 names:** the bubblewrap fence is a kernel-namespace property, so Ubuntu
-24.04 under WSL2 proves it exactly as a desktop does. What needs a real Linux
-desktop session — the AppImage's first run, the freedesktop icon set, the engine
-load — is phase 12's. Everything else in the phase is decided: Manual on a fresh
-install, the deny-read floor at every level, the Auto Review pipeline, one card
-per app for the browser profile, and no connector card at Skip all.
+**Questions first.** None. Both fences are written now, from this machine: the
+Linux fence is a kernel-namespace property, so WSL2 proves it exactly as a
+desktop does, and the macOS fence shares that code — only the profile generator
+and two surfaces differ, and the generator is the runtime's. What Simon checks
+on a Mac later is named in 05-5's Verified paragraph and holds nothing.
 
 ### Phase 5 — The token vocabulary and the cascade
 
@@ -257,36 +271,37 @@ the guard layer pins the permission card phase 4 defines.
 
 **What it unblocks.** 04-2 and 04-7, all of 06, 08-1, 09-8 to 09-14.
 
-**Questions first.** Q112 (a visible keyboard focus ring), because 09-4 already
-touches every control the rule would cover; answering it later means a second
-pass over all of them.
+**Questions first.** None. 09-4 lands fourteen properties rather than thirteen:
+the shell gets one `--focus` token and one base `:focus-visible` rule over every
+control it already touches, so the keyboard ring is one pass rather than two.
 
 ### Phase 6 — Ash: the harness, the tools and what it draws
 
 **Slices.** 04-2 Fenced diagrams and charts `[agent]` · 04-3 The workspace
 walker: `GET /fs/find` and the `find` core tool `[agent]` · 04-4 `@` mentions
-`[agent]` · 04-5 Slash commands for skills `[agent]` · 02-3 The merged catalogue
-gates the picker `[agent]` · 04-6 The harness `[agent]` · 04-7 Artifact cards
-and the `preview` panel `[agent]` · 04-8 Subagents, and `delegate` into any app
-`[agent]` · 04-9 Interactive artifacts `[agent]` · 01-9 Vision for a text-only
-primary `[agent]`.
+`[agent]` · 04-5 Slash commands for skills `[agent]` · 02-3 The app's
+requirement gates the picker and drives the pick `[agent]` · 04-6 The harness
+`[agent]` · 04-7 Artifact cards and the `preview` panel `[agent]` · 04-8
+Subagents, and `delegate` into any app `[agent]` · 04-9 Interactive artifacts,
+as a plugin of Ash's `[agent]` · 01-9 Vision for a text-only primary `[agent]`.
 
 **Why here.** 04-6 measures the session's own model, so it needs the resolved
-per-turn model of phases 2 and 3. 02-3 lands beside it because both read
-`capabilities.tools`, and 02-3 makes `agent.model` a required manifest block — a
-consented fact, so every enabled app goes `needs-review` once. 04-4 also repairs
-a live confinement hole: `appendUserEntry` resolves an attach path against the
-daemon's cwd today. 04-8 needs the `sessions.spawn` grant path phase 4 built.
+per-turn model of phases 2 and 3. 02-3 lands beside it because both read the
+catalogue's capability flags, and 02-3 makes `agent.model` a required manifest
+block — a consented fact, so every enabled app goes `needs-review` once. It is
+also where an app stops naming a model and starts stating a requirement: the
+predicate, the automatic pick and the per-app override all land here, and 08-8
+draws them in phase 10. 04-4 repairs a live confinement hole: `appendUserEntry`
+resolves an attach path against the daemon's cwd today. 04-8 needs the
+`sessions.spawn` grant path phase 4 built, and it is where `minParams` and the
+hundred-billion bar arrive with their only declarer.
 
 **What it unblocks.** 06's composer chip row and clickable turn summary, 07's
-connector sizing against one measurement, 08-7's Skills page, and the artifacts
-connector Ash publishes from 04-9.
+connector sizing against one measurement, 08-7's Skills page, 08-8's Model row,
+and the artifacts plugin's own registry entry.
 
-**Questions first.** Q104 (confirm no voice ships), because 04's composer action
-row is drawn here and a microphone button drawn now would be deleted later.
-Q100 is answered and carried: 04-5 builds one `GET /skill` route with an optional
-`session` query, one accessor and one place a collision is reported, which is
-what 08-7 reads in phase 10.
+**Questions first.** None. No voice capability ships, so the composer's action
+row is drawn once, with no microphone button.
 
 ### Phase 7 — One installed tree: packaging, the tray and the drain
 
@@ -298,19 +313,18 @@ marketplace writes into a data root and needs a `bundledAppsDir` that is not a
 source path. The terminal needs `node-pty` unpacked from the asar with its
 per-platform prebuild. The theme loader resolves `resources/themes`, which
 `main/index.ts` reaches today with `../../resources`. It sits after phase 2
-because the installer carries `hearthd`, the dashboard and the Windows engine
-set, and after phase 4 because the elevated Windows sandbox step is what makes
-the quiet tier real.
+because the installed tree carries `hearthd`, the dashboard renderer and the
+Windows engine set, and after phase 4 because the elevated Windows sandbox step
+is what makes the quiet tier real.
 
 **What it unblocks.** All of phase 8, 06-6, 09-8 to 09-13, 10-6, and the
-onboarding hand-over of phase 13.
+installer's own window in phase 13.
 
-**Questions first.** None. Q85, Q86, Q88 and Q90 are answered: **one tray per
-installed download** — the all-in-one download owns one tray labelled “Quit
-Hearthscale” that stops all three of its programs, and a Hearthscale Server
-download beside it owns a second labelled “Quit Hearthscale Server” — the
-automatic check on, a realm evicted 60 s after it is hidden, and the update
-surface a fourth title-bar button left of Help.
+**Questions first.** None. **One tray per installed download** — the client
+download owns one tray labelled "Quit Hearthscale" that stops all three of its
+programs, and the Hearthscale Server download beside it owns a second labelled
+"Quit Hearthscale Server" — the automatic check on, a realm evicted 60 s after it
+is hidden, and the update surface a fourth title-bar button left of Help.
 
 ### Phase 8 — The marketplace, its connectors and the scheduler
 
@@ -326,23 +340,27 @@ attachment `[agent]` · 07-13 The publishing page and the developer policies
 **Why here.** It needs the gate of phase 4 and the installed tree of phase 7. It
 is ten consecutive `[agent]` slices, the second-longest unaided run in the plan
 after phase 9's fourteen, and it is what puts Ash on a machine at all now that
-Ash is not bundled. It is also
-what plan 06 installs `bundled/github` through and what plan 11 documents.
+Ash is not bundled. The seed it writes carries four rows by hand — the GitHub
+connector, Ash, and one row per plugin Ash publishes — each with a `data:` icon
+so an offline first run still draws them. It is also where a browse card learns
+to draw an entry's icon and to offer what an entry recommends in the same
+install, which is how Ash's own plugins arrive with Ash.
 
 **What it unblocks.** 06-11, 06-12, 06-13; 11-9's marketplace and connectors
 pages; plan 12's install-Ash step; the `api.mismatch` producer §7.7 has never
 had.
 
 **Held back inside this phase.** 07-5 The device authorization grant
-`[blocked: the connector GitHub App]` · 07-8 The registry repository, the
-crawler and the hosted schema `[blocked: the hearthscale/registry repository
-and the registry GitHub App]` · 07-12 GitHub as the first registry connector
-`[blocked: the connector GitHub App]`. These move to phase 12.
+`[blocked: the connector GitHub App, registered with the device flow enabled]` ·
+07-8 The registry repository, the crawler and the hosted schema
+`[blocked: the `hearthscale/registry` repository, and the registry GitHub App
+with its private key in that repository's secrets]` · 07-12 GitHub as the first
+registry connector `[blocked: the connector GitHub App of slice 5]`. These move
+to phase 12.
 
-**Questions first.** Q109 (whether `bundled/github` ships inside the client or
-from the marketplace), because 07-3's seed and `installBundledApps` both name
-the answer. Q107 again, because 07-3's seed must show something sensible with no
-network.
+**Questions first.** None. `installBundledApps` carries the browser and the
+`schedules` plugin and nothing else may join them, and a first run with no
+network lists the seed and installs nothing.
 
 ### Phase 9 — The workspace surfaces: diff, terminal and pull requests
 
@@ -352,48 +370,53 @@ launcher reads the manifest `[agent]` · 06-3 The patch parser and the diff view
 review comments `[agent]` · 06-6 The pty and the terminal routes `[agent]` ·
 06-7 Terminal manners `[agent]` · 06-8 Panel tabs survive a restart `[agent]` ·
 06-9 `panel.place` minting `[agent]` · 06-10 `contributes.settings` and the app
-secret `[agent]` · 06-11 The GitHub plugin: the list `[agent]` · 06-12 The
-GitHub plugin: the detail `[agent]` · 06-13 The GitHub connector for agents
-`[agent]` · 06-14 The reference app follows the product `[agent]`.
+secret `[agent]` · 06-11 The `github-pulls` plugin: the list `[agent]` · 06-12
+The `github-pulls` plugin: the detail `[agent]` · 06-13 The `github-pulls`
+connector for agents `[agent]` · 06-14 The reference app follows the product
+`[agent]`.
 
 **Why here.** It is the last of the large feature phases because it needs four
 other plans at once: 05's ask kinds and its two new fences, 07's install path,
 09's tokens and 10's native packaging. 06-2 must land before every later
 manifest edit means anything, because `contributes.corePanels` is declared and
-read by nothing today.
+read by nothing today. Slices 11 to 13 build the pull-request plugin in its own
+repository, published by the account that publishes Ash, and dev-link it with
+`hearthscale dev` for verification — this plan writes no folder under
+`bundled/`.
 
 **What it unblocks.** 11's `/docs/panels/` diff and terminal sections; a masked
 secret field every later app that needs a key uses.
 
-**Before it starts.** The `node-pty` ABI check against the shipped Electron. It
-is an agent's task and it takes minutes; if it fails, 06-6 becomes
-`[blocked: the platform running as hearthp on Simon's machine]`.
+**Before it starts.** The `node-pty` ABI check against the shipped Electron: the
+module loaded in both runtimes on Windows, the same under WSL2 where `hearthp`
+runs as plain Node, and the published prebuild list read for macOS until Simon
+runs it. It is an agent's task and it takes minutes.
 
 ### Phase 10 — The settings shape, the themes and the composer picker
 
-**Slices.** 08-1 Anchor the app page header `[agent]` · 08-4 The sent prompt
-shows chips `[agent]` · 08-6 Four groups in the nav `[agent]` · 08-7 Skills
-joins Integrations `[agent]` · 05-9
-The composer picker, and the ask card from `packages/ui` `[needs Simon]` · 02-5
-The Providers page becomes read-write `[agent]` · 09-8 The theme format, its
-loader and its watchers `[agent]` · 09-9 The Appearance page's Theme section
-`[agent]` · 09-10 Cupertino, the ported theme `[agent]` · 09-11 Regenerate the
-bundled colourways `[agent]` · 09-12 The default interface font `[agent]` ·
-09-13 The design-sync pass `[agent]`.
+**Slices.** 08-1 Anchor the app page header, and draw the app's own icon
+`[agent]` · 08-4 The sent prompt shows chips `[agent]` · 08-6 Four groups in the
+nav `[agent]` · 08-7 Skills joins Integrations `[agent]` · 08-8 One Model row on
+an app's page `[agent]` · 05-9 The composer picker, and the ask card comes
+from `packages/ui` `[agent]` · 02-5 The Providers page becomes read-write `[agent]` ·
+09-8 The theme format, its loader and its watchers `[agent]` · 09-9 The
+Appearance page's Theme section `[agent]` · 09-10 Cupertino, the ported theme
+`[agent]` · 09-11 Regenerate the bundled colourways `[agent]` · 09-12 The
+default interface font `[agent]` · 09-13 The design-sync pass `[agent]`.
 
 **Why here.** Every slice reshapes a page another plan also writes. Landing them
 after phases 5 to 9 means the nav, the tokens and the pages have stopped moving,
 so Simon judges one settled surface instead of four drafts. 02-5 must precede
 03-6, which adds one row to the same page. 08-7 sits after 04-5, which built the
-session-less listing it reads.
+session-less listing it reads, and 08-8 sits after 02-3, which resolves the
+model and stores the per-app choice its one row draws.
 
 **What it unblocks.** 03-6 (the second computer's row), 11-9 (the settings and
 skills pages), and 01-7 (the dashboard, which shares the Providers naming
 decision).
 
-**Questions first.** Q108 (the shield glyph and the picker's words) for 05-9;
-Q110 (a mark on a nav group header) and Q111 (an app drawing its own icon) for
-08-6 and 08-1; Q113 (whether the ported theme is called Cupertino) for 09-10.
+**Questions first.** None. The picker's three marks, the nav group headers'
+marks, the app's own icon and the ported theme's name are all decided.
 
 ### Phase 11 — The account, the providers and the model library
 
@@ -404,12 +427,13 @@ The platform's account routes and the CLI `[agent]` · 03-4 `hearthd` links as a
 inference device `[agent]` · 03-5 The profile mark and the account menu
 `[agent]` · 03-6 A second computer serves models `[agent]` · 01-5 Downloads,
 disk and delete `[agent]` · 01-6 Load settings and per-model defaults `[agent]` ·
-01-7 The dashboard `[agent]` · 01-12 Cloud upstreams re-homed
-`[needs Simon: Q08]` · 01-13 Tier bundles `[agent]` · 02-4 Ollama and LM Studio
-`[blocked: Ollama and LM Studio installed and running]` · 02-6 Cloud providers
-by API key `[blocked: a working API key for one OpenAI-compatible endpoint]` ·
-02-7 Codex, text only `[blocked: the codex CLI installed and signed in]` · 02-8
-The subscription tool bridge `[blocked: the codex CLI installed and signed in]`.
+01-7 The dashboard, on an Electron shell `[agent]` · 01-12 Cloud upstreams
+re-homed, and the app-facing model surface settled `[agent]` · 01-13 Tier bundles
+`[agent]` · 02-4 Ollama and LM Studio `[blocked: Ollama and LM Studio installed
+and running on the machine]` · 02-6 Cloud providers by API key `[blocked: a working API key for
+one OpenAI-compatible endpoint]` · 02-7 Codex, text only `[blocked: the codex CLI
+installed and signed in]` · 02-8 The subscription tool bridge `[blocked: the
+codex CLI installed and signed in]`.
 
 **One rule for third-party software.** A slice that cannot be verified until a
 program somebody else ships is installed and signed in on the machine is
@@ -417,75 +441,88 @@ program somebody else ships is installed and signed in on the machine is
 carry the tag: the code is an agent's, and the verification is not.
 
 **Why here.** Every slice sits on a page phase 10 just settled, or needs a
-credential a person supplies. The dashboard (01-7) is the largest UI in the plan
-and it shares its naming decision with 02-5 and 03-6. The tier bundles (01-13)
-are what a first run downloads, and phase 13's onboarding offers them.
+credential a person supplies. The dashboard (01-7) is the largest UI in the plan,
+it shares its naming decision with 02-5 and 03-6, and it moves
+`apps/inference/shell` off Tauri and onto Electron in the same commit as its
+pages, so the product carries one UI stack and one packaging tool. The tier
+bundles (01-13) are what a first run downloads, and phase 13's onboarding offers
+them.
 
-**What it unblocks.** The launch bundle's actual contents; the account-wide
-memory app §13 records as blocked on accounts; plan 12's account step and its
-bundle step.
+**What it unblocks.** The launch bundle's actual contents; 10-13, whose program
+is the dashboard's own Electron main; the account-wide memory app §13 records as
+blocked on accounts; plan 12's account step and its bundle step.
 
-**Questions first.** Q08, the one pending explanation that still holds a slice
-(01-12). Nothing else in the phase waits on a decision.
+**Questions first.** None. 01-12 deletes the app-declared model surface and puts
+the requirement block in its place, which is decided.
 
 ### Phase 12 — The other two platforms, and the signed release
 
-**Slices.** 01-14 macOS and Linux `[blocked: a Mac and a Linux machine to verify
-on]` · 09-14 The other two platforms `[blocked: a Mac and a Linux machine to
-verify on]` · 10-6 Windows signing `[blocked: an Azure Trusted Signing
-account]` · 10-7 The release pipeline `[blocked: the releases repository and its
-PAT]` · 10-8 The web deploy pipeline, restored for the merge `[agent]` · 10-9
-macOS `[blocked: a Mac to verify on, and the Apple identity]` · 10-10 Linux
-`[blocked: an Ubuntu 24.04 desktop to verify on]`, which also runs plan 03 slice
-3's `secret-store-unavailable` check with the Secret Service daemon stopped ·
-10-11 The Hearthscale Server
-download `[needs Simon: the server SKU]` · 07-5 The device authorization grant
-`[blocked: the connector GitHub App]` · 07-8 The registry repository, the
-crawler and the hosted schema `[blocked: the registry repository and its GitHub
-App]` · 07-12 GitHub as the first registry connector `[blocked: the connector
-GitHub App]` · 03-7 The live origin `[blocked: a Google OAuth client
-whose external consent screen Google has verified]`.
+**Slices.** 01-14 macOS and Linux `[agent]` · 09-14 The other two platforms
+`[agent]` · 10-6 The Windows installer surface `[needs Simon: Q122]` · 10-7
+Windows signing `[blocked: an Azure Trusted Signing account]` · 10-8 The release
+pipeline `[blocked: the releases repository and its PAT]` · 10-9 The web deploy
+pipeline, restored for the merge `[agent]` · 10-10 macOS packaging `[agent]` ·
+10-11 macOS signing and notarisation `[blocked: the Apple Developer ID]` · 10-12
+Linux `[agent]`, which also runs plan 03 slice 3's `secret-store-unavailable`
+check with the Secret Service daemon stopped · 10-13 The Hearthscale Server
+download `[agent]` · 07-5 The device authorization grant
+`[blocked: the connector GitHub App, registered with the device flow enabled]` ·
+07-8 The registry repository, the crawler and the hosted schema
+`[blocked: the `hearthscale/registry` repository, and the registry GitHub App
+with its private key in that repository's secrets]` · 07-12 GitHub as the first
+registry connector `[blocked: the connector GitHub App of slice 5]` · 03-7 The live
+origin `[blocked: a Google OAuth client whose external consent screen Google has
+verified]`.
 
-**Why here.** Every slice waits on a machine, an account, a certificate or the
-merge. The two non-Windows platforms are launch work, and their code is written
-by an agent inside their own plans — what waits is the by-hand verification rule
-4 requires. 10-8 restores the pipeline that the merge needs, and 03-7 and 11-12
-both stand behind it.
+**Why here.** Every slice waits on an account, a certificate, one open question
+or the merge. The two non-Windows platforms are launch work and they are written
+here, from Windows: 01-14, 09-14, 10-10 and 10-12 are all `[agent]`, each naming
+the Hyper-V guest, WSL2 or the runner that checks it now and the by-hand pass
+Simon runs on his own machines afterwards. 10-6 opens with the `+crt-static`
+experiment that decides what draws the installer, and it must precede 10-7,
+which signs it. 10-9 restores the pipeline the merge needs, and 03-7 and 11-12
+both stand behind it; its cutover dumps the `hearthscale` schema, rehearses the
+drop against a restored copy, then runs `DROP SCHEMA "hearthscale" CASCADE;`
+against production before the merged tree starts.
 
 **What it unblocks.** The launch itself, and the documentation pages that claim
-three platforms.
+three platforms and two downloads.
 
-**Questions first.** Q103 (the Mac, the Linux desktop and the Apple membership),
-Q105 (whether the production database is migrated or replaced at the first
-deploy from the merged tree), Q114 (whether the Hearthscale Server download
-ships at launch).
+**Questions first.** Q122 — which technology draws the installer — for 10-6
+alone. Q123, whether macOS and Linux get a custom installer too, changes plan
+12's step list but holds no slice here: 10-10 and 10-12 build the platform
+convention either way.
 
 ### Phase 13 — Onboarding, the documentation, and the live tree
 
-**Slices.** 12-1 The design pass `[needs Simon]` · 12-2 The flow, built
-`[needs Simon: 12-1]` · 11-3 The pages the shipped UI already fixes `[agent]` ·
-11-4 The URL map and the type that closes one direction `[agent]` · 11-5 Wire
-the Help button `[agent]` · 11-6 `HelpTip` carries a link, on three rows
-`[agent]` · 11-7 The sitemap, `robots.txt` and the two `llms` files `[agent]` ·
-11-8 `app.schema.json` at its `$id` `[agent]` · 11-11 The build-time link check
-`[agent]` · 11-9 The pages other plans decide `[blocked: plans 02, 03, 05, 06,
-07, 08 and 10]` · 11-10 The pages that make claims `[blocked: the installer and
-the onboarding flow]` · 11-13 The site's copy pass, and the way in from the
-marketing page `[needs Simon]` · 11-12 Publish, and verify on the real host
-`[blocked: the merge to main and plan 10's deploy slice]`.
+**Slices.** 12-1 The design pass, both halves `[needs Simon]` · 12-2 The flow,
+built in both hosts `[blocked: 12-1, Simon's design pass]` · 11-3 The pages the
+shipped UI already fixes `[agent]` · 11-4 The URL map and the type that closes
+one direction `[agent]` · 11-5 Wire the Help button `[agent]` · 11-6 `HelpTip`
+carries a link, on three rows `[agent]` · 11-7 The machine-readable surface: the
+sitemap, `robots.txt` and the two `llms` files `[agent]` · 11-8 `app.schema.json` at its `$id` `[agent]` ·
+11-11 The build-time link check `[agent]` · 11-9 The pages other plans decide
+`[blocked: plans 02, 03, 05, 06, 07, 08 and 10]` · 11-10 The pages that make
+claims `[blocked: the installer and the onboarding flow]` · 11-12 Publish, and
+verify on the real host `[blocked: the merge to main and plan 10's deploy slice]`.
 
 **Why here.** Onboarding is the last thing built because it strings together
-every surface the other twelve plans ship: it sits after 01-13, 03-5, 05-9,
-07-6, 07-7 and 10-4. Documentation describes surfaces, so it is written after
-those surfaces stop moving, and `/docs/install/` cannot describe a first run
-until 12-2 has drawn one. **11-12 is the release gate for 11-5 and 11-6:** no
-client build that ships a documentation URL reaches a user before the tree is
-live, or every `?` lands on the marketing hero.
+every surface the other eleven plans ship: it sits after 01-13, 03-5, 05-9, 07-6,
+07-7, 07-11 and 10-4, and after 10-6, whose window it fills. The installer and
+the first run are one designed surface with two hosts, so 12-1 is Simon's own
+design work over one step list and 12-2 builds it in both. Documentation
+describes surfaces, so it is written after those surfaces stop moving, and
+`/docs/install/` cannot describe one walk-through per platform until 12-2 has
+drawn it. **11-12 is the release gate for 11-5 and 11-6:** no client build that
+ships a documentation URL reaches a user before the tree is live, or every `?`
+lands on a page that does not exist.
 
-**Questions first.** Q117 (hand-over or one surface), Q118 (can the flow be
-re-opened), Q119 (does it mention the level), Q120 (does the Ash step end on the
-enable card) and Q107 for 12-1; Q115 (the marketing copy and the Pricing
-section) for 11-13.
+**Questions first.** Q122 and Q123 for 12-1, because which steps the installer
+can draw at all depends on what draws them, and whether macOS and Linux have an
+installer window decides where their steps sit. Nothing else in the phase waits
+on a decision: the flow is re-openable from a General row, it names the
+permission level in one sentence and sets nothing, and the Ash step ends on the
+enable card.
 
 ---
 
@@ -507,12 +544,12 @@ The numbers are left where they were so other plans' references still land.
 | 4 | Image renders as a queued job | agent | Images run on the engine this machine has, never at chat latency |
 | 5 | Downloads, disk and delete | agent | No unconsented 7 GB, and a library the user controls |
 | 6 | Load settings and per-model defaults | agent | LM Studio's settings, in the order LM Studio learned to give them |
-| 7 | The dashboard | agent | The expert surface, built from `packages/ui`, with Discover and a folder-scan library |
+| 7 | The dashboard, on an Electron shell | agent | The expert surface, built from `packages/ui`, in the same shell technology as the client |
 | 9 | Vision for a text-only primary | agent | A text-only model meets an image through a labelled, untrusted description |
 | 11 | Supervision, logging and the drain | agent | §3.3 and §3.4, built; `link.rs` and `device-token.json` stay |
-| 12 | Cloud upstreams re-homed, and the app-facing model surface settled | needs Simon | One place a cloud upstream is configured; no declared model surface left unreachable |
+| 12 | Cloud upstreams re-homed, and the app-facing model surface settled | agent | One place a cloud upstream is configured, and an app that declares what it needs instead of what it brings |
 | 13 | Tier bundles | agent | What a first run actually downloads: small, mid and large by surveyed device memory |
-| 14 | macOS and Linux | blocked | The daemon stops being Windows-only; Metal through llama.cpp and no MLX |
+| 14 | macOS and Linux | agent | The daemon stops being Windows-only; both platforms built from Windows and confirmed by Simon later |
 
 ### 02 — Cloud, subscriptions and the model picker
 
@@ -520,7 +557,7 @@ The numbers are left where they were so other plans' references still land.
 | --- | --- | --- | --- |
 | 1 | The provider registry, the id scheme, the disclosure and the client switch | agent | One registry, one id scheme, the resolved provider id on every turn |
 | 2 | Structured failure across providers, and what the log records | agent | An error from any provider is a code with a provider on it |
-| 3 | The merged catalogue gates the picker | agent | The picker shows only what the owning app can use |
+| 3 | The app's requirement gates the picker and drives the pick | agent | The picker shows only what the owning app can use, and the best card meeting its requirement runs when nobody picked one |
 | 4 | Ollama and LM Studio | blocked | The two local runtimes appear without configuration, read-only |
 | 5 | The Providers page becomes read-write | agent | Add, check and remove a provider; set the role defaults; every `hearthd` row read-only |
 | 6 | Cloud providers by API key | blocked | A user-configured OpenAI-compatible endpoint works end to end |
@@ -538,7 +575,7 @@ The numbers are left where they were so other plans' references still land.
 | 4 | `hearthd` links as an inference device | agent | A GPU box, or this machine's engine, appears in the directory |
 | 5 | The profile mark and the account menu | agent | The ask, end to end, through the real UI |
 | 6 | A second computer serves models | agent | Add one of your computers as a source of compute, with no address typed |
-| 7 | The live origin | blocked | The flow runs against the deployed api, from an installed build |
+| 7 | The live origin | blocked | The flow runs against the deployed api, from an installed build, on the replaced schema |
 
 ### 04 — Ash: the chat agent and its harness
 
@@ -546,13 +583,13 @@ The numbers are left where they were so other plans' references still land.
 | --- | --- | --- | --- |
 | 1 | Ash leaves the tree, and no app id is hard-coded | agent | Ash is an ordinary app, installed like any other, and the product has no favourite |
 | 2 | Fenced diagrams and charts | agent | Every model, whatever it is, can draw |
-| 3 | The workspace walker: `GET /fs/find` and `find` | agent | One bounded, confined search, reachable by the client and the model |
+| 3 | The workspace walker: `GET /fs/find` and the `find` core tool | agent | One bounded, confined search, reachable by the client and the model |
 | 4 | `@` mentions in the composer | agent | Tag a workspace file by typing, without inventing an authority |
 | 5 | Slash commands for skills | agent | `/` lists skills and writes prose; one route, `session` optional, answers a settings page too |
 | 6 | The harness | agent | The tool set adapts to the model, automatically and visibly |
 | 7 | Artifact cards and the `preview` panel | agent | A file the agent wrote is a thing you can look at |
-| 8 | Subagents, and `delegate` into any app | agent | Ash delegates — to itself or to another app — and the sidebar shows the children |
-| 9 | Interactive artifacts | agent | An artifact that runs, on its own per-artifact CSP, and any app can have one |
+| 8 | Subagents, and `delegate` into any app | agent | Ash delegates — to itself or to another app — and `delegate` appears only on a model large enough to run one |
+| 9 | Interactive artifacts, as a plugin of Ash's | agent | An artifact that runs, on its own per-artifact CSP, from a plugin any app can attach |
 
 ### 05 — Permissions and approvals
 
@@ -562,11 +599,11 @@ The numbers are left where they were so other plans' references still land.
 | 2 | The level reaches the sandbox and the origin gate | agent | The two loudest cards obey the dial, and every automatic yes is written down |
 | 3 | Auto reviews every command | agent | Every command approved or denied — a deterministic judge, then a reviewer turn |
 | 4 | The fence on Linux | agent | The quiet tier exists on Linux, and the probe stops claiming it already does |
-| 5 | The same fence on macOS | blocked | The quiet tier exists on macOS, with no install step and no elevation |
+| 5 | The same fence on macOS | agent | The quiet tier exists on macOS, written from Windows and confirmed by Simon on a Mac |
 | 6 | Connector tools come under the gate | agent | The level means something for MCP; `connector` gets its minting path |
 | 7 | The browser profile becomes one card per app | agent | "Signed in" stops meaning "has a cookie", and one card replaces a per-origin run |
 | 8 | The ask surface tells the truth when nobody is there | agent | An unattended turn refuses instead of parking |
-| 9 | The composer picker, and the ask card from `packages/ui` | needs Simon | The dial where Simon asked for it, drawn from one component library |
+| 9 | The composer picker, and the ask card comes from `packages/ui` | agent | The dial where Simon asked for it, on three marks that read without colour |
 
 ### 06 — Coding and workspace surfaces
 
@@ -582,9 +619,9 @@ The numbers are left where they were so other plans' references still land.
 | 8 | Panel tabs survive a restart | agent | The tabs a user left open are there after a relaunch |
 | 9 | `panel.place` minting | agent | One app's panel appears inside another's window |
 | 10 | `contributes.settings`: declared fields and an app secret | agent | An app can ask for a value, and for a key, with no hand-written page |
-| 11 | The GitHub plugin: the list | agent | Pull requests in the panel, on a token the user pasted |
-| 12 | The GitHub plugin: the detail | agent | One pull request reads in full; its patch opens in the diff panel |
-| 13 | The GitHub connector for agents | agent | The model can read a pull request |
+| 11 | The `github-pulls` plugin: the list | agent | Pull requests in the panel, on a token the user pasted, from the plugin's own repository |
+| 12 | The `github-pulls` plugin: the detail | agent | One pull request reads in full; its patch opens in the diff panel |
+| 13 | The `github-pulls` connector for agents | agent | The model can read a pull request, and Ash's `recommends` attaches the connector |
 | 14 | The reference app follows the product | agent | No second diff implementation anywhere in the repository |
 
 ### 07 — Plugins, connectors and marketplace
@@ -593,11 +630,11 @@ The numbers are left where they were so other plans' references still land.
 | --- | --- | --- | --- |
 | 1 | Per-tool narrowing on the connector page | agent | A 30-tool connector fits a 16k model |
 | 2 | The OAuth relay to spec | agent | A real remote connector discovers correctly; one we cannot authorise says so |
-| 3 | The registry client and the seed catalogue | agent | The catalogue is in the daemon, offline and online |
+| 3 | The registry client and the seed catalogue | agent | The catalogue is in the daemon, offline and online, with an icon on every row |
 | 4 | `headers` and `scope` on the http transport, and connector install | agent | The GitHub entry can be expressed and installed |
 | 5 | The device authorization grant | blocked | GitHub authorises without a client secret |
 | 6 | `pack`, install, update and uninstall | agent | An app arrives and leaves through the product |
-| 7 | The Marketplace surface | agent | The sidebar row has a destination, and Ash has a way in |
+| 7 | The Marketplace surface | agent | The sidebar row has a destination, Ash has a way in, and what an entry recommends is offered with it |
 | 8 | The registry repository, the crawler and the hosted schema | blocked | Anyone can publish, from a public or a private repository |
 | 9 | Caller-scoped published calls | agent | A plugin can reach a core capability on the caller's behalf |
 | 10 | The scheduler finished | agent | Every schedule can be seen, stopped and trusted |
@@ -609,33 +646,34 @@ The numbers are left where they were so other plans' references still land.
 
 | # | Slice | Tag | Goal |
 | --- | --- | --- | --- |
-| 1 | Anchor the app page header | agent | The app name and its logo sit in the same place for every app and plugin |
+| 1 | Anchor the app page header, and draw the app's own icon | agent | The app name and its logo sit in the same place for every app and plugin, and the logo is the app's own where it ships one |
 | 2 | One chip, in `packages/ui` | agent | One `FileChip` in the composer and in the sent prompt |
 | 3 | An image attachment shows its picture | agent | A real thumbnail on Windows and macOS, a type mark on Linux, bounded at 104 px |
 | 4 | The sent prompt shows chips | agent | Inert chips replace the "Attached:" prose, down all three rewind paths |
 | 5 | The breadcrumb learns two-level pages | agent | The trail is derived from the page id, with no per-page special case |
-| 6 | Four groups in the nav | agent | General, Integrations, Apps, Plugins, from one `group` field |
+| 6 | Four groups in the nav | agent | General, Integrations, Apps, Plugins, from one `group` field, each header wearing its mark |
 | 7 | Skills joins Integrations | agent | A Skills settings page over the session-less `/skill` 04-5 builds |
+| 8 | One Model row on an app's page | agent | An app's page says which model it runs on, and lets the user take another that meets what the app asked for |
 
 ### 09 — Design system, themes and appearance
 
 | # | Slice | Tag | Goal |
 | --- | --- | --- | --- |
 | 1 | Repair the written vocabulary | agent | Nothing describes a theme format, a class or a font arrangement that does not exist |
-| 2 | Two icon vocabularies, one source | agent | 74 interface roles and 20 transcript roles, both Remix, separately authorable; `lucide-react` deleted |
+| 2 | Two icon vocabularies, one source | agent | Fifteen new interface roles, taking the list to 75, and 20 transcript roles, both Remix, separately authorable; `lucide-react` deleted |
 | 3 | Colour completeness | agent | `--accent-ink`, the status colours, the turn mark's stops, the light-scheme grain |
-| 4 | Shape, depth and the class hooks | agent | A radius, a shadow and a resting metric a theme can actually reach |
+| 4 | Shape, depth and the class hooks | agent | A radius, a shadow, a resting metric and a keyboard focus ring a theme can actually reach |
 | 5 | Material and motion tokens | agent | Blur, grain and easing become the theme's |
 | 6 | Type tokens | agent | 12 sizes, 3 weights, and a chat size that scales the reply and the prompt |
 | 6a | The reconciliations | agent | 12 radii, 2 weights, 8 type sizes moved onto the house roles |
 | 7 | The cascade | agent | Four layers; the six `!important` and their inline partners removed |
 | 8 | The theme format, its loader and its watchers | agent | A theme is a folder a person writes |
 | 9 | The Appearance page's Theme section | agent | Pick and remove a theme, with no synthetic head entries |
-| 10 | Cupertino, the ported theme | agent | Prove the system with a real look carried across under MIT |
-| 11 | Regenerate `ember`, `moss` and `ocean` | agent | One generator, no hand-authored second design |
-| 12 | The default interface font, vendored | agent | Inter Variable on every machine, and a wordmark that does not move |
+| 10 | Cupertino, the ported theme | agent | Prove the system with a real look carried across under MIT, credited on its tile |
+| 11 | Regenerate the bundled colourways | agent | One generator, no hand-authored second design |
+| 12 | The default interface font | agent | Inter Variable on every machine, and a wordmark that does not move |
 | 13 | The design-sync pass | agent | Conventions, config, the missing previews, the pipeline |
-| 14 | The other two platforms | blocked | The corner shape, the fonts and the watchers read the same on macOS and Linux |
+| 14 | The other two platforms | agent | The corner shape, the fonts and the watchers read the same on macOS and Linux, checked in a guest now and on the real machines later |
 
 ### 10 — Distribution, updates, signing and performance
 
@@ -646,143 +684,107 @@ The numbers are left where they were so other plans' references still land.
 | 3 | The remaining named hot spots | agent | Remove the O(n²) allocation; stop pinning every opened session |
 | 4 | Windows packaging, the tray, and the one shutdown path | agent | An installed Hearthscale that runs from its own tree, and a shutdown that drains |
 | 5 | The updater, against the mock feed | agent | The whole in-app update flow, provable without a public release |
-| 6 | Windows signing | blocked | A signed installer, and a verified signature check on update |
-| 7 | The release pipeline | blocked | A tag produces a signed, uploaded release with no local steps |
-| 8 | The web deploy pipeline, restored for the merge | agent | The day the branch reaches `main`, the site and the api deploy |
-| 9 | macOS | blocked | The second platform, on the same one version; the terminal's macOS pass rides here |
-| 10 | Linux | blocked | The third platform, a first run that survives its two traps, the terminal's Linux pass, and plan 03's `secret-store-unavailable` check |
-| 11 | The Hearthscale Server download | needs Simon | A machine can lend compute without installing the client |
+| 6 | The Windows installer surface | needs Simon | The first thing a user sees is ours, and the payload arrives behind it |
+| 7 | Windows signing | blocked | A signed installer, a signed package, and a verified signature check on update |
+| 8 | The release pipeline | blocked | A tag produces a signed, uploaded release with no local steps |
+| 9 | The web deploy pipeline, restored for the merge | agent | The day the branch reaches `main`, the site and the api deploy onto the replaced `hearthscale` schema |
+| 10 | macOS packaging | agent | The second platform, built on the same one version, ready for a Mac to confirm |
+| 11 | macOS signing and notarisation | blocked | A Mac trusts the build on its first launch, and the updater can swap it |
+| 12 | Linux | agent | The third platform, a first run that survives its two traps, the terminal's Linux pass, and plan 03's `secret-store-unavailable` check |
+| 13 | The Hearthscale Server download | agent | A machine can lend compute without installing the client |
 
 ### 11 — Documentation and help
 
 | # | Slice | Tag | Goal |
 | --- | --- | --- | --- |
-| 1 | Clear the landing of dead code; a real 404 | agent | The site tells the truth about a URL it does not have, in the page and the status |
-| 2 | The pipeline, the chrome, the template, the markdown twin, the first two pages | agent | `/docs/` reads with JavaScript disabled, at every width, and has a twin beside it |
+| 1 | Clear the landing of dead code, and make an unknown URL a real 404 | agent | The site tells the truth about a URL it does not have, in the page and the status |
+| 2 | The pipeline, the docs chrome, the template, the markdown twin, and the first two pages | agent | `/docs/` reads with JavaScript disabled, at every width, and has a twin beside it |
 | 3 | The pages the shipped UI already fixes | agent | Everything a user can see today is written down |
 | 4 | The URL map, and the type that closes one direction | agent | A settings page cannot exist without a documentation page |
 | 5 | Wire the Help button | agent | Help opens the documentation for what is on screen |
 | 6 | `HelpTip` carries a link, on three rows | agent | A row that can be misunderstood offers depth without a second line |
-| 7 | The sitemap, `robots.txt` and the two `llms` files | agent | A crawler and an agent both find the whole documentation from the site root |
+| 7 | The machine-readable surface: the sitemap, `robots.txt` and the two `llms` files | agent | A crawler and an agent both find the whole documentation from the site root |
 | 8 | `app.schema.json` at its `$id` | agent | The URL every scaffolded manifest points at returns a schema |
 | 9 | The pages other plans decide | blocked | Each surface gets its page once its wording is frozen |
 | 10 | The pages that make claims | blocked | Install, privacy, troubleshooting, and what Hearthscale is, on three platforms |
 | 11 | The build-time link check | agent | A shipped link cannot point at a page, an anchor or a twin that does not exist |
 | 12 | Publish, and verify on the real host | blocked | Every URL the client ships resolves on `hearthscale.com` |
-| 13 | The site's copy pass, and the way in from the marketing page | needs Simon | One origin, one story |
 
-### 12 — Onboarding
+### 12 — The installer and onboarding
 
 | # | Slice | Tag | Goal |
 | --- | --- | --- | --- |
-| 1 | The design pass | needs Simon | The flow exists on paper, in Simon's own hand, with the installer beside it |
-| 2 | The flow, built | needs Simon | The first window is the flow, and its last step leaves the user in a chat with Ash |
+| 1 | The design pass, both halves | needs Simon | One step list exists on paper, in Simon's own hand, with the host of each step named |
+| 2 | The flow, built in both hosts | blocked | The installer's window and the client's first window draw the same steps, and the last one leaves the user in a chat with Ash |
 
 ---
 
 ## What Simon must decide before coding starts
 
 Full text, reasoning and consequences are in
-[`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md). Q01 to Q102 are answered; only these
-remain.
-
-**Before phase 1.**
-
-- **Q106** — which GitHub account owns Ash's repository? 04-1 moves the app
-  folder into it, and the account is the "Published by" line on the marketplace
-  card of the product's own example app.
-- **Q107** — what does a first run with no network show? It bounds 04-1's
-  first-run verification, 07-3's seed and plan 12's install-Ash step, and no
-  plan may invent a fallback for it.
-- **Q108** — which shield mark stands for Auto and Skip all, and do the picker's
-  words read Manual / Auto / Skip all? 09-2 adds the two roles in phase 1;
-  answering later means a second pass over the icon table.
-- **Q111** — does an installed app draw its own icon? 04-1 deletes
-  `AppManifest.icon` in phase 1. A Yes answered after that would make 08-1 re-add
-  a contract field an earlier slice deleted, which rule 3 forbids.
-- **Q116** — does a documentation page draw a "Copy Markdown" button? It decides
-  one control in 11-2's template, and whether "no script tag of any kind" stays
-  a property the build can check.
-
-**Before phase 4.**
-
-- **Q103** — which Mac, which Linux desktop, and is the Apple membership
-  current? 05-5 is the first slice that waits on it, and only its Mac half:
-  05-4's bubblewrap fence is proved under WSL2, because a fence is a
-  kernel-namespace property. The Linux **desktop** is phase 12's, for the
-  AppImage's first run, the freedesktop icon set and the engine load — 01-14,
-  09-14, 10-9 and 10-10.
-
-**Before phase 5.**
-
-- **Q112** — does the shell get a visible keyboard focus ring? 09-4 already
-  touches every control the rule would cover.
-
-**Before phase 6.**
-
-- **Q104** — confirm that no voice capability ships at launch, so the composer's
-  action row is drawn once.
-
-**Before phase 8.**
-
-- **Q109** — does the GitHub pull-request plugin ship inside the client, or from
-  the marketplace like Ash? It settles `installBundledApps` and 07-3's seed.
-
-**Before phase 10.**
-
-- **Q110** — does a settings nav group header carry a mark?
-- **Q113** — is the bundled port called Cupertino, and does its tile credit its
-  author?
-
-**Before phase 11.**
-
-- **Q08** — do we delete app-declared models and providers, and `ctx.models`
-  with them? It is the one pending explanation that still holds a slice, 01-12.
+[`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md). Q01 to Q121 are answered; only these
+five remain, and only the first holds a slice.
 
 **Before phase 12.**
 
-- **Q105** — is the production database migrated in place or replaced at the
-  first deploy from the merged tree? Plans 03 and 10 recommend opposite answers.
-- **Q114** — does Hearthscale Server ship as its own download at launch?
+- **Q122** — which technology draws the custom installer: Tauri, or NSIS with an
+  embedded browser? 10-6 opens with the `+crt-static` experiment that decides it,
+  and 10-7 signs whatever it produces. It is the only `[needs Simon]` tag outside
+  plan 12.
 
 **Before phase 13.**
 
-- **Q117, Q118, Q119, Q120** — the onboarding flow's shape: hand-over or one
-  surface, whether it can be re-opened, whether it mentions the permission
-  level, and whether the Ash step ends on the enable card.
-- **Q115** — what the marketing page says at launch, and whether the Pricing
-  section survives.
+- **Q123** — do macOS and Linux get the custom installer too, or the platform
+  convention with the flow drawn by the client on its first run? It holds no
+  slice — 10-10 and 10-12 build the convention either way — but 12-1's step list
+  cannot be finished without it.
 
-**Not gating a phase, but answer it early.**
+**Not gating a phase.** Each of these settles one surface. Two of the three are
+already written into a plan on one branch, and the other answer would unwrite
+them — that exposure is named here rather than hidden.
 
-- **Q121** — are `PLATFORM.md` and `DESKTOP.md` deleted or archived once this
-  plan is approved? It decides whether eighty superseded statements are a to-do
-  list spread across twelve plans or a record nobody edits.
-- **Q16, Q17, Q31, Q38, Q94** — the five pending explanations that block
-  nothing. Each recommended answer is applied provisionally, so a different
-  answer is a change to a plan rather than to a build.
+- **Q124** — an app requires a capability no model on this machine has: does
+  enabling it offer a download, or does the first turn that needs the capability
+  fail by name? It settles the enable card in categories 07 and 08, and it is
+  applied nowhere: category 02 refuses the turn with the requirement in words
+  under either answer.
+- **Q125** — does a cloud or subscription model whose vendor publishes no
+  parameter count ever qualify for `delegate`? Plans 02 and 04 recommend
+  differently: the count alone, or one explicit mark beside it. **Plan 04's D-i
+  is written on the count-decides branch** — "a row that states no `params`
+  withholds the tool" — and 04-8's verification exercises it. A yes adds one
+  field to the maintained model table and changes 04-8's gate.
+- **Q126** — does `github-pulls` publish agent tools at all, now that the seeded
+  `github` connector already lets an agent read a pull request? **06-13 stands in
+  the build order on the keep branch**, tagged `[agent]`, in phase 9, and counted
+  in the 123. A no deletes one slice: 122 slices and 104 `[agent]`.
 
 ## What is blocked on the outside world
 
 | What is missing | Who obtains it | What waits |
 | --- | --- | --- |
-| A **Mac** to verify on — any Apple-silicon machine on the current macOS, borrowed for a week | Simon (Q103) | 05-5, 09-14, 01-14, 10-9 |
-| An **Ubuntu 24.04 desktop session** — a Hyper-V guest is enough. **Only a desktop session waits**: the bubblewrap fence is a kernel-namespace property, so 05-4 proves it under WSL2 in phase 4. What needs a desktop is the AppImage's first run, the freedesktop icon set and the engine load | Simon (Q103) | 10-10, 09-14, 01-14, and 03-3's `secret-store-unavailable` check, run inside 10-10 |
-| An **Apple Developer ID**. §14 records an identity expiring 2027-02-01 whose private key cannot be reissued; enrolment is not instant | Simon (Q103) | 10-9, and macOS notarisation with it |
-| An **Azure Trusted Signing** account in Simon's own name ($9.99/month) | Simon | 10-6, and the elevated Windows sandbox step through it. Unsigned means the installer cannot elevate and the quiet tier is struck from launch in writing |
-| A **public releases repository** — `T-R3x3r/hearthscale-releases` — and its PAT secret | Simon | 10-7; the feed's name is baked into every shipped `app-update.yml` |
+| An **Apple Developer ID**. §14 records an identity expiring 2027-02-01 whose private key cannot be reissued; enrolment is not instant | Simon | 10-11 alone. macOS is packaged, built and enumerated on the runner in 10-10 without it |
+| An **Azure Trusted Signing** account in Simon's own name ($9.99/month) | Simon | 10-7, and the elevated Windows sandbox step through it. Unsigned means the installer cannot elevate and the quiet tier is struck from launch in writing |
+| A **public releases repository** — `T-R3x3r/hearthscale-releases` — and its PAT secret | Simon | 10-8; the feed's name is baked into every shipped `app-update.yml`, and the installer reads `latest.yml` from it |
 | A **Google OAuth client** with the local redirect URI registered, and an external consent screen Google has verified | Simon, in the Google Cloud console | 03-2b for local verification, 03-7 for the live origin |
 | A **connector GitHub App**, registered with the device flow enabled | Simon | 07-5, 07-12 |
 | A **registry GitHub App** and the **`hearthscale/registry`** repository, with the App's private key in that repository's secrets | Simon | 07-8 |
-| The **merge to `main`**, and the first deploy from the merged tree | Simon | 10-8's live cutover, 03-7, 11-12 |
+| The **merge to `main`**, and the first deploy from the merged tree | Simon | 10-9's live cutover, 03-7, 11-12 |
 | A **working API key** for one OpenAI-compatible endpoint | Simon | 02-6 |
 | **Ollama and LM Studio (0.4.0 or later)** installed and running, each with a model | Simon's machine | 02-4 |
 | The **`codex` CLI** installed and signed in through `codex login` | Simon's machine | 02-7, 02-8 |
 | A **second machine or a GPU box** | Simon | Cross-machine verification of the remote engine; 03-6 verifies by dialling this machine's own `hearthd` |
 
-Two slices are blocked inside the repository rather than outside it, and both
-wait on an agent's work: 11-9 and 11-10 wait on the surfaces plans 02, 03, 05,
-06, 07, 08, 10 and 12 freeze.
+**No slice waits on a Mac or on a Linux machine any more.** Both platforms are
+written from Windows and checked as far as this machine reaches — WSL2 for the
+Linux fence and the pty, a Hyper-V Ubuntu 24.04 guest for the daemon, the engine,
+the AppImage's first run and the freedesktop icon set, and a GitHub Actions
+`macos-15` runner for the macOS build, `codesign`, `notarytool` and `spctl`. What
+Simon runs afterwards is named inside each Verified paragraph and holds nothing.
+
+Three slices are blocked inside the repository rather than outside it, and all
+three wait on other work here: 11-9 and 11-10 wait on the surfaces plans 02, 03,
+05, 06, 07, 08, 10 and 12 freeze, and 12-2 waits on 12-1, Simon's design pass.
 
 ## Cross-plan conflicts, settled
 
@@ -792,37 +794,64 @@ nobody re-opens it:
 
 - **The provider id is one path segment.** Plan 02 splits `<providerId>/<modelId>`
   on the first slash, so this machine's engine is `hearthd` and a paired remote is
-  `hearthd-<endpointId8>`. Plans 01 and 03 write it that way.
+  `hearthd-<endpointId8>`. Plans 01 and 03 write it that way. With `AppModel`
+  deleted, the reserved `app:<id>/<model>` namespace has no producer and goes
+  with it.
+- **An app declares a requirement, never a model.** `AppManifest.agent.model`
+  carries the kind, the capabilities and an optional compatible list; plan 01
+  supplies the catalogue it is matched against, plan 02 owns the matching, the
+  automatic pick and the per-app override, plan 04 declares Ash's, and plan 08
+  draws the one Model row. `AppModel`, `AppProvider`, `AppManifest.models`,
+  `AppManifest.providers` and `ctx.models` are all deleted, not deferred.
+- **The dashboard is one Electron renderer with two hosts.** In the client
+  download it is a window of the installed client; in Hearthscale Server it is
+  the same renderer under its own small Electron main beside `hearthd`. Plan 01
+  moves `apps/inference/shell` off Tauri in 01-7 and plan 10 packages both, so
+  the product carries one UI stack and one packaging tool.
 - **The session-less `GET /skill` listing is 04-5's.** One route, `session`
-  optional, one accessor, one place a collision is reported (Q100). 08-7 is
-  `[agent]` and reads it.
-- **`installBundledApps` installs the browser and the `schedules` plugin.**
-  Plans 04, 07 and 12 all say so in those words. Whether `bundled/github` joins
-  them is Q109, which is still open.
-- **The composer picker is 05-9**, after plan 05 was renumbered. Plan 12 and the
-  Blocks lines of Q42 and Q47 name it.
+  optional, one accessor, one place a collision is reported. 08-7 is `[agent]`
+  and reads it.
+- **`installBundledApps` installs the browser and the `schedules` plugin, and
+  nothing else may join them.** Plans 04, 06, 07 and 12 all say so in those
+  words: being first-party is not a reason to be bundled, being part of the
+  platform is.
+- **Ash's own plugins are marketplace entries, not client folders.** The
+  pull-request plugin (`github-pulls`) and the artifacts plugin are each
+  published by Ash's account from their own repositories, each is its own seeded
+  registry row, and Ash's manifest `recommends` them, so installing Ash offers
+  them in the same step. Each installs on its own and attaches to any app. The
+  pull-request plugin cannot take the id `github`, which the seeded MCP connector
+  row holds in the same id space.
+- **An app brings its own mark as a file it ships.** `AppManifest.icon` names
+  `icon.svg` or `icon.png`, the client draws it wherever the app appears, and the
+  `app` or `plugin` role mark stands only where a manifest names none. An app
+  still **names** a transcript mark from plan 09's closed list and never draws
+  one; `setChatIconSet` and a theme's `chat/` folder are the user's seam alone.
+- **The composer picker is 05-9**, and it is `[agent]`: three marks, three words,
+  Manual in the dim ink, Auto in the text ink and Skip all in the accent.
 - **The engine set lives inside the app bundle** at `resources/inference/engines/`,
-  with the CUDA and ROCm packs in the data root (Q99). Plans 01 and 10 agree.
-- **An app names a transcript mark and never draws one.** `AppToolDecl.icon` is
-  a role name from plan 09's closed list, checked at install; `setChatIconSet`
-  and a theme's `chat/` folder are the user's seam alone.
+  with the CUDA and ROCm packs in the data root. Plans 01 and 10 agree, and both
+  downloads carry it, so a first run fetches no engine.
 - **The launch build dials over iroh and accepts nothing.** `@number0/iroh`, its
   N-API binary and `iroh-endpoint.cjs` are in the payload with an explicit
   `workerPath`; the accept listener is deferred.
-- **The artifacts connector is not a marketplace entry.** Ash publishes it, so
-  installing Ash supplies it; the seed holds two rows, the GitHub connector and
-  Ash.
-- **Runtime discovery lives in `hearthp`** and plan 01 slice 8 is cut (Q03), the
-  settings page is called Providers and plan 02 owns its shape (Q24), onboarding
-  is plan 12 (Q101), and the transcript's marks are Remix line variants in their
-  own authorable table (Q102).
+- **The first deploy replaces Hearthscale's own tables and nothing else.** Every
+  Hearthscale table is schema-qualified into the Postgres schema `hearthscale`,
+  so the cutover is `DROP SCHEMA "hearthscale" CASCADE;` and the co-tenant's
+  tables are out of reach by construction. Plan 03 owns the object list and the
+  reason; plan 10's cutover runs it, after a dump and a rehearsal.
+- **Runtime discovery lives in `hearthp`** and plan 01 slice 8 is cut, the
+  settings page is called Providers and plan 02 owns its shape, onboarding is
+  plan 12, and the transcript's marks are Remix line variants in their own
+  authorable table.
 
 ## What the older documents say that the plans supersede
 
 One line per statement that becomes false, with the plan whose build makes it
 so. No amendment text is proposed anywhere, and no decision number is allocated
-in either document. Whether the documents are struck slice by slice or archived
-whole is Q121.
+in either document. Both documents are archived under `docs/archive/` on the day
+this plan is approved, so this list is a **record** of what a reader must not
+carry forward, and no slice carries an editing chore for it.
 
 ### `docs/PLATFORM.md`
 
@@ -835,13 +864,13 @@ whole is Q121.
 | §1 (:44) | "Three programs, two downloads, and a headless install" | 10 |
 | §2 rule 2 (:107-108) | "unless a durable grant the user created covers it or the user has set the skip" | 05 |
 | §2, the noun budget (:151) | "The noun budget is eleven" — Skip leaves it, and Provider joins as a twelfth | 05, 02 |
-| §2 rule 13 (:142-146) | "Four consumers render outside the Electron client: the installer, …" — the installer renders nothing from `packages/ui`, and the landing's documentation pages render in Node at build time | 10, 11 |
+| §2 rule 13 (:142-146) | "Four consumers render outside the Electron client: the installer, …" — only half becomes false: the landing's documentation pages render in Node at build time rather than in a browser. **The installer clause stands**: the custom installer is a `packages/ui` consumer, so the rule is restored rather than superseded | 11 |
 | §2 rule 14 (:147-149) | "`hearthp` binds no iroh listener before Slice 6, and none before a written threat model" | 03 |
 | §3 (:296, :355-356) | "grants folders, binds connectors, sets the skip", and the authority log's "skip set" | 05 |
 | §3.3 (:207-209) | "On a local install the desktop client probes `hearthp.json`; … the installed `hearthp` is spawned and owned" | 10 |
 | §3.3 (:215-216) | The tray labels "Quit Hearthscale (platform)" and "Quit Hearthscale (inference)" | 10 |
 | §3.3 (:227-230) | "The desktop client updates the daemon it supervises. A headless install updates with `hearthscale update`" | 10 |
-| §3.5 (:252-260, :266-268) | The three program folders, the family installer drawn from `packages/ui`, and the payload streamed from our own origin | 10 |
+| §3.5 (:252-260, :266-268) | The three program folders, `--uninstall` as the uninstaller, per-program shortcuts, and "the three offerings are compositions assembled at release" — there are two. **Two clauses stand and are restored**: the family installer drawn from `packages/ui`, and the payload streamed with our own progress UI | 10 |
 | §3.5 (:271-276) | The first-run bullet's ordered step list, and "The installer ends in first-run onboarding" | 12 |
 | §4.3 (:334, :336) | "'connector' // subject: a connector id, with the slot"; the eight-capability list and `panel.place`'s subject | 05, 06 |
 | §4.3 | `POST /grant` taking a path and writing its own label | 06 |
@@ -850,6 +879,7 @@ whole is Q121.
 | §5.2 (:547) | `consent.by: 'user' \| 'grant' \| 'skip' \| 'manifest'`; and the `assistant` and `compaction` entries carrying no `usage` and no `inference` | 05, 02 |
 | §5.6 (:650-653) | Artifacts going only to the session's `files/` and named only in the `tool_result` entry | 04 |
 | §6.3 (:756, :768, :769, :773) | The route table as the whole surface; the Inference row's three routes; the Account group as exactly four routes; "About 55 routes" | 01, 02, 03, 04, 06 |
+| §6.3 (:793) and §12 (:896) | `GET /app/:id/ui/*` serving "`ui.js`, `ui.css`, `icon.svg` and `assets/**`", and the app folder listing's "`icon.svg` optional" — a manifest may name `icon.png` instead, and the route serves it | 08 |
 | §6.4 (:816) | `model/residency` listed as a server-scope event with no `PlatformEvent` member behind it | 01 |
 | §7 (:882, :1854) | "The second consumer is `examples/coding-app`: a coding app with a diff panel" — the diff panel is host-drawn | 06 |
 | §7 (:1088, :1098) and §8 (:1588-1596, :1590) | `a.tools.connector(slot, { include, max })`, which exists in no SDK; and the app-side narrowing order in the tool budget | 04, 07 |
@@ -867,7 +897,7 @@ whole is Q121.
 | §11 (:1785, :1790-1792, :1812-1814, :1819-1822) | "the download endpoints"; the Account card's two states; "The linking client moves from `hearthd/link.rs` into `hearthp`"; "It has never run against the deployed api" | 03, 10 |
 | §12 (:1848, :1849, :1857, :1890, :1909, :2069) | The `api/` tree line; `landing/` as the marketing site alone; `docs/` as two files; `bundled/chat`; "The trademark check … is due before `@hearthscale/app` is published" | 04, 07, 10, 11 |
 | §13 (:1953-1955, :1973-1993, :2029) | "the sandbox, Windows only"; the account routes as not built; the iroh surfaces as turned off; `<data>/inference.json`; `sessions.spawn` and `find` as unimplemented; "the skip in `trust.json`"; the inference plane's build record | 01, 03, 04, 05, 06, 07, 10 |
-| §14 (:2171, :2174, :2183, :2191, :2198, :2201) | The trademark check as open; "Reference machines and tier-bundle contents; the router taxonomy"; "The server app's UI stack (Tauri today)"; "The Windows code-signing certificate"; "The domain: registry lock and CAA"; "The design pass for the installer and the onboarding flow" | 01, 02, 03, 07, 10, 12 |
+| §14 (:2171, :2174, :2183, :2191, :2198) | The trademark check as open; "Reference machines and tier-bundle contents; the router taxonomy"; "The server app's UI stack (Tauri today)", which closes as Electron; "The Windows code-signing certificate"; "The domain: registry lock and CAA". §14's "design pass for the installer and the onboarding flow" is **not** superseded — it is open work, and 12-1 is where Simon does it | 01, 02, 03, 07, 10 |
 | §15 | Not amended, and stated because of it: §15 records nothing about the SPA fallback, `express.static` or the landing's serving path, so the 404 rule and the one-client-side-route rule are stated in plan 11 instead | 11 |
 | §16 (:2151) | "send mail → a card, unless the skip is set" | 05 |
 | §17 (:2323-2326) | "Not adopted: approvals are two-state with one skip"; the scheduler as core-only; the per-file `sha256.json` | 05, 07 |
@@ -889,6 +919,7 @@ whole is Q121.
 | :306 (Slice 6) | "A theme brings its icons and fonts by dropping such folders in on install" | 09 |
 | :312-313 (Slice 2) | "The three General rows … stay as `comingSoon` rows with no state and no write" | 10 |
 | :374-390, :451 | The Permissions page's "three without a minting path"; the global skip toggle; the per-app skip toggle and the folding sub-lists | 04, 05, 06 |
+| :493-494 | "there is no gold focus ring in the shell", and its pointer at `theme.css:575-578`, which is now the spinner keyframes | 09 |
 | :571-572 | "A full theme editor over the whole palette is part of the undecided theme system" | 09 |
 | :614-616 | "The transcript's marks come from Lucide (ISC) through `ChatIcon` … 16 px at a 1.8 stroke" | 04, 09 |
 | :970, :972-973, :976 | The not-built rows for `contributes.settings`, full themes and a theme editor, and project memory | 03, 06, 09 |
@@ -901,9 +932,9 @@ whole is Q121.
 | Apps callable over MCP — the inbound server (:85-93) | Its trigger's store half has fired; it stays deferred on the stability decision alone | 07 |
 | Themes (:112-125) | Its trigger has fired, and five statements inside it are false | 09 |
 | The store (:157-163) | Submission by pull request, automated checks and human review — none of the four survives | 07 |
-| The landing site's outstanding work (:165-167) | The dead link goes in 11-1 and the real copy is written in 11-13; self-hosted fonts and the `www` redirect stand | 11 |
+| The landing site's outstanding work (:165-167) | Only the dead link is discharged, in 11-1. The real copy is not written by any plan: it grows into a whole-site redesign Simon does after the build, and self-hosted fonts and the `www` redirect stand | 11 |
 | Detecting and tunnelling existing runtimes (:183) | Detection ships in 02-4; tunnelling was never the design | 02 |
-| Release engineering (:188-190) | CI is built as two workflows, the family installer is deleted, and payload hosting is the public releases repository | 10 |
+| Release engineering (:188-190) | CI is built as two workflows and payload hosting is the public releases repository. The family installer's design pass is **not** deferred: it is 10-6's program and 12-1's design | 10 |
 | Inference | "Owned by the inference project when it resumes" is false, and MLX's trigger gains a sharper test with a named reference set | 01 |
 
 ### `AGENTS.md`
@@ -928,7 +959,8 @@ whole is Q121.
   decision number, and each ends in a list of what it supersedes — no amendment
   is written back into any of the three documents. Under the live convention
   nothing in `docs/launch/` would ever be decided, because no slice writes canon
-  changes any more — **Q98, and Q121 decides where the rule lands**
+  changes any more. The rule moves to `docs/launch/` in the commit that archives
+  the other two documents — **Q98 and Q121**
 
 ## Deferred
 
@@ -949,7 +981,7 @@ Nothing here is scheduled; an item cannot be both in a build order and deferred.
 | Embeddings as a capability, and `POST /v1/embeddings` | The first memory work |
 | A datacenter engine (vLLM, SGLang) | The enterprise GPU-server shape, a different product |
 | `model.yaml` adoption | The LM Studio catalogue becoming worth consuming, and the spec leaving Draft |
-| Per-app model configuration | Two apps that disagree about a model's settings |
+| Per-app *load settings* for a model | Two apps that disagree about how one model is loaded. Which model an app uses is decided and not deferred: the app declares a requirement, the resolver picks a row, and the app's settings page holds the choice |
 | Parakeet for transcription | A decision that CC-BY-4.0 attribution in an about screen is acceptable |
 | A global voice keyboard | A decision that Hearthscale wants a surface outside its own window |
 | Serving the engine on the local network | **Never**, as an open bind; the remote path is iroh with pairing |
@@ -961,11 +993,11 @@ Nothing here is scheduled; an item cannot be both in a build order and deferred.
 | The Claude subscription as a provider | Simon accepts Anthropic's Commercial Terms of Service — a signature, not an engineering step |
 | A first-party Hearthscale cloud endpoint | Pricing decided, and plan 03's account able to mint a key |
 | Per-model options (reasoning effort, service tier, thinking budget) | A user asks for a reasoning level, or a shipped default is visibly wrong |
-| A remote model manifest | A shipped model list going stale between releases — and it means phoning home |
+| Refreshing the maintained model table from a URL | The table visibly going stale between releases — and it means phoning home |
 | Multiple accounts per subscription provider | A user with two accounts asks, accepting that we then own a credential directory |
 | Non-chat model kinds beyond image | The first app that declares the kind |
 | Anthropic as a plain API key | A user with an Anthropic key and no subscription asks; OpenAI's own API is already an `openai-compatible` record |
-| Load settings for local runtimes | Plan 01 decides them; they belong to the engine |
+| Load settings for a runtime that is not ours | A user asks Hearthscale to set a context length or an offload on their own Ollama or LM Studio install, accepting that 02-4's read-only reading ends there |
 | The router as an app | An author who wants to classify turns differently than the core's role defaults do. `sessions.spawn` is not the trigger — 04-8 ships it |
 
 ### 03 — account and pairing
@@ -998,7 +1030,7 @@ Nothing here is scheduled; an item cannot be both in a build order and deferred.
 | Built-in slash commands (`/model`, `/plan`) | A second thing worth a command |
 | Permanent nesting of child sessions | A person loses a live child when its parent is not the selected row |
 | A settings control over the artifact budget | A person who needs a ceiling other than the shipped one. 04-7 enforces both ceilings |
-| `ctx.models` and `ctx.files.read` | Plan 01 owns `ctx.models`; neither is needed here |
+| `ctx.files.read` | Typed in the SDK, built by no host, needed by nothing here. `ctx.models` is not deferred beside it: it is deleted, because an app declares a requirement and never reaches a model outside a turn |
 | Removing `packages/harness` and `packages/protocol` | Housekeeping in whichever slice next touches `packages/` |
 
 ### 05 — permissions
@@ -1073,7 +1105,7 @@ Nothing here is scheduled; an item cannot be both in a build order and deferred.
 | Lifting the 2 s connector poll out of the per-app page | Whichever plan owns the client's idle budget |
 | Making the General page's remaining two rows do something | A plan claims Launch at startup and Start minimized |
 | Group labels in the collapsed rail | **Nothing** — a 60 px rail cannot carry a word |
-| Splitting `plugin`/`connectors` off `PlugGlyph`, and `app` off `PackageGlyph` | An app that draws its own icon (Q111) leaving the role marks free |
+| Splitting `plugin`/`connectors` off `PlugGlyph`, and `app` off `PackageGlyph` | The marketplace fills with apps carrying their own icons, so the role mark becomes the exception and a second mark reads right beside it |
 | An account surface in the client | Plan 12 designs the account step; if a page follows it joins General |
 
 ### 09 — design system and themes
@@ -1114,12 +1146,14 @@ style prop in 09-4, and a theme reaches them through the class.
 | Realms at `sandbox: true` | A per-realm floor high enough to pay for losing ESM preloads |
 | The browser panel on `WebContentsView` | Electron announcing a removal date for `<webview>` |
 | Discarding idle browser tabs | Scenario 3 showing tab count as the dominant term |
+| The installer running a second time as a repair path | A repair that reinstalling the package over the top cannot serve. It is a first-install program, run once per machine |
 | A crash reporter | **Never** — no telemetry and no crash reporter |
 
 ### 11 — documentation
 
 | Item | Trigger |
 | --- | --- |
+| The site's copy pass — the hero, the steps, the FAQ, the Pricing section, the footer's contact line, and the Docs entry in the marketing header | The build is done and Simon redesigns the site, in design and in content. The documentation tree and the download URL are what the origin owes the launch; the marketing words are not |
 | Search across the documentation, and a Pagefind index | About thirty pages |
 | A help popover and a `help.open` keybinding | The same thirty pages |
 | A "Copy Markdown" button | The deferred search lands, which is the page's first script anyway |
@@ -1135,7 +1169,7 @@ style prop in 09-4, and a theme reaches them through the class.
 | Screenshots and recordings | The UI stops moving |
 | A "Report a problem" route inside the client | The feedback entry gets its server, its public list and its moderation answer |
 | Legal copy under `/legal/` | Simon writes it; the namespace is reserved now |
-| A roadmap page | The copy slice has a roadmap worth reading |
+| A roadmap page | The site redesign has a roadmap worth reading; it returns as a marketing page with content in it, not as chrome |
 | Analytics of any kind | **Never**, unless a decision reverses "no telemetry, ever" |
 
 ### 12 — onboarding
@@ -1147,4 +1181,3 @@ style prop in 09-4, and a theme reaches them through the class.
 | Restoring a profile from another machine | The export and import of a data root existing |
 | Any measurement of the flow | **None.** A funnel would be the first telemetry in the product |
 | A per-app first-run flow | A shipped app whose enable card cannot state what it needs — at which point the card is what is wrong |
-| The installer as a `packages/ui` surface | Q117 answered the other way, and then it is plan 10's work |

@@ -1,8 +1,8 @@
 # 07 — Plugins, connectors and marketplace
 
-Date: 2026-09-05. Branch `feat/greenfield`, HEAD `f7fbde2`. Repository
-`C:\Users\Bebob\Dropbox\Coding_Projects\Hearthscale`. Every path below is
-relative to that root unless it is absolute.
+Date: 2026-09-05, revised 2026-09-06. Branch `feat/greenfield`, HEAD `0002c8d`.
+Repository `C:\Users\Bebob\Dropbox\Coding_Projects\Hearthscale`. Every path
+below is relative to that root unless it is absolute.
 
 ## The ask
 
@@ -162,6 +162,17 @@ the registry, and installed from the Marketplace during onboarding. That makes
 this plan's install path the way the product's own main app arrives, not only
 the way a third party's does.
 
+Four more decisions, taken 2026-09-06, land inside this plan:
+
+- **Ash publishes from the account that owns `hearthscale/registry`**, so one
+  identity carries the whole public GitHub surface (D4).
+- **The seed lists the GitHub connector, Ash, and every plugin Ash publishes**
+  — its pull-request plugin and its artifacts plugin. What stays inside the
+  client is platform-level only: the browser and `schedules` (D1, D7).
+- **A first run with no network lists the seed and installs nothing**, and says
+  so in one line; no copy of any app hides inside the installer (D1, D3).
+- **An entry carries its own icon and the browse card draws it** (D1, D4).
+
 ## What we copy, and from whom
 
 | Source | Verified how | What we copy | What we do not |
@@ -264,9 +275,20 @@ checked twice by the real parser: at pack time by `hearthscale pack`
 (`apps/hearthp/src/cli.ts:76-78`, "Parsed for its errors only"), and again at
 install time by the installer of D3.
 
-**Ids are global and the first claim wins.** The claim is the repository named
-in `registry/<id>.json`, auditable in the Action's commit history, and a second
-repository publishing a taken id is skipped with that reason in `status.json`.
+**Ids are global across all three kinds, and the first claim wins.** One
+catalogue means one id space: `POST /market/install/:id` resolves one entry, and
+`market.json`'s `installed` list holds one name, so a `connector` row and a
+`plugin` row may not both be called `github`. The same holds one layer down:
+`syncPublished` (`boot.ts:332-362`) refuses a publication whose connector id is
+already taken and writes one line to the app log
+(`boot.ts:345-352`), so a plugin publishing under the name an installed
+`connector` entry holds would reach no agent at all and say so nowhere a user
+looks. A plugin that talks to a service the catalogue also lists as a connector
+therefore takes a name of its own, for its id and for what it publishes. The
+claim on an id is the repository named in `registry/<id>.json`, auditable in the
+Action's commit history; the editorial `connector` rows are written first and
+hold theirs; and a repository publishing a taken id is skipped with that reason
+in `status.json`.
 The compiled catalogue omits the repository when it is private, so the claim is
 recorded where the registry can see it and published only where the author
 made it public. Namespacing an id by its
@@ -295,6 +317,9 @@ taking a good name is the publisher line on every card (D4), not a review.
       "url": "https://github.com/hearthscale/registry/releases/download/notes-1.2.0/notes-1.2.0.zip",
       "sha256": "8f3c…",
       "bytes": 184320,
+      // The picture the browse card draws, lifted out of the artifact by the
+      // crawler and mirrored beside it. Absent when the manifest names none.
+      "icon": "https://github.com/hearthscale/registry/releases/download/notes-1.2.0/icon.svg",
       // Written by the crawler from the installation it read the release
       // through. `repo` is published only for a public repository.
       "source": {
@@ -356,6 +381,21 @@ other store can do that. `disclosures` and `uses` are **not** separate entry
 fields: they are inside `facts`, and a second copy would be two sources for one
 answer.
 
+**`icon` is the entry's own picture, and the browse card draws it.** An app or
+plugin ships `icon.svg` or `icon.png` and names it in the manifest; the crawler
+lifts that one file out of the artifact, refuses any other name and anything
+over 256 KB — a card draws it at the size of a settings plate, so a larger file
+is a mistake rather than a picture — mirrors it beside the zip on the same
+release, and writes its URL into `icon`. The **seed** rows carry a `data:` URL
+instead, because a first run with no network draws them and a fetch would show
+nothing; the client accepts an `https:` URL or a `data:image/svg+xml` or
+`data:image/png` one and nothing else, and draws it in an `<img>` and never
+inline, so a stranger's SVG runs no script. Where an entry names no icon, the
+kind's role mark stands, which is what a `connector` row always wears. The icon is
+never a consent fact: the installer does not compare it with the artifact's,
+because a picture discloses nothing, and once the app is installed the client
+draws the app's own file rather than the entry's.
+
 Three things a `connector` entry does **not** carry:
 
 - **`endpoints`.** It is a stdio-only field — "the remote endpoints a stdio
@@ -386,19 +426,27 @@ consent story an OAuth App cannot give. `X-MCP-Readonly: true` is the second
 bound: the server serves no write tool whatever the token allows.
 
 A copy of the compiled file ships inside the packaged bundle as
-`bundled/registry.json`, and it holds **two** entries: the **GitHub** connector of
-D5, and **Ash**, the default chat app, which is not bundled and arrives through
-this installer like any other app. The **artifacts** connector is not a third
-entry, because it is not a plugin: Ash publishes it from its own manifest
-(`04-ash-agent-harness.md` D-h), so installing Ash is what supplies it, and
-another app attaches it from that app's own connector page. The Marketplace
-therefore
-lists something on first run with no network — but a listing is not an install,
-and Ash's artifact is a download, so a machine that has never been online cannot
-finish onboarding. That limit is stated rather than worked around, and what such
-a first run shows is Open question 1. The fetched copy **replaces** the seed
-wholesale in memory; there is no merge, because a merge would be a compatibility
-shim between two catalogues.
+`bundled/registry.json`, and it holds the rows a first run needs (2026-09-06):
+the **GitHub** connector of D5, **Ash**, the default chat app, and **one row per
+plugin Ash publishes** — at launch its pull-request plugin
+(`06-coding-and-workspace-surfaces.md`) and its artifacts plugin
+(`04-ash-agent-harness.md`). Ash's own plugins are ordinary registry entries
+published by Ash's account, so each installs on its own and attaches to any app,
+and Ash's `recommends` is what offers them alongside it (D7). Nothing
+first-party is bundled that could be an entry instead: `installBundledApps`
+carries the browser and the `schedules` plugin, which are platform-level and
+must exist before any catalogue does.
+
+**A first run with no network lists the seed and installs nothing** (2026-09-06).
+A listing is not an install, and every artifact is a download, so a machine that
+has never been online browses these rows and cannot take any of them. Install
+refuses with one line — "Hearthscale needs a connection to install this" — the
+onboarding step says the same, and the shell opens with no app installed. That
+limit is stated rather than worked around: every way round it puts a copy of Ash
+inside the installer, which is a bundled app under another name.
+
+The fetched copy **replaces** the seed wholesale in memory; there is no merge,
+because a merge would be a compatibility shim between two catalogues.
 
 **A refreshed catalogue never rewrites anything already installed.** The
 catalogue is what is on offer, never what is configured. If the GitHub entry's
@@ -448,10 +496,13 @@ control drop from it. Empty means no periodic fetch.
 `If-None-Match` with the last `ETag` and nothing else — no id, no install list,
 no machine identifier, and no query string. What it cannot avoid carrying is
 itself: an IP address and a timestamp in GitHub Pages' access log, which is a
-log Hearthscale does not control and cannot turn off. That is a per-machine
-signal beside §1's "No telemetry, ever". **It is accepted and disclosed**
-(2026-09-05): the privacy page carries one line saying the catalogue is fetched
-from a host that keeps an access log we do not control, and the periodic fetch
+log Hearthscale does not control and cannot turn off. Browsing draws the entries'
+icons from the mirror release on the same infrastructure, which is the same
+signal once per picture. That is a per-machine signal beside §1's "No telemetry,
+ever". **It is accepted and disclosed**
+(2026-09-05): the privacy page carries one line saying the catalogue and the
+pictures beside it are fetched from a host that keeps an access log we do not
+control, and the periodic fetch
 stays conditioned on having installed something, so a machine that installs
 nothing is never seen at all. That condition exists for this reason and for no
 other.
@@ -639,7 +690,10 @@ repository's release asset is not a URL — it is
 `GET /repos/{owner}/{repo}/releases/assets/{asset_id}` with
 `Accept: application/octet-stream` — so the bytes must move somewhere anonymous
 before a client asks for them. The Action uploads the zip to a release of the
-registry repository tagged `<id>-<version>`, and the entry's `url` points there.
+registry repository tagged `<id>-<version>`, and the entry's `url` points there;
+the icon the manifest names rides on that same release, and `icon` points beside
+it, because a browse card draws a picture before any download and a private
+repository's icon is no more fetchable than its zip.
 Public repositories take the same path, because one hosting path is one client
 behaviour and one failure mode, and it buys three things beyond that: `sha256`
 becomes a fact the registry establishes from the bytes it serves rather than a
@@ -670,7 +724,8 @@ installation limit, so the crawl has no shared ceiling and no ecosystem size at
 which it stops working. Otherwise it downloads the single `.zip` asset, refuses a
 wrapper directory, any entry containing `..` and any absolute path — D3's three
 archive rules, applied here so a hostile archive never reaches a machine — runs
-D1's field checks, mirrors the artifact, and writes `registry/<id>.json`.
+D1's field checks, mirrors the artifact and the icon the manifest names, and
+writes `registry/<id>.json`.
 
 **How an author learns something failed.** There is no pull request to comment
 on, so the Action writes one line per repository per cycle into a public
@@ -703,6 +758,16 @@ Published by jane · github.com/jane/hearthscale-notes · MIT · 1.2.0 · since 
 Published by jane · source not public · Proprietary · 1.2.0 · since 2026-08-20
 Published by hearthscale · github.com/hearthscale/ash · MIT · 0.7.0 · since 2026-09-05
 ```
+
+**Ash and its plugins publish from the account that owns the registry**
+(2026-09-06) — the same account or organisation that holds
+`hearthscale/registry` and the releases repository — so `Published by
+hearthscale` on the product's own app is a fact the crawler read from an
+installation, and one identity carries the whole public GitHub surface: the
+registry App's private key, the connector App's client id, the releases the
+updater reads, and Ash. Ash's repository takes the registry App exactly as a
+stranger's does, so the product's main app arrives down the path every author
+uses and no other path exists to keep working.
 
 `Published by hearthscale` is the only distinction the store draws. **Safety is
 carried by three things that already exist**, and the developer policies say so
@@ -1052,6 +1117,15 @@ recommended id that is not installed stays what it is today — one line on the
 app page, now naming the Marketplace row that installs it — and a plugin
 installed after the app was enabled is attached by the user from that same line.
 
+**Installing an entry offers what it recommends, in the same step**
+(2026-09-06). The browse card already reads the `recommends:<id>` lines out of
+`facts`, so the Marketplace resolves each against the catalogue and lists them
+under Install as rows the user may keep or clear; the kept ones install first,
+so their enable cards are answered before the app's and the attachment happens
+at the app's enable rather than a click later. A cleared one is the line on the
+app page. Ash recommends `schedules` and every plugin its own account publishes,
+so that one step is how Ash's plugins arrive with it.
+
 That rule is what lets the `schedules` plugin reach the app that needs it
 **without the platform naming any app**. The plugin is enabled once on any data
 root whose `apps.json` holds no `schedules` entry — the shape `boot.ts:281-288`
@@ -1125,21 +1199,24 @@ a year of sessions, and a deliberate one leaves nothing behind.
 today), and the code-signing identity, which is also the identity that registers
 both GitHub Apps. From permissions: the first-use connector card and the "skip
 all" level that silences it. From the app plan: **Ash as a released,
-open-source app** with a `license`, a repository the registry App is installed
-on, and `recommends: ["schedules"]` from its first version — this
-plan's installer is how the product's own main app arrives. Ash's `artifacts`
-connector needs no `recommends` entry: Ash **publishes** it, so it arrives with
-Ash and another app attaches it from that app's own connector page. From documentation:
-the publishing page, the developer policies, the privacy line about the
-catalogue's access log, and the one line that tells a Slack user why Slack
-cannot be added yet. From onboarding: the step that installs Ash from the
-Marketplace, and the answer to what a first run with no network shows.
+open-source app** with a `license`, an icon, a repository under the registry's
+own account with the registry App installed on it, and a `recommends` list that
+names `schedules` and each plugin Ash's account publishes — this plan's
+installer is how the product's own main app arrives. From the app plan and the
+workspace plan: **each of Ash's plugins as its own released artifact** with the
+same three things, so the seed can carry a row for it. From documentation: the
+publishing page, the developer policies, the privacy line about the catalogue
+and its pictures, and the one line that tells a Slack user why Slack cannot be
+added yet. From onboarding: the step that installs Ash from the Marketplace.
 
 **Provides.** To the app and chat plans: four `schedules_*` tools once attached,
 the per-tool narrowing that makes any large connector fit the budget, and the
 `recommends`-as-attachment rule that gets a plugin to an app without naming the
 app. To onboarding: `POST /market/install/:id`, which is the whole of the
-install-Ash step. To a future account-wide memory app: the caller-scoped
+install-Ash step, and the one line an install shows with no connection. To the
+client's icon work: the `icon` field every entry carries, so a browse card draws
+the same picture the installed app will wear. To a future account-wide memory
+app: the caller-scoped
 published-call mechanism, including the strict subject resolution and the
 subject-scoped `list`. To documentation: the registry repository README, the
 developer policies and the hosted `app.schema.json`. To distribution: the
@@ -1204,18 +1281,20 @@ at slice 5, against GitHub.
 *Goal:* the catalogue is in the daemon, offline and online.
 *Changes:* new `packages/platform/src/market.ts` (conditional GET, `ETag`,
 `<data>/market.json` holding `{ entries, etag, fetchedAt, installed }`),
-new `bundled/registry.json` — **both seed entries, written by hand**: the GitHub
-`connector` entry of D5, and **Ash**, whose row is written from its released
-artefact, because the Marketplace surface of slice 7 is how Ash reaches a machine
-and slice 8 is blocked; slice 8 then regenerates this same file from the compiled
-catalogue rather than creating the app row for the first time — `boot.ts` (the start-up
+new `bundled/registry.json` — **every seed row, written by hand**: the GitHub
+`connector` entry of D5, **Ash**, and one row per plugin Ash publishes, each
+written from its released artefact with a `data:` icon, because the Marketplace
+surface of slice 7 is how they reach a machine and slice 8 is blocked; slice 8
+then regenerates this same file from the compiled catalogue rather than creating
+those rows for the first time — `boot.ts` (the start-up
 fetch condition, read from `installed`), `server.ts` (`GET /market`, `POST
 /market/refresh`). The `market/install` event is not added here: its only
 emitter is the download path of slice 6, and a contract member with no emitter
 is a stub.
 *Verify:* with the network off the seeded catalogue lists through `GET
-/market`; with it on, `POST /market/refresh` returns 304 on the second call;
-with `installed` empty, no fetch happens at start-up.
+/market`, every row carrying its own icon; with it on, `POST /market/refresh`
+returns 304 on the second call; with `installed` empty, no fetch happens at
+start-up.
 
 **4. `headers` and `scope` on the http transport, and connector install.
 [agent]**
@@ -1253,7 +1332,8 @@ hours later or with the token cleared, whether the refresh succeeds with
 *Goal:* an app arrives and leaves through the product.
 *Changes:* `apps/hearthp/src/cli.ts` (`pack` writes one `<id>-<version>.zip`
 with the folder contents at the archive root and prints the release tag and the
-`facts` the listing will publish; the per-file `sha256.json` is deleted) — the
+`facts` the listing will publish; it carries `icon.png` beside the `icon.svg` it
+copies today at `cli.ts:85-87`; the per-file `sha256.json` is deleted) — the
 producer first, because nothing else can make an artifact this installer reads;
 `market.ts` (the state machine of D3, `fflate`, `safeFetch`, the rename-aside
 update, the `installed` list), `packages/contract/src/platform.ts` (the
@@ -1277,19 +1357,28 @@ the leftovers.
 `download-fill`), rerun `packages/ui/scripts/remix-icons.mjs`, update
 `packages/ui/CLASSES.md` and `.design-sync/config.json` and rebuild
 `packages/ui` in the same commit; `settings/corePages.tsx` (a Marketplace page
-after Schedules), a new `settings/pages/Marketplace.tsx` (search, rows, detail
-rendering the entry's `facts` through the existing `settings/Facts.tsx` before
-any download, the provenance line of D4, Install, and the four install phases as
-text in a `SettingRow`), `Sidebar.tsx` (the row opens it; the "(coming soon)"
-title is deleted), `settings/pages/App.tsx` (an update row when the registry
-version differs, Remove beside Disable, and the Marketplace row for a
-recommended plugin that is not installed). No new `packages/ui` component: the
-one addition is a glyph, and everything else is drawn with `SettingRow`,
-`Button`, `Notice` and `Card`.
+after Schedules), a new `settings/pages/Marketplace.tsx` (search, rows drawing
+each entry's `icon` and falling to the kind's role mark where there is none,
+detail rendering the entry's `facts` through the existing `settings/Facts.tsx`
+before any download, the provenance line of D4, Install with the recommended
+rows the user may keep or clear, the four install phases as text in a
+`SettingRow`, and the one line an install with no connection shows —
+"Hearthscale needs a connection to install this"), `Sidebar.tsx` (the row opens
+it; the "(coming soon)" title is deleted), `settings/pages/App.tsx` (an update
+row when the registry version differs, Remove beside Disable, and the
+Marketplace row for a recommended plugin that is not installed). No new
+`packages/ui` component: the one addition is a glyph, and everything else is
+drawn with `SettingRow`, `Button`, `Notice` and `Card`.
 *Verify:* click the sidebar row, search, open an entry, read the same fact
 lines the enable card will show and the provenance line beside them, install,
 and see the app row offer an update after the seed advances; confirm the phases
-read as words and no progress bar was drawn.
+read as words and no progress bar was drawn. Then install Ash from the seed and
+confirm the recommended plugin rows are offered, that the kept ones install
+before Ash does and appear under Plugins, and that a cleared one is a line on
+Ash's page instead — the attachment those rows exist for is slice 11's, and is
+verified there. Finally pull the network cable on a scratch data root: the seed
+rows list with their icons, Install shows the one line, and the shell stays
+usable with no app installed.
 
 **8. The registry repository, the crawler and the hosted schema. [blocked: the
 `hearthscale/registry` repository, and the registry GitHub App with its private
@@ -1300,7 +1389,8 @@ key in that repository's secrets]**
 releases; the scheduled crawler of D4 (App JWT, installations listed hourly,
 installation tokens cached for their hour, `releases/latest` per repository, the
 archive rules, the field checks including `license` and the id claim, the
-mirror upload, the entry write) and the compile step that publishes
+mirror upload of the artifact and of the icon the manifest names, the entry
+write) and the compile step that publishes
 `registry.json` to GitHub Pages, including the crawler's one duplicated
 `consentedFacts` and its one duplicated `isPlugin` line; in this repository,
 `apps/hearthp/src/cli.ts` (`doctor` fails a bundle importing anything but
@@ -1308,17 +1398,20 @@ mirror upload, the entry write) and the compile step that publishes
 regenerated from the contract and served at
 `https://apps.hearthscale.com/app.schema.json`,
 `tools/create-hearthscale-app/index.mjs` pointed at it, and
-`bundled/registry.json` **regenerated** from the compiled file — the same two
-rows slice 3 wrote by hand, now produced by the crawler rather than created for
-the first time. `@hearthscale/app`
+`bundled/registry.json` **regenerated** from the compiled file — the same rows
+slice 3 wrote by hand, now produced by the crawler from Ash's and its plugins'
+own repositories rather than created for the first time, with the seed's icons
+inlined as `data:` URLs by that regeneration, because the seed is exactly the
+catalogue a machine with no network draws. `@hearthscale/app`
 publishes to npm in this slice, because an author outside this repository cannot
 build against it otherwise.
 *Verify:* install the App on a **private** repository, `hearthscale pack` the
 scaffold app, publish a release with the zip attached, wait one cycle, and
 confirm the entry appears with `source.visibility: "private"` and no `repo`,
-the artifact mirrored on the registry's own release, and the sha256 computed by
-the crawler; install it from the Marketplace on this machine over the mirrored
-URL. Then repeat on a public repository; publish a release whose tag does not
+the artifact and the icon mirrored on the registry's own release, and the sha256
+computed by the crawler; install it from the Marketplace on this machine over the
+mirrored URL and read its icon on the card before the download.
+Then repeat on a public repository; publish a release whose tag does not
 match the manifest and read the reason in `status.json`; publish an id another
 repository already claimed and read that reason; break one fact by hand in the
 entry and confirm the installer refuses with `market.mismatch`.
@@ -1372,8 +1465,10 @@ instead of failing mid-turn.
 platform naming an app.
 *Changes:* new `bundled/schedules/{app.json,backend.js}`, so **the one sentence
 about what `installBundledApps` installs is written here and quoted nowhere
-else: the browser and the `schedules` plugin**, with Q109 the only thing that
-could add `bundled/github` to it; `boot.ts` (enable the plugin once on any data
+else: the browser and the `schedules` plugin, and nothing else may join them**
+(2026-09-06 — every first-party plugin that is not platform-level is a registry
+entry, published by the account that publishes Ash); `boot.ts` (enable the
+plugin once on any data
 root whose `apps.json` holds no `schedules` entry — the one plugin id the
 platform names, and no other may join it; the chat-app enable block goes with
 the bundled chat app), `apps.ts` (`enable`
@@ -1381,10 +1476,12 @@ attaches every recommended id that names an installed enabled publisher and
 records it in the app's `recommended` list; the record gains that field),
 `settings/pages/App.tsx` (the recommendation line names the Marketplace row when
 the plugin is not installed).
-*Verify:* on a scratch data root, install Ash from the Marketplace, accept its
-enable card and read `recommends:schedules` on it; Schedules is then attached
-without a second click and appears under Plugins. Ask Ash "remind me every
-weekday at nine to check the build" and watch the `schedule` card name Ash, the
+*Verify:* on a scratch data root, install Ash from the Marketplace with its
+recommended plugin rows kept, accept its enable card and read
+`recommends:schedules` and one `recommends:` line per kept plugin on it;
+Schedules and each kept plugin are then attached without a second click and
+appear under Plugins. Ask Ash "remind me every weekday at nine to check the
+build" and watch the `schedule` card name Ash, the
 trigger appear on the Schedules page owned by Ash, fire, and post into the same
 conversation. Detach Schedules, disable and re-enable Ash, and confirm the
 attachment is **not** remade.
@@ -1419,28 +1516,20 @@ working and says so.
 
 ## Open questions for Simon
 
-1. **What does a first run with no network show, when the default app is a
-   download?**
-   Ash is not bundled: onboarding installs it from the Marketplace, and
-   `bundled/registry.json` lists it. A machine that has never been online can
-   browse the seeded catalogue and install nothing from it, so the install-Ash
-   step cannot finish. The plan states that limit instead of working around it,
-   because every way round it is a copy of Ash inside the installer.
-   *Recommended default:* the Marketplace lists the seeded entries and Install
-   refuses with one line — "Hearthscale needs a connection to install this" —
-   and the onboarding step says the same and waits. The shell stays usable with
-   no app installed, which the settings surfaces have to survive anyway.
-   *If otherwise:* the installer carries Ash's artifact and installs it from
-   disk on first run. That is a bundled app under another name, and the
-   Marketplace stops being how the product's own main app arrives.
-   *Blocks:* the onboarding plan's install step, and what slice 3's seed must
-   show with no network. Nothing else here waits on it.
+**None.** The last one — what a first run with no network shows — is decided
+(2026-09-06) and stated in D1: the seed lists, Install refuses with one line,
+and nothing is smuggled into the installer. Everything else this plan needs from
+outside is a repository, an App registration or a signing identity, and each is
+named in the build-order tag of the slice that waits on it.
 
 ## What the older documents say that this plan supersedes
 
 Each statement below is false once this plan is built. What replaces it is in
 the Design decision named beside it; nothing here proposes wording for the older
-document.
+document. Once the launch plan is approved, `PLATFORM.md` and `DESKTOP.md` are
+archived under `docs/archive/` and `docs/launch/` is the plan of record
+(2026-09-06), so this list is the record of what those documents said while they
+were canon.
 
 **`docs/PLATFORM.md`**
 

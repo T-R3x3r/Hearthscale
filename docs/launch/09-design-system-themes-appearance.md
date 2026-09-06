@@ -1,13 +1,16 @@
 # 09 — Design system, themes and appearance
 
-Date: 2026-09-05. Branch `feat/greenfield`, HEAD `60e9f49`.
-Owner to review and amend: Simon. No code is written here.
+Date: 2026-09-05, revised 2026-09-06 when the last questions were answered.
+Branch `feat/greenfield`, HEAD `0002c8d`. No code is written here.
 
 **Launch platforms: Windows, macOS and Linux.** Every "verify" line below is written
 for Windows, the machine the work is done on. Two of them read differently elsewhere —
 the interface font's resolution and `corner-shape` support — and slice 14 re-runs those
-on the other two platforms. Nothing in the design is platform-specific: §6's watcher
-uses no recursive mode, so the theme system behaves the same on all three.
+on the other two platforms: Linux in an Ubuntu 24.04 guest on this machine, macOS on the
+real machine when Simon has one in the room. **Every slice here is built now, on
+Windows** (decided 2026-09-06); no slice waits on hardware. Nothing in the design is
+platform-specific: §6's watcher uses no recursive mode, so the theme system behaves the
+same on all three.
 
 ## The ask
 
@@ -216,7 +219,7 @@ StackedLockup, SunGlyph, TerminalGlyph, ToggleRow, UiIcon`.
 | Obsidian's theme system (docs.obsidian.md) | docs | The shape of the format: a folder, a manifest, one stylesheet, tokens under a root selector, live application without a restart. Two of its rules become ours verbatim in spirit: **no remote content in a theme** (offline and privacy) and **no `!important` in a theme** (it stops later layers winning). | The 639-variable surface, the GitHub-release installer, the community registry, and Style Settings (`mgmeyers/obsidian-style-settings`, **GPL-3.0** — the idea only, and deferred anyway). |
 | VS Code colour themes | docs | One behaviour: the theme applies live while the pointer moves over the picker. | Its JSON key set and its `contributes.themes` extension shape. |
 | Zed | docs | The confirmation that `mode: system \| light \| dark` with a separate theme per mode is the right split — which Hearthscale already has as scheme plus two colourways. | Its 168 flat style keys. |
-| Remix Icon 4.9.1 | Apache-2.0 | The 20 line variants the transcript's marks become and the 14 new interface roles (§7), each picked by name on remixicon.com and written into a role table, exactly as canon already requires. | Nothing drawn by hand. |
+| Remix Icon 4.9.1 | Apache-2.0 | The 20 line variants the transcript's marks become and the 15 new interface roles (§7), each picked by name on remixicon.com and written into a role table, exactly as canon already requires. | Nothing drawn by hand. |
 | Inter | SIL OFL 1.1 | One vendored variable woff2 as `--font-app`, plus its `OFL.txt`, beside the four JetBrains Mono faces. | Any commercial face. |
 
 **A notice travels beside the artefact it covers**, and nowhere else: `LICENSE.txt`
@@ -438,7 +441,7 @@ colourway would silently stop recolouring the light scheme. The layer takes that
 over. **The selector change therefore lands in the same commit as the layers (slice 7),
 never before.**
 
-### 4. The token set a theme writes: 40 new properties on `.hs-shell`
+### 4. The token set a theme writes: 41 new properties on `.hs-shell`
 
 Every value below is the literal in use today. **The conversion moves no pixel except
 at the 22 sites listed under "The reconciliations" at the end of this section**, which
@@ -541,13 +544,24 @@ glyph rather than the plate is what makes a control feel like it has a pressed c
 all three default to inert, and the port sets all three, which is what makes them real
 rather than speculative.
 
+**Focus — 1.** `--focus: 0 0 0 2px var(--accent)`, with one base `:focus-visible` rule
+carrying it over the shell's buttons, rows and inputs. **The shell gets a visible
+keyboard focus ring** (decided 2026-09-06). Today `theme.css` declares no
+`:focus-visible` rule and no ring token, and the only two rules that answer focus at all
+are `.hs-url:focus-within` (`theme.css:795`) and a row-action reveal (`:436`), neither of
+which marks the focused element — so a keyboard user has no visible focus anywhere, and
+no theme can add one, because a theme overrides rules and there is no rule to override.
+The token and the rule land in slice 4, which already touches every control they cover;
+a theme then restyles the ring like any other token, and the port leaves it at the base
+value (§11).
+
 **The count.** Shape 6 + border 1 + depth 6 + material 4 + type 16 (12 sizes, 3
-weights, `--chat-lh`) + motion 4 + hover/press 3 = **40 new theme tokens**. Slice 3
-adds two more on the colour axis — `--mark-hi` and `--mark-lo`, which unfreeze the turn
-mark's gradient (F16) — so beside the 70 that exist today the vocabulary is **112
-properties**, against the ~150 `SOMEDAY.md:113` estimates for a credible rebrand, with
-the remainder being per-component surface colour, which is what the `hs-*` class API
-supplies.
+weights, `--chat-lh`) + motion 4 + hover/press 3 + focus 1 = **41 new theme tokens**.
+Slice 3 adds two more on the colour axis — `--mark-hi` and `--mark-lo`, which unfreeze
+the turn mark's gradient (F16) — so beside the 70 that exist today the vocabulary is
+**113 properties**, against the ~150 `SOMEDAY.md:113` estimates for a credible rebrand,
+with the remainder being per-component surface colour, which is what the `hs-*` class
+API supplies.
 
 **There is no spacing, row-height or density token, and there will not be one.** The
 shell's inline spacing has no ladder to extract: counted today, the renderer's inline
@@ -558,10 +572,10 @@ Density is reached the other way — through the class rule (§5), which is how 
 24px controls and `4px 12px` menu rows land. `.hs-tog`'s 40 × 23 and `.hs-range`'s
 180 × 4 are already class rules in `theme.css` and are already reachable.
 
-**Scope.** All 40 land on `.hs-shell` only. `.hs-app` keeps `--r/--r-sm/--r-lg` and
+**Scope.** All 41 land on `.hs-shell` only. `.hs-app` keeps `--r/--r-sm/--r-lg` and
 `--shadow` as they are; its consumer is `apps/landing`, whose design pass no plan in
 this set owns. A theme restyles the desktop client. That is what a theme is for. A
-theme may also scope any of the 40 under `.hs-shell[data-theme='light']` and
+theme may also scope any of the 41 under `.hs-shell[data-theme='light']` and
 `.hs-shell[data-theme='dark']`: a colourway replaces colours and not shadows, so a
 depth construction that differs between the schemes — as the ported one does, white
 inner bevels in light against white hairlines in dark — has to live in `theme.css` to
@@ -704,7 +718,7 @@ raw declaration text; `themeColor` becomes `themeValue` plus a colour check, and
 preview tiles read `--r-card`, `--shadow-modal` and `--grain` through it so a tile
 shows the theme's shape, not only its colours.
 
-### 7. Icons: two vocabularies from one source, and Lucide goes
+### 7. Icons: two vocabularies from one source, an app's own mark, and Lucide goes
 
 **The transcript's tool marks come from Remix Icon, in the line variants, and they stay
 their own vocabulary.** `chat-icons.tsx` keeps its 20 names and its own table;
@@ -736,18 +750,57 @@ must never reach it, and a name resolves against a table we ship while a drawing
 An app's own tool therefore gets a mark nobody else could supply, and the drawing is
 always ours.
 
-**Fourteen new interface roles**, each picked on remixicon.com and verified present in
-`remixicon@4.9.1` today, so the drop-in role list goes from **60 to 74**:
+**An app draws its own identity mark, at the size of the role mark it replaces**
+(decided 2026-09-06). An app or plugin may ship `icon.svg` or `icon.png`; its manifest
+names it (`packages/contract/src/app.ts:139`); the client draws it wherever that app
+appears, and the `app` or `plugin` role mark stands only where a manifest names none.
+This is a second seam and it does not contradict the paragraph above: an identity icon
+is drawn as an **image** and never as markup — the `<img src={dataURL}>` treatment
+`SiteIcon` already gives a site's favicon (`renderer/src/siteIcons.tsx:54-61`), which
+runs no script and reaches no part of the shell's DOM — while a tool mark is a role name
+resolved against a table we ship.
+
+The sizes are the ones the role marks are drawn at today, verified in the renderer:
+
+| Surface | Size | Where the role mark is drawn today |
+| --- | ---: | --- |
+| a settings nav row | 14 | `appIcon(a, 14)` — `SettingsNav.tsx:159, 169` |
+| the collapsed nav rail | 16 | `appIcon(a, 16)` — `SettingsNav.tsx:89` |
+| a grant group's head | 16 | in an 18px box — `GrantGroups.tsx:256` |
+| the app page's plate | 34 | in the 52×52 plate — `settings/pages/App.tsx:121-125` |
+
+**The rule, not the table, is what other plans read: an app's icon takes exactly the
+size the role mark that would otherwise stand there takes, in a square box.** A
+marketplace card (plan 07) and an enable card (plan 12) therefore size it from their own
+mark, and no layout moves when an app brings a picture. It is drawn in its own colours
+and never masked — an icon set replaces our roles, not an app's identity — with
+`SiteIcon`'s `--r-xs` corners and its `drop-shadow(0 0 1px var(--glimmer))` hairline, so
+a black icon stays visible on the dark scheme.
+
+**Fifteen new interface roles**, each picked on remixicon.com and verified present in
+`remixicon@4.9.1` on 2026-09-06, so this plan takes the drop-in role list from the
+**60** `DESKTOP.md` names to **75**:
 
 | Role | Remix name | Drawn by |
 | --- | --- | --- |
-| `hand` | `hand` | the composer's permission-level picker, Manual (plan 05) |
-| `shield` | `shield-flash-fill` | the same picker: Auto in the text ink, Skip all in the accent (plan 05) |
+| `level-manual` | `hand` | the composer's permission-level picker, Manual, in the dim ink (plan 05) |
+| `level-auto` | `shield-check-fill` | the same picker: Auto, in the text ink (plan 05) |
+| `level-skip` | `shield-line` | the same picker: Skip all, in the accent — an empty shield, because it stops nothing (plan 05) |
 | `integrations` | `puzzle-fill` | the settings nav (plan 08) |
 | `skills` | `receipt-fill` | the settings nav (plan 08) |
 | `update` | `download-2-fill` | the title bar when an update is ready, in the accent (plan 10) |
 | `progress-1` … `progress-8` | `progress-<n>-fill` | that same mark while the download runs — eight eighths, one role each, because a mask replaces one mark at a time and a set that names none keeps the built-in ring |
 | `restart` | `refresh-fill` | the mark once the download is in place (plan 10) — the fill variant, so the three marks of one control share it with `download-2-fill` and `progress-<n>-fill` |
+
+**A plan may name a mark of its own, in its own slice.** These fifteen are the ones
+whose surfaces this plan builds. 07-7 names a sixteenth for the Marketplace —
+`DownloadGlyph` = `download-fill`
+(`07-plugins-connectors-marketplace.md:1356-1357`) — picked on remixicon.com and
+written the same way: `shell-icons.tsx`, `remix-icons.mjs` re-run, `CLASSES.md`
+and `.design-sync/config.json` updated in the same commit. It is not in the
+fifteen because the slice that draws it adds it, and phase 8 runs before this
+plan's slice 2. **The shipped drop-in list is therefore 76**, of which this plan
+adds fifteen.
 
 **The caption glyphs stay outside every set.** `.design-sync/conventions.md:121-126`
 requires `WinMinGlyph`, `WinMaxGlyph`, `WinRestoreGlyph` and `WinCloseGlyph` to "stroke
@@ -844,13 +897,13 @@ One bundled theme at `apps/desktop/resources/themes/cupertino/`, carrying
 `fonts/`. It is a **port of `aaaaalexis/obsidian-cupertino` 3.2.12 under MIT**: its
 values are that theme's, read file by file in `_research/ext-cupertino-values.md` and
 written into our token names. It is also the completeness test — if the port cannot
-express the look with the 40 tokens plus `hs-*` class rules, the vocabulary is wrong and
+express the look with the 41 tokens plus `hs-*` class rules, the vocabulary is wrong and
 grows in slice 10, exactly as `PLATFORM.md` §10 uses the router app as its contract test.
 
-**It is called Cupertino and it credits its author.** The folder id is `cupertino`, the
-manifest is `{ "name": "Cupertino", "author": "Alexis C" }`, and `LICENSE.txt` carries
-`Copyright (c) 2025 aaaaalexis` with the MIT permission text verbatim — the whole of
-MIT's obligation. A Hearthscale name over another author's numbers would hide where the
+**It is called Cupertino and it credits its author** (decided 2026-09-06). The folder id
+is `cupertino`, the manifest is `{ "name": "Cupertino", "author": "Alexis C" }`, and
+`LICENSE.txt` carries `Copyright (c) 2025 aaaaalexis` with the MIT permission text
+verbatim — the whole of MIT's obligation. A Hearthscale name over another author's numbers would hide where the
 look came from, which is worse for us and unfair upstream.
 
 **One branch is ported.** Cupertino carries four platform element sets; the port reads
@@ -893,13 +946,15 @@ clearest single reason the inline-to-class move is not optional, and it is also 
 port lands its density — 24px controls, `4px 12px` menu rows, 20px side padding —
 without a density token (§4).
 
-**Four departures, decided here so slice 10 does not re-argue them.** The port takes the
+**Five departures, decided here so slice 10 does not re-argue them.** The port takes the
 **hover raise** and the **press on the glyph**, and the menu and sheet motion, because
 they are the look. It leaves the disappearing chrome — collapsing side tabs, collapsing
 panel actions, a hidden title — because hiding a control is a usability decision and not
 a theme's. It leaves the OS-translucency branch, because Hearthscale composites its own
-glass on every platform. And it drops five of Apple's eight system colours: `--bad`,
-`--ok` and `--warn` carry what the product actually uses.
+glass on every platform. It drops five of Apple's eight system colours: `--bad`,
+`--ok` and `--warn` carry what the product actually uses. And it leaves `--focus` at
+the base value — Cupertino's own focus work is subtractive, so there is nothing to port
+onto our ring (`_research/ext-cupertino-values.md` §6.11).
 
 **It breaks a house rule on purpose, and that is allowed.**
 `.design-sync/conventions.md:113-115` decides "Corners are small and constant… Never a
@@ -912,7 +967,7 @@ bundled theme does another.
 `light.css` and `dark.css` carry Cupertino's palette with every `color-mix()` and
 `hsl(from …)` expanded to a literal, so the frame reader keeps working (§6).
 `fonts/manifest.json` names the OS stack with `faces: []` — no face is bundled, because
-SF Pro cannot be redistributed. `icons/` carries the Remix line variants of the 74
+SF Pro cannot be redistributed. `icons/` carries the Remix line variants of the 75
 interface roles and of the 20 chat roles, so the port changes the product's texture as
 well as its shape.
 
@@ -940,17 +995,25 @@ push is in Deferred with its trigger.
 
 **Provides to the other categories:**
 
-- The 112-property token vocabulary and the `hs-*` class list every new surface must
+- The 113-property token vocabulary and the `hs-*` class list every new surface must
   use instead of an inline literal, plus §5's rule that a resting declaration on a
   classed element — colour, shape, depth **and geometry** — lives in the class rule,
-  never in the `style` prop.
-- Two icon vocabularies from one source: 74 interface roles in `shell-icons.tsx`,
+  never in the `style` prop. `--focus` and its one `:focus-visible` rule are in that
+  vocabulary, so no plan writes a focus treatment of its own.
+- Two icon vocabularies from one source: 76 interface roles in `shell-icons.tsx`,
+  fifteen of them this plan's and one 07-7's,
   reached through the `UiIcon` table, and the transcript's 20 chat roles in
   `chat-icons.tsx`. Both are Remix Icon; any plan that needs a mark picks it on
   remixicon.com, names it in the right table, and no plan adds a second icon library.
-  The marks other plans asked for are named in §7: `hand` and `shield` for plan 05's
-  level picker, `integrations` and `skills` for plan 08's nav, `update`,
-  `progress-1…8` and `restart` for plan 10's update control.
+  The marks these plans asked for are named in §7: `level-manual`, `level-auto` and
+  `level-skip` for plan 05's level picker, `integrations` and `skills` for plan 08's
+  nav, `update`, `progress-1…8` and `restart` for plan 10's update control. A plan
+  that needs one more names it in its own slice, as 07-7 does with the
+  Marketplace's `download-fill`, which is why the shipped list is 76 and this
+  plan's fifteen take it to 75.
+- The size rule for an app's own icon (§7): it takes the size of the role mark it
+  replaces, in a square box, drawn as an image in its own colours. Plans 07, 08 and 12
+  size it from the mark their own surface already draws.
 - The user's chat-mark seam: `setChatIconSet` and the `chat/` folder shape (§7), and the
   closed list of transcript role names `04-ash-agent-harness.md`'s `AppToolDecl.icon`
   resolves against. An app names a role; it never supplies a drawing.
@@ -963,7 +1026,7 @@ push is in Deferred with its trigger.
 - **`11-documentation.md` needs two things from this plan.** Its `/docs/appearance/`
   page (`11-documentation.md:430`) lists "Scheme, colourways, the maker, icon sets,
   fonts, glass, sizes" and must gain a **Theme** section; and it needs a new
-  **"Write a theme"** page covering the folder shape, the 40 tokens, the four layers,
+  **"Write a theme"** page covering the folder shape, the 41 tokens, the four layers,
   the `hs-*` class API and the lint, because this plan invents a format a person is
   meant to author. Neither exists in that plan today.
 
@@ -973,8 +1036,8 @@ push is in Deferred with its trigger.
   `apps/desktop/resources/themes/**` and `packages/ui/dist/fonts/**` into the installed
   artifact on all three platforms. Today `main/index.ts:147-149` resolves those with
   `../../resources`, which only works from a source checkout — that plan already records
-  the same line at its `:42`. Its macOS and Linux packaging is what slice 14 verifies
-  against.
+  the same line at its `:42`. Its macOS and Linux packaging is what slice 14 reads
+  against, built blind on Windows as this plan's own macOS half is.
 - **`11-documentation.md`** builds `.hs-doc` "modelled on the existing `.chat-markdown`
   block at `theme.css:885-980`" (`:185, :352-355`) — the block slice 1 deletes. Slice 1
   quotes the block into its commit message, so `.hs-doc` is authored from that text
@@ -1050,7 +1113,8 @@ is exported beside `setIconSet`. `packages/ui/scripts/remix-icons.mjs` scans
 `chat-icons.tsx` as well as `shell-icons.tsx` and is re-run. **Deleted:**
 `lucide-react` from `packages/ui/package.json` and its imports.
 
-`shell-icons.tsx` gains the **fourteen** new `remix()` roles of §7 — `hand`, `shield`,
+`shell-icons.tsx` gains the **fifteen** new `remix()` roles of §7 — `level-manual`
+(`hand`), `level-auto` (`shield-check-fill`), `level-skip` (`shield-line`),
 `integrations`, `skills`, `update`, `progress-1` … `progress-8`, `restart` — so the
 plans that draw them have their marks; `ui-icons.tsx` gains `integrations` and `skills`
 in its `UiIconName` union and its `ICONS` table.
@@ -1094,13 +1158,18 @@ at the end of a reply is green, and the background blob field matches `moss`.
 
 ### 4. Shape, depth and the class hooks — [agent]
 
-**Goal.** Radius, border width and shadow flow through variables, and a theme can reach
-a classed surface's corners and its geometry.
+**Goal.** Radius, border width and shadow flow through variables, a theme can reach
+a classed surface's corners and its geometry, and a keyboard user can see where they are.
 
-**Changes.** 13 tokens on `.hs-shell` — shape 6, `--bw`, depth 6 — and the **121
-`.hs-shell`-scope inline `borderRadius` sites**, ~37 `border` sites and ~23 `boxShadow`
-sites converted. The two `.hs-app`-scope sites (`Message.tsx:15`, `icons.tsx:344`) are
-left alone.
+**Changes.** 14 tokens on `.hs-shell` — shape 6, `--bw`, depth 6, `--focus` — and the
+**121 `.hs-shell`-scope inline `borderRadius` sites**, ~37 `border` sites and ~23
+`boxShadow` sites converted. The two `.hs-app`-scope sites (`Message.tsx:15`,
+`icons.tsx:344`) are left alone.
+
+**The focus ring** (§4): `--focus: 0 0 0 2px var(--accent)` and one base
+`:focus-visible` rule in `theme.css` carrying it over the shell's buttons, rows and
+inputs — the same elements this slice already walks — leaving `.hs-url:focus-within`
+(`theme.css:795`) as the one surface that draws its own focus treatment.
 
 Files, in full. Renderer: `ChatView.tsx`, `RightPanel.tsx`, `Shell.tsx`, `Sidebar.tsx`,
 `siteIcons.tsx`, `settings/ConnectorMark.tsx`, `settings/GrantGroups.tsx`,
@@ -1130,9 +1199,11 @@ work.
 keeps a square corner. Then, in an injected sheet, write
 `.hs-glassbtn { border-radius: 999px }` and confirm every glass button becomes a pill,
 and `.hs-mitem { padding: 4px 12px }` and confirm every menu row tightens — the proof
-the resting radius and geometry left the `style` prop. Then confirm the app is
-pixel-identical with the tokens at their defaults; the 12 radius reconciliations are
-**not** in this slice.
+the resting radius and geometry left the `style` prop. Tab through the sidebar, the
+composer, a menu and a settings page and confirm every stop draws the ring, that a
+pointer click draws none, and that setting `--focus: none` in devtools removes it
+everywhere. Then confirm the app is otherwise pixel-identical with the tokens at their
+defaults; the 12 radius reconciliations are **not** in this slice.
 
 ### 5. Material and motion tokens — [agent]
 
@@ -1348,7 +1419,7 @@ returns Segoe UI while the lockup stays where it is.
 
 **Goal.** The design system describes the product that exists.
 
-**Changes.** `conventions.md` gains the 40 new tokens, the four-layer rule, the radius
+**Changes.** `conventions.md` gains the 41 new tokens, the four-layer rule, the radius
 role names, the motion grammar, §5's inline-declaration rule, the two icon vocabularies
 and their role lists, and the sentence that the corner rule at `:113-115` binds the
 built-in look and every new surface but **not** a theme — departing from the house style
@@ -1378,7 +1449,7 @@ check clean, every mapped component carrying a preview (169 mapped today, less t
 deleted in slice 1, plus one per new component), and the design project shows the
 current marks, the current tokens and no floor cards.
 
-### 14. The other two platforms — [blocked: a Mac and a Linux machine to verify on]
+### 14. The other two platforms — [agent]
 
 **Goal.** The theme system, the font and the corner shape read the same on macOS and
 Linux as they do on Windows.
@@ -1386,58 +1457,56 @@ Linux as they do on Windows.
 **Changes.** None expected. This slice is a reading, and anything it finds is fixed in
 the slice that owns it.
 
-**Verified, per platform.** `CSS.supports('corner-shape', 'superellipse(1.1)')` in the
-shell's devtools, so the port's corners are known rather than assumed. The computed
-`--font-app` is Inter and the computed `--font-brand` is the platform's own face, which
-is what the lockup wears there. A folder dropped into `<shared>/themes` appears without
-a restart and an edit to its `theme.css` reloads within a second — the two shallow
-watchers of §6, on a filesystem that is neither NTFS nor Dropbox. Cupertino is worn for
-a full session and its glass, shadows and press behaviour are read beside the Windows
-screenshots. On macOS the window controls are the system's, so the caption glyphs are
-absent and `--capt` does nothing: confirm the title bar still reads correctly.
+**Verified now, on Linux.** In an Ubuntu 24.04 desktop guest under the Hyper-V that
+Windows 11 Pro already provides — a real desktop session on `ext4`, which is what this
+reading needs: `CSS.supports('corner-shape', 'superellipse(1.1)')` in the shell's
+devtools, so the port's corners are known rather than assumed; the computed `--font-app`
+is Inter and the computed `--font-brand` is the platform's own face; a folder dropped into
+`<shared>/themes` appears without a restart and an edit to its `theme.css` reloads
+within a second, on a filesystem that is neither NTFS nor Dropbox; and Cupertino is worn
+for a full session with its glass, shadows and press behaviour read beside the Windows
+screenshots.
 
-**Blocked because** no Mac and no Linux machine is named for this project yet. Nothing
-else here waits on it: every slice above is built and verified on Windows.
+**Verified now, for macOS, without a Mac.** Only the platform-independent half can be
+read here, and it is read: the theme system takes no platform branch —
+`shared/theme.ts`, `shared/preference.ts`, `packages/ui` and the Appearance page carry
+no platform test, and their one platform-dependent value is `--font-brand`'s stack
+(`theme.css:54`), which the font check above already reads; `fs.watch` is called without
+`recursive`, the one option whose behaviour differs (§6); and `corner-shape` is a
+property of the Chromium inside `electron` 43.4.0,
+one engine on all three platforms, whose binary carries the strings `corner-shape` and
+`superellipse`. The frame is the one part that does branch —
+`main/index.ts:97, 192, 454, 537` and `TitleBar.tsx:129-130` — so the macOS reading is a
+reading of the title bar and of nothing else.
+
+**Simon reads the rest on the real machine later.** On the Mac: the same devtools
+`CSS.supports` call, the computed `--font-app` and `--font-brand`, the two watchers on
+APFS, Cupertino worn for a full session, and the title bar with the system's own window
+controls in place of the four caption glyphs — `--capt` does nothing there, so the check
+is that the bar still reads correctly. On a Linux machine of his own: Cupertino worn
+once more outside the guest, where a compositor rather than a software renderer draws
+the glass and the shadows. Anything that reads wrong is a fix in the slice that owns it,
+not a re-run of this one.
 
 ---
 
 ## Open questions for Simon
 
-1. **Does the shell get a visible keyboard focus ring?**
-   Verified today: `packages/ui/src/theme.css` declares no `:focus-visible` rule and no
-   ring token, and the only focus styling in the whole shell is `.hs-url:focus-within`
-   (`theme.css:795`). A keyboard user therefore has no visible focus anywhere in the
-   client, and **no theme can add one**, because a theme overrides rules and there is no
-   rule to override. The ported theme does not raise it either: Cupertino's focus work is
-   subtractive — it removes Obsidian's rings — so there is nothing to carry across, and
-   the port is simply the first thing to go looking.
-
-   **Recommended: yes** — one `--focus` token, `0 0 0 2px var(--accent)`, and one base
-   `:focus-visible` rule over the shell's buttons, rows and inputs, added in slice 4,
-   which already touches every one of them. A theme then restyles the ring like any other
-   token. **If he decides otherwise**, the ring waits for an accessibility pass that no
-   plan in this set owns, and the client ships with no keyboard focus at all.
-   **Blocks:** slice 4's token list — one rule there, a pass over every control later.
-
-2. **Is the bundled port called Cupertino, and does its tile credit Alexis C?**
-   §11 ships another author's values under MIT. The licence asks only that the notice
-   travels, and `LICENSE.txt` inside the theme's folder does that under any name.
-
-   **Recommended: yes to both** — the folder id `cupertino`, the display name
-   "Cupertino", and the author drawn under the name on its tile. It is a port: a
-   Hearthscale name over identical numbers would hide where the look came from, which is
-   worse for us and unfair upstream, and the upstream theme has carried the name publicly
-   since 2024. **If he decides otherwise**, the folder takes a name of our own and the
-   tile drops the author line; the notice ships either way, and nothing about the values
-   or the slice changes.
-   **Blocks:** slice 10's folder name and its tile line, and nothing else in that slice.
+**None.** The focus ring and the ported theme's name were the two this plan carried, and
+both are decided on 2026-09-06: the shell gets one `--focus` token and one base
+`:focus-visible` rule in slice 4 (§4), and the bundled port keeps the name Cupertino and
+credits its author on its tile (§11). The three level marks, an app's own icon and the
+macOS and Linux reading are decided in §7 and slice 14 the same day. Every slice above is
+tagged `[agent]`.
 
 ---
 
 ## What the older documents say that this plan supersedes
 
 These sentences stand in the three older documents and this plan makes them false. They
-are listed, not amended.
+are listed, not amended: when the launch plan is approved, `PLATFORM.md` and
+`DESKTOP.md` are archived under `docs/archive/` and `SOMEDAY.md` stays live (decided
+2026-09-06).
 
 **`docs/DESKTOP.md:143-146` (§1, D14. Appearance).**
 
@@ -1464,12 +1533,19 @@ decided (§8), and radius, depth, material, type and motion are the theme's (§4
 folders in on install." A theme's `icons/` and `fonts/` subfolders are read where they
 lie; nothing is copied into `<shared>/icons` or `<shared>/fonts` (§1).
 
+**`docs/DESKTOP.md:493-494` (Keybindings, the recorder).** "the shell's own focus
+vocabulary, `theme.css:575-578`; there is no gold focus ring in the shell". Slice 4 gives
+the shell a ring — one `--focus` token and one base `:focus-visible` rule (§4) — in the
+colourway's accent, and the recorder's pill keeps the outline it draws itself. The
+pointer is stale as well: `theme.css:575-578` is now the spinner keyframes.
+
 **`docs/DESKTOP.md:614`.** "The transcript's marks come from Lucide (ISC) through
 `ChatIcon` in `packages/ui/src/chat-icons.tsx`, 16 px at a 1.8 stroke". They come from
 Remix Icon's line variants through the same component, they are replaceable by a set,
 and `lucide-react` is a dependency of no package (§7).
 
-**`docs/DESKTOP.md` Slice 2's drop-in role list of 60 names.** It is 74 (§7). Its
+**`docs/DESKTOP.md` Slice 2's drop-in role list of 60 names.** It is 76 — this
+plan's fifteen and 07-7's one (§7). Its
 neighbouring sentence at `:270` — "The transcript's tool marks are not in it" — stays
 true: the two vocabularies remain separate, by decision rather than by accident.
 
@@ -1482,7 +1558,7 @@ decision against an editor. Contrast and density controls are the only part stil
 class names must be documented before it" — has fired: `packages/ui/CLASSES.md` exists
 and Slice 3 shipped. Five statements inside it are false: "~150 tokens for a credible
 rebrand (Hearthscale has 55 today)" — 70 are declared today and the vocabulary here is
-112; "an explicit `@layer` cascade (base → components → theme → snippets)" — four
+113; "an explicit `@layer` cascade (base → components → theme → snippets)" — four
 layers, and the last is `hs.guard` (§3); "theme settings declared in the manifest" and
 "a snippets folder" — both deferred here, each with a trigger; "vendored fonts
 (`theme.css` still imports JetBrains Mono from Google Fonts)" — the four faces are
@@ -1511,7 +1587,7 @@ slice 1 and whose icon rule loses its undeclared exception in slice 2.
 | Left out | Trigger that brings it back |
 | --- | --- |
 | Theme-declared settings (the Style Settings idea) | a theme wants two variants and would otherwise ship twice |
-| A snippets folder and a fourth cascade layer | a user asks to change one thing and a whole theme is the wrong unit |
+| A snippets folder and a cascade layer of its own between `hs.colourway` and `hs.guard` | a user asks to change one thing and a whole theme is the wrong unit |
 | A theme gallery, submission and in-app install | a theme written outside the project exists |
 | A theme's CSS reaching an app realm | the first app with its own main view ships |
 | `preview.png` gallery images | the gallery |

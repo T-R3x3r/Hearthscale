@@ -143,6 +143,32 @@ repository.**
 **[I]** That matters: Hearthscale needs no authoring convention for this. The
 twin is emitted, not written.
 
+### 1.8 The page's regions, as served **[V]**
+
+Measured **2026-09-06**, `curl` against
+`/docs/app/basics/download-model` — 144,855 bytes of HTML. Fumadocs draws the
+page in four regions, each one element carrying a stable id:
+
+| Element | Region | What it holds |
+| --- | --- | --- |
+| `aside#nd-sidebar` | the left column | the lockup, a Search control (`⌘K`), then the **current top-level section's** tree — 25 links, every one under `/docs/app`, grouped under headings the content repository's folders give (§1.7): *Getting Started*, *MCP*, *model.yaml*, *Presets* |
+| `article#nd-page` | the middle column | the article, `max-w-[900px]`, with §1.5's Copy Markdown pair at its head |
+| `div#nd-toc` | the right column | **On this page** — a flat list of the article's headings as `#` anchors, 268 px wide and `max-xl:hidden`, so it disappears below the three-column width rather than moving |
+| `header#nd-subnav` | the band | `md:hidden`: it exists only below the width at which the sidebar shows |
+
+Three absences, each **[V]** in the served markup. There is **no `<footer>`
+element and no site-footer link** anywhere on the page. There is **no
+previous/next pair** at the foot of the article. And the sidebar carries **no
+link to any other top-level section**: `/docs/bionic`, the CLI and the SDK trees
+are reachable only through a control that opens a dialog
+(`aria-haspopup="dialog"`), which is JavaScript. Those section names appear in
+the Next.js payload and never in rendered markup.
+
+**[V]** The right column inherits §1.6's defect. Its five entries include
+`Pro tip: you can jump to the Discover tab…`, a paragraph the MDX pipeline gave
+a heading anchor. A site copying these regions must take the regions and not the
+heading detection.
+
 ---
 
 ## 2. The convention outside LM Studio

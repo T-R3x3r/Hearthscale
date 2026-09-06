@@ -1,9 +1,13 @@
 # 02 — Cloud, subscriptions and the model picker
 
-Planned 2026-09-05. Branch `feat/greenfield`, which merges to `main` when the
-rebuild is done. Every decision here is decided and dated 2026-09-05; the
-statements in the older documents that this plan makes false are listed at the
-end, under their own heading.
+Planned 2026-09-05, revised 2026-09-06. Branch `feat/greenfield`, which merges
+to `main` when the rebuild is done. Every decision here is decided: the ones
+dated 2026-09-05 stand as written, and the four that were still pending an
+explanation — what an app declares about models, how far the picker reverses
+"they do not pick models", whether a private per-turn MCP adapter fires the
+shelved inward tier, and what a parameter count is for — are decided 2026-09-06
+and dated where they land. The statements in the older documents that this plan
+makes false are listed at the end, under their own heading.
 
 ## The ask
 
@@ -241,10 +245,10 @@ practice of splitting a display name out of an id in the UI
 (`Shell.tsx:1042`, `Providers.tsx:6-11`). The provider's display label comes
 from its record; nothing parses an id for presentation.
 
-`hearthd`'s own internal namespaces stay `hearthd`'s: an app-declared model
-appears as `hearthd/app:<appId>/<model>`, matching §10's "namespaced
-`app:<id>/<model>`, never router targets". Plan 01 owns whether `AppModel`
-survives at all — it is a dead path today.
+**No app brings a model** (decided 2026-09-06), so §10's reserved
+`app:<id>/<model>` namespace has no producer and is deleted with `AppModel`
+(`packages/contract/src/app.ts:106, 168`). Plan 01 lands that deletion; what an
+app states instead is a requirement (the requirement block).
 
 **One carve-out, stated rather than hidden.** `GET /v1/models` and
 `POST /v1/chat/completions` keep relaying `hearthd`'s bare ids byte for byte.
@@ -267,19 +271,22 @@ them is this plan's to define.
 delete table: "`contract/src/control.ts`: `TierBundle`, `DownloadProgress`,
 `ModelStatus.progress` | `ModelCatalog` and `CatalogModel`"). `CatalogModel`
 already carries every field this plan reads: `id`, `name`, `role`,
-`contextLength`, `capabilities.tools`, `capabilities.vision`, `state` and
-`reason`. Defining a second engine row here would be the compatibility shim rule
-3 forbids, so there is none: the file that defines the engine row is
-`packages/contract/src/control.ts` and it belongs to plan 01.
+`plannedContextLength`, `instance.contextLength`, `capabilities.tools`,
+`capabilities.vision`, `params`, `state` and `reason`. Defining a second engine
+row here would be the compatibility shim rule 3 forbids, so there is none: the
+file that defines the engine row is `packages/contract/src/control.ts` and it
+belongs to plan 01.
 
-What this plan needs from that row, and what plan 01 must therefore keep:
-`contextLength` is the window the engine **allocated**, not the weights' trained
-maximum; `capabilities.tools` is a boolean the engine reports rather than a
-prompt-side protocol name; and `role` is a closed union whose members this plan
-maps in the adapter design. Plan 01 deletes `toolCallFormat` for the same reason
-this plan would have — two declarations, no reader — and deletes the
-`plugin_extensions` and `PluginManifestFile` paths that synthesise rows outside
-that union.
+What this plan needs from that row, and what plan 01 must therefore keep: a
+window that is what the engine **allocated** rather than what the weights claim,
+which is `instance.contextLength` while a model is loaded and
+`plannedContextLength` otherwise; `capabilities.tools` and `capabilities.vision`
+as booleans the engine reports rather than prompt-side protocol names; `params`
+as the parameter count the GGUF publishes, `null` where it publishes none; and
+`role` as a closed union whose members this plan maps in the adapter design.
+Plan 01 deletes `toolCallFormat` for the same reason this plan would have — two
+declarations, no reader — and deletes the `plugin_extensions` and
+`PluginManifestFile` paths that synthesise rows outside that union.
 
 **`ModelCard` is registry-only.** No daemon serves it. Only `hearthp` can build
 one, because a card carries the provider-prefixed id and the location, which are
@@ -308,6 +315,14 @@ interface ModelCard {
   contextTokens?: number;
   /** Whether the model accepts request-side tool definitions. */
   tools: boolean;
+  /** Whether the model accepts image content parts. */
+  vision: boolean;
+  /** The model's own parameter count, in the raw unit plan 01's catalogue row
+   *  states — a 4-billion-parameter model carries `4022458880`, never `4`.
+   *  Absent when the provider reports none
+   *  and the maintained table carries none; absent is not zero, and a card
+   *  with no count never satisfies anything that reads it. */
+  params?: number;
 }
 ```
 
@@ -320,8 +335,17 @@ nothing calls. `kind` names an *endpoint shape*, not a medium — which is why
 generation are three request shapes. Simon's music app declares a kind that does
 not exist yet; the Deferred entry says what adding one costs.
 
-`vision` and `minContext` are gone for the same reason: Ash's manifest — the
-only agent manifest there is — declares neither, so nothing reads them.
+**`vision` and `params` are on the card because something reads them** (decided
+2026-09-06). `vision` is what plan 01's described-image path keys on: when the
+**resolved** card cannot take image parts, `hearthp` describes the image with the
+vision model before the turn, so the resolver must know which of the two a card
+is. `params` is what plan 04's `delegate` gate keys on — the tool is admitted
+only on a model of at least a hundred billion parameters. Both follow the `tools`
+rule to the letter: a provider that reports the fact supplies it, a record the
+user created carries what the user stated, and a fact nobody reports and nobody
+stated is false or absent — which withholds a capability rather than claiming
+something untrue about a model. `minContext` stays gone: no manifest declares
+one, and a card with no window is already refused.
 
 **`roles` is not on the card.** Only `hearthd` reports a role, so a `roles` array
 on a card would be empty for every kind but one, and a user who set `roles.chat`
@@ -372,8 +396,9 @@ daemon start.** This machine's `hearthd` is always present, Ollama and LM Studio
 are probed on their well-known ports, and the `codex` binary is looked for on
 PATH — none of those needs writing down, because the next start recomputes them.
 What cannot be recomputed is what the user did: an `openai-compatible` record, a
-remote engine the user paired and picked, an override on a derived record, and
-the role defaults. So `<data>/providers.json`, owned by `hearthp`, is:
+remote engine the user paired and picked, an override on a derived record, the
+role defaults, and a model picked for one app instead of left automatic. So
+`<data>/providers.json`, owned by `hearthp`, is:
 
 ```jsonc
 {
@@ -381,7 +406,7 @@ the role defaults. So `<data>/providers.json`, owned by `hearthp`, is:
   "providers": [
     { "id": "openrouter", "kind": "openai-compatible",
       "label": "OpenRouter", "baseUrl": "https://openrouter.ai/api/v1",
-      "contextTokens": 200000, "tools": true },
+      "contextTokens": 200000, "tools": true, "vision": true },
     { "id": "hearthd-4f2a91b0", "kind": "hearthd", "label": "Studio PC",
       "remote": { "endpointId": "4f2a91b0…", "name": "Studio PC" } }
   ],
@@ -391,7 +416,9 @@ the role defaults. So `<data>/providers.json`, owned by `hearthp`, is:
     "lmstudio": { "baseUrl": "http://192.168.1.40:1234" },
     "codex":    { "binPath": "/opt/homebrew/bin/codex" }
   },
-  "roles": { "chat": "hearthd/qwen3-4b", "utility": "hearthd/qwen3-0.6b" }
+  "roles": { "chat": "hearthd/qwen3-4b", "utility": "hearthd/qwen3-0.6b" },
+  // One entry per app whose user picked a model instead of leaving it automatic.
+  "apps": { "ash": "lmstudio/google/gemma-4-26b-a4b" }
 }
 ```
 
@@ -410,8 +437,10 @@ interface ProviderRecord {
    *  reports none. Stated by the user; never invented. */
   contextTokens?: number;
   /** Only `openai-compatible`: whether its models take request-side tool
-   *  definitions. Stated on the Add form; the endpoint cannot say. */
+   *  definitions, and whether they take image content parts. Stated on the Add
+   *  form; the endpoint cannot say. */
   tools?: boolean;
+  vision?: boolean;
   /** Only a `hearthd` record for another machine: the endpoint id the core
    *  dials over iroh, and the machine name the user was shown when they
    *  paired it. This machine's own engine record has none. */
@@ -429,17 +458,19 @@ one thing and always works: it removes a record the user created. And a record
 the user never made cannot be deleted, so the Providers page offers **Remove**
 on exactly the rows `DELETE` accepts, which is what that page draws.
 
-**Where `roles` comes from.** The first time the `hearthd` probe succeeds and
-`roles` is absent from the file, the registry writes it from the engine's own
-catalogue: the first `role: 'chat'` row becomes `roles.chat`, the first `role:
-'utility'` row becomes `roles.utility`. After that the file is the user's alone
-and nothing rewrites it. If that probe never succeeds the file is written
-without `roles`, and a turn refuses with the reason in words rather than
-guessing (role resolution). One seeding rule, one file, no resolution branch
-behind it — and the rule keys on the probe, not on a "has this been seeded"
-flag, so deleting `roles` while `hearthd` is reachable re-seeds it on the next
-start. That is the seeding rule working, and it is why the refusal path is
-verified with `hearthd` stopped.
+**Where `roles.utility` comes from, and why `roles.chat` is not seeded.** The
+first time the `hearthd` probe succeeds and `roles.utility` is absent from the
+file, the registry writes it from the engine's own catalogue: the first `role:
+'utility'` row. Compaction and titling are the core's own work, no app asks for
+them, and the small model is the right one — so a seed is the honest default and
+the user may change it. `roles.chat` is **not** seeded and starts absent, because
+a seeded chat default would pre-empt the automatic pick and every app would run
+on whichever row the engine happened to list first (role resolution).
+`roles.chat` therefore means one thing only: a preference the user set across
+apps. The seeding rule keys on the probe rather than on a "has this been seeded"
+flag, so deleting `roles.utility` while `hearthd` is reachable re-seeds it on the
+next start; if the probe never succeeds, the file carries no `roles` and a turn
+needing `utility` refuses with the reason in words rather than guessing.
 
 **Keys are never in the file, and there is no `keyRef`.** A key goes to the
 existing keychain store (`packages/platform/src/secrets.ts`,
@@ -646,10 +677,31 @@ Catalogue per kind:
 
 | Kind | Catalogue call | `contextTokens` | `tools` | `location` |
 | --- | --- | --- | --- | --- |
-| `hearthd` | `GET /control/models` (plan 01's catalogue document) | `CatalogModel.contextLength` — the window the engine allocated | `CatalogModel.capabilities.tools` | from the resolved host: `local` for this machine's engine, `lan` for a record with `remote` set |
+| `hearthd` | `GET /control/models` (plan 01's catalogue document) | `instance.contextLength` while the model is loaded, else `plannedContextLength` — never `maxContextLength`, which is only what the weights claim | `capabilities.tools` | from the resolved host: `local` for this machine's engine, `lan` for a record with `remote` set |
 | `ollama` | `GET /api/tags`, then `POST /api/show` per model cached by digest | **the record's `contextTokens`**, unless the fourth unverified item lands a reported window | `capabilities` contains `"tools"` | from the base URL host |
 | `lmstudio` | `GET /api/v1/models` (LM Studio 0.4.0 or later) | `loaded_instances[0].config.context_length` when an instance is loaded, else the record's `contextTokens` | `capabilities.trained_for_tool_use` | from the base URL host |
 | `openai-compatible` | `GET /v1/models` | the record's `contextTokens` | the record's `tools` | from the base URL host |
+
+The two capability fields come off the same call:
+
+| Kind | `vision` | `params` |
+| --- | --- | --- |
+| `hearthd` | `capabilities.vision` | plan 01's `params`, read from the GGUF metadata and `null` where the file publishes none |
+| `ollama` | `capabilities` contains `"vision"` | `POST /api/show`, if it reports a parameter count — slice 4's first step reads whether it does |
+| `lmstudio` | `capabilities.vision` | `GET /api/v1/models`, if it reports one — read in the same step |
+| `openai-compatible` | the record's `vision` | the maintained model table |
+| `codex` | the maintained model table | the maintained model table |
+
+**The maintained model table is a small file in our source**,
+`packages/platform/src/model-table.ts`, keyed by the model half of a card id. It
+exists because a hosted endpoint reports neither a parameter count nor image
+support, and `GET /v1/models` never will. It carries what the vendor itself
+publishes about a named model and nothing else, so a model with no row keeps no
+count — which withholds `delegate` on that card rather than guessing at its
+class — and no `vision`, which costs it nothing, because an image is described
+before the turn instead. It is maintained by us and refreshed at a release;
+fetching it from a URL is a Deferred item, since that is phoning home and §1 says
+"no telemetry, ever".
 
 **Why the catalogue's claim is never the window.** LM Studio's
 `max_context_length` is what the weights support (262144 in the sample) while
@@ -684,11 +736,12 @@ by hand as an OpenAI-compatible provider." — which is the same reasoning that
 keeps `not-installed` separate from `error`.
 
 **Why `openai-compatible` states its tool support.** `GET /v1/models` reports
-neither a window nor tool support. Claiming `tools: true` for an endpoint that
-reports nothing is the same invented default this plan rejects for
+neither a window, nor tool support, nor image support. Claiming `tools: true`
+for an endpoint that reports nothing is the same invented default this plan rejects for
 `toolCallFormat: 'generic'` — and it is worse, because the picker filters on
 that field, so a model that takes no request-side tool definitions would be
-offered to Ash. Both numbers are fields on the Add provider form. When an
+offered to Ash. The window, the tool toggle and the image toggle are all fields
+on the Add provider form, and an untouched toggle is a stated "no". When an
 endpoint rejects a request carrying `tools` anyway, the adapter raises
 `InferenceError { code: 'tools_unsupported' }` and the turn is refused with the
 upstream's own words; the record keeps the value the user typed and shows the
@@ -702,11 +755,9 @@ Everything else is `chat`. `hearthd` serves no other role after plan 01: today's
 `role: "cloud"` rows (`server.rs:86-97`) and `role: "plugin"` rows
 (`manifest.rs:147-151`) are both deleted, the first by this plan's slice 1 and
 the second by plan 01, which removes `plugin_extensions`, `enabled_plugins`,
-`PluginManifestFile` and `PluginModelEntry` outright. The `app:<id>/<model>`
-namespace named above is plan 01's to produce; this plan only prefixes it,
-`hearthd/app:<id>/<model>`. No mapping accepts a role outside the union, and a
-row carrying one is a contract violation that breaks loudly rather than being
-mapped to `chat`.
+`PluginManifestFile` and `PluginModelEntry` outright. No mapping accepts a role
+outside the union, and a row carrying one is a contract violation that breaks
+loudly rather than being mapped to `chat`.
 
 **LM Studio's bearer token.** LM Studio has a Require Authentication setting; a
 server with it on answers 401 to every call. A discovered `lmstudio` record
@@ -792,10 +843,25 @@ stated `contextTokens` and the row on the Providers page asks for it.
   row says which of the two states it is in (the provider record). The same
   resolution answers "is it installed" for the derived-record rule.
 
+### The tool bridge is an adapter, not an inward MCP tier
+
+**Decided 2026-09-06.** Slice 8 runs one MCP server of ours, and it does not
+fire §8's shelved inward tier. §8 shelves a *tier*: a public, stable tool
+surface an app author could write against instead of TypeScript. This is a stdio
+server spawned per turn, reachable only by the `codex` child the core spawned,
+exposing exactly that turn's admitted tools under names that change with the
+turn, and gone when the turn ends. It is recorded in §8 as one named exception
+with that confinement written down, and `SOMEDAY.md`'s inbound-server entry
+stays unfired with its trigger intact — the first app whose author cannot write
+TypeScript.
+
+This is what makes a ChatGPT subscription usable at all: without it Codex is
+text-only and Ash, which needs tools, cannot run on it.
+
 ### Role resolution, and what compaction runs on
 
-Two roles, `chat` and `utility`, unchanged from canon. Resolution for a session
-turn is two steps and no branch beneath them:
+Two roles, `chat` and `utility`, unchanged from canon. A session turn resolves
+in order, and the first step that names a usable card wins:
 
 1. **The session's newest `settings.model` entry**, when the session has one. If
    that id names no card in the merged catalogue, or names a card with no window,
@@ -806,20 +872,31 @@ turn is two steps and no branch beneath them:
    on a cloud provider because a role default happened to name one; a silent swap
    is exactly the fallback rule 3 forbids, and the tool-set rule already says so
    for scheduled turns.
-2. **Otherwise `roles.chat` from `<data>/providers.json`.** If `roles.chat` is
-   absent, or names no card, the turn is refused the same way, pointing at
-   Settings → Providers → Defaults.
+2. **The app's own model**, `apps.<appId>` in `<data>/providers.json`, when the
+   user picked one on that app's settings page. If it names no card, or a card
+   that no longer meets the app's requirement block, the turn is refused the same
+   way and points at that page.
+3. **Otherwise the automatic pick**: the best card on this machine that meets the
+   app's requirement block, by the ordering stated with the block.
+4. **When no card meets the block the turn is refused**, with the requirement in
+   words: "Ash needs a chat model that takes tool definitions. Nothing on this
+   machine does. Install one, or add a provider in Settings → Providers."
 
-There is no third step, because the provider record's seeding rule fills `roles`
-the first time the `hearthd` probe succeeds. A "first `hearthd` card" branch
-beneath a seeded file would be unreachable, which rule 2 forbids.
+Steps 1 and 2 name a card a person chose for this session or this app, so an
+unusable one is refused and never replaced — a silent swap is exactly the
+fallback rule 3 forbids, and the tool-set rule already says so for scheduled
+turns. Step 3 is not a swap: nobody chose anything there, and the pick is what
+the app asked for.
 
-`utility` resolves by the same two steps against `roles.utility`.
+`utility` resolves against `roles.utility` in one step, refusing when it is
+absent or names no card and pointing at Settings → Providers → Defaults. No app
+owns compaction or a title, so no requirement block applies and there is nothing
+to pick from.
 
-**Both roles accept only `kind: 'chat'` cards.** `roles.chat` drives every
-session turn and `roles.utility` drives compaction and titling, and both are
-chat completions; an `embedding` or `image` card named as a role default would
-fail every turn it resolved. So `PUT /inference/role/:role` refuses a card whose
+**Both roles accept only `kind: 'chat'` cards.** `roles.chat` is the user's
+preference across apps and `roles.utility` drives compaction and titling; both
+end in a chat completion, so an `embedding` or `image` card named as either
+would fail every turn it resolved. So `PUT /inference/role/:role` refuses a card whose
 `kind` is not `chat`, and the Providers page's two `SettingsSelect`s list only
 chat cards. The `kind` filter is the route's, not the picker's, so a hand-edited
 `providers.json` gets the same refusal as a bad request.
@@ -908,29 +985,25 @@ is refused with `assistant { stop: 'refused' }` and the reason in words, matchin
 precedent that an unattended ask refuses rather than waits. It is never silently
 rerouted; a silent swap is exactly the fallback rule 3 forbids.
 
-### `ctx.models` is deleted
+### An app states a requirement, never a model
 
-*Pending: this is Q08, plan 01's question, and the recommended answer is applied
-provisionally here. If Simon keeps `ctx.models`, plan 01 slice 12 implements it on
-the app host and this section is what changes.*
+**Decided 2026-09-06: an app never provides a model and never calls one
+directly.** `AppContext.models` and the SDK's own `ModelInfo`
+(`app-sdk/src/index.ts:57-61, 190-194`) are declared and unimplemented, and under
+rule 2 they are removed, together with `AppModel`, `AppProvider` and the two
+manifest fields that carried them (`packages/contract/src/app.ts:106, 121-126,
+168-169`). An app reaches a model through its agent, which the core drives and
+discloses; image generation reaches one through the core `create_image` tool,
+which §7.9 already says raises no card and which the registry resolves. A call
+outside a session has no entry to record it in, so it would break §5.2's per-turn
+disclosure, and building it for a hypothetical caller is the speculative
+abstraction rule 5 forbids. §10's sentence "Apps reach models through
+`ctx.models` and nothing else" is superseded, and is listed at the end.
 
-`AppContext.models` and the SDK's own `ModelInfo` (`app-sdk/src/index.ts:57-61,
-190-194`) are declared and unimplemented. Under rule 2 they are either built or
-removed. They are removed.
-
-An app reaches models through its agent, which the core drives and discloses;
-image generation reaches a model through the core `create_image` tool, which
-§7.9 already says raises no card and which the provider record resolves through
-the registry. An app calling a model outside a session has no entry to record it
-in, so it would break §5.2's per-turn disclosure. Building it for a hypothetical
-caller is the speculative abstraction rule 5 forbids.
-
-§10's sentence "Apps reach models through `ctx.models` and nothing else" is
-amended below.
-
-### The app declares what kind of model it needs
-
-`AppManifest.agent` gains a required `model` block:
+What an app states instead is what a model must be able to do — "a text model
+that takes tools and images" — and, optionally, the models it is known to run
+well on. It never names a model the user must have. `AppManifest.agent`
+(`packages/contract/src/app.ts:143`) gains a required `model` block:
 
 ```ts
 agent?: {
@@ -939,27 +1012,72 @@ agent?: {
   model: {
     kind: ModelKind;        // 'chat' for every app that exists today
     tools: boolean;         // does the agent need request-side tool definitions
+    vision: boolean;        // does the agent send images to the model
+    /** Models the author knows the app runs well on, as the catalogue spells
+     *  them, without a provider prefix. A preference in the pick, never a
+     *  requirement: a name that matches no card on this machine costs nothing. */
+    models?: string[];
   };
 }
 ```
 
-Two fields, because two are all a provider can answer. `vision` and `minContext`
-would be declarations nothing reads: Ash's is the only agent manifest and it
-needs neither, and a `minContext` that "cards reporting 0 are never excluded by
-this" is unreliable wherever it is finally read. Rule 2 forbids the stub; rule 5
-forbids the speculative abstraction.
+A kind, two capability flags and a list — every one read against a field the card
+already carries. `minContext` is not among them: no manifest declares one, and a
+card with no window is refused before any requirement is read.
 
-Ash's manifest declares `"model": { "kind": "chat", "tools": true }`. It is
-required, not defaulted — an invented default here would silently offer a music
-app a chat model. `packages/app-sdk/app.schema.json` gains it in the same change,
+**A card meets the block when `card.kind === block.kind`, and `card.tools` if the
+block asks for tools, and the card has a window.** One predicate over one card,
+not a capability negotiation. The picker for a session lists only cards that meet
+it, so a chat agent never sees an embedding model and an app that needs tools
+never sees a model that cannot take them.
+
+**`vision` admits image parts into the app's turns, and narrows nothing.** An
+app that declares `vision: false` may not send an image part, and a `user` entry
+carrying one is refused; an app that declares `vision: true` sends them, and the
+platform delivers them either way — natively when the resolved card takes image
+parts, and otherwise as plan 01's description, made in `hearthp` before the turn.
+So the flag never costs the app a model: a text-only card serves a
+vision-declaring app on any machine that has a model with `role: "vision"`, and
+on a machine with neither the image arrives as "could not be described" with the
+reason, which is plan 01's wording and needs no second surface here. It is a
+consented fact for the same reason — an image goes wherever the turn goes,
+including a provider that is not this computer. A card that takes images
+natively gets no bonus in the ordering: a larger model that needs one description
+is still the better model.
+
+**The automatic pick is that predicate plus one ordering**, and the ordering is
+the answer to "the best model this machine can run":
+
+1. `roles.chat`, when it meets the block — the user's stated preference across
+   apps beats anything computed.
+2. A card whose model id is named in `models`, because the author has run the app
+   on it.
+3. The highest `params`. A card with no count sorts below every card with one; a
+   count is never guessed, so a model nobody published a size for loses a tie it
+   cannot prove it wins.
+4. Catalogue order, so the pick is stable between two identical cards.
+
+Cards that cannot run on this machine are not in the list to be ordered: the
+engine's own catalogue marks a local model `unavailable` with its reason, and a
+provider that is not `ready` contributes nothing. That is the whole of "based on
+the hardware" — the engine already decides what fits, and this plan does not
+second-guess it. Location is not in the ordering at all, because a model is
+judged by what it can do and never by where it runs.
+
+**The user may override the pick, per app.** The app's settings page carries one
+**Model** row: **Automatic** first, then every card meeting the block, with the
+author's own names marked. Automatic stores nothing, so the machine's best card
+is recomputed as the catalogue changes; any other choice is written to
+`apps.<appId>` in `providers.json` and resolves ahead of the pick. Plan 08 draws
+the row; this plan owns the route behind it and the resolution order.
+
+Ash's manifest declares
+`"model": { "kind": "chat", "tools": true, "vision": true }`. The block is
+required, not defaulted — an invented default would silently offer a music app a
+chat model. `packages/app-sdk/app.schema.json:44-47` gains it in the same change,
 because §7.2 says "The SDK ships `app.schema.json`, so `"$schema"` gives
 autocomplete and inline errors before the app runs", and a schema that does not
 know a required field is a schema that lies.
-
-The picker for a session shows only cards satisfying the owning app's block.
-This is Simon's gate: a chat agent sees chat-completion models, and an app that
-needs tools does not see a model that cannot take them. It is one predicate over
-the card, not a capability negotiation.
 
 `consentedFacts` (`app.ts:306-331`) gains `agent.model`, so an app that changes
 what it asks of a model re-asks on the enable card.
@@ -996,13 +1114,14 @@ interface ProviderStatus {
 
 | Route | Answers |
 | --- | --- |
-| `GET /inference/models` | `{ providers: ProviderStatus[]; models: ModelCard[]; roles: { chat, utility } }` — the merged catalogue. No longer a relay to the engine. |
+| `GET /inference/models` | `{ providers: ProviderStatus[]; models: ModelCard[]; roles: { chat?, utility? }; apps: Record<string, { model: string; chosen: boolean }> }` — the merged catalogue, plus the card each enabled app resolves to right now and whether a person chose it. `chosen: false` is the automatic pick, and it is what the chip draws before a session's first turn. No longer a relay to the engine. |
 | `GET /provider` | `ProviderStatus[]`. The same rows the catalogue carries, without the models. |
-| `POST /provider` | `{ id, kind, label?, baseUrl?, key?, contextTokens?, tools?, remote? }` → creates a record, writes the key to `provider:<id>`, probes once, returns the status. It accepts two kinds and no others: `openai-compatible` from the Add form, with an id slugged from the label, and `hearthd` with a `remote { endpointId, name }` block, which is the call plan 03's "which computer" control makes when the user picks a paired engine. A subscription record is never created here (the provider record). |
-| `PATCH /provider/:id` | `{ label?, baseUrl?, key?, contextTokens?, tools?, binPath?, remote? }`. One route for both: on a record the user created it edits the record, and on a derived record it writes `overrides.<id>`. Changing `baseUrl` recomputes `location` on every card the record serves. This is how the user states an Ollama window, moves LM Studio to another host, or points at a binary PATH does not carry. |
+| `POST /provider` | `{ id, kind, label?, baseUrl?, key?, contextTokens?, tools?, vision?, remote? }` → creates a record, writes the key to `provider:<id>`, probes once, returns the status. It accepts two kinds and no others: `openai-compatible` from the Add form, with an id slugged from the label, and `hearthd` with a `remote { endpointId, name }` block, which is the call plan 03's "which computer" control makes when the user picks a paired engine. A subscription record is never created here (the provider record). |
+| `PATCH /provider/:id` | `{ label?, baseUrl?, key?, contextTokens?, tools?, vision?, binPath?, remote? }`. One route for both: on a record the user created it edits the record, and on a derived record it writes `overrides.<id>`. Changing `baseUrl` recomputes `location` on every card the record serves. This is how the user states an Ollama window, moves LM Studio to another host, or points at a binary PATH does not carry. |
 | `DELETE /provider/:id` | Removes the record and deletes the keychain entry. On a remote engine record it detaches that engine and leaves this machine's alone. **Refused for every derived record** — this machine's `hearthd`, a probed runtime and the subscription binary — because the next daemon start would derive it again and the user would be pressing a button that does nothing. |
 | `POST /provider/:id/check` | Re-probes now; returns the record's `ProviderStatus`. |
-| `PUT /inference/role/:role` | `{ model }` sets a role default; validated against the merged catalogue, refused for a card with no window, and refused for a card whose `kind` is not `chat` (role resolution). |
+| `PUT /inference/role/:role` | `{ model }` sets a role default; validated against the merged catalogue, refused for a card with no window, and refused for a card whose `kind` is not `chat` (role resolution). `{ model: null }` on `chat` clears the preference and returns the app to the automatic pick. |
+| `PUT /inference/app/:appId/model` | `{ model }` writes `apps.<appId>`, refusing a card that does not meet that app's requirement block; `{ model: null }` deletes the entry and returns the app to **Automatic**. This is the route behind plan 08's Model row. |
 
 Deleted: `GET /inference/usage` (it relays to `/control/usage`, which `hearthd`
 does not serve) and **`GET /inference/health` outright**. Nothing in
@@ -1116,8 +1235,10 @@ changes:
    under the machine name the user was shown — then subscriptions, then cloud.
    Each row shows the model name. A provider that is not `ready` keeps its rows
    visible and disabled, with the record's `message` under the section heading.
-4. Rows are filtered by the owning app's `agent.model` block. A search field
-   appears above the sections when the filtered list exceeds twelve rows.
+4. Rows are filtered by the owning app's requirement block, and the row the
+   session resolves to right now is marked — the model a person chose, or the
+   automatic pick when nobody has. A search field appears above the sections
+   when the filtered list exceeds twelve rows.
 
 No residency mark. `provider/changed` fires on a provider's own state, never on
 a model loading inside a runtime we do not own, and the catalogue is re-probed at
@@ -1193,15 +1314,29 @@ The page becomes:
   **Remove**.
 - **Cloud** — one row per `openai-compatible` record: label, base URL, model
   count, a key field that shows only whether a key is set, the Context window
-  field, a **Takes tool definitions** toggle, and **Remove**. With the remote
-  engine rows, these are the rows the user created, so they are the rows that
-  can be removed, and `DELETE /provider/:id` refuses every other id.
+  field, a **Takes tool definitions** toggle, a **Takes images** toggle, and
+  **Remove**. With the remote engine rows, these are the rows the user created,
+  so they are the rows that can be removed, and `DELETE /provider/:id` refuses
+  every other id.
 - **Add provider** — a `SettingsButton` opening a row-level form: label, base
-  URL, key, context window, takes tool definitions. It creates an
+  URL, key, context window, takes tool definitions, takes images. It creates an
   `openai-compatible` record and nothing else.
 - **Defaults** — two `SettingsSelect`s, the `chat` role and the `utility` role,
   over the merged catalogue **filtered to `kind: 'chat'`**, since both roles drive
   chat completions (role resolution). Cards with no window are listed disabled.
+  The `chat` select's first entry is **Automatic**, which clears the preference
+  and lets each app's requirement block pick; `utility` has no such entry,
+  because the core has no requirement to pick against.
+
+**Who is ever asked for a number** (decided 2026-09-06). The Context window
+field, the tool toggle and the image toggle exist only on rows for software the
+user brought — Ollama, LM Studio, an OpenAI-compatible endpoint, a subscription —
+and someone who installed LM Studio knows what a context window is. The normal
+user runs Hearthscale's own engine, whose catalogue reports every window and
+every capability, and is never asked for any of the three. That is the honest
+form of §1's promise, and §1 is amended to it: Hearthscale never asks anyone to
+choose a quantisation or a window for a model it ships, and a person who brings
+their own runtime states what that runtime does not report.
 
 Every element comes from `packages/ui` (`SettingsTitle`, `SettingsSection`,
 `InfoRow`, `ToggleRow`, `SettingsSelect`, `SettingsButton`, `TextField`,
@@ -1257,12 +1392,12 @@ is listed as such at the end.
 | `<data>/inference.json` and its remote-engine reader (`boot.ts:159-194`) | One `hearthd` record per engine in `<data>/providers.json`: this machine's, derived, and one for each paired remote |
 | `.catch(() => 16_384)` on the skills budget (`packages/platform/src/apps.ts:742-745`) | `AgentInstance.prompt(sessionId, card)` — the session's resolved window, or a refusal |
 | `?? 16384` on the context ring (`Shell.tsx:531`) | The resolved card's window; the ring hides when there is none |
-| `AppProvider`, `AppManifest.providers` (`packages/contract/src/app.ts:121-126, 169`), `app.schema.json:181`, the enable-card line that renders it (`settings/pages/App.tsx:433`) | `<data>/providers.json` and the `/provider/*` routes |
+| `AppProvider`, `AppManifest.providers` (`packages/contract/src/app.ts:121-126, 169`), `app.schema.json:181`, the enable-card line that renders it (`settings/pages/App.tsx:434`) | `<data>/providers.json` and the `/provider/*` routes. `AppModel`, `AppManifest.models`, `app.schema.json:180` and the enable-card line above it (`App.tsx:433`) go the same way in **plan 01's** slice, because no app brings a model either |
 | `ProviderDecl`, `cloud_chat` (`server.rs:552-620`), `POST /control/provider/key` (`server.rs:101-119`), and the `cloud:<p>/<m>` catalogue synthesis with `role: "cloud"` (`server.rs:86-97`) | The router in `hearthp`. **Deleted in slice 1**, the same slice that starts merging the engine's catalogue, so no `cloud:` row is ever presented as `location: 'local'` |
 | The `plugin:<id>/<model>` synthesis and its `role: "plugin"` rows (`manifest.rs:147-151`), `PluginModelEntry` | **Plan 01's**, which deletes `plugin_extensions`, `enabled_plugins`, `PluginManifestFile` and `PluginModelEntry` in its own slice; this plan's `role` mapping accepts no member outside plan 01's union and breaks loudly on one |
 | `ModelInfo` with `role: string`, `location?: 'cloud'` and `toolCallFormat`, and `TierBundle` (`packages/contract/src/control.ts`, mirrored in `contract.rs`) | **Plan 01's** `ModelCatalog` and `CatalogModel` on `GET /control/models`; this plan defines no daemon row and only builds `ModelCard` from theirs |
 | `PlatformHello.inference` (`packages/contract/src/platform.ts:540-541`, written at `server.ts:255`) | Per-provider status on `GET /provider` |
-| `AppContext.models`, the SDK's `ModelInfo` (`packages/app-sdk/src/index.ts:57-61, 190-194`) | Nothing. Apps reach models through their agent. |
+| `AppContext.models`, the SDK's `ModelInfo` (`packages/app-sdk/src/index.ts:57-61, 190-194`) | Nothing. An app states a requirement and reaches a model only through its agent. |
 | `GET /inference/usage` (`server.ts:304`) | Nothing. The route it relayed does not exist. |
 | The prose overflow match (`server.ts:1813`) | `step.code === 'context_overflow'` |
 | The direct engine fetch (`Shell.tsx:322-327`), the `bundle` state (`Shell.tsx:119`), the `bundle` prop (`Shell.tsx:889`) and `SettingsView`'s `bundle` prop into `ProvidersPage` | `GET /inference/models` through `api.ts`, held as `ModelCard[]` |
@@ -1277,12 +1412,15 @@ serves `GET /control/models`, answering plan 01's `ModelCatalog` document of
 `TierBundle` and `ModelInfo` are **deleted by plan 01** and this plan neither
 uses nor redefines them; the file that defines the engine row is
 `packages/contract/src/control.ts` and it is plan 01's. From each row this plan
-reads `id`, `name`, `role`, `contextLength` and `capabilities.tools`, and it
-needs `contextLength` to be the window the engine **allocated** rather than the
-weights' trained maximum. `hearthd` reads the session key out of the request
-body, per §10; its SSE stream carries `usage` on the final frame; `contract.rs`
-mirrors the change in the same release. Plan 01 owns the `app:<id>/<model>`
-namespace and `AppModel`'s fate, and deletes the `plugin:` synthesis.
+reads `id`, `name`, `role`, `capabilities.tools`, `capabilities.vision`,
+`params` and the window the engine **allocated** —
+`instance.contextLength` while a model is loaded, `plannedContextLength`
+otherwise — and never `maxContextLength`. `hearthd` reads the session key out of
+the request body, per §10; its SSE stream carries `usage` on the final frame;
+`contract.rs` mirrors the change in the same release. Plan 01 deletes `AppModel`,
+`AppManifest.models` and the `app:<id>/<model>` namespace with them, deletes the
+`plugin:` synthesis, and describes an image with the vision model whenever the
+resolved card reports `vision: false`.
 
 **Assumes from plan 01 — slice 4, which this plan starts from rather than
 repeats.** `01-inference-engine.md` slice 4 ("The TypeScript client") rewrites
@@ -1324,12 +1462,12 @@ first-party cloud provider would need an account-minted key; this plan builds
 the record and the custody it would land in, and no more.
 
 **Assumes from plan 04 (Ash and its harness):** that the composer draws the chip
-from `turn/started`, and that Ash's manifest carries the `agent.model` block this
-plan makes required. The persona sentence is **this plan's**: it deletes the
-clause "runs entirely on this computer" in slice 1, because this plan is what
-makes the clause false, and it owns the core `turn` layer that replaces the
-guarantee. Any rewrite of the persona beyond that deletion, and where Ash's
-source lives, are plan 04's.
+from `turn/started`, and that Ash's manifest carries the requirement block this
+plan makes required — `{ kind: 'chat', tools: true, vision: true }`. The persona
+sentence is **this plan's**: it deletes the clause "runs entirely on this
+computer" in slice 1, because this plan is what makes the clause false, and it
+owns the core `turn` layer that replaces the guarantee. Any rewrite of the
+persona beyond that deletion, and where Ash's source lives, are plan 04's.
 
 **Provides to plan 01:** `hearthd` sheds the cloud proxy, the provider
 declaration reader and the key route — three code paths that are dead today.
@@ -1339,6 +1477,17 @@ namespace, `POST /provider` as the way a picked engine becomes a row, and
 `GET /inference/models` as the one place an entitlement would add a row. A
 remote engine is **added** beside the local one rather than swapped for it, so
 plan 03 needs no engine-swap route and no rule folding two rows into one.
+
+**Provides to plan 04:** `ModelCard.params`, the parameter count `admitTools`
+gates `delegate` on, on every card that has one; and the requirement block as the
+thing Ash's manifest declares instead of naming a model. A card with no count
+never clears the gate, so the count's absence is a decision plan 04 reads rather
+than a hole it fills.
+
+**Provides to plan 08 (settings and UI polish):** the app settings page's
+**Model** row — `PUT /inference/app/:appId/model`, the per-app entry in
+`providers.json`, and `GET /inference/models`'s `apps` map, which tells the row
+whether the current model was chosen or picked automatically.
 
 **Provides to plan 05 (permissions):** the `turn/started` disclosure. The
 refusal rule for scheduled turns on subscription providers is **built here**, in
@@ -1377,8 +1526,12 @@ filter would hide every local model from Ash. Ash itself is installed from its
 release rather than bundled, so the verification installs it first.
 Changes, platform: `ProviderRegistry`, `ProviderRecord`, `ProviderState` and
 `HttpProvider` added in `packages/platform/src/inference.ts`, `LoopbackProvider`
-deleted and its `ImageProvider` half carried over; `ModelCard` and
-`ProviderStatus` added to `packages/contract/src/control.ts`;
+deleted and its `ImageProvider` half carried over; `ModelCard` — `vision` and
+`params` included, both read off the engine row — and `ProviderStatus` added to
+`packages/contract/src/control.ts`; chat resolution becomes the session's own
+model, then `roles.chat` when the user set one, then the highest-`params` chat
+card with a window, and `roles.utility` alone is seeded from the engine's first
+`utility` row;
 `packages/contract/src/platform.ts:400-430` gains
 `{ type: 'provider/changed'; provider: string }` and `:540-541` loses
 `PlatformHello.inference`, with `server.ts:255` no longer writing it;
@@ -1423,13 +1576,15 @@ turn, and confirm the chip names it before the first token and the assistant
 entry names it after. Ask Ash to generate an image and confirm the file lands
 in the session's `files/`; then stop `hearthd`, restart the desktop, confirm Ash
 still starts, start `hearthd`, and confirm image generation works without another
-restart. Stop `hearthd`, delete `roles` from `providers.json`, restart, send a
-message, and read a refusal that names Settings → Providers → Defaults; start
-`hearthd`, press Check again, and confirm `roles` is seeded back into the file
-and the next turn runs. Write a second `hearthd` record by hand, pointed at
-another machine's engine, and confirm both engines' models are in the one menu
-at once, that a turn on the remote one shows the LAN glyph, and that the
-transcript carries the core `turn` layer naming the machine.
+restart. Delete `roles` from `providers.json`, restart, and confirm the turn
+runs on the largest chat card the machine has rather than refusing. Stop
+`hearthd` with no other provider configured, send a message, and read a refusal
+naming that there is no model to run on; start `hearthd`, press Check again, and
+confirm `roles.utility` is seeded back into the file and the next turn runs.
+Write a second `hearthd` record by hand, pointed at another machine's engine,
+and confirm both engines' models are in the one menu at once, that a turn on the
+remote one shows the LAN glyph, and that the transcript carries the core `turn`
+layer naming the machine.
 
 **2. Structured failure across providers, and what the log records.** `[agent]`
 
@@ -1460,20 +1615,33 @@ transcript long enough to cross the model's real window in one turn — a large
 pasted file is enough — and confirm one forced compaction and one retry, with no
 prose matching involved. There is no test knob: the window is the model's own.
 
-**3. The merged catalogue gates the picker.** `[agent]`
+**3. The app's requirement gates the picker and drives the pick.** `[agent]`
 
-Goal: the picker shows only what the owning app can use, and an unknown model is
+Goal: the picker shows only what the owning app can use, the best card meeting
+the app's requirement runs when nobody picked one, and an unknown model is
 refused rather than rerouted.
 Prerequisite: slice 1.
-Changes: `AppManifest.agent.model` becomes required; Ash's manifest
-declares `{ "kind": "chat", "tools": true }`; **`examples/coding-app/app.json:11`
+Changes: `AppManifest.agent.model` becomes required
+(`packages/contract/src/app.ts:143`), carrying `kind`, `tools`, `vision` and the
+optional `models` list; Ash's manifest declares
+`{ "kind": "chat", "tools": true, "vision": true }`;
+**`examples/coding-app/app.json:11`
 declares the block its `Coder` agent needs**, since canon keeps it as the
 reference third-party app (§7, §12) and a required field it does not carry would
-leave a shipped example failing its own schema; `packages/app-sdk/app.schema.json`
+leave a shipped example failing its own schema;
+`packages/app-sdk/app.schema.json:44-47`
 gains the block; `consentedFacts` (`app.ts:306-331`) gains `agent.model`;
-`POST /session/:id/message` validates `body.model` against the merged catalogue;
-the refusal lands for an unresolvable session model and an absent role default,
-and `PUT /inference/role/:role` refuses a card that is not `kind: 'chat'`; the
+the resolver gains the requirement predicate and the ordering behind the
+automatic pick, so slice 1's "highest `params`" becomes "the highest `params`
+among the cards that meet the block, after the author's own list";
+`apps.<appId>` in `providers.json` and `PUT /inference/app/:appId/model` land,
+and `GET /inference/models` gains the `apps` map the chip and plan 08's Model row
+both read;
+`POST /session/:id/message` validates `body.model` against the merged catalogue
+and refuses an image part from an app whose block declares `vision: false`;
+the refusal lands for an unresolvable session model, an unresolvable per-app
+model and a machine with no card meeting the block, and
+`PUT /inference/role/:role` refuses a card that is not `kind: 'chat'`; the
 menu's sections become one per provider, with a not-`ready` provider's rows
 visible and disabled; the two marks land in `packages/ui/src/shell-icons.tsx`,
 `packages/ui/scripts/remix-icons.mjs` is run and the regenerated
@@ -1484,11 +1652,16 @@ enabled app goes `needs-review` and raises one `manifest.review` ask naming the
 new model block on its first run after the slice**, and that approving it
 restores the app. That is the intended behaviour and it is the first thing the
 slice does on a real data root. Then enable an app whose manifest declares
-`{ kind: 'chat', tools: true }` and confirm the enable card names the model
-block. Send `{"model":"nonsense/x"}` on `POST /session/:id/message` through the
-drive recipe and confirm a 400 naming the id. Set a session's model, remove that
-provider's record by hand, restart, send a message, and read the refusal in the
-transcript.
+`{ kind: 'chat', tools: true, vision: false }` and confirm the enable card names
+the model block. With two chat models installed, confirm a session that nobody
+picked a model for runs on the larger one and that the chip marks that row;
+install a model the block excludes and confirm it is absent from the menu
+altogether. Set that app's model by hand through `PUT /inference/app/:appId/model`,
+confirm the next turn uses it, clear it with `{ "model": null }`, and confirm the
+pick returns. Send `{"model":"nonsense/x"}` on `POST /session/:id/message` through
+the drive recipe and confirm a 400 naming the id. Set a session's model, remove
+that provider's record by hand, restart, send a message, and read the refusal in
+the transcript.
 
 **4. Ollama and LM Studio.** `[blocked: Ollama and LM Studio installed and
 running on the machine]`
@@ -1504,9 +1677,13 @@ responses (the fourth unverified item). If a loaded instance's window is
 reported, take it as Ollama's effective window exactly as LM Studio's is taken,
 and delete in this slice the "listed disabled until the user states one" rule,
 the Ollama **Context window** field on the Providers page and the paragraph
-under discovery that defends it.
+under discovery that defends it. Read the same two responses, and LM Studio's
+`GET /api/v1/models`, for a **parameter count**: what either runtime reports
+lands on the card as `params`, and what neither reports is absent rather than
+guessed, which withholds `delegate` on those cards.
 Changes: `ollama` and `lmstudio` kinds in the registry, the probes described
-under discovery, the catalogue mappings of the adapter design, `location` derived
+under discovery, the catalogue mappings of the adapter design including `vision`
+and whatever `params` the first step found, `location` derived
 from the resolved host for both,
 derived records recomputed at every daemon start with `overrides` applied, the
 Ollama window taken from the override and its cards listed disabled while it is
@@ -1554,8 +1731,11 @@ obtain. The disclosure copy this slice would have needed is already in slice 1.
 Changes: `openai-compatible` kind; the key written to `provider:<id>` through
 `KeychainSecretStore`; `location` derived from the record's host like every other
 kind, so a loopback base URL is `local`; `tools_unsupported` refusing a turn
-without editing the record; the `AppProvider` type, `AppManifest.providers`,
-`app.schema.json:181` and the enable-card line at `settings/pages/App.tsx:433`
+without editing the record; the record's `vision` behind a **Takes images**
+toggle on the Add form and the row; `packages/platform/src/model-table.ts`, the
+maintained parameter counts, consulted for a card this kind serves; the
+`AppProvider` type, `AppManifest.providers`,
+`app.schema.json:181` and the enable-card line at `settings/pages/App.tsx:434`
 deleted.
 Verify: add a provider with a real key on the Providers page, pick one of its
 models in Ash, send a message. Confirm the chip shows the cloud glyph and the
@@ -1566,8 +1746,10 @@ the provider. Add a second record pointed at a loopback OpenAI-compatible server
 `local`, draw the laptop glyph and raise **no** non-local `turn` layer. Set
 **Takes tool definitions** on an endpoint that rejects them, send a message, and
 confirm the turn is refused with the upstream's words, the Providers row shows
-the same message, and the toggle is still as the user left it. Remove the
-provider and confirm the keychain entry is gone (Credential Manager).
+the same message, and the toggle is still as the user left it. Point the record
+at a model the maintained table carries and confirm its card reports the count;
+point it at one the table does not carry and confirm the card reports none.
+Remove the provider and confirm the keychain entry is gone (Credential Manager).
 
 **7. Codex, text only.** `[blocked: the codex CLI installed and signed in]`
 
@@ -1587,7 +1769,8 @@ thread while the child survives; **a scheduled or heartbeat turn on a
 subscription card refused with the reason in words** — the origin is already
 distinguishable at `server.ts:1486` and `runScheduled` at `server.ts:1885-1916`
 — and `tools: false` on Codex cards, so Ash (which declares `tools: true`) does
-**not** list them until slice 8.
+**not** list them until slice 8; `vision` and `params` on a Codex card come from
+the maintained model table, and a model the table does not carry has neither.
 Verify: run `codex login` by hand, open Settings → Providers, confirm the row
 shows the account email and plan. Sign out with `codex logout`, press Check
 again, confirm the row reads "Sign in with `codex login`". Rename the binary out
@@ -1619,68 +1802,38 @@ the sandbox, not Codex's own executor.
 
 ## Open questions for Simon
 
-Three, and all three are already built to the recommended answer. Each is here
-because Simon asked for the explanation before he settles it, so the plan states
-what it did and what would change if he decides otherwise. The third is plan
-01's, and it is listed because this plan carries the answer.
+The three this plan carried on 2026-09-05 are decided, all on 2026-09-06.
+**What an app declares:** a requirement, never a model — the block, the
+predicate and the automatic pick are stated with it, `ctx.models` and the
+app-declared model and provider are deleted, and the user's per-app override
+lives on the app's settings page. **How far the picker reverses "they do not
+pick models":** a switch, a cross-app preference and a per-app override, and only
+a person who brought their own runtime is ever asked for a window or a
+capability. **The private per-turn MCP server:** an adapter and a named
+exception, not the shelved inward tier, so slice 8 ships and Ash can run on a
+subscription.
 
-1. **How far does the picker reverse "they do not pick models" — and who
-   answers a token count?**
-   Pending: Simon asked for an explanation; the recommended answer is applied
-   provisionally.
-   Why it matters: `PLATFORM.md` §1's first paragraph is a product promise, and
-   a picker is the most visible thing in this plan. Three readings: a switch
-   only (the default is always resolved for you), a switch plus role defaults in
-   settings, or a full per-app model configuration. **And there is a second
-   half.** §1's promise includes that context sizes are never a user choice, but
-   a runtime that reports no window makes a context size a required user input
-   on the Ollama row, the `openai-compatible` row and the Codex row, and the Add
-   form carries a **Context window** field and a **Takes tool definitions**
-   toggle. A user who "knows nothing about AI" cannot answer either. That is
-   honest for a user who brought their own runtime and dishonest as a general
-   promise.
-   Applied: switch plus role defaults, and §1 narrowed to what is true —
-   Hearthscale never asks anyone to choose a quantization or a window for a model
-   it ships, and a user who brings their own runtime states what that runtime
-   does not report. The scope of the ask shrinks with slice 4's first step: if
-   Ollama reports a window, the field is left only on `openai-compatible` and
-   subscription rows, which only an expert adds anyway.
-   If he decides otherwise: "switch only" drops the Defaults section from slice
-   5 and keeps `roles` a file-only setting; "per-app configuration" adds a model
-   field to every app's settings page and a precedence rule, and is a new
-   surface nothing designs yet. If §1's promise is to stand word for word, the
-   Context window field cannot exist and every provider that reports no window is
-   unusable rather than user-configurable.
+One new question, and no slice waits on it.
 
-2. **Does a private, per-turn inward MCP server fire the shelved inward-MCP
-   tier?**
-   Pending: Simon asked for an explanation; the recommended answer is applied
-   provisionally.
-   Why it matters: §8 says "MCP is the outward boundary only… An inward
-   tools-only MCP tier stays shelved with a named trigger: the first app whose
-   author cannot write TypeScript", and `SOMEDAY.md` gates an inbound server on
-   the store and a stability decision. Slice 8 needs an inward server, but it is
-   a stdio adapter reachable only by the child we spawned, exposing only that
-   turn's tools, with no stable public tool names.
-   Applied: it is an adapter, not a tier — one named exception with its
-   confinement stated, and the SOMEDAY entry left unfired.
-   If he decides otherwise: slice 8 does not ship, Codex stays text-only, and
-   Ash cannot use a subscription at launch.
-
-3. **Do we delete app-declared models and providers, and `ctx.models` with
-   them?** (Q08, plan 01's, held open by plan 01 slice 12.)
-   Pending: Simon asked for an explanation; the recommended answer is applied
-   provisionally.
-   Why it matters here: the section "`ctx.models` is deleted" and the
-   deleted-and-replaced row for `AppContext.models` both rest on this answer, so
-   a reader of this plan alone must know it is unsettled. Plan 01 owns the
-   question and its explanation.
-   Applied: `AppContext.models` and the SDK's `ModelInfo` are removed, and an
-   app reaches a model only through its agent.
-   If he decides otherwise: plan 01 slice 12 implements `ctx.models` on the app
-   host against its own resolver, every call recorded on the session it runs in,
-   and this plan's section and its deleted-and-replaced row are rewritten around
-   a kept capability. Nothing else in this plan changes.
+1. **Does a cloud or subscription model whose vendor publishes no parameter
+   count qualify for `delegate`?**
+   Why it matters: the count is data this plan puts on the card and plan 04's
+   gate reads — `delegate` at a hundred billion parameters and above. No closed
+   vendor publishes a count for its own models, so under the rule as written
+   subagents run on a 120B open-weight model, locally or through a cloud
+   endpoint, and never on a ChatGPT subscription. That reads backwards against
+   the reason for the bar, which is that such a model is hard to run locally.
+   Recommended: the count decides, exactly as written. The maintained table
+   carries a row only where the vendor publishes a number, a card with no count
+   does not qualify, and nothing is guessed — a table of our opinions about a
+   model's class would be a claim dressed as a fact, and stale the day a vendor
+   changes a model behind an unchanged id.
+   Otherwise: the gate reads a second, coarser field — the maintained table
+   marks a named cloud model as frontier class and `delegate` is admitted on it
+   — which is our judgement, maintained by us, and wrong quietly rather than
+   loudly.
+   Blocks: nothing here. `ModelCard.params` lands in slice 1 either way; the
+   answer changes plan 04's gate and the maintained table's contents.
 
 ## What the older documents say that this plan supersedes
 
@@ -1693,9 +1846,10 @@ makes false, with where it sits. Nothing here proposes replacement wording.
   marked in the model list and on every turn." No app declares a provider; a
   user configures one.
 - Lines 31-32, the opening promise: "They do not pick models, quantizations or
-  context sizes; they install one app and it works." There is a picker, role
-  defaults are the user's, and a user who brings a runtime that reports no
-  window states one.
+  context sizes; they install one app and it works." There is a picker, the
+  cross-app preference and the per-app model are the user's, and a person who
+  brings a runtime that reports no window states one. What stays true, and what
+  §1 is amended to, is that nobody is asked about a model Hearthscale ships.
 
 **`docs/PLATFORM.md` §2.**
 
@@ -1719,9 +1873,11 @@ both, so the lists are short by one field each.
 **`docs/PLATFORM.md` §7.2.**
 
 - Line 943, the manifest table: "`models`, `providers` — as the inference
-  contract defines." `providers` is deleted from the manifest.
+  contract defines." Both are deleted from the manifest: an app declares no
+  provider and brings no model.
 - Line 925, the `agent` row: "`{ name, description? }`". It gains a required
-  `model` block of `{ kind, tools }`, and that block is a consented fact.
+  `model` block of `{ kind, tools, vision, models? }` — a requirement, not a
+  model — and that block is a consented fact.
 - Line 1339: "`models` and `providers` are manifest declarations the inference
   plane resolves, and a key travels from a paired surface to the inference
   machine's keychain without passing through the app." A provider key is the
@@ -1730,8 +1886,10 @@ both, so the lists are short by one field each.
 **`docs/PLATFORM.md` §8.** Lines 1606-1610: "MCP is the outward boundary only…
 An inward tools-only MCP tier stays shelved with a named trigger: the first app
 whose author cannot write TypeScript." Slice 8 runs one inward MCP server, as a
-per-turn adapter reachable only by the child the core spawned — which is what
-open question 2 asks Simon to confirm.
+per-turn adapter reachable only by the child the core spawned, exposing that
+turn's tools and gone when it ends. §8 records it as one named exception with
+that confinement written down (decided 2026-09-06), and the shelved tier keeps
+its trigger.
 
 **`docs/PLATFORM.md` §10.**
 
@@ -1782,10 +1940,11 @@ and the engine still ships.
   Trigger: a user asks for a reasoning level, or a shipped model's default effort
   is visibly wrong. Cards would gain a small descriptor list; today every model
   runs on its own default.
-- **A remote model manifest** deciding current against legacy models, T3's
-  `model-manifest.json` refreshed from a URL. Trigger: a shipped model list
-  visibly going stale between releases. It also means phoning home, which §1's
-  "no telemetry, ever" makes a decision rather than a detail.
+- **Refreshing the maintained model table from a URL**, the way T3's
+  `model-manifest.json` is, so a new cloud model or a published parameter count
+  arrives without a release. Trigger: the table visibly going stale between
+  releases. It also means phoning home, which §1's "no telemetry, ever" makes a
+  decision rather than a detail.
 - **Multiple accounts per subscription provider.** A personal and a work ChatGPT
   account as two rows, isolated by a `CODEX_HOME` per record. Trigger: a user
   with two accounts asks, accepting that Hearthscale then owns a directory
@@ -1798,9 +1957,11 @@ and the engine still ships.
   needs its own adapter. Trigger: a user with an Anthropic key and no
   subscription asks. OpenAI's own API is already reachable as an
   `openai-compatible` record with no extra code.
-- **Load settings for local runtimes** (context length, GPU offload, flash
-  attention). Trigger: plan 01 decides them; they belong to the engine, not the
-  router.
+- **Load settings for a runtime that is not ours** (context length, GPU offload,
+  flash attention on an Ollama or an LM Studio install). Trigger: a user asks
+  Hearthscale to set one, accepting that 02-4's read-only reading of those
+  runtimes ends there. Our own engine's load settings are not this item: 01-6
+  builds them.
 - **The router as an app.** §10 calls it the completeness test. Role resolution
   stays in the core either way; the app only classifies, and nothing in this
   launch needs one. Trigger: an author who wants to classify turns differently

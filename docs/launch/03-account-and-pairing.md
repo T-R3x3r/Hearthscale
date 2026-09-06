@@ -1,7 +1,8 @@
 # 03 — Account and device pairing
 
-Planned 2026-09-05, and decided the same day. Branch `feat/greenfield`, HEAD
-`f7fbde2`; nothing outside `docs/` has changed since. This is a plan. It
+Planned 2026-09-05, and decided the same day; its last open question was
+answered on 2026-09-06 and section B2a states it. Branch `feat/greenfield`,
+HEAD `0002c8d`; nothing but documents has changed since. This is a plan. It
 contains no implementation code.
 
 ---
@@ -86,6 +87,20 @@ nothing deploys and nothing says so. Restoring and rewriting the pipeline is
 plan 10's deploy slice; this plan owns what the api image must contain and the
 origin the api answers on.
 
+**That PlanetScale database is shared with Simon's personal website, and the
+code already draws the boundary.** Every Hearthscale table is schema-qualified:
+`packages/db/src/schema.ts:13` declares `pgSchema('hearthscale')` and every
+table is `hs.table(...)`, its header saying "the database is shared with another
+project, so schema-qualifying every table is what guarantees this project can
+neither read nor drop a co-tenant's tables" (`schema.ts:4-12`).
+`packages/db/drizzle.config.ts:7-9` sets `schemaFilter: ['hearthscale']` for the
+same reason, and `packages/db/src/migrate.ts:39` passes
+`migrationsSchema: 'hearthscale'`, so even Drizzle's journal table
+`__drizzle_migrations` lands inside our schema rather than in `drizzle`
+(`drizzle-orm@0.45.2/pg-core/dialect.js:45-54`). **The Hearthscale tables are
+exactly the objects in the `hearthscale` schema**, which is what makes B2a's
+drop list finite and safe to write down.
+
 | Piece | File | State |
 | --- | --- | --- |
 | Better Auth, Google only, fail-soft when env is absent | `apps/api/src/auth/auth.ts` | Works. `baseURL` is `PUBLIC_URL`, which the live deployment still sets to `https://app.hearthscale.com` (`_research/codebase-main-deploy.md` §2.5); slice 7 moves it to the apex. |
@@ -109,7 +124,7 @@ to 300 times. It stores `{ token, apiBase }` in a plain file
 `https://app.hearthscale.com`, the host the live pre-greenfield deployment still
 answers on and the one the apex replaces. Its local routes are
 `/local/account`, `/local/link`, `/local/unlink`, `/local/directory`
-(`server.rs:493-549`), and the Tauri dashboard draws the card
+(`server.rs:493-549`), and the server app's dashboard draws the card
 (`apps/inference/shell/ui/src/App.tsx:496-555`).
 
 `hearthd`'s identity is `device.key`, 32 raw bytes at
@@ -372,22 +387,74 @@ rejects anything else. `GET /api/directory/devices` returns it.
 **The migration clears the table, and `kind` has no default.** There is nothing
 in production to carry forward: `linked_device` is created by
 `packages/db/drizzle/0009_linked_device.sql`, which exists on this branch only —
-`main`'s `packages/db/drizzle/` ends at `0008_waitlist.sql` — and the api applies
-committed migrations at start, so the first deploy from the merged tree creates
-the table empty and this plan's migration follows it in the same start. The only
-rows anywhere are local, minted against a scratch api during verification, and
-each one names `https://app.hearthscale.com` (`link.rs:14`) or a `localhost`
-origin. Rule 3 forbids both migration code for old records and an invented
-default hiding a missing input, so the migration is `delete from linked_device;`
-followed by `alter table linked_device add column kind text not null;`, with no
-default and no backfill. Every device links again, which is one browser round
-trip on each machine and the same act the person is about to perform anyway.
+`main`'s `packages/db/drizzle/` ends at `0008_waitlist.sql` — and B2a recreates
+the schema from `0000` on, so on the deployed api the table is created empty and
+this plan's migration follows it in the same start. The only rows anywhere are
+local, minted against a scratch api during verification, and each one names
+`https://app.hearthscale.com` (`link.rs:14`) or a `localhost` origin. Rule 3
+forbids both migration code for old records and an invented default hiding a
+missing input, so the migration is `delete from linked_device;` — one line, which
+is also what lets the `not null` add succeed on a developer database holding
+those scratch rows — followed by
+`alter table linked_device add column kind text not null;`, with no default and
+no backfill. Every device links again, which is one browser round trip on each
+machine and the same act the person is about to perform anyway.
 
-**That first deploy is breaking for a reason this plan does not own.**
-`packages/db/drizzle/0010_relay_era_pruned.sql` drops four tables the live
-pre-greenfield product still uses, and the api migrates on start. Whether the
-production database is migrated in place or replaced is a one-way step on live
-data, and it is open question 1.
+**B2a. The first deploy replaces the Hearthscale tables, and touches nothing
+else** (decided 2026-09-06). The database is **not** replaced: `DATABASE_URL`
+keeps its value, the PlanetScale instance keeps its name, and the co-tenant
+tables of Simon's personal website are neither read nor written. What is
+replaced is exactly the set of objects the Hearthscale schema names. The list
+below is read from `main`'s tree with `git show main:packages/db/…`, and it is
+complete:
+
+| Object in schema `hearthscale` | Created by | After the deploy |
+| --- | --- | --- |
+| `user`, `session`, `account`, `verification` | `0000_glamorous_the_leader.sql` | recreated empty; Better Auth's four tables |
+| `device`, `pairing_code` | `0000_glamorous_the_leader.sql` | recreated, then dropped again by `0010_relay_era_pruned.sql` |
+| `conversation`, `message` | `0001_stale_maginty.sql` | recreated, then dropped again by `0010_relay_era_pruned.sql` |
+| `waitlist` | `0008_waitlist.sql` | recreated empty |
+| `linked_device` | `0009_linked_device.sql`, this branch only | created empty, then `kind` added (B2) |
+| `__drizzle_migrations` | Drizzle's migrator, in this schema because `migrate.ts:39` passes `migrationsSchema: 'hearthscale'` | recreated, one row per applied migration |
+
+Nothing else is in that schema: migrations `0002` to `0007` only add columns and
+one check constraint to tables already listed, and `main`'s
+`packages/db/src/schema.ts` declares these nine tables and no other.
+
+**The act is one statement, run by hand at the cutover: `DROP SCHEMA
+"hearthscale" CASCADE;`.** Naming the schema is what makes the blast radius the
+list above and nothing beyond it — the same boundary `schemaFilter` and
+`migrationsSchema` already draw in the code. The api then starts, Drizzle
+recreates the schema for its journal, and every committed migration runs in
+order on an empty schema — `0000` through `0010`, then this plan's `kind`
+migration — ending at `user`, `session`, `account`, `verification`, `waitlist`
+and `linked_device`.
+
+**It is not a migration file, and it cannot be one.** A committed migration that
+dropped the schema would drop `__drizzle_migrations` with it, so every later
+start would find an empty journal and run the whole sequence again. It is also
+not the api's to run: `DATABASE_URL` carries the `hearthscale_app` role
+(`_research/codebase-main-deploy.md` §2.6), and the drop is run with a role that
+owns the schema. **Plan 10's live cutover owns the step**; this plan owns the
+list it drops and the reason.
+
+**What that costs, said plainly.** Every pre-greenfield account signs in again —
+there is no user data behind those accounts that any shipped surface still
+reaches — and the waitlist rows go with them, while the landing still collects
+them (`apps/landing/src/App.tsx`). So the cutover takes a full dump of the
+`hearthscale` schema first and keeps it: it is the copy the rehearsal runs
+against, and `waitlist` is created by `0008` and changed by no later migration,
+so its rows can be put back into the recreated table if they are wanted.
+
+**The rehearsal's pass conditions.** Restore the dump into a scratch database,
+run the drop, then start the api against it, and confirm three things: the
+schema held exactly the objects listed above and no other; nothing outside
+`hearthscale` depended on anything inside it, so `CASCADE` removed nothing but
+our own; and the api answers `GET /api/health` with `db: 'configured'`
+(`apps/api/src/routes/health.ts:13-20`) over a schema that now holds the six
+end-state tables and the journal. A dependency from outside the schema stops the
+cutover: it would mean the boundary the code claims was never true, and that is
+a fact to establish before a one-way step, not after.
 
 **B3. The account name rides the directory read.** `GET /api/directory/devices`
 answers `{ account: { name }, devices: [...] }`, joining `user.name` on the
@@ -649,13 +716,22 @@ from another machine. It is data, not markup (§4.4's rule for untrusted text).
 **D5. Onboarding asks once, and Skip costs nothing** (decided 2026-09-05).
 First run has an account step: "create an account", a **Skip** button, and one
 sentence of benefit — an account is what makes a second computer's compute easy
-to set up. **Plan 12 designs that step by hand, together with the installer.**
-This plan owns only what the step calls (`POST /account/link` and `GET
-/account`, section C) and the one claim the sentence may make: an account turns
-another computer's engine into a click instead of an address. It removes no
-local capability, so Skip must read as an ordinary choice and never as a
-warning — §1's offline guarantee is what makes that true, and E1 is what keeps
-it true.
+to set up. **Plan 12 designs that step by hand: the installer and onboarding are
+one designed surface, and the account step lives in it.** This plan owns only
+what the step calls (`POST /account/link` and `GET /account`, section C) and the
+one claim the sentence may make: an account turns another computer's engine into
+a click instead of an address. It removes no local capability, so Skip must read
+as an ordinary choice and never as a warning — §1's offline guarantee is what
+makes that true, and E1 is what keeps it true.
+
+**The step runs only where `hearthp` runs, and that constrains where plan 12 may
+put it.** Linking mints or reads the keychain item `iroh-secret` and calls the
+platform's own `POST /account/link` (A2, C); nothing about it can happen while a
+payload is still downloading and no platform exists. So either the step stands
+after the client is installed and started, or the installer collects the intent
+and the started client runs the link — the same hand-over plan 12 needs for
+every step it shows before the client exists. This plan adds no second linking
+client to make an earlier placement work.
 
 ### E. `hearthp` and `hearthd` find each other
 
@@ -843,11 +919,11 @@ covering `device.key` and the device token together.
 CLI is `run, id, grant, revoke, grants, hello, chat` (`main.rs:53-93`) — there
 is no `link`, `link()` calls `open::that` on the approval URL (`link.rs:82`),
 which does nothing without a browser, and the only linking surface named
-anywhere is the Tauri dashboard, which a headless box does not run. So `hearthd
-account`, `hearthd link` and `hearthd unlink` land beside them, the mirror of
-C2's three platform verbs: `link` prints the approval URL, polls, and reports;
-`open::that` becomes best-effort beside the printed URL, not the only path. A
-person opens the printed URL in a browser on any machine.
+anywhere is the server app's dashboard, which a headless box does not run. So
+`hearthd account`, `hearthd link` and `hearthd unlink` land beside them, the
+mirror of C2's three platform verbs: `link` prints the approval URL, polls, and
+reports; `open::that` becomes best-effort beside the printed URL, not the only
+path. A person opens the printed URL in a browser on any machine.
 
 **E7. What is deleted in this plan.**
 
@@ -918,13 +994,20 @@ person opens the printed URL in a browser on any machine.
   before `pnpm --filter @hearthscale/api deploy`. Every slice before slice 7
   verifies against a local api and a local Postgres, so nothing else here waits
   on it.
+- The **distribution plan (10)** runs the cutover step B2a describes — the dump,
+  the rehearsal against a copy, and `DROP SCHEMA "hearthscale" CASCADE;` against
+  the production database, before the first start of the merged tree. This plan
+  owns the list of what that drops and the reason it is a schema and not a
+  table list; the deploy owns the running of it, and `DATABASE_URL` is unchanged
+  by it.
 - The **landing plan** removes the `app.hearthscale.com` links, which point at
   the pre-greenfield web app this branch deleted, and plan 10
   deletes the download gate, so the api's only signed-out page is the approval
   page and it carries its own button.
-- **Onboarding (plan 12)** carries the account step: "create an account", a
-  Skip button and one benefit sentence. It calls this plan's routes and adds
-  none of its own.
+- **The installer and onboarding (plan 12)**, one designed surface, carries the
+  account step: "create an account", a Skip button and one benefit sentence. It
+  calls this plan's routes and adds none of its own, and it places the step
+  where a running `hearthp` can serve it (D5).
 - The **distribution plan (10)** proves the packaged installer carries
   `@number0/iroh` and its N-API binary. **The wiring itself is slice 6's**, not
   plan 10's, because slice 6 cannot be verified without it: today
@@ -1069,7 +1152,7 @@ lines and that `account.linked` carries the account name as its label.
 *One verification runs elsewhere, and this slice does not wait for it:* the
 `secret-store-unavailable` answer needs a machine whose keychain refuses a
 write, which Simon's machine cannot show. Linux ships at launch, so it is a
-launch check — it is **one step in 10-10**, the Linux slice in phase 12, run on
+launch check — it is **one step in 10-12**, the Linux slice in phase 12, run on
 the same Ubuntu 24.04 desktop with its Secret Service daemon stopped. This slice
 stays an agent's, end to end, on Windows.
 
@@ -1078,8 +1161,8 @@ stays an agent's, end to end, on Windows.
 *Depends on:* plan 01's slice 3, which locks `hearthd`'s local plane with a
 bearer token and an origin allowlist. **This slice builds no part of that
 lock**: a router that refused every request carrying an `Origin` would refuse
-the Tauri dashboard, which is the only surface this slice verifies through
-(`daemon.rs:28-34`; `App.tsx:17,64,70`).
+the server app's dashboard, which is the only surface this slice verifies
+through (`daemon.rs:28-34`; `App.tsx:17,64,70`).
 *What changes:* `apps/inference/hearthd/src/link.rs` (send `kind: 'inference'`;
 the api base comes from `HEARTHSCALE_API` over a constant that slice 7 sets;
 `StoredToken` keeps `api_base`, which is the shape A4 makes the rule for both
@@ -1167,7 +1250,9 @@ exercise (`hs-verify/slice6/DEFERRED.md`).
 consent screen Google has verified]**
 *Goal:* the flow runs against the deployed api, from an installed build.
 *Depends on:* the merge to `main` and plan 10's deploy slice, which restores the
-pipeline the fast-forward removes and builds `packages/ui` into the api image.
+pipeline the fast-forward removes, builds `packages/ui` into the api image, and
+runs B2a's cutover — the dump, the rehearsal against a copy, then `DROP SCHEMA
+"hearthscale" CASCADE;` — before the merged tree starts for the first time.
 *What changes:* the api base constant in `hearthp` and in `link.rs` — the only
 place either one appears — set to `https://hearthscale.com`; the Better Auth
 `baseURL`, which the live deployment still sets to `https://app.hearthscale.com`;
@@ -1181,32 +1266,40 @@ owns legal and linked unchanged from here.
 *The release script needs no new line:* `docs/PLATFORM.md:2158-2161` already
 carries "link this computer to an account → the approval page, then the device
 listed in `GET /account/directory`; unlink → gone from both".
-*Verified:* the whole of slice 5 again, against the live origin, on a scratch
-profile (§15 rule 16).
+*Verified:* first the database, then the flow. List the objects in the
+`hearthscale` schema after the deploy and confirm the six end-state tables and
+the journal, and list the objects outside it before and after the cutover and
+confirm the two lists are identical, which is what "we touched only our own
+tables" means. Then the whole of slice 5 again, against the live origin, on a
+scratch profile (§15 rule 16).
 
 ---
 
 ## Open questions for Simon
 
-1. **Is the production database migrated in place, or replaced?** The first
-   deploy from the merged tree runs every committed migration on start, and
-   `packages/db/drizzle/0010_relay_era_pruned.sql` drops `conversation`,
-   `device`, `message` and `pairing_code` — four tables the live pre-greenfield
-   product still uses. It is a one-way step on live data and it is written down
-   nowhere. *Recommended default:* migrate the existing PlanetScale database in
-   place. `user`, `session`, `account` and the waitlist are real records worth
-   keeping, the four dropped tables belong to a product no shipped surface
-   reaches any more, and `linked_device` is created empty by the same start
-   (B2). *If otherwise:* a fresh database means a new `DATABASE_URL` secret,
-   every account signs in again, and the waitlist is lost unless it is exported
-   first. **Blocks: slice 7**, and plan 10's deploy slice through it.
+**None.** One question stood here on 2026-09-05 — whether the production
+database is migrated in place or replaced. It was answered on 2026-09-06:
+replace the Hearthscale tables and only those, because that database also holds
+the tables of Simon's personal website. Section B2a states the decision, names
+every object the drop removes, and gives the rehearsal its pass conditions.
+
+Two things are for Simon's eye rather than his decision, and neither holds a
+slice. The drop list in B2a is read from `main`'s `packages/db` schema and
+migrations, so it is what this repository knows; only Simon knows what else that
+database holds, and the rehearsal's dependency check is where a surprise
+surfaces. And the `hearthscale_app` role may not own the schema it is pointed
+at, in which case the cutover needs a role that does — an operational fact plan
+10's cutover establishes before it runs.
 
 ---
 
 ## What the older documents say that this plan supersedes
 
-This plan stands on its own. The lines below are what the older documents say
-today that it makes false.
+This plan stands on its own. `PLATFORM.md` and `DESKTOP.md` are archived under
+`docs/archive/` once the launch plan is approved, and `docs/launch/` becomes the
+canon that AGENTS.md and CLAUDE.md name; `SOMEDAY.md` stays live (decided
+2026-09-06). Until then they are canon, so the lines below are what they say
+today that this plan makes false.
 
 ### `docs/PLATFORM.md` §11 — the directory service
 

@@ -1,7 +1,8 @@
 # 05 — Permissions and approvals
 
-Date: 2026-09-05. Branch `feat/greenfield`, HEAD `f7fbde2`. This is a plan, not
-code. Every path is relative to `C:\Users\Bebob\Dropbox\Coding_Projects\Hearthscale`.
+Date: 2026-09-05, revised 2026-09-06. Branch `feat/greenfield`, HEAD `0002c8d`.
+This is a plan, not code. Every path is relative to
+`C:\Users\Bebob\Dropbox\Coding_Projects\Hearthscale`.
 
 ## The ask
 
@@ -323,7 +324,10 @@ interface LevelState {
 **A fresh install is `Manual` globally, with no app entries.** It is what canon
 ships today, the quiet tier already silences most shell work on an enforced
 machine, and a product that hands out its own middle level before the user has
-seen one card cannot claim the cards mean anything.
+seen one card cannot claim the cards mean anything. **Onboarding names the level
+in one sentence beside its sandbox step and sets nothing** — the two answer the
+same user question, what runs without asking, and the level itself is met in the
+composer where the work is. Decided 2026-09-06.
 
 `<data>/levels.json` replaces `<data>/trust.json` (deleted, not migrated).
 `LevelStore.levelFor(appId)` replaces `TrustStore.skipCovers(appId)`. `GET /level`
@@ -583,6 +587,17 @@ roots, `paths.ts:16` and `:18` already place the data root, and
 port costs is listed in `_research/ext-sandbox-mac-linux.md` §4 and is four
 corrections and one deletion.
 
+**Both ports are written now, from Windows, and verified in two steps. Decided
+2026-09-06.** Neither waits on hardware. Linux is verified in full straight away:
+the fence is a kernel-namespace property and the runtime supports WSL2 explicitly
+(`ext-sandbox-mac-linux.md` §6), so an Ubuntu 24.04 instance under WSL2 proves
+the whole of §4's port. macOS shares that code — only the profile generator and
+two surfaces differ, and the generator is the runtime's — so what is checked now
+is everything the shared POSIX path shows, and what Simon checks on a Mac
+afterwards is Seatbelt refusing a real Keychain, the violation card's path, and
+what a system privacy prompt says and whom it names. A fence that fails there is
+a correction to make then, not a reason to leave a platform unbuilt.
+
 **Depend on the runtime; do not fork it.** `@anthropic-ai/sandbox-runtime` is
 pinned exactly in `apps/desktop/package.json:29` and with a caret in
 `packages/platform/package.json:13`; both become the exact pin, so an upgrade is
@@ -692,18 +707,27 @@ levels, three marks.
 | --- | --- | --- |
 | Follow the global level (per-app control only) | none | Uses whatever is set above for every app. |
 | Manual | `hand`, in the dim colour | Asks before it changes anything on this computer, and before it reaches anything off it. |
-| Auto | a shield, in the text colour | Reviews every command and runs the safe ones. Changes files without asking. Still asks the first time it reaches a website or a connector. |
-| Skip all | the same shield, in the accent colour | Nothing asks that can be answered inside a conversation. |
+| Auto | `shield-check-fill`, in the text colour | Reviews every command and runs the safe ones. Changes files without asking. Still asks the first time it reaches a website or a connector. |
+| Skip all | `shield-line`, in the accent colour | Nothing asks that can be answered inside a conversation. |
 
-`hand` is a single-style Remix glyph and is present in remixicon 4.9.1. **There
-is no shield-with-warning glyph in the set**; `shield-fill`, `shield-flash-fill`,
-`shield-cross-fill`, `shield-keyhole-fill` and `shield-check-fill` are the
-candidates, and which one stands for the two shield states is left open below.
-Both marks are named in `packages/ui/src/shell-icons.tsx` beside the
-existing roles, drawn in `var(--dim)`, `var(--text)` and `var(--accent)`
-(`packages/ui/src/theme.css:204`). The accent shield is the only accent-coloured
-mark in the action row, which is the point: the level that asks nothing is the one
-that must be impossible to leave on by accident.
+**The three marks and the three words are settled. Decided 2026-09-06.** The two
+shield states are two different glyphs rather than one glyph in two colours, so
+the levels read without colour: a filled shield with a tick for the level that
+still stops things, and an empty outline shield for the level that stops nothing.
+The outline carries the accent, and it is the only accent-coloured mark in the
+action row — which is the point, because the level that asks nothing is the one
+that must be impossible to leave on by accident. The words the menu and the
+settings-search entry print are exactly **Manual**, **Auto** and **Skip all**.
+
+All three glyphs are present in remixicon 4.9.1 —
+`node_modules/.pnpm/remixicon@4.9.1/node_modules/remixicon/icons/Editor/hand.svg`,
+`.../System/shield-check-fill.svg` and `.../System/shield-line.svg`. They enter
+`packages/ui/src/shell-icons.tsx` as three roles, `level-manual`, `level-auto`
+and `level-skip`, in the same `remix('role', 'name')` form as the existing marks
+(`shell-icons.tsx:176-178`), and are drawn in `var(--dim)`, `var(--text)` and
+`var(--accent)` (`packages/ui/src/theme.css:204`). Three roles rather than two,
+because a drop-in icon set replaces marks by role and a set that could not tell
+Auto from Skip all would replace the whole ladder with one picture.
 
 The menu is `MenuSurface` + `MSection` + `MItem`s from
 `packages/ui/src/ShellMenu.tsx` — `MItem` already takes `label`, `sub` and
@@ -871,8 +895,8 @@ Assumed from elsewhere: the elevated Windows setup step is owned by the
 distribution category, which decides whether the quiet tier exists at all on a
 Windows machine; the utility role resolves to a model, which the providers
 category owns; the cross-app spawn card and its grant are minted by the delegate
-work in the Ash category; onboarding decides whether first run mentions the level
-at all.
+work in the Ash category; the one sentence about the level beside onboarding's
+sandbox step is written by the onboarding category, which sets no level.
 
 Provided to other categories: `GET/PUT /level` and the `level/changed` event; the
 `connector` grant, which the connectors and plugins category can list, revoke and
@@ -890,7 +914,8 @@ to reconcile.
 
 The level's plumbing lands first, then the two cards that ignore it, then the
 review that gives the middle level its meaning, then the fences that give the
-review a machine underneath it. Nothing here waits on another category.
+review a machine underneath it. Nothing here waits on another category, nothing
+waits on hardware, and every slice is `[agent]`.
 
 **1. The level replaces the skip, end to end.** [agent]
 *Goal:* one dial, one file, one route, one event, and the settings page moves
@@ -1041,11 +1066,13 @@ where it does not.
 - `electron-builder`'s `files` globs drop `vendor/srt-win/**` from the Linux
   build.
 
-*Verified* on Ubuntu 24.04 under WSL2. The fence is a kernel-namespace property,
-so WSL2 proves it exactly as a Linux desktop does, and this slice needs no
-machine Q103 names; what WSL2 cannot prove — the AppImage's first run, the
-freedesktop icon set and the engine load — belongs to 10-10, 09-14 and 01-14 in
-phase 12, which wait on a real desktop session. With `bwrap`, `socat` and `rg`
+*Verified* on Ubuntu 24.04 under WSL2, which is the whole of this slice: the
+fence is a kernel-namespace property and WSL2 proves it exactly as a Linux
+desktop does. What WSL2 cannot prove is a desktop session — the AppImage's first
+run, the freedesktop icon set, the engine on real hardware — and that belongs to
+10-12, 09-14 and 01-14, which their own plans check in an Ubuntu 24.04 guest
+under Hyper-V. Simon repeats the fence checks below on a Linux desktop when he
+has one; nothing here waits for that. With `bwrap`, `socat` and `rg`
 installed and the AppArmor `userns`
 restriction lifted for `bwrap`, `GET /hello` reports enforcement and a fenced
 write outside the workspace raises a card naming the path — the log monitor half.
@@ -1055,17 +1082,28 @@ now reports `none` rather than "Enforced through bubblewrap and seccomp". Read
 `~/.ssh` from a fenced command and confirm the deny-read floor holds. Run a
 command that reaches a host and confirm the network card names it.
 
-**5. The same fence on macOS.** [blocked: a Mac to verify on]
+**5. The same fence on macOS.** [agent]
 *Goal:* the quiet tier exists on macOS, with no install step and no elevated
 tier.
 *Changes:* none beyond slice 4's, except the two macOS-only surfaces — the
-absence of the setup button, and the install page's sentence about system privacy
-prompts. The mechanism is Seatbelt, generated per command by the same runtime.
-*Verified:* on a Mac, `GET /hello` reports "Enforced through macOS sandbox-exec"
-after the probe's own fenced command; a write outside the workspace raises a card
-naming the path; `~/Library/Keychains` refuses; a command reaching a host raises
-the network card; a fenced command touching `~/Documents` shows what the system
-prompt looks like and where it is attributed, so the install page can say so.
+absence of the setup button (`Permissions.tsx:90-97` draws it on Windows alone),
+and the install page's sentence about system privacy prompts. The mechanism is
+Seatbelt, generated per command by the same runtime.
+
+*Verified now,* from Windows, because slice 4's WSL2 run exercises this slice's
+code as well: the two platforms share the non-Windows `probeNow`, the per-run
+policy, the log monitor and the stderr fallback, and only the profile generator
+differs — and that generator is the runtime's. `deny-read.ts:35` is read for the
+macOS credential roots, `paths.ts:16` for the data root, and the setup button is
+confirmed absent on a non-Windows platform. Nothing else about macOS can be
+proved without a Mac, and nothing about it needs one to be written.
+
+*Verified later by Simon, on a Mac:* `GET /hello` reports "Enforced through macOS
+sandbox-exec" after the probe's own fenced command; a write outside the workspace
+raises a card naming the path; `~/Library/Keychains` refuses; a command reaching
+a host raises the network card; a fenced command touching `~/Documents` shows
+what the system prompt looks like and where it is attributed, so the install page
+can say so. A correction found there is a correction, not a rebuild.
 
 **6. Connector tools come under the gate.** [agent]
 *Goal:* the level means something for MCP, and the `connector` capability stops
@@ -1160,14 +1198,14 @@ level makes visible — an unattended turn at Manual should refuse, not park.
   schedule request and the yes mints the `schedule` grant. Neither draws as
   "Open ?".
 
-**9. The composer picker, and the ask card comes from `packages/ui`.** [needs Simon]
+**9. The composer picker, and the ask card comes from `packages/ui`.** [agent]
 *Goal:* the dial where Simon asked for it, drawn from the one component library.
 *Changes:*
 
-- `packages/ui/src/shell-icons.tsx` — two roles added: the hand mark (`hand`) and
-  the shield mark, whose Remix name is the open question below; both entered in
-  `.design-sync/config.json` and both regenerated into `remix-paths.ts` by
-  `packages/ui/scripts/remix-icons.mjs`.
+- `packages/ui/src/shell-icons.tsx` — three roles added: `level-manual`
+  (`hand`), `level-auto` (`shield-check-fill`) and `level-skip` (`shield-line`);
+  all three entered in `.design-sync/config.json` and regenerated into
+  `remix-paths.ts` by `packages/ui/scripts/remix-icons.mjs`.
 - New `packages/ui/src/PermissionLevelControl.tsx` (the mark plus its menu, built
   from `MenuSurface`/`MSection`/`MItem`, the three mark states, the copy and both
   foot lines, a `scope` of `'global' | 'app'` deciding the fourth option),
@@ -1187,57 +1225,31 @@ level makes visible — an unattended turn at Manual should refuse, not park.
 - `Shell.tsx` — the level fetched with the rest of the shell state and refetched
   on `level/changed`; the settings pages use the same control.
 
-*Needs Simon:* the shield mark, and the picker's three words, against a composer
-he has been tuning by the pixel.
 *Verified:* open a chat, set Auto from the picker, watch the Permissions page
 follow without a reload; send a message that writes a file — no card; a message
 that runs a command — the review's answer; a message that opens a website for the
 first time — one card, drawn on `PermissionCard`. Set the app to *Follow the
-global level* from the settings page — the mark follows. Check the accent shield
-in both the light and the dark colourway.
+global level* from the settings page — the mark follows. Check the outline shield
+in both the light and the dark colourway, and check in a greyscale capture that
+the tick and the empty shield are still told apart without the accent.
 
 ## Open questions for Simon
 
-1. **Which shield mark stands for Auto and Skip all, and do the picker's words
-   read Manual / Auto / Skip all?**
-   *Why it matters:* the ask names a "warning shield", and remixicon 4.9.1 has no
-   shield-with-warning glyph. Verified present: `shield-fill`,
-   `shield-flash-fill`, `shield-cross-fill`, `shield-keyhole-fill`,
-   `shield-check-fill`. The level's words are printed in the menu and in the
-   settings search entry, so they are product copy and not internal names.
-   *Recommended:* `shield-flash-fill` for both shield states — one glyph, two
-   colours, so the difference between the middle level and the last one is the
-   accent and nothing else — with the words exactly Manual, Auto and Skip all.
-   *Otherwise:* two different shield glyphs make the levels legible without
-   colour, at the cost of the accent no longer being the whole signal; any other
-   three words are a straight substitution in one component.
-   *Blocks:* slice 9.
-
-2. **Which Mac verifies the macOS fence?**
-   *Why it matters:* nothing about macOS needs a Mac to build — the runtime is a
-   dependency and the packaging runner is Apple's — but the fence, the deny-read
-   floor over a real Keychain, the violation card and the system privacy prompt
-   all need one to verify, and verification by hand on the real machine is the
-   only kind there is. **The Linux half splits, and only one half sits here.**
-   The fence is a kernel-namespace property, so Ubuntu 24.04 under WSL2 proves
-   it exactly as a Linux desktop does and slice 4 needs no machine. What WSL2
-   cannot prove is a desktop session: the AppImage's first run, the freedesktop
-   icon set and the engine loading on a real GPU are plan 10's, plan 09's and
-   plan 01's phase-12 work, and those wait on the Ubuntu 24.04 desktop Q103
-   names.
-   *Recommended:* any Apple-silicon Mac on the current macOS, borrowed for a
-   week; the macOS checklist above is an evening's work once one is in the room.
-   *Otherwise:* macOS ships with the provider reporting `none`, which means every
-   shell command asks at Manual and the review is the only thing above them at
-   Auto — a worse product on a platform we are claiming.
-   *Blocks:* slice 5.
+Nothing is open. The two questions this plan carried are both answered, on
+2026-09-06: the level marks are `hand`, `shield-check-fill` and `shield-line`
+with the words Manual, Auto and Skip all, and the macOS fence is written now and
+verified by Simon on a Mac afterwards rather than waiting for one. No slice here
+is held by anything outside the repository.
 
 ## What the older documents say that this plan supersedes
 
 The statements below become false when this plan lands. They are listed with
 where they sit, so that whoever keeps those documents knows what is struck; this
 plan proposes no replacement wording, because it is itself the record of the
-decision.
+decision. Decided 2026-09-06: once the launch plan is approved, `PLATFORM.md` and
+`DESKTOP.md` move under `docs/archive/` and the canon rule in `AGENTS.md` and
+`CLAUDE.md` points at `docs/launch/` instead; `SOMEDAY.md` stays live, so the
+`SOMEDAY.md` entry below is struck in place rather than archived with the rest.
 
 ### `docs/PLATFORM.md`
 

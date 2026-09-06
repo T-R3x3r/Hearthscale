@@ -1,9 +1,10 @@
 # 06 — Coding and workspace surfaces
 
 Plan owner: Simon. Written 2026-09-05 against `feat/greenfield` at `f7fbde2`,
-and revised the same day with Simon's answers. This plan stands on its own: the
-statements in the older documents that it makes false are listed at the end, and
-nothing here is decided anywhere else.
+revised the same day with Simon's answers, and revised again on 2026-09-06 with
+the second round. This plan stands on its own: the statements in the older
+documents that it makes false are listed at the end, and nothing here is decided
+anywhere else.
 
 ## The ask
 
@@ -38,7 +39,7 @@ The shell's tab strip is one window's view state, and view state already lives i
 `localStorage` — the collapsed sidebar, the open projects, the unread marks. That
 list does not name panel tabs, so slice 8 adds them to it.
 
-### The default app is Ash, and it arrives from the marketplace
+### Nothing this plan ships lives inside the client
 
 Ash — the shipped chat app, `bundled/chat/` in the tree today — is **not bundled
 at launch**. It is the open-source example app, released on GitHub, seeded into
@@ -47,6 +48,14 @@ sentence below that reads "Ash declares `X`" is therefore an edit to Ash's own
 manifest in Ash's repository, not to a folder inside the client. Nothing else in
 this plan changes because of it: the manifest fields, the launcher and the panels
 behave the same wherever the app was installed from.
+
+The **pull-request plugin arrives the same way** (decided 2026-09-06): published
+by the account that publishes Ash, from its own repository, as its own registry
+entry — the crawl reads one release per repository and writes one entry per id
+(`_research/ext-marketplace-publishing.md` §7.2). What stays inside the client is
+platform-level and nothing else: `bundled/browser` and the `schedules` plugin.
+This plan therefore writes no folder under `bundled/`, and installs what it tests
+with `hearthscale dev` (`apps/hearthp/src/cli.ts:493`).
 
 ### What the manifest declares and nothing reads
 
@@ -245,6 +254,14 @@ The terminal then ships only where the platform runs as its own program
 (`hearthp`, §3.5's installed topology), the Electron-hosted platform has no
 terminal launcher row, and slice 6 becomes `[blocked: the platform running as
 `hearthp` on Simon's machine]`.
+
+**The check covers three platforms and only one of them is under this machine's
+hands** (2026-09-06). Windows is checked by loading the module in both runtimes;
+Linux is checked the same way under WSL2, where `hearthp` runs as plain Node;
+macOS is checked by reading the published prebuild list for an N-API build of
+the pinned version, and is proved by running only when Simon runs it. That is the
+shape every macOS and Linux statement in this plan takes: built now, checked as
+far as this machine reaches, and confirmed on the real hardware afterwards.
 
 ## Design
 
@@ -582,13 +599,35 @@ foreground, cursor and selection come from the colourway tokens.
 
 ### Pull requests
 
-**Decision.** A first-party **plugin**, `bundled/github`, shipped with the
-client. It publishes a connector of read-only PR tools for any app's agent, and
-it contributes one panel, `pulls`, offered to every app. It reaches
-`https://api.github.com` itself over HTTPS with a **fine-grained token the user
-pastes** (decided 2026-09-05), held by `ctx.secrets` in the OS keychain. It ships
-**found, not enabled**, per §15 rule 4 ("Nothing that discloses to a third party
-ships enabled").
+**Decision (2026-09-06).** A **plugin published to the marketplace**, `github-pulls`,
+released from its own repository by the account that publishes Ash. It is not
+inside the client and there is no `bundled/github`. It publishes a connector of
+read-only PR tools for any app's agent, and it contributes one panel, `pulls`,
+offered to every app. It reaches `https://api.github.com` itself over HTTPS with a
+**fine-grained token the user pastes** (decided 2026-09-05), held by `ctx.secrets`
+in the OS keychain. It is installed by the user and **enabled by the user**, per
+§15 rule 4 ("Nothing that discloses to a third party ships enabled").
+
+**Ash offers it, and never installs it.** Ash's manifest recommends the
+`github-pulls` connector id, which plan 07 makes the attachment: enabling Ash
+attaches every recommended connector whose publisher is installed and enabled,
+and a recommended id that is not installed is one line on Ash's settings page
+naming the Marketplace row that installs it. A user who wants pull requests meets
+them where Ash is, installs one entry and reads its disclosures on the enable
+card; a user who does not never downloads a byte of it. The plugin is equally
+installable on its own and attachable to any other app: it is an ordinary
+registry entry with nothing about Ash in it.
+
+**The id is `github-pulls` because `github` is taken.** Plan 07's launch registry
+carries a hand-written **connector** entry with id `github`, the GitHub MCP
+server, and registry ids are global and claimed once
+(`_research/ext-marketplace-publishing.md` §7.2). A second `github` would be
+refused inside the product too: `packages/platform/src/boot.ts:344-350` logs
+`connector id "<id>" is already taken; the publication is refused` and the
+plugin's tools would silently never appear. The manifest id, the published
+connector id and `registry/<id>.json` are therefore all `github-pulls`, the shown
+name is "GitHub pull requests", and the panel keeps the id `pulls`, so a
+placement subject is still `ash/pulls`.
 
 The token is the user's own credential, and the product treats it the way a
 coding harness treats any credential a user holds: we register no OAuth
@@ -613,10 +652,11 @@ never as a sidebar row and never as a main view. The predicate keeps its shape.
 **Manifest sketch.**
 
 ```
-{ "id": "github", "name": "GitHub", "api": 1,
+{ "id": "github-pulls", "name": "GitHub pull requests", "api": 1,
+  "license": "MIT",
   "disclosures": { "network": ["https://api.github.com"], "pathsOutsideDataRoot": [] },
   "uses": ["secrets"],
-  "publishes": { "connector": "github" },
+  "publishes": { "connector": "github-pulls" },
   "tools": [ pr_list, pr_view, pr_diff, pr_comments, pr_checks ],   // all outbound, none mutating
   "contributes": { "panels": [{ "id": "pulls", "title": "Pull requests",
                                 "icon": "pulls", "offersTo": "*" }] } }
@@ -627,7 +667,7 @@ never as a sidebar row and never as a main view. The predicate keeps its shape.
 code") and it has no producer and no renderer; it is deferred on "the first app
 declares it", in the slot between About and Permissions on the per-app page.
 **This plan is that first app**, so the field shape and its renderer are a
-prerequisite slice of their own (slice 10), not a line inside the GitHub slice.
+prerequisite slice of their own (slice 10), not a line inside the plugin's.
 That slice also adds the route that puts a value into an app's `ctx.secrets` —
 none exists today; only the connector upsert writes secrets
 (`server.ts:764,778`).
@@ -687,8 +727,8 @@ has four states and one row, each with its sentence:
 shown by an HTTPS client with a pasted token, so only the *shape* is copied — one
 named cause, one plain sentence, one action:
 
-1. No token — "Add a GitHub token in Settings → Plugins → GitHub to read pull
-   requests."
+1. No token — "Add a GitHub token in Settings → Plugins → GitHub pull requests to
+   read pull requests."
 2. Rejected token (401) — "GitHub refused this token. It may have been revoked or
    it may have expired. Add a new one in Settings."
 3. Missing scope (403 without a rate-limit header) — "This token cannot read pull
@@ -711,7 +751,7 @@ hard dependency on a CLI that many Windows machines do not have.
 (`offersTo === '*'` or the list names it). A switch records the grant:
 
 ```
-Grant { principal: { kind: 'app', id: 'github' }, capability: 'panel.place',
+Grant { principal: { kind: 'app', id: 'github-pulls' }, capability: 'panel.place',
         subject: 'ash/pulls', label: 'Pull requests shows inside Ash' }
 ```
 
@@ -761,18 +801,18 @@ an ordinary tool call, so the effect is small and exact:
 | `GET /vcs/*` inside a granted root | never asks | never asks | never asks |
 | `GET /vcs/*` outside every root | the existing `root` ask, raised by the user's click | the same ask | the same ask |
 | Placing a panel | no card at any level (the switch is the consent) | same | same |
-| `github` read tools called by the agent | plan 05's connector row: one `connector.use` ask per app and connector, which mints the `connector` grant | the same ask, the same grant | silent, mints nothing |
+| `github-pulls` read tools called by the agent | plan 05's connector row: one `connector.use` ask per app and connector, which mints the `connector` grant | the same ask, the same grant | silent, mints nothing |
 
 The rule behind the table: **a card a user's own click raised is never
 auto-answered**, at any level, and **the command reviewer governs the agent's
 `bash` tool, never the user's terminal**. Plan 05 states the same for rows that
 are user clicks; this plan depends on that line surviving review.
 
-The `github` row is plan 05's, verbatim, not this plan's: plan 05 makes a
+The `github-pulls` row is plan 05's, verbatim, not this plan's: plan 05 makes a
 connector tool outbound under canon §8 and raises one `connector.use` ask per app
 and connector that mints a `connector` grant. Two launch plans cannot answer the
 same call differently, so this one follows 05. Slice 13's verification therefore
-shows one card on the first github tool call in Ash and none afterwards.
+shows one card on the first `github-pulls` tool call in Ash and none afterwards.
 
 ### What is deleted and replaced
 
@@ -805,11 +845,11 @@ shows one card on the first github tool call in Ash and none afterwards.
 
 | From | What |
 | --- | --- |
-| 04 Ash harness | the composer's chip row (attachments today) taking a second chip kind; the turn-summary row being clickable; Ash's manifest, wherever its repository puts it, declaring `corePanels: ["browser", "files", "diff", "terminal"]`; **`@file` completion, which this plan does not build** — if it ships at launch it is 04's, and the parts to copy are T3's `composerTrigger.ts` and `composerInlineTokens.ts` (MIT, dependency-free, with the 512-character bound and the scoped-package guard already solved) |
-| 05 permissions | the level picker, and the rule that a user-click card is never auto-answered; the `terminal` capability appearing in the level surface; **`terminal` in 05's §4.5 rewrite** — 05 replaces the ask-kind list with a closed shipped set, which excludes it; **05's connector row governs the `github` tools**, and this plan follows it; the macOS and Linux sandbox providers, which this plan deliberately does not use for the terminal |
-| 07 plugins and connectors | `installBundledApps` carrying a new `bundled/github` folder; the decision that a first-party plugin ships disabled; the connector attach flow (already built); the registry seeding Ash, because every verification below installs Ash from the marketplace first |
+| 04 Ash harness | the composer's chip row (attachments today) taking a second chip kind; the turn-summary row being clickable; Ash's manifest, wherever its repository puts it, declaring `corePanels: ["browser", "files", "diff", "terminal"]` and `recommends: ["github-pulls"]`; **`@file` completion, which this plan does not build** — if it ships at launch it is 04's, and the parts to copy are T3's `composerTrigger.ts` and `composerInlineTokens.ts` (MIT, dependency-free, with the 512-character bound and the scoped-package guard already solved) |
+| 05 permissions | the level picker, and the rule that a user-click card is never auto-answered; the `terminal` capability appearing in the level surface; **`terminal` in 05's §4.5 rewrite** — 05 replaces the ask-kind list with a closed shipped set, which excludes it; **05's connector row governs the `github-pulls` tools**, and this plan follows it; the macOS and Linux sandbox providers, which this plan deliberately does not use for the terminal |
+| 07 plugins and connectors | the registry seeding Ash **and Ash's own plugins**, this one among them, and keeping the id `github` for its GitHub MCP connector row; `recommends` as the attachment, which is how Ash offers this plugin without installing it; the decision that a plugin disclosing to a third party is enabled by the user; the connector attach flow (already built); `hearthscale dev`, which is how every verification below installs what it tests |
 | 09 design system | the `packages/ui` build ritual for two new icon roles, one new component pair, and the diff colour tokens. Both roles are **interface** icons; the transcript's tool marks are a separate, separately authorable vocabulary that plan 09 owns |
-| 10 distribution | packaging a native module: `node-pty` unpacked from the asar, per-platform prebuilds, the `spawn-helper` executable bit on macOS and Linux, and that helper and the `.node` signed with the same Developer ID before notarisation (`_research/ext-sandbox-mac-linux.md` §7.4); **shipping `THIRD-PARTY-NOTICES.md` with the app** |
+| 10 distribution | packaging a native module: `node-pty` unpacked from the asar, per-platform prebuilds, the `spawn-helper` executable bit on macOS and Linux, and that helper and the `.node` signed with the same Developer ID before notarisation (`_research/ext-sandbox-mac-linux.md` §7.4) — the signing half is the one piece of this plan's macOS work that waits on the Apple Developer ID, and it waits inside plan 10; **shipping `THIRD-PARTY-NOTICES.md` with the app** |
 
 ### What this plan gives other plans
 
@@ -926,10 +966,15 @@ shows one card on the first github tool call in Ash and none afterwards.
    folder and that the shell can leave it — approve, run a build that prints
    thousands of lines, resize the window, close the tab and reopen it to see the
    scrollback; revoke the grant in Permissions, find it under **Terminals** and
-   not under Other, and watch the next open ask again. The same pass on macOS and
-   on Linux — `$SHELL` selection, the `spawn-helper` executable bit, the signed
-   `.node` — rides plan 10's packaging slices for those platforms, which are where
-   the hardware to run it is named.
+   not under Other, and watch the next open ask again.
+   The macOS and Linux halves are written in this slice and checked as far as this
+   machine reaches: under **WSL2**, a `hearthp` started there answers the five
+   routes over HTTP, so `$SHELL` selection, the `spawn-helper` executable bit, the
+   N-API load under plain Node, the ring, `resize` and the exit code are all read
+   there; **Simon runs the panel itself on his Mac and on a real Linux desktop
+   afterwards**, which is where `zsh` as `$SHELL`, the packaged unpacked module
+   and the signed `.node` are proved. Nothing here waits for that: the code ships
+   written, and the signing half sits in plan 10.
 
 7. **Terminal manners.** [agent]
    *Goal:* it behaves like a terminal.
@@ -988,33 +1033,43 @@ shows one card on the first github tool call in Ash and none afterwards.
     the platform, confirm the values survive, confirm the secret's field shows
     dots and never its value, and confirm Clear empties it.
 
-11. **The GitHub plugin: the list.** [agent]
+11. **The `github-pulls` plugin: the list.** [agent]
     *Goal:* pull requests in the panel.
-    *Changes:* `bundled/github/{app.json,backend.js,ui.js}`; its declared
-    `settings.fields` carry the masked token field from slice 10; the `pulls`
-    panel with rows, the three filters, the four states and the "there are more"
-    row; the five error sentences.
-    *Verify:* enable the plugin, paste a fine-grained token, place the panel into
-    Ash, list your own open pull requests, then read each failure by causing it:
-    clear the token, paste a revoked one, paste one without the repository, and
-    pull the network cable for the offline state.
+    *Changes:* the plugin's own repository — `app.json`, `backend.js`, `ui.js`,
+    a `LICENSE` and the `license` field the registry requires — dev-linked with
+    `hearthscale dev` (`apps/hearthp/src/cli.ts:493`) for the whole of this plan's
+    verification, and released for the registry by plan 07's publishing path; its
+    declared `settings.fields` carry the masked token field from slice 10; the
+    `pulls` panel with rows, the three filters, the four states and the "there are
+    more" row; the five error sentences.
+    *Verify:* dev-link the plugin, paste a fine-grained token, place the panel
+    into Ash, list your own open pull requests, then read each failure by causing
+    it: clear the token, paste a revoked one, paste one without the repository,
+    and pull the network cable for the offline state. A dev link enables the app
+    itself and mints its disclosure grants (`apps.ts:544-563`), so the install and
+    the enable card are the marketplace path's and plan 07 verifies them; nothing
+    in this slice waits for the registry.
 
-12. **The GitHub plugin: the detail.** [agent]
+12. **The `github-pulls` plugin: the detail.** [agent]
     *Goal:* one pull request reads in full, and its patch opens in the diff panel.
     *Changes:* the detail view with the summary, the checks and the timeline;
     `pr.patch` feeding the core diff through `open({ patch })`; the `app` arm of
     `DiffSource` and the calling-app stamp.
     *Verify:* open a pull request with a failing check, read the check and the
     timeline, click "View changes" and read the patch in the core diff panel;
-    confirm a second app cannot open a diff tab naming `github`'s call.
+    confirm a second app cannot open a diff tab naming `github-pulls`'s call.
 
-13. **The GitHub connector for agents.** [agent]
+13. **The `github-pulls` connector for agents.** [agent]
     *Goal:* the model can read a pull request.
     *Changes:* the plugin's declared tools reach any app that attaches the
-    connector; Ash's settings page attaches it.
-    *Verify:* attach it in Ash's settings, ask "what is failing on PR 12", read
-    the one `connector.use` card plan 05 raises, approve it, read the answer with
-    the tool chips, and confirm the second question raises no card.
+    connector; Ash recommends `github-pulls`, so enabling Ash with the plugin
+    already enabled attaches it, and Ash's settings page attaches it by hand in
+    the other order.
+    *Verify:* enable Ash with the plugin already enabled and find the connector
+    attached on Ash's page with no click; detach it, attach it again from that
+    page, ask "what is failing on PR 12", read the one `connector.use` card plan
+    05 raises, approve it, read the answer with the tool chips, and confirm the
+    second question raises no card.
 
 14. **The reference app follows the product.** [agent]
     *Goal:* no second diff implementation anywhere in the repository.
@@ -1027,17 +1082,22 @@ shows one card on the first github tool call in Ash and none afterwards.
 
 ## Open questions for Simon
 
-1. **Does the GitHub pull-request plugin ship inside the client, or from the
-   marketplace like Ash?** Ash is no longer bundled: it is released on GitHub,
-   seeded into the registry and installed during onboarding, so "first-party
-   means bundled" is no longer the rule. This plan still ships `bundled/github`,
-   found and not enabled. *Recommended:* keep it inside the client — it is the
-   client's answer to "pull requests in the sidebar", it discloses to a third
-   party so it stays disabled until the user enables it either way, and bundling
-   keeps this plan independent of the registry. *If otherwise:* `bundled/github`
-   becomes a registry entry beside Ash, plan 07 seeds a third row, and slices 11
-   to 13 wait on the marketplace working on the machine under test.
-   **Blocks:** nothing; it moves one folder and adds one registry row.
+1. **Does `github-pulls` publish agent tools at all, when the catalogue's other
+   GitHub row already gives an agent read-only pull requests?** Moving this
+   plugin into the marketplace puts it beside plan 07's `github` connector — the
+   GitHub MCP server with `X-MCP-Toolsets: repos,issues,pull_requests` and
+   `X-MCP-Readonly: true` — so a user browsing sees two GitHub rows, and an agent
+   can read a pull request through either, behind two credentials and two consent
+   cards. *Recommended:* keep slice 13. The plugin holds a working token for its
+   panel either way, so publishing its five read tools costs one manifest field
+   and no second credential, and it is the path that works before the Hearthscale
+   GitHub App is registered — an identity plan 07 still needs. The catalogue then
+   carries one connector row for repositories and issues and one plugin row for
+   the pull-request panel, and each browse description says so. *If otherwise:* the plugin's `publishes` block and slice 13 are
+   deleted, the panel keeps its token, and an agent reads pull requests only
+   through plan 07's connector.
+   **Blocks:** nothing; it deletes one manifest field and one slice, or keeps
+   both.
 
 ## What the older documents say that this plan supersedes
 
@@ -1103,8 +1163,8 @@ are listed, not amended.
   and builds the field union, the renderer and the secret route.
 
 **`docs/SOMEDAY.md`** — nothing in it becomes false. The shared secrets vault
-stays deferred: `github` is the first app to ask the user for a key, not the
-second.
+stays deferred: `github-pulls` is the first app to ask the user for a key, not
+the second.
 
 ## Deferred
 

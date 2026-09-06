@@ -1,7 +1,7 @@
 # 01 — Inference engine and models
 
-Date: 2026-09-05. Category owner: the inference plane — `hearthd`, its dashboard,
-and the TypeScript client `hearthp` uses to reach it.
+Date: 2026-09-05, revised 2026-09-06. Category owner: the inference plane —
+`hearthd`, its dashboard, and the TypeScript client `hearthp` uses to reach it.
 
 ---
 
@@ -386,8 +386,8 @@ fallback branch keeping a broken selection alive, which rule 3 forbids.
 
 **What ships in the installer, and what downloads** (decided 2026-09-05, Q99).
 The installer carries the default engine set for the platform, because a first
-run must work offline and because the defaults are small. **A shipped engine
-lives inside the app bundle**: `resources/inference/engines/`, staged as
+run must fetch nothing more, and because the defaults are small. **A shipped
+engine lives inside the app bundle**: `resources/inference/engines/`, staged as
 `extraResources` and signed in the same pass as everything else in the tree, so
 there is one installer, one signed set, and no program folder of its own — plan
 10 owns the packaging and deletes the three program folders §3.5 names. Only an
@@ -418,11 +418,15 @@ Intel Macs are behind Apple's own transition and the Metal engine is arm64 only,
 and an arm64 Linux desktop is not a machine this product is built for, though
 llama.cpp publishes assets for it. Both are in Deferred with their trigger.
 
-**The engines belong to the server side of the product.** There are two install
-shapes: the all-in-one download (client, `hearthp` and `hearthd`), which carries
-the engine set once, and a Hearthscale Server download, which carries it alone
-if Q114 answers yes. Category 10 owns which installers exist and what each is
-called.
+**The engines belong to the server side of the product, and both downloads carry
+them** (decided 2026-09-06). There are two install shapes: the all-in-one
+download (client, `hearthp` and `hearthd`), which carries the engine set once,
+and **Hearthscale Server**, which carries it alone — `hearthd`, the dashboard
+shell of D12 and the engine set, with no client, its own tray and its own
+uninstall entry over the `inference` data root. Both are built and signed in one
+release run, so the version and the signed set stay one. Category 10 owns the
+packaging and what each download is called; the engine table above is the same
+table for both.
 
 **A missing engine arm is stated, never discovered.** The catalogue refuses to
 offer a model whose engine does not exist on this machine: `GET /control/models`
@@ -487,7 +491,7 @@ ships, and a model whose engine kind is absent is refused rather than stored.
   "files": [ { "path": "Qwen3-4B-Q4_K_M.gguf", "part": "weights",
                "sizeBytes": 2497280256, "sha256": "…" } ],
   "source": { "type": "huggingface", "repo": "Qwen/Qwen3-4B-GGUF", "revision": "main" },
-  "maxContextLength": 262144,
+  "maxContextLength": 262144, "params": 4022458880,
   "capabilities": { "vision": false, "tools": true, "reasoning": "on" },
   "defaults": { "load": { "contextLength": 16384, "flashAttention": true } },
   "pinned": false, "addedAt": 1757030400 }
@@ -559,6 +563,7 @@ list are deleted and replaced by one document — LM Studio's
     "name": "Qwen3 4B", "role": "chat",
     "engine": "llama.cpp", "format": "gguf", "quantization": "Q4_K_M",
     "sizeBytes": 2497280256,
+    "params": 4022458880,                      // parameter count, or null
     "maxContextLength": 262144,                // what the weights support
     "plannedContextLength": 16384,             // the resolved load config's value
     "capabilities": { "vision": false, "tools": true },
@@ -588,6 +593,15 @@ gives a row `unavailable` with `context_unknown` rather than a window we
 invented. `tokensPerSecond` is the engine's own
 `timings.predicted_per_second` passed through unchanged, so the Loaded page
 reports a measurement rather than a derived number (§15 rule 7).
+
+**`params` is the model's own parameter count**, read from the GGUF metadata
+beside `maxContextLength`, and `null` for a file that publishes none. **The unit
+is the raw count the file states** — a 4-billion-parameter model reports
+`4022458880`, never `4` — and every plan that reads the field reads that number,
+because a rounded billions figure would be a derived value presented as a
+measurement (§15 rule 7). It is
+data, not policy: category 04 gates `delegate` on it, and a row that carries
+`null` does not qualify, because a count nobody published may not be guessed.
 
 **Id namespaces**, one scheme the contract, the log and the UI share: a device
 model is `<publisher>/<model>`; an external runtime's is `ollama:<model>` or
@@ -805,8 +819,9 @@ which models see images, so the honest answer is one click away.
 
 ### D11. No voice at launch, and where it goes when it returns
 
-**Decided 2026-09-05: no transcription engine ships, so there is no voice
-capability at launch.** No engine arm, no transcription weights, no
+**Decided 2026-09-05 and confirmed with its consequences on 2026-09-06: no
+transcription engine ships, so there is no voice capability at launch, in this
+plan or in any other.** No engine arm, no transcription weights, no
 `POST /v1/audio/transcriptions`, no microphone button in the composer and no
 `dictation.toggle` command. Half a voice feature — a button that asks a route
 nothing serves — would be the stub rule 2 forbids, and an engine chosen without
@@ -851,6 +866,16 @@ named in `packages/ui/src/shell-icons.tsx` like every other mark, and never
 drawn by hand. It opens the local dashboard window; when the engine is a
 different machine, the client's Providers page names that machine instead,
 because a dashboard is a local surface.
+
+**The dashboard shell is Electron** (decided 2026-09-06), rendering
+`packages/ui` like every other surface in the product. `apps/inference/shell`
+stops being a Tauri application: `tauri.conf.json`, `build.rs`, `gen/` and
+`src/main.rs` go, and an Electron main process takes their place — the window,
+the tray, the native consent dialog category 03 owns, and `hearthd` started and
+stopped beside it. One UI stack for both programs means `packages/ui` is built
+once, `electron-builder` packages both downloads in one signed run, and the
+release carries no second desktop toolchain. §14's open item, "the server app's
+UI stack (Tauri today)", closes here.
 
 **Every expert control lives here and nowhere else.** A first run picks nothing:
 it surveys the machine, takes the tier it offers, and never asks about a model,
@@ -942,14 +967,21 @@ category 03 decides, never at the deleted `app.hearthscale.com`.
 - The desktop renderer's direct fetch of `127.0.0.1:7283` is deleted; the model
   list arrives on `GET /hello` and the relayed `GET /inference/models`, exactly
   as §10 and §12 say it must.
-- **`ctx.models` is deleted, with §10's sentence, in the same commit.** It is
-  declared at `packages/app-sdk/src/index.ts:190-194` with no handler in
+- **An app declares what it needs, never a model it brings** (decided
+  2026-09-06). `AppModel` (`packages/contract/src/app.ts:106`), `AppProvider`
+  (`:121`) and `AppManifest.models`/`providers` (`:168-169`) are deleted, and
+  `ctx.models` is deleted with §10's sentence in the same commit: it is declared
+  at `packages/app-sdk/src/index.ts:190-194` with no handler in
   `packages/platform/host/app-host.cjs`, and an app that called a model outside
   a session would have no entry to record the call in, which breaks §5.2's
-  per-turn disclosure. `AppModel`, `AppProvider` and the manifest fields go with
-  it. It does not stay declared and unreachable. This is the one part of the
-  plan Simon has not confirmed — see the open question — and it is applied
-  provisionally.
+  per-turn disclosure. What an app states instead is a **requirement** — the
+  `agent` block at `packages/contract/src/app.ts:143` gains the `model` block
+  category 02 makes required: the kind, the capabilities the app needs (tools,
+  vision) and an optional list of models it is known to run well on. This plan
+  supplies the data that requirement is matched against — `capabilities`,
+  `params`, `maxContextLength` and the row's location on every catalogue row —
+  and `resolve()` is the function category 02's matching sits on. An app reaches
+  a model only through a session turn, so every call it causes is disclosed.
 
 ### D14. Deleted and replaced
 
@@ -962,7 +994,7 @@ category 03 decides, never at the deleted `app.hearthscale.com`.
 | `server.rs`: `/control/bundle`, `/control/downloads`, `/local/plugins`, `/local/plugins/{id}/{file}`; `/control/{load,evict,pull,provider/key}` from the shared router | the catalogue document, the event stream, the local plane |
 | `apps/inference/shell/ui/src/plugins.tsx` (the `new Function` runtime, the `controlUrl` hand-out) | nothing — §17 reversed in-process `require` plugins; §12 says the `controlUrl` hand-out goes |
 | `contract/src/control.ts`: `TierBundle`, `DownloadProgress`, `ModelStatus.progress` | `ModelCatalog` and `CatalogModel` |
-| `contract/src/app.ts`: `AppModel`, `AppProvider`, `AppManifest.models/providers`, their `app.schema.json` entries and the two enable-card lines | nothing; an app declares no model |
+| `contract/src/app.ts`: `AppModel`, `AppProvider`, `AppManifest.models/providers`, their `app.schema.json` entries and the two enable-card lines | the `agent.model` requirement block category 02 owns; an app declares what it needs and brings no model |
 | `inference.ts`: `HEARTHSCALE_CTX`, the constant `providerId`, the forever cache | the resolver and the subscription |
 | `apps.ts`'s `.catch(() => 16_384)` and `Shell.tsx`'s `?? 16384` | the row's `plannedContextLength` before a load and `instance.contextLength` after it, and `model_unavailable` when it carries neither |
 | `ChatView.tsx`'s `JSON.stringify(messages).length / 4` ring | `usage.prompt_tokens` on the `assistant` entry plus the since-estimate (§15 rule 10) |
@@ -982,8 +1014,9 @@ category 03 decides, never at the deleted `app.hearthscale.com`.
 ### D16. What this plan assumes, and what it provides
 
 **Assumes from other categories:** 02 owns the `Providers` page, the external
-runtime probe and its merged rows, who may add a cloud upstream and what the
-client's model chip offers; 03 owns the account, the directory and the origin
+runtime probe and its merged rows, who may add a cloud upstream, what the
+client's model chip offers, the `agent.model` requirement block and the matching
+that turns it into a chosen row; 03 owns the account, the directory and the origin
 the dashboard's Account card points at; 08 owns the settings-page copy; 09 owns
 the design vocabulary the dashboard mark is reviewed against, while this plan
 lands it in `packages/ui` with its `.design-sync/config.json` and
@@ -994,13 +1027,14 @@ SmartScreen wall, and the update channel; 12 owns the onboarding step that
 offers the surveyed tier this plan computes.
 
 **Provides to other categories:** a catalogue with per-model capabilities,
-`maxContextLength` and the allocated `instance.contextLength`; a real provider
-id per turn (02's disclosure, 04's transcript); the `model/residency`
-`PlatformEvent` frame and the SSE that feeds it (08's loading states);
-structured error codes (04's compaction and retry path); `capabilities.tools` as
-the honest input to any per-model tool gating (04); the vision description path
-(04's transcript rendering); the surveyed tier and the pull job behind it (12's
-onboarding).
+`params`, `maxContextLength` and the allocated `instance.contextLength`, which
+is everything a requirement is matched against (02's resolver, 04's `delegate`
+gate); a real provider id per turn (02's disclosure, 04's transcript); the
+`model/residency` `PlatformEvent` frame and the SSE that feeds it (08's loading
+states); structured error codes (04's compaction and retry path);
+`capabilities.tools` as the honest input to any per-model tool gating (04); the
+vision description path (04's transcript rendering); the surveyed tier and the
+pull job behind it (12's onboarding).
 
 ---
 
@@ -1011,11 +1045,13 @@ does everything it did before. Verification is by hand, on Simon's machine,
 through the real product — the desktop chat window, the dashboard window, and
 `hearthscale doctor`.
 
-**Every slice below is decided except slice 12, which waits on the one open
-question, and slice 14, which waits on hardware to verify on.** A slice tagged
+**Every slice below is decided and every one is `[agent]`.** A slice tagged
 `[needs Simon]` does not start, because an agent that starts one builds the
-wrong scope rather than a smaller one; a slice tagged `[blocked]` waits on
-something outside the project.
+wrong scope rather than a smaller one, and a slice tagged `[blocked]` waits on
+something outside the project — this plan carries neither. Slice 14 is written
+and verified as far as Windows reaches, and the by-hand checks Simon owns on a
+Mac and on a Linux desktop are named in its Verified paragraph rather than
+holding the slice.
 
 **There is no slice 8, no slice 10 and no slice 15.** External-runtime discovery
 is category 02's (D1), dictation does not ship (D11), and speech output is in
@@ -1159,9 +1195,14 @@ returns a message that names the reason; loading the same model at
 own tokens per second fall on the Loaded page — the setting is observable
 because that number is reported, not because it is felt.
 
-**7. The dashboard — [agent]**
-Goal: the surface Simon described, built from `packages/ui`.
-Changes: `apps/inference/shell/ui` rebuilt as Discover, My models, Loaded,
+**7. The dashboard, on an Electron shell — [agent]**
+Goal: the surface Simon described, built from `packages/ui`, in the same shell
+technology as the client.
+Changes: `apps/inference/shell` becomes an Electron application — an
+`electron-vite` main process holding the window, the tray and the native consent
+dialog, starting and stopping `hearthd` beside it — and `tauri.conf.json`,
+`build.rs`, `gen/` and `src/main.rs` are deleted in the same commit;
+`apps/inference/shell/ui` rebuilt as Discover, My models, Loaded,
 Runtime, Local API, Surfaces, Account; `GET /local/discover*`,
 `GET /local/surfaces`, `GET|PATCH /local/settings`, `POST /local/hf-token` for
 gated repositories, written into the keychain and never read back; the library
@@ -1179,7 +1220,10 @@ engine's tokens per second moving while a turn runs, use it in the desktop chat,
 and see the desktop appear in Surfaces holding it; drop a GGUF and a `model.json`
 into the library folder by hand and see the row appear; paste a Hugging Face
 token and pull a gated repository, and confirm no surface can read the token
-back.
+back. On the shell itself: the dashboard window opens from the desktop's
+top-row icon and from its own tray, quitting the tray leaves no `hearthd` and no
+`llama-server.exe`, and a pairing request still raises the native consent dialog
+on the Electron shell.
 
 **9. Vision for a text-only primary — [agent]**
 Goal: Simon's Bionic idea, honestly rendered.
@@ -1212,21 +1256,23 @@ Manager and starting it again leaves no stray `llama-server.exe` and no stray
 log rotates at its cap.
 
 **12. Cloud upstreams re-homed, and the app-facing model surface settled —
-[needs Simon: question 1]**
+[agent]**
 Goal: one place a cloud upstream is configured, with the key in the keychain,
-and no declared model surface left unreachable.
+and an app that declares what it needs instead of what it brings.
 Changes: `providers.json` and `POST /local/providers/:id/key` replace the plugin
 folder scan; `cloud_chat` keeps proxying; the dashboard gains the provider rows;
 per-turn disclosure already carries `cloud:<provider>`; `AppModel`,
 `AppProvider`, `AppManifest.models/providers`, their `app.schema.json` entries
 and the two enable-card lines are deleted; and `ctx.models` is deleted from
-`packages/app-sdk/src/index.ts` with §10's sentence in the same commit.
-Needs Simon because deleting `ctx.models` reverses a §10 paragraph and removes
-the only declared route from an app to a model, and he has asked for that to be
-explained before he decides it.
+`packages/app-sdk/src/index.ts` with §10's sentence in the same commit. The
+requirement block that replaces them is category 02's, and it may land before or
+after this slice: the two changes touch different fields of the same manifest and
+neither waits on the other.
 Verify: add an upstream with a key on the dashboard, pick its model in chat, and
 see `cloud:<provider>` on the turn and the cloud mark in the chip; an app that
-declares a model fails validation with a message naming the deleted field.
+declares a model fails validation with a message naming the deleted field and
+pointing at the requirement block; an app that declares a requirement runs a turn
+on the model the resolver picked, and the transcript names that model.
 
 **13. Tier bundles — [agent]**
 Goal: what a first run actually downloads.
@@ -1237,17 +1283,20 @@ on every tier; the 4B chat model on small and mid; the 4B chat model plus the
 vision model on mid; the image model added on large, and never on a platform
 whose engine table has no image row. No video model is in any tier. The survey
 picks the tier, `GET /control/models` reports it, and the pull is slice 5's job
-over the whole file set. The reference machines are the machines this product is
-verified on: Simon's Windows desktop, and the Mac and the Linux machine named by
-the hardware question below.
+over the whole file set. The reference machines are Simon's Windows desktop and
+an Ubuntu 24.04 guest under the Hyper-V that Windows 11 Pro already provides;
+the Mac is Simon's own and he runs its rows after the build (slice 14).
 Verify: a scratch profile first run on the desktop reports the surveyed tier and
 its byte total, pulls it with progress, and reaches a first reply without a
 manual step; a machine with 6 GB of device memory is offered the small tier and
-no image model.
+no image model; the Linux guest, whose usable memory is what the hypervisor was
+given, reports the tier that memory earns.
 
-**14. macOS and Linux — [blocked: a Mac and a Linux machine to verify on]**
-Goal: the daemon stops being Windows-only. The changes need no decision and an
-agent writes them; only the by-hand verification waits on the two machines.
+**14. macOS and Linux — [agent]**
+Goal: the daemon stops being Windows-only. Both platforms are **built blind from
+Windows** (decided 2026-09-06): the code is written as well as it can be without
+the hardware in the room, the Linux half is verified in a guest on this machine,
+and Simon runs both platforms on his own machines afterwards.
 Changes: `paths.rs` per platform, naming both roots on each — the bundle root is
 the packaged `resources/inference` tree, `Hearthscale.app/Contents/Resources` on
 macOS and the AppImage's mount on Linux, with data in
@@ -1257,67 +1306,56 @@ the `.exe` assumptions removed; **Metal through llama.cpp and no MLX**;
 unified-memory budgeting against total RAM rather than a GPU number; the Linux
 token custody rule, an owner-only file under the data root, because a headless
 box answers no Secret Service.
-Verify: on the Mac, a chat turn and an image render, with the dashboard showing
-Metal in Runtime and the survey naming it compatible; on the Linux box `hearthd`
+Verify, now, from this machine: in an Ubuntu 24.04 guest under Hyper-V —
+`hearthd` starts, the Vulkan engine loads the 4B model and answers a chat turn,
+an image render completes, the survey names the engine compatible, `hearthd`
 mints its token into the owner-only file, `ls -l` shows `0600`, the dashboard's
-Local API page shows that same token, and a request without it gets 401.
+Local API page shows that same token and a request without it gets 401; the
+XDG data root is the one `paths.rs` names and no `.exe` name appears in a log.
+Under WSL2 the same daemon, engine and token checks run without a desktop
+session, which is enough for everything that is not the AppImage itself. For
+macOS, a GitHub Actions macOS runner proves what a runner can prove:
+`cargo build --release -p hearthd --target aarch64-apple-darwin` compiles, the
+macOS asset tables resolve to assets that exist, and the packaged tree holds the
+Metal engine where `paths.rs` looks for it.
+Verify, later, by Simon on the real machines: on his Mac, a chat turn and an
+image render, the dashboard showing Metal in Runtime with the survey naming it
+compatible, the data root under `~/Library/Application Support`, and the token
+in the keychain rather than in a file; on a Linux machine of his own, the same
+chat turn and render on hardware a hypervisor did not shape. Nothing on a runner
+substitutes for those, and category 10 owns the signing that must be in place
+before that Mac sees a build.
 
 ---
 
 ## Open questions for Simon
 
-Three questions are open, and each carries what it blocks. A slice whose open
-question is a product or design judgement is tagged `[needs Simon]`; a slice
-waiting on a machine, an account or a certificate is tagged `[blocked]`. Neither
-starts. So question 1 holds slice 12 at `[needs Simon]`, and question 2 holds
-slice 14 at `[blocked: a Mac and a Linux machine to verify on]`.
+The three questions this plan carried are decided: app-declared models and
+`ctx.models` go and an app declares a requirement instead (2026-09-06, D13);
+macOS and Linux are built blind from Windows and Simon runs the machine checks
+afterwards (2026-09-06, slice 14); no voice capability ships (2026-09-05,
+confirmed 2026-09-06, D11). Every slice is `[agent]`, and nothing in the build
+order waits.
 
-1. **Do we delete app-declared models and providers, and `ctx.models` with
-   them?** Nothing produces `AppModel` or `AppProvider`, `hearthd` reads a
-   different folder with a different id namespace than §10 states, and
-   `ctx.models` is declared at `packages/app-sdk/src/index.ts:190-194` with no
-   handler in `packages/platform/host/app-host.cjs`, while §10 says apps reach
-   models through it and nothing else. Rule 2 forbids stubs for capabilities
-   nothing calls, so none of the three can simply stay as it is. Recommended:
-   **delete all of them.** An app that called a model outside a session would
-   have no entry to record the call in, so its inference would never appear in
-   any transcript — that breaks §5.2's per-turn disclosure, which is the rule
-   the whole plane is built around. An app that wants a model asks the user's
-   agent for one instead. The cost is that §10's paragraph about app-declared
-   models and the sentence "apps reach models through `ctx.models`" both go, and
-   an app author gains no way to ship a model of their own until the deferred
-   entry brings one back. If you would rather keep a route from an app to a
-   model, `ctx.models` is implemented on the app host as `list`, `complete` and
-   `cancel` against D13's resolver, every call is recorded on the session it
-   runs in, and only the app declarations are deleted.
-   *Pending: Simon asked for an explanation; the recommended answer is applied
-   provisionally. Blocks: slice 12.*
+One question is left, and the answer above created it. It holds no slice: this
+plan builds the same catalogue, the same pull job and the same tiers either way.
 
-2. **Which Mac and which Linux machine is the inference plane verified on?**
-   macOS and Linux ship at launch, and a GitHub Actions runner builds and signs
-   both without anyone owning the hardware — but rule 4 makes verification by
-   hand on the real machine the only kind there is, and nothing on a runner can
-   watch the Metal engine load a model, an AppImage start on a stock desktop, or
-   a token file come out `0600`. Recommended: **any Apple-silicon Mac on the
-   current macOS, borrowed for a week, and Ubuntu 24.04 LTS in a Hyper-V guest
-   as the single reference Linux desktop**, with other distributions listed as
-   "should work, not verified". Otherwise slice 14 ships unverified, which is
-   the one thing this project does not do, or macOS and Linux slip out of the
-   launch after the plans have been written against them.
-   *Blocks: slice 14, and the two non-Windows rows of slice 13's tier check.*
-
-3. **Confirm that no voice capability ships at launch.** Dictation is the only
-   voice shape this product will build, and no transcription engine is chosen,
-   so the first release has **no microphone button, no dictation key and no
-   transcription route** — a consequence neither half states on its own.
-   Recommended: yes — ship no voice, because half of it is a
-   button that asks a route nothing serves, and picking an engine without the
-   listening test would be a quality claim nobody has measured. Otherwise the
-   listening test happens first — twenty recordings from your own microphone,
-   quiet room, background music, technical vocabulary, an accent, one at arm's
-   length — and the winning arm becomes one more row in `engines.json`.
-   *Blocks: nothing in this plan's build order; dictation is in Deferred. It
-   settles the composer's microphone control in categories 04 and 08.*
+1. **An app needs a capability no model on this machine has — does enabling it
+   offer a download?** An app now declares what it needs and the platform picks
+   the best model that meets it. A small-tier machine carries the utility model
+   and the 4B chat model and nothing that sees images (slice 13), so an app that
+   requires vision can be installed there and matched to nothing at all.
+   Recommended: **the enable card names the missing capability and offers the
+   smallest curated row that meets it, as a download the user accepts or
+   declines**; enabling without it is allowed and the first turn that needs the
+   capability fails with `model_unavailable` naming it, because an install must
+   never pull gigabytes by itself and a stated gap beats a silent one. Otherwise
+   the app enables silently and the failure arrives in the middle of a
+   conversation, or every tier grows a vision model and the smallest machines
+   carry weights and a projector they may never use.
+   *Blocks: nothing in this plan's build order. It settles what the enable card
+   offers in categories 07 and 08, and what category 02's requirement matching
+   does when nothing matches.*
 
 ---
 
@@ -1353,8 +1391,8 @@ agreed to.
 and nothing else"*, and the whole **"App-declared models are second-class on
 purpose"** bullet with its app-declared cloud providers. `ctx.models`,
 `AppModel`, `AppProvider` and the manifest fields are deleted; an app declares
-no model and reaches none directly. This is the plan's one provisional item —
-see the open question.
+a requirement — a kind and the capabilities it needs — reaches a model only
+through a session turn, and brings none of its own.
 
 **`docs/PLATFORM.md` §10** — *"The generation request carries a stable session
 key so `hearthd` can pin a session to an engine slot"* (PLATFORM.md:1765) is
@@ -1391,7 +1429,8 @@ only the engine has no `hearthp` to link on its behalf.
 **`docs/PLATFORM.md` §14, Open** — *"Reference machines and tier-bundle
 contents"* (PLATFORM.md:2174) and *"The server app's UI stack (Tauri today)"*
 (PLATFORM.md:2183) are no longer open: slice 13 fixes the tiers and the
-reference machines, and the dashboard stays Tauri rendering `packages/ui`.
+reference machines, and the dashboard is an Electron shell rendering
+`packages/ui`, which is the client's stack and no second one.
 *"Embeddings: per model or one resident small model"* (PLATFORM.md:2176) stays
 open, and this plan builds neither the choice nor the route.
 
@@ -1426,7 +1465,7 @@ what changes on that page is category 02's, not this plan's.
 | **Embeddings as a product capability, and `POST /v1/embeddings` with it** | The first memory work (§10 already says so). `llama-server` serves the route already; `hearthd` proxies it when something calls it, and not before. |
 | **A datacenter engine (vLLM, SGLang)** | The enterprise GPU-server shape, which is a different product. |
 | **`model.yaml` / modelyaml.org adoption** | The LM Studio catalogue becoming worth consuming directly, and the spec leaving Draft. |
-| **Per-app model configuration** | Two apps that disagree about a model's settings. It is a new permission surface and needs a product answer about who wins. |
+| **Per-app *load settings* for a model** | Two apps that disagree about how one model is loaded — a context length, an offload. Which model an app uses is not deferred and not this: the app declares a requirement, the resolver picks a row, and its settings page holds the choice (D13). Load settings are one resident instance's, so two apps disagreeing needs a product answer about who wins. |
 | **Parakeet for transcription** | A decision that CC-BY-4.0 attribution in an about screen is acceptable. |
 | **A global voice keyboard that types into other applications** | A decision that Hearthscale wants a surface outside its own window; it drags in operating-system accessibility permissions. |
 | **Serving the engine on the local network** | Never, as an open bind. The remote path is iroh with pairing, which is authenticated and revocable; an open port on a home network is not. |

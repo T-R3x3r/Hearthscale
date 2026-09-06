@@ -158,13 +158,18 @@ merge bind this plan, all from the same digest:
   which already owns the release pipeline and the signing. This plan states what
   the image must contain, and verifies the result on the real host.
 
-Today's marketing copy contradicts what the documentation will say.
-`App.tsx:915` answers "Which platforms are supported?" with "macOS and Windows,
-with Linux coming soon" while all three ship; `App.tsx:920` and `:1021-1050`
-price a product whose numbers canon leaves open; `App.tsx:848-855`'s `STEPS` and
+Today's marketing copy contradicts what the documentation will say — `App.tsx:915`
+answers "Which platforms are supported?" with "macOS and Windows, with Linux
+coming soon" while all three ship, `App.tsx:920` and `:1021-1050` price a product
+whose numbers canon leaves open, and `App.tsx:848-855`'s `STEPS` and
 `:1191-1192`'s hero still sell the deleted relay product ("Log in to
-Hearthscale… use your AI elsewhere"); and `download.ts:26-28` hands a Linux
-visitor the macOS build. Correcting all of that is this plan's last slice.
+Hearthscale… use your AI elsewhere"). **None of it is this plan's to correct.**
+Decided 2026-09-06: the marketing page is replaced whole — design and content —
+after the build, and until then nothing rewrites it. What the origin owes the
+launch is two things: **the documentation tree**, which is this plan, and **the
+public download URL**, which is plan 10's rewrite of
+`apps/landing/src/download.ts` (`download.ts:26-28` hands a Linux visitor the
+macOS build today). This plan touches `App.tsx` not at all.
 
 ### How the site is served — the decisive fact
 
@@ -346,7 +351,7 @@ are `go` (`arrow-right-up-line`) and `globe`.
 | **`remark-heading-id`** (MIT) | The `{#id}` syntax itself. Nothing else in the pipeline reads it: GFM does not define it, and `rehype-slug` would slug the literal text, so `## Skip approvals {#skip}` would print `{#skip}` on screen and take the id `skip-approvals-skip`. This plugin runs on the mdast, before `remark-rehype`, strips the marker from the heading text and sets the node's id; `rehype-slug` then only fills in the headings that have none | The need is verified from the pipeline; confirm the package's licence and current API when the dependency is added |
 | **`js-yaml` 4.3.0** | Front matter parsing. `remark-frontmatter` only adds a YAML node to the tree and exposes no values, and `js-yaml` is **already resolved in `pnpm-lock.yaml`**, so the rule "reach for the dependencies already in the project" picks it. `markdown.ts` splits the leading fence itself and parses it with `js-yaml`, and `remark-frontmatter` is not used at all | Lockfile presence verified |
 | **`rehype-slug` / `github-slugger`** | GitHub's heading-slug algorithm, so `## Colour scheme` gives `id="colour-scheme"` for every heading that is not a contract anchor | Permissive licence family; the digest's direct npm check returned HTTP 403, so confirm the licence when the dependency is added |
-| **LM Studio** (`lmstudio.ai/docs`) | The URL contract only: an HTML page, the same page as raw markdown, `/llms.txt`, `/llms-full.txt`, and a real 404 for a miss in either shape. **Not** its renderer: its `.md` twins are a re-serialised MDX tree that has lost its heading markers and prints unevaluated components, and its copy button needs JavaScript | Measured 2026-09-05 in `ext-docs-markdown-sites.md` §1 |
+| **LM Studio** (`lmstudio.ai/docs`) | Two things. The URL contract: an HTML page, the same page as raw markdown, `/llms.txt`, `/llms-full.txt`, and a real 404 for a miss in either shape. And the **page structure**: a left sidebar of sections and the pages inside them, the article column and the on-this-page column. **Not** its renderer: its `.md` twins are a re-serialised MDX tree that has lost its heading markers and prints unevaluated components, and its copy button and its search field both need JavaScript | The URL contract measured 2026-09-05 in `ext-docs-markdown-sites.md` §1; the four regions measured 2026-09-06 in §1.8; the sidebar's sections-and-pages convention is §1.7 |
 | **`llmstxt.org`** | The `llms.txt` shape: an H1 with the project name, a blockquote summary, then H2 sections of `[name](url): note` lines. And its own recommendation to serve "a clean markdown version of those pages at the same URL as the original page" | Quoted from the specification |
 | **Obsidian help** (`github.com/obsidianmd/obsidian-help`) | The permalink rule, copied as a principle: "This permalink functions as a unique ID and path" — the stable id is the permalink, never the filename or the title. Also the shape: plain markdown, rendered by the product's own site, no docs framework. Their developer docs are a separate property (`docs.obsidian.md`) | Verified |
 | **Raycast** (`manual.raycast.com`) | Short per-feature slugs, so a surface in the app can open its own page without guessing a fragment. Their API docs are a separate property | Verified |
@@ -421,14 +426,22 @@ down:
    nothing else — no `<button>`, no burger, no menu.
 
 `SiteHeader` fails both (see "Where we stand"), so the docs template does **not**
-mount it. `src/docs/DocsHeader.tsx` is the docs chrome: the `Lockup` from
-`packages/ui` linking home, then the same marketing links `SiteHeader`'s `LINKS`
-array carries at the time it is written, minus Roadmap, which slice 1 deletes.
-There is no Log in and no Download: both are session-dependent controls that
-belong to the marketing page, which the lockup reaches in one click. Rule 13
-still holds — every element in `DocsHeader` comes from `packages/ui`; what
-differs is that this header has no state, because a page with no JavaScript
-cannot have any.
+mount it. `src/docs/DocsHeader.tsx` is the docs chrome, and **decided 2026-09-06
+it holds one thing: the `Lockup` from `packages/ui`, linking `/`.** It carries no
+marketing links, because the marketing page is replaced whole after the build and
+a link to `/#pricing` or `/#how` is a link into a section that redesign may not
+keep; a shipped documentation page may not carry a link that goes stale on a day
+this plan has no say in. It carries no Log in and no Download either: both are
+session-dependent controls that belong to the marketing page, which the lockup
+reaches in one click. Rule 13 still holds — every element in `DocsHeader` comes
+from `packages/ui`; what differs is that this header has no state, because a page
+with no JavaScript cannot have any.
+
+The way **in** — a Docs entry in the marketing header — is therefore not built
+here. It belongs to the redesign, and it is recorded in Deferred with its
+trigger. Until then the documentation is reached from the client's Help
+button, from `/llms.txt`, from `/sitemap.xml` and from a search engine, all of
+which this plan builds.
 
 **`DocsHeader` cannot reuse `site.css`'s header rules**, and the plan does not
 claim it can. `.site a.site-link` is `display: none` below 880 px because the
@@ -438,17 +451,11 @@ own class:
 
 - `.docs-nav` is a **static** band at the top of the document. It is not fixed
   and not sticky, so it scrolls away with the page.
-- Its links live in a wrapping flex row with no fixed height and no
-  `display: none` at any width. On a phone they wrap onto a second line.
+- It has no fixed height and nothing in it is hidden at any width.
 - Because the band is static, **no scroll offset is needed anywhere**: a deep
   link lands on its heading at the top of the viewport. There is no header
   height for a `scroll-margin-top` rule to have to agree with, which is the
   failure a wrapping header inside a fixed 68 px row would guarantee.
-
-Its link set is the marketing page's, so the copy slice changes `SiteHeader` and
-`DocsHeader` in the same change. In particular `/#pricing` is only a link while
-that section exists; if the copy slice deletes it, the docs chrome drops it in
-the same change.
 
 `ThemeRoot theme="dark" className="site"` and `SiteFooter` are both
 prerender-safe and are shared unchanged.
@@ -629,9 +636,9 @@ the twin. The link check enforces it.
 
 **`llms.txt`** is written to `dist/llms.txt`, at the site root as the
 specification requires: an H1 with the project name, a blockquote that is the
-`description` of `apps/landing/docs/index.md`, then one `## Documentation`
-section with one line per page, ordered by the `order` key that already drives
-the sidebar:
+`description` of `apps/landing/docs/index.md`, then one H2 per documentation
+section — the same four the sidebar draws — with one line per page inside it,
+ordered by the `order` key that already drives the sidebar:
 
 ```
 - [Install](https://hearthscale.com/docs/install/index.md): Download, install, first run, what goes where, uninstall.
@@ -641,7 +648,7 @@ Entries link the **twin**, not the page, which saves an agent a hop through HTML
 it cannot use. There is no `## Optional` section: seventeen pages are all
 primary. The blockquote is never invented by the build and never copied from the
 marketing page's own description, which prices the product; it is the index
-page's `description`, which the copy slice writes.
+page's `description`, written with the index page in slice 2.
 
 **`llms-full.txt`** is every twin, in `order`, joined by a blank line, `---` and
 a blank line, with one substitution on each section's first line: `# {title}`
@@ -657,12 +664,13 @@ the article header carries one plain `Markdown` anchor pointing at `index.md`,
 relative, so it also resolves inside a copied offline tree. Both work with
 JavaScript off.
 
-**No copy button.** LM Studio draws one, and it is the only part of its page
-that needs JavaScript. The stated purpose is that an agent can parse the page,
-and an agent fetches a URL rather than pressing a button; a human follows the
-`Markdown` link. A clipboard button would be the only script on a documentation
-page and would cost the crawlable, previewable, offline-copyable properties that
-the zero-JavaScript rule buys. It is open question 2.
+**No copy button. Decided 2026-09-06.** LM Studio draws one, and it is the only
+part of its page that needs JavaScript. The stated purpose is that an agent can
+parse the page, and an agent fetches a URL rather than pressing a button; a human
+follows the `Markdown` link. A clipboard button would be the only script on a
+documentation page and would cost the crawlable, previewable, offline-copyable
+properties that the zero-JavaScript rule buys. The page copies LM Studio's
+structure and its URL contract; the button is the one control it does not copy.
 
 **Nothing outside `/docs/` gets a twin.** The reserved `/legal/` namespace
 publishes in one representation only, so there is never a question of which copy
@@ -727,27 +735,32 @@ per feature.
 The set is the client **the launch ships**, not the client on this branch today,
 so it carries the surfaces the sibling launch plans add. The "Owner" column names
 the plan whose wording the page waits on; a page with no owner is written from
-the shipped UI.
+the shipped UI and from canon. **No page waits on Simon**: the index and the
+privacy page are written from `PLATFORM.md`, and the marketing page they sit
+beside is not this plan's.
 
-| URL | What it holds | Anchors that are contract | Owner |
-| --- | --- | --- | --- |
-| `/docs/` | What Hearthscale is, what it does on the user's machine, and where to start. It does **not** describe the three programs: `PLATFORM.md` §1 says "99% of people never learn that three programs exist" | — | Simon (copy) |
-| `/docs/install/` | Download for Windows, macOS and Linux, install, first run and its onboarding, what goes where, uninstall | — | plan 10, plan 12 |
-| `/docs/conversations/` | Starting and renaming a session, generated titles, projects, pins and archive, the composer and its `+` menu, attachments, Regenerate and Edit, branches and fork | — | — |
-| `/docs/panels/` | The browser panel and its tabs, the files panel, the diff panel, the terminal panel, and the sidebar. The diff section carries the one line that says **`git` is the user's own prerequisite**: a machine with no `git` on PATH gets a named error in the panel, and installing `git` is the reader's step, not something the product runs | — | plan 06 (diff and terminal tabs) |
-| `/docs/models/` | What runs on the hardware, the bundle, loading, how a cloud model an app declares is marked, and how a model is chosen | `device` | plan 02 |
-| `/docs/apps/` | What an app is, installing one, the enable card, workspaces and projects. Ash, the chat app, is installed from the marketplace like any other app | — | plan 07 |
-| `/docs/connectors/` | What a connector is, installing one, attaching it to an app, what a connector may do, and what a **plugin** is — an app that publishes a connector with no agent and no main view | `plugins` | plan 07 |
-| `/docs/marketplace/` | The Marketplace page: what the registry lists, installing from it, publishing to it, and what an install does not grant | — | plan 07 |
-| `/docs/skills/` | What a skill is and where it comes from | — | plan 08 (the page), plan 04 (the concept) |
-| `/docs/permissions/` | Silent reads and consented mutations, the cards, the three levels, the sandbox on each platform, the terminal grant, the authority log | `sandbox`, `skip` | plan 05 (+ plan 06 for the terminal grant) |
-| `/docs/schedules/` | What a schedule is, who creates one, how to revoke it | — | — |
-| `/docs/appearance/` | Scheme, colourways, the maker, icon sets, themes, fonts, glass, sizes | — | plan 09 (themes) |
-| `/docs/keyboard/` | The five commands in `shell/keybindings.ts`, their combinations on each platform, and how to change one | — | — |
-| `/docs/settings/` | The settings mode, its nav groups and its search, and the Updates section: the version, Check now, Download, Restart. Launch at startup and Start minimized are the two rows that stay **designed and not built** — rule 22 forbids marketing a compromise as the design | — | plan 10 (Updates), plan 08 (groups) |
-| `/docs/account/` | Signing in, linking a computer, the account menu on the title bar, and what an account is not needed for | — | plan 03 |
-| `/docs/privacy/` | What leaves the machine, and when. Product behaviour only; the legal policy lives at `/legal/privacy/` | — | Simon |
-| `/docs/troubleshooting/` | The client cannot reach the daemon; `hearthscale doctor` and `hearthscale logs`; where the log file is on each platform | — | — |
+Four sections, in this order, and every page carries the name of its own in front
+matter:
+
+| URL | Section | What it holds | Anchors that are contract | Owner |
+| --- | --- | --- | --- | --- |
+| `/docs/` | Start here | What Hearthscale is, what it does on the user's machine, and where to start. It does **not** describe the three programs: `PLATFORM.md` §1 says "99% of people never learn that three programs exist" | — | — |
+| `/docs/install/` | Start here | Download for Windows, macOS and Linux, install, first run and its onboarding, what goes where, uninstall | — | plan 10, plan 12 |
+| `/docs/account/` | Start here | Signing in, linking a computer, the account menu on the title bar, and what an account is not needed for | — | plan 03 |
+| `/docs/conversations/` | Everyday use | Starting and renaming a session, generated titles, projects, pins and archive, the composer and its `+` menu, attachments, Regenerate and Edit, branches and fork | — | — |
+| `/docs/panels/` | Everyday use | The browser panel and its tabs, the files panel, the diff panel, the terminal panel, and the sidebar. The diff section carries the one line that says **`git` is the user's own prerequisite**: a machine with no `git` on PATH gets a named error in the panel, and installing `git` is the reader's step, not something the product runs | — | plan 06 (diff and terminal tabs) |
+| `/docs/apps/` | Everyday use | What an app is, installing one, the enable card, workspaces and projects. Ash, the chat app, is installed from the marketplace like any other app | — | plan 07 |
+| `/docs/schedules/` | Everyday use | What a schedule is, who creates one, how to revoke it | — | — |
+| `/docs/marketplace/` | Extending | The Marketplace page: what the registry lists, installing from it, publishing to it, and what an install does not grant | — | plan 07 |
+| `/docs/connectors/` | Extending | What a connector is, installing one, attaching it to an app, what a connector may do, and what a **plugin** is — an app that publishes a connector with no agent and no main view | `plugins` | plan 07 |
+| `/docs/skills/` | Extending | What a skill is and where it comes from | — | plan 08 (the page), plan 04 (the concept) |
+| `/docs/models/` | Extending | What runs on the hardware, the bundle, loading, how a cloud model an app declares is marked, and how a model is chosen | `device` | plan 02 |
+| `/docs/settings/` | Settings and privacy | The settings mode, its nav groups and its search, and the Updates section: the version, Check now, Download, Restart. Launch at startup and Start minimized are the two rows that stay **designed and not built** — rule 22 forbids marketing a compromise as the design | — | plan 10 (Updates), plan 08 (groups) |
+| `/docs/appearance/` | Settings and privacy | Scheme, colourways, the maker, icon sets, themes, fonts, glass, sizes | — | plan 09 (themes) |
+| `/docs/keyboard/` | Settings and privacy | The five commands in `shell/keybindings.ts`, their combinations on each platform, and how to change one | — | — |
+| `/docs/permissions/` | Settings and privacy | Silent reads and consented mutations, the cards, the three levels, the sandbox on each platform, the terminal grant, the authority log | `sandbox`, `skip` | plan 05 (+ plan 06 for the terminal grant) |
+| `/docs/privacy/` | Settings and privacy | What leaves the machine, and when. Product behaviour only; the legal policy lives at `/legal/privacy/` | — | — |
+| `/docs/troubleshooting/` | Settings and privacy | The client cannot reach the daemon; `hearthscale doctor` and `hearthscale logs`; where the log file is on each platform | — | — |
 
 `/docs/privacy/` is the highest-leverage page. It is what a sceptical reader
 opens first.
@@ -765,8 +778,9 @@ tier, a device limit, a store or marketplace fee, an SDK, or a roadmap promise.*
 §14 leaves every number open. A free-for-local-use claim is allowed only as a
 quotation of a canon sentence — "no online sign-in is required for local use" —
 and never as a price. The marketing page's own "Personal use is free", "Up to 3
-devices" and "Pricing per seat" are placeholder copy that the copy slice
-replaces; they are not a source the documentation may copy from.
+devices" and "Pricing per seat" are placeholder copy that the site redesign
+replaces after the build; they are not a source the documentation may copy from,
+and the documentation does not wait for them either.
 
 **Platform differences are stated on the page that carries them, because all
 three platforms ship at launch.** `/docs/keyboard/` prints each combination in
@@ -779,32 +793,79 @@ placeholder "`<data root>`" that no reader can act on. `/docs/install/` carries
 one section per platform, and `/docs/permissions/` states what the sandbox
 enforces on each — the providers differ, the promise does not.
 
+**All three platforms are written now, and two of them are checked twice.**
+Decided 2026-09-06: no page waits for a macOS or a Linux machine. The macOS and
+Linux sections are written from the source that produces the difference —
+`shell/keybindings.ts:82-85`, `packages/platform/src/paths.ts:9-23`, and the
+installer and sandbox facts plans 10 and 05 fix — and every command in them is
+checked as far as this machine allows: Linux under WSL2 and a Hyper-V guest,
+macOS by reading the code path that produces the string, because nothing here
+runs macOS. Simon then walks each page on the real Mac and the real Linux box and
+the corrections land as an edit to one markdown file. A page that a check cannot
+reach says what the software does, never a hedge: rule 22 forbids marketing a
+compromise as the design, and "may differ on your platform" is one.
+
 `hearthscale` is on the user's PATH after an install, so
 `/docs/troubleshooting/` opens with `hearthscale doctor` and `hearthscale logs`
 (`apps/hearthp/src/cli.ts:499-504`) before it describes a log path at all.
 
-Front matter is three keys and no more:
+Front matter is four keys and no more:
 
 ```yaml
 ---
 title: Permissions
 description: What asks, what runs silently, and how to change it.
-order: 60
+section: Settings and privacy
+order: 150
 ---
 ```
 
-`order` drives the sidebar, the index list, prev/next, and the order of both
-`llms.txt` and `llms-full.txt`. `description` is the meta description, the
-twin's blockquote and the `llms.txt` note. There is no `updated` key: a stale
-date is worse than no date.
+`order` is one global sequence: it drives the sidebar, the index list, prev/next,
+and the order of both `llms.txt` and `llms-full.txt`. `section` groups the
+sidebar rows and names one of the four above; a section sits where its first page
+sits, so there is one ordering source and never two that can disagree.
+`description` is the meta description, the twin's blockquote and the `llms.txt`
+note. There is no `updated` key: a stale date is worse than no date.
 
-### Finding a page is the sidebar, not a search engine
+### The page's shape is `lmstudio.ai/docs`'s shape
 
-Every page draws the full page list in its sidebar, ordered by `order`, and its
-own headings in a table of contents. With seventeen pages that is the complete
-answer, and it costs no JavaScript, no index and no binary.
+**Decided 2026-09-06.** `DocPage` lays a documentation page out the way LM
+Studio's does — the four regions
+`_research/ext-docs-markdown-sites.md` §1.8 measures — and the structure is part
+of the decision, not the template's private business:
 
-Search returns when the page count makes a list stop working. The trigger,
+| Region | What it holds |
+| --- | --- |
+| the band | `DocsHeader`: the lockup, linking `/` |
+| the left column | the whole documentation tree — every section, and every page inside it — with the current page marked. Not the current section only |
+| the middle column | the article: the `<h1>` from the front matter's `title`, the `Markdown` link, then the rendered body |
+| the right column | **On this page**: the article's `##` and `###` headings, as anchors |
+| the article foot | previous and next, in `order` |
+| the page foot | `SiteFooter`, shared with the marketing page |
+
+Four differences from LM Studio, each deliberate. Two are forced by the
+zero-JavaScript rule. The on-this-page column **does not follow the reader** — a
+scroll-spy that highlights the heading in view is a script, and a static list of
+anchors is the whole of what the column is for. And below the width where three
+columns stop fitting, the two navigation columns **stack**, the tree above the
+article and the on-this-page list below it, because a drawer that opens and
+closes is a script too; LM Studio instead hides its right column outright
+(`max-xl:hidden`, §1.8). Nothing is hidden at any width here.
+
+The other two are additions. The left column carries the **whole** tree, where
+LM Studio's carries the current top-level section only and puts the rest behind
+a control that opens a dialog (§1.8) — seventeen pages fit, and a reader should
+never need a script to learn what else exists. And both feet are ours: LM Studio
+serves no previous/next pair and no `<footer>` element at all, while a page set
+with one `order` has an obvious next page and one site footer to share.
+
+The left column is sections and pages, so the sidebar reads as a structure rather
+than a list of seventeen. The four sections are the ones the launch page set
+fixes, and a page's `section` key puts it in one.
+
+**There is no search field.** LM Studio has one; with seventeen pages, all of
+them in the sidebar of every page, an index and a hydrated island buy nothing.
+Search returns when the page count makes a full list stop working. The trigger,
 recorded in `SOMEDAY.md`, is about thirty pages, and it is the same trigger as
 the in-client help popover, because both would read the same static index.
 
@@ -1007,7 +1068,7 @@ In `apps/landing`, deleted outright:
 
 - `src/RoadmapPage.tsx` and the `/roadmap` route and header link. Its `<main>`
   is empty; under rule 2 that is dead code. If a roadmap ships it comes back as
-  a marketing page with content in it, written in the copy slice. The decision
+  a marketing page with content in it, in the site redesign. The decision
   to drop it is recorded in `SOMEDAY.md` with its trigger, so it does not vanish
   from canon. The Roadmap link is the fourth in the burger menu, so
   `site.css:167-169`'s `.site .site-menu.is-open > a:nth-child(4)`
@@ -1077,9 +1138,10 @@ are not a repository concern at all.
 Named but **not owned by this plan**: `web/brand/social-preview.html:143`'s
 `curl -fsSL hearthscale.com/install | sh` line, which advertises an install
 script that does not exist, and `apps/inference/hearthd/src/link.rs:14`'s dead
-default host. The `app.hearthscale.com` links in `SiteHeader`, `download.ts` and
-`PlanCard`, and the placeholder marketing copy, are the copy slice's, at the end
-of this plan's build order.
+default host. `download.ts`'s session branch and its two-platform link set are
+plan 10's, with the public release URLs. The `app.hearthscale.com` links in
+`SiteHeader` and `PlanCard`, the pricing section, the hero, the steps and the FAQ
+are the site redesign's, which happens after the build.
 
 ### What this plan does not build
 
@@ -1115,6 +1177,14 @@ of this plan's build order.
 - **No deploy pipeline.** The site deploys from `main`'s pipeline once the
   branch merges, and restoring and rewriting that pipeline is plan 10's slice.
   This plan states what the image must contain, and verifies the live result.
+- **No marketing copy, and no change to the marketing page beyond dead code.**
+  Decided 2026-09-06: `App.tsx`'s hero, steps, FAQ and pricing section are
+  replaced whole — design and content — after the build, by Simon. Rewriting them
+  now would be work thrown away, and the documentation does not depend on them:
+  it is forbidden to state a price, so the two surfaces cannot contradict each
+  other through anything this plan writes. What the launch needs from the origin
+  is the documentation tree, which is this plan, and the public download URL,
+  which is plan 10's.
 
 ### Process boundaries
 
@@ -1139,8 +1209,13 @@ row.
   all three platforms, and plan 10 also replaces the General page's updates row
   with a built Updates section, so `/docs/settings/` waits on it too.
 - **Onboarding**, plan 12, owns the first run: the account step with its Skip
-  button, and installing Ash from the marketplace. `/docs/install/` describes
-  that flow rather than inventing one.
+  button, and installing Ash from the marketplace. Onboarding and the installer
+  are one designed surface, so `/docs/install/` describes the installer's own
+  walk-through rather than inventing one, and it waits for that design on all
+  three platforms.
+- **The public download URL** is plan 10's, with the release assets. The site's
+  own way in from the marketing page — a Docs entry in its header — belongs to
+  the redesign that replaces that page after the build.
 - **Accounts and pairing** owns `/docs/account/`, the title bar's Profile
   button, and the sign-in the approval page carries. The site links none of it
   once the download is public, and the documentation never waited on it:
@@ -1162,7 +1237,7 @@ that can carry depth, so no plan needs to add a second line to a settings row. A
 build that refuses to ship a link to a page that does not exist, and a typecheck
 that refuses a settings page with no documentation. A place for the user-facing
 half of every other plan. A truthful 404, with a truthful status. And a
-marketing page that says what the product is.
+documentation tree the site redesign inherits rather than has to invent.
 
 ## Build order
 
@@ -1204,16 +1279,20 @@ Changes: add `remark-heading-id`, `rehype-slug`, `rehype-autolink-headings`,
 `remark-gfm` to `apps/landing/package.json` — the last four and `js-yaml` are
 already resolved in the lockfile, the first four are new. New
 `src/docs/markdown.ts` (front matter split plus `js-yaml`, then the pipeline
-with `remark-heading-id` before `remark-rehype`), `src/docs/DocsHeader.tsx`,
-`src/docs/DocPage.tsx` (with the `Markdown` link in the article header),
+with `remark-heading-id` before `remark-rehype`), `src/docs/DocsHeader.tsx` (the
+lockup, linking `/`, and nothing else), `src/docs/DocPage.tsx` — the four regions
+the design fixes: the tree of sections and pages, the article with its `Markdown`
+link, the on-this-page column, and prev/next above `SiteFooter` —
 `src/docs/prerender.tsx`, `vite.docs.config.ts` (SSR, `outDir: 'dist-ssr'`),
 `scripts/build-docs.mjs` (the SSR run, the head written out, the manifest read
 for `src/main.tsx`'s `css` array, and `index.md` beside every `index.html`).
 `vite.config.ts` gains `build.manifest: true`. `tsconfig.json`'s `include` gains
 `vite.docs.config.ts`. `.gitignore` gains `dist-ssr/`. `package.json` gains the
-`docs` script and calls it from `build`. New `docs/index.md` — the page list
-only; its opening paragraph and its `description` are written in the copy slice
-— and `docs/keyboard.md`, which prints both renderings of every combination. New
+`docs` script and calls it from `build`. New `docs/index.md`, written in full —
+its opening paragraph and its `description` say what Hearthscale is and what it
+does on the user's machine, from `PLATFORM.md` §1 and never from the marketing
+page, and the `description` is also `llms.txt`'s blockquote — and
+`docs/keyboard.md`, which prints both renderings of every combination. New
 `.hs-doc` block in `packages/ui/src/theme.css`, with `packages/ui/CLASSES.md`
 and `.design-sync/config.json` updated in the same commit and `packages/ui`
 rebuilt; new `.docs-nav` block in `src/app/app.css`, which takes no `CLASSES.md`
@@ -1228,10 +1307,11 @@ the response header: `text/markdown; charset=UTF-8`, the body byte-identical to
 the source under its injected title and description. Open
 `/docs/keyboard/#<some-heading>` cold and confirm the heading sits at the top of
 the viewport with nothing over it. Confirm a heading written `## X {#y}` shows
-"X" and carries `id="y"`. Resize to **390 px wide** and confirm every chrome link
-is still visible, wrapped onto a second line, with no burger and nothing hidden.
-Disable JavaScript and reload: the page is unchanged and every chrome link still
-navigates. Delete `dist/.vite/manifest.json` and run
+"X" and carries `id="y"`. Resize to **390 px wide** and confirm the three columns
+stack — the tree above the article, the on-this-page list below it — with no
+burger, no drawer and nothing hidden. Disable JavaScript and reload: the page is
+unchanged, the lockup still navigates home, and every sidebar and on-this-page
+link still works. Delete `dist/.vite/manifest.json` and run
 `pnpm --filter @hearthscale/landing docs`: it fails naming the manifest rather
 than emitting an unstyled page.
 
@@ -1311,8 +1391,9 @@ already carries the duplicate signal.
 Verify: build and serve. `/sitemap.xml` lists every docs URL exactly once, each
 with a trailing slash, and does not list the 404 page; `/robots.txt` names the
 sitemap; `/llms.txt` is `text/plain; charset=UTF-8`, opens with the project
-heading and the index page's description as its blockquote, and every link in it
-resolves to a file; `/llms-full.txt` carries every page in `order`, each section
+heading and the index page's description as its blockquote, carries one H2 per
+documentation section in the sidebar's order, and every link in it resolves to a
+file; `/llms-full.txt` carries every page in `order`, each section
 headed by a link to its canonical page.
 
 **8. `app.schema.json` at its `$id`.** `[agent]`
@@ -1362,11 +1443,20 @@ written where, and how to uninstall. `/docs/troubleshooting/` opens with
 each platform, never the placeholder "`<data root>`". `/docs/privacy/` describes
 what leaves the machine and when, and nothing about what the company undertakes.
 Why blocked: there is no installer, no uninstaller and no first-run flow to
-describe; plan 10 builds the first and plan 12 designs the second.
-Verify: read all three against `PLATFORM.md` §1, §4.4 and §9 line by line, and
-against the writing rule; install on each platform and follow the install page
-step by step; open `/docs/privacy/` from the client and confirm it answers the
-question the Permissions page raises.
+describe; plan 10 builds the first and plan 12 designs the second, and the two
+are one surface, so the install page describes one walk-through and not two.
+**Not blocked on a Mac or a Linux machine**: all three sections are written now.
+Verify, in two passes. Now: read all three against `PLATFORM.md` §1, §4.4 and §9
+line by line and against the writing rule; install on Windows and follow the
+Windows section step by step; run the Linux section's commands — the package
+install, the PATH link, the log path, `hearthscale doctor` — under WSL2 and
+again in a Hyper-V guest, which is where the AppImage and the desktop entry
+behave like a real desktop; check every macOS string against the source that
+produces it (`packages/platform/src/paths.ts:9-23`, `shell/keybindings.ts:82-85`)
+because no macOS runs here. Open `/docs/privacy/` from the client and confirm it
+answers the question the Permissions page raises. Later, Simon: install on the
+real Mac and the real Linux box, follow each section end to end, and report the
+lines that are wrong; each correction is one markdown edit and one rebuild.
 
 **11. The build-time link check.** `[agent]`
 Goal: a link the client will ship cannot point at a page or an anchor that does
@@ -1403,95 +1493,42 @@ with nothing over it. Fetch one `index.md`, `/llms.txt`, `/llms-full.txt` and
 `/app.schema.json` and read each content type. Check that `/docs/nonsense/` and
 `/docs/nonsense/index.md` both answer **404**, not the marketing hero at 200.
 Check that the docs HTML is served compressed. A green deploy workflow is not
-proof: poll a `/docs/` URL, which no earlier image has ever had.
-**This slice is the release gate for slices 5 and 6.**
-
-**13. The site's copy pass, and the way in from the marketing page.**
-`[needs Simon]`
-Goal: one origin, one story — the marketing page says what the product is, and
-links the documentation.
-Why Simon: the words are his. The hero, the steps and the FAQ still sell the
-deleted relay product (`App.tsx:848-855`, `:1191-1192`), the FAQ claims "macOS
-and Windows, with Linux coming soon" (`:915`) when all three ship, and the FAQ
-and the plan cards price a product whose numbers canon leaves open (`:920`,
-`:1021-1050`). Open question 1 is the decision this slice waits on.
-Changes: the hero, the steps and the FAQ rewritten; the pricing section and its
-header link resolved by open question 1; the download page pointed at the public
-release asset for the visitor's platform, with `download.ts:26-28` no longer
-handing a Linux visitor the macOS build and no sign-in branch, since the
-download is public; the `app.hearthscale.com` links in `SiteHeader` and
-`download.ts` removed with `better-auth` and `src/app/auth-client.ts`, because
-after a public download nothing on the site needs a session; a "Docs" entry in
-`SiteHeader.tsx`'s `LINKS` pointing at `/docs/`, mirrored in `DocsHeader`; one
-contact line in `SiteFooter`; and `docs/index.md`'s opening paragraph and
-`description`, which is also the `llms.txt` blockquote.
-Verify: build and serve; the header link works from `/`, and the docs chrome's
-links work from a docs page and carry the same set. Read the hero, the steps and
-the FAQ beside `/docs/install/` and confirm they say the same thing about
-platforms, about sign-in and about price. Confirm `/llms.txt`'s blockquote is
-the index page's description and names no price. Confirm the landing makes no
-network call on a cold load.
+proof: poll a `/docs/` URL, which no earlier image has ever had. The client half
+of that walk is done from the Windows client; Simon repeats it from the macOS and
+the Linux client when he checks those installs, and a URL that resolves on one
+platform resolves on all three, so what he is checking is the client's link and
+not the host's.
+**This slice is the release gate for slices 5 and 6.** With plan 10's release
+assets it is also the whole of what the origin owes the launch: the documentation
+tree and the download URL.
 
 ## Open questions for Simon
 
-1. **What does the marketing page say at launch, and does the Pricing section
-   survive?**
-   Blocks: slice 13, and with it the Docs link from the marketing header.
-   Why it matters: the documentation and the marketing page sit on one origin
-   and a reader treats them as one voice. Today the FAQ answers "Which platforms
-   are supported?" with "macOS and Windows, with Linux coming soon"
-   (`App.tsx:915`) while all three ship; the FAQ and the plan cards price the
-   product ("Personal use is free. Pro and Enterprise are coming soon",
-   `App.tsx:920`; "Up to 3 devices", "Pricing per seat", `:1021-1050`) while
-   `PLATFORM.md` §14 leaves every number open and §1 marks the store and the
-   platform ambition Internal; and the hero and the steps still sell the deleted
-   relay product ("Log in to Hearthscale… use your AI elsewhere",
-   `App.tsx:848-855`, `:1191-1192`). The documentation is forbidden to state a
-   price, so if the site keeps one the two pages disagree by construction.
-   Recommended: **the hero, the steps and the FAQ are rewritten to the
-   local-first product on three platforms, with no price anywhere; the Pricing
-   section and its header link are deleted until pricing is decided; the FAQ
-   keeps "no online sign-in is required for local use" as its answer about cost
-   of entry.** The download page offers the right installer per platform, and
-   `Log in` leaves the site, because after a public download nothing on the site
-   needs a session.
-   Otherwise: a Pricing section stays, and it states a number this plan may not
-   repeat — so the two surfaces must be read side by side before either
-   publishes.
+**None.** The four this plan carried are decided, all on 2026-09-06:
 
-2. **Does a documentation page draw a "Copy Markdown" button?**
-   Blocks: nothing; it decides one control in the docs template, and it is
-   cheapest to settle before the pages publish in slice 2.
-   Why it matters: LM Studio draws one, and "i want the same" is the ask. But it
-   is the only part of their page that needs JavaScript, and a documentation
-   page here ships none — that rule is what makes the page crawlable,
-   previewable, readable with JavaScript off, and copyable into an installer
-   later. The stated purpose is that an agent can parse the page, and an agent
-   fetches a URL.
-   Recommended: **no button.** The plain `Markdown` link in the article header
-   and the `rel="alternate"` line in the head give an agent everything and a
-   human one click.
-   Otherwise: about twelve lines of inline script on every documentation page,
-   and "no script tag of any kind" stops being a property the build can check.
-
-3. **Is `https://hearthscale.com/app.schema.json` served?**
-   Pending: Simon asked for an explanation; the recommended answer is applied
-   provisionally.
-   Blocks: nothing — slice 8 is written to the recommended answer.
-   Why it matters: `packages/app-sdk/app.schema.json:3` sets that `$id` and
-   `tools/create-hearthscale-app/index.mjs:25` writes it into every scaffolded
-   manifest, so an editor fetching it today gets the site's `index.html` and
-   reports a parse error.
-   Recommended: **serve it**, copied out of `packages/app-sdk/` by
-   `scripts/build-docs.mjs` at build time so there is one source of truth. A
-   JSON file nobody links is not public communication, so §1's internal marking
-   is not touched.
-   Otherwise: the scaffolder stops writing a `$schema` that cannot resolve.
+- **The marketing page and its Pricing section.** Out of scope. The whole site
+  is replaced, in design and in content, after the build; this plan writes no
+  marketing copy and touches `App.tsx` not at all. The copy pass has left the
+  build order and sits in Deferred with that trigger.
+- **A "Copy Markdown" button.** No. The `Markdown` link in the article header and
+  the `rel="alternate"` line in the head deliver the whole stated purpose, and a
+  documentation page ships no script. The rest of `lmstudio.ai/docs`'s shape —
+  the sections-and-pages sidebar, the article column, the on-this-page column,
+  the page footer — is copied.
+- **`https://hearthscale.com/app.schema.json`.** Served, copied out of
+  `packages/app-sdk/app.schema.json` by `scripts/build-docs.mjs` so there is one
+  source of truth. Slice 8 was already written to it.
+- **macOS and Linux.** Written now, checked as far as this machine allows, and
+  verified by Simon on the real machines afterwards. No page and no slice waits
+  for a machine.
 
 ## What the older documents say that this plan supersedes
 
 Statements in the three older documents that this plan makes false. No wording
-is proposed for them here; the plan itself is the record.
+is proposed for them here; the plan itself is the record. When the launch plan is
+approved `PLATFORM.md` and `DESKTOP.md` are archived under `docs/archive/` and
+`docs/launch/` becomes canon (decided 2026-09-06), so this list is what the
+archive note has to carry for this plan.
 
 **`docs/PLATFORM.md`**
 
@@ -1523,9 +1560,10 @@ is proposed for them here; the plan itself is the record.
 
 - Lines 165-167, "The landing site's outstanding work. Real marketing copy (the
   mockup text is placeholder), self-hosted fonts, the `www` redirect, and the
-  removal of the link to the deleted web app." Slice 1 removes the dead link and
-  slice 13 writes the real copy, so two of the four items are no longer
-  deferred; self-hosted fonts and the `www` redirect stand.
+  removal of the link to the deleted web app." Slice 1 removes the dead link, so
+  one of the four items is no longer deferred. Real marketing copy, self-hosted
+  fonts and the `www` redirect stand, and the copy entry grows: the site is
+  redesigned whole after the build, not edited.
 
 **`AGENTS.md`**
 
@@ -1536,6 +1574,7 @@ is proposed for them here; the plan itself is the record.
 
 | Left out | Trigger that brings it back |
 | --- | --- |
+| The site's copy pass — the hero, the steps, the FAQ, the pricing section, the footer's contact line, and the Docs entry in the marketing header that is the way in from `/` | The build is done and Simon redesigns the site, in design and in content. The documentation tree and the download URL are what the origin owes the launch; the marketing words are not, and rewriting them before the redesign is work thrown away |
 | Search across the documentation, and the Pagefind index behind it | About thirty pages, so a full page list in the sidebar stops being a complete answer |
 | A help popover and a `help.open` keybinding inside the client | The same thirty pages; it reads the same static index |
 | A "Copy Markdown" button on a documentation page | The deferred search lands, which is the page's first script anyway, so the zero-JavaScript property is already spent |
@@ -1551,5 +1590,5 @@ is proposed for them here; the plan itself is the record.
 | Screenshots and short recordings in the pages | The UI stops moving; every image is a maintenance cost that the stale-note rule punishes |
 | A "Report a problem" route inside the client | `SOMEDAY.md`'s feedback entry gets its server, its public list and its moderation answer |
 | Legal copy under `/legal/` | Simon writes it; the namespace is reserved now so `/docs/privacy/` never has to move |
-| A roadmap page | The copy slice has a roadmap worth reading; it returns as a marketing page with content in it, not as chrome |
+| A roadmap page | The site redesign has a roadmap worth reading; it returns as a marketing page with content in it, not as chrome |
 | Analytics of any kind | Never, unless a decision reverses "no telemetry, ever"; Cloudflare already gives request counts with no client beacon |

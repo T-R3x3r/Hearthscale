@@ -1,8 +1,8 @@
-# 12 — Onboarding and the first run
+# 12 — The installer and onboarding, one designed surface
 
-Planned 2026-09-05. Branch `feat/greenfield`, HEAD `60e9f49`. This is a plan. It
-contains no implementation code. Simon reads and amends it before any build
-starts.
+Planned 2026-09-05, revised 2026-09-06. Branch `feat/greenfield`, HEAD
+`0002c8d`. This is a plan. It contains no implementation code. Simon reads and
+amends it before any build starts.
 
 ---
 
@@ -25,14 +25,20 @@ starts.
 > by default but in the onboarding we make people download it from the app store
 > to make sure this is understood, thats the best solution tbh
 
+> ohh I want to combine them, I want a fully custom installer too, which fits our
+> design, so not just an NSIS installer default but a fully styled installer than
+> while downloading walks through onboarding, I'll design this when we get to it
+
 **This plan is deliberately thin, and that is the decision.** Before 2026-09-05
 no plan owned first-run onboarding: plan 01 handed the bundle step to plan 10,
 plan 10 said plainly that it does not invent an owner, and plan 03 and plan 05
 each waited on an onboarding that did not exist. Onboarding is now plan 12, the
-last plan. It does **not** design the flow. Simon draws the steps, their order
-and their words by hand, together with the installer. What this plan does is name
-the steps that are already known, say which other plan must leave each one
-reachable and consented, and state the constraints his design cannot break.
+last plan, and on 2026-09-06 the installer joined it: the two are one designed
+surface with two hosts. This plan still does **not** design the flow. Simon
+draws the steps, their order and their words by hand. What this plan does is
+name the steps that are already known, say which other plan must leave each one
+reachable and consented, fix where the boundary between the two hosts falls,
+and state the constraints his design cannot break.
 
 ---
 
@@ -40,9 +46,9 @@ reachable and consented, and state the constraints his design cannot break.
 
 Sources: `docs/PLATFORM.md` §3.5, §14 and §15; `_research/codebase-canon-digest.md`
 §§ on §3.5 and §14; `_research/codebase-desktop-shell.md`;
-`_research/ext-sandbox-mac-linux.md` §4.4; and the launch plans 01, 03, 04, 05,
-07 and 10. Every file and line below was re-read in the repository at HEAD
-`60e9f49`.
+`_research/ext-sandbox-mac-linux.md` §4.4; `_research/ext-custom-installers.md`;
+and the launch plans 01, 03, 04, 05, 07 and 10. Every file and line below was
+re-read in the repository at HEAD `0002c8d`.
 
 **The client has no first-run flow.** Nothing under `apps/desktop` draws a
 welcome, a step list, a skip or a progress screen. An installed build opens on an
@@ -67,21 +73,31 @@ marketplace is plan 07's surface (07-7) over its install path (07-6) and its see
 (07-3). The bundle choice is plan 01 slice 13 over slice 1's hardware survey.
 
 **One piece of shipped code already assumes onboarding exists.**
-`packages/platform/src/boot.ts:280-287` enables the chat app on first boot, with
+`packages/platform/src/boot.ts:281-288` enables the chat app on first boot, with
 the comment "The chat app ships enabled: its enable card belongs to onboarding,
-and installing the product is the consent that covers it." Ash is no longer a
-bundled app (Q69), so both the block and its reasoning stop being true.
+and installing the product is the consent that covers it." Ash is not a bundled
+app (Q69), so both the block and its reasoning are false.
 
 **Canon promises a flow that nothing builds.** `PLATFORM.md:271-276` fixes five
 ordered first-run steps; `PLATFORM.md:2201-2203` keeps their design pass "blocked
 on a human"; §15 rule 16 (`:2250`) requires that every unavoidable first-run flow
-has a scratch profile; §15 rule 17 (`:2251`) requires that "offline", "preparing"
+has a scratch profile; §15 rule 17 (`:2252`) requires that "offline", "preparing"
 and "empty" are three states a user can tell apart.
 
 **There is no installer at HEAD.** `apps/desktop/package.json` names no
-`electron-builder` configuration; plan 10 slice 4 builds the first one, and plan
-10 already decides that first-run onboarding runs in the client, not in the
-installer.
+`electron-builder` configuration; plan 10 slice 4 builds the NSIS package that
+becomes the payload.
+
+**The technology for a styled installer is already in the tree.**
+`apps/inference/shell` is a Tauri 2 application — `Cargo.toml:11` and `:17` — that
+renders `apps/inference/shell/ui`, whose `package.json:12` depends on
+`@hearthscale/ui` at `workspace:*`; its bundler is idle at `tauri.conf.json:26`
+(`bundle.active: false`) only because nothing packages it yet.
+`_research/ext-custom-installers.md` §5.1 measures that UI's whole build — React
+and the design system included — at **213 KB**, and §3.5 establishes the fact
+that makes the design safe: running the NSIS package with `/S` is the identical
+command `electron-updater` issues for every update, on the same file, for the
+life of the product.
 
 ---
 
@@ -89,26 +105,75 @@ installer.
 
 | Source | Access | What we take | Verified or inferred |
 | --- | --- | --- | --- |
+| **Firefox's stub installer** (`firefox-source-docs.mozilla.org`) | Mozilla's own source documentation | The proof that a real product draws its setup with the web platform: the stub's GUI is HTML and CSS rendered by an embedded browser control, one page per step, while the full package downloads. It is the shape of our Windows half, and `_research/ext-custom-installers.md` §2 finds the same pattern under Steam, Spotify and JetBrains Toolbox — a small signed program with its own UI fetches the real payload. | Verified from the stub installer GUI documentation. |
 | **Raycast** (`https://manual.raycast.com/quickstart`) | Published manual | The shape of the whole flow: seven short steps a user can leave at any point, one of which is **"Install an Extension"** — browse the store, install one, and the store is understood as the way software arrives. And the rule that the flow is replayable: a `Show Onboarding` command re-opens it for anyone who skipped a step. This is Simon's Ash step, already proven by somebody else. | Verified from the quickstart page and the settings manual. |
 | **Arc** (published reviews and the Browser Company's own onboarding) | Documents only | One thing, and we reject it: Arc's first window is a **mandatory** sign-up, and the loudest published complaint about Arc is exactly that — "even Google lets you use Chrome without signing up". It is the reason Simon's account step carries a Skip button and one benefit sentence rather than a wall. | Verified from published reviews and onboarding walkthroughs. No code. |
 | **Obsidian** (`https://obsidian.md/help/community-plugins`) | Published help | Two rules. Third-party software arrives behind an explicit act, and the warning is one plain sentence — "Community plugins run third-party code on your behalf that could potentially do harm." And the product is fully usable with no account at all. Our equivalent sentence is Ash's enable card, which already lists the disclosed facts. | Verified from the community-plugins help page. |
 | **LM Studio** | Published docs and `_research/ext-lmstudio.md` | The first window is the thing the product is for, not a form: no account, no sign-in, and one recommended model sized to the machine that the user presses to download. It is the model our survey-plus-bundle step already copies, and `_research/ext-lmstudio.md:753` is the same rule stated for settings — an advanced knob "does not belong in a first launch". | Verified from the docs and the research digest. |
-| **T3 Code** (`C:\Users\Bebob\AppData\Local\t3code-src`) | The owner's own tree | **No code, and one negative finding.** T3's "onboarding" modules (`apps/web/src/connection/onboarding.ts`, `apps/web/src/cloud/connectOnboarding.ts`) are connection pairing, not a welcome flow: the product Simon benchmarks against has no first-run tour at all. It is evidence that the flow must earn its place step by step, not that a tour is expected. | Verified by reading both files. |
+| **T3 Code** (`C:\Users\Bebob\AppData\Local\t3code-src`) | The owner's own tree | **No code, and one negative finding.** T3's "onboarding" modules (`apps/web/src/connection/onboarding.ts`, `apps/web/src/cloud/connectOnboarding.ts`) are connection pairing, not a welcome flow: the product Simon benchmarks against has no first-run tour at all. It is evidence that the flow must earn its place step by step. | Verified by reading both files. |
 
 **Not copied.** No product tour, no coach marks, no tooltips over a live UI, no
-video. Every source above teaches the same thing: a first run is a short series
-of real acts against the real product, and everything else is a settings page.
+video, and no installer chrome we did not draw — not NSIS `nsDialogs`, not a WiX
+managed bootstrapper in WPF, not Velopack's splash image
+(`_research/ext-custom-installers.md` §§1 and 4). Every source above teaches the
+same thing: a first run is a short series of real acts against the real product,
+and everything else is a settings page.
 
 ---
 
 ## Design
 
+### One flow, two hosts
+
+**Decided 2026-09-06.** The installer is a designed surface of ours and it is the
+**first half of this flow**. On Windows the download button hands the user a
+small signed bootstrapper of roughly five megabytes; it opens our own window
+within about a second, downloads the NSIS package while the user reads and
+answers the first steps, verifies its `sha512` against `latest.yml`, runs it with
+`/S`, launches the installed client, holds its window until the client's first
+window is up, and exits. The client's first window continues the same flow, in
+the same design, with the steps that need a running platform.
+
+`_research/ext-custom-installers.md` prices the five shapes a custom installer can
+take and recommends a Tauri bootstrapper — four to eight megabytes, rendering
+`packages/ui` unchanged. Which technology is finally used is **Q122**; the shape
+of the flow does not change with the answer.
+
+**Where the boundary falls.** Four steps cannot run before the platform runs: the
+account, the model bundle, Ash's marketplace install and Ash's enable card. Every
+other known step may live in either host, and Simon's design pass decides which.
+The installer additionally owns the one step the client can never show — where
+the program installs and where the data root is, over plan 10's install layout.
+**One step list, two entry points, no copy that branches on the host.**
+
+**Nothing is handed over, and that is the design's most important property.** C2
+already requires every step to read live state rather than remember a press, so
+the boundary needs no file, no step index and no recovery code: the client's flow
+opens at the first step whose live state is not yet true, and it reads the sandbox
+step as done because `sandboxSetup()` is idempotent and its status is readable
+through `GET /hello`. The bootstrapper passes the client it launches a single
+argument, and that argument is a hint for the window it opens, never a fact about
+the user.
+
+**One consequence, accepted rather than engineered away.** A user who declines the
+elevated sandbox step inside the installer meets it once more in the client,
+because live state cannot tell "declined" from "not yet done". The step is
+therefore worded as an offer rather than a re-ask. The alternative grows the
+single "first run seen" fact into a record of what the user refused, which is
+exactly the state C2 exists to prevent.
+
+**macOS and Linux keep their convention** — the DMG's drag to Applications, the
+single AppImage — and draw the whole flow inside the client, because a macOS
+downloader `.app` doubles the Developer ID signing and notarisation surface and
+Linux has no install step to decorate at all
+(`_research/ext-custom-installers.md` §§6 and 7). **Q123** confirms it.
+
 ### The steps that are known, and who lays the groundwork
 
-Simon's design pass decides the order, the words and which of these survive. What
-this plan fixes is that each one is **already reachable, already consented and
-already re-enterable** when the flow is built, so the flow is an arrangement of
-existing acts rather than a second implementation of them.
+Simon's design pass decides the order, the words, the host of each step and which
+of these survive. What this plan fixes is that each one is **already reachable,
+already consented and already re-enterable** when the flow is built, so the flow
+is an arrangement of existing acts rather than a second implementation of them.
 
 **1. The hardware survey and the model bundle. — plan 01.** Slice 1 builds the
 survey that reports per-engine compatibility; slice 13 fills `catalog.json`'s
@@ -117,25 +182,26 @@ tiers and is the slice whose goal is "what a first run actually downloads".
 presses (slice 5), the download is resumable, cancellable and disk-checked, a
 failure resets the row and says why, and the same choice is available afterwards
 in the dashboard. Onboarding offers the surveyed tier; it never picks one
-silently.
+silently. The step is client-side: it needs a running `hearthd`.
 
-**2. The sandbox step. — plans 05 and 10.** Plan 10 slice 6 signs the installer,
-which is what allows the elevated step to exist at all (Q84 answered yes), and
-the control itself is the Permissions page's **Set up (administrator)** button.
-*Groundwork:* `sandboxSetup()` stays idempotent and its status stays readable
-through `GET /hello`, so the flow can show the step as already done. The step is
-**Windows-only**: `_research/ext-sandbox-mac-linux.md:434-442` establishes that no
-macOS or Linux install exists and that the control must be **absent** there, not
+**2. The sandbox step. — plans 05 and 10.** Plan 10 slice 7 signs the payload and
+the bootstrapper, which is what allows the elevated step to exist at all (Q84
+answered yes), and the control itself is the Permissions page's **Set up
+(administrator)** button. *Groundwork:* `sandboxSetup()` stays idempotent and its
+status stays readable through `GET /hello`, so either host can show the step as
+already done. It is the one step whose natural home is the installer, where a
+user expects to be asked for administrator rights. The step is **Windows-only**:
+`_research/ext-sandbox-mac-linux.md:434-442` establishes that no macOS or Linux
+install exists and that the control must be **absent** there, not
 present-and-disabled. On Linux its nearest counterpart is a documented AppArmor
 command, which is plan 05's and plan 10's question, not the flow's.
 
 **3. The permission level's first appearance. — plan 05.** Q41 sets the level on
-a fresh install to `Manual`, and plan 05 states that onboarding decides whether a
-first run mentions the level at all. *Groundwork:* the level is a single dial the
-flow can read and describe but does not need to write, and the composer picker
-(05-9) is where a user meets it in normal use. If the flow mentions the level, it
-is one sentence next to the sandbox step, because the two answer the same
-question — what runs without asking.
+a fresh install to `Manual`. **Decided 2026-09-06 (Q119): the flow mentions the
+level in one sentence beside the sandbox step, and sets nothing.** The two answer
+the same user question — what runs without asking — and the level is properly met
+in the composer picker (05-9), where the work is. *Groundwork:* the level stays a
+single dial the flow can read and describe without writing.
 
 **4. The account step. — plan 03.** "Create an account", a **Skip** button, and
 one benefit sentence: easy remote compute setup. *Groundwork:* plan 03 must state
@@ -153,19 +219,23 @@ product argument behind it: Ash is an app like any other, and installing it from
 the marketplace is how a person learns that. *Groundwork plan 07 must leave:* the
 seed catalogue carries the GitHub connector **and Ash as its first app entry**
 (Q69), the Marketplace surface and the one-click install path work on a first run
-with no prior state, and `installBundledApps` installs only the schedules plugin
-and the browser — the sentence 07-11 writes and this step quotes unchanged, with
-Q109 the only thing that could add `bundled/github` to it. *Groundwork plan 04 must leave:* Ash lives in its own
-open-source repository and release, not in `bundled/`, and the app id is data
-that no client surface hardcodes.
+with no prior state, and `installBundledApps` installs **only the browser and the
+`schedules` plugin** — the sentence 07-11 writes and this step quotes unchanged.
+Q109 settles what does not join that list: Ash's own plugins, the GitHub
+pull-request plugin among them, are published by Ash's account as their own
+registry entries, and Ash's manifest `recommends` them, so one press offers Ash
+and its plugins in the same step (07-11's `recommends` attachment). *Groundwork
+plan 04 must leave:* Ash lives in its own open-source repository and release, not
+in `bundled/`, and the app id is data that no client surface hardcodes.
 
-**6. Ash's enable card. — plans 04 and 07.** The card is the consent for Ash's
-disclosed facts and it already exists for every other app.
-*Groundwork:* `packages/platform/src/boot.ts:280-287` — the block that enables
-`chat` on first boot, and its comment — is deleted by whichever of plans 04 and
-07 lands first after Ash leaves `bundled/`. Nothing may auto-enable an app the
-user installed by hand; that would be the product consenting on the user's
-behalf.
+**6. Ash's enable card. — plans 04 and 07.** **Decided 2026-09-06 (Q120): the
+step ends on the enable card**, drawn inside the flow exactly as it is drawn
+outside it. It is where an app's disclosed facts are listed, and the whole reason
+for the step is that Ash is an app like any other. *Groundwork:*
+`packages/platform/src/boot.ts:281-288` — the block that enables `chat` on first
+boot, and its comment — is deleted by whichever of plans 04 and 07 lands first
+after Ash leaves `bundled/`. Nothing may auto-enable an app the user installed by
+hand; that would be the product consenting on the user's behalf.
 
 ### The constraints the design cannot break
 
@@ -178,144 +248,145 @@ they could not change again.
 what is true — the sandbox status, the level, the account, the installed apps —
 rather than remembering that the user pressed something. The only thing written
 is that the first run has been seen. There is no step index and therefore no
-state to migrate, and the flow is resumable after a crash, a restart or a quit
-without a line of recovery code.
+state to migrate; the flow is resumable after a crash, a restart or a quit
+without a line of recovery code, and the installer-to-client boundary costs
+nothing.
 
 **C3. The flow consents to nothing.** The three consent moments inside it — the
 elevated sandbox step, the model download and Ash's enable card — are the same
 cards with the same words as outside it. `PLATFORM.md` §4.4's ladder does not
 gain an onboarding rung.
 
-**C4. It is a client surface, drawn from `packages/ui`.** §2 rule 13 lists the
-consumers that render outside the Electron client, and plan 10 strikes the
-installer from that list. The flow is not a fourth rendering surface.
+**C4. Both hosts draw from `packages/ui`.** The installer is one of the four
+consumers that render outside the Electron client (`PLATFORM.md:144-146`), and it
+renders the shipped design-system build rather than an imitation of it: 213 KB,
+measured (`_research/ext-custom-installers.md` §5.1). No second design vocabulary
+exists anywhere in the product's first minute.
 
 **C5. It is verified against a scratch profile**, per §15 rule 16, on every
-platform that ships (N1: Windows, macOS and Linux).
+platform that ships (N1: Windows, macOS and Linux). Windows is verified on the
+real machine; the client half is verified on a Linux guest as far as a guest can
+run it; macOS is verified by Simon on his own machine.
 
-**C6. A first run with no network is not designed here.** Ash is fetched, and so
-is a model bundle. What the flow shows when neither can be reached is **open
-question 1** — the plans must not invent a fallback, and shipping a hidden copy
-of Ash "just in case" would restore the bundled app Q69 removes. §15 rule 17
-bounds whatever Simon decides: "offline", "preparing" and "empty" are three
-states a user can tell apart.
+**C6. A first run with no network shows what it cannot reach, and invents
+nothing.** **Decided 2026-09-06 (Q107).** Ash is fetched and so is a model
+bundle, and a machine with no connection can complete neither. The Marketplace's
+Install refuses with one line — "Hearthscale needs a connection to install this"
+— the onboarding step says the same and offers **Try again**, and the product
+opens with no app installed, which every settings page must already read
+correctly. Nothing is bundled "just in case": a hidden copy of Ash inside the
+installer would restore the bundled app Q69 removes. §15 rule 17 is the bar —
+offline, preparing and empty are three distinguishable states — and the case is
+rare in practice, because the user has just downloaded the installer.
 
-**C7. "Combined with the installer" has one shape that keeps canon true.** Plan
-10 makes the installer NSIS chrome with no pages of its own, and §2 rule 13
-strikes it from the `packages/ui` consumers. The reading that satisfies both and
-still gives Simon one continuous experience is: the installer shows no pages, its
-last action launches the client, and the client's first window is the flow.
-**Open question 2** confirms it, because the other reading reverses two decisions
-in plan 10.
+**C7. The installer never becomes a second product.** It shows the flow, installs
+the payload, starts the client and exits. It holds no settings, no account state,
+no second copy of anything the client owns, and it runs once per machine. Every
+update afterwards is `electron-updater` fetching the same package from the same
+`latest.yml` and running it with the same flags, untouched by any of this
+(`_research/ext-custom-installers.md` §3.5).
 
 ---
 
 ## Build order
 
-Both slices are Simon's. Nothing here can be started by an agent alone, and an
-agent that starts slice 2 without slice 1 builds a flow nobody designed.
+Two slices. Nothing here can be started by an agent alone, and an agent that
+starts slice 2 without slice 1 builds a flow nobody designed.
 
-**1. The design pass. — [needs Simon]**
-*Goal:* the flow exists on paper, in Simon's own hand, with the installer beside
-it.
+**1. The design pass, both halves. — [needs Simon]**
+*Goal:* the flow exists on paper, in Simon's own hand, as one step list with the
+installer host and the client host marked against it.
 *Changes:* this file's Design section is replaced by his step list, the order,
-the copy of every step and the Skip button's words. No code, and nothing written
-back into an older document — this plan decides by title, and Q121 decides what
-becomes of `PLATFORM.md` at all.
+the host of each step, the copy of every step and the Skip button's words. No
+code. Nothing is written back into `PLATFORM.md` or `DESKTOP.md`: this plan
+decides by title, and under Q121 both documents are archived when the launch plan
+is approved.
 *Why it is a slice:* `AGENTS.md` — a decision that is in neither plan is not
 decided — and §14 has kept this pass blocked on a human since it was written.
 *Verified:* every step names the route or control it calls and the plan that
-ships it; no step needs a surface no plan builds; the account step's benefit
-sentence and its Skip are on the page; the no-network answer from open question 1
-is written into the step it affects.
+ships it; no step needs a surface no plan builds; every step marked as the
+installer's works without a running platform, and the four platform-dependent
+steps of "One flow, two hosts" are all on the client side of the boundary; the
+account step's benefit sentence and its Skip are on the page; the same words read
+correctly on macOS and Linux, where the client draws every step.
 
-**2. The flow, built. — [needs Simon: slice 1]**
-*Goal:* an installed Hearthscale's first window is the flow, and its last step
-leaves the user in a chat with Ash, installed from the marketplace by their own
-press.
-*Changes:* one client surface built from `packages/ui`; one "first run seen" fact
-in the client's own state (C2); one settings row that re-opens the flow (open
-question 3); `packages/platform/src/boot.ts:280-287` deleted with its comment, if
-plan 04 or 07 has not already deleted it.
-*Where it sits:* phase 13, after 01-13, 03-5, 05-9, 07-6, 07-7 and 10-4 — every
-surface it strings together — and before 11-12, the release gate.
-*Verified:* on a scratch profile, from a signed installed build: run the whole
-flow with a network and reach a first reply through Ash; run it again on a second
-scratch profile with the network off and confirm the answer to open question 1 is
-what is on screen; press Skip on the account step and confirm no warning, no
-badge and no second ask; quit halfway and relaunch, and confirm the flow resumes
-with the completed steps already reading as done; re-open it from settings after
-finishing and confirm every step reads its live state rather than replaying.
+**2. The flow, built in both hosts. — [blocked: 12-1, Simon's design pass]**
+*Goal:* a Windows download opens our own window in about a second and never shows
+chrome we did not draw, and the installed client's first window continues the
+same flow to a first reply through Ash, installed from the marketplace by the
+user's own press.
+*Changes:* one step surface built from `packages/ui`, rendered by both hosts —
+the installer's React app beside plan 10's bootstrapper crate, built in the shape
+`apps/inference/shell/ui` already uses (Vite, `@hearthscale/ui`, one HTML entry),
+and the client's own first window; one "first run seen" fact in the client's own
+state (C2); one settings row on the General page that re-opens the flow (Q118);
+`packages/platform/src/boot.ts:281-288` deleted with its comment, if plan 04 or
+07 has not already deleted it.
+*Where it sits:* phase 13, after 01-13, 03-5, 05-9, 07-6, 07-7, 07-11 and plan
+10's Windows packaging and installer-host slice — every surface it strings
+together — and before 11-12, the release gate.
+*Verified:* on Windows, on a scratch profile, from the signed bootstrapper as a
+user downloads it: run the whole flow with a network and reach a first reply
+through Ash, with no NSIS or MUI2 panel visible at any moment; kill the machine's
+network and confirm C6's three states are distinguishable; press Skip on the
+account step and confirm no warning, no badge and no second ask; decline the
+sandbox step in the installer and confirm the client offers it once, worded as an
+offer; quit halfway and relaunch, and confirm the flow resumes with the completed
+steps already reading as done; re-open it from settings after finishing and
+confirm every step reads its live state rather than replaying. On Linux, the same
+scratch-profile run inside a guest from the AppImage, as far as a guest allows,
+and on macOS from the DMG; Simon repeats both on his own machines and reports what
+differs.
 
 ---
 
 ## Open questions for Simon
 
-1. **What does a first run with no network show?** Ash is fetched from the
-   marketplace and the model bundle is downloaded, so a machine with no network
-   can complete neither. This plan does not invent a fallback, and a hidden copy
-   of Ash inside the installer would restore the bundled app Q69 removes.
-   *Recommended:* the flow says what it cannot reach, offers **Try again** and
-   **Continue**, and the product opens with no app installed — which plan 08 must
-   already make read correctly, since every settings page has to be honest with
-   zero apps. §15 rule 17 is the bar: offline, preparing and empty are three
-   distinguishable states.
-   *Otherwise:* Ash ships inside the installer after all, and the marketplace
-   step becomes a demonstration of something that already happened.
-   *Blocks:* slice 1's Ash step and slice 2's second verification.
+Both are stated in full in [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md), which is
+where each is numbered and where the cost of either branch is argued. This plan
+names them and says what each changes here.
 
-2. **Is the installer literally one surface with onboarding, or does it hand
-   over?** Simon wants the two combined. Plan 10 makes the installer NSIS chrome
-   with no pages of its own, and §2 rule 13 strikes it from the `packages/ui`
-   consumers.
-   *Recommended:* hand-over. The installer shows nothing of its own, its last
-   action launches the client, and the client's first window is the flow — one
-   continuous experience with one rendering surface.
-   *Otherwise:* the installer becomes a `packages/ui` consumer, which reverses
-   plan 10's packaging decision and §2 rule 13, and puts a second renderer in
-   front of every user before the product has started.
-   *Blocks:* slice 1, and plan 10 slice 4's uninstall and install copy.
+1. **Q122 — which technology draws the bootstrapper: Tauri, or NSIS with an
+   embedded browser?** Whatever draws it must open our design about a second
+   after a double click, on a machine carrying nothing of ours.
+   *Recommended:* Tauri, decided by the `+crt-static` experiment of
+   `_research/ext-custom-installers.md` §5.3, with the NSIS-plus-browser shape as
+   the named second choice if that experiment fails. Plan 01's move of the
+   dashboard to Electron removes the Tauri crate this repository builds today, so
+   "a toolchain already in the tree" is no longer an argument for it; the size and
+   the design are.
+   *Otherwise:* the NSIS shape from the start — one artefact and one toolchain,
+   and an `installer.nsi` of real size to own.
+   *Blocks:* 10-6, and 12-1's step list.
 
-3. **Can the flow be re-opened, and from where?** Raycast keeps a `Show
-   Onboarding` command for exactly the user who skipped a step.
-   *Recommended:* yes — one row on the General settings page. C2 makes it free:
-   every step reads live state, so a re-opened flow shows the completed steps as
-   done and offers only what is left.
-   *Otherwise:* the flow runs once per data root, and a user who skipped the
-   account step finds it only if they press the profile mark.
-   *Blocks:* slice 2, and one row on plan 08's General page.
-
-4. **Does onboarding mention the permission level, and may it set one?** Q41 puts
-   a fresh install at `Manual`. Plan 05 leaves it to onboarding whether a first
-   run mentions the level at all.
-   *Recommended:* mention it in one sentence beside the sandbox step, and set
-   nothing. The level is met properly in the composer, where the work is.
-   *Otherwise:* the flow hands out `Auto approve` before the user has seen a
-   single card, which is the argument Q41 already declined.
-   *Blocks:* slice 1's step list, and the copy of plan 05's sandbox row.
-
-5. **Does the Ash step end on the enable card, or does the install stand as
-   consent?** Today `boot.ts:280-287` enables `chat` on the ground that installing
-   the product is the consent. Once Ash is installed by hand from the
-   marketplace, that reasoning no longer holds.
-   *Recommended:* the enable card, drawn inside the flow, exactly as it is drawn
-   outside it. It is where the disclosed facts are listed, and Simon's whole
-   reason for the step is that Ash is an app like any other.
-   *Otherwise:* the flow enables an app on the user's behalf, and the first thing
-   the product teaches about apps is that consent is optional.
-   *Blocks:* slice 1's step list, slice 2's deletion in `boot.ts`.
+2. **Q123 — do macOS and Linux get a custom installer too, or the platform
+   convention with onboarding inside the client?** The answer decides whether
+   this plan's one step list has one entry point on those platforms or two.
+   *Recommended:* the convention on both — DMG drag-to-Applications, AppImage —
+   with the identical flow drawn by the client.
+   *Otherwise:* the macOS signing surface doubles and Linux still gets nothing.
+   *Blocks:* nothing in a build order — 10-10 and 10-12 build the convention
+   either way. A yes adds a macOS downloader and its notarisation; either way it
+   settles 12-1's step list.
 
 ---
 
 ## What the older documents say that this plan supersedes
 
+**Q121, decided 2026-09-06.** When the launch plan is approved, `PLATFORM.md` and
+`DESKTOP.md` are archived under `docs/archive/`, the canon rule in `AGENTS.md`
+(`:22` and `:214-216`) and `CLAUDE.md` (`:60-64`) moves to `docs/launch/`, and
+`SOMEDAY.md` stays live because the plans still fire and amend its entries. This
+list is therefore a **record of what was retired**, not a to-do list, and no
+slice below carries an editing chore.
+
 ### `docs/PLATFORM.md`
 
 | Section | What becomes false |
 | --- | --- |
-| §3.5, line 271-276 | *"The installer ends in first-run onboarding, one designed flow that carries, in order: the data-root location check, the elevated Windows sandbox step with its opt-out, self-pairing of the supervising desktop, the model-bundle choice, and the chat app's enable card."* Four of the five change. **Self-pairing leaves**: on one machine `hearthp` and `hearthd` find each other with no account and no sign-in. **The chat app's enable card becomes the marketplace install of Ash and Ash's enable card**, because Ash is not bundled. **The account step joins**, skippable, with one benefit sentence. **The elevated Windows sandbox step is Windows-only** and has no counterpart on macOS or Linux, which now ship at launch. Slice 1 writes the flow's step list in this plan. |
-| §3.5, same bullet | *"The installer ends in…"* — the flow runs in the client. The installer's last action launches it and the installer draws no page of its own (open question 2). |
-| §14, line 2201-2203 | *"The design pass for the installer and the onboarding flow (the elevated step, self-pairing the supervising desktop, the chat app's enable card, the model-bundle choice, the data-root location check)"* — the pass has an owner and a date: plan 12 slice 1. Its contents were already wrong for the same four reasons. |
+| §3.5, line 271-276 | *"The installer ends in first-run onboarding, one designed flow that carries, in order: the data-root location check, the elevated Windows sandbox step with its opt-out, self-pairing of the supervising desktop, the model-bundle choice, and the chat app's enable card."* The first clause **stands**, and this plan is its owner. Four of the five steps change. **Self-pairing leaves**: on one machine `hearthp` and `hearthd` find each other with no account and no sign-in. **The chat app's enable card becomes the marketplace install of Ash and Ash's enable card**, because Ash is not bundled. **The account step joins**, skippable, with one benefit sentence. **The elevated Windows sandbox step is Windows-only** and has no counterpart on macOS or Linux, which now ship at launch. Slice 1 writes the flow's step list in this plan. |
+| §3.5, line 266, and §2 rule 13, line 144-146 | Not superseded — **restored**. *"The payload is streamed from our own origin with our own progress UI"* and the installer's place among the four consumers that render outside the Electron client are both true again under the 2026-09-06 decision, and plan 10 restores them in the same words (its `§3.5, lines 258-260` and `§3.5, lines 266-268` rows, and `10-distribution-updates-performance.md:528-531`). |
+| §14, line 2201-2203 | *"The design pass for the installer and the onboarding flow (the elevated step, self-pairing the supervising desktop, the chat app's enable card, the model-bundle choice, the data-root location check)"* — the pass has an owner and a date: plan 12 slice 1, covering both halves. Its contents were already wrong for the same four reasons. |
 | §13 | Build status: first-run onboarding moves from "no owner" to a named surface with its two slices. |
 
 ### `docs/DESKTOP.md`
@@ -351,5 +422,3 @@ deferred and gains its trigger below.
 - **A per-app first-run flow.** An installed app cannot run steps of its own; its
   enable card is its whole introduction. *Trigger:* a shipped app whose enable
   card cannot state what it needs — at which point the card is what is wrong.
-- **The installer as a `packages/ui` surface.** Only if open question 2 is
-  answered the other way, and then it is plan 10's work, not this plan's.
