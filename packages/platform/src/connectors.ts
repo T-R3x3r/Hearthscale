@@ -720,6 +720,7 @@ export class ConnectorSupervisor {
     return {
       definition: toolDefinition(connectorId, t),
       origin: 'connector',
+      connector: connectorId,
       // Only the server's own read-only declaration lowers `mutating`;
       // every connector call leaves the process, so all are outbound.
       mutating: !t.readOnly,

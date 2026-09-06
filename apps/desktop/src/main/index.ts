@@ -19,7 +19,6 @@ import {
   ipcMain,
   nativeImage,
   nativeTheme,
-  net,
   screen,
   session,
   shell,
@@ -309,46 +308,6 @@ async function start(): Promise<void> {
     },
   );
 
-  // A site's own favicon, fetched from the site once and kept on disk as the
-  // data URL a row draws. A site that offers none is not asked again while
-  // the app runs, up to the last 256 such hosts.
-  const faviconDir = join(app.getPath('userData'), 'favicons');
-  const faviconMisses = new Set<string>();
-  const missed = (host: string) => {
-    faviconMisses.add(host);
-    if (faviconMisses.size > 256) faviconMisses.delete(faviconMisses.values().next().value!);
-  };
-  ipcMain.handle('hs:favicon', async (_event, origin: string) => {
-    let site: URL;
-    try {
-      site = new URL(origin);
-    } catch {
-      return null;
-    }
-    if (!/^https?:$/.test(site.protocol) || faviconMisses.has(site.host)) return null;
-    const file = join(faviconDir, `${site.host}.txt`);
-    try {
-      return await readFile(file, 'utf8');
-    } catch {
-      // Not fetched yet.
-    }
-    try {
-      const res = await net.fetch(`${site.origin}/favicon.ico`, {
-        signal: AbortSignal.timeout(4000),
-      });
-      const type = (res.headers.get('content-type') ?? '').split(';')[0].trim();
-      if (!res.ok || !type.startsWith('image/')) throw new Error(type);
-      const bytes = Buffer.from(await res.arrayBuffer());
-      const url = `data:${type};base64,${bytes.toString('base64')}`;
-      await mkdir(faviconDir, { recursive: true });
-      await writeFile(file, url);
-      return url;
-    } catch {
-      missed(site.host);
-      return null;
-    }
-  });
-
   // The panel's browser hands a page to the machine's own browser. Only
   // the web schemes travel, so a page cannot aim the shell at a file or a
   // protocol handler.
@@ -358,12 +317,14 @@ async function start(): Promise<void> {
   });
 
   // The origin gate's measurement (§7.11): whether the one persistent
-  // profile carries any cookie for the origin — the sign that reading it
-  // reads the user's signed-in pages.
+  // profile carries an `httpOnly` cookie for the origin. A page's own
+  // script cannot set one, so the cookie came from the server and the read
+  // travels with whatever the profile is to that site. Consent banners,
+  // analytics ids and A/B buckets are script-set and do not count.
   ipcMain.handle('hs:browser-authenticated', async (_event, origin: string) => {
     if (!/^https?:\/\//i.test(origin)) return false;
     const cookies = await session.defaultSession.cookies.get({ url: origin });
-    return cookies.length > 0;
+    return cookies.some((c) => c.httpOnly);
   });
 
   // A driven tab's screenshot, captured by the process that owns the

@@ -4,7 +4,13 @@
  * until the model stops. It yields steps the caller turns into log entries
  * and stream events; the caller owns persistence.
  */
-import type { ChatCompletionRequest, ChatMessage, ToolCall } from '@hearthscale/contract';
+import type {
+  AskKind,
+  ChatCompletionRequest,
+  ChatMessage,
+  ConsentEntry,
+  ToolCall,
+} from '@hearthscale/contract';
 import type { InferenceProvider, Tool, ToolGate, ToolRun } from './types.ts';
 
 /** What one turn yields, in order. `assistant` closes each model call;
@@ -24,9 +30,14 @@ export type TurnStep =
       callId: string;
       name: string;
       decision: 'allowed' | 'refused' | 'unattended';
-      by: 'user' | 'grant' | 'level' | 'manifest' | 'sandbox';
+      by: 'user' | 'grant' | 'level' | 'manifest' | 'sandbox' | 'review';
       answeredBy?: string;
       grantAdded?: boolean;
+      /** The ask a tool body raised for this call; the gate's own
+       *  decisions carry none. */
+      ask?: AskKind;
+      /** What the command review decided, on the calls it answered. */
+      review?: ConsentEntry['review'];
     }
   | { type: 'toolOutput'; callId: string; output: string }
   | {
@@ -175,6 +186,7 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnStep> {
               by: decision.by,
               ...(decision.answeredBy && { answeredBy: decision.answeredBy }),
               ...(decision.grantAdded && { grantAdded: true }),
+              ...(decision.review && { review: decision.review }),
             };
           }
           outcome = yield* execute(tool, args, call, sessionId, artifacts, signal);
@@ -206,8 +218,9 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnStep> {
   }
 }
 
-/** Runs one tool body, bridging its update callback into the step stream
- *  and collecting the artifacts it wrote. */
+/** Runs one tool body, bridging its update callback and the consent
+ *  records it raises into the step stream, and collecting the artifacts
+ *  it wrote. */
 async function* execute(
   tool: { execute(args: unknown, run: ToolRun): Promise<string> },
   args: unknown,
@@ -220,6 +233,7 @@ async function* execute(
   let update: string | null = null;
   let wake: (() => void) | null = null;
   let settled = false;
+  const consents: Parameters<ToolRun['consent']>[0][] = [];
   const run: ToolRun = {
     sessionId,
     signal,
@@ -233,6 +247,10 @@ async function* execute(
       return saved;
     },
     resolve: (handle) => artifacts.resolve(handle),
+    consent: (record) => {
+      consents.push(record);
+      wake?.();
+    },
   };
   const running = tool
     .execute(args, run)
@@ -244,7 +262,12 @@ async function* execute(
       settled = true;
       wake?.();
     });
-  while (!settled || update !== null) {
+  while (!settled || update !== null || consents.length > 0) {
+    const record = consents.shift();
+    if (record) {
+      yield { type: 'consent', callId: call.id, name: call.name, ...record };
+      continue;
+    }
     if (update !== null) {
       const output: string = update;
       update = null;

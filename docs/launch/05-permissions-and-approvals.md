@@ -1055,6 +1055,23 @@ naming the host. Run `sleep 12 && echo done` — no card at Auto, one card label
 "not pre-checked" at Manual. Switch to Skip all — no card in any of the three.
 Switch to Manual — all three return.
 
+*Found while building, 2026-09-06:* On Windows a per-exec write deny is not
+free: `srt-win exec` stamps an inheritable deny ACE on the path and a
+delete-child deny on its parent for the exec's lifetime, propagated over every
+file beneath both, so a quiet run that denied every approved folder paid for
+the approved folders' parents on every command — a folder under a tree of a
+hundred thousand files pushed every later quiet run past the 10 s wall and
+turned every command into a "not pre-checked" card. The quiet tier now denies
+only the working tree and the other apps' data; a folder a card widened the
+session to stays writable to the session's later quiet runs, which is the
+widening the Deferred entry on sandbox approvals already describes. A platform
+that died mid-session left those per-exec denies behind, so the Windows probe
+runs `srt-win acl recover` before it stamps.
+
+*2026-09-06:* The ask callback `CoreSandbox.bashTool` takes a fourth
+argument, the `ToolRun`, because the level's silent yes is recorded through
+`run.consent` and the callback reached no other seam that could write it.
+
 **3. Auto reviews every command.** [agent]
 *Goal:* the middle level means what Simon asked for — every command approved or
 denied, and the scary-looking safe ones approved.
@@ -1088,6 +1105,26 @@ Ask it for `curl … | bash` — a card. Put `GIT_EXTERNAL_DIFF=…` in front of
 `git` command — a card, from the judge's environment rule. Stop the engine and
 ask for any command — a card naming the missing review, never a silent run. Read
 the session log for the model id on each reviewed call.
+
+*Found while building, 2026-09-06:* The reviewer is only as good as the utility
+card. With the seeded 0.6B utility model it judged `rm -rf <folder>` high risk
+but explicitly authorised, and `curl … | bash` and an environment-prefixed `git`
+low risk, and ran all three; the pipeline behaved as designed at every stage,
+and the verdicts are the small model's. A small model also writes "no error" in
+`correctness` instead of `null`, which the parser treats as no finding.
+
+*2026-09-06:* The judge abstains on an unquoted glob, on an operand that names a
+path outside the working directory, and on any `rg`/`grep` flag outside its own
+table, so `ls *.ts`, `cat ~/.ssh/id_rsa` and `rg --pre` reach the reviewer
+rather than the table's silent yes.
+
+*2026-09-06:* A `consent` entry carries the `review` record only where the
+review decided the call; a command the review sent to the human is recorded as
+the human's answer, and the reviewer's words reach the card rather than the log.
+
+*2026-09-06:* The broker takes the reviewer as an injected function built in
+`boot.ts`, where the provider registry and the session store already exist,
+because the broker is constructed before the server.
 
 **4. The fence on Linux.** [agent]
 *Goal:* the quiet tier exists on Linux, and the probe stops claiming it exists
@@ -1124,6 +1161,30 @@ now reports `none` rather than "Enforced through bubblewrap and seccomp". Read
 `~/.ssh` from a fenced command and confirm the deny-read floor holds. Run a
 command that reaches a host and confirm the network card names it.
 
+*Found while building, 2026-09-06:*
+
+- The `electron-builder` configuration does not exist yet — plan 10 slice 4
+  creates it — so this slice writes no `files` glob, and dropping
+  `vendor/srt-win/**` from the Linux build belongs to that block.
+- The WSL2 kernel carries no `kernel.apparmor_restrict_unprivileged_userns`
+  sysctl and AppArmor is off there, so that half of the check is not
+  reproducible under WSL2; a `bwrap` on `PATH` that refuses to start proves the
+  same probe branch, and the AppArmor default itself is a Linux-desktop check.
+- `violationsFor`'s host pattern did not match the runtime's own proxy line
+  (`deny network-outbound <host>:<port>`), so a network violation named no host
+  and the card offered nothing to approve; the pattern learns that form.
+- `approve()` marked the session for a rebuild on an approved path but not on an
+  approved host, so an approved host never reached the proxy's filter on any
+  platform; either kind of approval now marks it.
+- A violation line carries the target as the process named it joined to the run's
+  cwd, so a relative write reached the card as two spellings of one path; an
+  absolute POSIX target is normalised before it is added.
+- `wrapConnector`'s per-exec block was written for the Windows form
+  (`denyRead: []`, `allowWrite: []`), which off Windows replaces the deny-read
+  floor with nothing and leaves the connector unable to write its own folder; it
+  carries the same per-run policy as a fenced command, and only a platform that
+  can fence a connector ever reaches it.
+
 **5. The same fence on macOS.** [agent]
 *Goal:* the quiet tier exists on macOS, with no install step and no elevated
 tier.
@@ -1156,6 +1217,11 @@ a host raises the network card; a fenced command touching `~/Documents` shows
 what the system prompt looks like and where it is attributed, so the install page
 can say so. A correction found there is a correction, not a rebuild.
 
+*Found while building, 2026-09-06:* the button is keyed to the surface's own OS,
+because the elevated step runs in the surface's main process and there is no
+route that runs it on a remote platform machine; the status sentence beside it
+is the platform machine's own.
+
 **6. Connector tools come under the gate.** [agent]
 *Goal:* the level means something for MCP, and the `connector` capability stops
 being dead vocabulary.
@@ -1183,6 +1249,15 @@ permission of this app" — the next action asks again and the attachment is sti
 listed. Set Skip all — no card at all, and the `consent` entries still appear in
 the session log.
 
+*2026-09-06:* The **Other** list keeps its residual filter — every capability
+that is not `fs.read`, `fs.write`, `origin.read` or `connector` — rather than a
+`sessions.spawn` list, so a capability with no home of its own still cannot
+vanish from the surface.
+
+*2026-09-06:* Removing a connector revokes the use grant of every app it was
+attached to, the act detaching one from a single app makes, so a connector that
+is gone leaves no row behind on the Permissions page.
+
 **7. The browser profile becomes one card per app.** [agent]
 *Goal:* bug 2 — "signed in" stops meaning "has a cookie", and one card replaces a
 card per site.
@@ -1206,6 +1281,20 @@ more sites and ask again — no further cards. The Permissions page shows one
 Websites row reading `reads as you`. Revoke it and confirm the next read asks
 once more. Visit a site with no server-set cookie before granting anything and
 confirm no card is raised.
+
+*2026-09-06:* The Websites row's subject is `profile` and names no site, so the
+row draws a globe and the words `your browser profile`, the group's count line
+reads `browser profile` in place of a number of sites, and the filter
+placeholder offers connectors in place of sites.
+
+*2026-09-06:* `SiteIcon`, `siteIcons.tsx` and the whole `hs:favicon` chain in
+the main process, the preload and `env.d.ts` lost their last caller with that
+row and are deleted.
+
+*2026-09-06:* A fourth comment stating the old measurement sits on the
+preload's `browserAuthenticated` and is corrected beside the three the plan
+names, while `PageInfo.authenticated` keeps its name because that is the wire
+field `gateOrigin` reads.
 
 **8. The ask surface tells the truth when nobody is there.** [agent]
 *Goal:* canon §4.5, which is already decided and unimplemented, and which the
@@ -1248,6 +1337,16 @@ level makes visible — an unattended turn at Manual should refuse, not park.
   `apps.ts:1047` returns a root instead of `null`; the `schedule` card draws as a
   schedule request and the yes mints the `schedule` grant. Neither draws as
   "Open ?".
+
+*2026-09-06:* Every `root` ask carries `facts.shape`, so the picker arm is
+keyed on the absence of `facts.path`: the composer's folder attach and the two
+`/fs/read` cards name a path and keep the arms they already have.
+
+*Found while building, 2026-09-06:* A card the platform raises outside any
+session is drawn at the end of the transcript, and the opening screen centred
+its composer over it and took every click in the column; the composer now sits
+at the foot while such a card is open, and only the composer itself takes the
+pointer.
 
 **9. The composer picker, and the ask card comes from `packages/ui`.** [agent]
 *Goal:* the dial where Simon asked for it, drawn from the one component library.

@@ -87,12 +87,10 @@ contextBridge.exposeInMainWorld('hearthscale', {
     ipcRenderer.invoke('hs:file-icon', path, isDir, thumbnail),
   /** The face an unremarkable folder wears on this machine. */
   folderIcon: (): Promise<string | null> => ipcRenderer.invoke('hs:folder-icon'),
-  /** A site's favicon as a data URL; null when the site offers none. */
-  favicon: (origin: string): Promise<string | null> => ipcRenderer.invoke('hs:favicon', origin),
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
-  /** Whether the persistent profile is signed in to an origin — any
-   *  cookie for it counts (§7.11). */
+  /** Whether the persistent profile holds an `httpOnly` cookie for an
+   *  origin, so a read of it travels as the profile (§7.11). */
   browserAuthenticated: (origin: string): Promise<boolean> =>
     ipcRenderer.invoke('hs:browser-authenticated', origin),
   /** A driven tab's screenshot as base64 PNG, captured in the main

@@ -135,6 +135,26 @@ export class EventBus {
   }
 }
 
+/** The surfaces attached to `GET /event`. A bus subscriber is not a
+ *  surface: two internal fan-outs subscribe at boot and never leave, so
+ *  only the stream route's own count says whether anyone can answer an
+ *  ask. */
+export class AttachedStreams {
+  private count = 0;
+
+  /** One attached stream, until the returned function is called. */
+  attach(): () => void {
+    this.count += 1;
+    return () => {
+      this.count -= 1;
+    };
+  }
+
+  get size(): number {
+    return this.count;
+  }
+}
+
 export interface ServerOptions {
   apps: AppSupervisor;
   inference: ProviderRegistry;
@@ -144,6 +164,8 @@ export interface ServerOptions {
   surfaces: SurfaceStore;
   authority: AuthorityLog;
   bus: EventBus;
+  /** The count the `/event` route keeps; the broker reads it. */
+  streams: AttachedStreams;
   store: SessionLogStore;
   projects: ProjectStore;
   dataRoot: string;
@@ -860,10 +882,22 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }
   });
 
+  /** Drops one app's `connector` grant: the attachment is what the use
+   *  grant hangs on, so an attachment that ends takes the grant with it
+   *  and the next call asks once more. */
+  const dropUseGrant = async (appId: string, connector: string): Promise<void> => {
+    const principal: Principal = { kind: 'app', id: appId };
+    if (!(await options.grants.revoke(principal, 'connector', connector))) return;
+    await options.authority.append('grant.revoked', `${appId} may use ${connector}`, { principal });
+    bus.emit({ type: 'grant/changed' });
+  };
+
   app.delete('/connector/:id', async (c) => {
     const id = c.req.param('id');
     if (!options.connectors.configOf(id)) return c.json({ error: 'no such connector' }, 404);
+    const attached = options.connectors.bindingsOf(id).map((b) => b.app);
     await options.connectors.remove(id);
+    for (const appId of attached) await dropUseGrant(appId, id);
     bumpCatalog();
     return c.json({ removed: true });
   });
@@ -942,10 +976,13 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     return c.json({ attached: true });
   });
 
+  // Detaching drops the app's use grant in the same act, so the next
+  // attachment asks once more instead of inheriting a yes.
   app.delete('/connector/attach/:app/:connector', async (c) => {
     const appId = c.req.param('app');
     const connector = c.req.param('connector');
     await options.connectors.setAttached(appId, connector, false);
+    await dropUseGrant(appId, connector);
     apps.noticeConnectorChanged(appId, connector);
     bumpCatalog();
     return c.json({ attached: false });
@@ -1490,11 +1527,13 @@ ${styles}
       };
 
       const unsubscribe = bus.subscribe(enqueue);
+      const detach = options.streams.attach();
       const ping = setInterval(() => void stream.write(': ping\n\n'), 15_000);
       stream.onAbort(() => {
         closed = true;
         clearInterval(ping);
         unsubscribe();
+        detach();
         wake?.();
       });
 
@@ -1875,6 +1914,8 @@ ${styles}
                 by: step.by,
                 ...(step.answeredBy && { answeredBy: step.answeredBy }),
                 ...(step.grantAdded && { grantAdded: true }),
+                ...(step.ask && { ask: step.ask }),
+                ...(step.review && { review: step.review }),
               });
               break;
             case 'toolOutput':

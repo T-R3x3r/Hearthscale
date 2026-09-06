@@ -1,12 +1,12 @@
 /**
  * Durable grants grouped by the app that holds them. A group carries the
- * app's permission level and two sub-lists — Local files (`fs.read`,
- * `fs.write`) and Websites (`origin.read`) — plus an Other list for any
- * capability with no home of its own, so a grant can never vanish from the
- * surface. `reader` grants are homed in the readers section and `schedule`
- * grants on the app's own page. Without `appId` the groups render with
- * headers, a filter and collapse; with it, one app's sub-lists render
- * bare.
+ * app's permission level and three sub-lists — Local files (`fs.read`,
+ * `fs.write`), Websites (`origin.read`) and Connectors (`connector`) —
+ * plus an Other list for any capability with no home of its own, so a
+ * grant can never vanish from the surface. `reader` grants are homed in
+ * the readers section and `schedule` grants on the app's own page. Without
+ * `appId` the groups render with headers, a filter and collapse; with it,
+ * one app's sub-lists render bare.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { isPlugin } from '@hearthscale/contract';
@@ -17,6 +17,7 @@ import {
   FolderGlyph,
   GlobeGlyph,
   PackageGlyph,
+  PlugGlyph,
   SettingsButton,
   SettingsSearch,
 } from '@hearthscale/ui';
@@ -25,7 +26,6 @@ import { listApps, listGrants, revokeGrant } from '../../api.ts';
 import { useLevels } from '../../levels.ts';
 import { LevelRow } from './LevelRow.tsx';
 import { baseName, SystemIcon } from '../../fileIcons.tsx';
-import { SiteIcon } from '../../siteIcons.tsx';
 import { grantRowId } from './search.ts';
 
 const ROWS_SHOWN = 8;
@@ -98,11 +98,13 @@ export function GrantGroups({
         entry,
         local: rows.filter((g) => g.capability === 'fs.read' || g.capability === 'fs.write'),
         sites: rows.filter((g) => g.capability === 'origin.read'),
+        connectors: rows.filter((g) => g.capability === 'connector'),
         other: rows.filter(
           (g) =>
             g.capability !== 'fs.read' &&
             g.capability !== 'fs.write' &&
-            g.capability !== 'origin.read',
+            g.capability !== 'origin.read' &&
+            g.capability !== 'connector',
         ),
         visible: !q || rows.length > 0 || nameHit,
         isOpen: open[id] ?? (q.length > 0 || revealed || index < GROUPS_OPEN),
@@ -113,7 +115,7 @@ export function GrantGroups({
 
   const list = (
     groupId: string,
-    kind: 'local' | 'sites' | 'other',
+    kind: 'local' | 'sites' | 'connectors' | 'other',
     caption: string,
     rows: Grant[],
     revealed: boolean,
@@ -162,7 +164,15 @@ export function GrantGroups({
         'Websites',
         g.sites,
         g.revealed,
-        'None yet — a site is granted the first time the agent reads it signed in.',
+        'None yet — granted the first time the agent reads a website through your browser profile.',
+      )}
+      {list(
+        g.id,
+        'connectors',
+        'Connectors',
+        g.connectors,
+        g.revealed,
+        'None yet — a connector is granted the first time the agent calls one of its tools.',
       )}
       {list(g.id, 'other', 'Other', g.other, g.revealed)}
     </>
@@ -192,7 +202,7 @@ export function GrantGroups({
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '8px 0 6px' }}>
         <SettingsSearch
           value={filter}
-          placeholder="Filter by app, folder or site"
+          placeholder="Filter by app, folder or connector"
           onChange={setFilter}
           style={{ flex: 1, maxWidth: 360 }}
         />
@@ -207,7 +217,9 @@ export function GrantGroups({
       {groups.map((g) => {
         const counts = [
           g.local.length > 0 && `${g.local.length} folder${g.local.length === 1 ? '' : 's'}`,
-          g.sites.length > 0 && `${g.sites.length} site${g.sites.length === 1 ? '' : 's'}`,
+          g.sites.length > 0 && 'browser profile',
+          g.connectors.length > 0 &&
+            `${g.connectors.length} connector${g.connectors.length === 1 ? '' : 's'}`,
           g.other.length > 0 && `${g.other.length} other`,
         ].filter(Boolean);
         return (
@@ -273,14 +285,21 @@ export function GrantGroups({
 
 function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
   const site = grant.capability === 'origin.read';
-  const subject = site ? grant.subject.replace(/^https?:\/\//, '') : shortPath(grant.subject);
+  const connector = grant.capability === 'connector';
+  const subject = site
+    ? 'your browser profile'
+    : connector
+      ? grant.subject
+      : shortPath(grant.subject);
   const chip: ReactNode = site
-    ? 'signed in'
-    : grant.capability === 'fs.write'
-      ? 'read & write'
-      : grant.capability === 'fs.read'
-        ? 'read'
-        : grant.capability;
+    ? 'reads as you'
+    : connector
+      ? 'may use'
+      : grant.capability === 'fs.write'
+        ? 'read & write'
+        : grant.capability === 'fs.read'
+          ? 'read'
+          : grant.capability;
   return (
     <div
       className="hs-grantrow hs-setrow"
@@ -305,7 +324,9 @@ function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
         }}
       >
         {site ? (
-          <SiteIcon origin={grant.subject} size={16} fallback={<GlobeGlyph size={14} />} />
+          <GlobeGlyph size={14} />
+        ) : connector ? (
+          <PlugGlyph size={14} />
         ) : (
           <SystemIcon
             path={grant.subject}
@@ -319,7 +340,8 @@ function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
         style={{
           flex: 1,
           minWidth: 0,
-          fontFamily: 'var(--font-mono)',
+          // The profile row names no identifier, so it reads as prose.
+          fontFamily: site ? undefined : 'var(--font-mono)',
           fontSize: 12.5,
           color: 'var(--text)',
           whiteSpace: 'nowrap',

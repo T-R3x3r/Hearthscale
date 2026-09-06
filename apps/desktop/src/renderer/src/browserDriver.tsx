@@ -9,8 +9,8 @@
  * a shown tab in the session on screen drives the right panel's own
  * webview in front of the user, and a session not on screen keeps to the
  * hidden window, so nothing steals focus. Every result carries the landed
- * URL and whether the profile is signed in to its origin — the measurement
- * the core's per-origin grant holds against.
+ * URL and whether the profile holds an `httpOnly` cookie for its origin —
+ * the measurement the core's per-app browser-profile grant holds against.
  */
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { PlatformEvent } from '@hearthscale/contract';

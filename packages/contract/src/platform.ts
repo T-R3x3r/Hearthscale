@@ -111,7 +111,8 @@ export interface Ask {
     slot?: string;
     purpose?: string;
     choices?: { connector: string; tokenCost: number }[];
-    /** The connector a `connector.tools` or `connector.login` ask names. */
+    /** The connector a `connector.use`, `connector.tools` or
+     *  `connector.login` ask names. */
     connector?: string;
     /** A `connector.tools` ask: the tool names awaiting acceptance, with
      *  the descriptions the user has never seen. */
@@ -130,9 +131,13 @@ export interface Ask {
     unsandboxed?: boolean;
     /** An app whose tools run under its own sandbox; the card names it. */
     sandbox?: string;
-    /** An `origin.read` ask (§7.11): the signed-in web origin whose pages
-     *  the app would read; approval is a durable per-origin grant. */
+    /** An `origin.read` ask: the origin whose read raised the card, named
+     *  as the example of what the browser profile reaches. The grant the
+     *  yes mints covers the app's reads of every site. */
     origin?: string;
+    /** A `tool` ask for `bash` the command review sent to the human: why
+     *  it did, and the correctness finding where it made one. */
+    review?: { reason: string; correctness?: string };
   };
   createdAt: string;
   deadline: string;
@@ -235,11 +240,20 @@ export interface ConsentEntry extends TreeEntryBase {
   name: string;
   app: string;
   decision: 'allowed' | 'refused' | 'unattended';
-  by: 'user' | 'grant' | 'level' | 'manifest' | 'sandbox';
+  by: 'user' | 'grant' | 'level' | 'manifest' | 'sandbox' | 'review';
   answeredBy?: string;
   grantAdded?: boolean;
   /** The kind of ask a tool body raised for this call. */
   ask?: AskKind;
+  /** The command review that decided, and the model it spent where it
+   *  reached the reviewer stage. */
+  review?: {
+    stage: 'judge' | 'reviewer';
+    model?: string;
+    risk?: 'low' | 'high' | 'too_destructive';
+    authorization?: 'explicitly_no' | 'neutral' | 'explicitly_yes';
+    correctness?: string;
+  };
 }
 
 export interface ToolResultEntry extends TreeEntryBase {

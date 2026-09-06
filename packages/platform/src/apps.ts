@@ -19,6 +19,7 @@ import {
   parseAppManifest,
   type AppCatalogEntry,
   type AppManifest,
+  type Ask,
   type PlatformEvent,
   type Principal,
   type SessionEntry,
@@ -838,7 +839,11 @@ export class AppSupervisor {
    *  machine enforces, the plain asking one when it does not. */
   private buildBashTool(subject: string, appId: string): Tool {
     if (!this.options.sandbox.enforced()) return bashTool(subject);
-    return this.options.sandbox.bashTool(subject, appId, async (facts, sessionId, signal) => {
+    return this.options.sandbox.bashTool(subject, appId, async (facts, sessionId, signal, run) => {
+      if (this.levelAnswersViolation(appId, facts)) {
+        run.consent({ ask: 'sandbox.violation', decision: 'allowed', by: 'level' });
+        return true;
+      }
       const resolution = await this.options.broker.ask(
         'sandbox.violation',
         { kind: 'app', id: appId },
@@ -848,6 +853,17 @@ export class AppSupervisor {
       );
       return resolution?.answer.allow === true;
     });
+  }
+
+  /** The level's answer to a sandbox violation, by the card's shape. A
+   *  host leaves the machine, so `auto` keeps that card and only the
+   *  skip silences it; a denied path and a command too long to
+   *  pre-check both stay on this machine, so `auto` answers them. Facts
+   *  carrying paths and hosts together are a host card. */
+  private levelAnswersViolation(appId: string, facts: Ask['facts']): boolean {
+    const level = this.options.levels.levelFor(appId);
+    if (level === 'skip') return true;
+    return level === 'auto' && !facts.hosts?.length;
   }
 
   private readonly sandboxRuns = new Map<string, Promise<{ exitCode: number; output: string }>>();
@@ -1604,20 +1620,25 @@ export class AppSupervisor {
   }
 
   /** The one brake on "the app that holds the browser slot reads your
-   *  mail": the first read of a signed-in origin asks once per app and
-   *  origin, and the yes is a durable grant. */
+   *  mail": the first read through the browser profile asks once per
+   *  app, and the yes is a durable grant covering every site the app
+   *  reads. The origin that raised the card is the card's example, not
+   *  its scope. */
   private async gateOrigin(caller: string, origin: string, run: ToolRun): Promise<void> {
     const principal: Principal = { kind: 'app', id: caller };
     const covered = this.options.grants
       .list()
       .some(
         (g) =>
-          g.capability === 'origin.read' &&
-          g.subject === origin &&
-          g.principal.kind === 'app' &&
-          g.principal.id === caller,
+          g.capability === 'origin.read' && g.principal.kind === 'app' && g.principal.id === caller,
       );
     if (covered) return;
+    // The skip mints nothing: a grant's label is what the user was
+    // shown, verbatim, and at this level nothing is shown.
+    if (this.options.levels.levelFor(caller) === 'skip') {
+      run.consent({ ask: 'origin.read', decision: 'allowed', by: 'level' });
+      return;
+    }
     const resolution = await this.options.broker.ask(
       'origin.read',
       principal,
@@ -1626,13 +1647,15 @@ export class AppSupervisor {
       run.signal,
     );
     if (!resolution?.answer.allow) {
-      throw new Error(`consent.refused: reading ${origin} signed in was not approved`);
+      throw new Error(
+        `consent.refused: reading ${origin} through your browser profile was not approved`,
+      );
     }
-    const label = `${caller} may read ${origin} signed in`;
+    const label = `${caller} may read websites through your browser profile`;
     await this.options.grants.add({
       principal,
       capability: 'origin.read',
-      subject: origin,
+      subject: 'profile',
       label,
       createdAt: new Date().toISOString(),
     });

@@ -13,6 +13,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
@@ -967,7 +968,9 @@ export function ChatView(props: ChatViewProps) {
 
   // A session with nothing in it yet trades the bottom-anchored composer
   // for the centered opening screen.
-  const empty = turns.length === 0;
+  // A card the platform raised outside any session sits where the
+  // transcript ends, so it needs the composer at the foot, not centred.
+  const empty = turns.length === 0 && !props.serverAsk;
   const greeting = useMemo(
     () => GREETINGS[Math.floor(Math.random() * GREETINGS.length)],
     [props.sessionId],
@@ -1253,7 +1256,10 @@ export function ChatView(props: ChatViewProps) {
                 ...(empty ? { top: 0, bottom: 0, justifyContent: 'center' } : { bottom: 6 }),
                 display: 'flex',
                 flexDirection: 'column',
-                pointerEvents: 'auto',
+                // The column spans the whole transcript on the opening
+                // screen, where a card the transcript holds sits beneath
+                // it; only the composer itself takes the pointer.
+                pointerEvents: 'none',
               }}
             >
               {empty && (
@@ -1309,22 +1315,24 @@ export function ChatView(props: ChatViewProps) {
                   </ThreadPrimitive.ScrollToBottom>
                 </div>
               )}
-              <Composer
-                draft={props.draft}
-                onDraftChange={props.onDraftChange}
-                attached={props.attached}
-                onDetach={(path) =>
-                  props.onAttachedChange(props.attached.filter((p) => p !== path))
-                }
-                onSend={() => void sendText(props.draft)}
-                running={running}
-                onStop={() => {
-                  if (props.sessionId) void abortTurn(props.sessionId);
-                }}
-                onCtxClick={props.onCtxClick}
-                onPlusClick={props.onPlusClick}
-                contextPct={contextPct}
-              />
+              <div style={{ pointerEvents: 'auto' }}>
+                <Composer
+                  draft={props.draft}
+                  onDraftChange={props.onDraftChange}
+                  attached={props.attached}
+                  onDetach={(path) =>
+                    props.onAttachedChange(props.attached.filter((p) => p !== path))
+                  }
+                  onSend={() => void sendText(props.draft)}
+                  running={running}
+                  onStop={() => {
+                    if (props.sessionId) void abortTurn(props.sessionId);
+                  }}
+                  onCtxClick={props.onCtxClick}
+                  onPlusClick={props.onPlusClick}
+                  contextPct={contextPct}
+                />
+              </div>
               {!empty && <div style={{ height: 10, flex: 'none' }} />}
             </div>
           </div>
@@ -2117,21 +2125,24 @@ function SessionImage({ sessionId, name }: { sessionId: string; name: string }) 
 }
 
 /** The ask kinds that park a card below this session's transcript: the
- *  tool and sandbox gates, the signed-in origin gate (§7.11), and any
- *  app-declared kind (`app:<id>/<kind>`) such as the browser handoff. */
+ *  tool and sandbox gates, the browser-profile gate (§7.11), the connector
+ *  gate, and any app-declared kind (`app:<id>/<kind>`) such as the browser
+ *  handoff. */
 function sessionCardKind(kind: string): boolean {
   return (
     kind === 'tool' ||
     kind === 'sandbox.violation' ||
     kind === 'origin.read' ||
+    kind === 'connector.use' ||
     kind.startsWith('app:')
   );
 }
 
 /** The permission ask: dashed border, no fill — nothing has happened yet.
  *  The card states what will happen from core-computed facts: the resolved
- *  path, the command, the tool name. A grant is never offered on a
- *  deny-read path, whose ladder step outranks every grant. */
+ *  path, the command, the tool name, and the reason a command review sent
+ *  the call here. A grant is never offered on a deny-read path, whose
+ *  ladder step outranks every grant. */
 function PermissionAsk({
   ask,
   onAllow,
@@ -2149,27 +2160,42 @@ function PermissionAsk({
   const grantable = (tool === 'write' || tool === 'edit') && path && !ask.facts.denyRead;
   const violation = ask.kind === 'sandbox.violation';
   const origin = ask.kind === 'origin.read' ? (ask.facts.origin ?? '') : null;
+  const connector = ask.kind === 'connector.use' ? (ask.facts.connector ?? '') : null;
   /** An app-declared ask (`app:<id>/<kind>`): the app that raised it. */
   const appAsk = ask.kind.startsWith('app:') ? ask.kind.slice(4).split('/')[0] : null;
+  /** The kinds with no sentence of their own take the gate's own. */
+  const plain = origin === null && connector === null && !appAsk;
+  const who = ask.principal.kind === 'app' ? ask.principal.id : 'The agent';
+  const review = ask.facts.review ?? null;
   const denied = [...(ask.facts.paths ?? []), ...(ask.facts.hosts ?? [])];
+  const chip: CSSProperties = {
+    fontFamily: 'var(--font-mono)',
+    fontSize: 11.5,
+    padding: '1px 6px',
+    borderRadius: 6,
+    background: 'var(--hov)',
+    wordBreak: 'break-all',
+  };
   const label =
     origin !== null
-      ? 'PERMISSION · SIGNED-IN ORIGIN'
-      : appAsk
-        ? `THE ${appAsk.toUpperCase()} APP ASKS`
-        : violation
-          ? ask.facts.notPreChecked
-            ? 'PERMISSION · NOT PRE-CHECKED'
-            : 'PERMISSION · SANDBOX'
-          : ask.facts.denyRead
-            ? 'PERMISSION · PROTECTED PATH'
-            : tool === 'write' || tool === 'edit'
-              ? 'PERMISSION · FILE WRITE'
-              : tool === 'bash'
-                ? ask.facts.unsandboxed
-                  ? 'PERMISSION · RUN COMMAND (UNSANDBOXED)'
-                  : 'PERMISSION · RUN COMMAND'
-                : `PERMISSION · ${tool.toUpperCase()}`;
+      ? 'PERMISSION · YOUR BROWSER PROFILE'
+      : connector !== null
+        ? 'PERMISSION · CONNECTOR'
+        : appAsk
+          ? `THE ${appAsk.toUpperCase()} APP ASKS`
+          : violation
+            ? ask.facts.notPreChecked
+              ? 'PERMISSION · NOT PRE-CHECKED'
+              : 'PERMISSION · SANDBOX'
+            : ask.facts.denyRead
+              ? 'PERMISSION · PROTECTED PATH'
+              : tool === 'write' || tool === 'edit'
+                ? 'PERMISSION · FILE WRITE'
+                : tool === 'bash'
+                  ? ask.facts.unsandboxed
+                    ? 'PERMISSION · RUN COMMAND (UNSANDBOXED)'
+                    : 'PERMISSION · RUN COMMAND'
+                  : `PERMISSION · ${tool.toUpperCase()}`;
   return (
     <div
       style={{
@@ -2198,40 +2224,22 @@ function PermissionAsk({
       <span style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.6 }}>
         {origin !== null && (
           <>
-            {ask.principal.kind === 'app' ? ask.principal.id : 'The agent'} wants to read{' '}
-            <span
-              style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: 11.5,
-                padding: '1px 6px',
-                borderRadius: 6,
-                background: 'var(--hov)',
-                wordBreak: 'break-all',
-              }}
-            >
-              {origin}
-            </span>{' '}
-            — a site you are signed in to, so it reads what your account can see. Allowing covers
-            this origin from now on.
+            {who} wants to read websites through your browser profile. Your cookies go with the
+            request, so it reads what your account can see — on <span style={chip}>{origin}</span>{' '}
+            now, and on any other site from here on.
+          </>
+        )}
+        {connector !== null && (
+          <>
+            {who} wants to use <span style={chip}>{tool}</span> from the{' '}
+            <span style={chip}>{connector}</span> connector. Allowing covers every tool of that
+            connector from now on.
           </>
         )}
         {appAsk && <>{ask.facts.argumentsText ?? 'The app asks for your go-ahead.'}</>}
-        {origin === null && !appAsk && <>The agent wants to {tool === 'bash' ? 'run' : tool} </>}
-        {origin === null && !appAsk && detail && (
-          <span
-            style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: 11.5,
-              padding: '1px 6px',
-              borderRadius: 6,
-              background: 'var(--hov)',
-              wordBreak: 'break-all',
-            }}
-          >
-            {detail}
-          </span>
-        )}
-        {origin === null && !appAsk && <>{!detail && tool}.</>}
+        {plain && <>The agent wants to {tool === 'bash' ? 'run' : tool} </>}
+        {plain && detail && <span style={chip}>{detail}</span>}
+        {plain && <>{!detail && tool}.</>}
         {ask.facts.denyRead && (
           <> This path holds credentials or another program's secrets, so even a read asks.</>
         )}
@@ -2245,18 +2253,7 @@ function PermissionAsk({
             {denied.map((item, i) => (
               <span key={item}>
                 {i > 0 && ', '}
-                <span
-                  style={{
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: 11.5,
-                    padding: '1px 6px',
-                    borderRadius: 6,
-                    background: 'var(--hov)',
-                    wordBreak: 'break-all',
-                  }}
-                >
-                  {item}
-                </span>
+                <span style={chip}>{item}</span>
               </span>
             ))}
             . Allowing runs it again with that access.
@@ -2267,6 +2264,12 @@ function PermissionAsk({
         )}
         {ask.facts.sandbox && <> It runs under the app's own sandbox ({ask.facts.sandbox}).</>}
       </span>
+      {review && (
+        <span style={{ fontSize: 12.5, color: 'var(--mut)', lineHeight: 1.6 }}>
+          The review sent this to you: {review.reason}
+          {review.correctness && <> It also found a likely mistake: {review.correctness}</>}
+        </span>
+      )}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         {grantable ? (
           <span

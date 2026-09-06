@@ -285,6 +285,8 @@ export function Shell() {
           void listApps()
             .then(setApps)
             .catch(() => {});
+          // The catalogue names what each installed app resolves to.
+          void refreshModels();
         }
         if (event.type === 'ask/opened' && !event.ask.sessionId) setGlobalAsk(event.ask);
         if (event.type === 'ask/closed') {
@@ -1562,7 +1564,8 @@ function AskButton({
 
 /** The server-scope cards: a protected read, a connector tool set with its
  *  choices and token costs, tools awaiting acceptance, a login naming its
- *  issuer and port. Core-drawn, outside every app realm. */
+ *  issuer and port, an app asking to schedule itself, and an app asking for
+ *  a root the user picks. Core-drawn, outside every app realm. */
 function GlobalAskBody({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: AskAnswer) => void }) {
   const mono: CSSProperties = {
     fontFamily: 'var(--font-mono)',
@@ -1631,6 +1634,51 @@ function GlobalAskBody({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: AskAnsw
         <div style={row}>
           <AskButton label="Deny" onClick={() => onAnswer({ allow: false })} />
           <AskButton strong label="Link it" onClick={() => onAnswer({ allow: true })} />
+        </div>
+      </>
+    );
+  }
+
+  if (ask.kind === 'schedule') {
+    const app = ask.principal.kind === 'app' ? ask.principal.id : 'The app';
+    return (
+      <>
+        <span style={text}>
+          <b>{app}</b> asks to schedule its own turns:{' '}
+          <span style={mono}>{ask.facts.argumentsText}</span>. A scheduled turn runs at a time the
+          app picks, whether or not you are watching.
+        </span>
+        <div style={row}>
+          <AskButton label="Deny" onClick={() => onAnswer({ allow: false })} />
+          <AskButton strong label="Allow" onClick={() => onAnswer({ allow: true })} />
+        </div>
+      </>
+    );
+  }
+
+  // An app asking for a root names no path: the user picks the one it gets,
+  // and the grant the answer carries is what the request resolves to.
+  const want = ask.facts.want;
+  if (ask.kind === 'root' && !ask.facts.path && ask.facts.shape && want) {
+    const file = ask.facts.shape === 'file';
+    const app = ask.principal.kind === 'app' ? ask.principal.id : 'The app';
+    const choose = async () => {
+      const [path] = await window.hearthscale.pick(file ? 'files' : 'folder');
+      if (path) onAnswer({ allow: true, grant: { path, capability: want } });
+    };
+    return (
+      <>
+        <span style={text}>
+          <b>{app}</b> asks for {file ? 'a file to work on' : 'a folder to work in'}, to{' '}
+          {want === 'fs.write' ? 'read and change' : 'read'}. You choose which one it gets.
+        </span>
+        <div style={row}>
+          <AskButton label="Deny" onClick={() => onAnswer({ allow: false })} />
+          <AskButton
+            strong
+            label={file ? 'Choose a file…' : 'Choose a folder…'}
+            onClick={() => void choose()}
+          />
         </div>
       </>
     );

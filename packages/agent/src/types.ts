@@ -3,8 +3,10 @@
  * tools; who may do what is decided outside it, behind the `ToolGate` seam.
  */
 import type {
+  AskKind,
   ChatCompletionChunk,
   ChatCompletionRequest,
+  ConsentEntry,
   ImageGenerationRequest,
   ImageGenerationResponse,
   ModelCard,
@@ -42,6 +44,10 @@ export interface ToolRun {
   file(data: Uint8Array, ext: string): Promise<{ name: string; token: string }>;
   /** Resolves a `file:<handle>` token to an absolute path the core owns. */
   resolve(handle: string): Promise<string | null>;
+  /** Records an ask the body raised and the permission level answered.
+   *  A decision made inside a tool body reaches the session log through
+   *  here and nowhere else. */
+  consent(record: { ask: AskKind; decision: 'allowed'; by: 'level' }): void;
 }
 
 /** A tool the loop may offer the model. Execution always passes the gate. */
@@ -50,6 +56,10 @@ export interface Tool {
   /** Who vouches for the flags: the core’s own kit, an app’s believed
    *  manifest, or a connector whose claims are hints. */
   origin?: 'core' | 'app' | 'connector';
+  /** The connector that published the tool, present exactly when
+   *  `origin` is `connector`. The gate reads it instead of splitting the
+   *  composed `<connector>_<tool>` name. */
+  connector?: string;
   /** True when the tool changes state on the machine. */
   mutating: boolean;
   /** True when the tool sends anything off the machine. An outbound call
@@ -68,9 +78,11 @@ export interface Tool {
 export type GateResult =
   | {
       run: true;
-      by: 'silent' | 'grant' | 'level' | 'user' | 'manifest' | 'sandbox';
+      by: 'silent' | 'grant' | 'level' | 'user' | 'manifest' | 'sandbox' | 'review';
       answeredBy?: string;
       grantAdded?: boolean;
+      /** What the command review decided, on the calls it answered. */
+      review?: ConsentEntry['review'];
     }
   | {
       run: false;

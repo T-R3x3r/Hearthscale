@@ -1753,6 +1753,18 @@ package rather than a bundled copy (`apps/desktop/src/main/index.ts`, and
 `iroh.ts` derives the worker's module root from its path), and a remote engine
 is dialled with the engine's ALPN, `IROH_ALPN`, not the platform's.
 
+*Found while building, 2026-09-06:* With a remote `hearthd` record dialled over
+iroh, the desktop died with an access violation twice when the far end went
+away — once when the engine refused the dial, once when the engine process was
+killed. The dialer runs `@number0/iroh` in a worker thread, so a crash there is
+the whole process's. Plan 01 slice 5, which creates remote records, must move
+the dialer into a child process or prove the native module survives a dropped
+connection before a record can be created from the product.
+
+*2026-09-06:* The shell refetches the catalogue on `app/enabled`, `app/changed`
+and `app/disabled` as well, because `apps` in it names what each installed app
+resolves to and an app linked after boot otherwise read "No model".
+
 **3. The app's requirement gates the picker and drives the pick.** `[agent]`
 
 Goal: the picker shows only what the owning app can use, the best card meeting

@@ -22,10 +22,11 @@ import { ConnectorSupervisor } from './connectors.ts';
 import { CoreSandbox } from './sandbox.ts';
 import { IrohDialer, IrohListener, type IrohAddr } from './iroh.ts';
 import { PairingBroker } from './pairing.ts';
+import { reviewCommand } from './review/reviewer.ts';
 import { platformDataRoot } from './paths.ts';
 import type { SecretStore } from './secrets.ts';
 import { freeBytes } from './storage.ts';
-import { EventBus, startServer } from './server.ts';
+import { AttachedStreams, EventBus, startServer } from './server.ts';
 import type { PlatformServer } from './server.ts';
 import { Scheduler } from './scheduler.ts';
 import { SurfaceStore } from './surfaces.ts';
@@ -192,6 +193,9 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       appDataDir: join(dataRoot, 'app-data'),
     });
     await sandbox.probe();
+    // The event stream's own count of attached surfaces, read by the
+    // broker before it parks an ask and written by the route.
+    const streams = new AttachedStreams();
     const broker = new ConsentBroker({
       grants,
       levels,
@@ -201,6 +205,19 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       emit: (event) => bus.emit(event),
       sandboxEnforced: () => sandbox.enforced(),
       ownSandbox: (appId) => appsRef?.ownSandbox(appId) ?? false,
+      review: async (appId, sessionId, command, signal) => {
+        const card = inference.resolveUtility();
+        if (!card) throw new Error('no model is set to review commands');
+        return reviewCommand({
+          app: appId,
+          command,
+          entries: await store.leafPath(sessionId),
+          card,
+          provider: inference.client(card.provider),
+          signal,
+        });
+      },
+      attachedStreams: () => streams.size,
     });
 
     const connectors = new ConnectorSupervisor({
@@ -288,6 +305,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       surfaces,
       authority,
       bus,
+      streams,
       store,
       projects,
       dataRoot,
