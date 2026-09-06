@@ -563,9 +563,10 @@ it produces is unchanged.
    `packages/ui` as written, at a size that reaches the user's screen in about
    a second, and it restores `PLATFORM.md:144-145` and `:266` rather than
    fighting them. The measurement in §5.3 is of `apps/inference/shell`, which
-   the client-side move of the dashboard to Electron deletes — so the argument
-   is the size and the rendering, not a toolchain already in the tree. Shape
-   (c) renders `packages/ui` too, at the cost §5 prices.
+   stays on Tauri (Q127, 2026-09-06), so the bootstrapper is a second binary of
+   a toolchain the release already builds and signs — the "already in the tree"
+   argument stands beside the size and the rendering. Shape (c) renders
+   `packages/ui` too, at the cost §5 prices.
 
 2. **Keep the NSIS package exactly as plan 10 Design a specifies, and run it
    with `/S`.** This is not a workaround: it is the identical command

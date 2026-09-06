@@ -2,7 +2,7 @@
 
 Plan owner: Simon. Written 2026-09-05 against `feat/greenfield` at `f7fbde2`,
 revised the same day with Simon's answers, and revised again on 2026-09-06 with
-the second and third rounds. This plan stands on its own: the statements in the
+the second, third and fourth rounds. This plan stands on its own: the statements in the
 older documents that it makes false are listed at the end, and nothing here is
 decided anywhere else.
 
@@ -268,6 +268,14 @@ far as this machine reaches, and confirmed on the real hardware afterwards.
 
 **Decision.** The **diff viewer** and the **terminal** are host-drawn core
 panels, the way `browser` and `files` are today.
+
+**`contributes.corePanels` stays in the contract, and this plan makes it the
+switch** (decided 2026-09-06). The field
+(`packages/contract/src/app.ts:63`, `packages/app-sdk/app.schema.json:108`) is
+how an app offers a core panel — Browser, Files, Diff, Terminal — inside its own
+window, so slice 2 makes the launcher read it instead of hard-coding two rows.
+Plan 04's manifest pruning deletes `contributes.toolViews` and
+`contributes.commands` only; it does not delete `corePanels`.
 
 The reason is not taste. A core panel is right when the panel renders something
 the core already owns and every app needs the same view of it. A patch is a view
@@ -682,7 +690,8 @@ are user clicks; this plan depends on that line surviving review.
   `packages/contract/src/app.ts:63` and from
   `packages/app-sdk/app.schema.json:108`, in the same change that adds `'diff'`
   and `'terminal'`. No arm has ever rendered it and this plan is the moment that
-  line is touched.
+  line is touched. Plan 04's artifact preview is a tab kind an artifact card's
+  click opens, never a launcher row, so it needs no member of this union.
 - `addGrant(path, capability, app)` in `api.ts:184` is deleted and replaced by
   `createGrant(grant)`; its two call sites move in the same change.
 - `shell.ts`'s comment "`executeShell` is the one spawn path" (`shell.ts:6`) is
@@ -693,7 +702,7 @@ are user clicks; this plan depends on that line surviving review.
 
 | From | What |
 | --- | --- |
-| 04 Ash harness | the composer's chip row (attachments today) taking a second chip kind; the turn-summary row being clickable; Ash's manifest, wherever its repository puts it, declaring `corePanels: ["browser", "files", "diff", "terminal"]`; the artifacts plugin, which is the app that places a panel this plan mints the grant for; **`@file` completion, which this plan does not build** — if it ships at launch it is 04's, and the parts to copy are T3's `composerTrigger.ts` and `composerInlineTokens.ts` (MIT, dependency-free, with the 512-character bound and the scoped-package guard already solved) |
+| 04 Ash harness | the composer's chip row (attachments today) taking a second chip kind; the turn-summary row being clickable; Ash's manifest, wherever its repository puts it, declaring `corePanels: ["browser", "files", "diff", "terminal"]`, and `contributes.corePanels` left standing when 04 prunes the manifest; the artifacts plugin, which is the app that places a panel this plan mints the grant for; **`@file` completion, which this plan does not build** — if it ships at launch it is 04's, and the parts to copy are T3's `composerTrigger.ts` and `composerInlineTokens.ts` (MIT, dependency-free, with the 512-character bound and the scoped-package guard already solved) |
 | 05 permissions | the level picker, and the rule that a user-click card is never auto-answered; the `terminal` capability appearing in the level surface; **`terminal` in 05's §4.5 rewrite** — 05 replaces the ask-kind list with a closed shipped set, which excludes it; the macOS and Linux sandbox providers, which this plan deliberately does not use for the terminal |
 | 09 design system | the `packages/ui` build ritual for one new icon role, one new component pair, and the diff colour tokens. The role is an **interface** icon; the transcript's tool marks are a separate, separately authorable vocabulary that plan 09 owns |
 | 10 distribution | packaging a native module: `node-pty` unpacked from the asar, per-platform prebuilds, the `spawn-helper` executable bit on macOS and Linux, and that helper and the `.node` signed with the same Developer ID before notarisation (`_research/ext-sandbox-mac-linux.md` §7.4) — the signing half is the one piece of this plan's macOS work that waits on the Apple Developer ID, and it waits inside plan 10; **shipping `THIRD-PARTY-NOTICES.md` with the app** |
@@ -744,6 +753,8 @@ are user clicks; this plan depends on that line surviving review.
    the union in `packages/contract/src/app.ts:63` and from
    `packages/app-sdk/app.schema.json:108`; Ash's manifest keeps
    `["browser", "files"]` until slices 3 and 6 add to it.
+   *Note:* the field itself survives plan 04's manifest pruning, which deletes
+   `contributes.toolViews` and `contributes.commands` only.
    *Verify:* remove `"browser"` from Ash's manifest, restart, and find the
    Browser row and `Ctrl+T` gone; put it back and find them return.
 

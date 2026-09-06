@@ -8,8 +8,10 @@ explanation — what an app declares about models, how far the picker reverses
 shelved inward tier, and what a parameter count is for — and the two that came
 back after them — what an absent parameter count means, and what an app is
 offered when no model on this machine meets its requirement — are all decided
-2026-09-06 and dated where they land. The statements in the older documents that
-this plan makes false are listed at the end, under their own heading.
+2026-09-06 and dated where they land. The download an enable card offers presses
+**the relayed download route plan 01 owns**; this plan names that route and
+defines none of its own. The statements in the older documents that this plan
+makes false are listed at the end, under their own heading.
 
 ## The ask
 
@@ -1073,6 +1075,24 @@ never the menu's: the picker still lists only the cards a turn could run on. Wha
 a turn does when nothing matches is unchanged: step 4 of role resolution refuses
 with the requirement in words, and an install never pulls gigabytes by itself.
 
+**The download that offer presses is the relayed download route plan 01 owns,
+and the registry only names the record it runs against** (decided 2026-09-06).
+Plan 01 puts `POST /inference/models/pull` on `hearthp`, which starts a pull by
+relaying to `hearthd`'s `POST /local/models/pull`
+(`01-inference-engine.md:686`) and reports
+progress the way that pull already does, so the enable card and onboarding press
+one thing; this plan builds no second download path and adds no field to carry
+one. The record the route runs against is **this device's engine and no other**:
+the local plane is loopback-only, and a peer reached over iroh presents a grant
+and never sees it (plan 01's two principals), so a candidate row from a paired
+remote engine is another machine's disk and a row from a runtime the user brought
+is another program's library, and neither carries an offer. The surface tells
+which is which from the id alone — a candidate whose provider segment is
+`hearthd` is this device's engine, since a paired engine is
+`hearthd-<endpointId8>` (the id scheme). The offer lives on the enable card,
+never on the Providers page, so the `hearthd` row there stays read-only (the
+Providers page).
+
 **`vision` admits image parts into the app's turns, and narrows nothing.** An
 app that declares `vision: false` may not send an image part, and a `user` entry
 carrying one is refused; an app that declares `vision: true` sends them, and the
@@ -1178,7 +1198,10 @@ content is the dead code rule 2 forbids. Both are struck from §6.3 below. `GET
 /v1/models` and `POST /v1/chat/completions` keep relaying to `hearthd`
 unchanged, per the id scheme's stated carve-out; the base URL they relay to
 comes from the `hearthd` record in the registry, replacing
-`options.inference.provider.baseUrl` (`server.ts:283`).
+`options.inference.provider.baseUrl` (`server.ts:286`). The relayed download
+route plan 01 owns resolves its target the same way — the derived `hearthd`
+record for this device — and it is plan 01's route, so it is not in the table
+above.
 
 **`PlatformHello.inference` is deleted.** `packages/contract/src/platform.ts:540-541`
 types it `'ok' | 'unreachable'` and `server.ts:255` writes it from
@@ -1473,7 +1496,10 @@ the request body, per §10; its SSE stream carries `usage` on the final frame;
 `contract.rs` mirrors the change in the same release. Plan 01 deletes `AppModel`,
 `AppManifest.models` and the `app:<id>/<model>` namespace with them, deletes the
 `plugin:` synthesis, and describes an image with the vision model whenever the
-resolved card reports `vision: false`.
+resolved card reports `vision: false`. Plan 01 also owns the relayed download
+route: the client-facing path on `hearthp` that starts a pull of a curated row by
+relaying to `POST /local/models/pull`, which this plan names and never
+reimplements (the candidate rows).
 
 **Assumes from plan 01 — slice 4, which this plan starts from rather than
 repeats.** `01-inference-engine.md` slice 4 ("The TypeScript client") rewrites
@@ -1544,7 +1570,9 @@ entry in `providers.json`, and `GET /inference/models`'s `apps` map, which tells
 the row whether the current model was chosen or picked automatically. The same
 map is what the enable card reads: for an app whose requirement nothing meets,
 its entry carries the reason and the candidate rows those two plans offer as a
-download.
+download. The button under such a row presses the relayed download route plan 01
+owns, and it is drawn only on a candidate whose id starts `hearthd/`, which is
+this device's engine (the candidate rows).
 
 **Provides to plan 05 (permissions):** the `turn/started` disclosure. The
 refusal rule for scheduled turns on subscription providers is **built here**, in
@@ -1595,7 +1623,7 @@ card with a window, and `roles.utility` alone is seeded from the engine's first
 `packages/platform/src/boot.ts:159-194` reads `<data>/providers.json`, and
 `inference.json` and its reader are deleted, a remote engine becoming one more
 `hearthd` record; `GET /inference/models` returns the merged catalogue and stops
-relaying; `GET /inference/health` deleted; `server.ts:283`'s relay base URL comes
+relaying; `GET /inference/health` deleted; `server.ts:286`'s relay base URL comes
 from the `hearthd` record; `server.ts` writes the resolved id into
 `assistant.inference` (1776, 1830, 1859) and into `turn/started`;
 `packages/platform/src/apps.ts:742-745`'s `.catch(() => 16_384)` deleted and
@@ -1883,7 +1911,8 @@ capability, because the silence is the vendor's rather than a figure we failed t
 read; the maintained table leaves the closed vendors null and carries no class
 mark of ours. **An app whose requirement nothing on this
 machine meets:** the matcher returns the reason and the candidate rows, the
-enable card offers a curated row as a download, and a turn's refusal is
+enable card offers a curated row this device's engine serves as a download
+through the relayed download route plan 01 owns, and a turn's refusal is
 unchanged.
 
 ## What the older documents say that this plan supersedes

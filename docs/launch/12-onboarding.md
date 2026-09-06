@@ -140,10 +140,27 @@ shapes `_research/ext-custom-installers.md` §1 prices. Its one risk is the
 single-file build, so plan 10's installer slice opens on the `+crt-static`
 experiment of §5.3; if that experiment fails, the second choice is already named
 and priced — Firefox's shape, an NSIS script hosting a browser control (§1,
-shape 3). Plan 01's move of the dashboard to Electron removes the Tauri crate
-this repository builds today, so the argument is the size and the rendering, not
-a toolchain already in the tree. The step surface is identical under either
-shape, and so is this flow.
+shape 3). The step surface is identical under either shape, and so is this flow.
+
+**Decided 2026-09-06 (Q127): Hearthscale Server keeps the Tauri 2 shell at
+`apps/inference/shell`** — one shell that is both the dashboard window and the
+tray (`src/main.rs:1-3`, the tray built at `:65`), and it moves nowhere. The
+bootstrapper is therefore the second user of a toolchain the release already
+builds and signs, not a lone crate — one Rust GUI toolchain serves both windows,
+on top of the size and the rendering that decided Q122.
+
+**What that shell gains, so the two product windows match.** Plan 01 owns the
+work; this flow depends on the result. Two things are new — a custom title bar
+with the lockup (`packages/ui/src/Logo.tsx:99`) and our own caption buttons
+(`packages/ui/src/shell-icons.tsx:296-346`), which under Tauri is
+`decorations: false` and a drag region where the client uses
+`titleBarStyle: 'hidden'` and a caption overlay
+(`apps/desktop/src/main/index.ts:191-194`); and the client's glass frame from
+`packages/ui/src/theme.css:123`. The third it already has: the machine-shared
+appearance it reads from the daemon before it draws
+(`apps/inference/shell/ui/src/main.tsx:16-25`). The installer's window is drawn
+to the same three, so a Windows first minute has one look from the bootstrapper
+through the client to the server's dashboard.
 
 **Where the boundary falls.** Four steps cannot run before the platform runs: the
 account, the model bundle, Ash's marketplace install and Ash's enable card. Every
@@ -191,7 +208,13 @@ tiers and is the slice whose goal is "what a first run actually downloads".
 presses (slice 5), the download is resumable, cancellable and disk-checked, a
 failure resets the row and says why, and the same choice is available afterwards
 in the dashboard. Onboarding offers the surveyed tier; it never picks one
-silently. The step is client-side: it needs a running `hearthd`.
+silently. **Decided 2026-09-06 (Q129): the step calls one route, and plan 01 owns
+it** — `POST /inference/models/pull` on the platform, which relays to `hearthd`'s
+`POST /local/models/pull` and carries progress on the `model/residency` frame.
+08-8's **Download** button calls the same route, so a bundle pulled inside the
+flow and a model pulled from a settings offer are one path, with one progress
+line and one failure wording. The step is client-side: it needs a running
+platform, and through it a running `hearthd`.
 
 **2. The sandbox step. — plans 05 and 10.** Plan 10 slice 7 signs the payload and
 the bootstrapper, which is what allows the elevated step to exist at all (Q84
@@ -270,10 +293,11 @@ cards with the same words as outside it. `PLATFORM.md` §4.4's ladder does not
 gain an onboarding rung.
 
 **C4. Both hosts draw from `packages/ui`.** The installer is one of the four
-consumers that render outside the Electron client (`PLATFORM.md:144-146`), and it
-renders the shipped design-system build rather than an imitation of it: 213 KB,
-measured (`_research/ext-custom-installers.md` §5.1). No second design vocabulary
-exists anywhere in the product's first minute.
+consumers that render outside the Electron client (`PLATFORM.md:144-146`) — a
+list Q127 leaves whole, because the server's dashboard is another of them — and
+it renders the shipped design-system build rather than an imitation of it:
+213 KB, measured (`_research/ext-custom-installers.md` §5.1). No second design
+vocabulary exists anywhere in the product's first minute.
 
 **C5. It is verified against a scratch profile**, per §15 rule 16, on every
 platform that ships (N1: Windows, macOS and Linux). Windows is verified on the
@@ -354,12 +378,41 @@ differs.
 
 ## Open questions for Simon
 
-**None.** Q122 (which technology draws the bootstrapper) and Q123 (whether macOS
-and Linux get one too) were this plan's last two, and both are decided above and
-dated 2026-09-06. What stands between this plan and a build is not a question but
-a design pass, and that pass is slice 1: the steps, their order, their host and
-their words, drawn by hand. Everything a step needs is owned by another plan and
-listed against it in "The steps that are known".
+**One, and it is new.** Q122 (which technology draws the bootstrapper), Q123
+(whether macOS and Linux get one too) and Q127 (which shell Hearthscale Server
+keeps) are all decided above and dated 2026-09-06. What otherwise stands between
+this plan and a build is not a question but a design pass, and that pass is slice
+1: the steps, their order, their host and their words, drawn by hand. Everything
+a step needs is owned by another plan and listed against it in "The steps that
+are known".
+
+### Does the Hearthscale Server download get this installer surface too, or the bundler's own chrome? *(12, read by 10)*
+
+**Why it matters.** Windows has two downloads: the client, and **Hearthscale
+Server** — `hearthd`, the dashboard and the engine set with no client, its own
+artefact in plan 10's download table. The client's file is a bootstrapper of ours
+that never shows a panel we did not draw. The server's file is produced by the
+Tauri bundler under Q127, so as written it opens that bundler's own installer
+panels: one product, installed twice on one machine, with two looks. The two step
+lists are not the same list either — the server has no account step, no app to
+install and no permission level — so what is asked is how much of this surface
+travels, not what its copy says.
+
+**Recommended.** The server download runs the same bootstrapper over a two-step
+list: where it installs, and one line naming what the machine lends and what can
+reach it. The window, the design and the mechanics already exist, and Q127 puts
+their toolchain in the same signed release, so the cost is a second step list and
+a second bundling target.
+
+**Otherwise.** The server download ships the bundler's own panels and
+`/docs/install/` says plainly that the compute-only download installs like an
+ordinary program. This plan's surface then stays the client's alone, and C7's
+"chrome we did not draw" binds the client download only.
+
+**Blocks.** Slice 1, which cannot draw a step list without knowing whether there
+is one list or two, and plan 10's Hearthscale Server download slice, which
+packages whichever answer this gets. Slice 2 then builds it. **Decide before
+slice 1.**
 
 ---
 
@@ -377,7 +430,7 @@ slice below carries an editing chore.
 | Section | What becomes false |
 | --- | --- |
 | §3.5, line 271-276 | *"The installer ends in first-run onboarding, one designed flow that carries, in order: the data-root location check, the elevated Windows sandbox step with its opt-out, self-pairing of the supervising desktop, the model-bundle choice, and the chat app's enable card."* The first clause **stands**, and this plan is its owner. Four of the five steps change. **Self-pairing leaves**: on one machine `hearthp` and `hearthd` find each other with no account and no sign-in. **The chat app's enable card becomes the marketplace install of Ash and Ash's enable card**, because Ash is not bundled. **The account step joins**, skippable, with one benefit sentence. **The elevated Windows sandbox step is Windows-only** and has no counterpart on macOS or Linux, which now ship at launch. Slice 1 writes the flow's step list in this plan. |
-| §3.5, line 266, and §2 rule 13, line 144-146 | Not superseded — **restored**. *"The payload is streamed from our own origin with our own progress UI"* and the installer's place among the four consumers that render outside the Electron client are both true again under the 2026-09-06 decision, and plan 10 restores them in the same words (its `§3.5, lines 258-260` and `§3.5, lines 266-268` rows, and `10-distribution-updates-performance.md:528-531`). |
+| §3.5, line 266, and §2 rule 13, line 144-146 | Not superseded — **restored**. *"The payload is streamed from our own origin with our own progress UI"* and the installer's place among the four consumers that render outside the Electron client are both true again under the 2026-09-06 decision, and plan 10 restores them in the same words (its `§3.5, lines 258-260` and `§3.5, lines 266-268` rows, and `10-distribution-updates-performance.md:548-551`). |
 | §14, line 2201-2203 | *"The design pass for the installer and the onboarding flow (the elevated step, self-pairing the supervising desktop, the chat app's enable card, the model-bundle choice, the data-root location check)"* — the pass has an owner and a date: plan 12 slice 1, covering both halves. Its contents were already wrong for the same four reasons. |
 | §13 | Build status: first-run onboarding moves from "no owner" to a named surface with its two slices. |
 

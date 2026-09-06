@@ -1,9 +1,9 @@
 # 03 — Account and device pairing
 
-Planned 2026-09-05, and decided the same day; its last open question was
-answered on 2026-09-06 and section B2a states it. Branch `feat/greenfield`,
-HEAD `0002c8d`; nothing but documents has changed since. This is a plan. It
-contains no implementation code.
+Planned 2026-09-05 and decided the same day; its last open questions were
+answered on 2026-09-06 — B2a holds the database decision, section E the shell's.
+Branch `feat/greenfield`, HEAD `aa38691`; nothing but documents has changed
+since. This is a plan. It contains no implementation code.
 
 ---
 
@@ -124,7 +124,7 @@ to 300 times. It stores `{ token, apiBase }` in a plain file
 `https://app.hearthscale.com`, the host the live pre-greenfield deployment still
 answers on and the one the apex replaces. Its local routes are
 `/local/account`, `/local/link`, `/local/unlink`, `/local/directory`
-(`server.rs:493-549`), and the server app's dashboard draws the card
+(`server.rs:493-549`), and the Tauri shell's dashboard draws the card
 (`apps/inference/shell/ui/src/App.tsx:496-555`).
 
 `hearthd`'s identity is `device.key`, 32 raw bytes at
@@ -465,10 +465,10 @@ while the api answers. The one durable copy anywhere is the label on the
 history, not a store any surface reads back.
 
 **B4. The approval page gains sign-in, and is rendered from `packages/ui`.** Its
-signed-out branch shows one **Continue with Google** button. §2 rule 13 already
-lists "the api-served approval page" as one of the four consumers that render
-`packages/ui` outside Electron (`docs/PLATFORM.md:143-146`), so the hand-written
-palette at `link.ts:215-237` goes.
+signed-out branch shows one **Continue with Google** button. §2 rule 13 lists
+"the api-served approval page" and "the server app's dashboard" among the four
+consumers rendering `packages/ui` outside the Electron client
+(`docs/PLATFORM.md:142-146`), so `link.ts:215-237`'s hand-written palette goes.
 
 **The page is a React render on the server, because `hs-*` class names carry no
 styling.** `packages/ui/dist/ui.css` holds no rule for `.hs-button`, `.hs-card`
@@ -745,9 +745,9 @@ the local engine work better.
 
 **E2. Across machines, the directory removes the addresses, and only the
 addresses.** The account's inference computers are offered; the person adds
-one; `hearthd` on that machine shows its own consent dialog once and writes a
-standing grant. §10 says the choice is a click, and §11 says possession of the
-listing grants nothing.
+one; the Tauri shell on that machine raises its native consent dialog once and
+`hearthd` writes a standing grant. §10 says the choice is a click, and §11 says
+possession of the listing grants nothing.
 
 **Say the true count.** The ask says "once authed hearthd and hearthp auto
 discover each other". For a **remote** engine the path is **four human acts**,
@@ -757,7 +757,8 @@ not one:
 2. Sign in and link `hearthd`, in a browser on the engine machine (or from its
    terminal, E6).
 3. Add the computer on the Providers page.
-4. Approve `hearthd`'s consent dialog, at the engine machine.
+4. Approve the shell's consent dialog at the engine machine, or write the grant
+   from its terminal.
 
 What the account removes is the endpoint id, the relay URL and the IP
 addresses — the "iroh ip and so on" the ask names. Neither the link nor the
@@ -919,11 +920,37 @@ covering `device.key` and the device token together.
 CLI is `run, id, grant, revoke, grants, hello, chat` (`main.rs:53-93`) — there
 is no `link`, `link()` calls `open::that` on the approval URL (`link.rs:82`),
 which does nothing without a browser, and the only linking surface named
-anywhere is the server app's dashboard, which a headless box does not run. So
+anywhere is the Tauri shell's dashboard, which a headless box does not run. So
 `hearthd account`, `hearthd link` and `hearthd unlink` land beside them, the
 mirror of C2's three platform verbs: `link` prints the approval URL, polls, and
 reports; `open::that` becomes best-effort beside the printed URL, not the only
 path. A person opens the printed URL in a browser on any machine.
+
+**The dashboard and the consent dialog are the Tauri shell's** (decided
+2026-09-06). Hearthscale Server's window and its tray icon are the Tauri 2 shell
+at `apps/inference/shell`: it starts `hearthd` in its own process
+(`src/main.rs:35`), builds the tray (`src/main.rs:65`), renders
+`@hearthscale/ui` and reads the machine-shared appearance from the daemon's
+local plane (`ui/src/main.tsx:3-4,19-25`). E2's and E4's consent dialog is that
+shell's native yes/no dialog (`src/main.rs:105-124`), held open for 120 seconds
+by `ask_consent` (`hearthd/src/iroh_srv.rs:112-125`). **The dialog exists only
+where the shell runs**: `hearthd run` starts the daemon with no consent channel
+(`hearthd/src/main.rs:55`), and without one `ask_consent` answers no to every
+ungranted peer (`iroh_srv.rs:113`). On a headless box the standing grant is
+written with `hearthd grant <endpointId>` (`hearthd/src/main.rs:72-76`), and
+until it is, the Providers page shows E4's "has not approved" row. A machine
+where the client supervises `hearthd` has no dialog either, and that is this
+plan's one open question.
+
+**Plan 01 owns that window, and this plan builds no part of it.** So that it and
+the client's window read as one product, the shell gains a custom title bar with
+the lockup and our own caption buttons — `decorations: false` and a drag region
+in place of the decorated window `tauri.conf.json` declares today — the client's
+glass CSS, and the appearance loading it already has. WebView2 is
+Chromium-family, so the two windows match on Windows; WebKit's text smoothing
+and scrollbars differ a little on macOS and Linux. What this plan puts into that
+window is one corrected sentence (E7); the Account card it already draws
+(`ui/src/App.tsx:496-555`) is the surface slice 4 verifies through.
 
 **E7. What is deleted in this plan.**
 
@@ -1017,12 +1044,17 @@ path. A person opens the printed URL in a browser on any machine.
   `irohWorkerPath`, so `IrohDialer`'s default resolves the worker out of the
   bundled main and `createRequire`s a package that is not there.
 - The **inference plan (01)** owns `hearthd`'s two planes in full: its slice 3
-  replaces `CorsLayer::permissive()` with an allowlist of the dashboard's own
-  origin **and** puts a bearer token from the keychain on every route. **This
-  plan builds no part of that lock** — a plan that refused any request carrying
-  an `Origin` would refuse the dashboard itself, which is the surface slice 4
-  verifies through (`daemon.rs:28-34`; `App.tsx:17,64,70`). Plan 01's slice 3
-  lands before this plan's slice 4.
+  replaces `CorsLayer::permissive()` with an allowlist of the Tauri webview's
+  own origin **and** puts a bearer token from the keychain on every route.
+  **This plan builds no part of that lock** — a plan that refused any request
+  carrying an `Origin` would refuse the dashboard itself, whose webview is a
+  different origin from the loopback server it calls (`daemon.rs:27-34`;
+  `App.tsx:17,64,70`), and that dashboard is the surface slice 4 verifies
+  through. Plan 01's slice 3 lands before this plan's slice 4.
+- The **inference plan (01)** owns Hearthscale Server's window: the Tauri shell
+  keeps the tray, the dashboard and the native consent dialog, and gains the
+  title bar, the caption buttons and the glass that make it match the client
+  (section E). This plan changes one sentence inside it (E7).
 - The **inference plan (01)** owns the provider id table and deletes
   `/control/bundle`, so the chat header's model chip reads the platform's merged
   catalogue rather than this computer's daemon. That move is plan 01's, not
@@ -1161,19 +1193,20 @@ stays an agent's, end to end, on Windows.
 *Depends on:* plan 01's slice 3, which locks `hearthd`'s local plane with a
 bearer token and an origin allowlist. **This slice builds no part of that
 lock**: a router that refused every request carrying an `Origin` would refuse
-the server app's dashboard, which is the only surface this slice verifies
-through (`daemon.rs:28-34`; `App.tsx:17,64,70`).
+the Tauri shell's dashboard, whose webview is a different origin from the
+loopback server (`daemon.rs:27-34`), and that dashboard is the only surface this
+slice verifies through (`App.tsx:17,64,70`).
 *What changes:* `apps/inference/hearthd/src/link.rs` (send `kind: 'inference'`;
 the api base comes from `HEARTHSCALE_API` over a constant that slice 7 sets;
 `StoredToken` keeps `api_base`, which is the shape A4 makes the rule for both
 programs); `apps/inference/hearthd/src/main.rs` (the
 `account`, `link` and `unlink` verbs, printing the approval URL);
 `apps/inference/shell/ui/src/App.tsx:486` (the false sentence is replaced).
-*Verified:* press "Sign in & link" in the server app's dashboard, approve in
-the browser, then confirm the row appears with `kind: 'inference'` in
-`hearthscale account` on the platform side. Then the headless path: from a
-terminal with no dashboard running, `hearthd link`, open the printed URL in a
-browser, approve, and see the same row.
+*Verified:* press "Sign in & link" in the Tauri shell's dashboard
+(`App.tsx:520`), approve in the browser, then confirm the row appears with
+`kind: 'inference'` in `hearthscale account` on the platform side. Then the
+headless path: from a terminal with no dashboard running, `hearthd link`, open
+the printed URL in a browser, approve, and see the same row.
 
 **Slice 5 — The profile mark and the account menu. [agent]**
 *Goal:* the ask, end to end, through the real UI.
@@ -1230,11 +1263,12 @@ rather than competing with.
 not a route rule (E5), so the iroh path is driven by calling the shipped route
 by hand: `POST /provider { kind: 'hearthd-remote', endpointId: <this machine's
 hearthd id>, label: <this machine's name> }`, the id read from
-`GET /control/endpoint` on loopback. Watch `hearthd`'s consent dialog appear,
-approve it, then run a turn on a model that record serves and read the resolved
-provider id in the composer and in the `assistant` entry — `hearthd-<endpointId8>`
-beside `hearthd` in one catalogue, which is two sources of compute on one
-machine. Decline the consent once and confirm the "has not approved" wording;
+`GET /control/endpoint` on loopback, with the engine started from Hearthscale
+Server, because a dialog is raised only where the shell runs (section E). Watch
+the consent dialog appear, approve it, then run a turn on a model that record
+serves and read the resolved provider id in the composer and in the `assistant`
+entry — `hearthd-<endpointId8>` beside `hearthd` in one catalogue, which is two
+sources of compute on one machine. Decline the consent once and confirm the "has not approved" wording;
 stop `hearthd` and confirm the "did not answer" wording, and that a turn naming
 that record's model fails with the named error rather than quietly running on
 the local engine. Then through the real UI: open the Providers page, confirm the
@@ -1277,11 +1311,34 @@ scratch profile (§15 rule 16).
 
 ## Open questions for Simon
 
-**None.** One question stood here on 2026-09-05 — whether the production
-database is migrated in place or replaced. It was answered on 2026-09-06:
+**One, and it holds no slice.** Two questions stood here before: whether the
+production database is migrated in place or replaced, answered on 2026-09-06 —
 replace the Hearthscale tables and only those, because that database also holds
-the tables of Simon's personal website. Section B2a states the decision, names
-every object the drop removes, and gives the rehearsal its pass conditions.
+the tables of Simon's personal website, which B2a states with the drop list and
+the rehearsal's pass conditions — and where Hearthscale Server's window lives,
+answered the same day: the Tauri shell at `apps/inference/shell` (section E).
+The second answer leaves one thing open.
+
+**Where the client supervises `hearthd`, what asks the person?** The consent
+dialog belongs to the Tauri shell, which runs the daemon inside its own process.
+Where the client is the only download on the machine it spawns `hearthd` as a
+child process (`10-distribution-updates-performance.md:700-704`), and a child
+process takes no in-process consent channel; `daemon.rs:15-16` says what that
+means: "With a consent channel, an ungranted iroh peer becomes an approval
+question; without one it is refused outright." Such a machine still links as an
+inference device and is still offered under **Add a computer**, so a person can
+add it and then read E4's "has not approved" row for ever, with `hearthd grant
+<endpointId>` in a terminal the only way out. §15 rule 18 asks for the class to
+be fixed rather than the instance.
+*The recommendation:* the knock becomes a question on `hearthd`'s local plane
+that whichever surface is present answers — the shell's native dialog where the
+shell runs, an approval card in the client where the client supervises the
+daemon, `hearthd grant` on a headless box. Plan 01 would own the route, plan 05
+the client's card, and this category the words.
+*What it blocks:* nothing in the build order. Slice 6 verifies against
+Hearthscale Server on this machine, and the question stands before a client-only
+computer is offered as a source of models — the cross-machine verification this
+plan already defers.
 
 Two things are for Simon's eye rather than his decision, and neither holds a
 slice. The drop list in B2a is read from `main`'s `packages/db` schema and

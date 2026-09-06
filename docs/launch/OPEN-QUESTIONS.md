@@ -6,223 +6,102 @@ merged, and the merge names the plans that share them. Each entry gives the
 question, why it matters, the recommended default, what changes if it is decided
 otherwise, and the slice it blocks.
 
-**129 questions, of which 3 are still open.** Q01 to Q102 were put to Simon on
-2026-09-05, and Q103 to Q126 on 2026-09-06. Every one of them now carries its
-answer on a **Decided** line. Q127 to Q129 are new. Q127 is Simon's own
-sub-question to Q122, raised here because nothing else in the plan set names what
-it asks about. Q128 and Q129 are cross-plan gaps the third revision pass exposed:
-one is a manifest field two plans decide in opposite directions, the other a
-button two plans draw with no route behind it. Build phases are the ones in
-[`README.md`](README.md).
+**131 questions, of which 2 are still open.** Q01 to Q102 were put to Simon on
+2026-09-05, and Q103 to Q129 on 2026-09-06. Every one of them now carries its
+answer on a **Decided** line, or — where a later answer removed the question's
+subject — a **Superseded** or **Moot** line naming the question that replaced
+it. Q130 and Q131 are new, and both were raised by the
+pass that folded Q127 to Q129 into the plans: the Tauri answer puts the consent
+dialog in a shell that a client-only machine does not run, and it hands the
+Hearthscale Server download to a bundler whose installer panels are not ours.
+Build phases are the ones in [`README.md`](README.md).
 
 ---
 
 ## Still open (2026-09-06)
 
-Three questions. Only the first is Simon's to decide; the other two are the
-plans' own to settle between themselves. None of the three carries a
-`[needs Simon]` tag in the plan that owns it, because each plan is written on one
-branch of its answer — which is exactly why each is listed here rather than left
-for whoever starts the slice to discover.
+Two questions, both Simon's. Q130 holds no slice at all. Q131 sits inside 12-1,
+which is `[needs Simon]` for its design work anyway, and reaches 10-13, which is
+`[agent]` because plan 10 is written on one branch of the answer — which is
+exactly why it is listed here rather than left for whoever starts that slice to
+discover.
 
 | # | Question | Owner | Blocks |
 | --- | --- | --- | --- |
-| **Q127** | Does Hearthscale Server's dashboard shell stay on Tauri, or move to Electron? | Simon; 01, read by 03, 10 and 12 | 01-7's shell and 10-13's packaging, both tagged `[agent]` on the Electron branch |
-| **Q128** | Does `contributes.corePanels` survive as the launcher's switch, or is it deleted? | 04 and 06 | 04-7 and 06-2 cannot both land as written |
-| **Q129** | Which route lets the client start a model download? | 01 and 02, read by 08 and 12 | 08-8's Download button and 12-2's model step have nothing to call |
+| **Q130** | Where the client supervises `hearthd`, what asks the person to approve an incoming engine? | 03, read by 01, 05 and 10 | Nothing in a build order. It stands before a client-only computer is offered as a source of models |
+| **Q131** | Does the Hearthscale Server download get the installer's own surface, or the bundler's chrome? | 12, read by 10 | 12-1's step list, and 10-13's packaging |
 
-### Q127. Does Hearthscale Server's dashboard shell stay on Tauri, as built today, or move to Electron? *(Simon; 01, read by 03, 10 and 12)*
+### Q130. Where the client supervises `hearthd`, what asks the person to approve an incoming engine? *(03, read by 01, 05 and 10)*
 
-**Why it matters.** Simon's answer to Q122 carried a sub-question — *"but what
-about the dashboard moving off tauri? is that the tray icon?"* — and it deserves
-its own entry, because it names a change three plans make and none of them puts
-to him.
+**Why it matters.** The consent dialog belongs to Hearthscale Server's Tauri
+shell, which runs the daemon inside its own process
+(`apps/inference/shell/src/main.rs:35`, the dialog at `:105-124`), and
+`ask_consent` holds the knock for 120 seconds waiting for that answer
+(`apps/inference/hearthd/src/iroh_srv.rs:112-125`). Where the client is the only
+download on a machine it spawns `hearthd` as a child process
+(`10-distribution-updates-performance.md:700-704`), and a child process takes no
+in-process consent channel; `apps/inference/hearthd/src/daemon.rs:15-16` states
+the consequence in the code's own words — "With a consent channel, an ungranted
+iroh peer becomes an approval question; without one it is refused outright."
+Such a machine still links as an inference device and is still offered under
+**Add a computer**, so a person can add it and then read E4's "has not approved"
+row for ever, with `hearthd grant <endpointId>` in a terminal the only way out.
+`PLATFORM.md` §15 rule 18 asks for the class to be fixed rather than the
+instance.
 
-**What the dashboard is.** It is `hearthd`'s own window: Discover, My models,
-Loaded, Runtime, Local API, Surfaces and Account
-(`01-inference-engine.md:1216-1222`). It is the only surface with Discover, so
-without it an installed product has no way to obtain a model at all
-(`10-distribution-updates-performance.md:509-511`). **The tray icon is part of
-that same shell and not a separate thing:** `apps/inference/shell/src/main.rs:1-3`
-opens "The Tauri shell: the supervisor daemon with a tray", and the tray itself is
-built at `:65`. Moving the dashboard moves the tray with it, in either direction.
+**Recommended.** The knock becomes a question on `hearthd`'s local plane that
+whichever surface is present answers: the shell's native dialog where the shell
+runs, an approval card in the client where the client supervises the daemon, and
+`hearthd grant` on a headless box. Plan 01 would own the route, plan 05 the
+client's card, and plan 03 the words.
 
-**Why the plans moved it.** The answer to Q114 reads *"the Hearthscale server can
-ship standalone with its own electron app and tray icon and hearthd"*, and the
-plans took the word literally on 2026-09-06. That sentence answers a question
-about a **download** — whether the server ships as its own product — and it is not
-obvious it was also meant to choose a toolkit.
+**Otherwise.** A person whose second computer runs only the client adds it, sees
+"has not approved this computer. Approve it there and check again", and finds
+nothing on that machine to approve with — a compromise the surface would be
+presenting as the design.
 
-**The two costs run opposite ways.** Tauri is what is in the tree:
-`apps/inference/shell` builds today, its renderer is Vite plus `@hearthscale/ui`
-(`apps/inference/shell/ui/package.json`), and the Q122 answer puts a Tauri
-toolchain in the release anyway — the Windows bootstrapper is a Tauri window of
-four to eight megabytes (`10-…:574-576`), so one Rust GUI toolchain would serve
-both. Electron is what the client already ships: one UI stack, `packages/ui` built
-once, and `electron-builder` packaging both downloads in one signed run
-(`01-…:876-880`); its cost is a runtime of roughly 120 MB, which is precisely why
-plan 10 makes the client's dashboard a **window of the client** rather than a
-second program (`10-…:511-514`).
+**Blocks.** Nothing in a build order: 03-6 verifies against Hearthscale Server on
+one machine. It stands before a client-only computer is offered as a source of
+models, which is the cross-machine verification plan 03 already defers.
 
-**Recommended.** **Stay on Tauri.** The shell exists, compiles and already draws
-`packages/ui`; the installer decision puts its toolchain in the release whatever
-happens here; and Hearthscale Server is the download meant for a machine that
-lends compute, where 120 MB of Electron buys one window. Q114's answer is then
-read as it was asked — Hearthscale Server ships standalone, with its own window,
-its own tray and `hearthd` — and what draws that window is left where it is.
+### Q131. Does the Hearthscale Server download get the installer's own surface, or the bundler's chrome? *(12, read by 10)*
 
-**Otherwise.** Electron, with plans 01, 03, 10 and 12 as written: one UI stack and
-one packaging tool, `apps/inference/shell` rebuilt as an `electron-vite` main
-process, and its Tauri files deleted in 01-7.
+**Why it matters.** Windows has two downloads: the client, and **Hearthscale
+Server** — `hearthd`, the dashboard and the engine set with no client, its own
+artefact in plan 10's download table
+(`10-distribution-updates-performance.md:361`). The client's file is a signed
+bootstrapper of ours that never shows a panel we did not draw. Under Q127 the
+server's file is produced by the Tauri bundler
+(`10-…:1968-1987`), so as written it opens that bundler's own installer panels:
+one product, installed twice on one machine, with two looks. The step lists are
+not the same list either — the server has no account step, no app to install and
+no permission level — so what is asked is how much of that surface travels, not
+what its copy says.
 
-**Blocks.** 01-7 (the dashboard's shell) and 10-13 (the Hearthscale Server
-download's program). Both are tagged `[agent]` because their plans are written on
-one branch; neither starts before this is answered. The passages that flip, each
-verified in the working tree:
+**Recommended.** The server download runs the same bootstrapper over a two-step
+list: where it installs, and one line naming what the machine lends and what can
+reach it. The window, the design and the mechanics already exist, and Q127 puts
+their toolchain in the same signed release, so the cost is a second step list and
+a second bundling target.
 
-- `01-inference-engine.md:872-880` — D12's "**The dashboard shell is Electron**"
-  paragraph: the deletion of `tauri.conf.json`, `build.rs`, `gen/` and
-  `src/main.rs`, the Electron main that takes their place, and the sentence
-  closing §14's open item.
-- `01-inference-engine.md:1213-1241` — slice 7, "The dashboard, on an Electron
-  shell": its title, the `electron-vite` main in its Changes, the four Tauri
-  deletions beside it, and the Verify's last clause, "a pairing request still
-  raises the native consent dialog on the Electron shell".
-- `01-inference-engine.md:1450-1454` — the supersede line that closes
-  `PLATFORM.md:2183`, "The server app's UI stack (Tauri today)". A Tauri answer
-  closes the same open item the other way; it does not leave it open.
-- `01-inference-engine.md:44` — the Where-we-stand row naming "a native consent
-  dialog in the Tauri shell", which stays true instead of being superseded.
-- `03-account-and-pairing.md:1019-1024` — plan 01 slice 3 replaces
-  `CorsLayer::permissive()` with "an allowlist of the dashboard's own origin",
-  verified through the dashboard itself (`App.tsx:17,64,70`). A Tauri window and
-  an Electron window present different origins, so the allowlist's value follows
-  this answer.
-- `03-account-and-pairing.md:1169-1174` — slice 4 presses "Sign in & link" in the
-  server app's dashboard and rewrites `apps/inference/shell/ui/src/App.tsx:486`.
-  The renderer file survives either way; which main process hosts it does not.
-- `10-distribution-updates-performance.md:509-521` — "One dashboard renderer, two
-  hosts": "plan 01's dashboard is an Electron program, not the Tauri shell
-  `apps/inference/shell` is today", the 120 MB argument that makes the client's
-  dashboard a window of the client, and "the same renderer under its own small
-  Electron main".
-- `10-…:1540-1543` — the assumes bullet naming "its own small Electron main in
-  Hearthscale Server".
-- `10-…:1918-1920` — slice 13's program, "the dashboard's own Electron main (plan
-  01's)".
-- `10-…:1990-1994` — the §1 supersession, whose "the client download … draws the
-  dashboard itself" rests on there being one runtime in the tree.
-- `10-…:1770-1775` — slice 6's third-workspace-root paragraph. On the Electron
-  answer `apps/installer` is the tree's only Tauri crate; on the Tauri answer it
-  is the second, and the two share a toolchain.
-- `12-onboarding.md:143-145` — "Plan 01's move of the dashboard to Electron
-  removes the Tauri crate this repository builds today, so the argument is the
-  size and the rendering, not a toolchain already in the tree." A Tauri answer
-  restores that argument; the Q122 decision above it stands either way.
+**Otherwise.** The server download ships the bundler's own panels and
+`/docs/install/` says plainly that the compute-only download installs like an
+ordinary program. Plan 12's surface then stays the client's alone, and its
+constraint C7 — no chrome we did not draw — binds the client download only.
 
-Nothing else depends on it. Plans 02, 04, 05, 06, 07, 08, 09 and 11 name neither
-toolkit, and no slice is added, deleted or retagged whichever way it goes.
-
-### Q128. Does `contributes.corePanels` survive as the launcher's switch, or is it deleted? *(04 and 06)*
-
-**Why it matters.** Two plans decide one manifest field in opposite directions,
-and both slices are tagged `[agent]`, so whichever runs second silently undoes the
-first.
-
-The field is declared at `packages/contract/src/app.ts:63` as
-`('browser' | 'files' | 'preview')[]` and mirrored at
-`packages/app-sdk/app.schema.json:108`. Nothing reads it: the launcher hard-codes
-a Browser row and a Files row
-(`apps/desktop/src/renderer/src/shell/RightPanel.tsx:475-486`).
-
-**Plan 04 deletes it.** Slice 7 removes it from the contract and from Ash's
-`app.json`, because adding `preview` to a field nobody reads would leave a dead
-field standing, which principle 2 forbids (`04-ash-agent-harness.md:946-951`,
-`:1354`).
-
-**Plan 06 makes it live.** Slice 2 deletes the hard-coded rows, passes
-`contributes.corePanels` into the launcher and makes the field the switch it was
-always declared to be (`06-coding-and-workspace-surfaces.md:733-746`); slice 3
-adds `'diff'` (`:757`), slice 6 adds `'terminal'` (`:807`), and slice 10 has the
-reference app declare `["files", "diff", "terminal"]` (`:866-869`). Plan 06 also
-promises the field to every other plan as "a manifest-driven launcher"
-(`:705-708`), and asks plan 04 for an Ash manifest declaring
-`corePanels: ["browser", "files", "diff", "terminal"]` (`:696`).
-
-The phase order makes it worse rather than better: 04-7 sits in phase 6 and 06-2
-in phase 9, so the field would be deleted first and re-declared four phases later.
-
-**Recommended.** **The field survives, and 04-7 drops the one clause that deletes
-it.** Plan 04's reason was that the field is dead; plan 06 is what makes it live,
-with four consumers and a promise to every plan that adds a core panel. Nothing
-about artifacts changes: a `preview` tab is opened by an artifact card's click and
-never by a launcher row (`04-…:949-951`), so `'preview'` still leaves the union in
-06-2 exactly as plan 06 writes it. What changes is one line of 04-7's Changes
-paragraph, and Ash's manifest keeps its `corePanels` entry.
-
-**Otherwise.** The contract is changed twice for one field — deleted in phase 6,
-re-declared in phase 9 — or plan 06's launcher reads something else, at which
-point the manifest-driven launcher, the diff panel's placement, the terminal's
-placement and the reference app's declaration all need a second design.
-
-**Blocks.** Nothing outside the repository. It edits one clause of 04-7 or the
-whole of 06-2, so it is answered before phase 6.
-
-### Q129. Which route lets the client start a model download? *(01 and 02, read by 08 and 12)*
-
-**Why it matters.** Two surfaces the plans build press a button that starts a
-model pull from the desktop client, and no plan names the route behind it.
-
-**The pull is `hearthd`'s.** `POST /local/models/pull`
-(`01-inference-engine.md:686`, built in 01-5) sits on the management plane, which
-01-3 closes with a bearer token from the keychain and an origin allowlist, and the
-same plan deletes the renderer's direct fetch of `127.0.0.1:7283`
-(`01-…:968-971`). The platform's relay is read-only and names three paths —
-`health`, `models`, `usage` — over `GET /inference/:what`
-(`packages/platform/src/server.ts:300-309`). No plan adds a POST relay to
-`/local/*`.
-
-**Two surfaces need one.** Plan 08's decision 18 puts a **Download** button under
-the "No model on this machine meets this" line on an app's page
-(`08-settings-and-ui-polish.md:1107-1118`), its slice 8 writes no download path in
-that file (`:1483-1493`), and its verification reads "Press one **Download**: the
-pull must start and progress exactly as the same model pulled from the dashboard
-does" (`:1503-1509`). Plan 12's first onboarding step offers the surveyed tier and
-says only "The step is client-side: it needs a running `hearthd`"
-(`12-onboarding.md:187-194`). Progress is already answered — `model/residency`
-reaches the surfaces as a `PlatformEvent` (`01-…:956-960`) — so only the start is
-missing.
-
-**One more sentence reads against both surfaces.** Plan 01's D15 assigns "model
-management, discovery, engine selection, load defaults, connected surfaces" to the
-dashboard and gives the desktop client "the composer, the model chip, the
-Providers page and the dashboard icon" (`01-…:1024-1026`). One offered download is
-not model management, but the row as written forbids what two plans now draw.
-
-**Recommended.** One relayed route on the platform, owned by plan 01 beside the
-catalogue it already relays, and one clause in D15 admitting it: the client may
-start a pull of a catalogue row a surface offered, and nothing else on the
-management plane. It is the smallest thing that makes two shipped buttons work, it
-adds no state, and it keeps the `hearthd` token on the platform where every other
-credential of `hearthd`'s already sits.
-
-**Otherwise.** The enable card's Download and onboarding's model step open the
-dashboard instead, so a first run crosses two windows before the first model
-arrives, and plan 12's C1 — every step has a settings surface that does the same
-thing — becomes a handover rather than a step.
-
-**Blocks.** Nothing in a build order today, because 08-8 and 12-2 are both written
-as though the route exists. It is answered before 01-5, which is where the pull is
-built.
+**Blocks.** 12-1, which cannot draw a step list without knowing whether there is
+one list or two, and 10-13, which packages whichever answer this gets. 12-2 then
+builds it. **Decide before 12-1.**
 
 ---
 
 ## Answered on 2026-09-06
 
-The twenty-four questions the two revision passes raised — Q103 to Q121 from the
-first, Q122 to Q126 from the second — each with the answer that settled it. They
-stay here rather than moving into the per-plan sections below, because every one
-of them was asked by more than one plan or by the plan set as a whole.
+The twenty-seven questions the revision passes raised — Q103 to Q121 from the
+first, Q122 to Q126 from the second, Q127 to Q129 from the third — each with the
+answer that settled it. They stay here rather than moving into the per-plan
+sections below, because every one of them was asked by more than one plan or by
+the plan set as a whole.
 
 ### Q103. Which Mac and which Linux machine is everything verified on, and is the Apple membership current? *(01, 05, 09, 10, and read by 06 and 11)*
 
@@ -624,21 +503,14 @@ Hearthscale server can ship standalone with its own electron app and tray icon
 and hearthd"*. Hearthscale Server is its own download on all three platforms,
 carrying `hearthd`, the dashboard and the engine set with no client, its own
 tray and its own uninstall entry, built and signed in the same run as the
-client. Its Electron host settles the dashboard's stack with it:
-`apps/inference/shell` stops being a Tauri application — `tauri.conf.json`,
-`build.rs`, `gen/` and `src/main.rs` are deleted — and an Electron main process
-takes over the window, the tray, the native consent dialog and starting
-`hearthd`. It is one dashboard renderer with two hosts: a window of the
-installed client in the client download, and its own small Electron main in
-Hearthscale Server. One UI stack, one packaging tool, no second desktop
-toolchain. 10-13 is `[agent]`, and §14's "the server app's UI stack (Tauri
-today)" closes here.
+client. 10-13 is `[agent]`.
 
-**The shell half of that reading is Q127**, raised the same day from Simon's own
-sub-question to Q122. What is settled here is the **download**: Hearthscale
-Server ships standalone, with its own window, its own tray and `hearthd`.
-Whether that window is drawn with Tauri, as `apps/inference/shell` draws it
-today, or with Electron is what Q127 asks.
+**What is settled here is the download, not the toolkit.** The shell half was
+put to Simon separately as **Q127** and answered the same day: the window and
+the tray stay the Tauri 2 shell at `apps/inference/shell`. It is one dashboard
+renderer with two hosts — a window of the installed client in the client
+download, and that Tauri shell in Hearthscale Server — and the client download
+is the only place an Electron runtime is installed.
 
 ### Q115. What does the marketing page say at launch, and does the Pricing section survive? *(11)*
 
@@ -888,7 +760,11 @@ branch. One consequence is stated rather than left to be discovered:
 `CARGO_TARGET_DIR` outside the repository, and `apps/installer/ui` added to
 `pnpm-workspace.yaml:14` as its only pnpm member — so 10-6 amends
 `AGENTS.md:147-149`, which says two workspaces today. 10-6 therefore becomes
-`[agent]`. Simon's sub-question is not answered by this: it is Q127.
+`[agent]`. Simon's sub-question became Q127, and its answer the same day
+**restores the argument this entry's "Why it matters" gives up**: the server
+shell stays Tauri, so the bootstrapper is the second user of a toolchain the
+release already builds and signs rather than a lone crate, and `apps/installer`
+is the tree's second Tauri program rather than its only one.
 
 ### Q123. Do macOS and Linux get the custom installer too, or the platform convention? *(10 and 12)*
 
@@ -1093,6 +969,219 @@ and plan 06 is ten slices, every one `[agent]`. Plan 04's `recommends` loses the
 row and names no GitHub plugin. Plan 07's registry seed is three rows — the GitHub
 connector, Ash, and Ash's artifacts plugin. Plan 12 has no pull-request step. The
 diff viewer and the terminal are untouched.
+
+### Q127. Does Hearthscale Server's dashboard shell stay on Tauri, as built today, or move to Electron? *(Simon; 01, read by 03, 10 and 12)*
+
+**Why it matters.** Simon's answer to Q122 carried a sub-question — *"but what
+about the dashboard moving off tauri? is that the tray icon?"* — and it deserves
+its own entry, because it names a change three plans make and none of them puts
+to him.
+
+**What the dashboard is.** It is `hearthd`'s own window: Discover, My models,
+Loaded, Runtime, Local API, Surfaces and Account
+(`01-inference-engine.md:1216-1222`). It is the only surface with Discover, so
+without it an installed product has no way to obtain a model at all
+(`10-distribution-updates-performance.md:510-512`). **The tray icon is part of
+that same shell and not a separate thing:** `apps/inference/shell/src/main.rs:1-3`
+opens "The Tauri shell: the supervisor daemon with a tray", and the tray itself is
+built at `:65`. Moving the dashboard moves the tray with it, in either direction.
+
+**Why the plans moved it.** The answer to Q114 reads *"the Hearthscale server can
+ship standalone with its own electron app and tray icon and hearthd"*, and the
+plans took the word literally on 2026-09-06. That sentence answers a question
+about a **download** — whether the server ships as its own product — and it is not
+obvious it was also meant to choose a toolkit.
+
+**The two costs run opposite ways.** Tauri is what is in the tree:
+`apps/inference/shell` builds today, its renderer is Vite plus `@hearthscale/ui`
+(`apps/inference/shell/ui/package.json`), and the Q122 answer puts a Tauri
+toolchain in the release anyway — the Windows bootstrapper is a Tauri window of
+four to eight megabytes (`10-…:594-596`), so one Rust GUI toolchain would serve
+both. Electron is what the client already ships: one UI stack, `packages/ui` built
+once, and `electron-builder` packaging both downloads in one signed run
+(`01-…:876-880`); its cost is a runtime of roughly 120 MB, which is precisely why
+plan 10 makes the client's dashboard a **window of the client** rather than a
+second program (`10-…:515-517`).
+
+**Recommended.** **Stay on Tauri.** The shell exists, compiles and already draws
+`packages/ui`; the installer decision puts its toolchain in the release whatever
+happens here; and Hearthscale Server is the download meant for a machine that
+lends compute, where 120 MB of Electron buys one window. Q114's answer is then
+read as it was asked — Hearthscale Server ships standalone, with its own window,
+its own tray and `hearthd` — and what draws that window is left where it is.
+
+**Otherwise.** Electron, with plans 01, 03, 10 and 12 as written: one UI stack and
+one packaging tool, `apps/inference/shell` rebuilt as an `electron-vite` main
+process, and its Tauri files deleted in 01-7.
+
+**Blocks.** 01-7 (the dashboard's shell) and 10-13 (the Hearthscale Server
+download's program). Both are tagged `[agent]` because their plans are written on
+one branch; neither starts before this is answered. Nothing else depends on it:
+plans 02, 04, 05, 06, 07, 08, 09 and 11 name neither toolkit, and no slice is
+added, deleted or retagged whichever way it goes.
+
+**Decided 2026-09-06.** **Tauri.** Simon: *"if we do tauri can the desktop app
+look the same as the electron app basically? if so then yes lets do tauri for
+tray and desktop app for the server"*. The condition holds, and it holds today
+rather than after a port: the dashboard's renderer already draws
+`@hearthscale/ui` and already reads the machine-shared appearance from the
+daemon's local plane into `ThemeRoot`
+(`apps/inference/shell/ui/src/main.tsx:16-38`), so the two windows carry one
+design system and one colourway before a line is written, and WebView2 on
+Windows is Chromium-family like the client's Electron view.
+
+Hearthscale Server's window and its tray are therefore the Tauri 2 shell at
+`apps/inference/shell`, which keeps the window, the tray
+(`apps/inference/shell/src/main.rs:65`), the native consent dialog (`:105-124`)
+and `hearthd` started and stopped beside it. Three things make its window the
+client's twin, and plan 01 owns all three: a custom title bar
+(`decorations: false`, a drag region, the lockup, and caption buttons drawn from
+`packages/ui`'s own window glyphs, `packages/ui/src/shell-icons.tsx:296-346`,
+which take their own clicks because WebView2 offers no caption overlay); the
+client's glass, which is `--glass` over an opaque window background
+(`packages/ui/src/theme.css:173-177`) and asks nothing of the window manager;
+and the appearance load it already performs. On macOS and Linux the shell's
+WebKit view differs from the client's Chromium in text smoothing and scrollbars
+alone, and plan 10's slices 10 and 12 read that difference on the real machine.
+
+One Tauri toolchain now serves both the shell and the Q122 bootstrapper, so the
+release adds no second desktop runtime beside the client's; the server SKU is
+built with `cargo tauri build` and signed in the same run as the client, which
+stays `electron-builder`. 01-7 is retitled "The dashboard, in the Tauri shell",
+10-13 packages the shell's own bundle, and `PLATFORM.md` §14's "the server app's
+UI stack (Tauri today)" closes as **Tauri, decided**, in plan 01's supersedes
+list. Plans 01, 03, 10 and 12 carry the wording. Two consequences were not
+covered by the question and became new ones: Q130, because the consent dialog
+lives in a shell a client-only machine does not run, and Q131, because the
+server's Windows file is now the Tauri bundler's own installer.
+
+### Q128. Does `contributes.corePanels` survive as the launcher's switch, or is it deleted? *(04 and 06)*
+
+**Why it matters.** Two plans decide one manifest field in opposite directions,
+and both slices are tagged `[agent]`, so whichever runs second silently undoes the
+first.
+
+The field is declared at `packages/contract/src/app.ts:63` as
+`('browser' | 'files' | 'preview')[]` and mirrored at
+`packages/app-sdk/app.schema.json:108`. Nothing reads it: the launcher hard-codes
+a Browser row and a Files row
+(`apps/desktop/src/renderer/src/shell/RightPanel.tsx:475-486`).
+
+**Plan 04 deletes it.** Slice 7 removes it from the contract and from Ash's
+`app.json`, because adding `preview` to a field nobody reads would leave a dead
+field standing, which principle 2 forbids (`04-ash-agent-harness.md:946-951`,
+`:1354`).
+
+**Plan 06 makes it live.** Slice 2 deletes the hard-coded rows, passes
+`contributes.corePanels` into the launcher and makes the field the switch it was
+always declared to be (`06-coding-and-workspace-surfaces.md:733-746`); slice 3
+adds `'diff'` (`:757`), slice 6 adds `'terminal'` (`:807`), and slice 10 has the
+reference app declare `["files", "diff", "terminal"]` (`:866-869`). Plan 06 also
+promises the field to every other plan as "a manifest-driven launcher"
+(`:705-708`), and asks plan 04 for an Ash manifest declaring
+`corePanels: ["browser", "files", "diff", "terminal"]` (`:696`).
+
+The phase order makes it worse rather than better: 04-7 sits in phase 6 and 06-2
+in phase 9, so the field would be deleted first and re-declared four phases later.
+
+**Recommended.** **The field survives, and 04-7 drops the one clause that deletes
+it.** Plan 04's reason was that the field is dead; plan 06 is what makes it live,
+with four consumers and a promise to every plan that adds a core panel. Nothing
+about artifacts changes: a `preview` tab is opened by an artifact card's click and
+never by a launcher row (`04-…:949-951`), so `'preview'` is deleted from the union
+in 06-2 exactly as plan 06 writes it. What changes is one line of 04-7's Changes
+paragraph, and Ash's manifest keeps its `corePanels` entry.
+
+**Otherwise.** The contract is changed twice for one field — deleted in phase 6,
+re-declared in phase 9 — or plan 06's launcher reads something else, at which
+point the manifest-driven launcher, the diff panel's placement, the terminal's
+placement and the reference app's declaration all need a second design.
+
+**Blocks.** Nothing outside the repository. It edits one clause of 04-7 or the
+whole of 06-2, so it is answered before phase 6.
+
+**Decided 2026-09-06.** The recommended answer: **`contributes.corePanels`
+survives** as the launcher's switch. It was resolved by the plans' own
+recommendation, because it is a technical gap between two plans and not a
+product choice. 04-7 keeps every other change and drops the one clause that
+deleted the field; 04-1's manifest pruning still deletes
+`contributes.toolViews`, `contributes.commands` and `contributes.main.icon`, and
+Ash's `app.json` keeps its `corePanels` line. 06-2 makes the field the switch it
+was always declared to be, 06-3 and 06-6 add `'diff'` and `'terminal'`, and
+`'preview'` is deleted from the union — an artifact preview is a tab kind an
+artifact card's click opens, never a launcher row, so it needs no member of the
+union. `PLATFORM.md` §7.2's `corePanels` row is superseded by plan 06 alone.
+Plans 04 and 06 state the decision in the same words
+(`04-ash-agent-harness.md:947-952`, `06-coding-and-workspace-surfaces.md:272-278`).
+
+### Q129. Which route lets the client start a model download? *(01 and 02, read by 08 and 12)*
+
+**Why it matters.** Two surfaces the plans build press a button that starts a
+model pull from the desktop client, and no plan names the route behind it.
+
+**The pull is `hearthd`'s.** `POST /local/models/pull`
+(`01-inference-engine.md:686`, built in 01-5) sits on the management plane, which
+01-3 closes with a bearer token from the keychain and an origin allowlist, and the
+same plan deletes the renderer's direct fetch of `127.0.0.1:7283`
+(`01-…:968-971`). The platform's relay is read-only and names three paths —
+`health`, `models`, `usage` — over `GET /inference/:what`
+(`packages/platform/src/server.ts:300-309`). No plan adds a POST relay to
+`/local/*`.
+
+**Two surfaces need one.** Plan 08's decision 18 puts a **Download** button under
+the "No model on this machine meets this" line on an app's page
+(`08-settings-and-ui-polish.md:1107-1117`), its slice 8 draws that button and adds
+no route of its own (`:1501-1514`), and its verification reads "Press one
+**Download**: the pull must start and progress exactly as the same model pulled
+from the dashboard" (`:1516-1530`). Plan 12's first onboarding step offers the surveyed tier and
+says only "The step is client-side: it needs a running `hearthd`"
+(`12-onboarding.md:187-194`). Progress is already answered — `model/residency`
+reaches the surfaces as a `PlatformEvent` (`01-…:956-960`) — so only the start is
+missing.
+
+**One more sentence reads against both surfaces.** Plan 01's D15 assigns "model
+management, discovery, engine selection, load defaults, connected surfaces" to the
+dashboard and gives the desktop client "the composer, the model chip, the
+Providers page and the dashboard icon" (`01-…:1024-1026`). One offered download is
+not model management, but the row as written forbids what two plans now draw.
+
+**Recommended.** One relayed route on the platform, owned by plan 01 beside the
+catalogue it already relays, and one clause in D15 admitting it: the client may
+start a pull of a catalogue row a surface offered, and nothing else on the
+management plane. It is the smallest thing that makes two shipped buttons work, it
+adds no state, and it keeps the `hearthd` token on the platform where every other
+credential of `hearthd`'s already sits.
+
+**Otherwise.** The enable card's Download and onboarding's model step open the
+dashboard instead, so a first run crosses two windows before the first model
+arrives, and plan 12's C1 — every step has a settings surface that does the same
+thing — becomes a handover rather than a step.
+
+**Blocks.** Nothing in a build order today, because 08-8 and 12-2 are both written
+as though the route exists. It is answered before 01-5, which is where the pull is
+built.
+
+**Decided 2026-09-06.** The recommended answer: **one relayed route, and plan 01
+owns it.** It was resolved by the plans' own recommendation, because it is a
+technical gap between two plans and not a product choice. The platform serves
+`POST /inference/models/pull` beside the GET relays it already carries
+(`packages/platform/src/server.ts:301-310`); its body names a row of the merged
+catalogue, it relays to `hearthd`'s `POST /local/models/pull` on the loopback
+local plane with the install's bearer token, and it answers the catalogue row.
+Progress has one channel — the `model/residency` `PlatformEvent` frame with
+`receivedBytes` and `totalBytes` — so a pull started from the client and a pull
+started from the dashboard are one job reported one way. A row whose location is
+not this device is refused with `model_unavailable` naming the machine that
+holds that engine, because the platform reaches a remote `hearthd` on the
+contract plane alone; the route is the platform's, so a granted iroh peer never
+sees it.
+
+The callers name it and add no second path: the enable card's **Download**
+button (plans 07 and 08), onboarding's model step (plan 12), and plan 02's
+provider registry, which passes it through for this device's engine only. 01-5
+builds it, and the same slice verifies that a pull started through it shows the
+same row, the same progress and the same finish on the dashboard as one started
+there.
 
 ---
 

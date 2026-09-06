@@ -243,9 +243,10 @@ three-arm ladder — `browser`, `files`, `app:<appId>/<panelId>` —
 (`RightPanel.tsx:47-62`, `515-541`). Its launcher rows for Browser and Files are
 **hard-coded** (`RightPanel.tsx:475-486`); the app rows come from `appPanels`.
 `contributes.corePanels` is `('browser' | 'files' | 'preview')[]`
-(`contract/src/app.ts:62`) and `grep` finds **exactly one occurrence in the workspace —
-its own declaration**. Nothing in `packages/platform/src` or `apps/desktop/src` reads it.
-It is dead code today, and `preview` is a dead value inside a dead field.
+(`contract/src/app.ts:63`, mirrored at `app-sdk/app.schema.json:108`, declared by
+`bundled/chat/app.json:30`). Nothing in `packages/platform/src` or `apps/desktop/src`
+reads it: it is a declared switch with no consumer, and `preview` is a value no arm has
+ever rendered.
 
 `FilesTab` already mounts a `<webview src={fileUrl(path)} plugins="">` for the 24
 extensions in `NATIVE_VIEW_EXTS` (`RightPanel.tsx:1277-1300`, `1588-1593`) — `pdf`, `png`,
@@ -943,13 +944,12 @@ Three additions on top of that:
    Explicitly **not** for lists and tables, whatever their length. Static layer, so the
    prefix is unchanged.
 
-**`contributes.corePanels` is deleted in the same change.** It has one occurrence in the
-whole workspace — its own declaration — and the right panel's launcher rows for Browser
-and Files are hard-coded. Adding `preview` to a field nobody reads would change nothing
-and leave the dead field standing, which principle 2 forbids. A `preview` tab is opened by
-an artifact card's click and never by a launcher row, because an empty preview has nothing
-to preview. Ash's `app.json` loses its `corePanels` line with the field; it is not a
-consented fact, so no review card appears.
+**`contributes.corePanels` stays in the contract, and plan 06 makes it the switch**
+(decided 2026-09-06). This plan's manifest pruning deletes `contributes.toolViews` and
+`contributes.commands` only; it does not delete `corePanels`, and Ash's `app.json` keeps
+its line. **`'preview'` is deleted from the union by plan 06**: a `preview` tab is opened
+by an artifact card's click and never by a launcher row, so the union needs no member for
+it. The kind lives on `PanelTab`, never in a manifest.
 
 Versions need no machinery. The path is the identity, a rewrite of the same path is a new
 version, and the log already records every `tool_result` that named it — so "version 2" is
@@ -1351,8 +1351,7 @@ and `.design-sync` rows and the three new icon roles; `ChatView` draws the card 
 `wrote[]`; `RightPanel`'s body ladder gains the `preview` arm for `.md`, `.csv`,
 `.mermaid` and `.vega-lite` only, reading bytes through `GET /fs/read`; `PanelTab` gains
 `path?: string`; a card for a `NATIVE_VIEW_EXTS` type opens the files panel's existing
-viewer instead; `contributes.corePanels` deleted from `packages/contract/src/app.ts` and
-from Ash's `app.json`; one static prompt layer with the artifact criteria; **the artifact
+viewer instead; one static prompt layer with the artifact criteria; **the artifact
 budget §5.6 promises, enforced here** — two shipped ceilings in one `const` block, per
 session and per data root, measured over `files/` when `ToolRun.file` writes and refused
 by name in the `tool_result` when either is reached, so the sentence stops being a promise
@@ -1437,8 +1436,10 @@ None. Everything this plan asked is answered and stated above as a decision: the
 `ash`, depth is 1 and fan-out is 4, Ash's repository belongs to the account that owns the
 registry, a first run with no network shows the offline state and installs nothing, a
 hosted row that publishes no parameter count is large enough to delegate (2026-09-06),
-and GitHub reaches an agent as one MCP connector rather than as a plugin of Ash's
-(2026-09-06). Every slice in the build order is `[agent]`.
+GitHub reaches an agent as one MCP connector rather than as a plugin of Ash's
+(2026-09-06), and `contributes.corePanels` stays in the contract as the launcher's switch
+plan 06 builds, with `preview` opened by a card and never by a launcher row (2026-09-06).
+Every slice in the build order is `[agent]`.
 
 ---
 
@@ -1467,8 +1468,6 @@ nobody edits either document.
 - **§7, the agent builder** (`PLATFORM.md:1088`, and the call in the example at `:1098`):
   "`a.tools.connector(slot, { include, max })` narrows before the budget refuses (§8)".
   The method exists in no SDK and leaves the contract.
-- **§7.2, the manifest table** (`PLATFORM.md:929`): the `contributes.corePanels` row. The
-  field is deleted; the right panel's core rows are the host's own.
 - **§7.2, the manifest table** (`PLATFORM.md:923`, `:927`): `icon` sits among the fields
   that are merely "shown", and `contributes.main` carries an `icon?` of its own. The
   manifest's `icon` is the app's mark, drawn wherever the app appears and served as an

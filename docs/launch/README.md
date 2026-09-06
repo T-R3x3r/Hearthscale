@@ -9,15 +9,20 @@ it makes, a build order of slices, the questions it still cannot answer, the
 statements in the older documents that it supersedes, and what it defers. The
 research the plans are built on lives beside them in `_research/`.
 
-Simon answered Q01 to Q102 on 2026-09-05 and Q103 to Q126 on 2026-09-06, and the
-plans are written against all three rounds: what was a proposal is now a
-decision, stated by title inside the plan that owns it. Three questions are still
-open across the set: one is Simon's — which toolkit draws the server's dashboard
-window — and two are places where two plans still say different things. Simon's
-is **Q127**, and the two plans it reaches say so in their own open-questions
-section: plan 01 owns it and plan 10 reads it. Every other plan's list of open
-questions is empty. None of the three carries a slice tag, and each is named in
-the phase it reaches. A slice tagged `[needs Simon]`
+Simon answered Q01 to Q102 on 2026-09-05 and Q103 to Q129 on 2026-09-06, and the
+plans are written against all four rounds: what was a proposal is now a decision,
+stated by title inside the plan that owns it. Two questions are still open across
+the set, and both were raised by the last round's own answers rather than left
+over from an earlier one. **Q130** is plan 03's — where the client supervises
+`hearthd`, what asks the person to approve an incoming engine, now that the
+consent dialog lives in a shell a client-only machine does not run. **Q131** is
+plan 12's, read by plan 10 — whether the Hearthscale Server download gets the
+installer surface we drew or the Tauri bundler's own panels, which plan 10 lists
+as a question it reads. Every other plan's
+list of open questions is empty. Neither question adds a slice tag of its own —
+Q130 holds no slice, and Q131 sits inside a slice that is `[needs Simon]` for its
+design work anyway — and each is named in the phase it reaches. A slice tagged
+`[needs Simon]`
 or `[blocked]` does not start at all; an agent that starts one builds the wrong
 scope rather than a smaller one. Every slice carries exactly one of three tags:
 `[agent]` means it is decided end to end and an agent can build and verify it
@@ -26,10 +31,12 @@ open; `[blocked]` means something outside this repository is missing — a machi
 an account, a certificate or a live origin. No slice carries two.
 
 There are **119 slices**: 102 `[agent]`, 1 `[needs Simon]`, 16 `[blocked]`, and
-**129 questions**, 3 of them open. Two answers on 2026-09-06 moved the totals:
-the pull-request plugin left the launch entirely (Q126), which is four slices out
-of plan 06, and the Windows installer's technology was decided (Q122), which
-turned the last `[needs Simon]` outside plan 12 into an `[agent]`.
+**131 questions**, 2 of them open. The last round added no slice and removed
+none: Q127 kept Hearthscale Server on the Tauri shell it is built on today, Q128
+kept `contributes.corePanels` in the contract, and Q129 gave plan 01 the one
+download route two other plans press. Between them they retitle one slice, widen
+two slices' changes, move 08-8 one phase later so it lands behind the route it
+presses, and leave every tag where it was.
 
 **macOS and Linux are built now, from this Windows machine, and Simon verifies
 them on his own machines afterwards** (Q103). Every slice for those two platforms
@@ -120,7 +127,7 @@ Read `A → B` as "A needs something from B".
 
 | Plan | Needs, and for what |
 | --- | --- |
-| 01 inference engine | 02 (the provider registry the cloud upstreams re-home into; the Providers page; the requirement block an app's model is matched against) · 03 (the account the dashboard's Account card links) · 09 (the vocabulary the dashboard's new mark is reviewed against) · 10 (the installer that carries the engines and the signed set; the Electron packaging both dashboard hosts sit in) · 12 (the step that offers the surveyed tier) |
+| 01 inference engine | 02 (the provider registry the cloud upstreams re-home into; the Providers page; the requirement block an app's model is matched against) · 03 (the account the dashboard's Account card links) · 09 (the vocabulary the dashboard's new mark is reviewed against) · 10 (the installer that carries the engines and the signed set; the two packaging legs both dashboard hosts sit in — `electron-builder` for the client, `cargo tauri build` for Hearthscale Server) · 12 (the step that offers the surveyed tier) |
 | 02 cloud and the picker | **01** (the catalogue with `capabilities.tools`, `capabilities.vision`, `params` and a real window per row; the rewritten TypeScript client) · 04 (Ash's manifest declaring `agent.model`; the composer's chip) · 08 (the Model row its resolver feeds) · 09 (the three level marks the picker draws) |
 | 03 account and pairing | **01** (`hearthd`'s bearer token and origin allowlist) · **02** (the provider registry, and the Providers page this plan adds one row to) · 10 (a packaged install carrying `@number0/iroh`; the cutover that drops and recreates the `hearthscale` schema, and the deploy after the merge) |
 | 04 Ash and the harness | **01** (a resolved model per turn with a real window, and `params` on the row) · **02** (the merged catalogue, the requirement matching and the validated `body.model`) · 05 (the `sessions.spawn` grant row) · 07 (the registry seed that carries Ash and Ash's own plugins, and the install path that puts them on a machine) · 08 (the Skills page over the session-less `/skill`; the app page's Model row) · 09 (two icon vocabularies, the tokens) · 12 (the step that installs Ash) |
@@ -140,6 +147,9 @@ phase order below, and these are the breaks that carry the order:
 - **01↔10** — 01-1 to 01-3 land before 10-4 packages `hearthd` and its engines.
 - **02↔08** — 02-3 lands the requirement matching, the resolved model and the
   per-app choice before 08-8 draws the one Model row over them.
+- **01↔08** — 01-5 builds `POST /inference/models/pull` before 08-8 draws the
+  **Download** that presses it. That is why 08-8 sits in phase 11 beside 01-5
+  rather than in phase 10 with the rest of the settings shape.
 - **04↔07** — 07-3 seeds Ash's row from its released artefact, which 04-1 cut
   from this tree in phase 1.
 - **04↔08** — 04-5 builds the session-less `/skill` listing before 08-7 draws it.
@@ -296,7 +306,7 @@ catalogue's capability flags, and 02-3 makes `agent.model` a required manifest
 block — a consented fact, so every enabled app goes `needs-review` once. It is
 also where an app stops naming a model and starts stating a requirement: the
 predicate, the automatic pick and the per-app override all land here, and 08-8
-draws them in phase 10. 04-4 repairs a live confinement hole: `appendUserEntry`
+draws them in phase 11. 04-4 repairs a live confinement hole: `appendUserEntry`
 resolves an attach path against the daemon's cwd today. 04-8 needs the
 `sessions.spawn` grant path phase 4 built, and it is where `minParams` and the
 hundred-billion bar arrive with their only declarer.
@@ -305,13 +315,12 @@ hundred-billion bar arrive with their only declarer.
 connector sizing against one measurement, 08-7's Skills page, 08-8's Model row,
 and the artifacts plugin's own registry entry.
 
-**Questions first.** **Q128**, before 04-7. That slice deletes
-`contributes.corePanels` from the contract and from Ash's manifest, and phase 9's
-06-2 makes the same field the launcher's switch; both are `[agent]` and both
-cannot land. The recommendation is that the field survives and 04-7 drops the one
-clause that deletes it, which changes nothing about artifacts — a `preview` tab
-is opened by a card's click and never by a launcher row. Nothing else here waits:
-no voice capability ships, so the composer's action row is drawn once, with no
+**Questions first.** None. `contributes.corePanels` survives (Q128,
+2026-09-06): 04-7 keeps every other change and drops the one clause that would
+have deleted the field, so phase 9's 06-2 has a field to make live. Nothing about
+artifacts changes — a `preview` tab is opened by a card's click and never by a
+launcher row, so it needs no member of the union. Nothing else here waits: no
+voice capability ships, so the composer's action row is drawn once, with no
 microphone button.
 
 ### Phase 7 — One installed tree: packaging, the tray and the drain
@@ -404,9 +413,10 @@ is the stub principle 2 forbids.
 `panel.place` minted, which is the seam plan 04's artifacts plugin uses to put
 its panel in Ash's window.
 
-**Questions first.** **Q128**, which phase 6 also names: 06-2 makes
-`contributes.corePanels` the launcher's switch, and 04-7 in phase 6 deletes the
-field. Whichever runs second undoes the first.
+**Questions first.** None. 06-2 makes `contributes.corePanels` the launcher's
+switch, and phase 6's 04-7 leaves the field standing for it (Q128, 2026-09-06).
+Plan 06 supersedes `PLATFORM.md` §7.2's `corePanels` row on its own: `'preview'`
+leaves the union, `'diff'` and `'terminal'` join it.
 
 **Before it starts.** The `node-pty` ABI check against the shipped Electron: the
 module loaded in both runtimes on Windows, the same under WSL2 where `hearthp`
@@ -417,8 +427,8 @@ runs it. It is an agent's task and it takes minutes.
 
 **Slices.** 08-1 Anchor the app page header, and draw the app's own icon
 `[agent]` · 08-4 The sent prompt shows chips `[agent]` · 08-6 Four groups in the
-nav `[agent]` · 08-7 Skills joins Integrations `[agent]` · 08-8 One Model row on
-an app's page `[agent]` · 05-9 The composer picker, and the ask card comes
+nav `[agent]` · 08-7 Skills joins Integrations `[agent]` · 05-9 The composer
+picker, and the ask card comes
 from `packages/ui` `[agent]` · 02-5 The Providers page becomes read-write `[agent]` ·
 09-8 The theme format, its loader and its watchers `[agent]` · 09-9 The
 Appearance page's Theme section `[agent]` · 09-10 Cupertino, the ported theme
@@ -429,8 +439,9 @@ default interface font `[agent]` · 09-13 The design-sync pass `[agent]`.
 after phases 5 to 9 means the nav, the tokens and the pages have stopped moving,
 so Simon judges one settled surface instead of four drafts. 02-5 must precede
 03-6, which adds one row to the same page. 08-7 sits after 04-5, which built the
-session-less listing it reads, and 08-8 sits after 02-3, which resolves the
-model and stores the per-app choice its one row draws.
+session-less listing it reads. **08-8 is the one settings slice that is not
+here**: it needs 02-3's resolved model *and* 01-5's download route, and the
+second of those is phase 11, so the Model row is drawn there.
 
 **What it unblocks.** 03-6 (the second computer's row), 11-9 (the settings and
 skills pages), and 01-7 (the dashboard, which shares the Providers naming
@@ -447,8 +458,9 @@ database column and the directory response `[agent]` · 03-2b The approval page
 The platform's account routes and the CLI `[agent]` · 03-4 `hearthd` links as an
 inference device `[agent]` · 03-5 The profile mark and the account menu
 `[agent]` · 03-6 A second computer serves models `[agent]` · 01-5 Downloads,
-disk and delete `[agent]` · 01-6 Load settings and per-model defaults `[agent]` ·
-01-7 The dashboard, on an Electron shell `[agent]` · 01-12 Cloud upstreams
+disk and delete `[agent]` · 08-8 One Model row on an app's page `[agent]` · 01-6
+Load settings and per-model defaults `[agent]` ·
+01-7 The dashboard, in the Tauri shell `[agent]` · 01-12 Cloud upstreams
 re-homed, and the app-facing model surface settled `[agent]` · 01-13 Tier bundles
 `[agent]` · 02-4 Ollama and LM Studio `[blocked: Ollama and LM Studio installed
 and running on the machine]` · 02-6 Cloud providers by API key `[blocked: a working API key for
@@ -463,25 +475,27 @@ carry the tag: the code is an agent's, and the verification is not.
 
 **Why here.** Every slice sits on a page phase 10 just settled, or needs a
 credential a person supplies. The dashboard (01-7) is the largest UI in the plan,
-it shares its naming decision with 02-5 and 03-6, and as written it moves
-`apps/inference/shell` off Tauri and onto Electron in the same commit as its
-pages, so the product carries one UI stack and one packaging tool. The tier
-bundles (01-13) are what a first run downloads, and phase 13's onboarding offers
-them.
+it shares its naming decision with 02-5 and 03-6, and it stays in the Tauri shell
+`apps/inference/shell` already is, which gains the title bar, the caption buttons
+and the glass that make its window the client's twin. 08-8 joins the phase for
+one reason, and sits immediately after the slice it needs: its **Download**
+presses `POST /inference/models/pull`, which 01-5 builds, so the row and the
+route land together and the verification that compares a client pull with a
+dashboard pull can actually run.
+The tier bundles (01-13) are what a first run downloads, and phase 13's
+onboarding offers them.
 
-**What it unblocks.** The launch bundle's actual contents; 10-13, whose program
-is the dashboard's own main process; the account-wide memory app §13 records as
-blocked on accounts; plan 12's account step and its bundle step.
+**What it unblocks.** The launch bundle's actual contents; 10-13, which packages
+the shell 01-7 finishes; the account-wide memory app §13 records as blocked on
+accounts; plan 12's account step, its bundle step and the one client function
+08-8 leaves behind for the route.
 
-**Questions first.** **Q127**, for 01-7 alone: whether the dashboard's shell
-stays on Tauri, as `apps/inference/shell` is built today, or moves to Electron.
-The pages, the routes and the mark that slice lands are the same either way; what
-changes is its Changes paragraph and the four Tauri files it deletes. **Q129**
-reaches 01-5, which builds `POST /local/models/pull` on `hearthd`'s management
-plane: two later surfaces press a Download that starts that pull from the client,
-and no plan names the relayed route between them. Nothing else here waits —
-01-12 deletes the app-declared model surface and puts the requirement block in
-its place, which is decided.
+**Questions first.** None. The dashboard's shell is decided — Tauri, the
+application already in the tree (Q127, 2026-09-06) — and so is the route the
+client starts a pull with: `POST /inference/models/pull` on the platform,
+relayed to `hearthd`'s `POST /local/models/pull`, with progress on the one
+`model/residency` frame (Q129, 2026-09-06). 01-12 deletes the app-declared model
+surface and puts the requirement block in its place, which is decided too.
 
 ### Phase 12 — The other two platforms, and the signed release
 
@@ -510,8 +524,11 @@ the Hyper-V guest, WSL2 or the runner that checks it now and the by-hand pass
 Simon runs on his own machines afterwards. **10-6 is a Tauri bootstrapper**
 (Q122, 2026-09-06): it opens with the `+crt-static` single-file experiment, which
 is the one thing that can send the build to the named second choice; it adds
-`apps/installer` as a **third workspace root**; and it must precede 10-7, which
-signs it. 10-9 restores the pipeline the merge needs, and 03-7 and 11-12
+`apps/installer` as a **third workspace root** and as the tree's **second** Tauri
+program, since Q127 keeps the server shell on the same toolchain; and it must
+precede 10-7, which signs both Tauri bundles — the bootstrapper and Hearthscale
+Server — with the same credentials. 10-9 restores the pipeline the merge needs,
+and 03-7 and 11-12
 both stand behind it; its cutover dumps the `hearthscale` schema, rehearses the
 drop against a restored copy, then runs `DROP SCHEMA "hearthscale" CASCADE;`
 against production before the merged tree starts.
@@ -519,10 +536,15 @@ against production before the merged tree starts.
 **What it unblocks.** The launch itself, and the documentation pages that claim
 three platforms and two downloads.
 
-**Questions first.** **Q127**, for 10-13 alone: the Hearthscale Server download's
-program is the dashboard's own main process, and which toolkit that is is what
-Q127 asks. Everything else in the phase is decided — the installer is a Tauri
-bootstrapper, and macOS and Linux keep the DMG and the AppImage.
+**Questions first.** **Q131**, for 10-13 alone: the Hearthscale Server download
+is the Tauri shell's own bundle, so as written its Windows file opens the Tauri
+bundler's installer panels rather than the surface 10-6 draws for the client.
+Whether that surface travels to the second download is plan 12's question, and it
+decides one bundling target here and one step list there; the slice is `[agent]`
+because it is written on one branch of the answer. Everything else in the phase
+is decided — the installer is a Tauri bootstrapper, the server SKU is built with
+`cargo tauri build` and signed in the same run as the client, and macOS and Linux
+keep the DMG and the AppImage.
 
 ### Phase 13 — Onboarding, the documentation, and the live tree
 
@@ -548,14 +570,18 @@ drawn it. **11-12 is the release gate for 11-5 and 11-6:** no client build that
 ships a documentation URL reaches a user before the tree is live, or every `?`
 lands on a page that does not exist.
 
-**Questions first.** None. The two that used to reach 12-1 are answered: a Tauri
-window draws the Windows steps, and macOS and Linux keep their convention with
-the client drawing the whole flow, so 12-1 writes **one step list with two entry
+**Questions first.** **Q131**, before 12-1: the client download has one step list
+with two entry points, and what is open is whether the **Hearthscale Server**
+download gets that surface too — a second, shorter list — or the Tauri bundler's
+own panels. 12-1 cannot draw a step list without knowing whether there is one
+list or two. The two that used to reach 12-1 are answered: a Tauri window draws
+the Windows steps, and macOS and Linux keep their convention with the client
+drawing the whole flow, so the client's half is **one step list with two entry
 points and no copy that branches on the host**. The rest is settled too: the flow
 is re-openable from a General row, it names the permission level in one sentence
-and sets nothing, the Ash step ends on the enable card, and no step installs or
-introduces a pull-request plugin. 12-1 stays `[needs Simon]` because it is
-Simon's own design work, not because a question is unanswered.
+and sets nothing, the Ash step ends on the enable card, the model step presses
+plan 01's one download route, and no step installs or introduces a pull-request
+plugin. 12-1 stays `[needs Simon]` for its design work as well as for Q131.
 
 ---
 
@@ -577,16 +603,19 @@ The numbers are left where they were so other plans' references still land.
 | 4 | Image renders as a queued job | agent | Images run on the engine this machine has, never at chat latency |
 | 5 | Downloads, disk and delete | agent | No unconsented 7 GB, and a library the user controls |
 | 6 | Load settings and per-model defaults | agent | LM Studio's settings, in the order LM Studio learned to give them |
-| 7 | The dashboard, on an Electron shell | agent | The expert surface, built from `packages/ui`, in the same shell technology as the client |
+| 7 | The dashboard, in the Tauri shell | agent | The expert surface, built from `packages/ui`, in a window that reads as the client's twin |
 | 9 | Vision for a text-only primary | agent | A text-only model meets an image through a labelled, untrusted description |
 | 11 | Supervision, logging and the drain | agent | §3.3 and §3.4, built; `link.rs` and `device-token.json` stay |
 | 12 | Cloud upstreams re-homed, and the app-facing model surface settled | agent | One place a cloud upstream is configured, and an app that declares what it needs instead of what it brings |
 | 13 | Tier bundles | agent | What a first run actually downloads: small, mid and large by surveyed device memory |
 | 14 | macOS and Linux | agent | The daemon stops being Windows-only; both platforms built from Windows and confirmed by Simon later |
 
-Slice 7's title and its Changes paragraph are written on the Electron branch of
-**Q127**. The pages, the routes and the new dashboard mark are the same whichever
-toolkit draws the window.
+Slice 7 keeps the Tauri main process, the tray and the native consent dialog
+`apps/inference/shell` already has (Q127, 2026-09-06), and adds the window that
+matches the client's: `decorations: false`, a drag region, the lockup, caption
+buttons from `packages/ui`'s own window glyphs, and the client's glass. Slice 5
+gains the platform's `POST /inference/models/pull` beside `hearthd`'s own pull
+(Q129, 2026-09-06).
 
 ### 02 — Cloud, subscriptions and the model picker
 
@@ -761,54 +790,44 @@ number.
 ## What Simon must decide before coding starts
 
 Full text, reasoning and consequences are in
-[`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md). Q01 to Q126 are answered. One question
-is left for Simon, and it is his own: **plans 01 and 10 name it in their
-open-questions section**, and every other plan's reads None.
+[`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md). Q01 to Q129 are answered. Two questions
+are left, both raised by the answers to the last three rather than left over from
+an earlier round. **Plan 03 owns Q130 and plan 12 owns Q131, and each names its
+own in its open-questions section; plan 10 names Q131 there too, as a question it
+reads rather than owns**, because 10-13 packages whichever answer it gets. Every
+other plan's section reads None.
 
-- **Q127** — does Hearthscale Server's dashboard shell stay on **Tauri**, as
-  `apps/inference/shell` is built today, or move to **Electron**? It is the
-  sub-question inside his answer to Q122 — *"but what about the dashboard moving
-  off tauri? is that the tray icon?"* — and the answer is yes, the tray belongs
-  to that shell (`apps/inference/shell/src/main.rs:1-3`, the tray built at
-  `:65`), so moving the dashboard moves the tray with it. The plans put it on
-  Electron on 2026-09-06 on the strength of Q114's words, "its own electron app";
-  that sentence answers a question about a **download**, and it is not obvious it
-  was meant to choose a toolkit as well. A Tauri window is four to eight
-  megabytes, which is plan 10's own figure for the installer, and it shares its
-  toolchain with the Q122 bootstrapper; an Electron runtime is roughly 120 MB,
-  which is why plan 10 makes the client's dashboard a window of the client rather
-  than a second program, and it shares its toolchain with the client.
-  **Recommended: stay on Tauri.**
-  Otherwise Electron, with plans 01, 03, 10 and 12 as written.
-  **Blocks 01-7** (the dashboard's shell, phase 11) **and 10-13** (the
-  Hearthscale Server download's program, phase 12). Both are tagged `[agent]`
-  because their plans are written on one branch; neither starts before this is
-  answered. OPEN-QUESTIONS names every passage that flips, in plans 01, 03, 10
-  and 12.
-
-## What the plans must settle between themselves
-
-Two places where two plans still say different things. Neither is Simon's
-judgement and neither carries a tag, and both are listed here rather than left
-for whoever starts the slice to discover.
-
-- **Q128** — does `contributes.corePanels` survive as the launcher's switch, or
-  is it deleted? **04-7 deletes the field** from `packages/contract/src/app.ts`
-  and from Ash's manifest, in phase 6, because nothing reads it today.
-  **06-2 makes it the switch** it was always declared to be, in phase 9, and
-  06-3, 06-6 and 06-10 add `'diff'` and `'terminal'` to it and declare it in the
-  reference app. Whichever runs second undoes the first. Recommended: the field
-  survives, and 04-7 drops that one clause — plan 06 is what makes the field
-  live, and the `preview` panel plan 04 builds is opened by an artifact card's
-  click, never by a launcher row.
-- **Q129** — which route lets the client start a model download? The pull is
-  `hearthd`'s `POST /local/models/pull`, on the management plane 01-3 closes with
-  a token and an origin allowlist, and the platform relays three read-only paths
-  and nothing else. **08-8 draws a Download button** on an app's page and
-  **12-2's model step** presses one, and no plan names the route between them.
-  Recommended: one relayed route, owned by plan 01 beside the catalogue it
-  already relays, with one clause in D15 admitting that the client may start a
-  pull of a row a surface offered and nothing else. It is answered before 01-5.
+- **Q130** — where the client supervises `hearthd`, what asks the person to
+  approve an incoming engine? The consent dialog belongs to Hearthscale Server's
+  Tauri shell, which runs the daemon inside its own process
+  (`apps/inference/shell/src/main.rs:35`, the dialog at `:105-124`). Where the
+  client is the only download on a machine it spawns `hearthd` as a child
+  process, and a child process takes no in-process consent channel; the code says
+  what that means in its own words — "With a consent channel, an ungranted iroh
+  peer becomes an approval question; without one it is refused outright"
+  (`apps/inference/hearthd/src/daemon.rs:15-16`). Such a machine still links as
+  an inference device and is still offered under **Add a computer**, so a person
+  can add it and then read "has not approved this computer" for ever, with
+  `hearthd grant <endpointId>` in a terminal the only way out.
+  **Recommended:** the knock becomes a question on `hearthd`'s local plane that
+  whichever surface is present answers — the shell's dialog, a card in the
+  client, `hearthd grant` on a headless box. **Blocks no slice**: 03-6 verifies
+  against Hearthscale Server on one machine, and the gap stands before a
+  client-only computer is offered as a source of models.
+- **Q131** — does the Hearthscale Server download get the installer surface we
+  drew, or the Tauri bundler's own panels? The client's Windows file is a signed
+  bootstrapper of ours that never shows a panel we did not draw; under Q127 the
+  server's Windows file is Tauri's own installer. One product would then install
+  twice on one machine with two looks. The step lists are not the same list
+  either — the server has no account step, no app to install and no permission
+  level — so what is asked is how much of the surface travels.
+  **Recommended:** the same bootstrapper over a two-step list — where it
+  installs, and one line naming what the machine lends and what can reach it.
+  **Blocks 12-1** (the step list, phase 13, which is `[needs Simon]` for its
+  design work anyway) **and 10-13** (the server download's packaging, phase 12,
+  which is `[agent]` because plan 10 is written on one branch of the answer —
+  which is why the question is listed here rather than left for whoever starts
+  that slice).
 
 ## What is blocked on the outside world
 
@@ -840,10 +859,34 @@ three wait on other work here: 11-9 and 11-10 wait on the surfaces plans 02, 03,
 ## Cross-plan conflicts, settled
 
 Each of these was a place two plans said different things, and each is now one
-statement in the plan that owns it, recorded so that nobody re-opens it. Two
-conflicts are **not** here because they are not settled — the `corePanels` field
-and the client's route to a model pull — and they are Q128 and Q129 above:
+statement in the plan that owns it, recorded so that nobody re-opens it. Every
+one is settled; the two that were still open on 2026-09-06 — the `corePanels`
+field and the client's route to a model pull — were answered by the plans' own
+recommendation the same day and are the first two entries below.
 
+- **`contributes.corePanels` survives, and plan 06 makes it the switch** (Q128,
+  2026-09-06). Plan 04's manifest pruning deletes `contributes.toolViews`,
+  `contributes.commands` and `contributes.main.icon` only; 04-7 drops the one
+  clause that would have deleted the field, and Ash's `app.json` keeps its
+  `corePanels` line. 06-2 deletes the hard-coded Browser and Files rows and draws
+  one row per entry, 06-3 and 06-6 add `'diff'` and `'terminal'`, and `'preview'`
+  is deleted from the union because an artifact preview is a tab kind an artifact
+  card's click opens and never a launcher row. `PLATFORM.md` §7.2's `corePanels` row is
+  plan 06's to supersede, alone.
+- **One client-facing download route, and it is the platform's** (Q129,
+  2026-09-06). `POST /inference/models/pull` joins the relays plan 01 already
+  owns; its body names a merged-catalogue row, it relays to `hearthd`'s
+  `POST /local/models/pull` on the loopback local plane with the install's bearer
+  token, and it answers the catalogue row. Progress has one channel, the
+  `model/residency` frame with `receivedBytes` and `totalBytes`, so a pull from
+  the client and a pull from the dashboard are one job reported one way. A row
+  that is not this device's is refused with `model_unavailable` naming the
+  machine that holds the engine. 01-5 builds it; the enable card's **Download**
+  (plans 07 and 08) and onboarding's model step (plan 12) press it; plan 02's
+  registry passes it through for the device engine and writes no download path of
+  its own; the dashboard calls the local plane directly. One client function in
+  `apps/desktop/.../api.ts`, added by 08-8, is the only place the client names
+  the path.
 - **The provider id is one path segment.** Plan 02 splits `<providerId>/<modelId>`
   on the first slash, so this machine's engine is `hearthd` and a paired remote is
   `hearthd-<endpointId8>`. Plans 01 and 03 write it that way. With `AppModel`
@@ -855,11 +898,18 @@ and the client's route to a model pull — and they are Q128 and Q129 above:
   automatic pick and the per-app override, plan 04 declares Ash's, and plan 08
   draws the one Model row. `AppModel`, `AppProvider`, `AppManifest.models`,
   `AppManifest.providers` and `ctx.models` are all deleted, not deferred.
-- **The dashboard is one renderer with two hosts.** In the client download it is
-  a window of the installed client; in Hearthscale Server it is the same renderer
-  under its own small main process beside `hearthd`. Plans 01 and 10 agree on
-  that shape, and it holds whichever way **Q127** answers; what Q127 decides is
-  only which toolkit draws the window.
+- **The dashboard is one renderer with two hosts, and the second host is the
+  Tauri shell** (Q127, 2026-09-06). `apps/inference/shell/ui` holds no Tauri
+  import and reaches the daemon over HTTP on `127.0.0.1:7283`, so one build runs
+  under either host: a window of the installed client in the client download, and
+  the Tauri 2 application at `apps/inference/shell` in Hearthscale Server, which
+  links `hearthd` as a library, owns the tray and keeps serving when its window
+  closes. The shell gains a custom title bar, our own caption buttons and the
+  client's glass so the two windows read as one product; the appearance it draws
+  them in is the machine-shared file it already loads. The client download is the
+  only place an Electron runtime is installed, and one Tauri toolchain serves the
+  shell and the Q122 bootstrapper. Plan 01 owns the shell; plans 03, 10 and 12
+  follow it.
 - **The session-less `GET /skill` listing is 04-5's.** One route, `session`
   optional, one accessor, one place a collision is reported. 08-7 is `[agent]`
   and reads it.
@@ -954,13 +1004,13 @@ carry forward, and no slice carries an editing chore for it.
 | §1 (:44) | "Three programs, two downloads, and a headless install" | 10 |
 | §2 rule 2 (:107-108) | "unless a durable grant the user created covers it or the user has set the skip" | 05 |
 | §2, the noun budget (:151) | "The noun budget is eleven" — Skip leaves it, and Provider joins as a twelfth | 05, 02 |
-| §2 rule 13 (:142-146) | "Four consumers render outside the Electron client: the installer, …" — only half becomes false: the landing's documentation pages render in Node at build time rather than in a browser. **The installer clause stands**: the custom installer is a `packages/ui` consumer, so the rule is restored rather than superseded | 11 |
+| §2 rule 13 (:142-146) | "Four consumers render outside the Electron client: the installer, the api-served approval page, the server app's dashboard and `apps/landing`" — only one quarter becomes false: the landing's documentation pages render in Node at build time rather than in a browser. **The other three stand**: the custom installer is a `packages/ui` consumer, so that clause is restored rather than superseded, and the server app's dashboard is the Tauri shell, which is exactly a consumer outside the Electron client | 11 |
 | §2 rule 14 (:147-149) | "`hearthp` binds no iroh listener before Slice 6, and none before a written threat model" | 03 |
 | §3 (:296, :355-356) | "grants folders, binds connectors, sets the skip", and the authority log's "skip set" | 05 |
 | §3.3 (:207-209) | "On a local install the desktop client probes `hearthp.json`; … the installed `hearthp` is spawned and owned" | 10 |
 | §3.3 (:215-216) | The tray labels "Quit Hearthscale (platform)" and "Quit Hearthscale (inference)" | 10 |
 | §3.3 (:227-230) | "The desktop client updates the daemon it supervises. A headless install updates with `hearthscale update`" | 10 |
-| §3.5 (:252-260, :266-268) | The three program folders, `--uninstall` as the uninstaller, per-program shortcuts, and "the three offerings are compositions assembled at release" — there are two. **Two clauses stand and are restored**: the family installer drawn from `packages/ui`, and the payload streamed with our own progress UI | 10 |
+| §3.5 (:252-260, :266-268) | The three program folders, `--uninstall` as the uninstaller, per-program shortcuts, and "the three offerings are compositions assembled at release" — there are two. **Two clauses stand and are restored**: the family installer drawn from `packages/ui`, and the payload streamed with our own progress UI. How far "the family" reaches is **Q131**: the client download is that installer, and the Hearthscale Server download is Tauri's own bundle until Simon says otherwise | 10 |
 | §3.5 (:271-276) | The first-run bullet's ordered step list, and "The installer ends in first-run onboarding" | 12 |
 | §4.3 (:334, :336) | "'connector' // subject: a connector id, with the slot"; the eight-capability list and `panel.place`'s subject | 05, 06 |
 | §4.3 | `POST /grant` taking a path and writing its own label | 06 |
@@ -968,13 +1018,13 @@ carry forward, and no slice carries an editing chore for it.
 | §4.5 (:429-432) | The ask kinds, which name four that are never raised and omit `connector.use` and `terminal`; and the stale unattended sentence | 05, 06 |
 | §5.2 (:547) | `consent.by: 'user' \| 'grant' \| 'skip' \| 'manifest'`; and the `assistant` and `compaction` entries carrying no `usage` and no `inference` | 05, 02 |
 | §5.6 (:650-653) | Artifacts going only to the session's `files/` and named only in the `tool_result` entry | 04 |
-| §6.3 (:756, :768, :769, :773) | The route table as the whole surface; the Inference row's three routes; the Account group as exactly four routes; "About 55 routes" | 01, 02, 03, 04, 06 |
+| §6.3 (:756, :768, :769, :773) | The route table as the whole surface; the Inference row's three routes — `usage` is deleted because `/control/usage` never existed, `models` returns the merged catalogue, and `POST /inference/models/pull` joins the row as the one client-facing download route; the Account group as exactly four routes; "About 55 routes" | 01, 02, 03, 04, 06 |
 | §6.3 (:793) and §12 (:896) | `GET /app/:id/ui/*` serving "`ui.js`, `ui.css`, `icon.svg` and `assets/**`", and the app folder listing's "`icon.svg` optional" — a manifest may name `icon.png` instead, and the route serves it | 08 |
 | §6.4 (:816) | `model/residency` listed as a server-scope event with no `PlatformEvent` member behind it | 01 |
 | §7 (:882, :1854) | "The second consumer is `examples/coding-app`: a coding app with a diff panel" — the diff panel is host-drawn | 06 |
 | §7 (:1088, :1098) and §8 (:1588-1596, :1590) | `a.tools.connector(slot, { include, max })`, which exists in no SDK; and the app-side narrowing order in the tool budget | 04, 07 |
 | §7.1 (:910-911) | "installation and `hearthscale dev` are the only writers" | 07 |
-| §7.2 (:925, :929, :943) | The `agent` row's `{ name, description? }`; `contributes.corePanels` as `('browser' \| 'files' \| 'preview')[]`; the `models`, `providers` manifest row; `schedules[].session` as two values | 02, 04, 06, 07 |
+| §7.2 (:923, :925, :927, :929, :943) | `icon` as a field that is merely "shown", and `contributes.main.icon` beside it; the `agent` row's `{ name, description? }`; `contributes.corePanels` as `('browser' \| 'files' \| 'preview')[]` — **plan 06 alone** supersedes that row, by deleting `'preview'` and adding `'diff'` and `'terminal'`; the `models`, `providers` manifest row; `schedules[].session` as two values | 02, 04, 06, 07 |
 | §7.3 (:1059) | "Depth is capped at 1 and fan-out is small" | 04 |
 | §7.6 | `hearthscale pack` writing a per-file `sha256.json` | 07 |
 | §7.9 (:1382) | "Chat \| first-party app, shipped enabled; `bundled/chat`"; and the Scheduler row's authoring surface | 04, 07 |
@@ -986,7 +1036,7 @@ carry forward, and no slice carries an editing chore for it.
 | §11 (:1785, :1790-1792, :1812-1814, :1819-1822) | "the download endpoints"; the Account card's two states; "The linking client moves from `hearthd/link.rs` into `hearthp`"; "It has never run against the deployed api" | 03, 10 |
 | §12 (:1848, :1849, :1857, :1890, :1909, :2069) | The `api/` tree line; `landing/` as the marketing site alone; `docs/` as two files; `bundled/chat`; the tree naming no `.github/`, no `Dockerfile`, no `tools/release/` and no `apps/installer`; "The trademark check … is due before `@hearthscale/app` is published" | 04, 07, 10, 11 |
 | §13 (:1953-1955, :1973-1993, :2029) | "the sandbox, Windows only"; the account routes as not built; the iroh surfaces as turned off; `<data>/inference.json`; `sessions.spawn` and `find` as unimplemented; "the skip in `trust.json`"; the inference plane's build record | 01, 03, 04, 05, 06, 07, 10 |
-| §14 (:2171, :2174, :2183, :2191, :2198) | The trademark check as open; "Reference machines and tier-bundle contents; the router taxonomy"; "The server app's UI stack (Tauri today)", which **Q127** closes whichever branch it takes; "The Windows code-signing certificate"; "The domain: registry lock and CAA". §14's "design pass for the installer and the onboarding flow" is **not** superseded — it is open work, and 12-1 is where Simon does it | 01, 02, 03, 07, 10 |
+| §14 (:2171, :2174, :2183, :2191, :2198) | The trademark check as open; "Reference machines and tier-bundle contents; the router taxonomy"; "The server app's UI stack (Tauri today)", which closes as **Tauri, decided** (2026-09-06) — plan 01 owns that line and no other plan claims it; "The Windows code-signing certificate"; "The domain: registry lock and CAA". §14's "design pass for the installer and the onboarding flow" is **not** superseded — it is open work, and 12-1 is where Simon does it | 01, 02, 03, 07, 10 |
 | §15 | Not amended, and stated because of it: §15 records nothing about the SPA fallback, `express.static` or the landing's serving path, so the 404 rule and the one-client-side-route rule are stated in plan 11 instead | 11 |
 | §16 (:2151) | "send mail → a card, unless the skip is set" | 05 |
 | §17 (:2323-2326) | "Not adopted: approvals are two-state with one skip"; the scheduler as core-only; the per-file `sha256.json` | 05, 07 |
@@ -1234,6 +1284,7 @@ style prop in 09-4, and a theme reaches them through the class.
 | The headless install and `hearthscale update` | A machine with no screen that must serve |
 | Splitting `hearthp` into its own process | The headless install, or a platform crash that takes the window with it |
 | The iroh accept listener, §6.5 pairing and paired remote surfaces | Plan 03's successor and a second machine. The dial half ships: `@number0/iroh`, its N-API binary and `iroh-endpoint.cjs` are in the payload |
+| An in-app updater for Hearthscale Server — Tauri's own, with the second signing key and second manifest it needs | A server on a machine its user does not sit at, which needs pairing first. `electron-updater` does not reach a Tauri program; until then, running the current installer over it is the update, and `/docs/install/` says so |
 | Evicting an idle app-host fork | Scenario 6 pricing a host high enough that three idle apps matter |
 | Release notes rendered in the app | A release whose changes someone other than Simon must read |
 | Staged rollouts | More installs than can be watched by hand |

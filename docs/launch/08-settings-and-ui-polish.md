@@ -1109,13 +1109,24 @@ offers what would fix it** (2026-09-06). The value is the one line **No model on
 this machine meets this**, no select draws, and under it stands one `InfoRow`
 per model the matching offers — the model's name as its title, the words the
 answer carries as its `sub`, and a `SettingsButton` labelled **Download** as its
-value, starting the same pull the onboarding model step starts. **The offer list
-is data.** It is whatever rows the answer carries, never a list of downloads this
+value. **The offer list is data.** It is whatever rows the answer carries, never a list of downloads this
 client holds, so a curated row added in a later release is offered here with no
 client change — and so, the day a Hearthscale cloud offering exists, a hosted row
 is offered in the same place and the same shape. Accepting an offer is never
 required: the app is enabled without one, and the first turn that needs the
 capability is refused by name, which plan 02 owns.
+
+**The Download button calls one route, and plan 01 owns it** (2026-09-06). The
+platform serves **`POST /inference/models/pull`**, which starts the pull by
+relaying to `hearthd`'s `POST /local/models/pull` and reports progress the way
+the pull job already does. Plan 12's onboarding model step presses the same
+route, so a download starts one way in the client. Today's inference relay maps
+three names to `GET` and nothing else
+(`packages/platform/src/server.ts:301-310`), so plan 01 owns it and 08-8 lands
+after 01-5, adding the one client call for it in
+`apps/desktop/src/renderer/src/api.ts`, through the `request()` every other page
+already calls (`:29-36`), because an app's settings page is the first surface to
+press **Download**.
 
 **That block is the enable card's too, and it is drawn once.** The Model section
 sits above Information, which is the enable card — "the exact facts the user
@@ -1188,8 +1199,10 @@ without a price appearing in this surface's design.
   case where nothing on this machine qualifies, and carries the rows that would
   fix it. Slice 8 draws the row against those and adds nothing of its own.
 - **Plan 01 (the catalogue and the pull)** owns the rows those offers name and
-  the download an accepted offer starts — the same act plan 12's model step
-  makes. This plan draws the offer and starts nothing of its own.
+  the client-facing download route the **Download** button presses, which relays
+  to `hearthd`'s `POST /local/models/pull` and reports progress the way the pull
+  job does. Plan 12's model step presses the same route. This plan draws the
+  offer and adds no route of its own.
 - **Plan 04 (the app contract)** keeps `AppManifest.icon`
   (`packages/contract/src/app.ts:139`), because decision 17 draws it. Its
   slice 1 deletes `contributes.toolViews` and `contributes.commands` and leaves
@@ -1227,7 +1240,9 @@ without a price appearing in this surface's design.
 - The words **No model on this machine meets this** and the offer rows under
   them, drawn from whatever the matching answers. Plan 07's browse and enable
   cards draw the same rows from the same answer rather than a list of their own,
-  so all three surfaces offer the same thing on the same machine.
+  so all three surfaces offer the same thing on the same machine. The one client
+  call for plan 01's download route lands in `api.ts` beside them, and plan 12's
+  model step presses that function rather than adding a second.
 - `NavHeader`'s optional mark, which every group header carries.
 - The two-level breadcrumb rule, which `skills/<name>`, `grant/<id>` or
   `schedule/<id>` all need.
@@ -1243,8 +1258,9 @@ without a price appearing in this surface's design.
 
 Eight slices, **all eight an agent's**. Two are sequenced behind another plan
 rather than blocked by it: slice 7 reads the session-less skills listing plan 04
-slice 5 builds, and slice 8 draws the row, and the offers behind it, that plan
-02's picker slice resolves. Nothing waits on Simon.
+slice 5 builds, and slice 8 draws the row that plan 02's picker slice resolves,
+with a **Download** that presses the route plan 01's downloads slice builds.
+Nothing waits on Simon.
 
 ### 1. Anchor the app page header, and draw the app's own icon — [agent]
 
@@ -1474,11 +1490,13 @@ name already taken under `<data>/skills/`: the page must say which copy is in us
 **Goal.** An app's settings page says which model it runs on and lets the user
 take another that meets what the app asked for.
 
-**What this slice reads, built by plan 02.** The required `agent.model` block,
-the models on this machine that meet it, the model the platform resolved for the
-app, where a per-app choice is written, and — where nothing qualifies — the rows
-the matching offers instead. This slice therefore sits after plan 02's picker
-slice and builds nothing on the platform.
+**What this slice reads, built by plans 01 and 02.** From plan 02: the required
+`agent.model` block, the models on this machine that meet it, the model the
+platform resolved for the app, where a per-app choice is written, and — where
+nothing qualifies — the rows the matching offers instead. From plan 01:
+`POST /inference/models/pull`, the route the **Download** button presses, which
+relays to `hearthd`'s `POST /local/models/pull`. This slice therefore sits after
+plan 02's picker slice and after 01-5, and builds nothing on the platform.
 
 **Changes.**
 - `apps/desktop/.../settings/pages/App.tsx`: a `SettingsSection` **Model** above
@@ -1490,7 +1508,10 @@ slice and builds nothing on the platform.
   carries it. Where none qualifies the value is the one line "No model on this
   machine meets this" and one `InfoRow` per offered row follows it, each with a
   `SettingsButton` labelled **Download**; the rows and their words come from the
-  answer, and no download path is written in this file.
+  answer.
+- `apps/desktop/src/renderer/src/api.ts`: one function for
+  `POST /inference/models/pull`, through `request()`. It is the only place in
+  the client that names that path, and plan 12's model step calls it.
 
 **Verified.** Open an app whose manifest asks for tools and vision. The Model row
 must read **Automatic** with the resolved model's name under it, and its second
@@ -1504,8 +1525,9 @@ but not yet enabled: the section must draw above the **Enable** button, read "No
 model on this machine meets this", offer the rows the answer carries with a
 **Download** each, and enable anyway when the button is pressed. Press one
 **Download**: the pull must start and progress exactly as the same model pulled
-from the dashboard does. Send a turn in the enabled app before that pull
-finishes: the refusal must name the missing capability.
+from the dashboard of Hearthscale Server's Tauri shell (`apps/inference/shell`)
+does. Send a turn in the enabled app before that pull finishes: the refusal must
+name the missing capability.
 
 ---
 
@@ -1521,7 +1543,9 @@ day settled the three questions this plan reads from elsewhere: an app declares
 what it needs and its page carries one Model row (decision 18), a machine whose
 models meet none of an app's requirements says so and offers the rows that would
 fix it (decision 18 again), and one General row re-opens onboarding
-(decision 19).
+(decision 19). The last gap between this plan and plan 01 closed the same day:
+the **Download** button presses the client-facing download route plan 01 owns,
+which relays to `hearthd`'s `POST /local/models/pull` (decision 18).
 Every one of them is stated as a decision in the Design section, and no slice
 waits on Simon.
 

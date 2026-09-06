@@ -683,7 +683,7 @@ not a second name for it; it does not exist.
 | `GET /local/engines` · `POST /local/engines/install` · `POST /local/engines/select` | the engine set and the engine-kind→engine selection |
 | `GET /local/discover?q=` · `GET /local/discover/:repo` | Hugging Face search and the file/quantisation list for one repo |
 | `POST /local/hf-token` | write-only into the keychain, for gated repos |
-| `POST /local/models/pull` | `{ catalogue: id }` or `{ hf: { repo, file } }`; answers 507 with bytes needed and free |
+| `POST /local/models/pull` | `{ catalogue: id }` or `{ hf: { repo, file } }`; answers 507 with bytes needed and free. The platform's `POST /inference/models/pull` relays the `{ catalogue: id }` form for the client (D13); the Hugging Face form stays here, where Discover is |
 | `POST /local/models/cancel` · `DELETE /local/models/:id` | cancel a download; delete weights from disk |
 | `POST /local/models/load` | `{ id, config? }` → the **resolved** config (LM Studio's `echo_load_config`) |
 | `POST /local/models/unload` | `{ id, force? }`; refuses while busy without `force` |
@@ -869,15 +869,34 @@ drawn by hand. It opens the local dashboard window; when the engine is a
 different machine, the client's Providers page names that machine instead,
 because a dashboard is a local surface.
 
-**The dashboard shell is Electron** (decided 2026-09-06), rendering
-`packages/ui` like every other surface in the product. `apps/inference/shell`
-stops being a Tauri application: `tauri.conf.json`, `build.rs`, `gen/` and
-`src/main.rs` go, and an Electron main process takes their place — the window,
-the tray, the native consent dialog category 03 owns, and `hearthd` started and
-stopped beside it. One UI stack for both programs means `packages/ui` is built
-once, `electron-builder` packages both downloads in one signed run, and the
-release carries no second desktop toolchain. §14's open item, "the server app's
-UI stack (Tauri today)", closes here.
+**The dashboard shell is the Tauri 2 application at `apps/inference/shell`**
+(decided 2026-09-06), rendering `packages/ui` like every other surface in the
+product. It keeps what it already holds — the window, the tray
+(`apps/inference/shell/src/main.rs:65`), the native consent dialog category 03
+owns, and `hearthd` started and stopped beside it — and it gains the three
+things that make its window the client's twin:
+
+- **A custom title bar**: `decorations: false` in `tauri.conf.json`, a drag
+  region, the lockup on the left, and caption buttons drawn from the glyphs
+  `packages/ui` already publishes (`WinMinGlyph`, `WinMaxGlyph`,
+  `WinRestoreGlyph`, `WinCloseGlyph`,
+  `packages/ui/src/shell-icons.tsx:296-346`). WebView2 offers no caption
+  overlay, so these buttons take their own clicks and call the window commands
+  themselves; the Snap Layouts flyout the client's system overlay keeps is the
+  one behaviour this window does not have.
+- **The client's glass CSS**, which is `packages/ui`'s `--glass` over an opaque
+  window background (`packages/ui/src/theme.css:173-177`) and asks nothing of
+  the window manager, so a WebView renders it exactly as Chromium does.
+- **The machine-shared appearance it already loads** from the daemon's
+  `/local/appearance` into `ThemeRoot`
+  (`apps/inference/shell/ui/src/main.tsx:19-38`).
+
+WebView2 on Windows is Chromium-family, so the two windows match there; on
+macOS and Linux the WebKit view differs slightly in text smoothing and
+scrollbars, and that is the whole of the difference. One Tauri toolchain serves
+this shell and the Q122 bootstrapper, so the release adds no second desktop
+runtime beside the client's. §14's open item, "the server app's UI stack (Tauri
+today)", closes as **Tauri, decided**.
 
 **Every expert control lives here and nowhere else.** A first run picks nothing:
 it surveys the machine, takes the tier it offers, and never asks about a model,
@@ -960,6 +979,29 @@ category 03 decides, never at the deleted `app.hearthscale.com`.
   `packages/contract/src/platform.ts`, with the Rust mirror in the same commit.
   Without it the desktop has no channel at all for load state, and §10's
   sentence would still describe an event no type admits.
+- **One client-facing download route, and it is the platform's** (decided
+  2026-09-06). `POST /inference/models/pull` joins the §6.3 relay table, which
+  today holds three GET relays and nothing else
+  (`packages/platform/src/server.ts:301-310`). Its body is `{ model }`, naming a
+  row of the merged catalogue; it relays to `hearthd`'s
+  `POST /local/models/pull` on the loopback local plane with the install's
+  bearer token, and answers the row as `GET /control/models` carries it —
+  `{ id, state, progress }` — so a caller knows at once that the job started,
+  that the disk check passed, or which code refused it. The route is
+  `hearthp`'s, so D7's plane split holds: a granted iroh peer of `hearthd` never
+  reaches it, and a paired surface — the one kind this product has, and it holds
+  full authority (§1) — starts a download as the user's own act. **Progress has
+  one channel**: the `model/residency` frame above, already carrying
+  `receivedBytes` and `totalBytes`. A pull started from the client and a pull
+  started from the dashboard are therefore one job, reported one way, and no
+  surface invents a second progress shape. A row whose `location` is not
+  `device` is refused with `model_unavailable` naming the machine that holds
+  that engine, because the local plane is loopback only and the platform reaches
+  a remote `hearthd` on the contract plane alone (D7). Its callers are the
+  enable card's **Download** button (categories 07 and 08) and onboarding's
+  model step (category 12); category 02's registry passes it through for the
+  device engine and writes no download path of its own. The dashboard does not
+  use it — it sits on the same machine and calls the local plane directly.
 - **Structured errors**: the provider maps a non-2xx into a code, and the
   overflow path keys on `context_overflow`. The prose match is deleted.
 - **Tool calls execute when they exist**, whatever the finish reason.
@@ -1046,7 +1088,9 @@ is everything a requirement is matched against (02's resolver, 04's `delegate`
 gate); the `no_match` answer and the candidate rows behind it (07 and 08's
 enable card); a real provider id per turn (02's disclosure, 04's transcript); the
 `model/residency` `PlatformEvent` frame and the SSE that feeds it (08's loading
-states); structured error codes (04's compaction and retry path);
+states, and the progress of every download whoever started it); the
+client-facing `POST /inference/models/pull` (07 and 08's **Download** button,
+12's model step); structured error codes (04's compaction and retry path);
 `capabilities.tools` as the honest input to any per-model tool gating (04); the
 vision description path (04's transcript rendering); the surveyed tier and the
 pull job behind it (12's onboarding).
@@ -1187,14 +1231,20 @@ its engines, an empty library and a page that says so; resumable
 pull; a failed download resets the row to `absent` and says why; a pull is one
 job over the whole `files[]` set and the row reaches `present` only when every
 file has landed and verified; `POST /local/models/pull|cancel`,
-`DELETE /local/models/:id`.
+`DELETE /local/models/:id`; and the platform's `POST /inference/models/pull`
+relaying the catalogue form of the pull with the install's bearer token, its
+answer the catalogue row and its progress the `model/residency` frame slice 3
+built.
 Verify: pulling a 4 GB model on a nearly full disk refuses with the byte
 numbers; pausing, quitting, restarting and resuming finishes the same file;
 pulling a vision model brings weights and `mmproj`, and the row stays
 `downloading` until both have verified; pulling a sharded model brings every
 numbered shard and verifies each; deleting a model frees the disk and the row
 goes back to `absent`; a corrupted `.part` is caught by hash and re-fetched,
-never loaded.
+never loaded; a pull started through `POST /inference/models/pull` shows the
+same row, the same progress and the same finish on the dashboard as one started
+there, and the same route asked for a cloud or a remote row answers
+`model_unavailable` naming the machine that holds that engine.
 
 **6. Load settings and per-model defaults — [agent]**
 Goal: LM Studio's settings, in the order LM Studio learned to give them.
@@ -1210,13 +1260,13 @@ returns a message that names the reason; loading the same model at
 own tokens per second fall on the Loaded page — the setting is observable
 because that number is reported, not because it is felt.
 
-**7. The dashboard, on an Electron shell — [agent]**
-Goal: the surface Simon described, built from `packages/ui`, in the same shell
-technology as the client.
-Changes: `apps/inference/shell` becomes an Electron application — an
-`electron-vite` main process holding the window, the tray and the native consent
-dialog, starting and stopping `hearthd` beside it — and `tauri.conf.json`,
-`build.rs`, `gen/` and `src/main.rs` are deleted in the same commit;
+**7. The dashboard, in the Tauri shell — [agent]**
+Goal: the surface Simon described, built from `packages/ui`, in a window that
+reads as the client's twin.
+Changes: `apps/inference/shell` keeps its Tauri main process, its tray and its
+consent dialog, and gains the window D12 describes — `decorations: false`, a
+drag region, the lockup, caption buttons from `packages/ui`'s window glyphs
+wired to minimize, maximize/restore and close, and the client's glass;
 `apps/inference/shell/ui` rebuilt as Discover, My models, Loaded,
 Runtime, Local API, Surfaces, Account; `GET /local/discover*`,
 `GET /local/surfaces`, `GET|PATCH /local/settings`, `POST /local/hf-token` for
@@ -1237,8 +1287,10 @@ into the library folder by hand and see the row appear; paste a Hugging Face
 token and pull a gated repository, and confirm no surface can read the token
 back. On the shell itself: the dashboard window opens from the desktop's
 top-row icon and from its own tray, quitting the tray leaves no `hearthd` and no
-`llama-server.exe`, and a pairing request still raises the native consent dialog
-on the Electron shell.
+`llama-server.exe`, a pairing request still raises the native consent dialog,
+and the three caption buttons minimize, maximize, restore and close the window.
+Put the two windows side by side on the same appearance: the title bars, the
+glass and the controls must read as one product.
 
 **9. Vision for a text-only primary — [agent]**
 Goal: Simon's Bionic idea, honestly rendered.
@@ -1345,38 +1397,21 @@ before that Mac sees a build.
 
 ## Open questions for Simon
 
-**One: Q127, which toolkit draws the dashboard shell.** Every question this plan
-carried from its own drafting is decided: app-declared models and `ctx.models`
-go and an app declares a requirement instead (2026-09-06, D13); a requirement
-nothing meets answers `no_match` with the candidate rows, and the enable card
-offers them (2026-09-06, D13); macOS and Linux are built blind from Windows and
-Simon runs the machine checks afterwards (2026-09-06, slice 14); no voice
-capability ships (2026-09-05, confirmed 2026-09-06, D11).
+**None.** Every question this plan carried is decided: the dashboard shell stays
+the Tauri 2 application at `apps/inference/shell`, with the title bar, caption
+buttons and glass that make its window the client's twin (2026-09-06, Q127,
+D12 and slice 7); the client-facing download route is
+`POST /inference/models/pull` on the platform, relaying to the engine's local
+plane, with progress on the `model/residency` frame (2026-09-06, Q129, D13);
+app-declared models and `ctx.models` go and an app declares a requirement
+instead (2026-09-06, D13); a requirement nothing meets answers `no_match` with
+the candidate rows, and the enable card offers them (2026-09-06, D13); macOS and
+Linux are built blind from Windows and Simon runs the machine checks afterwards
+(2026-09-06, slice 14); no voice capability ships (2026-09-05, confirmed
+2026-09-06, D11).
 
-**Q127 — does Hearthscale Server's dashboard shell stay on Tauri, as built
-today, or move to Electron?** It is Simon's, and this plan owns it; it is
-written out in full in `OPEN-QUESTIONS.md` under "Still open". It arrived as his
-own sub-question to Q122, and no plan had put the toolkit to him. **This plan is
-written on the Electron branch**, because his Q114 answer says Hearthscale
-Server ships "with its own electron app and tray icon and hearthd"; the
-recommendation in the question is the other branch — stay on Tauri, because
-`apps/inference/shell` compiles today, already draws `packages/ui`, and the Q122
-installer puts a Tauri toolchain in the release whichever way this goes.
-
-Two passages here flip on the answer and nothing else does: **D12, "The
-dashboard shell is Electron"** — the four Tauri deletions, the Electron main
-that replaces them, and the sentence closing `PLATFORM.md`'s open item — and
-**slice 7, "The dashboard, on an Electron shell"**, its Changes and its Verify.
-Two smaller lines follow them: the supersede entry that closes "The server app's
-UI stack (Tauri today)", which both branches close rather than leave open, and
-the Where-we-stand row naming the native consent dialog in the Tauri shell,
-which a Tauri answer leaves true. The renderer itself
-(`apps/inference/shell/ui`) survives either way; only the main process that
-hosts it changes.
-
-Every slice is tagged `[agent]`, and no slice waits on anything outside the
-repository; **01-7 waits on Q127**. The rest of the build order runs before it
-is answered.
+Every slice is tagged `[agent]`, no slice waits on a decision, and no slice waits
+on anything outside the repository.
 
 ---
 
@@ -1433,9 +1468,10 @@ contract plane a granted peer may reach and a local plane it may not.
 **`docs/PLATFORM.md` §6.3, the relay table** (PLATFORM.md:768) — *"`GET
 /inference/health`, `GET /inference/models`, `GET /inference/usage` (relayed
 from `hearthd`, §10)"*. `/control/usage` does not exist and never did, so the
-`usage` relay is deleted; `/inference/models` returns the merged catalogue; the
-platform subscribes to an event stream instead of polling; and an image request
-answers a job id, because a render is minutes long.
+`usage` relay is deleted; `/inference/models` returns the merged catalogue;
+`POST /inference/models/pull` joins the table as the one client-facing download
+route; the platform subscribes to an event stream instead of polling; and an
+image request answers a job id, because a render is minutes long.
 
 **`docs/PLATFORM.md` §6.4, the event table** (PLATFORM.md:816) lists
 `model/residency` as a server-scope event. No `PlatformEvent` member admits it,
@@ -1450,8 +1486,9 @@ only the engine has no `hearthp` to link on its behalf.
 **`docs/PLATFORM.md` §14, Open** — *"Reference machines and tier-bundle
 contents"* (PLATFORM.md:2174) and *"The server app's UI stack (Tauri today)"*
 (PLATFORM.md:2183) are no longer open: slice 13 fixes the tiers and the
-reference machines, and the dashboard is an Electron shell rendering
-`packages/ui`, which is the client's stack and no second one.
+reference machines, and the UI stack closes as **Tauri, decided** — the shell at
+`apps/inference/shell`, rendering `packages/ui` in a window whose title bar,
+caption buttons and glass match the client's.
 *"Embeddings: per model or one resident small model"* (PLATFORM.md:2176) stays
 open, and this plan builds neither the choice nor the route.
 
