@@ -14,7 +14,8 @@ export default defineConfig({
       '@hearthscale/ui': fileURLToPath(new URL('../../packages/ui/src/index.ts', import.meta.url)),
     },
   },
-  build: { outDir: 'dist', sourcemap: false },
+  // The manifest names the stylesheets the documentation build links.
+  build: { outDir: 'dist', sourcemap: false, manifest: true },
   server: {
     port: 5174,
     proxy: {

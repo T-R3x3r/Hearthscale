@@ -19,6 +19,7 @@ npm-debug.log*
 
 # Build output
 dist/
+dist-ssr/
 build/
 *.tsbuildinfo
 

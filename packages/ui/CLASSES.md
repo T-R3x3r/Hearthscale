@@ -65,6 +65,12 @@ Scopes:
 | `hs-unknown-part`                        | a transcript part no registered view claims              |
 | `hs-live`, `hs-shimmer`, `hs-shimmer-hi` | the live status line, its swept phrase, the bright layer |
 
+## Documentation
+
+| Class    | Marks                                        |
+| -------- | -------------------------------------------- |
+| `hs-doc` | a documentation page's article body          |
+
 ## Product components (`packages/ui/src`)
 
 One class per component, named after it: `hs-button`, `hs-card`,

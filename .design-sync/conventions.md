@@ -90,7 +90,7 @@ community theme restyles the product by overriding these, and nothing else:
 | Bubbles | `--bubu` / `--bubut` (user), `--buba` / `--bubat` (assistant) |
 | Popups | `--tipbg`, `--tipline` |
 
-Shell helper classes: `hs-md` (markdown prose), `hs-scroll` and `hs-tabscroll`
+Shell helper classes: `hs-md` (markdown prose), `hs-doc` (a documentation article's prose), `hs-scroll` and `hs-tabscroll`
 (scrollbars), `hs-tipwrap` (hover host for a `<Tip>`), `hs-utilbtn`,
 `hs-glassbtn`, `hs-hovbox` / `hs-hovbox-ink` / `hs-hovink` / `hs-hovmut`
 (hover fills), `hs-boxsel` / `hs-boxact` (held states), `hs-stitle` (the
