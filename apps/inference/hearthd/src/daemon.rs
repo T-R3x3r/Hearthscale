@@ -1,11 +1,14 @@
-//! Daemon assembly: probe, downloads, loopback server and iroh endpoint,
-//! started as background tasks. The caller owns shutdown.
+//! Daemon assembly: the engine set, the library, the router, the sweeper,
+//! the loopback server and the iroh endpoint, started as background tasks.
+//! The caller owns shutdown.
 
-use anyhow::Result;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
 
 use crate::iroh_srv::ConsentTx;
-use crate::state::{SharedState, Slot};
-use crate::{contract, download, engines, iroh_srv, manifest, paths, probe, server, state};
+use crate::state::SharedState;
+use crate::{contract, engines, iroh_srv, library, paths, server, settings, state};
 
 pub struct Daemon {
     pub state: SharedState,
@@ -16,15 +19,23 @@ pub struct Daemon {
 /// peer becomes an approval question; without one it is refused outright.
 pub async fn start(consent: Option<ConsentTx>) -> Result<Daemon> {
     paths::ensure_dirs()?;
-    let probe = probe::probe();
-    tracing::info!("hardware: {probe:?}");
-
     let key = iroh_srv::secret_key()?;
-    let manifest = manifest::load();
+    let settings = settings::load();
     let engines = engines::load().await;
-    let state = state::AppState::new(manifest, probe, engines, key.clone());
+    let catalog = library::catalog().context("the release's catalogue")?;
+    let models = library::load(&catalog);
+    let state = state::AppState::new(&catalog, models, engines, settings, key.clone());
 
-    start_downloads(&state).await;
+    if let Err(e) = state.router_start().await {
+        tracing::warn!("text engine not started: {e:#}");
+    }
+    let st = state.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(15)).await;
+            st.sweep().await;
+        }
+    });
 
     let router = server::router(state.clone());
     // The shell UI's webview is a different origin than the loopback
@@ -63,47 +74,5 @@ impl Daemon {
         tracing::info!("shutting down");
         self.state.shutdown().await;
         self.endpoint.close().await;
-    }
-}
-
-/// Model downloads run in the background; a model's slot leaves
-/// `Downloading` only after its file is checksum-verified.
-async fn start_downloads(state: &SharedState) {
-    {
-        let mut slots = state.slots.lock().await;
-        for model in &state.manifest.models {
-            slots.insert(model.id.clone(), Slot::Downloading);
-        }
-    }
-
-    for model in state.manifest.models.clone() {
-        let st = state.clone();
-        tokio::spawn(async move {
-            let dest = paths::models_dir().join(&model.file);
-            let mut last_logged = 0u64;
-            let result = download::fetch(&st.http, &model.url, &dest, &model.sha256, |got| {
-                if got - last_logged > 200_000_000 {
-                    last_logged = got;
-                    tracing::info!(
-                        "downloading {}: {got}/{} bytes",
-                        model.id,
-                        model.size_bytes
-                    );
-                }
-                st.downloads
-                    .lock()
-                    .unwrap()
-                    .insert(model.id.clone(), (got, model.size_bytes));
-            })
-            .await;
-            match result {
-                Ok(()) => {
-                    st.slots.lock().await.insert(model.id.clone(), Slot::Cold);
-                    st.downloads.lock().unwrap().remove(&model.id);
-                    tracing::info!("model {} ready", model.id);
-                }
-                Err(e) => tracing::error!("download of {} failed: {e:#}", model.id),
-            }
-        });
     }
 }

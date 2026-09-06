@@ -71,4 +71,6 @@ for (const row of rows) {
   rmSync(scratch, { recursive: true, force: true });
   console.log(`${row.path}: staged`);
 }
+mkdirSync(bundle, { recursive: true });
+writeFileSync(join(bundle, 'catalog.json'), readFileSync(join(here, '..', 'catalog.json')));
 console.log(`bundle root: ${bundle}`);

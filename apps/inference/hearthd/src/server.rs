@@ -1,5 +1,5 @@
 //! The contract router: control routes answered from supervisor state,
-//! generation routes proxied to the engine process of the requested model.
+//! generation routes proxied to the engine router for the requested model.
 //! The same router serves loopback HTTP and iroh streams.
 
 use axum::body::Body;
@@ -10,9 +10,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::json;
 
-use crate::contract::{
-    HealthStatus, HelloRequest, HelloResponse, CONTRACT_VERSION,
-};
+use crate::contract::{HealthStatus, HelloRequest, HelloResponse, ModelInfo, TierBundle, CONTRACT_VERSION};
 use crate::state::SharedState;
 
 pub fn router(state: SharedState) -> Router {
@@ -26,7 +24,6 @@ pub fn router(state: SharedState) -> Router {
         .route("/control/load", post(load))
         .route("/control/evict", post(evict))
         .route("/control/pull", post(pull))
-        .route("/control/provider/key", post(provider_key))
         .route("/v1/models", get(v1_models))
         .route("/v1/chat/completions", post(chat))
         .route("/v1/images/generations", post(images))
@@ -42,6 +39,9 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/engines", get(local_engines))
         .route("/local/engines/install", post(local_engines_install))
         .route("/local/engines/select", post(local_engines_select))
+        .route("/local/models/unload", post(local_models_unload))
+        .route("/local/models/estimate", post(local_models_estimate))
+        .route("/local/settings", get(local_settings).patch(local_settings_patch))
         .route("/local/appearance", get(local_appearance))
         .route("/local/plugins", get(local_plugins))
         .route("/local/plugins/{id}/{file}", get(local_plugin_file))
@@ -71,108 +71,66 @@ async fn hello(Json(req): Json<HelloRequest>) -> Json<HelloResponse> {
     })
 }
 
-/// The curated bundle plus every installed plugin's declared models.
-/// Serving this route rescans plugin manifests, so a plugin enabled while
-/// the daemon runs appears without a restart.
+/// The library as a bundle: every row, with the context length the
+/// catalogue asks the engine to allocate.
 async fn bundle(State(state): State<SharedState>) -> Response {
-    state.rescan_plugins().await;
-    let mut bundle = state.manifest.bundle();
-    for m in state.plugin_models.read().unwrap().iter() {
-        bundle.models.push(crate::contract::ModelInfo {
+    let models = state
+        .models()
+        .iter()
+        .map(|m| ModelInfo {
             id: m.id.clone(),
             name: m.name.clone(),
             role: m.role.clone(),
-            tool_call_format: m.tool_call_format.clone(),
-            context_length: m.context_length,
+            tool_call_format: if m.capabilities.tools { "native" } else { "none" }.to_string(),
+            context_length: m
+                .defaults
+                .load
+                .context_length
+                .or(m.max_context_length)
+                .unwrap_or(0),
             location: None,
-        });
-    }
-    for p in state.providers.read().unwrap().iter() {
-        for m in &p.models {
-            bundle.models.push(crate::contract::ModelInfo {
-                id: format!("cloud:{}/{m}", p.id),
-                name: format!("{} · {m}", p.id),
-                role: "cloud".to_string(),
-                tool_call_format: "native".to_string(),
-                context_length: 0,
-                location: Some("cloud".to_string()),
-            });
-        }
-    }
-    Json(bundle).into_response()
+        })
+        .collect();
+    Json(TierBundle {
+        tier: state.tier.clone(),
+        version: state.catalog_version.clone(),
+        models,
+    })
+    .into_response()
 }
 
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ProviderKey {
-    key_ref: String,
-    key: String,
-}
-
-/// Write-only key delivery: the key lands in this machine's OS keychain
-/// under the reference providers name in their manifests. No read-back
-/// route exists.
-async fn provider_key(Json(k): Json<ProviderKey>) -> Response {
-    let entry = match keyring::Entry::new("hearthscale", &k.key_ref) {
-        Ok(entry) => entry,
-        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
-    };
-    match entry.set_password(&k.key) {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
-    }
-}
-
-/// Start downloading a model, plugin-declared or curated. Answers as soon
-/// as the download task is spawned; progress is on /control/downloads. The
-/// only gate beyond the caller's consent is actual free disk space.
+/// Start downloading a model. Answers as soon as the download task is
+/// spawned; progress is on /control/downloads. The only gate beyond the
+/// caller's consent is actual free disk space.
 async fn pull(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Response {
-    state.rescan_plugins().await;
-    let Some(model) = state.find_model(&m.id) else {
+    let Some(model) = state.model(&m.id) else {
         return error(StatusCode::NOT_FOUND, anyhow::anyhow!("unknown model: {}", m.id));
     };
-    let dest = crate::paths::models_dir().join(&model.file);
-    if dest.exists() {
-        state.slots.lock().await.insert(model.id.clone(), crate::state::Slot::Cold);
+    if crate::library::present(&model) {
         return StatusCode::NO_CONTENT.into_response();
     }
-    match fs4::available_space(crate::paths::models_dir()) {
-        Ok(free) if free < model.size_bytes => {
+    if state
+        .runtime
+        .lock()
+        .unwrap()
+        .get(&m.id)
+        .is_some_and(|r| r.downloading.is_some())
+    {
+        return StatusCode::ACCEPTED.into_response();
+    }
+    let needed: u64 = model.files.iter().map(|f| f.size_bytes).sum();
+    if let Ok(free) = fs4::available_space(crate::paths::models_dir()) {
+        if free < needed {
             return error(
                 StatusCode::INSUFFICIENT_STORAGE,
-                anyhow::anyhow!(
-                    "{} needs {} bytes; {free} free",
-                    model.id,
-                    model.size_bytes
+                crate::fail::fail(
+                    "disk_full",
+                    format!("{} needs {needed} bytes; {free} free", model.id),
                 ),
             );
         }
-        _ => {}
     }
-
-    state
-        .slots
-        .lock()
-        .await
-        .insert(model.id.clone(), crate::state::Slot::Downloading);
-    let st = state.clone();
-    tokio::spawn(async move {
-        let result = crate::download::fetch(&st.http, &model.url, &dest, &model.sha256, |got| {
-            st.downloads
-                .lock()
-                .unwrap()
-                .insert(model.id.clone(), (got, model.size_bytes));
-        })
-        .await;
-        st.downloads.lock().unwrap().remove(&model.id);
-        match &result {
-            Ok(()) => tracing::info!("model {} ready", model.id),
-            Err(e) => tracing::error!("download of {} failed: {e:#}", model.id),
-        }
-        // Cold either way: a failed download leaves no file, and the next
-        // pull starts it again.
-        st.slots.lock().await.insert(model.id.clone(), crate::state::Slot::Cold);
-    });
+    state.pull(model);
     StatusCode::ACCEPTED.into_response()
 }
 
@@ -200,47 +158,39 @@ struct ModelRef {
     id: String,
 }
 
+/// Loads a model the way a turn would, and lets it go at once; the sweeper
+/// unloads it after the keep-alive like any turn-loaded model.
 async fn load(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Response {
-    match state.ensure_resident(&m.id).await {
-        Ok(_) => {
-            state.release(&m.id).await;
+    match state.ensure_loaded(&m.id).await {
+        Ok(()) => {
+            state.release(&m.id);
             StatusCode::NO_CONTENT.into_response()
         }
         Err(e) => error(StatusCode::CONFLICT, e),
     }
 }
 
+/// The dashboard's Stop: never forced, so a model answering a request
+/// stays until the request ends.
 async fn evict(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Response {
-    match state.evict(&m.id).await {
+    match state.unload(&m.id, false).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => error(StatusCode::CONFLICT, e),
     }
 }
 
 async fn v1_models(State(state): State<SharedState>) -> Response {
-    let plugin_models = state.plugin_models.read().unwrap().clone();
-    let mut data: Vec<_> = state
-        .manifest
-        .models
+    let data: Vec<_> = state
+        .models()
         .iter()
-        .chain(plugin_models.iter())
         .map(|m| json!({ "id": m.id, "object": "model", "owned_by": "hearthscale" }))
         .collect();
-    for p in state.providers.read().unwrap().iter() {
-        for m in &p.models {
-            data.push(json!({
-                "id": format!("cloud:{}/{m}", p.id),
-                "object": "model",
-                "owned_by": p.id,
-            }));
-        }
-    }
     Json(json!({ "object": "list", "data": data })).into_response()
 }
 
-/// Proxy a chat completion to the engine serving the requested model,
-/// loading it first if needed. The engine's response streams through
-/// untouched; the model's active count drops when the stream ends.
+/// Proxy a chat completion to the router, loading the model first if
+/// needed. The engine's response streams through untouched; the model's
+/// active count drops when the stream ends.
 async fn chat(State(state): State<SharedState>, body: axum::body::Bytes) -> Response {
     let Ok(req) = serde_json::from_slice::<serde_json::Value>(&body) else {
         return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("body is not JSON"));
@@ -249,29 +199,31 @@ async fn chat(State(state): State<SharedState>, body: axum::body::Bytes) -> Resp
         return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("missing model field"));
     };
 
-    if model.starts_with("cloud:") {
-        return cloud_chat(state, model, req).await;
+    if let Err(e) = state.ensure_loaded(&model).await {
+        return error(StatusCode::CONFLICT, e);
     }
-
-    let port = match state.ensure_resident(&model).await {
-        Ok(port) => port,
-        Err(e) => return error(StatusCode::CONFLICT, e),
+    let guard = ReleaseGuard {
+        state: state.clone(),
+        model: model.clone(),
+    };
+    let (url, bearer) = {
+        let router = state.router.lock().await;
+        let router = router.as_ref().expect("ensure_loaded started the router");
+        (router.url("/v1/chat/completions"), router.bearer())
     };
 
     let upstream = state
         .http
-        .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
+        .post(url)
         .header("content-type", "application/json")
+        .header("authorization", bearer)
         .body(body)
         .send()
         .await;
 
     let resp = match upstream {
         Ok(resp) => resp,
-        Err(e) => {
-            state.release(&model).await;
-            return error(StatusCode::BAD_GATEWAY, e.into());
-        }
+        Err(e) => return error(StatusCode::BAD_GATEWAY, e.into()),
     };
 
     let status = resp.status();
@@ -282,10 +234,6 @@ async fn chat(State(state): State<SharedState>, body: axum::body::Bytes) -> Resp
         .unwrap_or("application/json")
         .to_string();
 
-    let guard = ReleaseGuard {
-        state: state.clone(),
-        model,
-    };
     let stream = futures_util::stream::unfold(
         (resp, Some(guard)),
         |(mut resp, guard)| async move {
@@ -315,19 +263,21 @@ struct ImageRequest {
     size: Option<String>,
 }
 
-/// OpenAI images shape, one image per request. The transient sd process
-/// gets its VRAM by evicting idle chat models first.
+/// OpenAI images shape, one image per request, rendered by the selected
+/// image engine one at a time.
 async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>) -> Response {
     let model = match req.model.as_deref() {
-        Some(id) => state.manifest.model(id),
-        None => state
-            .manifest
-            .models
-            .iter()
-            .find(|m| m.engine == crate::manifest::Engine::Sd),
+        Some(id) => state.model(id),
+        None => state.models().into_iter().find(|m| m.role == "image"),
     };
-    let Some(model) = model.filter(|m| m.engine == crate::manifest::Engine::Sd) else {
+    let Some(model) = model.filter(|m| m.engine == "stable-diffusion.cpp") else {
         return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("no image model"));
+    };
+    let Some(weights) = crate::library::weights_path(&model).filter(|p| p.exists()) else {
+        return error(
+            StatusCode::CONFLICT,
+            crate::fail::fail("model_unavailable", format!("{} is not downloaded", model.id)),
+        );
     };
 
     let (w, h) = req
@@ -342,10 +292,7 @@ async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>)
         Err(e) => return error(StatusCode::CONFLICT, e),
     };
     let _serial = state.image_lock.lock().await;
-    if let Err(e) = state.free_vram_for(model).await {
-        return error(StatusCode::CONFLICT, e);
-    }
-    match crate::sd::generate(&exe, model, &req.prompt, w, h).await {
+    match crate::sd::generate(&exe, &weights, &req.prompt, w, h).await {
         Ok(png) => {
             use base64::Engine;
             let b64 = base64::engine::general_purpose::STANDARD.encode(png);
@@ -363,13 +310,19 @@ async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>)
 }
 
 async fn host(State(state): State<SharedState>) -> Response {
+    let engines = state.engines.lock().unwrap();
+    let selected: Vec<_> = engines
+        .selected
+        .iter()
+        .map(|(kind, name)| json!({ "engine": kind, "name": name }))
+        .collect();
     Json(json!({
         "endpointId": state.endpoint_id.to_string(),
-        "backend": format!("{:?}", state.probe.backend),
-        "vramBytes": state.probe.vram_bytes,
         "version": env!("CARGO_PKG_VERSION"),
-        "tier": state.manifest.tier,
-        "bundleVersion": state.manifest.version,
+        "tier": state.tier,
+        "catalogVersion": state.catalog_version,
+        "engines": selected,
+        "devices": engines.devices,
     }))
     .into_response()
 }
@@ -417,15 +370,23 @@ struct EngineSelect {
     name: String,
 }
 
+/// Records a selection. The router restarts on the new text engine, which
+/// unloads every resident model.
 async fn local_engines_select(
     State(state): State<SharedState>,
     Json(pick): Json<EngineSelect>,
 ) -> Response {
-    let mut engines = state.engines.lock().unwrap();
-    match engines.select(&pick.engine, &pick.name) {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    let result = state.engines.lock().unwrap().select(&pick.engine, &pick.name);
+    if let Err(e) = result {
+        return error(StatusCode::BAD_REQUEST, e);
     }
+    if pick.engine == "llama.cpp" {
+        state.router_stop().await;
+        if let Err(e) = state.router_start().await {
+            tracing::warn!("text engine not started: {e:#}");
+        }
+    }
+    StatusCode::NO_CONTENT.into_response()
 }
 
 #[derive(serde::Deserialize)]
@@ -489,6 +450,128 @@ async fn local_engines_install(
     StatusCode::ACCEPTED.into_response()
 }
 
+#[derive(serde::Deserialize)]
+struct UnloadRequest {
+    id: String,
+    #[serde(default)]
+    force: bool,
+}
+
+async fn local_models_unload(
+    State(state): State<SharedState>,
+    Json(req): Json<UnloadRequest>,
+) -> Response {
+    match state.unload(&req.id, req.force).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(StatusCode::CONFLICT, e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EstimateConfig {
+    #[serde(default)]
+    context_length: Option<u32>,
+}
+
+#[derive(serde::Deserialize)]
+struct EstimateRequest {
+    id: String,
+    #[serde(default)]
+    config: Option<EstimateConfig>,
+}
+
+/// Runs the engine's own fit estimator for a model and a context length
+/// and answers what it projects: whether the whole model fits on the
+/// device at that context, the device bytes it would take, the free bytes
+/// it saw, and the arguments it settled on.
+async fn local_models_estimate(
+    State(state): State<SharedState>,
+    Json(req): Json<EstimateRequest>,
+) -> Response {
+    let Some(model) = state.model(&req.id) else {
+        return error(StatusCode::NOT_FOUND, anyhow::anyhow!("unknown model: {}", req.id));
+    };
+    let Some(weights) = crate::library::weights_path(&model).filter(|p| p.exists()) else {
+        return error(
+            StatusCode::CONFLICT,
+            crate::fail::fail("model_unavailable", format!("{} is not downloaded", model.id)),
+        );
+    };
+    let exe = match state.engines.lock().unwrap().selected_binary("llama.cpp") {
+        Ok(exe) => exe.with_file_name(format!("llama-fit-params{}", std::env::consts::EXE_SUFFIX)),
+        Err(e) => return error(StatusCode::CONFLICT, e),
+    };
+    let ctx = req
+        .config
+        .and_then(|c| c.context_length)
+        .or(model.defaults.load.context_length)
+        .unwrap_or(0);
+    let output = tokio::process::Command::new(&exe)
+        .current_dir(exe.parent().unwrap_or(std::path::Path::new(".")))
+        .args(["-m", weights.to_str().unwrap_or(""), "-c", &ctx.to_string(), "--fit-target", "1536", "--verbose"])
+        .output()
+        .await;
+    let output = match output {
+        Ok(output) => output,
+        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
+    };
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let args: Vec<&str> = stdout.split_whitespace().collect();
+    let mib_after = |marker: &str| -> Option<u64> {
+        stderr
+            .lines()
+            .find(|l| l.contains(marker))
+            .and_then(|l| l.split(marker).nth(1))
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|n| n.parse().ok())
+    };
+    let projected = mib_after("projected to use ");
+    let free = mib_after("MiB of device memory vs. ");
+    let fits = output.status.success() && stderr.contains("no changes needed");
+    Json(json!({
+        "fits": fits,
+        "gpuBytes": projected.map(|m| m * 1024 * 1024),
+        "freeBytes": free.map(|m| m * 1024 * 1024),
+        "args": args,
+    }))
+    .into_response()
+}
+
+async fn local_settings(State(state): State<SharedState>) -> Response {
+    Json(state.settings.read().unwrap().clone()).into_response()
+}
+
+/// Merges the given fields into the settings and writes them. The
+/// resident count and the cache size reach the router at its next start.
+async fn local_settings_patch(
+    State(state): State<SharedState>,
+    Json(patch): Json<serde_json::Value>,
+) -> Response {
+    let merged = {
+        let current = state.settings.read().unwrap().clone();
+        let mut value = serde_json::to_value(&current).expect("settings serialise");
+        let Some(object) = value.as_object_mut() else { unreachable!() };
+        let Some(fields) = patch.as_object() else {
+            return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("body is not an object"));
+        };
+        for (k, v) in fields {
+            if !object.contains_key(k) {
+                return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("no setting named {k}"));
+            }
+            object.insert(k.clone(), v.clone());
+        }
+        match serde_json::from_value::<crate::settings::Settings>(value) {
+            Ok(settings) => settings,
+            Err(e) => return error(StatusCode::BAD_REQUEST, e.into()),
+        }
+    };
+    crate::settings::save(&merged);
+    *state.settings.write().unwrap() = merged.clone();
+    Json(merged).into_response()
+}
+
 fn read_json_file(path: &std::path::Path) -> serde_json::Value {
     std::fs::read_to_string(path)
         .ok()
@@ -534,11 +617,24 @@ async fn local_appearance() -> Response {
     Json(json!({ "scheme": scheme, "light": light, "dark": dark })).into_response()
 }
 
+/// The enabled plugin ids, from the machine-shared plugins.json that
+/// lives beside the plugins folder.
+fn enabled_plugins(plugins_dir: &std::path::Path) -> Vec<String> {
+    plugins_dir
+        .parent()
+        .and_then(|shared| std::fs::read_to_string(shared.join("plugins.json")).ok())
+        .and_then(|text| {
+            serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')).ok()
+        })
+        .and_then(|v| serde_json::from_value(v.get("enabled")?.clone()).ok())
+        .unwrap_or_default()
+}
+
 /// The plugin catalog as the shell UI needs it: raw manifests, enabled
 /// state, and which loadable files each folder ships.
 async fn local_plugins() -> Response {
     let dir = crate::paths::plugins_dir();
-    let enabled = crate::manifest::enabled_plugins(&dir);
+    let enabled = enabled_plugins(&dir);
     let mut list = Vec::new();
     let Ok(folders) = std::fs::read_dir(&dir) else {
         return Json(list).into_response();
@@ -667,79 +763,6 @@ async fn local_directory(State(state): State<SharedState>) -> Response {
     }
 }
 
-/// Proxy a chat completion to a plugin-declared cloud provider. The model
-/// id `cloud:<provider>/<upstream>` picks the provider; the upstream sees
-/// its own model id and the key from this machine's keychain. The body
-/// otherwise passes through, streaming included.
-async fn cloud_chat(
-    state: SharedState,
-    model: String,
-    mut req: serde_json::Value,
-) -> Response {
-    let Some((provider_id, upstream_model)) = model
-        .strip_prefix("cloud:")
-        .and_then(|rest| rest.split_once('/'))
-    else {
-        return error(
-            StatusCode::BAD_REQUEST,
-            anyhow::anyhow!("cloud model id must be cloud:<provider>/<model>"),
-        );
-    };
-    let provider = state
-        .providers
-        .read()
-        .unwrap()
-        .iter()
-        .find(|p| p.id == provider_id)
-        .cloned();
-    let Some(provider) = provider.filter(|p| p.models.iter().any(|m| m == upstream_model)) else {
-        return error(StatusCode::NOT_FOUND, anyhow::anyhow!("unknown model: {model}"));
-    };
-
-    let key = keyring::Entry::new("hearthscale", &provider.key_ref)
-        .and_then(|entry| entry.get_password());
-    let Ok(key) = key else {
-        return error(
-            StatusCode::CONFLICT,
-            anyhow::anyhow!(
-                "no key stored for provider {provider_id}; deliver one to /control/provider/key"
-            ),
-        );
-    };
-
-    req["model"] = serde_json::Value::String(upstream_model.to_string());
-    let upstream = state
-        .http
-        .post(format!("{}/chat/completions", provider.base_url.trim_end_matches('/')))
-        .bearer_auth(key)
-        .json(&req)
-        .send()
-        .await;
-    let resp = match upstream {
-        Ok(resp) => resp,
-        Err(e) => return error(StatusCode::BAD_GATEWAY, e.into()),
-    };
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/json")
-        .to_string();
-    let stream = futures_util::stream::unfold(resp, |mut resp| async move {
-        match resp.chunk().await {
-            Ok(Some(chunk)) => Some((Ok::<_, std::io::Error>(chunk), resp)),
-            _ => None,
-        }
-    });
-    Response::builder()
-        .status(status)
-        .header("content-type", content_type)
-        .body(Body::from_stream(stream))
-        .unwrap()
-}
-
 /// Drops the model's active count once the proxied stream finishes or the
 /// client disconnects.
 struct ReleaseGuard {
@@ -749,9 +772,7 @@ struct ReleaseGuard {
 
 impl Drop for ReleaseGuard {
     fn drop(&mut self) {
-        let state = self.state.clone();
-        let model = std::mem::take(&mut self.model);
-        tokio::spawn(async move { state.release(&model).await });
+        self.state.release(&self.model);
     }
 }
 

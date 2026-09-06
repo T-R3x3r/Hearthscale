@@ -1,0 +1,344 @@
+//! The one `llama-server` in router mode: started without a model on an
+//! ephemeral loopback port, told which models exist by the preset this
+//! module writes from the library, and driven through `/models`,
+//! `/models/load`, `/models/unload` and `/models/sse`. With autoload off,
+//! a request naming a model that is not loaded is refused by the router,
+//! so every load goes through the residency plan.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use anyhow::{bail, Context, Result};
+use futures_util::StreamExt;
+use serde::Deserialize;
+use serde_json::json;
+
+use crate::library::{self, ModelRecord};
+use crate::paths;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum RouterStatus {
+    Unloaded,
+    Loading,
+    Loaded,
+    Failed,
+}
+
+#[derive(Clone)]
+pub struct RouterModel {
+    pub status: RouterStatus,
+    /// 0..1 while loading, from the router's progress events.
+    pub progress: f64,
+    pub exit_code: Option<i64>,
+}
+
+pub struct Router {
+    child: Child,
+    pub port: u16,
+    api_key: String,
+    http: reqwest::Client,
+    /// The router's own status per model id, kept current by the event
+    /// stream and by every listing.
+    pub models: Arc<Mutex<HashMap<String, RouterModel>>>,
+    /// Woken on every status change, so a load can wait without polling.
+    pub changed: Arc<tokio::sync::Notify>,
+}
+
+/// Writes `hearthscale.ini`: one section per present llama.cpp model,
+/// carrying the file paths and the catalogue's load defaults.
+pub fn write_preset(models: &[ModelRecord]) -> Result<PathBuf> {
+    let mut ini = String::new();
+    for m in models {
+        if m.engine != "llama.cpp" || !library::present(m) {
+            continue;
+        }
+        let Some(weights) = library::weights_path(m) else {
+            continue;
+        };
+        ini.push_str(&format!("[{}]\nmodel = {}\n", m.id, weights.display()));
+        if let Some(projector) = library::projector_path(m) {
+            ini.push_str(&format!("mmproj = {}\n", projector.display()));
+        }
+        if let Some(ctx) = m.defaults.load.context_length {
+            ini.push_str(&format!("ctx-size = {ctx}\n"));
+        }
+        if let Some(fa) = m.defaults.load.flash_attention {
+            ini.push_str(&format!("flash-attn = {}\n", if fa { "on" } else { "off" }));
+        }
+        ini.push('\n');
+    }
+    let path = paths::preset_file();
+    std::fs::write(&path, ini)?;
+    Ok(path)
+}
+
+impl Router {
+    /// Spawns the router and waits until it lists its models.
+    pub async fn start(
+        exe: &Path,
+        preset: &Path,
+        max_loaded: u32,
+        cache_ram_mib: u32,
+        http: reqwest::Client,
+    ) -> Result<Router> {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+        let api_key = hex::encode(rand::random::<[u8; 16]>());
+        let child = Command::new(exe)
+            .current_dir(exe.parent().unwrap_or(Path::new(".")))
+            .args([
+                "--models-preset",
+                preset.to_str().context("preset path")?,
+                "--models-max",
+                &max_loaded.to_string(),
+                "--no-models-autoload",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                &port.to_string(),
+                "--api-key",
+                &api_key,
+                "--no-webui",
+                "--fit",
+                "on",
+                "--fit-target",
+                "1536",
+                "--cache-ram",
+                &cache_ram_mib.to_string(),
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .context("spawning llama-server in router mode")?;
+        let mut router = Router {
+            child,
+            port,
+            api_key,
+            http,
+            models: Arc::new(Mutex::new(HashMap::new())),
+            changed: Arc::new(tokio::sync::Notify::new()),
+        };
+        for _ in 0..150 {
+            if let Some(status) = router.child.try_wait()? {
+                bail!("llama-server exited during startup: {status}");
+            }
+            if router.refresh().await.is_ok() {
+                router.spawn_listener();
+                return Ok(router);
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        router.kill();
+        bail!("llama-server did not answer within 30 s");
+    }
+
+    pub fn url(&self, path: &str) -> String {
+        format!("http://127.0.0.1:{}{path}", self.port)
+    }
+
+    pub fn bearer(&self) -> String {
+        format!("Bearer {}", self.api_key)
+    }
+
+    /// Re-reads the preset and lists the models, refreshing the status map.
+    pub async fn reload(&self) -> Result<()> {
+        self.list(true).await
+    }
+
+    async fn refresh(&self) -> Result<()> {
+        self.list(false).await
+    }
+
+    async fn list(&self, reload: bool) -> Result<()> {
+        #[derive(Deserialize)]
+        struct Status {
+            value: String,
+            #[serde(default)]
+            exit_code: Option<i64>,
+        }
+        #[derive(Deserialize)]
+        struct Row {
+            id: String,
+            status: Status,
+        }
+        #[derive(Deserialize)]
+        struct List {
+            data: Vec<Row>,
+        }
+        let url = if reload { self.url("/models?reload=1") } else { self.url("/models") };
+        let list: List = self
+            .http
+            .get(url)
+            .header("authorization", self.bearer())
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        let mut models = self.models.lock().unwrap();
+        let mut seen = HashMap::new();
+        for row in list.data {
+            let previous = models.get(&row.id);
+            seen.insert(
+                row.id,
+                RouterModel {
+                    status: status_of(&row.status.value),
+                    progress: match status_of(&row.status.value) {
+                        RouterStatus::Loading => previous.map(|p| p.progress).unwrap_or(0.0),
+                        RouterStatus::Loaded => 1.0,
+                        _ => 0.0,
+                    },
+                    exit_code: row.status.exit_code,
+                },
+            );
+        }
+        *models = seen;
+        drop(models);
+        self.changed.notify_waiters();
+        Ok(())
+    }
+
+    pub fn status(&self, id: &str) -> Option<RouterModel> {
+        self.models.lock().unwrap().get(id).cloned()
+    }
+
+    pub fn loaded_ids(&self) -> Vec<String> {
+        self.models
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, m)| m.status == RouterStatus::Loaded)
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// Asks the router to load a model and waits for the outcome.
+    pub async fn load(&self, id: &str) -> Result<RouterModel> {
+        let res = self
+            .http
+            .post(self.url("/models/load"))
+            .header("authorization", self.bearer())
+            .json(&json!({ "model": id }))
+            .send()
+            .await?;
+        if !res.status().is_success() {
+            let text = res.text().await.unwrap_or_default();
+            if !text.contains("already running") {
+                bail!("router refused to load {id}: {text}");
+            }
+        }
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(600);
+        loop {
+            self.refresh().await?;
+            if let Some(model) = self.status(id) {
+                match model.status {
+                    RouterStatus::Loaded | RouterStatus::Failed => return Ok(model),
+                    _ => {}
+                }
+            }
+            if tokio::time::Instant::now() > deadline {
+                bail!("{id} did not finish loading within 10 minutes");
+            }
+            let _ = tokio::time::timeout(Duration::from_secs(2), self.changed.notified()).await;
+        }
+    }
+
+    pub async fn unload(&self, id: &str) -> Result<()> {
+        let res = self
+            .http
+            .post(self.url("/models/unload"))
+            .header("authorization", self.bearer())
+            .json(&json!({ "model": id }))
+            .send()
+            .await?;
+        if !res.status().is_success() {
+            let text = res.text().await.unwrap_or_default();
+            if !text.contains("not running") {
+                bail!("router refused to unload {id}: {text}");
+            }
+        }
+        for _ in 0..300 {
+            self.refresh().await?;
+            match self.status(id).map(|m| m.status) {
+                Some(RouterStatus::Loaded) | Some(RouterStatus::Loading) => {}
+                _ => return Ok(()),
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        bail!("{id} did not unload within 30 s")
+    }
+
+    /// Follows `/models/sse`, keeping the status map and its progress
+    /// current between listings.
+    fn spawn_listener(&self) {
+        let url = self.url("/models/sse");
+        let bearer = self.bearer();
+        let http = self.http.clone();
+        let models = self.models.clone();
+        let changed = self.changed.clone();
+        tokio::spawn(async move {
+            let Ok(res) = http.get(&url).header("authorization", bearer).send().await else {
+                return;
+            };
+            let mut stream = res.bytes_stream();
+            let mut buffer = String::new();
+            while let Some(Ok(chunk)) = stream.next().await {
+                buffer.push_str(&String::from_utf8_lossy(&chunk));
+                while let Some(cut) = buffer.find("\n\n") {
+                    let event = buffer[..cut].to_string();
+                    buffer.drain(..cut + 2);
+                    for line in event.lines() {
+                        let Some(data) = line.strip_prefix("data: ") else { continue };
+                        let Ok(v) = serde_json::from_str::<serde_json::Value>(data) else { continue };
+                        let Some(id) = v.get("model").and_then(|m| m.as_str()) else { continue };
+                        let payload = &v["data"];
+                        let Some(status) = payload.get("status").and_then(|s| s.as_str()) else {
+                            continue;
+                        };
+                        let progress = payload
+                            .pointer("/progress/value")
+                            .and_then(|p| p.as_f64())
+                            .unwrap_or(0.0);
+                        let mut map = models.lock().unwrap();
+                        let entry = map.entry(id.to_string()).or_insert(RouterModel {
+                            status: RouterStatus::Unloaded,
+                            progress: 0.0,
+                            exit_code: None,
+                        });
+                        entry.status = status_of(status);
+                        entry.progress = match entry.status {
+                            RouterStatus::Loaded => 1.0,
+                            RouterStatus::Loading => progress,
+                            _ => 0.0,
+                        };
+                        entry.exit_code = payload.get("exit_code").and_then(|c| c.as_i64());
+                        drop(map);
+                        changed.notify_waiters();
+                    }
+                }
+            }
+        });
+    }
+
+    pub fn kill(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Drop for Router {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+fn status_of(value: &str) -> RouterStatus {
+    match value {
+        "loaded" | "sleeping" => RouterStatus::Loaded,
+        "loading" => RouterStatus::Loading,
+        "failed" => RouterStatus::Failed,
+        _ => RouterStatus::Unloaded,
+    }
+}

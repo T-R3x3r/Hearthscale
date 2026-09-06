@@ -9,9 +9,12 @@ dashboard UI, and in the default download beside the desktop app.
 - **`hearthd`** — the daemon: model catalog, checksummed resumable downloads,
   the engine set (`engine-set.json`: one pinned build of llama.cpp and
   stable-diffusion.cpp per platform, surveyed for compatibility, one selected
-  per engine kind, recorded in `<data>/engines/engines.json`), one
-  `llama-server` child process per resident model, LRU eviction against a VRAM
-  budget, `stable-diffusion.cpp` per image request, the inference contract over
+  per engine kind, recorded in `<data>/engines/engines.json`), the model
+  library (`<data>/models/<publisher>/<model>/model.json`, the release's
+  `catalog.json` in the bundle root), one `llama-server` in router mode driven
+  through `hearthscale.ini` with autoload off, the residency plan (LRU at
+  `maxLoaded`, keep-alive sweeper, unload refused while a request streams),
+  `stable-diffusion.cpp` per image request, the inference contract over
   loopback HTTP and over iroh with peer grants and a consent knock,
   plugin-declared models and cloud providers, account linking against the
   device directory.

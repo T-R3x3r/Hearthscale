@@ -15,6 +15,20 @@ pub fn models_dir() -> PathBuf {
     data_dir().join("models")
 }
 
+/// Where a download lands before its hash is checked.
+pub fn partial_dir() -> PathBuf {
+    models_dir().join(".partial")
+}
+
+pub fn settings_file() -> PathBuf {
+    data_dir().join("settings.json")
+}
+
+/// The router preset, written from the library before the router starts.
+pub fn preset_file() -> PathBuf {
+    data_dir().join("hearthscale.ini")
+}
+
 /// The machine-shared root: themes and plugins install once for the whole
 /// product family, beside each app's own folder.
 pub fn shared_dir() -> PathBuf {
@@ -51,6 +65,11 @@ pub fn bundle_engines_dir() -> PathBuf {
     bundle_root().join("engines")
 }
 
+/// The release's curated model set, read from the bundle and never fetched.
+pub fn catalog_file() -> PathBuf {
+    bundle_root().join("catalog.json")
+}
+
 pub fn secret_key_file() -> PathBuf {
     data_dir().join("device.key")
 }
@@ -66,7 +85,7 @@ pub fn grants_file() -> PathBuf {
 }
 
 pub fn ensure_dirs() -> std::io::Result<()> {
-    std::fs::create_dir_all(models_dir())?;
+    std::fs::create_dir_all(partial_dir())?;
     std::fs::create_dir_all(engines_dir())?;
     Ok(())
 }

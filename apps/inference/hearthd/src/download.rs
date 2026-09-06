@@ -1,4 +1,4 @@
-//! Checksummed, resumable downloads. A file downloads to `<name>.part`,
+//! Checksummed, resumable downloads. A file downloads to its part file,
 //! resumes with a Range request, verifies sha256, then renames into place.
 //! A finished file whose checksum fails is deleted and fetched again from
 //! zero — there is no partial trust.
@@ -14,6 +14,7 @@ pub async fn fetch(
     client: &reqwest::Client,
     url: &str,
     dest: &Path,
+    part: &Path,
     sha256: &str,
     mut progress: impl FnMut(u64),
 ) -> Result<()> {
@@ -23,8 +24,10 @@ pub async fn fetch(
         }
         std::fs::remove_file(dest)?;
     }
+    if let Some(dir) = part.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
 
-    let part = dest.with_extension("part");
     let mut offset = part.metadata().map(|m| m.len()).unwrap_or(0);
 
     let mut req = client.get(url);
@@ -40,7 +43,7 @@ pub async fn fetch(
         .create(true)
         .truncate(false)
         .write(true)
-        .open(&part)
+        .open(part)
         .await?;
     file.set_len(offset).await?;
     file.seek(std::io::SeekFrom::End(0)).await?;
@@ -55,16 +58,19 @@ pub async fn fetch(
     file.flush().await?;
     drop(file);
 
-    let got = file_sha256(&part)?;
+    let got = file_sha256(part)?;
     if got != sha256 {
-        std::fs::remove_file(&part)?;
+        std::fs::remove_file(part)?;
         bail!("checksum mismatch for {url}: got {got}");
     }
-    std::fs::rename(&part, dest).context("renaming verified download")?;
+    if let Some(dir) = dest.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::rename(part, dest).context("renaming verified download")?;
     Ok(())
 }
 
-fn file_sha256(path: &Path) -> Result<String> {
+pub fn file_sha256(path: &Path) -> Result<String> {
     let mut hasher = Sha256::new();
     let mut file = std::fs::File::open(path)?;
     std::io::copy(&mut file, &mut hasher)?;

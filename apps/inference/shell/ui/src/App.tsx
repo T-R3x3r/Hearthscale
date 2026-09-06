@@ -18,11 +18,13 @@ const BASE = 'http://127.0.0.1:7283';
 
 interface Host {
   endpointId: string;
-  backend: string;
-  vramBytes: number;
   version: string;
   tier: string;
-  bundleVersion: string;
+  catalogVersion: string;
+  /** The selected engine per kind. */
+  engines: { engine: string; name: string }[];
+  /** What the selected text engine can see. */
+  devices: { id: string; name: string; totalMib: number; freeMib: number }[];
 }
 
 interface ModelStatus {
@@ -220,8 +222,8 @@ function Onboarding({
           Setting up your local AI
         </h2>
         <p style={{ margin: 0, color: 'var(--fg2)', fontSize: 12 }}>
-          Hearthscale downloads its models once. Everything after this runs on your{' '}
-          {host.backend === 'Cuda' ? 'GPU' : 'computer'}, fully private.
+          Hearthscale downloads its models once. Everything after this runs on your computer,
+          fully private.
         </p>
       </div>
       <div style={{ width: 380, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -315,7 +317,7 @@ function Dashboard({
       >
         <Lockup />
         <MonoLabel>
-          {host.tier} bundle v{host.bundleVersion} · hearthd {host.version}
+          {host.tier} catalogue {host.catalogVersion} · hearthd {host.version}
         </MonoLabel>
       </header>
 
@@ -449,7 +451,11 @@ function Dashboard({
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ fontSize: 13, color: 'var(--fg2)' }}>
-                {host.backend} · {gb(host.vramBytes)} VRAM
+                {host.devices.length === 0
+                  ? 'No device answers the text engine'
+                  : host.devices
+                      .map((d) => `${d.id} ${d.name} · ${gb(d.totalMib * 1024 * 1024)}`)
+                      .join(' · ')}
               </span>
               <Button size="sm" variant="outline" onClick={() => void onStop()}>
                 Quit Hearthscale

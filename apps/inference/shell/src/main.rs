@@ -160,9 +160,9 @@ async fn refresh_tray(handle: AppHandle) {
             .await
             .into_iter()
             .map(|s| {
-                let model = daemon.state.manifest.model(&s.id);
-                let name = model.map(|m| m.name.as_str()).unwrap_or(&s.id);
-                let label = if model.is_some_and(|m| m.role == "image") {
+                let model = daemon.state.model(&s.id);
+                let name = model.as_ref().map(|m| m.name.as_str()).unwrap_or(&s.id);
+                let label = if model.as_ref().is_some_and(|m| m.role == "image") {
                     "on demand"
                 } else {
                     state_label(s.state)

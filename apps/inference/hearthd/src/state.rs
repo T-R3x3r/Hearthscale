@@ -1,61 +1,52 @@
-//! Supervisor state: one slot per manifest model, download progress, and
-//! the residency arithmetic that decides what stays hot.
+//! Supervisor state: the library, the router that serves it, the residency
+//! plan — what should be resident, decided here; whether it fits, decided
+//! by the engine's `--fit` — and the counts a request holds while it runs.
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use anyhow::{bail, Result};
-use tokio::sync::Mutex;
+use anyhow::Result;
 
 use crate::contract::{DownloadProgress, ModelLoadState, ModelStatus};
-use crate::engine::EngineProcess;
-use crate::manifest::Manifest;
-use crate::probe::Probe;
+use crate::engines::Engines;
+use crate::fail::fail;
+use crate::library::{self, ModelRecord};
+use crate::router::{Router, RouterStatus};
+use crate::settings::Settings;
 
-/// VRAM held back from the model budget for the display and other users.
-const VRAM_RESERVE: u64 = 1024 * 1024 * 1024;
-
-pub enum Slot {
-    Cold,
-    Downloading,
-    Loading,
-    Resident {
-        proc: EngineProcess,
-        last_used: Instant,
-        active: u32,
-    },
-}
-
-impl Slot {
-    fn load_state(&self) -> ModelLoadState {
-        match self {
-            Slot::Cold | Slot::Downloading => ModelLoadState::Cold,
-            Slot::Loading => ModelLoadState::Loading,
-            Slot::Resident { .. } => ModelLoadState::Resident,
-        }
-    }
+/// What the daemon tracks about a model beyond its record and the
+/// router's own status.
+#[derive(Default)]
+pub struct Runtime {
+    /// Requests streaming through the model right now.
+    pub active: u32,
+    pub last_used: Option<Instant>,
+    /// Bytes received and expected while a pull runs.
+    pub downloading: Option<(u64, u64)>,
+    /// Why the last pull or load failed, until the next attempt.
+    pub failed: Option<String>,
 }
 
 pub struct AppState {
-    pub manifest: Manifest,
-    /// Models declared by installed plugins, rescanned on demand. Slots for
-    /// them appear on rescan; the curated manifest never changes at runtime.
-    pub plugin_models: std::sync::RwLock<Vec<crate::manifest::ManifestModel>>,
-    /// Cloud providers declared by installed plugins; their models proxy
-    /// upstream and never touch slots or VRAM.
-    pub providers: std::sync::RwLock<Vec<crate::manifest::ProviderDecl>>,
-    pub probe: Probe,
+    pub catalog_version: String,
+    pub tier: String,
+    pub models: std::sync::RwLock<Vec<ModelRecord>>,
+    pub runtime: std::sync::Mutex<HashMap<String, Runtime>>,
     /// The engine set, its survey and the selection the spawns use.
-    pub engines: std::sync::Mutex<crate::engines::Engines>,
+    pub engines: std::sync::Mutex<Engines>,
+    pub settings: std::sync::RwLock<Settings>,
+    /// The router child, once the selected text engine could start it.
+    pub router: tokio::sync::Mutex<Option<Router>>,
+    /// Serialises loads and unloads, so two cold loads never race the
+    /// resident count.
+    pub residency: tokio::sync::Mutex<()>,
     pub http: reqwest::Client,
-    pub slots: Mutex<HashMap<String, Slot>>,
-    pub downloads: std::sync::Mutex<HashMap<String, (u64, u64)>>,
     pub endpoint_id: iroh::EndpointId,
     /// Currently connected iroh peers: endpoint id → unix seconds connected.
     pub peers: std::sync::Mutex<HashMap<String, u64>>,
     /// One image render at a time; the transient sd process owns the GPU.
-    pub image_lock: Mutex<()>,
+    pub image_lock: tokio::sync::Mutex<()>,
     /// Fired by /local/quit; whoever runs the daemon shuts down on it.
     pub quit: tokio::sync::Notify,
     /// The device keypair; account linking signs with it.
@@ -68,223 +59,331 @@ pub type SharedState = Arc<AppState>;
 
 impl AppState {
     pub fn new(
-        manifest: Manifest,
-        probe: Probe,
-        engines: crate::engines::Engines,
+        catalog: &library::Catalog,
+        models: Vec<ModelRecord>,
+        engines: Engines,
+        settings: Settings,
         key: iroh::SecretKey,
     ) -> SharedState {
-        let (plugin_models, providers) =
-            crate::manifest::plugin_extensions(&crate::paths::plugins_dir());
-        let slots = manifest
-            .models
-            .iter()
-            .chain(plugin_models.iter())
-            .map(|m| (m.id.clone(), Slot::Cold))
-            .collect();
         Arc::new(AppState {
-            manifest,
-            plugin_models: std::sync::RwLock::new(plugin_models),
-            providers: std::sync::RwLock::new(providers),
-            probe,
+            catalog_version: catalog.catalog_version.clone(),
+            tier: catalog.tier.clone(),
+            models: std::sync::RwLock::new(models),
+            runtime: std::sync::Mutex::new(HashMap::new()),
             engines: std::sync::Mutex::new(engines),
+            settings: std::sync::RwLock::new(settings),
+            router: tokio::sync::Mutex::new(None),
+            residency: tokio::sync::Mutex::new(()),
             http: reqwest::Client::new(),
-            slots: Mutex::new(slots),
-            downloads: std::sync::Mutex::new(HashMap::new()),
             endpoint_id: key.public(),
             peers: std::sync::Mutex::new(HashMap::new()),
-            image_lock: Mutex::new(()),
+            image_lock: tokio::sync::Mutex::new(()),
             quit: tokio::sync::Notify::new(),
             key,
             linking: std::sync::Mutex::new(None),
         })
     }
 
-    /// A model by id, curated or plugin-declared.
-    pub fn find_model(&self, id: &str) -> Option<crate::manifest::ManifestModel> {
-        self.manifest.model(id).cloned().or_else(|| {
-            self.plugin_models
-                .read()
-                .unwrap()
-                .iter()
-                .find(|m| m.id == id)
-                .cloned()
-        })
+    pub fn model(&self, id: &str) -> Option<ModelRecord> {
+        self.models.read().unwrap().iter().find(|m| m.id == id).cloned()
     }
 
-    /// Re-reads plugin manifests from disk; new models get cold slots.
-    /// Models of removed plugins keep their slot until restart — harmless,
-    /// since every listing iterates the model lists, not the slot map.
-    pub async fn rescan_plugins(&self) {
-        let (models, providers) =
-            crate::manifest::plugin_extensions(&crate::paths::plugins_dir());
-        let mut slots = self.slots.lock().await;
-        for model in &models {
-            slots.entry(model.id.clone()).or_insert(Slot::Cold);
+    pub fn models(&self) -> Vec<ModelRecord> {
+        self.models.read().unwrap().clone()
+    }
+
+    fn touch(&self, id: &str, f: impl FnOnce(&mut Runtime)) {
+        let mut runtime = self.runtime.lock().unwrap();
+        f(runtime.entry(id.to_string()).or_default());
+    }
+
+    /// Starts the router on the selected text engine, or records why it
+    /// cannot. Called at boot and again by the first load after a
+    /// selection or an install changed what can run.
+    pub async fn router_start(&self) -> Result<()> {
+        let mut slot = self.router.lock().await;
+        if slot.is_some() {
+            return Ok(());
         }
-        *self.plugin_models.write().unwrap() = models;
-        *self.providers.write().unwrap() = providers;
-    }
-
-    pub async fn statuses(&self) -> Vec<ModelStatus> {
-        let slots = self.slots.lock().await;
-        let plugin_models = self.plugin_models.read().unwrap().clone();
-        self.manifest
-            .models
-            .iter()
-            .chain(plugin_models.iter())
-            .map(|m| ModelStatus {
-                id: m.id.clone(),
-                state: slots.get(&m.id).map(Slot::load_state).unwrap_or(ModelLoadState::Cold),
-            })
-            .collect()
-    }
-
-    pub fn download_progress(&self) -> Vec<DownloadProgress> {
-        self.downloads
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|(id, (got, total))| DownloadProgress {
-                model_id: id.clone(),
-                received_bytes: *got,
-                total_bytes: *total,
-            })
-            .collect()
-    }
-
-    /// Ensure the model is resident and return its engine port. Loads on
-    /// demand; evicts idle models, least recently used first, when the
-    /// VRAM budget would overflow.
-    pub async fn ensure_resident(self: &Arc<Self>, id: &str) -> Result<u16> {
-        let Some(model) = self.find_model(id) else {
-            bail!("unknown model: {id}");
+        let exe = self.engines.lock().unwrap().selected_binary("llama.cpp")?;
+        let preset = crate::router::write_preset(&self.models())?;
+        let (max_loaded, cache_ram) = {
+            let s = self.settings.read().unwrap();
+            (s.max_loaded, s.cache_ram_mib)
         };
-        if model.engine != crate::manifest::Engine::Llama {
-            bail!("model {id} does not serve chat");
-        }
-
-        loop {
-            {
-                let mut slots = self.slots.lock().await;
-                match slots.entry(id.to_string()).or_insert(Slot::Cold) {
-                    Slot::Resident {
-                        proc,
-                        last_used,
-                        active,
-                    } => {
-                        *last_used = Instant::now();
-                        *active += 1;
-                        return Ok(proc.port);
-                    }
-                    Slot::Downloading => bail!("model {id} is still downloading"),
-                    Slot::Loading => {}
-                    Slot::Cold => {
-                        if !crate::paths::models_dir().join(&model.file).exists() {
-                            bail!("model {id} is not downloaded");
-                        }
-                        let exe = self.engines.lock().unwrap().selected_binary("llama.cpp")?;
-                        self.evict_to_fit(&mut slots, &model)?;
-                        slots.insert(id.to_string(), Slot::Loading);
-                        drop(slots);
-
-                        tracing::info!("loading {id} with {}", exe.display());
-                        let spawned = EngineProcess::spawn(&exe, &model, &self.http).await;
-                        let mut slots = self.slots.lock().await;
-                        match spawned {
-                            Ok(proc) => {
-                                tracing::info!("{id} resident on port {}", proc.port);
-                                slots.insert(
-                                    id.to_string(),
-                                    Slot::Resident {
-                                        proc,
-                                        last_used: Instant::now(),
-                                        active: 0,
-                                    },
-                                );
-                            }
-                            Err(e) => {
-                                slots.insert(id.to_string(), Slot::Cold);
-                                return Err(e);
-                            }
-                        }
-                        continue;
-                    }
-                }
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        }
+        let router = Router::start(&exe, &preset, max_loaded, cache_ram, self.http.clone()).await?;
+        tracing::info!("router on port {} with {}", router.port, exe.display());
+        *slot = Some(router);
+        Ok(())
     }
 
-    /// Evict idle resident models, least recently used first, until
-    /// `model.vram_bytes` fits inside the budget beside what remains.
-    fn evict_to_fit(
-        &self,
-        slots: &mut HashMap<String, Slot>,
-        model: &crate::manifest::ManifestModel,
-    ) -> Result<()> {
-        let vram_of =
-            |id: &str| self.find_model(id).map(|m| m.vram_bytes).unwrap_or(0);
-        let budget = self.probe.vram_bytes.saturating_sub(VRAM_RESERVE);
-        let mut resident_vram: u64 = slots
-            .iter()
-            .filter(|(_, s)| matches!(s, Slot::Resident { .. }))
-            .map(|(mid, _)| vram_of(mid))
-            .sum();
-
-        while resident_vram + model.vram_bytes > budget {
-            let victim = slots
-                .iter()
-                .filter_map(|(mid, s)| match s {
-                    Slot::Resident {
-                        last_used,
-                        active: 0,
-                        ..
-                    } => Some((mid.clone(), *last_used)),
-                    _ => None,
-                })
-                .min_by_key(|(_, t)| *t)
-                .map(|(mid, _)| mid);
-            let Some(victim) = victim else {
-                bail!("no VRAM for {}: all resident models are busy", model.id);
-            };
-            tracing::info!("evicting {victim} to make room for {}", model.id);
-            slots.insert(victim.clone(), Slot::Cold);
-            resident_vram -= vram_of(&victim);
+    /// Rewrites the preset from the library and tells the router to read it.
+    pub async fn router_reload(&self) -> Result<()> {
+        crate::router::write_preset(&self.models())?;
+        if let Some(router) = self.router.lock().await.as_ref() {
+            router.reload().await?;
         }
         Ok(())
     }
 
-    /// Make room for a transient GPU consumer (the image engine); its VRAM
-    /// is claimed only for the duration of the external process.
-    pub async fn free_vram_for(&self, model: &crate::manifest::ManifestModel) -> Result<()> {
-        let mut slots = self.slots.lock().await;
-        self.evict_to_fit(&mut slots, model)
-    }
-
-    /// Balances the `active` count taken by `ensure_resident`.
-    pub async fn release(&self, id: &str) {
-        let mut slots = self.slots.lock().await;
-        if let Some(Slot::Resident { active, .. }) = slots.get_mut(id) {
-            *active = active.saturating_sub(1);
+    /// Stops the router; every resident model goes with it.
+    pub async fn router_stop(&self) {
+        if let Some(mut router) = self.router.lock().await.take() {
+            router.kill();
         }
     }
 
-    pub async fn evict(&self, id: &str) -> Result<()> {
-        let mut slots = self.slots.lock().await;
-        match slots.get_mut(id) {
-            Some(slot @ Slot::Resident { .. }) => {
-                *slot = Slot::Cold;
-                Ok(())
+    pub async fn load_state(&self, id: &str) -> ModelLoadState {
+        if self
+            .runtime
+            .lock()
+            .unwrap()
+            .get(id)
+            .is_some_and(|r| r.downloading.is_some())
+        {
+            return ModelLoadState::Cold;
+        }
+        let router = self.router.lock().await;
+        match router.as_ref().and_then(|r| r.status(id)).map(|m| m.status) {
+            Some(RouterStatus::Loaded) => ModelLoadState::Resident,
+            Some(RouterStatus::Loading) => ModelLoadState::Loading,
+            _ => ModelLoadState::Cold,
+        }
+    }
+
+    pub async fn statuses(&self) -> Vec<ModelStatus> {
+        let mut out = Vec::new();
+        for m in self.models() {
+            out.push(ModelStatus {
+                id: m.id.clone(),
+                state: self.load_state(&m.id).await,
+            });
+        }
+        out
+    }
+
+    pub fn download_progress(&self) -> Vec<DownloadProgress> {
+        self.runtime
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|(id, r)| {
+                r.downloading.map(|(got, total)| DownloadProgress {
+                    model_id: id.clone(),
+                    received_bytes: got,
+                    total_bytes: total,
+                })
+            })
+            .collect()
+    }
+
+    /// The models resident right now with what the plan knows about each:
+    /// `(id, active, last_used, pinned)`.
+    fn resident(&self, router: &Router) -> Vec<(String, u32, Option<Instant>, bool)> {
+        let ids = router.loaded_ids();
+        let runtime = self.runtime.lock().unwrap();
+        let models = self.models.read().unwrap();
+        ids.into_iter()
+            .map(|id| {
+                let (active, last_used) = runtime
+                    .get(&id)
+                    .map(|r| (r.active, r.last_used))
+                    .unwrap_or((0, None));
+                let pinned = models.iter().any(|m| m.id == id && m.pinned);
+                (id, active, last_used, pinned)
+            })
+            .collect()
+    }
+
+    /// Makes a text model resident and counts one request on it; the
+    /// caller releases when its stream ends. Evicts the least recently
+    /// used idle, unpinned model while the resident count is at the
+    /// setting; on a failed load unloads every idle model and tries once
+    /// more, then fails by name.
+    pub async fn ensure_loaded(&self, id: &str) -> Result<()> {
+        let Some(model) = self.model(id) else {
+            return Err(fail("model_unknown", format!("no model named {id}")));
+        };
+        if model.engine != "llama.cpp" {
+            return Err(fail("model_unavailable", format!("{id} does not serve chat")));
+        }
+        if !library::present(&model) {
+            return Err(fail("model_unavailable", format!("{id} is not downloaded")));
+        }
+        let _plan = self.residency.lock().await;
+        self.router_start().await?;
+        let router = self.router.lock().await;
+        let router = router.as_ref().expect("router started above");
+
+        if router.status(id).map(|m| m.status) != Some(RouterStatus::Loaded) {
+            let max_loaded = self.settings.read().unwrap().max_loaded as usize;
+            loop {
+                let resident = self.resident(router);
+                if resident.len() < max_loaded {
+                    break;
+                }
+                let victim = resident
+                    .iter()
+                    .filter(|(_, active, _, pinned)| *active == 0 && !pinned)
+                    .min_by_key(|(_, _, last_used, _)| *last_used)
+                    .map(|(id, ..)| id.clone());
+                let Some(victim) = victim else {
+                    return Err(fail(
+                        "no_capacity",
+                        "every loaded model is busy or pinned".to_string(),
+                    ));
+                };
+                tracing::info!("unloading {victim} to make room for {id}");
+                router.unload(&victim).await?;
             }
-            Some(_) => bail!("model {id} is not resident"),
-            None => bail!("unknown model: {id}"),
+            tracing::info!("loading {id}");
+            let mut outcome = router.load(id).await?;
+            if outcome.status == RouterStatus::Failed {
+                tracing::warn!("{id} failed to load; unloading idle models and trying once more");
+                for (other, active, _, pinned) in self.resident(router) {
+                    if active == 0 && !pinned {
+                        router.unload(&other).await?;
+                    }
+                }
+                outcome = router.load(id).await?;
+            }
+            if outcome.status == RouterStatus::Failed {
+                let reason = format!(
+                    "{id} failed to load{}",
+                    outcome
+                        .exit_code
+                        .map(|c| format!(" (exit code {c})"))
+                        .unwrap_or_default()
+                );
+                self.touch(id, |r| r.failed = Some(reason.clone()));
+                return Err(fail("engine_failed", reason));
+            }
         }
+        self.touch(id, |r| {
+            r.active += 1;
+            r.last_used = Some(Instant::now());
+            r.failed = None;
+        });
+        Ok(())
+    }
+
+    /// Balances the count `ensure_loaded` took.
+    pub fn release(&self, id: &str) {
+        self.touch(id, |r| {
+            r.active = r.active.saturating_sub(1);
+            r.last_used = Some(Instant::now());
+        });
+    }
+
+    /// Unloads a resident model; refused while a request streams through
+    /// it unless forced.
+    pub async fn unload(&self, id: &str, force: bool) -> Result<()> {
+        if self.model(id).is_none() {
+            return Err(fail("model_unknown", format!("no model named {id}")));
+        }
+        let active = self
+            .runtime
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(|r| r.active)
+            .unwrap_or(0);
+        if active > 0 && !force {
+            return Err(fail(
+                "no_capacity",
+                format!("{id} is answering {active} request(s); it unloads when they end"),
+            ));
+        }
+        let _plan = self.residency.lock().await;
+        if let Some(router) = self.router.lock().await.as_ref() {
+            router.unload(id).await?;
+        }
+        Ok(())
+    }
+
+    /// Unloads every idle, unpinned model past the keep-alive.
+    pub async fn sweep(&self) {
+        let keep_alive = Duration::from_secs(self.settings.read().unwrap().keep_alive_seconds);
+        let resident = match self.router.lock().await.as_ref() {
+            Some(router) => self.resident(router),
+            None => return,
+        };
+        let expired: Vec<String> = resident
+            .into_iter()
+            .filter(|(_, active, last_used, pinned)| {
+                *active == 0 && !pinned && last_used.is_some_and(|t| t.elapsed() > keep_alive)
+            })
+            .map(|(id, ..)| id)
+            .collect();
+        for id in expired {
+            tracing::info!("{id} idle past keep-alive; unloading");
+            if let Err(e) = self.unload(&id, false).await {
+                tracing::warn!("sweeper could not unload {id}: {e:#}");
+            }
+        }
+    }
+
+    /// Downloads every file of a model, then writes its record and tells
+    /// the router. Answers once the task is spawned.
+    pub fn pull(self: &Arc<Self>, model: ModelRecord) {
+        let total: u64 = model.files.iter().map(|f| f.size_bytes).sum();
+        self.touch(&model.id, |r| {
+            r.downloading = Some((0, total));
+            r.failed = None;
+        });
+        let st = self.clone();
+        tokio::spawn(async move {
+            let id = model.id.clone();
+            let mut done_before = 0u64;
+            let mut result = Ok(());
+            for file in &model.files {
+                let url = match library::file_url(&model, file) {
+                    Ok(url) => url,
+                    Err(e) => {
+                        result = Err(e);
+                        break;
+                    }
+                };
+                let dest = library::file_path(&id, file);
+                let part = library::part_path(file);
+                let st2 = st.clone();
+                let id2 = id.clone();
+                result = crate::download::fetch(&st.http, &url, &dest, &part, &file.sha256, |got| {
+                    st2.touch(&id2, |r| r.downloading = Some((done_before + got, total)));
+                })
+                .await;
+                if result.is_err() {
+                    break;
+                }
+                done_before += file.size_bytes;
+            }
+            let outcome = match result {
+                Ok(()) => library::write_record(model.clone()).map(|record| {
+                    let mut models = st.models.write().unwrap();
+                    match models.iter_mut().find(|m| m.id == id) {
+                        Some(row) => *row = record,
+                        None => models.push(record),
+                    }
+                }),
+                Err(e) => Err(e),
+            };
+            st.touch(&id, |r| {
+                r.downloading = None;
+                r.failed = outcome.as_ref().err().map(|e| format!("{e:#}"));
+            });
+            match outcome {
+                Ok(()) => {
+                    tracing::info!("model {id} ready");
+                    if let Err(e) = st.router_reload().await {
+                        tracing::warn!("router reload after pull failed: {e:#}");
+                    }
+                }
+                Err(e) => tracing::error!("download of {id} failed: {e:#}"),
+            }
+        });
     }
 
     pub async fn shutdown(&self) {
-        let mut slots = self.slots.lock().await;
-        for slot in slots.values_mut() {
-            *slot = Slot::Cold;
-        }
+        self.router_stop().await;
     }
 }

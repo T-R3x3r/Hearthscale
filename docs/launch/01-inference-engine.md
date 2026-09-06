@@ -203,14 +203,19 @@ is never overloaded" is the models this product loaded.
 `hearthd` starts **one** `llama-server` child with no model:
 
 ```
-llama-server --models-dir <data>/inference/models --models-preset hearthscale.ini
+llama-server --models-preset <data>/inference/hearthscale.ini
              --models-max <n> --no-models-autoload
              --host 127.0.0.1 --port <ephemeral>
              --api-key <secret> --no-webui --fit on --fit-target 1536
+             --cache-ram <settings.cacheRamMib>
 ```
 
 and drives it with `GET /models`, `POST /models/load`, `POST /models/unload`
-and `GET /models/sse`. **`--no-models-autoload` is not optional.** The router
+and `GET /models/sse`. **No `--models-dir` (2026-09-06):** the router's
+directory scan names a model by its top-level folder and does not descend, so
+the `<publisher>/<model>/` layout of D5 is invisible to it; the preset alone
+names every model, with its file paths, and that is one source rather than
+two. **`--no-models-autoload` is not optional.** The router
 routes a POST on the body's `model` field and, left to itself, loads that model
 by itself — behind `ensure_loaded`, the LRU, `settings.maxLoaded` and the GPU
 gate. The residency plan would then be the engine's, against §10's split. With
@@ -711,7 +716,7 @@ not a second name for it; it does not exist.
 | `POST /local/models/cancel` · `DELETE /local/models/:id` | cancel a download; delete weights from disk |
 | `POST /local/models/load` | `{ id, config? }` → the **resolved** config (LM Studio's `echo_load_config`) |
 | `POST /local/models/unload` | `{ id, force? }`; refuses while busy without `force` |
-| `POST /local/models/estimate` | `{ id, config? }` → `{ fits, gpuBytes, totalBytes, args[] }` from `llama-fit-params`, labelled an estimate |
+| `POST /local/models/estimate` | `{ id, config? }` → `{ fits, gpuBytes, freeBytes, args[] }` from `llama-fit-params`, labelled an estimate. `gpuBytes` is the device memory the tool projects and `freeBytes` what it saw free; `fits` is true when it changed nothing to fit (2026-09-06: the tool reports no total, so there is no `totalBytes`) |
 | `PUT /local/models/:id/defaults` | per-model load defaults |
 | `GET|PATCH /local/settings` | keepAlive, maxLoaded, port, engine selection, autostart, JIT, renderGateSeconds, visionModel |
 | `GET /local/surfaces` | **who is using this engine**: each paired platform and each granted peer, with the models each is holding |
@@ -818,6 +823,18 @@ for when the first cannot work is the fallback branch rule 3 forbids.
   default of 0.10, matching a session's prefix without any pinning. No
   `sessionKey`, and §10's sentence is then amended in the same commit, because a
   contract field with no reader is dead surface.
+
+**Bench result, 2026-09-06 (llama.cpp b10825, router mode, `np = 2`,
+`--cache-ram 8192`).** The router forwards `id_slot` to the child, so the
+pinned slot would have worked — but it is not needed. With the engine's own
+cache alone, a 726-token session prompt sent again after another session's
+turn answered with 725 tokens cached and a prefill of 14 ms against 19.8 s
+cold, on any slot and with no pinning; on `hearthd`'s own proxy the second
+turn of an 843-token prompt prefilled in 6.6 ms against 16.4 s. **The engine's
+own prompt cache ships; the pinned slot is not built**, `ChatCompletionRequest`
+gains no `sessionKey`, and `np` stays at the engine's default. The archived
+§10 sentence about a session key is listed as superseded at the end of this
+plan.
 
 **Which one ships is a bench check, and it is the first thing slice 2 does.**
 No research digest records that router mode forwards `id_slot` to a child
@@ -1587,9 +1604,10 @@ a requirement — a kind and the capabilities it needs — reaches a model only
 through a session turn, and brings none of its own.
 
 **`docs/archive/PLATFORM.md` §10** — *"The generation request carries a stable session
-key so `hearthd` can pin a session to an engine slot"* (docs/archive/PLATFORM.md:1765) is
-true only if slice 2's bench check chooses the pinned slot. If the engine's own
-prompt cache wins, no such field exists and the sentence goes.
+key so `hearthd` can pin a session to an engine slot"* (docs/archive/PLATFORM.md:1765).
+The bench check of 2026-09-06 (D9) chose the engine's own prompt cache: no
+such field exists, and a session's prefix is restored by the engine from its
+cache whichever slot answers.
 
 **`docs/archive/PLATFORM.md` §10** — *"Voice is a v0.5 capability; the `parts` shape
 (§5.2) reserves its place"* (docs/archive/PLATFORM.md:1775). No voice capability ships, in

@@ -458,7 +458,8 @@ pub async fn install(
     for asset in &spec.assets {
         let name = asset.url.rsplit('/').next().unwrap_or("engine.zip");
         let archive = dir.join(name);
-        crate::download::fetch(client, &asset.url, &archive, &asset.sha256, |got| {
+        let part = archive.with_extension("part");
+        crate::download::fetch(client, &asset.url, &archive, &part, &asset.sha256, |got| {
             progress(done_before + got)
         })
         .await

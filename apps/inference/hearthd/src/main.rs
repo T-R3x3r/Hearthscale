@@ -34,7 +34,7 @@ enum Command {
     Chat {
         #[arg(long)]
         node: Option<String>,
-        #[arg(long, default_value = "qwen3-4b")]
+        #[arg(long, default_value = "hearthscale/qwen3-4b")]
         model: String,
         prompt: String,
     },
