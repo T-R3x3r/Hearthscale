@@ -129,6 +129,8 @@ packages/
 bundled/       First-party apps installed into <data>/apps at boot.
   browser/     The first-party browser app (Slice 8): publishes the `browser`
                connector other apps bind; its tools drive the shell's Chromium.
+  schedules/   The schedules plugin: publishes the `schedules` connector, whose
+               tools are the authoring surface for the core's own timer.
 examples/
   coding-app/  The reference third-party app: own tools, per-session memory,
                a diff panel drawn in its own realm.

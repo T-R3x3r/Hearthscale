@@ -17,6 +17,7 @@ import { AppearancePage } from './pages/Appearance.tsx';
 import { ConnectorsPage } from './pages/Connectors.tsx';
 import { GeneralPage } from './pages/General.tsx';
 import { KeybindingsPage } from './pages/Keybindings.tsx';
+import { MarketplacePage } from './pages/Marketplace.tsx';
 import { PermissionsPage } from './pages/Permissions.tsx';
 import { ProvidersPage } from './pages/Providers.tsx';
 import { SchedulesPage } from './pages/Schedules.tsx';
@@ -165,6 +166,13 @@ export function SettingsView(props: {
     <PermissionsPage reveal={flash} />
   ) : props.page === 'schedules' ? (
     <SchedulesPage />
+  ) : root === 'market' ? (
+    <MarketplacePage
+      apps={props.apps}
+      connectors={props.connectors}
+      openId={detail ?? null}
+      onOpen={(id) => props.onPage(id ? `market/${id}` : 'market')}
+    />
   ) : app ? (
     <AppPage
       key={app.manifest.id}
@@ -172,6 +180,15 @@ export function SettingsView(props: {
       connectors={props.connectors}
       onAppsChanged={props.onAppsChanged}
       onConnectorsChanged={props.onConnectorsChanged}
+      onOpenMarket={(id) => props.onPage(`market/${id}`)}
+      onRemoved={(id) => {
+        // The app's own page cannot outlive the app: what is left of it
+        // is a leftover, and the offer to clear that is the row the
+        // permissions page already draws.
+        props.onPage('permissions');
+        setFlash(`leftover-${id}`);
+        props.onAppsChanged();
+      }}
     />
   ) : null;
 

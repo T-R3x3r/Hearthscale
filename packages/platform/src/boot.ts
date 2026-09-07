@@ -280,6 +280,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       userSkillsDir: join(dataRoot, 'skills'),
       userPromptDir: join(dataRoot, 'prompt'),
       stateFile: join(dataRoot, 'apps.json'),
+      bundledDir: options.bundledDir,
       hostPath: options.appHostPath,
       api: PLATFORM_API,
       dev: options.dev === true,
@@ -322,6 +323,11 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     });
     await installBundledApps(options.bundledDir, join(dataRoot, 'apps'));
     await apps.init();
+    // The one id the platform names, and it is a plugin's: `schedules` is
+    // the authoring surface for a timer the core itself owns, so a data
+    // root holding no consent record for it starts with it enabled. No
+    // app id is named anywhere, and no second plugin id joins this one.
+    if (!apps.consented('schedules')) await apps.enable('schedules');
 
     // The catalogue: the seed the build ships until a fetch replaces it.
     const market = new Market({
@@ -515,7 +521,12 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
 }
 
 /** Installs (or refreshes, on a version change) the shipped first-party
- *  app folders. Installation is the only writer of the apps tree. */
+ *  app folders. Installation is the only writer of the apps tree.
+ *
+ *  `bundledDir` carries the browser and the `schedules` plugin, and
+ *  nothing else may join them: what ships inside the client is what is
+ *  platform-level, and every other first-party app or plugin is a
+ *  marketplace entry a person installs. */
 async function installBundledApps(bundledDir: string, appsDir: string): Promise<void> {
   let folders: string[] = [];
   try {

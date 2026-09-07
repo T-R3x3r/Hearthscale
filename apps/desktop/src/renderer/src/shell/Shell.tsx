@@ -1016,6 +1016,7 @@ export function Shell() {
                 );
               }}
               onCreateProjectCancel={() => setCreatingProject(null)}
+              onMarketplace={() => openSettings('market')}
               menuApp={menuApp}
               menuSession={menuSession}
               onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}

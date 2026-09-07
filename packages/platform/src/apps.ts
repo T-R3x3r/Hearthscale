@@ -145,7 +145,13 @@ interface AppRecord {
 }
 
 interface PersistedState {
-  [id: string]: { enabled: boolean; facts: string[] };
+  [id: string]: {
+    enabled: boolean;
+    facts: string[];
+    /** The recommended connector ids already attached for this app, so a
+     *  detachment the user made is not undone by the next enable. */
+    recommended?: string[];
+  };
 }
 
 export interface AppSupervisorOptions {
@@ -177,6 +183,9 @@ export interface AppSupervisorOptions {
     post: (sessionId: string, text: string, origin: UserOrigin) => Promise<void>;
     wait: (sessionId: string) => Promise<{ text: string; stop: string }>;
   };
+  /** The shipped folder whose app folders every boot rewrites: their ids
+   *  are the ones no uninstaller may take. */
+  bundledDir: string;
   /** The deny-read set, which the file kit's `find` never walks into. */
   denyRead: string[];
   /** False once the platform's close has stopped accepting: an app may
@@ -199,6 +208,8 @@ export class AppSupervisor {
   /** The session of the turn currently driving each app, so an ask raised
    *  as the app activates carries it and renders inline. */
   private readonly activationSession = new Map<string, string>();
+  /** The ids the shipped folder holds, read once at start. */
+  private readonly bundled = new Set<string>();
   private state: PersistedState = {};
 
   constructor(private readonly options: AppSupervisorOptions) {}
@@ -206,6 +217,9 @@ export class AppSupervisor {
   async init(): Promise<void> {
     await mkdir(this.options.appsDir, { recursive: true });
     await mkdir(this.options.appDataDir, { recursive: true });
+    for (const folder of await readdir(this.options.bundledDir, { withFileTypes: true })) {
+      if (folder.isDirectory()) this.bundled.add(folder.name);
+    }
     try {
       this.state = JSON.parse(await readFile(this.options.stateFile, 'utf8')) as PersistedState;
     } catch {
@@ -350,7 +364,7 @@ export class AppSupervisor {
           await this.stopHost(folder, 'manifest.changed');
         } else if (now.length !== record.facts.length) {
           record.facts = now;
-          this.state[folder] = { enabled: true, facts: now };
+          this.state[folder] = { ...this.state[folder], enabled: true, facts: now };
           await this.persist();
         }
       }
@@ -462,7 +476,15 @@ export class AppSupervisor {
       ...(record.review && { review: record.review }),
       ui: record.ui,
       ...(record.error && { error: record.error }),
+      removable: this.removable(record.manifest.id),
     }));
+  }
+
+  /** Whether the uninstaller may take an app's folder: a bundled one comes
+   *  straight back at the next boot, and a dev-linked one is not
+   *  Hearthscale's to delete. */
+  removable(id: string): boolean {
+    return !this.bundled.has(id) && this.records.get(id)?.devLinked !== true;
   }
 
   /** Ids the machine still holds state for with no folder to run. */
@@ -549,12 +571,33 @@ export class AppSupervisor {
     record.review = null;
     record.quarantined = false;
     record.crashes = [];
-    this.state[id] = { enabled: true, facts };
+    this.state[id] = { ...this.state[id], enabled: true, facts };
     await this.persist();
     await this.mintDisclosureGrants(record);
+    await this.attachRecommended(record);
     await this.ensureWorkspace(record);
     await this.options.authority.append('app.enabled', record.manifest.name, { app: id });
     this.options.emit({ type: 'app/enabled', app: id });
+  }
+
+  /** `recommends` is the attachment: enabling attaches every recommended
+   *  connector that is installed and switched on, because the card the
+   *  click answered listed each one as a `recommends:` fact. Each id is
+   *  recorded once, so a later detachment stands; an id naming nothing
+   *  installed is a line on the app page instead. */
+  private async attachRecommended(record: AppRecord): Promise<void> {
+    const id = record.manifest.id;
+    const entry = this.state[id];
+    const attached = new Set(entry.recommended ?? []);
+    const held = attached.size;
+    for (const connector of record.manifest.recommends ?? []) {
+      if (attached.has(connector)) continue;
+      if (!this.options.connectors.configOf(connector)?.enabled) continue;
+      if (await this.options.connectors.setAttached(id, connector, true)) attached.add(connector);
+    }
+    if (attached.size === held) return;
+    entry.recommended = [...attached];
+    await this.persist();
   }
 
   private async mintDisclosureGrants(record: AppRecord): Promise<void> {
@@ -581,7 +624,7 @@ export class AppSupervisor {
     const record = this.records.get(id);
     if (!record) throw new Error(`no app "${id}"`);
     record.enabled = false;
-    this.state[id] = { enabled: false, facts: record.facts ?? [] };
+    this.state[id] = { ...this.state[id], enabled: false, facts: record.facts ?? [] };
     await this.persist();
     await this.stopHost(id, 'disabled');
     await this.options.authority.append('app.disabled', record.manifest.name, { app: id });

@@ -30,6 +30,7 @@ import {
   type ReaderClaim,
 } from '../../../api.ts';
 import { sandboxEnforced, useLevels } from '../../../levels.ts';
+import { usePlatformEvent } from '../../../events.ts';
 import { GrantGroups } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
 
@@ -152,6 +153,10 @@ function LeftoverSection({ onRemoved }: { onRemoved: () => void }) {
       .then(setRows)
       .catch(() => setRows([]));
   useEffect(refresh, []);
+  // An app whose folder has just gone is a leftover the moment the
+  // supervisor's watch drops its record, which is after the call that
+  // deleted it answered.
+  usePlatformEvent('app/changed', refresh);
   if (rows.length === 0) return null;
   return (
     <>

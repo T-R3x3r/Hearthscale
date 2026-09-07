@@ -1373,8 +1373,15 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const id = c.req.param('id');
     const record = apps.record(id);
     if (!record) return c.json({ error: `no app "${id}"` }, 404);
-    if (record.devLinked) {
-      return c.json({ error: `${id} is dev-linked; its folder is not Hearthscale's` }, 400);
+    if (!apps.removable(id)) {
+      return c.json(
+        {
+          error: record.devLinked
+            ? `${id} is dev-linked; its folder is not Hearthscale's`
+            : `${id} ships with Hearthscale, and every start puts it back`,
+        },
+        400,
+      );
     }
     await apps.stopHost(id, 'removed');
     await rm(record.dir, { recursive: true, force: true });

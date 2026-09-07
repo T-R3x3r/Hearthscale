@@ -277,6 +277,10 @@ export interface AppCatalogEntry {
   ui: { entry: string; styles: boolean; hash: string } | null;
   /** The last failure, verbatim in the settings row and the log. */
   error?: string;
+  /** False for a folder Hearthscale itself holds: a bundled app, which
+   *  every boot rewrites, and a `hearthscale dev` link, whose folder is
+   *  the developer's own. Neither offers a Remove control. */
+  removable: boolean;
 }
 
 /** Whether a manifest is a plugin rather than an app: it publishes a

@@ -92,6 +92,8 @@ export interface SidebarProps {
   renamingProject: string | null;
   onRenameProject: (id: string, name: string) => void;
   onRenameProjectCancel: () => void;
+  /** Opens the Marketplace, the settings page the catalogue is browsed on. */
+  onMarketplace: () => void;
   /** The app a new project is being named for. */
   creatingProject: string | null;
   onCreateProject: (appId: string, name: string) => void;
@@ -502,8 +504,9 @@ export function Sidebar(props: SidebarProps) {
           })}
         </div>
         <span
-          title="Plugin Marketplace (coming soon)"
+          title="Plugin Marketplace"
           className="hs-glassbtn"
+          onClick={props.onMarketplace}
           style={{
             display: 'grid',
             placeItems: 'center',
@@ -512,6 +515,7 @@ export function Sidebar(props: SidebarProps) {
             color: 'var(--text)',
             marginTop: 4,
             flex: 'none',
+            cursor: 'pointer',
           }}
         >
           <MarketGlyph size={18} />
@@ -1029,7 +1033,7 @@ export function Sidebar(props: SidebarProps) {
       >
         <div
           className="hs-glassbtn"
-          title="Coming soon"
+          onClick={props.onMarketplace}
           style={{
             position: 'relative',
             display: 'flex',
@@ -1043,6 +1047,7 @@ export function Sidebar(props: SidebarProps) {
             color: 'var(--text)',
             userSelect: 'none',
             marginTop: 2,
+            cursor: 'pointer',
           }}
         >
           <span

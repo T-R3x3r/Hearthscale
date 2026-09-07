@@ -1654,6 +1654,53 @@ and is verified there. Finally pull the network cable on a scratch data root: th
 rows list with their icons, Install shows the one line, and the shell stays
 usable with no app installed.
 
+_2026-09-07:_ `packages/ui/CLASSES.md` names no glyph, so a new mark has nothing
+to add there. What records `DownloadGlyph` is its `remix('download',
+'download-fill')` call, the regenerated `remix-paths.ts` and the
+`.design-sync/config.json` entry.
+
+_2026-09-07:_ **An entry's `facts` are drawn as they are written.** D1's "the
+whole array `settings/Facts.tsx` already renders" is not what the code does: the
+app page draws words it derives from the parsed manifest, and the review list
+draws the raw strings. A browse card holds no manifest, and a second table of
+words would be a second source for the list the enable card shows, so the detail
+draws one `FactRow` per fact — the prefix as the label, the rest verbatim with a
+tool fact's empty trailing fields dropped, so `tool:add_note:mutating::` reads
+"Tool · add_note:mutating".
+
+_2026-09-07:_ **Opening the Marketplace page is what runs the conditional GET.**
+D2 states when the fetch happens and names no caller; the page is it. A registry
+that cannot be reached leaves the copy in hand standing and the page draws it,
+which is the offline listing.
+
+_2026-09-07:_ **The one offline line is the page's, over the daemon's reason.**
+A host the installer cannot reach answers through `safeFetch` with `<host> did
+not resolve`, or with a bare `fetch failed`. The page draws D1's line in place of
+that reason only while `fetchedAt` is null; where the registry has confirmed a
+catalogue, the machine has a connection and the daemon's own reason is the truer
+line.
+
+_2026-09-07:_ **`AppCatalogEntry` gains `removable`.** D8's "a bundled app has no
+Remove control" needs the client to know which folders Hearthscale itself holds,
+and `GET /app` said nothing about it. `AppSupervisor` takes `bundledDir`, reads
+the shipped ids once at `init()`, and `removable` is that set plus the dev link.
+`DELETE /app/:id` refuses the same two, so the rule holds where the folder is and
+not only where the button is.
+
+_2026-09-07:_ **Remove's second step is the leftover row the permissions page
+already draws.** An app's page cannot outlive the app it draws — the catalogue
+drops the record and the page unmounts — so a second dialog raised there would go
+with it. The confirm deletes the folder, and the flow lands on the "Left behind"
+row, scrolled to and flashed, whose own confirm clears the rest. That section
+refetches on `app/changed`, because the record is dropped by the supervisor's
+watch a moment after the call that deleted the folder has answered.
+
+_2026-09-07:_ **A recommendation is resolved against the catalogue.** The rows
+under Install are the `recommends:<id>` facts the catalogue also lists and this
+machine has not taken, so Ash offers none: both of its recommendations name
+bundled ids. On the app page the same set is one "Open in the Marketplace" row
+per entry, beside the line that names it.
+
 **8. The registry repository, the crawler and the compiled catalogue. [blocked:
 the `hearthscale/registry` repository, the registry GitHub App with its private
 key in that repository's secrets, and the `apps.hearthscale.com` DNS record
@@ -1825,6 +1872,50 @@ build" and watch the `schedule` card name Ash, the
 trigger appear on the Schedules page owned by Ash, fire, and post into the same
 conversation. Detach Schedules, disable and re-enable Ash, and confirm the
 attachment is **not** remade.
+
+_2026-09-07:_ Ash's release is **`0.2.0`**, packed by `hearthscale pack` and
+published on `T-R3x3r/ash`; the seed's Ash row and the scratch registry's Pages
+copy are rewritten from it. The **artifacts plugin row still does not exist**
+(item 3's note), so installing Ash offers no recommended row to keep or clear:
+both of Ash's recommendations name bundled ids the catalogue does not carry, and
+the attachment is the enable's alone. The row that is kept or cleared is
+verified when the artifacts plugin is released.
+
+_2026-09-07:_ **The enable card gains a line per recommendation.** D7 says the
+card names the recommendation "in the same list as every other fact", and that
+list is `disclosureLines` in `settings/pages/App.tsx`, which drew every other
+fact and not this one — so the attachment would have been consented by a card
+that never mentioned it. It reads `Attaches the <id> connector when it is
+installed`, which is true in both states.
+
+_2026-09-07:_ "An installed, enabled publisher" is read as
+`connectors.configOf(id)?.enabled`. `setAttached` alone is not enough: a
+publishing app that is disabled keeps its connector runtime (`syncPublished`
+calls `disconnect`, which switches the config off and leaves the runtime), so
+the attachment would be made against a publisher that cannot serve it.
+
+_2026-09-07:_ `recommended` is written by `enable` alone, so a **dev-linked** app
+never has its recommendations attached: `devLink` writes no `apps.json` record
+and does not enable. On a developer's machine the attachment is made from the
+app page, exactly as a plugin installed after the app is.
+
+_2026-09-07:_ The browser plugin is **not** enabled at boot — `schedules` is the
+one id the platform names — so on a first run a user who enables Ash before the
+browser gets `schedules` attached and `browser` as the line on Ash's page. The
+next enable attaches it, because only the ids already attached are recorded.
+
+_2026-09-07:_ The plugin ships an `icon.svg` beside its two files — the
+Remix `time-fill` mark the `schedules` role already wears — because an app whose
+manifest names no icon draws the role mark and the Plugins section is where that
+mark reads. It declares **no `license`**: the product's own licence is not
+decided, `AppManifest.license` is read only for a marketplace listing, and this
+plugin is never listed. Its `update` tool is `ctx.schedule.set` — D7 names the
+tool, the SDK names the method.
+
+_2026-09-07:_ The boot enable is `if (!apps.consented('schedules')) await
+apps.enable('schedules')` immediately after `apps.init()`: `consented` is
+exactly "`apps.json` holds an entry for the id", and the enable lands before the
+catalogue loop that publishes each enabled app's connector.
 
 **12. GitHub as the first registry connector. [blocked: the connector GitHub
 App of slice 5]**

@@ -226,6 +226,7 @@ export {
   IntegrationsGlyph,
   SkillsGlyph,
   UpdateGlyph,
+  DownloadGlyph,
   ProgressGlyph,
   RestartGlyph,
   ServerGlyph,

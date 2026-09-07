@@ -14,6 +14,7 @@ export const CORE_PAGES: { id: string; name: string; icon: ReactNode }[] = [
   { id: 'connectors', name: 'Connectors', icon: <UiIcon name="connectors" /> },
   { id: 'permissions', name: 'Permissions', icon: <UiIcon name="permissions" /> },
   { id: 'schedules', name: 'Schedules', icon: <UiIcon name="schedules" /> },
+  { id: 'market', name: 'Marketplace', icon: <UiIcon name="marketplace" /> },
 ];
 
 export function appOfPage(page: string, apps: AppCatalogEntry[]): AppCatalogEntry | null {

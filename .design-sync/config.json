@@ -52,6 +52,7 @@
     "DocGlyph": "src/shell-icons.tsx",
     "DotsGlyph": "src/shell-icons.tsx",
     "DownloadButton": "src/DownloadButton.tsx",
+    "DownloadGlyph": "src/shell-icons.tsx",
     "DownloadIcon": "src/icons.tsx",
     "EditGlyph": "src/shell-icons.tsx",
     "EditIcon": "src/icons.tsx",

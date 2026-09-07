@@ -5,14 +5,21 @@
  */
 import { useEffect, useState } from 'react';
 import { isPlugin, modelRequirementWords } from '@hearthscale/contract';
-import type { AppCatalogEntry, ConnectorInfo, SessionSummary } from '@hearthscale/contract';
+import type {
+  AppCatalogEntry,
+  ConnectorInfo,
+  MarketEntry,
+  SessionSummary,
+} from '@hearthscale/contract';
 import {
   CloseGlyph,
+  DownloadGlyph,
   InfoRow,
   LockClosedGlyph,
   SettingsButton,
   SettingsSection,
   SettingsSelect,
+  ShellConfirm,
   TrashGlyph,
   UiIcon,
 } from '@hearthscale/ui';
@@ -23,8 +30,11 @@ import {
   deleteSessionsOfApp,
   disableApp,
   enableApp,
+  getMarket,
+  installMarketEntry,
   listSchedules,
   listSessions,
+  removeApp,
   revokeApp,
   setConnectorDisabled,
   attachConnector,
@@ -50,16 +60,26 @@ export function AppPage({
   connectors,
   onAppsChanged,
   onConnectorsChanged,
+  onOpenMarket,
+  onRemoved,
 }: {
   app: AppCatalogEntry;
   connectors: ConnectorInfo[];
   onAppsChanged: () => void;
   onConnectorsChanged: () => void;
+  /** Opens one catalogue entry's page in the Marketplace. */
+  onOpenMarket: (id: string) => void;
+  /** The folder is gone; what the app left behind is a leftover, and
+   *  clearing that is the second step of the removal. */
+  onRemoved: (id: string) => void;
 }) {
   const id = app.manifest.id;
   const plugin = isPlugin(app.manifest);
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [entries, setEntries] = useState<MarketEntry[]>([]);
+  const [doomed, setDoomed] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const { levels, enforced, set } = useLevels();
   const [grantsKey, setGrantsKey] = useState(0);
 
@@ -68,6 +88,19 @@ export function AppPage({
     void listSessions().then((rows) => setSessions(rows.filter((s) => s.app === id)));
   };
   useEffect(refresh, [id]);
+  useEffect(() => {
+    void getMarket()
+      .then((listing) => setEntries(listing.entries))
+      .catch(() => {});
+  }, []);
+
+  /** The version the catalogue offers, while it is not the one installed.
+   *  Two versions are compared for equality and never ordered. */
+  const offered = entries.find((e) => e.id === id);
+  const update =
+    offered && offered.kind !== 'connector' && offered.version !== app.manifest.version
+      ? offered.version
+      : null;
 
   /** The connectors attached to this app, and the ones that could be. */
   const attached = connectors.filter((c) => c.bindings.some((b) => b.app === id));
@@ -75,12 +108,33 @@ export function AppPage({
   const bindingOf = (connector: string) =>
     connectors.find((c) => c.config.id === connector)?.bindings.find((b) => b.app === id) ?? null;
   const tokensOf = (c: ConnectorInfo) => c.tools.filter((t) => t.pinned).length;
+  const isInstalled = (connector: string) => connectors.some((c) => c.config.id === connector);
+  /** A recommendation enabling did not attach: the connector is not
+   *  installed, or the user detached it after the enable that did. */
+  const unattachedRecommends = (app.manifest.recommends ?? []).filter(
+    (c) => !attached.some((a) => a.config.id === c),
+  );
+  /** A recommendation the catalogue holds and this machine has not taken:
+   *  the Marketplace row is what installs it. */
+  const offeredRecommends = unattachedRecommends.filter(
+    (c) => !isInstalled(c) && entries.some((e) => e.id === c),
+  );
   const published = app.manifest.publishes
     ? (connectors.find((c) => c.config.transport.kind === 'app' && c.config.transport.app === id) ??
       null)
     : null;
   const [stateLabel, stateColor] = STATE[app.state];
   const bytes = sessions.reduce((n, s) => n + s.bytes, 0);
+  /** Beside Disable where there is one, and on its own where the app was
+   *  never enabled. A bundled or dev-linked folder offers none. */
+  const removeButton = app.removable ? (
+    <SettingsButton
+      danger
+      icon={<TrashGlyph size={13} />}
+      label={`Remove ${app.manifest.name}`}
+      onClick={() => setDoomed(true)}
+    />
+  ) : null;
 
   return (
     <>
@@ -156,9 +210,38 @@ export function AppPage({
         </span>
       )}
 
+      {notice && (
+        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)', margin: '6px 0 0' }}>
+          {notice}
+        </span>
+      )}
+
       <SettingsSection>Information</SettingsSection>
       <FactRow label="Kind" value={plugin ? 'Plugin' : 'App'} />
       <FactRow label="Version" value={app.manifest.version} />
+      {update && (
+        <FactRow
+          label="Update"
+          value={
+            <span style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span>
+                The Marketplace offers {update}; this machine runs {app.manifest.version}.
+              </span>
+              <SettingsButton
+                strong
+                icon={<DownloadGlyph size={13} />}
+                label={`Update to ${update}`}
+                onClick={() => {
+                  setNotice(null);
+                  void installMarketEntry(id)
+                    .then(onAppsChanged)
+                    .catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
+                }}
+              />
+            </span>
+          }
+        />
+      )}
       <FactRow label="State" value={<span style={{ color: stateColor }}>{stateLabel}</span>} />
       <FactRow
         label="Sandbox"
@@ -237,11 +320,16 @@ export function AppPage({
           >
             Connectors
           </SettingsSection>
-          {attached.length === 0 && (
+          {(attached.length === 0 || unattachedRecommends.length > 0) && (
             <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '10px 2px' }}>
-              {(app.manifest.recommends ?? []).length > 0
-                ? `Nothing attached. ${(app.manifest.recommends ?? []).join(', ')} is worth attaching.`
-                : 'Nothing attached.'}
+              {attached.length === 0 && 'Nothing attached. '}
+              {unattachedRecommends.map((c) => (
+                <span key={c}>
+                  {isInstalled(c)
+                    ? `${c} is worth attaching. `
+                    : `${c} is worth attaching; the Marketplace installs it. `}
+                </span>
+              ))}
             </span>
           )}
           {attached.map((c) => {
@@ -297,6 +385,24 @@ export function AppPage({
               </div>
             );
           })}
+          {offeredRecommends.map((c) => (
+            <div
+              key={c}
+              className="hs-setrow"
+              style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 2px' }}
+            >
+              <span
+                style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)', minWidth: 0 }}
+              >
+                {entries.find((e) => e.id === c)?.name ?? c}
+              </span>
+              <SettingsButton
+                icon={<UiIcon name="marketplace" size={13} />}
+                label="Open in the Marketplace"
+                onClick={() => onOpenMarket(c)}
+              />
+            </div>
+          ))}
         </>
       )}
 
@@ -369,17 +475,36 @@ export function AppPage({
               label={`Disable ${app.manifest.name}`}
               onClick={() => void disableApp(id).then(onAppsChanged)}
             />
+            {removeButton}
           </div>
         </>
       )}
       {plugin && app.state === 'enabled' && (
-        <div style={{ padding: '18px 2px 0' }}>
+        <div style={{ display: 'flex', gap: 8, padding: '18px 2px 0' }}>
           <SettingsButton
             icon={<LockClosedGlyph size={13} />}
             label={`Disable ${app.manifest.name}`}
             onClick={() => void disableApp(id).then(onAppsChanged)}
           />
+          {removeButton}
         </div>
+      )}
+      {app.state !== 'enabled' && removeButton && (
+        <div style={{ padding: '18px 2px 0' }}>{removeButton}</div>
+      )}
+      {doomed && (
+        <ShellConfirm
+          title={`Remove ${app.manifest.name}?`}
+          body="Its folder goes. Your conversations with it, what you allowed it and its own data stay, and the next step offers to clear them."
+          action={`Remove ${app.manifest.name}`}
+          onConfirm={() => {
+            setDoomed(false);
+            void removeApp(id)
+              .then(() => onRemoved(id))
+              .catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
+          }}
+          onCancel={() => setDoomed(false)}
+        />
       )}
     </>
   );
@@ -407,6 +532,7 @@ function disclosureLines(entry: AppCatalogEntry): string[] {
     ...(m.disclosures.network ?? []).map((n) => `Talks to the network: ${n}`),
     ...(m.disclosures.pathsOutsideDataRoot ?? []).map((f) => `Reads files under: ${f}`),
     ...(m.uses ?? []).flatMap((u) => (capability[u] ? [capability[u]] : [])),
+    ...(m.recommends ?? []).map((c) => `Attaches the ${c} connector when it is installed`),
     ...(m.agent
       ? [
           `Runs on ${modelRequirementWords(m.agent.model)}${

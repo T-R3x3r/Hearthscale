@@ -253,6 +253,8 @@ export const IntegrationsGlyph = remix('integrations', 'puzzle-fill');
 export const SkillsGlyph = remix('skills', 'receipt-fill');
 /** An update ready to download. @category Icons */
 export const UpdateGlyph = remix('update', 'download-2-fill');
+/** Take a catalogue entry onto this machine. @category Icons */
+export const DownloadGlyph = remix('download', 'download-fill');
 const PROGRESS = [
   remix('progress-1', 'progress-1-fill'),
   remix('progress-2', 'progress-2-fill'),

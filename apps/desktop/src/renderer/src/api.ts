@@ -16,6 +16,7 @@ import type {
   GrantCapability,
   InferenceCatalog,
   LevelState,
+  MarketEntry,
   PermissionLevel,
   PlatformEvent,
   PlatformHello,
@@ -259,8 +260,33 @@ export const upsertConnector = (config: ConnectorConfig, secrets?: Record<string
 
 export const removeConnector = (id: string) => api(`/connector/${id}`, { method: 'DELETE' });
 
-/** Installs one catalogue entry, and re-installs one whose entry changed. */
-export const installMarketEntry = (id: string) => api(`/market/install/${id}`, { method: 'POST' });
+/** The catalogue in force: what is on offer, when the registry last
+ *  answered, and whether that answer is older than the refresh period. */
+export interface MarketListing {
+  entries: MarketEntry[];
+  fetchedAt: string | null;
+  stale: boolean;
+}
+
+export const getMarket = () => api<MarketListing>('/market');
+
+/** One conditional GET against the registry. An unreachable host is a
+ *  refusal here and the catalogue in hand stands. */
+export const refreshMarket = () =>
+  api<{ status: 200 | 304; fetchedAt: string }>('/market/refresh', { method: 'POST' });
+
+/** Installs one catalogue entry, and re-installs one whose entry changed.
+ *  A refusal carries the daemon's own line, which the page draws. */
+export async function installMarketEntry(id: string): Promise<void> {
+  const res = await request(`/market/install/${id}`, { method: 'POST' });
+  if (res.ok) return;
+  const body = (await res.json().catch(() => null)) as { error?: string } | null;
+  throw new Error(body?.error ?? `/market/install/${id}: HTTP ${res.status}`);
+}
+
+/** Deletes the app's folder. Its sessions, grants, attachments and data
+ *  stay as a leftover until `removeLeftover` clears them. */
+export const removeApp = (id: string) => api<{ removed: true }>(`/app/${id}`, { method: 'DELETE' });
 
 export const connectorAction = (id: string, action: 'reconnect' | 'disconnect' | 'logout') =>
   api(`/connector/${id}/${action}`, { method: 'POST' });
