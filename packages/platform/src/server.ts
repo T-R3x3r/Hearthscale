@@ -45,6 +45,9 @@
  *   GET  /app/:id/ui/*             an app's client half, hash-tagged
  *   POST /app/:id/call             the typed pipe to an app's backend
  *   GET  /fs/list · /fs/read       the panel's file browser; deny-read asks
+ *   GET  /vcs/repo?path=           { root, branch }, or that the folder is not one
+ *   GET  /vcs/refs?root=           the branches a diff can be taken against
+ *   GET  /vcs/diff?root=&scope=&base=&paths=   one scope's patch, and whether it was cut
  *   POST /terminal                 { id, app, cwd, cols, rows } — open or re-attach a shell
  *   GET  /terminal/:id/stream      SSE: one snapshot frame, then output and exited
  *   POST /terminal/:id/write · /terminal/:id/resize   keystrokes; a new grid
@@ -112,6 +115,7 @@ import type { SurfaceStore } from './surfaces.ts';
 import { isPermissionLevel, type LevelStore } from './levels.ts';
 import type { ProjectStore } from './projects.ts';
 import { shellPath, Terminals } from './terminal.ts';
+import { diffOf, refsOf, repoAt } from './vcs.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -1891,6 +1895,83 @@ ${styles}
       } finally {
         await file.close();
       }
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  // ---- Version control: what the diff panel reads --------------------
+
+  // The same guard as `GET /fs/read`, over a folder: inside a granted root
+  // the read is silent, and outside every one of them the click offers the
+  // root grant that makes the retry succeed.
+  const rootRefusal = (
+    principal: Principal,
+    path: string,
+  ): { error: string; path: string } | null => {
+    if (isInsideAny(path, options.denyRead) && !broker.approvedReads.has(path)) {
+      void broker.ask('root', principal, {
+        path,
+        denyRead: true,
+        want: 'fs.read',
+        shape: 'folder',
+      });
+      return { error: 'deny-read', path };
+    }
+    if (!readInRootSet(path)) {
+      void broker.ask('root', principal, { path, want: 'fs.read', shape: 'folder' });
+      return { error: 'outside-roots', path };
+    }
+    return null;
+  };
+
+  /** A folder `git` answers for, or the answer that it does not. */
+  app.get('/vcs/repo', async (c) => {
+    const raw = c.req.query('path');
+    if (!raw) return c.json({ error: 'path is required' }, 400);
+    const path = resolve(raw);
+    const refused = rootRefusal(c.get('principal'), path);
+    if (refused) return c.json(refused, 403);
+    try {
+      const head = await repoAt(path, c.req.raw.signal);
+      return head ? c.json(head) : c.json({ error: 'not-a-repo' });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  app.get('/vcs/refs', async (c) => {
+    const raw = c.req.query('root');
+    if (!raw) return c.json({ error: 'root is required' }, 400);
+    const root = resolve(raw);
+    const refused = rootRefusal(c.get('principal'), root);
+    if (refused) return c.json(refused, 403);
+    try {
+      return c.json(await refsOf(root, c.req.raw.signal));
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  app.get('/vcs/diff', async (c) => {
+    const raw = c.req.query('root');
+    if (!raw) return c.json({ error: 'root is required' }, 400);
+    const scope = c.req.query('scope');
+    if (scope !== 'working' && scope !== 'staged' && scope !== 'branch') {
+      return c.json({ error: 'scope must be working, staged or branch' }, 400);
+    }
+    const base = c.req.query('base');
+    if (scope === 'branch' && !base) return c.json({ error: 'base is required' }, 400);
+    const root = resolve(raw);
+    const refused = rootRefusal(c.get('principal'), root);
+    if (refused) return c.json(refused, 403);
+    try {
+      return c.json(
+        await diffOf(
+          { root, scope, ...(base && { base }), paths: c.req.queries('paths') ?? [] },
+          c.req.raw.signal,
+        ),
+      );
     } catch (e) {
       return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
     }

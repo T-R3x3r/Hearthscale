@@ -138,7 +138,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @xterm/xterm
+### @xterm/xterm and its addons
+
+The terminal panel draws with `@xterm/xterm` and loads two addons from the same
+project, `@xterm/addon-fit` and `@xterm/addon-web-links`. All three carry this
+notice.
 
 ```
 Copyright (c) 2017-2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)

@@ -1,12 +1,13 @@
 /**
  * Durable grants grouped by the app that holds them. A group carries the
- * app's permission level and four sub-lists — Local files (`fs.read`,
- * `fs.write`), Websites (`origin.read`), Connectors (`connector`) and
- * Terminals (`terminal`) — plus an Other list for any capability with no
- * home of its own, so a grant can never vanish from the surface. `reader` grants are homed in
- * the readers section and `schedule` grants on the app's own page. Without
- * `appId` the groups render with headers, a filter and collapse; with it,
- * one app's sub-lists render bare.
+ * app's permission level and five sub-lists — Local files (`fs.read`,
+ * `fs.write`), Websites (`origin.read`), Connectors (`connector`),
+ * Terminals (`terminal`) and Panels (`panel.place`) — plus an Other list
+ * for any capability with no home of its own, so a grant can never vanish
+ * from the surface. `reader` grants are homed in the readers section and
+ * `schedule` grants on the app's own page. Without `appId` the groups
+ * render with headers, a filter and collapse; with it, one app's
+ * sub-lists render bare.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { isPlugin } from '@hearthscale/contract';
@@ -17,6 +18,7 @@ import {
   FolderGlyph,
   GlobeGlyph,
   PackageGlyph,
+  PanelOpenGlyph,
   PlugGlyph,
   SettingsButton,
   SettingsSearch,
@@ -100,13 +102,15 @@ export function GrantGroups({
         sites: rows.filter((g) => g.capability === 'origin.read'),
         connectors: rows.filter((g) => g.capability === 'connector'),
         terminals: rows.filter((g) => g.capability === 'terminal'),
+        panels: rows.filter((g) => g.capability === 'panel.place'),
         other: rows.filter(
           (g) =>
             g.capability !== 'fs.read' &&
             g.capability !== 'fs.write' &&
             g.capability !== 'origin.read' &&
             g.capability !== 'connector' &&
-            g.capability !== 'terminal',
+            g.capability !== 'terminal' &&
+            g.capability !== 'panel.place',
         ),
         visible: !q || rows.length > 0 || nameHit,
         isOpen: open[id] ?? (q.length > 0 || revealed || index < GROUPS_OPEN),
@@ -117,7 +121,7 @@ export function GrantGroups({
 
   const list = (
     groupId: string,
-    kind: 'local' | 'sites' | 'connectors' | 'terminals' | 'other',
+    kind: 'local' | 'sites' | 'connectors' | 'terminals' | 'panels' | 'other',
     caption: string,
     rows: Grant[],
     revealed: boolean,
@@ -188,6 +192,7 @@ export function GrantGroups({
         g.revealed,
         'None yet — a terminal is granted the first time you open one in a folder.',
       )}
+      {list(g.id, 'panels', 'Panels', g.panels, g.revealed)}
       {list(g.id, 'other', 'Other', g.other, g.revealed)}
     </>
   );
@@ -236,6 +241,7 @@ export function GrantGroups({
             `${g.connectors.length} connector${g.connectors.length === 1 ? '' : 's'}`,
           g.terminals.length > 0 &&
             `${g.terminals.length} terminal${g.terminals.length === 1 ? '' : 's'}`,
+          g.panels.length > 0 && `${g.panels.length} panel${g.panels.length === 1 ? '' : 's'}`,
           g.other.length > 0 && `${g.other.length} other`,
         ].filter(Boolean);
         return (
@@ -308,22 +314,27 @@ export function GrantGroups({
 function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
   const site = grant.capability === 'origin.read';
   const connector = grant.capability === 'connector';
+  // A placement names `<host app>/<panel>` and a connector its id; every
+  // other subject is a path.
+  const panel = grant.capability === 'panel.place';
   const subject = site
     ? 'your browser profile'
-    : connector
+    : connector || panel
       ? grant.subject
       : shortPath(grant.subject);
   const chip: ReactNode = site
     ? 'reads as you'
     : connector
       ? 'may use'
-      : grant.capability === 'fs.write'
-        ? 'read & write'
-        : grant.capability === 'fs.read'
-          ? 'read'
-          : grant.capability === 'terminal'
-            ? 'a shell starts here'
-            : grant.capability;
+      : panel
+        ? 'shows inside'
+        : grant.capability === 'fs.write'
+          ? 'read & write'
+          : grant.capability === 'fs.read'
+            ? 'read'
+            : grant.capability === 'terminal'
+              ? 'a shell starts here'
+              : grant.capability;
   return (
     <div
       className="hs-grantrow hs-setrow"
@@ -348,6 +359,8 @@ function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
           <GlobeGlyph size={14} />
         ) : connector ? (
           <PlugGlyph size={14} />
+        ) : panel ? (
+          <PanelOpenGlyph size={14} />
         ) : (
           <SystemIcon
             path={grant.subject}

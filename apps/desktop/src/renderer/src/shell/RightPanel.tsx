@@ -27,6 +27,7 @@ import {
   ChevronDownGlyph,
   CloseGlyph,
   Diagram,
+  DiffView,
   DocGlyph,
   ExpandGlyph,
   EyeGlyph,
@@ -34,11 +35,14 @@ import {
   ForwardGlyph,
   GlobeGlyph,
   GoGlyph,
+  GoldActionButton,
   KebabGlyph,
   LockClosedGlyph,
   LockOpenGlyph,
   MDivider,
   MItem,
+  Notice,
+  parsePatch,
   PlusGlyph,
   ReloadGlyph,
   SearchGlyph,
@@ -53,11 +57,15 @@ import {
 import type { AppContributes } from '@hearthscale/contract';
 import {
   closeTerminal,
+  getDiff,
+  getRefs,
   openTerminal,
   resizeTerminal,
   subscribeTerminal,
   writeTerminal,
 } from '../api.ts';
+import { useRepos } from '../repos.ts';
+import { anchored, commentOn, type ReviewComment } from '../review.ts';
 import { useAppearance } from '../appearance.tsx';
 import { usePlatformEvent } from '../events.ts';
 import { AppIcon } from '../appIcons.tsx';
@@ -141,7 +149,7 @@ const CORE_PANELS: Record<
   browser: { label: 'Browser', tab: 'New tab', mark: GlobeGlyph, command: 'tab.new' },
   files: { label: 'Files', tab: 'Files', mark: FolderGlyph, command: 'files.open' },
   diff: { label: 'Diff', tab: 'Diff', mark: BranchGlyph },
-  terminal: { label: 'Terminal', tab: 'Terminal', mark: TerminalGlyph },
+  terminal: { label: 'Terminal', tab: 'Terminal', mark: TerminalGlyph, command: 'terminal.open' },
 };
 
 interface WebviewElement extends HTMLElement {
@@ -226,7 +234,10 @@ export function RightPanel({
   onChange,
   onResizing,
   onAttach,
+  onQuote,
   onFileMenu,
+  comments,
+  onComments,
   corePanels,
   appPanels,
   appId,
@@ -236,9 +247,17 @@ export function RightPanel({
   onResizing: (dragging: boolean) => void;
   /** Hands a file to the composer as context for the next message. */
   onAttach: (path: string) => void;
+  /** Hands a terminal selection to the composer, under the name of the
+   *  shell that printed it. */
+  onQuote: (shell: string, text: string) => void;
   /** The shell roots the menu: its anchor is measured against the shell,
    *  and this panel is positioned, so a menu drawn here would be offset. */
   onFileMenu: (path: string, e: ReactMouseEvent<HTMLElement>) => void;
+  /** The review comments riding the session's next message: a diff tab
+   *  adds one from a selection, and a re-read drops the ones its patch no
+   *  longer holds. */
+  comments: ReviewComment[];
+  onComments: (comments: ReviewComment[]) => void;
   /** Core panels the selected app declares, in manifest order: the rows
    *  the launcher offers and the only kinds it opens. */
   corePanels: CorePanel[];
@@ -625,21 +644,49 @@ export function RightPanel({
                     onFileMenu={onFileMenu}
                   />
                 ) : tab.kind === 'diff' ? (
-                  <DiffTab />
+                  <DiffTab
+                    tab={tab}
+                    onPatch={(patch) => patchTab(tab.id, patch)}
+                    comments={comments}
+                    onComments={onComments}
+                  />
                 ) : tab.kind === 'terminal' ? (
-                  <TerminalTab tab={tab} app={appId} onPatch={(patch) => patchTab(tab.id, patch)} />
+                  <TerminalTab
+                    tab={tab}
+                    app={appId}
+                    onQuote={onQuote}
+                    onPatch={(patch) => patchTab(tab.id, patch)}
+                  />
                 ) : tab.kind === 'preview' ? (
                   <PreviewTab tab={tab} />
                 ) : (
                   (() => {
-                    const match = /^app:([a-z0-9-]+)\/(.+)$/.exec(tab.kind);
-                    if (!match) return null;
+                    // A panel draws here while the window still offers it:
+                    // a placement the user revoked leaves the tab behind and
+                    // the app's realm stops being drawn in this window.
+                    const panel = appPanels.find((p) => tab.kind === `app:${p.app}/${p.id}`);
+                    if (!panel)
+                      return (
+                        <div
+                          className="hs-rview"
+                          style={{
+                            flex: 1,
+                            minHeight: 0,
+                            display: 'grid',
+                            placeItems: 'center',
+                            fontSize: 'var(--fs-lead)',
+                            color: 'var(--dim)',
+                          }}
+                        >
+                          This panel is no longer placed here.
+                        </div>
+                      );
                     return (
                       <div
                         className="hs-rview"
                         style={{ flex: 1, minHeight: 0, position: 'relative' }}
                       >
-                        <RealmSlot app={match[1]} slot={{ kind: 'panel', id: match[2] }} />
+                        <RealmSlot app={panel.app} slot={{ kind: 'panel', id: panel.id }} />
                       </div>
                     );
                   })()
@@ -1474,10 +1521,23 @@ function refusedBecause(error: string | undefined): string {
     : 'This file is outside every folder you have granted.';
 }
 
-/** A file the harness would not read, and the way to open it. */
-/** The diff panel. A patch is read out of a repository the user attached; a
- *  session workspace the platform minted is not one. */
-function DiffTab() {
+/** How each scope names itself: on the toolbar, and as the `section` of a
+ *  review comment made while it is showing. */
+const SCOPE_LABEL: Record<DiffSource['scope'], string> = {
+  working: 'Working tree',
+  staged: 'Staged',
+  branch: 'Compared with',
+};
+
+function scopeLabel(source: DiffSource): string {
+  return source.scope === 'branch'
+    ? `${SCOPE_LABEL.branch} ${source.base}`
+    : SCOPE_LABEL[source.scope];
+}
+
+/** A sentence in the middle of the panel: an empty state, or why there is
+ *  nothing to read. */
+function DiffNote({ text }: { text: string }) {
   return (
     <div
       className="hs-rview"
@@ -1495,13 +1555,321 @@ function DiffTab() {
       >
         <BranchGlyph size={20} style={{ color: 'var(--mut)' }} />
         <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)', lineHeight: 1.5 }}>
-          No repository here yet. Attach a folder that is a git repository to read its changes.
+          {text}
         </span>
       </div>
     </div>
   );
 }
 
+/** One of the diff toolbar's two choosers: what it stands on, and the mark
+ *  that says a menu opens under it. */
+function BarChoice({
+  label,
+  open,
+  onClick,
+}: {
+  label: string;
+  open: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <span
+      onClick={onClick}
+      className={`hs-hovbox-ink hs-inkmut${open ? ' hs-boxsel' : ''}`}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        maxWidth: 220,
+        height: 26,
+        padding: '0 8px',
+        borderRadius: 'var(--r-ctl)',
+        fontSize: 'var(--fs-sm)',
+        cursor: 'pointer',
+        userSelect: 'none',
+        flex: 'none',
+      }}
+    >
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {label}
+      </span>
+      <ChevronDownGlyph size={10} style={{ flex: 'none' }} />
+    </span>
+  );
+}
+
+/** The diff panel. A patch is read out of a repository the user attached; a
+ *  session workspace the platform minted is not one, so the picker offers
+ *  the granted folders `git` answers for and nothing else. */
+function DiffTab({
+  tab,
+  onPatch,
+  comments,
+  onComments,
+}: {
+  tab: PanelTab;
+  onPatch: (patch: Partial<PanelTab>) => void;
+  /** The session's review comments; a reading that no longer holds one
+   *  drops it. */
+  comments: ReviewComment[];
+  onComments: (comments: ReviewComment[]) => void;
+}) {
+  const { repos, error: repoError, refresh } = useRepos();
+  const [read, setRead] = useState<
+    { patch: string; truncated: boolean } | { error: string } | null
+  >(null);
+  const [refs, setRefs] = useState<{ current: string; branches: string[] } | null>(null);
+  const [menu, setMenu] = useState<'repo' | 'scope' | null>(null);
+  const [asked, setAsked] = useState(0);
+  const source = tab.source;
+  // The comments are read when a patch lands, which is long after the read
+  // was started; the ref is what keeps that reading from dropping one made
+  // while it was in flight.
+  const held = useRef(comments);
+  held.current = comments;
+
+  // A tab the launcher opened names no repository, and reads the first one
+  // the picker offers until the user picks another.
+  useEffect(() => {
+    if (!source && repos.length > 0) {
+      onPatch({ source: { root: repos[0].root, scope: 'working' } });
+    }
+  }, [source, repos]);
+
+  const key = source
+    ? [source.root, source.scope, source.base ?? '', (source.paths ?? []).join('\n')].join('\0')
+    : '';
+  useEffect(() => {
+    if (!source) return;
+    let live = true;
+    setRead(null);
+    void getDiff(source).then(
+      (answer) => {
+        if (!live) return;
+        setRead(answer);
+        const kept = anchored(answer.patch, source, held.current);
+        if (kept.length !== held.current.length) onComments(kept);
+      },
+      (e: unknown) => {
+        if (live) setRead({ error: e instanceof Error ? e.message : String(e) });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [key, asked]);
+
+  useEffect(() => {
+    if (!source) return;
+    let live = true;
+    void getRefs(source.root).then(
+      (answer) => live && setRefs(answer),
+      () => live && setRefs(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [source?.root, asked]);
+
+  /** An unmodified run's text, through the same silent read the file panel
+   *  uses. The run is the same on both sides of the patch, so the working
+   *  tree's file fills both gutters and a rename's old path is never
+   *  opened. */
+  const loadFile = async (path: string): Promise<string> => {
+    const full = joinPath(source!.root, path);
+    const res = await fetch(
+      `${window.hearthscale.harnessUrl}/fs/read?path=${encodeURIComponent(full)}`,
+      { headers: { authorization: `Bearer ${window.hearthscale.token}` } },
+    );
+    const body = (await res.json()) as { text?: string; binary?: boolean; error?: string };
+    if (!res.ok) throw new Error(refusedBecause(body.error));
+    if (body.binary || body.text === undefined) throw new Error('This file is not text.');
+    return body.text;
+  };
+
+  const patch = read && 'patch' in read ? read : null;
+  const parsed = patch ? parsePatch(patch.patch) : null;
+  const shown = parsed?.kind === 'files' ? parsed.files.length : 0;
+
+  return (
+    <div
+      className="hs-rview"
+      style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+    >
+      {source && (
+        <div
+          style={{
+            flex: 'none',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            height: 38,
+            padding: '0 8px 0 10px',
+            borderBottom: 'var(--bw) solid var(--tipline)',
+          }}
+        >
+          <span style={{ position: 'relative', flex: 'none' }}>
+            <BarChoice
+              label={baseName(source.root)}
+              open={menu === 'repo'}
+              onClick={() => setMenu(menu === 'repo' ? null : 'repo')}
+            />
+            {menu === 'repo' && (
+              <div
+                onMouseLeave={() => setMenu(null)}
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 30,
+                  zIndex: 40,
+                  padding: 10,
+                  margin: -10,
+                }}
+              >
+                <div className="hs-menu" style={{ ...PANEL_MENU, padding: 6, gap: 2 }}>
+                  {repos.map((repo) => (
+                    <MItem
+                      key={repo.root}
+                      label={baseName(repo.root)}
+                      sub={repo.branch || repo.root}
+                      selected={repo.root === source.root}
+                      onClick={() => {
+                        setMenu(null);
+                        onPatch({ source: { root: repo.root, scope: source.scope } });
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </span>
+          <span style={{ position: 'relative', flex: 'none' }}>
+            <BarChoice
+              label={scopeLabel(source)}
+              open={menu === 'scope'}
+              onClick={() => setMenu(menu === 'scope' ? null : 'scope')}
+            />
+            {menu === 'scope' && (
+              <div
+                onMouseLeave={() => setMenu(null)}
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 30,
+                  zIndex: 40,
+                  padding: 10,
+                  margin: -10,
+                }}
+              >
+                <div className="hs-menu" style={{ ...PANEL_MENU, padding: 6, gap: 2 }}>
+                  <MItem
+                    label={SCOPE_LABEL.working}
+                    selected={source.scope === 'working'}
+                    onClick={() => {
+                      setMenu(null);
+                      onPatch({ source: { root: source.root, scope: 'working' } });
+                    }}
+                  />
+                  <MItem
+                    label={SCOPE_LABEL.staged}
+                    selected={source.scope === 'staged'}
+                    onClick={() => {
+                      setMenu(null);
+                      onPatch({ source: { root: source.root, scope: 'staged' } });
+                    }}
+                  />
+                  <MDivider />
+                  {(refs?.branches ?? []).map((branch) => (
+                    <MItem
+                      key={branch}
+                      label={`${SCOPE_LABEL.branch} ${branch}`}
+                      selected={source.scope === 'branch' && source.base === branch}
+                      disabled={branch === refs?.current}
+                      onClick={() => {
+                        setMenu(null);
+                        onPatch({ source: { root: source.root, scope: 'branch', base: branch } });
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </span>
+          {source.paths && source.paths.length > 0 && (
+            <span
+              className="hs-hovbox-ink hs-inkdim"
+              onClick={() => onPatch({ source: { root: source.root, scope: source.scope } })}
+              title={source.paths.join('\n')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                height: 26,
+                padding: '0 8px',
+                borderRadius: 'var(--r-ctl)',
+                fontSize: 'var(--fs-sm)',
+                cursor: 'pointer',
+                userSelect: 'none',
+                flex: 'none',
+              }}
+            >
+              {source.paths.length} {source.paths.length === 1 ? 'file' : 'files'}
+              <CloseGlyph size={9} />
+            </span>
+          )}
+          <span style={{ flex: 1 }} />
+          <StripButton
+            onClick={() => {
+              refresh();
+              setAsked((n) => n + 1);
+            }}
+          >
+            <ReloadGlyph size={13} />
+          </StripButton>
+        </div>
+      )}
+      {!source ? (
+        <DiffNote
+          text={
+            repoError ??
+            'No repository here yet. Attach a folder that is a git repository to read its changes.'
+          }
+        />
+      ) : read === null ? null : 'error' in read ? (
+        <DiffNote text={read.error} />
+      ) : read.patch.trim() === '' ? (
+        <DiffNote text="Nothing has changed here yet." />
+      ) : (
+        <>
+          {read.truncated && (
+            <span
+              style={{
+                flex: 'none',
+                padding: '7px 14px',
+                borderBottom: 'var(--bw) solid var(--tipline)',
+                fontSize: 'var(--fs-sm)',
+                color: 'var(--warn)',
+              }}
+            >
+              This patch is larger than the viewer reads. Showing the first {shown}{' '}
+              {shown === 1 ? 'file' : 'files'}.
+            </span>
+          )}
+          <DiffView
+            patch={read.patch}
+            loadFile={loadFile}
+            onComment={(selection) =>
+              onComments([...comments, commentOn(source.root, scopeLabel(source), selection)])
+            }
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A file the harness would not read, and the way to open it. */
 function RefusedRead({ path, reason }: { path: string; reason: string }) {
   return (
     <div style={{ flex: 1, display: 'grid', placeItems: 'center', padding: '0 24px' }}>
@@ -2097,6 +2465,14 @@ function refusedTerminal(error: string): string {
   return error;
 }
 
+/** What the panel says about a shell that has ended: the code it ended
+ *  with, or, for one the platform no longer holds, when it went. */
+function exitedTerminal(code: number | null): string {
+  return code === null
+    ? 'This shell exited when Hearthscale last closed.'
+    : `This shell exited (code ${code}).`;
+}
+
 /**
  * A terminal tab: the grid, and the routes that carry it. The shell behind
  * it is the platform's own child, with the user's own permissions and
@@ -2107,24 +2483,41 @@ function refusedTerminal(error: string): string {
 function TerminalTab({
   tab,
   app,
+  onQuote,
   onPatch,
 }: {
   tab: PanelTab;
   app: string;
+  onQuote: (shell: string, text: string) => void;
   onPatch: (patch: Partial<PanelTab>) => void;
 }) {
   const { prefs } = useAppearance();
   const grid = useRef<TerminalHandle | null>(null);
   const size = useRef({ cols: 80, rows: 24 });
   const running = useRef(true);
+  // The shell the pty actually started, which is what a selection sent to
+  // the composer is quoted under. It is empty until the snapshot names it,
+  // and a grid with no snapshot has nothing to select.
+  const shell = useRef('');
   const [refusal, setRefusal] = useState<string | null>(null);
+  /** The shell behind the tab has ended: the code it ended with, or none
+   *  for one the platform no longer holds. */
+  const [exit, setExit] = useState<{ code: number | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  /** Where the pointer asked for the menu, and what was selected then. */
+  const [menu, setMenu] = useState<{ x: number; y: number; selection: string } | null>(null);
   const patch = useRef(onPatch);
   patch.current = onPatch;
   // A tab the launcher opened names no folder, and the user's own is the
   // one folder every install has been shown. `cd` leaves it on the first
   // command, which the card says in those words.
   const cwd = tab.term?.cwd ?? window.hearthscale.home;
+  // A tab whose record names a folder has run a shell before, so it looks
+  // for that shell rather than starting one: a pty dies with the platform
+  // that held it, and a tab that came back from a stored record shows that
+  // rather than opening another under the same id on its own. A restart is
+  // the user asking for the new shell.
+  const reattach = useRef(tab.term !== undefined);
 
   // The card the refusal raised is answered outside this panel; the grant
   // it mints is what makes the retry succeed.
@@ -2134,38 +2527,51 @@ function TerminalTab({
     let live = true;
     let stop: (() => void) | null = null;
     void (async () => {
-      const opened = await openTerminal({
-        id: tab.id,
-        app,
-        cwd,
-        cols: size.current.cols,
-        rows: size.current.rows,
-      });
-      if (!live) return;
-      if (!opened.ok) {
-        setRefusal(opened.error);
-        return;
-      }
-      setRefusal(null);
-      running.current = opened.snapshot.status === 'running';
-      // The title names the binary that is running and the folder it
-      // started in, read from the shell itself on every attach.
-      patch.current({
-        title: `${opened.snapshot.shell} · ${baseName(opened.snapshot.cwd)}`,
-        term: { cwd: opened.snapshot.cwd },
-      });
-      // The scrollback rides the stream's own first frame, so output
-      // between the open and the attach is neither lost nor written twice.
-      stop = subscribeTerminal(tab.id, (frame) => {
-        if (frame.type === 'snapshot') grid.current?.write(frame.snapshot.history);
-        else if (frame.type === 'output') grid.current?.write(frame.data);
-        else {
-          running.current = false;
-          grid.current?.write(
-            `\r\n\u001b[2mThis shell exited (code ${frame.exitCode}).\u001b[0m\r\n`,
-          );
+      if (!reattach.current) {
+        const opened = await openTerminal({
+          id: tab.id,
+          app,
+          cwd,
+          cols: size.current.cols,
+          rows: size.current.rows,
+        });
+        if (!live) return;
+        if (!opened.ok) {
+          setRefusal(opened.error);
+          return;
         }
-      });
+        setRefusal(null);
+        reattach.current = true;
+      }
+      // The scrollback, the shell's name and its status all ride the
+      // stream's own first frame, so output between the open and the attach
+      // is neither lost nor written twice; the stream answers at all only
+      // for an id the platform still holds.
+      stop = subscribeTerminal(
+        tab.id,
+        (frame) => {
+          if (frame.type === 'snapshot') {
+            running.current = frame.snapshot.status === 'running';
+            shell.current = frame.snapshot.shell;
+            // The title names the binary that is running and the folder it
+            // started in, read from the shell itself on every attach.
+            patch.current({
+              title: `${frame.snapshot.shell} · ${baseName(frame.snapshot.cwd)}`,
+              term: { cwd: frame.snapshot.cwd },
+            });
+            grid.current?.write(frame.snapshot.history);
+            if (frame.snapshot.status === 'exited') setExit({ code: frame.snapshot.exitCode });
+          } else if (frame.type === 'output') grid.current?.write(frame.data);
+          else {
+            running.current = false;
+            setExit({ code: frame.exitCode });
+          }
+        },
+        () => {
+          running.current = false;
+          setExit({ code: null });
+        },
+      );
       grid.current?.focus();
     })();
     return () => {
@@ -2173,6 +2579,17 @@ function TerminalTab({
       stop?.();
     };
   }, [tab.id, app, cwd, attempt]);
+
+  // A shell that ended is still held under its id with its scrollback, and
+  // opening that id would answer the same ended snapshot: the tab drops it
+  // first so the same id can start a new shell in the same folder. The
+  // platform holds nothing under the id of a shell that died with it.
+  const restart = async () => {
+    await closeTerminal(tab.id).catch(() => {});
+    reattach.current = false;
+    setExit(null);
+    setAttempt((n) => n + 1);
+  };
 
   const send = (data: string) => {
     if (!running.current) return;
@@ -2193,6 +2610,15 @@ function TerminalTab({
     <div
       className="hs-rview"
       style={{ flex: 1, minHeight: 0, position: 'relative', background: 'var(--win)' }}
+      onContextMenu={(e) => {
+        const box = e.currentTarget.getBoundingClientRect();
+        e.preventDefault();
+        setMenu({
+          x: e.clientX - box.left,
+          y: e.clientY - box.top,
+          selection: grid.current?.selection() ?? '',
+        });
+      }}
     >
       <div style={{ position: 'absolute', inset: 8 }}>
         <Terminal
@@ -2200,8 +2626,68 @@ function TerminalTab({
           paint={`${prefs.scheme}/${prefs.light ?? ''}/${prefs.dark ?? ''}`}
           onData={send}
           onResize={fitTo}
+          onLink={(url) => void window.hearthscale.openExternal(url)}
         />
       </div>
+      {menu && (
+        <div
+          onClick={() => setMenu(null)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setMenu(null);
+          }}
+          style={{ position: 'absolute', inset: 0, zIndex: 40 }}
+        >
+          <div
+            className="hs-menu"
+            style={{
+              ...PANEL_MENU,
+              position: 'absolute',
+              left: menu.x,
+              top: menu.y,
+              padding: 6,
+              gap: 2,
+            }}
+          >
+            <MItem
+              label="Copy"
+              chip={displayCombo('Control+Shift+C')}
+              disabled={!menu.selection}
+              onClick={() => grid.current?.copy()}
+            />
+            <MItem
+              label="Paste"
+              chip={displayCombo('Control+V')}
+              onClick={() => grid.current?.paste()}
+            />
+            <MDivider />
+            <MItem
+              label="Send selection to the composer"
+              disabled={!menu.selection}
+              onClick={() => onQuote(shell.current, menu.selection)}
+            />
+          </div>
+        </div>
+      )}
+      {exit && (
+        <div
+          style={{
+            position: 'absolute',
+            left: 8,
+            right: 8,
+            bottom: 8,
+            display: 'flex',
+            justifyContent: 'center',
+          }}
+        >
+          <div style={{ background: 'var(--win)', borderRadius: 'var(--r)' }}>
+            <Notice>
+              {exitedTerminal(exit.code)}
+              <GoldActionButton onClick={() => void restart()}>Restart</GoldActionButton>
+            </Notice>
+          </div>
+        </div>
+      )}
       {refusal && (
         <div
           style={{

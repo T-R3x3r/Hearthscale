@@ -20,6 +20,7 @@ export const COMMANDS: ShellCommand[] = [
   { id: 'panel.toggle', title: 'Toggle panel', default: 'Control+.' },
   { id: 'tab.new', title: 'New browser tab', default: 'Control+T' },
   { id: 'files.open', title: 'Open files panel', default: 'Control+P' },
+  { id: 'terminal.open', title: 'Open terminal', default: 'Control+`' },
   { id: 'settings.open', title: 'Open settings', default: 'Control+,' },
 ];
 

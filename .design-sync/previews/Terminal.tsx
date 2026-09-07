@@ -26,7 +26,7 @@ export function Session() {
   }, []);
   return (
     <div style={frame}>
-      <Terminal ref={grid} paint="dark" onData={() => {}} onResize={() => {}} />
+      <Terminal ref={grid} paint="dark" onData={() => {}} onResize={() => {}} onLink={() => {}} />
     </div>
   );
 }
@@ -41,7 +41,7 @@ export function Colours() {
   }, []);
   return (
     <div style={{ ...frame, height: 120 }}>
-      <Terminal ref={grid} paint="dark" onData={() => {}} onResize={() => {}} />
+      <Terminal ref={grid} paint="dark" onData={() => {}} onResize={() => {}} onLink={() => {}} />
     </div>
   );
 }

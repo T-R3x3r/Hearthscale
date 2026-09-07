@@ -1,6 +1,7 @@
 /**
  * One installed app's page: what it is and what it was granted, the
- * connectors it consumes or publishes, its schedules and its sessions.
+ * connectors it consumes or publishes, the panels other apps show inside
+ * it, its schedules and its sessions.
  * The About list is the enable card: the exact facts the user consents to.
  */
 import { useEffect, useState } from 'react';
@@ -8,6 +9,7 @@ import { isPlugin, modelRequirementWords } from '@hearthscale/contract';
 import type {
   AppCatalogEntry,
   ConnectorInfo,
+  Grant,
   MarketEntry,
   SessionSummary,
 } from '@hearthscale/contract';
@@ -20,6 +22,7 @@ import {
   SettingsSection,
   SettingsSelect,
   ShellConfirm,
+  Toggle,
   TrashGlyph,
   UiIcon,
 } from '@hearthscale/ui';
@@ -27,15 +30,19 @@ import { formatBytes } from '../format.ts';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 import { FactRow, ToolRow } from '../Facts.tsx';
 import {
+  createGrant,
   deleteSessionsOfApp,
   disableApp,
   enableApp,
   getMarket,
   installMarketEntry,
+  listApps,
+  listGrants,
   listSchedules,
   listSessions,
   removeApp,
   revokeApp,
+  revokeGrant,
   setConnectorDisabled,
   attachConnector,
   detachConnector,
@@ -78,6 +85,8 @@ export function AppPage({
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [entries, setEntries] = useState<MarketEntry[]>([]);
+  const [apps, setApps] = useState<AppCatalogEntry[]>([]);
+  const [placements, setPlacements] = useState<Grant[]>([]);
   const [doomed, setDoomed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const { levels, enforced, set } = useLevels();
@@ -86,6 +95,10 @@ export function AppPage({
   const refresh = () => {
     void listSchedules().then((rows) => setSchedules(rows.filter((r) => r.app === id)));
     void listSessions().then((rows) => setSessions(rows.filter((s) => s.app === id)));
+    void listApps().then(setApps);
+    void listGrants().then((rows) =>
+      setPlacements(rows.filter((g) => g.capability === 'panel.place')),
+    );
   };
   useEffect(refresh, [id]);
   useEffect(() => {
@@ -119,6 +132,22 @@ export function AppPage({
   const offeredRecommends = unattachedRecommends.filter(
     (c) => !isInstalled(c) && entries.some((e) => e.id === c),
   );
+  /** Every panel another enabled app offers this one: `offersTo` is `*`
+   *  or a list that names this app. */
+  const offers = apps
+    .filter((a) => a.state === 'enabled' && a.manifest.id !== id)
+    .flatMap((a) =>
+      (a.manifest.contributes?.panels ?? [])
+        .filter((p) => p.offersTo === '*' || (p.offersTo ?? []).includes(id))
+        .map((p) => ({ provider: a.manifest, panel: p })),
+    );
+  /** The grant a placement is, found by the app that draws the panel and
+   *  the `<host app>/<panel>` it draws into. */
+  const placementOf = (provider: string, panel: string) =>
+    placements.find(
+      (g) =>
+        g.principal.kind === 'app' && g.principal.id === provider && g.subject === `${id}/${panel}`,
+    ) ?? null;
   const published = app.manifest.publishes
     ? (connectors.find((c) => c.config.transport.kind === 'app' && c.config.transport.app === id) ??
       null)
@@ -403,6 +432,82 @@ export function AppPage({
               />
             </div>
           ))}
+
+          <SettingsSection>Panels</SettingsSection>
+          {offers.length === 0 && (
+            <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '10px 2px' }}>
+              No other app offers a panel to this one.
+            </span>
+          )}
+          {offers.map(({ provider, panel }) => {
+            const placed = placementOf(provider.id, panel.id);
+            const label = `${provider.name} shows inside ${app.manifest.name}`;
+            const icon = panel.icon ?? provider.icon;
+            return (
+              <div
+                key={`${provider.id}/${panel.id}`}
+                className="hs-setrow"
+                data-row={`panel-${provider.id}/${panel.id}`}
+                style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 2px' }}
+              >
+                <span
+                  style={{
+                    display: 'grid',
+                    placeItems: 'center',
+                    width: 20,
+                    height: 20,
+                    color: 'var(--text)',
+                    flex: 'none',
+                  }}
+                >
+                  <AppIcon
+                    manifest={{ id: provider.id, ...(icon && { icon }) }}
+                    size={18}
+                    mark={<UiIcon name="app" size={18} />}
+                  />
+                </span>
+                <span
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 2,
+                    minWidth: 0,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: 'var(--fs-md)',
+                      fontWeight: 'var(--fw-strong)',
+                      color: 'var(--text)',
+                    }}
+                  >
+                    {panel.title}
+                  </span>
+                  <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>{label}</span>
+                </span>
+                <Toggle
+                  checked={placed !== null}
+                  aria-label={label}
+                  onChange={() =>
+                    void (
+                      placed
+                        ? revokeGrant(placed)
+                        : createGrant({
+                            principal: { kind: 'app', id: provider.id },
+                            capability: 'panel.place',
+                            subject: `${id}/${panel.id}`,
+                            label,
+                          })
+                    ).then(refresh)
+                  }
+                />
+              </div>
+            );
+          })}
+          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)', padding: '10px 2px' }}>
+            {'Revoking this app’s permissions also removes the panels it shows inside other apps.'}
+          </span>
         </>
       )}
 

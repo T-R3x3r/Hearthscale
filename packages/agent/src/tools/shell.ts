@@ -3,9 +3,11 @@
  * natively. Always mutating: a shell command can do anything, so every
  * call passes the consent gate and none gains a durable allow.
  *
- * `executeShell` is the one spawn path: the platform's sandboxed bash
- * builds fenced argv and runs it through the same capture, clipping and
- * spill machinery this plain tool uses.
+ * `executeShell` is the spawn path for the bash tool and for the platform's
+ * sandboxed bash, which builds fenced argv and runs it through the same
+ * capture, clipping and spill machinery this plain tool uses. It is not the
+ * only place the product starts a program: a patch and a pty carry neither
+ * this clipping nor this spill, and each spawns its own.
  *
  * On Windows commands run through Git Bash; the WSL stub in System32 is
  * never used.

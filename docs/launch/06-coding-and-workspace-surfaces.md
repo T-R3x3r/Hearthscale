@@ -921,6 +921,33 @@ reviewer governs the agent's `bash` tool and never the user's terminal.
    PATH and read the named error; run it on a repository with a patch over the cap
    and read the truncation sentence with the first files whole.
 
+   _2026-09-07:_ `git` writes a repository's top level with forward slashes on
+   Windows (`C:/Users/…`), so a root the picker offers never matches a path the
+   rest of the product spells with backslashes character for character. Every
+   comparison this plan makes across that boundary — a turn's changed paths
+   against a repository, a comment's file against a tab's filter — is made on
+   one separator.
+
+   _2026-09-07:_ `GET /vcs/repo` reads the top level with
+   `git rev-parse --show-toplevel` and the branch with `git branch
+   --show-current`, not with `rev-parse --abbrev-ref HEAD`: a repository with no
+   commits has no HEAD to resolve and is still a repository.
+
+   _2026-09-07:_ The three scopes are `git diff` (the working tree against the
+   index), `git diff --cached` and `git diff <base>...HEAD`. A file the agent
+   created and never added is in none of them, because it is in none of `git`'s
+   own answers either.
+
+   _2026-09-07:_ `loadFile` reads the working tree's file through
+   `GET /fs/read`, the same silent read the file panel uses. An unmodified run
+   is identical on both sides of a patch, so one file fills both gutters and a
+   rename's old path is never opened; the head cap that route reads under is the
+   bound on how far a run expands.
+
+   _2026-09-07:_ A scope with nothing in it answers an empty patch, which the
+   parser would report as "this is not a unified patch". The panel says
+   "Nothing has changed here yet." instead, and the parser is left for patches.
+
 5. **The turn link and review comments.** [agent]
    *Goal:* "Changed 3 files" opens those three files, and a line comment reaches
    the model.
@@ -939,6 +966,36 @@ reviewer governs the agent's `bash` tool and never the user's terminal.
    commented hunk moves, refresh the tab, and confirm the chip is gone rather than
    pointing at the wrong lines. Then ask for a change through `bash` and confirm
    the summary stays a plain sentence with no link.
+
+   _2026-09-07:_ The turn's one list is read from `ToolItem.wrote`, not from the
+   `path` argument. The core already resolves every `write` and `edit` against
+   the session's own root and records the absolute path it landed on
+   (`run.wrote`, `packages/agent/src/tools/files.ts`), and that list rides the
+   `tool_result` entry to the renderer, which holds no session cwd and could not
+   resolve a relative argument itself. It is therefore exact, and a call that
+   failed contributes nothing to the count.
+
+   _2026-09-07:_ The summary row already opens the calls it folds, so the
+   **sentence** is the link and the row keeps its own click. A turn with no
+   changed path in an offered repository draws the sentence with no link, which
+   is what a `bash`-only turn gets.
+
+   _2026-09-07:_ The repositories the picker offers are read once per window in
+   `apps/desktop/src/renderer/src/repos.ts` — the granted folders `git` answers
+   for — and again when the grants change, so the panel and the summary read one
+   list. `Shell.tsx` wraps `ChatView` in the `PlatformEvents.Provider` for that
+   second half, as it already wraps `RightPanel` and the settings view.
+
+   _2026-09-07:_ The words the user typed ride the prompt beside the blocks
+   rather than inside one. The plan's example carries "Please explain this
+   change." inside the tag because one comment is one message there; here one
+   message answers every chip on the composer. The tag, its three attributes and
+   the fenced excerpt are verbatim.
+
+   _2026-09-07:_ A comment is checked against the patch it was made in and no
+   other: a reading of a different repository, or one narrowed away from the
+   comment's file, leaves it standing rather than dropping a comment it cannot
+   see.
 
 6. **The pty and the terminal routes.** [agent]
    *Goal:* a working shell in the panel.
@@ -1019,6 +1076,49 @@ reviewer governs the agent's `bash` tool and never the user's terminal.
    *Verify:* by hand, including a `Ctrl+C` into a running command and a paste of
    a multi-line block.
 
+   _2026-09-07:_ **The convention is `Ctrl+Shift+C` to copy and `Ctrl+V` to
+   paste, and `Ctrl+C` is always the shell's interrupt.** Only copy needs code:
+   Chromium already writes the clipboard into the textarea xterm reads, so a
+   custom `Ctrl+V` arm pasted the block twice and is not written. The copy arm
+   also answers `Cmd+C`, because a Mac's own copy would take the empty textarea
+   instead of the grid's selection, and it calls `preventDefault` so the two
+   never race.
+
+   _2026-09-07:_ **A right-click on the grid is where the actions live** — Copy,
+   Paste, and "Send selection to the composer", the first and last dim without a
+   selection. It is the pointer path on every platform and the one home the
+   selection action needs, so no control is drawn over the grid itself.
+
+   _2026-09-07:_ `terminal.open` **opens or returns to the tab.** A shell is a
+   running process rather than a view, so the keystroke activates the terminal
+   tab the session already has instead of starting a second one; where the app
+   declares no `terminal` in `contributes.corePanels` it does nothing, exactly as
+   slice 2 left `tab.new` and `files.open`. The card is raised by the tab body's
+   own refusal, which is where slice 6 put it.
+
+   _2026-09-07:_ **A link in the terminal leaves the product.** The shell's other
+   panes open a link in the panel browser (`Shell.tsx`'s document listener), and
+   this plan names `openExternal` instead: what a program printed is an address
+   on the user's own machine, and it opens where the user's other addresses open.
+   `@xterm/addon-web-links` draws and activates it; the addon is published from
+   the xterm.js repository under the same notice, so `THIRD-PARTY-NOTICES.md`
+   names it and `@xterm/addon-fit` beside `@xterm/xterm` rather than repeating
+   the licence.
+
+   _2026-09-07:_ **A quote is held exactly as an attachment is**:
+   `SessionMemory.quotes`, one `FileChip` per selection beside the attachment
+   chips, named "`<shell>` · N lines" with the lines themselves as its tooltip.
+   On send each becomes a `<terminal_selection shell="…">` block with the lines
+   fenced, ahead of the typed prompt. The shell's name rides with it because the
+   agent's own shell is Git Bash and the panel's is PowerShell, which is the
+   difference this plan says to make visible rather than surprising.
+
+   _2026-09-07:_ **What a message consumes is not carried into the session it
+   creates.** `ensureSession` seeded the new session from the unsaved screen's
+   memory and cleared the draft alone, so a chip whose text had already been sent
+   stayed in the composer — the callbacks that clear it hold the old key. The
+   attachments and the quotes are cleared in that same statement.
+
 8. **Panel tabs survive a restart.** [agent]
    *Goal:* the tabs a user left open are there after a relaunch.
    *Changes:* `Shell.tsx` writes the per-session `PanelState` — `open`, `w`,
@@ -1038,6 +1138,41 @@ reviewer governs the agent's `bash` tool and never the user's terminal.
    the same three tabs, and find the terminal showing its exit code with a
    Restart control rather than a fresh prompt.
 
+   _2026-09-07:_ One record per key of `Shell.memory`, at
+   `shell:panel:<key>`. That map is keyed by session id **or** by
+   `new:<app>` for the session an app has not started yet, so the record
+   follows the same key, and `app/disabled` removes the `new:<app>` record
+   beside the `memory` entry plan 10 slice 2 already drops there. That prune
+   has landed, so this slice adds the `localStorage` half of both events and
+   nothing else.
+
+   _2026-09-07:_ **A restored terminal tab attaches through the stream, not
+   through `POST /terminal`.** That route opens a shell for an id the
+   platform does not hold (`terminal.ts`'s `open`), so a tab that posted
+   first would answer a relaunch with a fresh prompt — the one thing this
+   slice forbids. `GET /terminal/:id/stream` answers `404` for an id the
+   platform holds nothing under, which makes it the question the tab needs to
+   ask: a tab whose record carries `term` has run a shell before, so it
+   attaches and reads the answer. A shell that is still there — a `hearthp`
+   the client only attached to outlives the window — comes back live with its
+   scrollback in the `snapshot` frame; one that is gone leaves the tab in its
+   exited state. `subscribeTerminal` gains the callback that reports the
+   `404`.
+
+   _2026-09-07:_ A shell the platform no longer holds has **no exit code to
+   name**, so that tab reads "This shell exited when Hearthscale last
+   closed."; a shell that ended while the tab watched keeps "This shell
+   exited (code N)." from its `exited` frame or its snapshot. Both are one
+   `Notice` with a `GoldActionButton` over the foot of the grid rather than a
+   sheet over it, so the scrollback a shell left behind stays readable while
+   the sentence sits under it.
+
+   _2026-09-07:_ **Restart drops the id before it opens one.** A shell that
+   ended under this launch is still held with its scrollback, and
+   `POST /terminal` would answer that same ended snapshot, so the control
+   calls `DELETE /terminal/:id` first and then opens the same id in the same
+   folder.
+
 9. **`panel.place` minting.** [agent]
    *Goal:* one app's panel appears inside another's window.
    *Changes:* a **Panels** section on `settings/pages/App.tsx` beside Connectors,
@@ -1054,6 +1189,24 @@ reviewer governs the agent's `bash` tool and never the user's terminal.
    row leave the launcher; then revoke the providing app's permissions and watch
    the same row leave. The app that uses this seam at launch is plan 04's
    artifacts plugin.
+
+   _2026-09-07:_ Slice 6 landed the route, so this slice mints through
+   `createGrant` unchanged and adds nothing to `POST /grant`.
+
+   _2026-09-07:_ The launcher needed no new shape. `Shell.tsx` resolves each
+   `panel.place` grant whose subject names the selected app to the providing
+   app's manifest panel and hands it to `RightPanel` in the same list as the
+   app's own, so the `app:<providing id>/<panel id>` tab id, the providing
+   app's mark and the `RealmSlot` body are the ones that already existed. That
+   list is also the window's authority to draw the panel: a tab whose panel the
+   list no longer names reads "This panel is no longer placed here." rather than
+   the app's realm, so a revoked placement stops drawing in a tab that was
+   already open and in one a restart restores.
+
+   _2026-09-07:_ The section sits on the page of the app a panel is placed
+   **into**, while each grant's principal is the app that draws it, so the
+   sentence under the switches is about the app the row names and not the app
+   the page is about.
 
 10. **The reference app follows the product.** [agent]
     *Goal:* no second diff implementation anywhere in the repository.

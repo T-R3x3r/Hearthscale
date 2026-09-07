@@ -319,6 +319,61 @@ export const getLevel = () => api<LevelState>('/level');
 export const setLevel = (app: string | undefined, level: PermissionLevel | null) =>
   api<LevelState>('/level', { method: 'PUT', body: JSON.stringify({ app, level }) });
 
+/** A repository the user attached, as `git` reports it: its own top level,
+ *  which is what every later call names it by, and the branch checked out
+ *  there. */
+export interface RepoHead {
+  root: string;
+  branch: string;
+}
+
+/** The two words the root guard answers with, in the sentences a panel
+ *  shows; every other refusal already carries `git`'s own sentence. Each
+ *  one raised a `root` ask, which is what the reader answers. */
+const VCS_REFUSAL: Record<string, string> = {
+  'deny-read': 'This folder holds credentials or another program’s secrets.',
+  'outside-roots': 'This folder is outside every folder you have granted.',
+};
+
+/** The daemon's own sentence for a refusal, so a panel shows why rather
+ *  than a status code — a machine without `git` reads it. */
+async function vcs<T>(path: string): Promise<T> {
+  const res = await request(path);
+  const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!res.ok || !body) {
+    const refused = body?.error;
+    throw new Error((refused && VCS_REFUSAL[refused]) ?? refused ?? `${path}: HTTP ${res.status}`);
+  }
+  return body;
+}
+
+/** What `git` says about one folder, or `null` where it is in no
+ *  repository. */
+export async function getRepo(path: string): Promise<RepoHead | null> {
+  const answer = await vcs<{ root?: string; branch?: string }>(
+    `/vcs/repo?path=${encodeURIComponent(path)}`,
+  );
+  return answer.root === undefined ? null : { root: answer.root, branch: answer.branch ?? '' };
+}
+
+/** The branches a diff can be taken against, newest first. */
+export const getRefs = (root: string) =>
+  vcs<{ current: string; branches: string[] }>(`/vcs/refs?root=${encodeURIComponent(root)}`);
+
+/** One scope's patch. `truncated` says the cap cut it, and what came back
+ *  is then whole files up to the cut. */
+export function getDiff(source: {
+  root: string;
+  scope: 'working' | 'staged' | 'branch';
+  base?: string;
+  paths?: string[];
+}): Promise<{ patch: string; truncated: boolean }> {
+  const query = new URLSearchParams({ root: source.root, scope: source.scope });
+  if (source.base) query.set('base', source.base);
+  for (const path of source.paths ?? []) query.append('paths', path);
+  return vcs<{ patch: string; truncated: boolean }>(`/vcs/diff?${query.toString()}`);
+}
+
 /** What opening a terminal answered. A refusal carries the daemon's own
  *  word for it: the folder is outside every granted root, or the card that
  *  grants a shell there is open and unanswered. */
@@ -355,14 +410,24 @@ export const closeTerminal = (id: string) =>
 
 /** Reads one terminal's frames until the caller stops: the snapshot, then
  *  the output as it comes, then the exit. Over fetch, because EventSource
- *  cannot carry the Authorization header. */
-export function subscribeTerminal(id: string, onFrame: (frame: TerminalFrame) => void): () => void {
+ *  cannot carry the Authorization header. The stream answers only for an
+ *  id the platform holds, so `onGone` is how a caller learns that the
+ *  shell that id named is not there. */
+export function subscribeTerminal(
+  id: string,
+  onFrame: (frame: TerminalFrame) => void,
+  onGone: () => void,
+): () => void {
   const controller = new AbortController();
   void (async () => {
     const res = await fetch(`${harnessUrl}/terminal/${id}/stream`, {
       headers: { authorization: `Bearer ${token}` },
       signal: controller.signal,
     }).catch(() => null);
+    if (res?.status === 404) {
+      onGone();
+      return;
+    }
     if (!res?.ok || !res.body) return;
     const reader = res.body.getReader();
     const decoder = new TextDecoder();

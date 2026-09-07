@@ -1,12 +1,19 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { Terminal as Grid, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 
 export interface TerminalHandle {
   /** Writes what the shell sent into the grid, escape sequences and all. */
   write(data: string): void;
   /** Puts the caret in the grid, so the next keystroke goes to the shell. */
   focus(): void;
+  /** The text the pointer selected, empty when nothing is selected. */
+  selection(): string;
+  /** Puts the selection on the clipboard. */
+  copy(): void;
+  /** Reads the clipboard and types it as one paste, newlines and all. */
+  paste(): void;
 }
 
 export interface TerminalProps {
@@ -14,6 +21,8 @@ export interface TerminalProps {
   onData: (data: string) => void;
   /** The grid the shell should be told about, after every fit. */
   onResize: (cols: number, rows: number) => void;
+  /** An address the shell printed, clicked. */
+  onLink: (url: string) => void;
   /** A key that changes when the theme's tokens do, so the palette is read
    *  again. The values themselves come from the tokens in force. */
   paint: string;
@@ -79,6 +88,38 @@ function paletteOf(element: HTMLElement): ITheme {
 const fontSize = (element: HTMLElement): number =>
   parseFloat(getComputedStyle(element).getPropertyValue('--fs-mono')) || 11;
 
+function copySelection(term: Grid): void {
+  const text = term.getSelection();
+  if (text) void navigator.clipboard.writeText(text);
+}
+
+/** A paste is one write, so a block of commands reaches the shell whole and
+ *  bracketed-paste mode is honoured where the shell turned it on. */
+function pasteClipboard(term: Grid): void {
+  void navigator.clipboard.readText().then((text) => {
+    if (text) term.paste(text);
+  });
+}
+
+/**
+ * Copy is `Ctrl+Shift+C`, and `Cmd+C` where a Mac's own copy would take
+ * the empty textarea instead of the grid's selection. `Ctrl+C` is left
+ * alone, so it is always the running command's interrupt, and paste is
+ * left to the browser, which writes the clipboard into the textarea xterm
+ * already reads.
+ */
+function manners(term: Grid): (event: KeyboardEvent) => boolean {
+  return (event) => {
+    if (event.type !== 'keydown' || event.altKey) return true;
+    if (event.code === 'KeyC' && ((event.ctrlKey && event.shiftKey) || event.metaKey)) {
+      event.preventDefault();
+      copySelection(term);
+      return false;
+    }
+    return true;
+  };
+}
+
 /**
  * A terminal grid: `@xterm/xterm` inside our chrome, the way the browser
  * panel's `<webview>` is Chromium inside it. It draws what it is written
@@ -87,7 +128,7 @@ const fontSize = (element: HTMLElement): number =>
  * @category Shell
  */
 export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Terminal(
-  { onData, onResize, paint },
+  { onData, onResize, onLink, paint },
   ref,
 ) {
   const host = useRef<HTMLDivElement | null>(null);
@@ -95,12 +136,21 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
   const fit = useRef<FitAddon | null>(null);
   const data = useRef(onData);
   const resized = useRef(onResize);
+  const linked = useRef(onLink);
   data.current = onData;
   resized.current = onResize;
+  linked.current = onLink;
 
   useImperativeHandle(ref, () => ({
     write: (text: string) => grid.current?.write(text),
     focus: () => grid.current?.focus(),
+    selection: () => grid.current?.getSelection() ?? '',
+    copy: () => {
+      if (grid.current) copySelection(grid.current);
+    },
+    paste: () => {
+      if (grid.current) pasteClipboard(grid.current);
+    },
   }));
 
   useEffect(() => {
@@ -117,6 +167,10 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     });
     const addon = new FitAddon();
     term.loadAddon(addon);
+    // An address a program printed is a link the surface opens; the grid
+    // itself navigates nowhere.
+    term.loadAddon(new WebLinksAddon((_event, uri) => linked.current(uri)));
+    term.attachCustomKeyEventHandler(manners(term));
     term.open(element);
     addon.fit();
     grid.current = term;

@@ -225,6 +225,9 @@
     --diff-add-gutter: color-mix(in srgb, var(--ok) 30%, transparent);
     --diff-del: color-mix(in srgb, var(--bad) 16%, transparent);
     --diff-del-gutter: color-mix(in srgb, var(--bad) 30%, transparent);
+    /* The wash over a run of rows the user selected to comment on, which
+       carries the accent so it reads over either tint. */
+    --diff-pick: color-mix(in srgb, var(--accent) 26%, transparent);
     --accent-grad: radial-gradient(
       95% 130% at 50% 96%,
       #fff3c4 0%,
@@ -1405,6 +1408,11 @@
   }
   .hs-diff-row[data-kind='del'] {
     background: var(--diff-del);
+  }
+  /* Last of the row backgrounds, so a selected row keeps its wash over
+     either tint at the same specificity. */
+  .hs-diff-row[data-sel='1'] {
+    background: var(--diff-pick);
   }
   .hs-diff-no {
     flex: none;

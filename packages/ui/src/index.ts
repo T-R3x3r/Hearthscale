@@ -104,6 +104,7 @@ export {
   DiffView,
   parsePatch,
   type DiffLine,
+  type DiffSelection,
   type DiffViewProps,
   type Hunk,
   type ParsedPatch,

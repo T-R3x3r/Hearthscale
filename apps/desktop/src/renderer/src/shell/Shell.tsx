@@ -17,9 +17,11 @@ import {
 import { meetsModelRequirement } from '@hearthscale/contract';
 import type {
   AppCatalogEntry,
+  AppManifest,
   Ask,
   AskAnswer,
   ConnectorInfo,
+  Grant,
   InferenceCatalog,
   ModelCard,
   PlatformEvent,
@@ -72,6 +74,7 @@ import {
   getSession,
   listApps,
   listConnectors,
+  listGrants,
   listProjects,
   listSessions,
   patchProject,
@@ -85,8 +88,16 @@ import { previewKind } from '../artifacts.ts';
 import { baseName } from '../fileIcons.tsx';
 import { AppMainView } from './AppMainView.tsx';
 import { useBrowserDriver } from '../browserDriver.tsx';
-import { ChatView } from './ChatView.tsx';
-import { PANEL_DEFAULT, RightPanel, newTabId, type PanelState } from './RightPanel.tsx';
+import { ChatView, type TerminalQuote } from './ChatView.tsx';
+import {
+  PANEL_DEFAULT,
+  RightPanel,
+  newTabId,
+  type AppPanel,
+  type DiffSource,
+  type PanelState,
+} from './RightPanel.tsx';
+import type { ReviewComment } from '../review.ts';
 import { Sidebar, type DropTarget, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
 import {
@@ -146,16 +157,57 @@ function dropKey<T>(map: Record<string, T>, key: string): Record<string, T> {
   return rest;
 }
 
+/** Where one session's panel record lives, by the key its memory is under. */
+const PANEL_KEY = 'shell:panel:';
+
+/** The panel a relaunch brings back: the strip's shape, and the fields that
+ *  name each tab. A page's favicon, the agent-driven mark and everything a
+ *  live pty knows — its shell, its status, its scrollback — are read again
+ *  on attach, so none of them is written. */
+function panelRecord(panel: PanelState): string {
+  return JSON.stringify({
+    open: panel.open,
+    w: panel.w,
+    full: panel.full,
+    active: panel.active,
+    tabs: panel.tabs.map((tab) => ({
+      id: tab.id,
+      kind: tab.kind,
+      title: tab.title,
+      path: tab.path,
+      url: tab.url,
+      source: tab.source,
+      term: tab.term,
+    })),
+  });
+}
+
+function storedPanel(key: string): PanelState | null {
+  const raw = localStorage.getItem(PANEL_KEY + key);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as PanelState;
+  } catch {
+    return null;
+  }
+}
+
 interface SessionMemory {
   draft?: string;
   /** Files handed to the next message as context, by absolute path. */
   attached?: string[];
+  /** Terminal selections riding with the next message as quoted text. */
+  quotes?: TerminalQuote[];
+  /** Diff lines the user commented on, riding with the next message as
+   *  review blocks. */
+  comments?: ReviewComment[];
   model?: string;
   panel?: PanelState;
 }
 
 export function Shell() {
   const [apps, setApps] = useState<AppCatalogEntry[]>([]);
+  const [placements, setPlacements] = useState<Grant[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [catalog, setCatalog] = useState<InferenceCatalog | null>(null);
   const [collapsed, setCollapsed] = useState(
@@ -228,6 +280,14 @@ export function Shell() {
     return list;
   }, []);
 
+  // Which app draws a panel inside which window: one `panel.place` grant
+  // per placement, whose subject is `<host app>/<panel>`.
+  const refreshPlacements = useCallback(() => {
+    void listGrants()
+      .then((rows) => setPlacements(rows.filter((g) => g.capability === 'panel.place')))
+      .catch(() => {});
+  }, []);
+
   // The merged catalogue is the platform's to serve: every provider and
   // every card it holds, whatever state each provider is in.
   const refreshModels = useCallback(async () => {
@@ -279,14 +339,19 @@ export function Shell() {
           setSessions((rows) => rows.filter((r) => r.id !== event.sessionId));
           setUnread((s) => dropFrom(s, event.sessionId));
           setMemory((m) => dropKey(m, event.sessionId));
+          localStorage.removeItem(PANEL_KEY + event.sessionId);
         }
-        if (event.type === 'app/disabled') setMemory((m) => dropKey(m, `new:${event.app}`));
+        if (event.type === 'app/disabled') {
+          setMemory((m) => dropKey(m, `new:${event.app}`));
+          localStorage.removeItem(`${PANEL_KEY}new:${event.app}`);
+        }
         if (event.type === 'project/changed') {
           void listProjects()
             .then(setProjects)
             .catch(() => {});
         }
         if (event.type === 'connector/status') refreshConnectors();
+        if (event.type === 'grant/changed') refreshPlacements();
         if (event.type === 'model/residency' || event.type === 'provider/changed') {
           void refreshModels();
         }
@@ -329,13 +394,14 @@ export function Shell() {
       onReconnect: () => {
         void refreshSessions();
         void refreshModels();
+        refreshPlacements();
         void getHello()
           .then((hello) => setRunning(new Set(hello.running ?? [])))
           .catch(() => {});
         for (const listener of listeners.current) listener({ type: 'resync' });
       },
     });
-  }, [refreshSessions, refreshModels]);
+  }, [refreshSessions, refreshModels, refreshPlacements]);
 
   const subscribeTurn = useCallback((fn: (event: PlatformEvent) => void) => {
     listeners.current.add(fn);
@@ -372,6 +438,7 @@ export function Shell() {
           const catalog = await listApps();
           setApps(catalog);
           refreshConnectors();
+          refreshPlacements();
           setProjects(await listProjects());
           setRunning(new Set((await getHello()).running ?? []));
           setUnread((s) => new Set([...s].filter((id) => list.some((row) => row.id === id))));
@@ -391,7 +458,7 @@ export function Shell() {
       }
       await refreshModels();
     })();
-  }, [refreshSessions, refreshModels]);
+  }, [refreshSessions, refreshModels, refreshPlacements]);
 
   useEffect(() => {
     localStorage.setItem('shell:collapsed', String(collapsed));
@@ -522,6 +589,15 @@ export function Shell() {
       return { ...m, [memKey]: { ...cur, attached: [...attached, path] } };
     });
 
+  /** A selection the terminal panel handed over: it waits in the composer
+   *  as a chip and rides the next prompt as quoted text. */
+  const quoteSelection = (shell: string, text: string) =>
+    setMemory((m) => {
+      const cur = m[memKey] ?? {};
+      const quote = { id: crypto.randomUUID().slice(0, 8), shell, text };
+      return { ...m, [memKey]: { ...cur, quotes: [...(cur.quotes ?? []), quote] } };
+    });
+
   const pickFiles = async () => {
     for (const path of await window.hearthscale.pick('files')) attachFile(path);
   };
@@ -555,6 +631,31 @@ export function Shell() {
       const cur = m[memKey] ?? {};
       return { ...m, [memKey]: { ...cur, panel: { ...(cur.panel ?? PANEL_DEFAULT), ...patch } } };
     });
+
+  // The tabs a session was left with: read once, when it is first on
+  // screen after a launch, because every later read would answer the
+  // writer below rather than the record the last run wrote.
+  const panelsRead = useRef(new Set<string>());
+  useEffect(() => {
+    if (panelsRead.current.has(memKey)) return;
+    panelsRead.current.add(memKey);
+    const stored = storedPanel(memKey);
+    if (stored) {
+      setMemory((m) => ({ ...m, [memKey]: { ...(m[memKey] ?? {}), panel: stored } }));
+    }
+  }, [memKey]);
+
+  // The panel is one window's view state, which is what localStorage
+  // holds. Debounced, because dragging the edge moves the width on every
+  // frame and a driven tab navigates on the agent's own pace.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      for (const [key, held] of Object.entries(memory)) {
+        if (held.panel) localStorage.setItem(PANEL_KEY + key, panelRecord(held.panel));
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [memory]);
   // Opening the panel lands on a tab that is already open; the chooser
   // shows only when there is none.
   const togglePanel = () =>
@@ -576,6 +677,17 @@ export function Shell() {
         ...panel.tabs,
         { id, kind: previewKind(path) ? 'preview' : 'files', title: baseName(path), path },
       ],
+      active: id,
+    });
+  };
+
+  // The turn summary's own click: one diff tab over the repository the
+  // turn changed files in, narrowed to those files.
+  const openDiff = (source: DiffSource) => {
+    const id = newTabId();
+    patchPanel({
+      open: true,
+      tabs: [...panel.tabs, { id, kind: 'diff', title: 'Diff', source }],
       active: id,
     });
   };
@@ -632,6 +744,21 @@ export function Shell() {
         patchPanel({
           open: true,
           tabs: [...panel.tabs, { id, kind: 'files', title: 'Files' }],
+          active: id,
+        });
+      } else if (command === 'terminal.open') {
+        if (!declared.includes('terminal')) return;
+        // A shell is a running process, not a view: the keystroke returns
+        // to the one this session already has rather than starting another.
+        const open = panel.tabs.find((t) => t.kind === 'terminal');
+        if (open) {
+          patchPanel({ open: true, active: open.id });
+          return;
+        }
+        const id = newTabId();
+        patchPanel({
+          open: true,
+          tabs: [...panel.tabs, { id, kind: 'terminal', title: 'Terminal' }],
           active: id,
         });
       }
@@ -696,6 +823,32 @@ export function Shell() {
   const appName = shellApp?.name ?? selAppId;
   const appLogo = shellApp?.logo;
   const appHasSessions = shellApp?.sessions === 'many';
+
+  // The panels this window offers: the app's own, then every panel a
+  // `panel.place` grant put inside it, which the app that holds the grant
+  // draws in its own realm.
+  const appPanels: AppPanel[] = useMemo(() => {
+    if (!selApp) return [];
+    // A panel is marked by the app it belongs to: its own drawing where
+    // the manifest names one, the app's otherwise.
+    const row = (manifest: AppManifest, panel: { id: string; title: string; icon?: string }) => {
+      const icon = panel.icon ?? manifest.icon;
+      return { app: manifest.id, id: panel.id, title: panel.title, ...(icon && { icon }) };
+    };
+    const own = (selApp.manifest.contributes?.panels ?? []).map((p) => row(selApp.manifest, p));
+    const placed = placements.flatMap((grant) => {
+      const principal = grant.principal;
+      if (principal.kind !== 'app') return [];
+      const cut = grant.subject.indexOf('/');
+      if (grant.subject.slice(0, cut) !== selApp.manifest.id) return [];
+      const provider = apps.find((a) => a.manifest.id === principal.id && a.state === 'enabled');
+      const panel = provider?.manifest.contributes?.panels?.find(
+        (p) => p.id === grant.subject.slice(cut + 1),
+      );
+      return provider && panel ? [row(provider.manifest, panel)] : [];
+    });
+    return [...own, ...placed];
+  }, [selApp, apps, placements]);
 
   /** One app's own mark, wherever a row names an app the rail does not. */
   const markOf = useCallback(
@@ -875,9 +1028,21 @@ export function Shell() {
     const s = await createSession(selAppId, pendingProject);
     setPendingProject(null);
     await refreshSessions();
-    // What the unsaved screen carried — model, panel — is
-    // the new session's, so the send that creates it changes nothing.
-    setMemory((m) => ({ ...m, [s.id]: { ...(m[`new:${selAppId}`] ?? {}), draft: '' } }));
+    // What the unsaved screen carried — model, panel — is the new
+    // session's, so the send that creates it changes nothing. The draft,
+    // the attachments, the quotes and the review comments ride that message
+    // and are consumed by it, so none of them is carried into the session
+    // it opens.
+    setMemory((m) => ({
+      ...m,
+      [s.id]: {
+        ...(m[`new:${selAppId}`] ?? {}),
+        draft: '',
+        attached: [],
+        quotes: [],
+        comments: [],
+      },
+    }));
     setSelSession(s.id);
     return s.id;
   };
@@ -1262,37 +1427,48 @@ export function Shell() {
                 >
                   <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
                     {showChat ? (
-                      <ChatView
-                        sessionId={selSession}
-                        draft={mem.draft ?? ''}
-                        onDraftChange={(text) => patchMem({ draft: text })}
-                        attached={mem.attached ?? []}
-                        onAttachedChange={(paths) => patchMem({ attached: paths })}
-                        ensureSession={ensureSession}
-                        subscribeTurn={subscribeTurn}
-                        model={mem.model ?? session?.model}
-                        contextTokens={contextTokens}
-                        onCtxClick={(e) => openMenu('ctx', e)}
-                        onPlusClick={(e) => {
-                          refreshConnectors();
-                          refreshHarness(selSession);
-                          openMenu('plus', e);
-                        }}
-                        onOpenSession={(id) => void openCreated(id)}
-                        onOpenArtifact={openArtifact}
-                        forkedFrom={forkedFrom}
-                        subagents={subagents}
-                        toolIcons={toolIcons}
-                        onContextPct={setCtxPct}
-                        serverAsk={
-                          globalAsk ? (
-                            <GlobalAskBody
-                              ask={globalAsk}
-                              onAnswer={(answer) => void answerAsk(globalAsk.id, answer)}
-                            />
-                          ) : null
-                        }
-                      />
+                      // The transcript reads the stream for the state
+                      // another surface can change: a folder attached
+                      // outside this view is a repository its turn
+                      // summaries can open.
+                      <PlatformEvents.Provider value={subscribeTurn}>
+                        <ChatView
+                          sessionId={selSession}
+                          draft={mem.draft ?? ''}
+                          onDraftChange={(text) => patchMem({ draft: text })}
+                          attached={mem.attached ?? []}
+                          onAttachedChange={(paths) => patchMem({ attached: paths })}
+                          quotes={mem.quotes ?? []}
+                          onQuotesChange={(quotes) => patchMem({ quotes })}
+                          comments={mem.comments ?? []}
+                          onCommentsChange={(comments) => patchMem({ comments })}
+                          onOpenDiff={openDiff}
+                          ensureSession={ensureSession}
+                          subscribeTurn={subscribeTurn}
+                          model={mem.model ?? session?.model}
+                          contextTokens={contextTokens}
+                          onCtxClick={(e) => openMenu('ctx', e)}
+                          onPlusClick={(e) => {
+                            refreshConnectors();
+                            refreshHarness(selSession);
+                            openMenu('plus', e);
+                          }}
+                          onOpenSession={(id) => void openCreated(id)}
+                          onOpenArtifact={openArtifact}
+                          forkedFrom={forkedFrom}
+                          subagents={subagents}
+                          toolIcons={toolIcons}
+                          onContextPct={setCtxPct}
+                          serverAsk={
+                            globalAsk ? (
+                              <GlobalAskBody
+                                ask={globalAsk}
+                                onAnswer={(answer) => void answerAsk(globalAsk.id, answer)}
+                              />
+                            ) : null
+                          }
+                        />
+                      </PlatformEvents.Provider>
                     ) : selAppId ? (
                       <AppMainView app={selAppId} kind={mainKind} />
                     ) : (
@@ -1318,21 +1494,13 @@ export function Shell() {
                         state={panel}
                         appId={selApp!.manifest.id}
                         corePanels={selApp?.manifest.contributes?.corePanels ?? []}
-                        appPanels={(selApp?.manifest.contributes?.panels ?? []).map((p) => {
-                          // A panel is marked by the app it belongs to: its
-                          // own drawing where the manifest names one, the
-                          // app's otherwise.
-                          const icon = p.icon ?? selApp!.manifest.icon;
-                          return {
-                            app: selApp!.manifest.id,
-                            id: p.id,
-                            title: p.title,
-                            ...(icon && { icon }),
-                          };
-                        })}
+                        appPanels={appPanels}
                         onChange={patchPanel}
                         onResizing={setRdrag}
                         onAttach={attachFile}
+                        onQuote={quoteSelection}
+                        comments={mem.comments ?? []}
+                        onComments={(comments) => patchMem({ comments })}
                         onFileMenu={(path, e) => {
                           setMenuFile(path);
                           openMenu('file', e);

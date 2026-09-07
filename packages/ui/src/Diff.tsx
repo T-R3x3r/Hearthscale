@@ -7,8 +7,9 @@
  * never guessed at.
  *
  * `<DiffView>` draws unified rows only: two gutters, a sticky header per
- * file, collapse from that header and from the toolbar, and "N unmodified
- * lines" runs that expand in place. Rows are windowed per file with the same
+ * file, collapse from that header and from the toolbar, "N unmodified
+ * lines" runs that expand in place, and a run of a hunk's own rows the user
+ * selects to comment on. Rows are windowed per file with the same
  * prefix-sum recipe the sidebar and the file tree use, over the same height
  * constants the rows are painted at, so the scroll range and the rendered
  * geometry are one number.
@@ -177,7 +178,11 @@ const OVERSCAN = 12;
 const GUTTER = 44;
 
 type Row =
-  | { kind: 'line'; line: DiffLine }
+  /** `at` is the row's place among its file's hunk lines, and `header` the
+   *  hunk it sits under; a row expanded out of an unmodified run belongs to
+   *  no hunk and carries neither, which is what keeps a comment quoting the
+   *  patch alone. */
+  | { kind: 'line'; line: DiffLine; at?: number; header?: string }
   /** An unmodified run before the hunk at `at`, starting at line `oldNo` of
    *  the old file and `newNo` of the new one. `refused` is why its text
    *  would not load. */
@@ -211,6 +216,7 @@ function rowsOf(file: PatchFile, runs: Map<string, Run>): Row[] {
   const rows: Row[] = [];
   let oldNext = 1;
   let newNext = 1;
+  let nth = 0;
   file.hunks.forEach((hunk, at) => {
     const count = Math.max(hunk.oldStart - oldNext, hunk.newStart - newNext);
     const run = runs.get(runKey(file.path, at));
@@ -225,11 +231,20 @@ function rowsOf(file: PatchFile, runs: Map<string, Run>): Row[] {
         newNo: newNext,
         ...(run === undefined ? {} : { refused: run }),
       });
-    for (const line of hunk.lines) rows.push({ kind: 'line', line });
+    for (const line of hunk.lines)
+      rows.push({ kind: 'line', line, at: nth++, header: hunk.header });
     oldNext = hunk.oldStart + hunk.lines.filter((line) => line.kind !== 'add').length;
     newNext = hunk.newStart + hunk.lines.filter((line) => line.kind !== 'del').length;
   });
   return rows;
+}
+
+/** A run of one file's hunk rows, as the user selected them. */
+export interface DiffSelection {
+  file: PatchFile;
+  /** The hunk header the first selected row sits under. */
+  header: string;
+  lines: DiffLine[];
 }
 
 export interface DiffViewProps {
@@ -238,6 +253,9 @@ export interface DiffViewProps {
   /** The whole text of the file at `path`, so an unmodified run can be
    *  expanded in place. `oldPath` names where a rename came from. */
   loadFile: (path: string, oldPath?: string) => Promise<string>;
+  /** Takes the selected rows. Without it the rows do not select: a view
+   *  nobody can comment through offers no selection. */
+  onComment?: (selection: DiffSelection) => void;
 }
 
 /**
@@ -245,16 +263,20 @@ export interface DiffViewProps {
  * colouring are not drawn here.
  * @category Shell
  */
-export function DiffView({ patch, loadFile }: DiffViewProps) {
+export function DiffView({ patch, loadFile, onComment }: DiffViewProps) {
   const parsed = useMemo(() => parsePatch(patch), [patch]);
   const [runs, setRuns] = useState<Map<string, Run>>(new Map());
   const [shut, setShut] = useState<Set<string>>(new Set());
+  /** The selected run, in one file, by the place of its first and last row
+   *  among that file's hunk lines. */
+  const [pick, setPick] = useState<{ path: string; from: number; to: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: 0, height: 0 });
 
   useEffect(() => {
     setRuns(new Map());
     setShut(new Set());
+    setPick(null);
   }, [patch]);
 
   useEffect(() => {
@@ -319,6 +341,31 @@ export function DiffView({ patch, loadFile }: DiffViewProps) {
 
   const files = parsed.kind === 'files' ? parsed.files : [];
   const allShut = files.length > 0 && shut.size === files.length;
+  const picked = pick ? Math.abs(pick.to - pick.from) + 1 : 0;
+
+  const comment = () => {
+    const file = files.find((each) => each.path === pick?.path);
+    if (!pick || !file || !onComment) return;
+    const from = Math.min(pick.from, pick.to);
+    const to = Math.max(pick.from, pick.to);
+    // The run is quoted under the header of the hunk its first row sits
+    // in, which is the one place a reader can put the excerpt back.
+    const lines: DiffLine[] = [];
+    let header = '';
+    for (const hunk of file.hunks) {
+      if (!header && from < lines.length + hunk.lines.length) header = hunk.header;
+      lines.push(...hunk.lines);
+    }
+    onComment({ file, header, lines: lines.slice(from, to + 1) });
+    setPick(null);
+  };
+
+  /** A click selects one row; a shift-click stretches the run to it, and a
+   *  run never leaves the file it started in. */
+  const select = (path: string, at: number, extend: boolean) =>
+    setPick((was) =>
+      extend && was?.path === path ? { ...was, to: at } : { path, from: at, to: at },
+    );
 
   return (
     <div
@@ -338,6 +385,16 @@ export function DiffView({ patch, loadFile }: DiffViewProps) {
               deletions={files.reduce((sum, file) => sum + file.deletions, 0)}
             />
             <span style={{ flex: 1 }} />
+            {picked > 0 && onComment && (
+              <>
+                <span style={{ color: 'var(--dim)' }}>
+                  {picked} {picked === 1 ? 'line' : 'lines'}
+                </span>
+                <span className="hs-hovbox-ink hs-diff-act" onClick={comment}>
+                  Comment
+                </span>
+              </>
+            )}
             <span
               className="hs-hovbox-ink hs-diff-act"
               onClick={() => setShut(allShut ? new Set() : new Set(files.map((f) => f.path)))}
@@ -405,7 +462,32 @@ export function DiffView({ patch, loadFile }: DiffViewProps) {
                         <span className="hs-diff-hunk">{row.header}</span>
                       </div>
                     ) : (
-                      <div key={`${first + at}`} className="hs-diff-row" data-kind={row.line.kind}>
+                      <div
+                        key={`${first + at}`}
+                        className="hs-diff-row"
+                        data-kind={row.line.kind}
+                        data-sel={
+                          pick?.path === file.path &&
+                          row.at !== undefined &&
+                          row.at >= Math.min(pick.from, pick.to) &&
+                          row.at <= Math.max(pick.from, pick.to)
+                            ? '1'
+                            : '0'
+                        }
+                        onMouseDown={
+                          onComment && row.at !== undefined
+                            ? (e) => {
+                                // A shift-click would otherwise paint the
+                                // browser's own text selection over the run.
+                                if (e.shiftKey) e.preventDefault();
+                                select(file.path, row.at!, e.shiftKey);
+                              }
+                            : undefined
+                        }
+                        style={
+                          onComment && row.at !== undefined ? { cursor: 'pointer' } : undefined
+                        }
+                      >
                         <span className="hs-diff-no" style={{ width: GUTTER }}>
                           {row.line.oldNo ?? ''}
                         </span>

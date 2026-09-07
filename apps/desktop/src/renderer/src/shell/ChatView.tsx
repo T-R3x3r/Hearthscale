@@ -30,6 +30,7 @@ import type { Ask, ChatMessage, PlatformEvent, SessionEntry } from '@hearthscale
 import {
   ArtifactCard,
   AttachPlusGlyph,
+  BranchGlyph,
   ChatIcon,
   ChevronDownGlyph,
   ChevronRightGlyph,
@@ -45,6 +46,7 @@ import {
   SendGlyph,
   SessionStatusGlyph,
   ShellConfirm,
+  TerminalGlyph,
   UnknownPart,
   type ArtifactKind,
   type ChatIconName,
@@ -60,11 +62,15 @@ import {
   listAsks,
   sendMessage,
   setLeaf,
+  type RepoHead,
 } from '../api.ts';
 import { artifactKind } from '../artifacts.ts';
 import { baseName, SystemIcon, usePictureOf } from '../fileIcons.tsx';
 import { MARKDOWN_COMPONENTS } from '../markdown.tsx';
+import { useRepos } from '../repos.ts';
+import { reviewBlock, type ReviewComment } from '../review.ts';
 import { ComposerMenu } from './ComposerMenu.tsx';
+import type { DiffSource } from './RightPanel.tsx';
 import { mentionsIn, triggerAt } from './composer-trigger.ts';
 
 /** The pitch one mark occupies on the rail at rest, and the tightest it
@@ -382,6 +388,49 @@ function baseNameOf(path: string): string {
   );
 }
 
+/** The absolute paths a settled turn changed. The platform resolves every
+ *  `write` and `edit` against the session's own root and records the path
+ *  it landed on, so the count the summary shows and the files the diff tab
+ *  opens are one list and can never disagree. A `bash` command records
+ *  none: the core keeps no before-and-after for a shell edit. */
+function changedPaths(tools: ToolItem[]): string[] {
+  const paths = new Set<string>();
+  for (const tool of tools) {
+    if (actionOf(tool.name) !== 'edit') continue;
+    for (const path of tool.wrote ?? []) paths.add(path);
+  }
+  return [...paths];
+}
+
+/** A path with one separator and no trailing one, which is how two paths
+ *  from different sides of the product are compared. */
+function slashed(path: string): string {
+  return path.replace(/\\/g, '/').replace(/\/+$/, '');
+}
+
+function within(root: string, path: string): boolean {
+  return slashed(path)
+    .toLowerCase()
+    .startsWith(`${slashed(root).toLowerCase()}/`);
+}
+
+/** The repository the picker offers that holds the turn's changed files,
+ *  and those files as `git` names them inside it. A turn whose changes lie
+ *  in no offered repository has none, and its summary stays a sentence. */
+function turnDiff(changed: string[], repos: RepoHead[]): DiffSource | null {
+  for (const repo of repos) {
+    const inside = changed.filter((path) => within(repo.root, path));
+    if (inside.length > 0) {
+      return {
+        root: repo.root,
+        scope: 'working',
+        paths: inside.map((path) => slashed(path).slice(slashed(repo.root).length + 1)),
+      };
+    }
+  }
+  return null;
+}
+
 /** What a settled turn did, counted by kind: "Read 3 files and ran a
  *  command". Files count once however many calls touched them. */
 type ToolAction = 'read' | 'edit' | 'command' | 'browse' | 'image' | 'other';
@@ -422,7 +471,7 @@ function summaryIcon(tools: ToolItem[], declared: Record<string, ChatIconName>):
   return marks.size === 1 && only ? only : 'hammer';
 }
 
-function turnSummary(tools: ToolItem[]): string {
+function turnSummary(tools: ToolItem[], changed: string[]): string {
   const order: ToolAction[] = [];
   const counts = new Map<ToolAction, number>();
   const subjects = new Map<ToolAction, Set<string>>();
@@ -430,7 +479,7 @@ function turnSummary(tools: ToolItem[]): string {
     const action = actionOf(tool.name);
     if (!counts.has(action)) order.push(action);
     counts.set(action, (counts.get(action) ?? 0) + 1);
-    if (action === 'read' || action === 'edit') {
+    if (action === 'read') {
       const subject = subjectOf(tool.name, tool.arguments);
       if (subject) {
         const seen = subjects.get(action) ?? new Set<string>();
@@ -441,7 +490,7 @@ function turnSummary(tools: ToolItem[]): string {
   }
   const parts = order.map((action) => {
     const noun = ACTION_NOUN[action];
-    const distinct = subjects.get(action)?.size;
+    const distinct = action === 'edit' ? changed.length : subjects.get(action)?.size;
     const n = distinct && distinct > 0 ? distinct : (counts.get(action) ?? 0);
     return `${noun.verb} ${n} ${n === 1 ? noun.one : noun.many}`;
   });
@@ -531,6 +580,27 @@ function entriesToMessages(entries: SessionEntry[]): ChatMessage[] {
   return messages;
 }
 
+/** Output a person selected in a terminal and sent to the composer: the
+ *  shell that printed it, because the agent's own shell is a different one,
+ *  and the lines as they were on the screen. */
+export interface TerminalQuote {
+  id: string;
+  shell: string;
+  text: string;
+}
+
+/** How much a quote's chip says it carries. */
+function lineCount(text: string): string {
+  const lines = text.split('\n').length;
+  return lines === 1 ? '1 line' : `${lines} lines`;
+}
+
+/** A quote as it reaches the model: the lines fenced, under the name of the
+ *  shell that printed them. */
+function quoteBlock(quote: TerminalQuote): string {
+  return `<terminal_selection shell="${quote.shell}">\n\`\`\`\n${quote.text}\n\`\`\`\n</terminal_selection>`;
+}
+
 export interface ChatViewProps {
   sessionId: string | null;
   draft: string;
@@ -538,6 +608,15 @@ export interface ChatViewProps {
   /** Files riding with the next message, by absolute path. */
   attached: string[];
   onAttachedChange: (paths: string[]) => void;
+  /** Terminal selections riding with the next message as quoted text. */
+  quotes: TerminalQuote[];
+  onQuotesChange: (quotes: TerminalQuote[]) => void;
+  /** Diff lines the user commented on, riding with the next message as
+   *  review blocks. */
+  comments: ReviewComment[];
+  onCommentsChange: (comments: ReviewComment[]) => void;
+  /** Opens the diff panel over a turn's changed files. */
+  onOpenDiff: (source: DiffSource) => void;
   /** Creates the session on first send and returns its id. */
   ensureSession: () => Promise<string>;
   /** Opens a session this view created — a fork — in the shell. */
@@ -682,6 +761,9 @@ export function ChatView(props: ChatViewProps) {
   const [turnError, setTurnError] = useState<string | null>(null);
   const [openWorked, setOpenWorked] = useState<Record<string, boolean>>({});
   const [openCall, setOpenCall] = useState<Record<string, boolean>>({});
+  /** The repositories the diff panel offers: a turn that changed files in
+   *  one of them says so with a link. */
+  const { repos } = useRepos();
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   // Deltas arrive per token; the reply re-parses as markdown on every state
@@ -955,7 +1037,7 @@ export function ChatView(props: ChatViewProps) {
   };
 
   const sendText = async (text: string) => {
-    if (!text.trim() && !props.attached.length) return;
+    if (!text.trim() && !props.attached.length && !props.comments.length) return;
     const attach = [
       ...props.attached,
       ...(props.sessionId ? await resolveMentions(props.sessionId, text) : []),
@@ -963,7 +1045,13 @@ export function ChatView(props: ChatViewProps) {
     const id = props.sessionId ?? (await props.ensureSession());
     props.onDraftChange('');
     props.onAttachedChange([]);
-    await post(id, text, attach, leafId());
+    props.onQuotesChange([]);
+    props.onCommentsChange([]);
+    const quoted = props.quotes.map(quoteBlock).join('\n');
+    // A comment is not a message of its own: it rides the prompt as the
+    // lines it quotes, and the words the user typed answer all of them.
+    const reviewed = props.comments.map(reviewBlock).join('\n');
+    await post(id, [quoted, text, reviewed].filter(Boolean).join('\n\n'), attach, leafId());
   };
 
   const isTree = (e: SessionEntry): e is SessionEntry & { parentId: string | null } =>
@@ -1255,6 +1343,8 @@ export function ChatView(props: ChatViewProps) {
         onToggleCall={toggleCall}
         onFork={locked ? null : () => void fork(turn.id)}
         onOpenArtifact={props.onOpenArtifact}
+        onOpenDiff={props.onOpenDiff}
+        repos={repos}
         toolIcons={props.toolIcons}
       />
     );
@@ -1445,6 +1535,14 @@ export function ChatView(props: ChatViewProps) {
                   onDetach={(path) =>
                     props.onAttachedChange(props.attached.filter((p) => p !== path))
                   }
+                  quotes={props.quotes}
+                  onDropQuote={(id) =>
+                    props.onQuotesChange(props.quotes.filter((q) => q.id !== id))
+                  }
+                  comments={props.comments}
+                  onDropComment={(at) =>
+                    props.onCommentsChange(props.comments.filter((_, n) => n !== at))
+                  }
                   onSend={() => void sendText(props.draft)}
                   running={running}
                   onStop={() => {
@@ -1481,6 +1579,10 @@ function Composer({
   onDraftChange,
   attached,
   onDetach,
+  quotes,
+  onDropQuote,
+  comments,
+  onDropComment,
   onSend,
   running,
   onStop,
@@ -1495,6 +1597,11 @@ function Composer({
   onDraftChange: (text: string) => void;
   attached: string[];
   onDetach: (path: string) => void;
+  quotes: TerminalQuote[];
+  onDropQuote: (id: string) => void;
+  comments: ReviewComment[];
+  /** Drops the comment at that place in the list. */
+  onDropComment: (at: number) => void;
   onSend: () => void;
   running: boolean;
   onStop: () => void;
@@ -1559,7 +1666,7 @@ function Composer({
             pointerEvents: 'none',
           }}
         />
-        {attached.length > 0 && (
+        {(attached.length > 0 || quotes.length > 0 || comments.length > 0) && (
           <div
             className="hs-scroll"
             style={{
@@ -1571,6 +1678,24 @@ function Composer({
               overflow: 'hidden auto',
             }}
           >
+            {quotes.map((quote) => (
+              <FileChip
+                key={quote.id}
+                mark={<TerminalGlyph size={13} />}
+                name={`${quote.shell} · ${lineCount(quote.text)}`}
+                title={quote.text}
+                onRemove={() => onDropQuote(quote.id)}
+              />
+            ))}
+            {comments.map((comment, at) => (
+              <FileChip
+                key={`${comment.file}:${comment.range}`}
+                mark={<BranchGlyph size={13} />}
+                name={`${baseName(comment.file)} ${comment.range}`}
+                title={[comment.file, comment.header, ...comment.lines].join('\n')}
+                onRemove={() => onDropComment(at)}
+              />
+            ))}
             {attached.map((path) => (
               <FileChip
                 key={path}
@@ -1953,6 +2078,8 @@ const AssistantTurn = memo(function AssistantTurn({
   onToggleCall,
   onFork,
   onOpenArtifact,
+  onOpenDiff,
+  repos,
   toolIcons,
 }: {
   turn: ShellMsg;
@@ -1966,9 +2093,15 @@ const AssistantTurn = memo(function AssistantTurn({
   /** Forks a new session from this reply; null while the turn runs. */
   onFork: (() => void) | null;
   onOpenArtifact: (path: string) => void;
+  /** Opens the files this turn changed, in the repository they sit in. */
+  onOpenDiff: (source: DiffSource) => void;
+  /** The repositories the diff panel's picker offers. */
+  repos: RepoHead[];
   toolIcons: Record<string, ChatIconName>;
 }) {
   const tools = turn.tools;
+  const changed = changedPaths(tools);
+  const diff = turnDiff(changed, repos);
   const timed = turn.running ? startedAt !== null : turn.workedMs !== undefined;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
@@ -2029,8 +2162,25 @@ const AssistantTurn = memo(function AssistantTurn({
             >
               <ChatIcon name={summaryIcon(tools, toolIcons)} />
             </span>
-            <span className="hs-inkmut" style={{ fontSize: 'var(--fs-md)', userSelect: 'none' }}>
-              {turnSummary(tools)}
+            {/* The sentence itself is the link, so the row keeps opening
+                the calls it folds. */}
+            <span
+              className={diff ? 'hs-hovink hs-inkmut' : 'hs-inkmut'}
+              onClick={
+                diff
+                  ? (e) => {
+                      e.stopPropagation();
+                      onOpenDiff(diff);
+                    }
+                  : undefined
+              }
+              style={{
+                fontSize: 'var(--fs-md)',
+                userSelect: 'none',
+                ...(diff && { textDecoration: 'underline', textUnderlineOffset: 3 }),
+              }}
+            >
+              {turnSummary(tools, changed)}
             </span>
           </div>
           {workedOpen && (
