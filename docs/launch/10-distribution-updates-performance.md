@@ -1920,6 +1920,158 @@ the uninstall page, and it is written out below.
    closes it, removes the install tree, and leaves `%LOCALAPPDATA%\Hearthscale`
    untouched and named on screen.
 
+_2026-09-07:_ There is no `POST /session/:id/turn` and no `/session/:id/steer`.
+One route, `POST /session/:id/message`, both starts a turn and steers a running
+one, so the accept gate closes both at its head.
+
+_2026-09-07:_ `stopAccepting()` is one flag in `boot.ts`, read as `accepting()`
+by every path that starts work — the message route, `runScheduled` and
+`postTurn` in `server.ts`, and the app host's `sandbox.exec` in `apps.ts`,
+which is the one app-initiated call that starts work of its own. A tool call
+inside a running turn is not gated: the drain is waiting for exactly those
+turns to finish.
+
+_2026-09-07:_ `server.close()` awaits the turns it aborts before it closes the
+listener, the way `stopTurn` already awaits a turn before a delete. Without it
+the teardown's `store.close()` lands under a cut turn's last append and the
+turn logs `database is not open`.
+
+_2026-09-07:_ `close()` is idempotent: a second call answers the first call's
+`{ drained, stillRunning }` rather than tearing down twice.
+
+_2026-09-07:_ Phase 3's `server.close()` ends the open connections as well.
+Node's listener closes only once every connection has ended, and a surface's
+`GET /event` stream ends only when its socket does, so an attached surface held
+the whole shutdown open — the client reached the drain, logged it, and never
+quit. `closeAllConnections()` is what the deleted 2000 ms race in the client was
+hiding.
+
+_2026-09-07:_ The hoisted linker is `nodeLinker: hoisted` in `pnpm-workspace.yaml`,
+not a root `.npmrc`. pnpm 11 reads the setting from the workspace file and ignores a
+root `.npmrc`, so the file this slice names would have changed nothing.
+
+_2026-09-07:_ The staging script is `tools/release/stage-resources.mjs`, and it fills
+the whole `resources` tree rather than its inference half alone, because the client
+reads one layout in both worlds: `RESOURCES` in `main/index.ts` is
+`process.resourcesPath` when `app.isPackaged` and `apps/desktop/resources` otherwise,
+and no path branches on its own. The script links `ui`, `bundled`, `host` and
+`hearthp` to what the workspace builds, so a development run reads the last build
+rather than a copy, and copies the inference programs out of the Cargo target
+directory, which the house rule keeps outside the checkout. electron-builder packs
+those four from their own directories, so no link enters the package. The engine
+downloader is one file, `tools/release/engines.mjs`, which
+`apps/inference/scripts/stage.mjs` calls too.
+
+_2026-09-07:_ `hearthd`'s bundle root is the daemon's own directory
+(`hearthd/src/paths.rs`), not `<exe dir>/resources/inference`. The install layout puts
+the daemon inside `resources\inference`, where the older expression resolved to
+`resources\inference\resources\inference`. `scripts/stage.mjs` stages into
+`<target>/<profile>/` to match, and the installed tree carries
+`resources\inference\engines\` exactly as the layout above prints it.
+
+_2026-09-07:_ The `package` script is `node tools/release/package.mjs`, and its order
+is not the release job's written order: the shell's webview build and the Tauri Server
+build come **before** the staging script, because the client's package carries the
+Server executable and staging is what copies it. One `cargo build --release -p hearthd
+-p hearthscale-server` builds both Rust programs; `cargo tauri build` is not used while
+`bundle.active` is `false`, because the release executable is then the bundle. One Node
+script rather than a shell chain, so `CARGO_TARGET_DIR` is set once for both
+toolchains.
+
+_2026-09-07:_ The Tauri product is renamed in this slice rather than in slice 13,
+because this slice stages the executable under the name the install layout prints:
+`productName` and the window title in `tauri.conf.json` are "Hearthscale Server", the
+crate is `hearthscale-server`, and the staging copies `hearthscale-server.exe` to
+`resources\inference\Hearthscale Server.exe`. The identifier, the consent dialog's
+title and the bundle targets stay with slice 13.
+
+_2026-09-07:_ `@number0/iroh` is not in the archive and has no `asarUnpack` glob. The
+dialer's worker resolves the binding from the folder above its own file
+(`iroh.ts:71`), and nothing there reaches inside `app.asar.unpacked`, so the module
+ships as `resources\node_modules\@number0\` through `extraResources` and the worker at
+`resources\host\iroh-endpoint.cjs` finds it in one step. The keychain and the sandbox
+runtime keep their globs, because the main bundle requires them from inside the
+archive, where the unpack redirection applies.
+
+_2026-09-07:_ The CLI ships as `resources\app.asar.unpacked\hearthp\cli.mjs`, an ESM
+bundle — `cli.ts` uses top-level `await`, which esbuild cannot write as CommonJS — and
+`bin\hearthscale.cmd` runs it through `Hearthscale.exe` with `ELECTRON_RUN_AS_NODE=1`.
+Two placements are forced. **The bundle sits beside the unpacked modules** because an
+ES module resolves a bare name by walking the directories above itself and ignores
+`NODE_PATH`, so nowhere else in the tree reaches the keychain and the sandbox runtime.
+**The shim is in `bin\`, and `bin\` is what goes on Path**, not the install folder:
+PATHEXT resolves `.exe` before `.cmd`, so `hearthscale` beside `Hearthscale.exe` would
+start the client with the subcommand as an argument. `esbuild` stays external, so
+`doctor`, `logs` and `fsck` carry nothing more; `dev` and `pack` build an app's own
+sources and run from a checkout, as does the scratch daemon `dev` starts when no
+daemon is running.
+
+_2026-09-07:_ `asarUnpack` also names `@pondwader/socks5-server`, `commander`,
+`node-forge` and `zod`, which are the dependency closure of
+`@anthropic-ai/sandbox-runtime`. An unpacked package resolves its own imports from the
+unpacked tree, and a dependency left in the archive is not there, so the sandbox
+runtime fails on its first import with the closure incomplete.
+
+_2026-09-07:_ `resources\THIRD-PARTY-NOTICES.md` is written by hand here, naming the
+shipped programs and libraries with their licences; plan 06 slice 1 replaces it with
+the generated file.
+
+_2026-09-07:_ `directories.buildResources` is `nsis`, because `.gitignore` excludes
+`build/` at every depth; electron-builder finds `nsis/installer.nsh` there with no
+`include` key. The uninstall page is MUI's un-welcome page through electron-builder's
+`customUnWelcomePage` macro, with the copy above as its title and its text.
+
+_2026-09-07:_ Verification item 1 renames no checkout: this build ran from it, and it
+is in Dropbox. What stands in its place, all read on the installed program: the packed
+`out/main` carries no path into the checkout, and one resolver;
+the archive holds no `.pnpm` path; the installed client serves its own platform, and
+the browser app's host is forked as `…\Programs\Hearthscale\Hearthscale.exe
+--permission --allow-fs-read=…\Programs\Hearthscale\resources\host\app-host.cjs …`
+with its connector reporting `connected`; and `hearthscale doctor` through the shim
+reads the token from the keychain and reaches that platform.
+
+_2026-09-07:_ **An installed build has no chat app**, so the bash tool call of item 2,
+the turn of item 2a and the turn half of item 5 could not be run. Ash is a development
+link, which a daemon started without `dev` does not load, and the marketplace install
+that plan 12 owns is not built; `<data>/apps.json` in the installed run holds only
+`browser`. What was read instead: `hearthscale sandbox status` through the packaged
+CLI answers "read enforced · write enforced · net enforced · process tree", which is
+the sandbox runtime and its vendored `srt-win.exe` resolving from
+`resources\app.asar.unpacked`; and a `hearthd` remote record for this machine's own
+endpoint comes up `status: ready`, `location: lan`, with its three cards listed, which
+is `@number0/iroh` loading from `resources\node_modules` and the dialer's worker
+running from `resources\host\iroh-endpoint.cjs`. Both wait on the first installed
+chat app to finish.
+
+_2026-09-07:_ "Open Hearthscale" shows the window and never recreates it. The
+window's `close` is prevented and answered with `hide()`, and only the quit path
+destroys it, so the window outlives everything that is not a shutdown and a
+recreate branch would be unreachable.
+
+_2026-09-07:_ The cap is five restarts, so the sixth exit inside the window is
+the one that stops. Six kills were needed to reach it, and the restarts came
+back at 1.0, 2.0, 4.0, 8.0 and 16.0 s.
+
+_2026-09-07:_ The `/control/health` probe carries the install's bearer token.
+`hearthd` guards both planes on loopback with it (`daemon.rs`'s `require_token`),
+so an unauthenticated GET answers 401 and would read as a port conflict. A
+machine that has minted no token has never run the daemon, so anything answering
+there is another program.
+
+_2026-09-07:_ "The port is silent" is a refused connection and nothing else. A
+port that accepts and then says nothing is held by another program: the plan's
+own example of a holder, a bare `net.createServer().listen(7283)`, is that case,
+and reading it as silence would launch a Server app that cannot bind.
+
+_2026-09-07:_ A holder that accepts without speaking HTTP also hangs the
+platform's own boot, before the probe is ever reached, because the engine client's
+first request has no deadline. The named error and the launch refusal were
+verified against a holder that answers, which is the case the table names. The
+deadline belongs to plan 02's engine client.
+
+_2026-09-07:_ The Tauri window is configured `"visible": false` and shown at
+start unless `--no-tray`, so the copy the client owns never flashes a window.
+
 **Slice 5 — the updater, against the mock feed. [agent]**
 *Goal:* the whole in-app update flow, provable without a public release.
 *Changes:* `electron-updater` added; `main/updates.ts` (reducer + effects +

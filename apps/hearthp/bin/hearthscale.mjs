@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-/** The `hearthscale` CLI entry: the TypeScript source runs through tsx
- *  until Slice 6 packages the daemon and the CLI as one binary. tsx is
- *  resolved from this package so the command works from any directory. */
+/** The `hearthscale` command inside the workspace: the TypeScript source,
+ *  run through tsx, which is resolved from this package so the command
+ *  works from any directory. An installed tree runs the bundle
+ *  `build.mjs` writes instead. */
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';

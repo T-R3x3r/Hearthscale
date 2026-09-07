@@ -14,6 +14,9 @@ packages:
   - apps/inference/shell/ui
   - packages/*
   - tools/*
+# One flat node_modules, which is the layout electron-builder packages into
+# the asar; pnpm's isolated store leaves symlinks the archive cannot carry.
+nodeLinker: hoisted
 # esbuild (via Vite/tsx) needs its install script to fetch its native binary.
 allowBuilds:
   # The Tailwind CLI's optional file watcher. @hearthscale/ui only ever runs a
@@ -22,3 +25,6 @@ allowBuilds:
   esbuild: true
   # Electron's install script downloads the runtime binary.
   electron: true
+  # Squirrel.Windows' binaries, reached through electron-builder. The
+  # Windows target is NSIS.
+  electron-winstaller: false

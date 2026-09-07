@@ -209,6 +209,11 @@ export class RealmManager {
     realm.view.webContents.close();
   }
 
+  /** Closes every realm, on the way out. */
+  closeAll(): void {
+    for (const appId of [...this.realms.keys()]) this.close(appId);
+  }
+
   /** The app whose realm a webContents renders, or null for any other. */
   appOf(webContentsId: number): string | null {
     return this.byWebContents.get(webContentsId) ?? null;

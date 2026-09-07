@@ -27,6 +27,26 @@ src/
   shared/               appearance and theme loading, used by main and preload
 ```
 
+## The resources tree
+
+Everything the client reads from disk that is not its own bundle lives in one
+tree: the two host entries, the design system's build, the bundled apps, the
+colourways, the fonts, the icons, the CLI bundle and the inference programs.
+`RESOURCES` in `src/main/index.ts` is `process.resourcesPath` in an installed
+tree and `apps/desktop/resources` otherwise, and no path branches on its own.
+
+```
+node tools/release/stage-resources.mjs     fill it for a development run
+pnpm --filter @hearthscale/desktop package the Windows installer, the whole list
+```
+
+The staging script links `ui`, `bundled`, `host` and `hearthp` to what the
+workspace builds, and copies `hearthd`, `Hearthscale Server.exe` and the engine
+set — which it fetches and verifies against `engine-set.json` — out of the Cargo
+target directory. Only the icons, the colourways, the fonts and the notices are
+committed. `package` runs the release job's own step list and writes the
+installer to `%LOCALAPPDATA%\hearthscale-package`.
+
 ## Rules
 
 - **The renderer is identical on all three OSes.** Anything that differs per
@@ -45,3 +65,9 @@ src/
   stay external (`electron.vite.config.ts`).
 - `HEARTHSCALE_SHOT` and `HEARTHSCALE_DRIVE` are verification hooks read by the
   main process; never set them in a build a user runs.
+- An unpacked module resolves its own imports from the unpacked tree, so
+  `asarUnpack` carries each native package **and its dependencies**; a
+  dependency left inside the archive is missing at the first import.
+- `app-host.cjs` is forked with Node's permission model over real paths, so it
+  and the iroh worker ship outside the archive, in `resources\host\`, with
+  `@number0/iroh` beside them in `resources\node_modules\`.

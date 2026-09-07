@@ -44,9 +44,9 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
 
 `shell/ui` is the one pnpm member inside this folder.
 
-The engines the release ships live in a bundle root beside the executable,
-`<exe dir>/resources/inference/engines/<engine folder>/`; the installer places
-that tree inside the app bundle, and a source checkout stages it into the
+The engines the release ships live beside the executable, in
+`<exe dir>/engines/<engine folder>/`; the installer places that tree inside the
+app bundle, at `resources\inference`, and a source checkout stages it into the
 target directory once:
 
 ```

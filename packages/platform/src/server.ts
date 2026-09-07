@@ -47,6 +47,7 @@
  */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import type { Server } from 'node:http';
 import { open as openFile, readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, parse, resolve, sep } from 'node:path';
@@ -193,6 +194,10 @@ export interface ServerOptions {
   sandbox: CoreSandbox;
   pairing: PairingBroker;
   scheduler: Scheduler;
+  /** False once the platform's close has stopped accepting: every path
+   *  that starts work refuses with `shutting-down`, and the reads keep
+   *  answering. */
+  accepting: () => boolean;
 }
 
 export interface PlatformServer {
@@ -215,6 +220,10 @@ export interface PlatformServer {
   /** Waits for a session's running turn and answers the reply it ended
    *  on. */
   awaitTurn(sessionId: string): Promise<{ text: string; stop: string }>;
+  /** Waits for the running turns to end, or for `drainMs`, whichever
+   *  comes first, and answers how many are still running. `onDraining`
+   *  sees the count as the drain opens and after every turn that ends. */
+  drain(drainMs: number, onDraining?: (running: number) => void): Promise<number>;
   close(): Promise<void>;
 }
 
@@ -548,6 +557,9 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   });
 
   app.post('/session/:id/message', async (c) => {
+    // The one route that both starts a turn and steers a running one, so
+    // the accept gate closes both.
+    if (!options.accepting()) return c.json({ error: 'shutting-down' }, 503);
     const id = c.req.param('id');
     const body = (await c.req.json().catch(() => ({}))) as {
       text?: string;
@@ -2314,6 +2326,9 @@ ${styles}
     heartbeat?: boolean;
     namedSession?: string;
   }): Promise<{ sessionId: string } | void> {
+    // A fire dispatched before the scheduler's timer stopped still lands
+    // here, and a schedule may not add a turn to a draining set.
+    if (!options.accepting()) return;
     const agent = await apps.agent(spec.app).catch(() => null);
     if (!agent) return;
     if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) return;
@@ -2354,6 +2369,7 @@ ${styles}
    *  app drives its subagent through here, so a child's turn runs on the
    *  same path a person's message does. */
   async function postTurn(sessionId: string, text: string, origin: UserOrigin): Promise<void> {
+    if (!options.accepting()) throw new Error('shutting-down');
     const summary = store.summary(sessionId);
     if (!summary) throw new Error('no such session');
     if (active.get(sessionId)) throw new Error('the session is already running a turn');
@@ -2381,9 +2397,42 @@ ${styles}
     return { text: text || (last.error ?? ''), stop: last.stop };
   }
 
-  const server = await new Promise<ServerType>((resolveServer) => {
+  /** Waits out the turns still in `active`. The set only shrinks here,
+   *  because the accept gate is closed before the drain opens, so every
+   *  resolved turn is one fewer and the count only falls. */
+  async function drain(drainMs: number, onDraining?: (running: number) => void): Promise<number> {
+    onDraining?.(active.size);
+    if (active.size === 0) return 0;
+    let draining = true;
+    await new Promise<void>((resolveDrain) => {
+      const settle = () => {
+        draining = false;
+        resolveDrain();
+      };
+      const bound = setTimeout(settle, drainMs);
+      bound.unref();
+      let pending = active.size;
+      for (const turn of active.values()) {
+        void (turn.done ?? Promise.resolve())
+          .catch(() => {})
+          .then(() => {
+            if (!draining) return;
+            onDraining?.(active.size);
+            if (--pending === 0) {
+              clearTimeout(bound);
+              settle();
+            }
+          });
+      }
+    });
+    return active.size;
+  }
+
+  // `serve` types its listener as the HTTP/2 union; this one is the plain
+  // loopback HTTP server, whose `closeAllConnections` the shutdown needs.
+  const server = await new Promise<Server>((resolveServer) => {
     const s = serve({ fetch: app.fetch, port: options.port, hostname: '127.0.0.1' }, () =>
-      resolveServer(s),
+      resolveServer(s as Server),
     );
   });
   const address = server.address();
@@ -2395,10 +2444,24 @@ ${styles}
     runScheduled,
     postTurn,
     awaitTurn,
-    close: () =>
-      new Promise((resolveClose, reject) => {
-        for (const turn of active.values()) turn.controller.abort();
+    drain,
+    close: async () => {
+      // The only abort of a running turn on the shutdown path: what is
+      // left in `active` is what the drain's bound cut. A cut turn is
+      // awaited until it has stopped writing, so the teardown that
+      // follows never closes the store under an in-flight append.
+      const stopped = [...active.values()].map((turn) => {
+        turn.controller.abort();
+        return turn.done?.catch(() => {});
+      });
+      await Promise.all(stopped);
+      await new Promise<void>((resolveClose, reject) => {
         server.close((e) => (e ? reject(e) : resolveClose()));
-      }),
+        // A surface's `GET /event` stream ends only when its socket does,
+        // and the listener closes only once every connection has ended,
+        // so an attached surface would hold the shutdown open forever.
+        server.closeAllConnections();
+      });
+    },
   };
 }

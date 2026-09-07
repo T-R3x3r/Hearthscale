@@ -15,9 +15,15 @@ hearthscale fsck          check every session log and the index; repairs nothing
 ```
 
 In the workspace: `pnpm --filter hearthp cli <command>`, or
-`node apps/hearthp/bin/hearthscale.mjs <command>` from any directory. The
-TypeScript source runs through tsx until Slice 6 packages the daemon and the
-CLI as one binary.
+`node apps/hearthp/bin/hearthscale.mjs <command>` from any directory — both run
+the TypeScript source through tsx.
+
+`pnpm --filter hearthp build` writes the shipped form: one ES module, through
+esbuild, into the client's resources tree
+(`apps/desktop/resources/hearthp/cli.mjs`). The installed client carries it at
+`resources\app.asar.unpacked\hearthp\cli.mjs`, beside the modules the archive
+leaves unpacked, and `bin\hearthscale.cmd` — the file the user PATH names —
+runs it through the client's Electron binary.
 
 ## Traps
 
@@ -26,3 +32,6 @@ CLI as one binary.
   daemon do).
 - Builds land under the OS temp path, keyed by the project path — never
   inside the project folder.
+- `esbuild` is external to the shipped bundle, so `dev` and `pack` — the two
+  commands that build an app's sources — need the workspace. `doctor`, `logs`
+  and `fsck` run from an installed tree.

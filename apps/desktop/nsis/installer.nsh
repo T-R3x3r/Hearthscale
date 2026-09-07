@@ -1,0 +1,54 @@
+; The CLI folder on the user PATH, and the uninstaller's first page.
+!include "LogicLib.nsh"
+!include "StrFunc.nsh"
+!include "WinMessages.nsh"
+; Each pass declares only the function it uses; NSIS treats an unused one
+; as an error.
+!ifdef BUILD_UNINSTALLER
+  ${UnStrRep}
+!else
+  ${StrRep}
+!endif
+
+; A shell reads its environment when it starts, so the broadcast is what
+; makes `hearthscale` resolve in the next one rather than after the next
+; sign-in.
+!macro broadcastEnvironment
+  SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
+!macroend
+
+; The entry is taken out of Path before it is put back, so it survives one
+; install and never accumulates over an update. Every entry is surrounded
+; by ';' first, so one replacement matches the first entry and the last
+; alike.
+!macro customInstall
+  ReadRegStr $0 HKCU "Environment" "Path"
+  ${StrRep} $1 ";$0;" ";$INSTDIR\bin;" ";"
+  StrCpy $1 $1 -1
+  StrCpy $1 $1 "" 1
+  ${If} $1 == ""
+    WriteRegExpandStr HKCU "Environment" "Path" "$INSTDIR\bin"
+  ${Else}
+    WriteRegExpandStr HKCU "Environment" "Path" "$1;$INSTDIR\bin"
+  ${EndIf}
+  !insertmacro broadcastEnvironment
+!macroend
+
+!macro customUnInstall
+  ReadRegStr $0 HKCU "Environment" "Path"
+  ${UnStrRep} $1 ";$0;" ";$INSTDIR\bin;" ";"
+  StrCpy $1 $1 -1
+  StrCpy $1 $1 "" 1
+  ${If} $1 == ""
+    DeleteRegValue HKCU "Environment" "Path"
+  ${Else}
+    WriteRegExpandStr HKCU "Environment" "Path" "$1"
+  ${EndIf}
+  !insertmacro broadcastEnvironment
+!macroend
+
+!macro customUnWelcomePage
+  !define MUI_WELCOMEPAGE_TITLE "Your data stays on this computer."
+  !define MUI_WELCOMEPAGE_TEXT "Uninstalling removes Hearthscale's program files. It does not touch your sessions, apps, grants, models or settings, which stay in:$\r$\n$\r$\n%LOCALAPPDATA%\Hearthscale$\r$\n$\r$\nDelete that folder by hand if you want them gone."
+  !insertmacro MUI_UNPAGE_WELCOME
+!macroend

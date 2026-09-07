@@ -67,6 +67,23 @@ export interface PlatformOptions {
   irohWorkerPath?: string;
 }
 
+export interface CloseOptions {
+  /** How long the drain waits for the running turns. The bound lives in
+   *  the process that knows what is running, so there is one timer and
+   *  not two racing across a process boundary. Defaults to 30 seconds. */
+  drainMs?: number;
+  /** The turns still running: once as the drain opens, then after every
+   *  turn that ends, so a surface can draw the count. */
+  onDraining?: (running: number) => void;
+}
+
+export interface CloseResult {
+  /** True when every turn finished inside the bound. */
+  drained: boolean;
+  /** The turns the bound cut, which the teardown then aborts. */
+  stillRunning: number;
+}
+
 export interface PlatformHandle {
   dataRoot: string;
   port: number;
@@ -80,7 +97,10 @@ export interface PlatformHandle {
   /** The Node children the supervisors hold — app hosts and stdio
    *  connector servers — which Electron's own process metrics cannot see. */
   childPids(): { pid: number; label: string }[];
-  close(): Promise<void>;
+  /** The one shutdown path: stop accepting work, drain the running turns
+   *  under `drainMs`, then tear down. Calling it again answers the first
+   *  call's result. */
+  close(options?: CloseOptions): Promise<CloseResult>;
 }
 
 /** Reads the discovery file; a file whose pid is dead is treated as
@@ -238,6 +258,11 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     });
     await connectors.init();
 
+    // One gate for the whole platform: the first phase of `close` clears
+    // it, and every path that starts work — a message, a scheduled fire,
+    // an app's own run — reads it before it begins.
+    let accepting = true;
+
     // The scheduler owns the timer; its fire drives a turn through the
     // server, bound once the server exists.
     let serverRef: PlatformServer | null = null;
@@ -282,6 +307,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
         },
       },
       denyRead,
+      accepting: () => accepting,
     });
     appsRef = apps;
     // A connector's state change reaches every app bound to it, so a
@@ -331,6 +357,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       sandbox,
       pairing,
       scheduler,
+      accepting: () => accepting,
     });
 
     // The scheduler fires through the server, so it binds now that the
@@ -423,7 +450,33 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     };
     await writeFile(discoveryPath, JSON.stringify(discovery, null, 2));
 
-    let closed = false;
+    const runClose = async ({
+      drainMs = 30_000,
+      onDraining,
+    }: CloseOptions): Promise<CloseResult> => {
+      // Phase 1: nothing new starts. The scheduler stops here rather than
+      // in the teardown, because a schedule firing mid-drain would add a
+      // turn to the set the drain waits on.
+      accepting = false;
+      scheduler.close();
+      // Phase 2: the running turns finish. The listener and its event
+      // stream stay up through it, so a surface can watch the count fall.
+      const stillRunning = await server.drain(drainMs, onDraining);
+      // Phase 3: teardown.
+      if (iroh) await iroh.close();
+      inference.close();
+      for (const dialer of engineDialers) await dialer.close();
+      await server.close();
+      await apps.closeAll();
+      await connectors.closeAll();
+      await sandbox.close();
+      store.close();
+      await rm(discoveryPath, { force: true });
+      lock.release();
+      return { drained: stillRunning === 0, stillRunning };
+    };
+
+    let closing: Promise<CloseResult> | null = null;
     return {
       dataRoot,
       port: server.port,
@@ -439,21 +492,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
           ...(addresses && { lastAddresses: addresses }),
         }),
       childPids: () => [...apps.childPids(), ...connectors.childPids()],
-      close: async () => {
-        if (closed) return;
-        closed = true;
-        if (iroh) await iroh.close();
-        inference.close();
-        for (const dialer of engineDialers) await dialer.close();
-        scheduler.close();
-        await server.close();
-        await apps.closeAll();
-        await connectors.closeAll();
-        await sandbox.close();
-        store.close();
-        await rm(discoveryPath, { force: true });
-        lock.release();
-      },
+      close: (opts = {}) => (closing ??= runClose(opts)),
     };
   } catch (e) {
     lock.release();

@@ -4,6 +4,11 @@
 //! pending knock raises a native dialog whose answer goes through the
 //! daemon's one knock answer, and quitting stops the engines, then the
 //! daemon, then this process.
+//!
+//! Two arguments shape a start. `--no-tray` runs with no tray and no
+//! window, which is how the client starts the copy it owns, so one install
+//! shows one tray. `--show` raises the window; a second launch hands its
+//! arguments to the copy already running rather than starting another.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -26,7 +31,8 @@ enum Host {
 static HOST: OnceLock<Host> = OnceLock::new();
 
 const TRAY_ID: &str = "hearthscale";
-const QUIT_LABEL: &str = "Quit Hearthscale (inference)";
+const OPEN_LABEL: &str = "Open Hearthscale Server";
+const QUIT_LABEL: &str = "Quit Hearthscale Server";
 
 fn daemon() -> Option<&'static Daemon> {
     match HOST.get() {
@@ -68,9 +74,16 @@ fn main() {
         return;
     }
 
+    let no_tray = std::env::args().any(|a| a == "--no-tray");
+
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if argv.iter().any(|a| a == "--show") {
+                show_window(app);
+            }
+        }))
         .invoke_handler(tauri::generate_handler![inference_token])
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 if hearthd::client::running().await {
@@ -101,22 +114,25 @@ fn main() {
                 }
             });
 
-            let menu = Menu::with_items(
-                app,
-                &[
-                    &MenuItem::with_id(app, "open", "Open Hearthscale", true, None::<&str>)?,
-                    &MenuItem::with_id(app, "starting", "Starting…", false, None::<&str>)?,
-                    &MenuItem::with_id(app, "quit", QUIT_LABEL, true, None::<&str>)?,
-                ],
-            )?;
-            TrayIconBuilder::with_id(TRAY_ID)
-                .icon(tauri::image::Image::from_bytes(include_bytes!(
-                    "../icons/tray.png"
-                ))?)
-                .tooltip("Hearthscale Inference")
-                .menu(&menu)
-                .on_menu_event(on_menu_event)
-                .build(app)?;
+            if !no_tray {
+                let menu = Menu::with_items(
+                    app,
+                    &[
+                        &MenuItem::with_id(app, "open", OPEN_LABEL, true, None::<&str>)?,
+                        &MenuItem::with_id(app, "starting", "Starting…", false, None::<&str>)?,
+                        &MenuItem::with_id(app, "quit", QUIT_LABEL, true, None::<&str>)?,
+                    ],
+                )?;
+                TrayIconBuilder::with_id(TRAY_ID)
+                    .icon(tauri::image::Image::from_bytes(include_bytes!(
+                        "../icons/tray.png"
+                    ))?)
+                    .tooltip("Hearthscale Inference")
+                    .menu(&menu)
+                    .on_menu_event(on_menu_event)
+                    .build(app)?;
+                show_window(app.handle());
+            }
 
             // The taskbar reads the live window icon. icon-win-256.png is
             // the bare gold mark on transparency — the Windows identity;
@@ -179,7 +195,10 @@ async fn answer_knocks(mut rx: tokio::sync::broadcast::Receiver<LocalEvent>) {
         match hearthd::knocks::answer(&knock.endpoint_id, approved) {
             Ok(answered) => {
                 if let Some(daemon) = daemon() {
-                    daemon.state.events.local(LocalEvent::PeerKnock { knock: answered });
+                    daemon
+                        .state
+                        .events
+                        .local(LocalEvent::PeerKnock { knock: answered });
                 }
             }
             Err(e) => tracing::error!("answering knock failed: {e}"),
@@ -246,7 +265,10 @@ async fn refresh_tray(handle: AppHandle) {
                 let label = if m.role == "image" {
                     "on demand".to_string()
                 } else {
-                    state_label(m.state, m.progress.map(|p| (p.received_bytes, p.total_bytes)))
+                    state_label(
+                        m.state,
+                        m.progress.map(|p| (p.received_bytes, p.total_bytes)),
+                    )
                 };
                 format!("{} — {label}", m.name)
             })
@@ -259,10 +281,11 @@ async fn refresh_tray(handle: AppHandle) {
 
         let handle2 = handle.clone();
         let _ = handle.run_on_main_thread(move || {
-            let Some(tray) = handle2.tray_by_id(TRAY_ID) else { return };
+            let Some(tray) = handle2.tray_by_id(TRAY_ID) else {
+                return;
+            };
             let build = || -> tauri::Result<Menu<tauri::Wry>> {
-                let open =
-                    MenuItem::with_id(&handle2, "open", "Open Hearthscale", true, None::<&str>)?;
+                let open = MenuItem::with_id(&handle2, "open", OPEN_LABEL, true, None::<&str>)?;
                 let mut items: Vec<MenuItem<tauri::Wry>> = Vec::new();
                 for (i, line) in lines.iter().enumerate() {
                     items.push(MenuItem::with_id(

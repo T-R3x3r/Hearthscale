@@ -6,14 +6,14 @@
  * command line, never in the bundle.
  */
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { watchFile } from 'node:fs';
+import { realpathSync, watchFile } from 'node:fs';
 import { execFile } from 'node:child_process';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
   BrowserWindow,
   Menu,
+  Tray,
   app,
   dialog,
   ipcMain,
@@ -32,10 +32,29 @@ import {
   platformDataRoot,
   readDiscovery,
   startPlatform,
+  type CloseOptions,
+  type CloseResult,
 } from '@hearthscale/platform';
-import appHostPath from '@hearthscale/platform/host/app-host.cjs?asset';
 import { loadPlatform } from './platform/platform.ts';
 import { RealmManager } from './realms.ts';
+import { ServerApp } from './server-app.ts';
+
+/** The installed tree's `resources` folder — host entries, the design
+ *  system's build, the bundled apps, the colourways, the fonts, the icons
+ *  and the inference programs. A development run reads the same layout
+ *  from `apps/desktop/resources`, which `tools/release/stage-resources.mjs`
+ *  fills, so one set of paths serves both. */
+const RESOURCES = app.isPackaged
+  ? process.resourcesPath
+  : join(import.meta.dirname, '..', '..', 'resources');
+
+/** One of the two entries the platform runs outside its own process, with
+ *  any link resolved: the development tree links `host` into the platform
+ *  package, and Node's permission model refuses a forked host a path that
+ *  goes through a link. */
+function hostEntry(name: string): string {
+  return realpathSync(join(RESOURCES, 'host', name));
+}
 
 interface PlatformConnection {
   url: string;
@@ -43,8 +62,9 @@ interface PlatformConnection {
   /** The platform's Node children when this process owns it; attaching
    *  sees none. */
   childPids(): { pid: number; label: string }[];
-  /** Stops the platform when this process owns it; attaching owns nothing. */
-  close(): Promise<void>;
+  /** Drains and stops the platform when this process owns it; attaching
+   *  owns nothing. */
+  close(options?: CloseOptions): Promise<CloseResult>;
 }
 
 /** Attaches to a live daemon or starts one. A daemon found through the
@@ -61,7 +81,16 @@ async function connectPlatform(): Promise<PlatformConnection> {
       const hello = (await (await fetch(`${url}/hello`)).json()) as PlatformHello;
       if (hello.instanceId === discovery.instanceId && hello.api === PLATFORM_API) {
         const token = await secrets.get('token');
-        if (token) return { url, token, childPids: () => [], close: async () => {} };
+        // A daemon this process did not start keeps serving after it: an
+        // attached client has nothing of its own to drain.
+        if (token) {
+          return {
+            url,
+            token,
+            childPids: () => [],
+            close: async () => ({ drained: true, stillRunning: 0 }),
+          };
+        }
       }
     } catch {
       // The port answered nothing; the file is stale and a start decides.
@@ -69,14 +98,13 @@ async function connectPlatform(): Promise<PlatformConnection> {
   }
   const platform = await startPlatform({
     secrets,
-    appHostPath,
-    // The iroh worker requires a native module, so it runs from the
-    // platform package where that module resolves, never from a copy.
-    irohWorkerPath: createRequire(import.meta.url).resolve(
-      '@hearthscale/platform/host/iroh-endpoint.cjs',
-    ),
-    bundledAppsDir: join(import.meta.dirname, '..', '..', '..', '..', 'bundled'),
-    uiDir: join(import.meta.dirname, '..', '..', '..', '..', 'packages', 'ui', 'dist'),
+    // Both host entries stay outside the archive: an app host is forked
+    // with read permission on its own entry alone, and the worker's own
+    // require resolves `@number0/iroh` from the tree beside it.
+    appHostPath: hostEntry('app-host.cjs'),
+    irohWorkerPath: hostEntry('iroh-endpoint.cjs'),
+    bundledAppsDir: join(RESOURCES, 'bundled'),
+    uiDir: join(RESOURCES, 'ui'),
     dev: Boolean(process.env.ELECTRON_RENDERER_URL),
     // The remote listener binds once the client half — pair-by-ticket and
     // the loopback proxy — lands; a bound listener with no surface to
@@ -155,15 +183,16 @@ async function start(): Promise<void> {
     event.returnValue = { url: conn.url, token: conn.token };
   });
 
-  // Quit waits briefly for the platform so running turns settle and
-  // persist; a hung close must still not trap the user in a zombie
-  // process.
-  app.on('window-all-closed', () => {
-    for (const sessionId of [...headlessWindows.keys()]) destroyHeadless(sessionId);
-    void Promise.race([conn.close(), new Promise((resolve) => setTimeout(resolve, 2000))]).finally(
-      () => app.quit(),
-    );
-  });
+  // Electron ends a process whose last window closed unless something
+  // listens; the tray's Quit is what stops this one.
+  app.on('window-all-closed', () => {});
+
+  // The engine is the Server app's to hold, on every machine.
+  const serverApp = new ServerApp(join(RESOURCES, 'inference', 'Hearthscale Server.exe'));
+  await serverApp.start();
+  ipcMain.handle('hs:server:status', () => serverApp.status());
+  ipcMain.handle('hs:server:retry', () => serverApp.retry());
+  ipcMain.on('hs:server:show', () => serverApp.show());
 
   // The preload script re-reads appearance from these paths. They travel as
   // environment variables because Windows re-parses a child's command line,
@@ -171,9 +200,9 @@ async function start(): Promise<void> {
   process.env.HEARTHSCALE_DATA_DIR = dataDir;
   process.env.HEARTHSCALE_SHARED_DIR = sharedDir;
   // The colourways and fonts that ship with the app, beside the user's own.
-  const bundledThemes = join(import.meta.dirname, '../../resources/themes');
+  const bundledThemes = join(RESOURCES, 'themes');
   process.env.HEARTHSCALE_BUNDLED_THEMES_DIR = bundledThemes;
-  process.env.HEARTHSCALE_BUNDLED_FONTS_DIR = join(import.meta.dirname, '../../resources/fonts');
+  process.env.HEARTHSCALE_BUNDLED_FONTS_DIR = join(RESOURCES, 'fonts');
 
   // The window paints its background before the renderer resolves the
   // palette; matching it here is what keeps the first frame from flashing
@@ -210,7 +239,7 @@ async function start(): Promise<void> {
     minWidth: 860,
     minHeight: 560,
     backgroundColor: bg,
-    icon: join(import.meta.dirname, '../../resources/icon.png'),
+    icon: join(RESOURCES, 'icon.png'),
     // No OS title bar. Windows and Linux get the system's caption buttons
     // as an overlay on the right of the grab bar; macOS keeps its traffic
     // lights on the left, which cannot be restyled, only placed — centered
@@ -587,6 +616,62 @@ async function start(): Promise<void> {
   for (const file of [join(sharedDir, 'appearance.json'), join(dataDir, 'appearance.json')]) {
     watchFile(file, { interval: 500 }, recolorFrame);
   }
+
+  // The one shutdown path, and the only one: the platform drains first, so
+  // a running turn finishes and persists, and the engine is asked to stop
+  // before anything is killed. The tray's Quit, a signal and any other
+  // request to end this process all arrive here.
+  let quitting = false;
+  const quit = async (): Promise<void> => {
+    if (quitting) return;
+    quitting = true;
+    const { drained, stillRunning } = await conn.close({
+      drainMs: 30_000,
+      onDraining: (running) => console.log(`shutdown: draining, ${running} turn(s) running`),
+    });
+    console.log(
+      drained
+        ? 'shutdown: every running turn finished'
+        : `shutdown: the drain bound cut ${stillRunning} running turn(s)`,
+    );
+    await serverApp.stop();
+    realms.closeAll();
+    for (const sessionId of [...headlessWindows.keys()]) destroyHeadless(sessionId);
+    tray.destroy();
+    win.destroy();
+    app.exit(0);
+  };
+
+  const tray = new Tray(
+    nativeImage.createFromPath(join(RESOURCES, 'icon.png')).resize({ width: 16, height: 16 }),
+  );
+  tray.setToolTip('Hearthscale');
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      {
+        label: 'Open Hearthscale',
+        click: () => {
+          win.show();
+          win.focus();
+        },
+      },
+      { label: 'Quit Hearthscale', click: () => void quit() },
+    ]),
+  );
+
+  // Closing the window never stops serving: the platform, the app hosts and
+  // the schedules keep running, and the tray is how the window comes back.
+  win.on('close', (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    win.hide();
+  });
+  app.on('before-quit', (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    void quit();
+  });
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => void quit());
 
   if (process.env.ELECTRON_RENDERER_URL) {
     await win.loadURL(process.env.ELECTRON_RENDERER_URL);

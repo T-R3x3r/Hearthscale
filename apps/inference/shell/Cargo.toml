@@ -1,5 +1,5 @@
 [package]
-name = "hearthscale-inference"
+name = "hearthscale-server"
 version = "0.1.0"
 edition = "2021"
 
@@ -9,6 +9,7 @@ arboard = "3"
 hearthd = { path = "../hearthd" }
 rfd = "0.15"
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
 tokio = { version = "1", features = ["full"] }
 serde_json = "1"
 tracing = "0.1"

@@ -7,8 +7,90 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "package": "node ../../tools/release/package.mjs",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit"
+  },
+  "build": {
+    "appId": "com.hearthscale.client",
+    "productName": "Hearthscale",
+    "artifactName": "Hearthscale-${version}-x64.${ext}",
+    "directories": {
+      "buildResources": "nsis"
+    },
+    "files": [
+      "out/**",
+      "package.json"
+    ],
+    "extraFiles": [
+      {
+        "from": "../hearthp/hearthscale.cmd",
+        "to": "bin/hearthscale.cmd"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "resources/icon.ico",
+        "to": "icon.ico"
+      },
+      {
+        "from": "resources/icon.png",
+        "to": "icon.png"
+      },
+      {
+        "from": "resources/THIRD-PARTY-NOTICES.md",
+        "to": "THIRD-PARTY-NOTICES.md"
+      },
+      {
+        "from": "resources/themes",
+        "to": "themes"
+      },
+      {
+        "from": "resources/fonts",
+        "to": "fonts"
+      },
+      {
+        "from": "resources/hearthp",
+        "to": "app.asar.unpacked/hearthp"
+      },
+      {
+        "from": "resources/inference",
+        "to": "inference"
+      },
+      {
+        "from": "../../packages/platform/host",
+        "to": "host"
+      },
+      {
+        "from": "../../packages/ui/dist",
+        "to": "ui"
+      },
+      {
+        "from": "../../bundled",
+        "to": "bundled"
+      },
+      {
+        "from": "../../node_modules/@number0",
+        "to": "node_modules/@number0"
+      }
+    ],
+    "asarUnpack": [
+      "**/node_modules/@napi-rs/keyring*/**",
+      "**/node_modules/@anthropic-ai/sandbox-runtime/**",
+      "**/node_modules/@pondwader/socks5-server/**",
+      "**/node_modules/{commander,node-forge,zod}/**"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "resources/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "differentialPackage": true
+    }
   },
   "devDependencies": {
     "@hearthscale/contract": "workspace:*",
@@ -19,6 +101,7 @@
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^4.7.0",
     "electron": "^43.4.0",
+    "electron-builder": "^26.0.12",
     "electron-vite": "^5.0.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

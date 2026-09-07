@@ -52,6 +52,12 @@ interface Window {
     hbClose(sessionId: string): Promise<void>;
     connectorLogin(id: string): Promise<{ connector?: string; error?: string }>;
     sandboxSetup(): Promise<{ cancelled: boolean; status: string }>;
+    serverStatus(): Promise<{
+      conflict: string | null;
+      stopped: { exitCode: number | null; lastLine: string } | null;
+    }>;
+    serverRetry(): Promise<void>;
+    showServer(): void;
     realmShow(
       app: string,
       slot: { kind: 'main' | 'panel'; id?: string },

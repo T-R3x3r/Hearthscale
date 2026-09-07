@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Hearthscale Inference",
+  "productName": "Hearthscale Server",
   "version": "0.1.0",
   "identifier": "com.hearthscale.inference",
   "build": {
@@ -10,11 +10,12 @@
     "windows": [
       {
         "label": "main",
-        "title": "Hearthscale Inference",
+        "title": "Hearthscale Server",
         "width": 860,
         "height": 680,
         "minWidth": 680,
         "minHeight": 480,
+        "visible": false,
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-http-cache"
       }
     ],

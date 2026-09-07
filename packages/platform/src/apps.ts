@@ -179,6 +179,9 @@ export interface AppSupervisorOptions {
   };
   /** The deny-read set, which the file kit's `find` never walks into. */
   denyRead: string[];
+  /** False once the platform's close has stopped accepting: an app may
+   *  not start work of its own while the running turns drain. */
+  accepting: () => boolean;
 }
 
 export class AppSupervisor {
@@ -1074,6 +1077,7 @@ export class AppSupervisor {
     // page shows, never authority.
     on('sandbox.exec', (params: { argv?: string[]; cwd?: string }) => {
       if (!uses.has('exec')) throw new Error('capability.denied: exec');
+      if (!this.options.accepting()) throw new Error('shutting-down');
       if (!Array.isArray(params.argv) || params.argv.length === 0) {
         throw new Error('argv is required');
       }

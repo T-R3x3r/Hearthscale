@@ -13,6 +13,7 @@ import {
   HelpGlyph,
   Lockup,
   PersonGlyph,
+  ServerGlyph,
   Tip,
   WinCloseGlyph,
   WinMaxGlyph,
@@ -160,7 +161,10 @@ export function TitleBar({
         </div>
       )}
       <span style={{ flex: 1 }} />
-      {/* The three marks fill their 24-unit boxes unevenly: the circle
+      <UtilityButton label="Server" onClick={() => window.hearthscale.showServer()}>
+        <ServerGlyph size={18.5} />
+      </UtilityButton>
+      {/* The next three marks fill their 24-unit boxes unevenly: the circle
           overshoots to read as the hexagon's size, and the profile mark's
           path is a unit shorter than the hexagon's, so its box is a unit
           larger and drops by half that unit, putting its ink on the same top

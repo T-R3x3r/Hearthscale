@@ -50,15 +50,14 @@ pub fn engines_file() -> PathBuf {
     engines_dir().join("engines.json")
 }
 
-/// `<exe dir>/resources/inference`: where a `cargo build` stages the
-/// release's engines and where the installer places them in the app bundle.
+/// The daemon's own directory, which carries the release's engines and its
+/// catalogue: the Cargo profile directory in a checkout, and
+/// `resources\inference` in an installed tree.
 pub fn bundle_root() -> PathBuf {
     std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|d| d.to_path_buf()))
         .unwrap_or_default()
-        .join("resources")
-        .join("inference")
 }
 
 pub fn bundle_engines_dir() -> PathBuf {

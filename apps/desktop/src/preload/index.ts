@@ -9,6 +9,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
+import type { ServerAppStatus } from '../main/server-app.ts';
 import {
   listColourways,
   loadColourway,
@@ -115,6 +116,13 @@ contextBridge.exposeInMainWorld('hearthscale', {
    *  loopback listener, opens the browser and posts the callback back. */
   connectorLogin: (id: string): Promise<{ connector?: string; error?: string }> =>
     ipcRenderer.invoke('hs:connector-login', id),
+  /** What supervision of the Server app has to say about this device's
+   *  engine, for the Providers page's This device row. */
+  serverStatus: (): Promise<ServerAppStatus> => ipcRenderer.invoke('hs:server:status'),
+  /** Clears the restart counter and probes the engine's port again. */
+  serverRetry: (): Promise<void> => ipcRenderer.invoke('hs:server:retry'),
+  /** Shows the Server window: the title bar's press. */
+  showServer: (): void => ipcRenderer.send('hs:server:show'),
   /** The sandbox's one elevated step, behind a single UAC prompt. */
   sandboxSetup: (): Promise<{ cancelled: boolean; status: string }> =>
     ipcRenderer.invoke('hs:sandbox-setup'),
