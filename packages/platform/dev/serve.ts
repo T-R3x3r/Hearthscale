@@ -18,7 +18,7 @@ const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const platform = await startPlatform({
   secrets: new FixedSecretStore('dev'),
   appHostPath: join(packageRoot, 'host', 'app-host.cjs'),
-  bundledAppsDir: join(packageRoot, '..', '..', 'bundled'),
+  bundledDir: join(packageRoot, '..', '..', 'bundled'),
   uiDir: join(packageRoot, '..', 'ui', 'dist'),
   dev: true,
   // The dev runner is for local app development; the remote listener adds

@@ -14,6 +14,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import type { ConnectorConfig, Principal } from '@hearthscale/contract';
 import type { ConsentBroker } from './consent.ts';
+import type { LocalLog } from './logs.ts';
 import type { SecretStore } from './secrets.ts';
 
 const LOGIN_TTL_MS = 10 * 60_000;
@@ -54,9 +55,13 @@ interface OpenLogin {
 export interface OAuthRelayOptions {
   secrets: SecretStore;
   broker: ConsentBroker;
+  log: LocalLog;
   /** Called when a login lands, so the connector reconnects with the
    *  fresh token. */
   onAuthorized: (connectorId: string) => void;
+  /** Called when the server's own metadata rules out every grant this
+   *  relay can run, so the connector's card carries the reason. */
+  onRefused: (connectorId: string, reason: string) => void;
 }
 
 export class OAuthRelay {
@@ -127,11 +132,42 @@ export class OAuthRelay {
     return next;
   }
 
+  private note(connectorId: string, message: string): Promise<void> {
+    return this.options.log.write(`connector:${connectorId}`, 'info', message);
+  }
+
   /**
-   * Starts one login. Runs discovery and client identity, raises the
-   * card, and answers `{ loginId, authorizationUrl }`. Throws
-   * `needs_client_registration` when no client identity can be
-   * established, `consent.refused` when the card is refused.
+   * The grant the authorization server's own metadata chooses; there is
+   * no default. A device endpoint wins, because it needs neither a secret
+   * nor a listener. A server that admits an unauthenticated client at its
+   * token endpoint takes the loopback code flow. A server that accepts
+   * only a client secret is refused before any browser opens and before
+   * any card, because the secret is one Hearthscale will not ship.
+   */
+  private async chooseGrant(connectorId: string, meta: Discovery): Promise<'device' | 'loopback'> {
+    if (meta.deviceAuthorizationEndpoint) {
+      await this.note(
+        connectorId,
+        `grant: the device authorization grant at ${meta.deviceAuthorizationEndpoint}`,
+      );
+      return 'device';
+    }
+    if (meta.publicClient) {
+      await this.note(connectorId, 'grant: the loopback redirect with PKCE');
+      return 'loopback';
+    }
+    const reason = `${meta.issuer} only accepts a client secret, and Hearthscale ships none`;
+    await this.note(connectorId, `grant: none - ${reason}`);
+    this.options.onRefused(connectorId, reason);
+    throw new Error(reason);
+  }
+
+  /**
+   * Starts one login. Runs discovery and the grant choice, establishes a
+   * client identity, raises the card, and answers `{ loginId,
+   * authorizationUrl }`. Throws `needs_client_registration` when a server
+   * that offers registration issues no client, `consent.refused` when the
+   * card is refused.
    */
   async startLogin(
     config: ConnectorConfig,
@@ -154,12 +190,23 @@ export class OAuthRelay {
     // daemon into a private range.
     const allowLoopback = isLoopbackUrl(config.transport.url);
     const meta = await discover(config.transport.url, allowLoopback);
+    await this.note(
+      config.id,
+      `discovery for ${config.transport.url}: resource ${meta.resource} from ${meta.resourceMetadataUrl}, authorization server ${meta.issuer}`,
+    );
+
+    if ((await this.chooseGrant(config.id, meta)) === 'device') {
+      throw new Error('the device authorization grant is not built');
+    }
 
     let clientId = config.clientId ?? null;
-    if (!clientId && meta.registrationEndpoint) {
+    if (!clientId) {
+      if (!meta.registrationEndpoint) {
+        throw new Error(`${meta.issuer} issues no client identity and none is configured`);
+      }
       clientId = await registerClient(meta.registrationEndpoint, redirectUri, allowLoopback);
+      if (!clientId) throw new Error('needs_client_registration');
     }
-    if (!clientId) throw new Error('needs_client_registration');
 
     const resolution = await this.options.broker.ask('connector.login', principal, {
       connector: config.id,
@@ -180,7 +227,8 @@ export class OAuthRelay {
     url.searchParams.set('code_challenge', challenge);
     url.searchParams.set('code_challenge_method', 'S256');
     url.searchParams.set('state', state);
-    url.searchParams.set('resource', config.transport.url);
+    url.searchParams.set('resource', meta.resource);
+    if (meta.scope) url.searchParams.set('scope', meta.scope);
 
     const timer = setTimeout(() => this.logins.delete(loginId), LOGIN_TTL_MS);
     timer.unref();
@@ -194,7 +242,7 @@ export class OAuthRelay {
       verifier,
       state,
       redirectUri,
-      resource: config.transport.url,
+      resource: meta.resource,
       principal,
       timer,
     });
@@ -253,28 +301,82 @@ export class OAuthRelay {
   }
 }
 
-interface AuthServerMeta {
+interface Challenge {
+  resourceMetadata?: string;
+  scope?: string;
+  error?: string;
+}
+
+interface Discovery {
+  /** The RFC 8707 resource identifier the protected-resource document
+   *  states. It is not the configured URL: Slack's document says
+   *  `https://mcp.slack.com` for a server mounted at `/mcp`. */
+  resource: string;
+  resourceMetadataUrl: string;
   issuer: string;
   authorizationEndpoint: string;
   tokenEndpoint: string;
   registrationEndpoint?: string;
+  deviceAuthorizationEndpoint?: string;
+  /** The token endpoint accepts a client that proves nothing but PKCE. */
+  publicClient: boolean;
+  /** The scope the request carries: the one the challenge named. The
+   *  protected-resource document's `scopes_supported` is never read — it
+   *  is every scope the resource knows, which is a consent screen asking
+   *  for all of them. */
+  scope?: string;
 }
 
-/** RFC 9728 first (the resource names its authorization server), then
- *  RFC 8414, then OIDC discovery on the issuer. */
-async function discover(serverUrl: string, allowLoopback: boolean): Promise<AuthServerMeta> {
+/** RFC 9110 auth-params out of one `WWW-Authenticate` challenge. */
+function parseChallenge(header: string | null): Challenge {
+  const challenge: Challenge = {};
+  if (!header) return challenge;
+  for (const match of header.matchAll(/([A-Za-z_-]+)\s*=\s*(?:"([^"]*)"|([^\s,]+))/g)) {
+    const value = match[2] ?? match[3];
+    if (value === undefined) continue;
+    if (match[1] === 'resource_metadata') challenge.resourceMetadata = value;
+    else if (match[1] === 'scope') challenge.scope = value;
+    else if (match[1] === 'error') challenge.error = value;
+  }
+  return challenge;
+}
+
+/** The card line a `403 insufficient_scope` earns: the scope the server
+ *  asked for is named to the user and never added to a request. `null`
+ *  when the response is not that refusal. */
+export function insufficientScope(response: Response): string | null {
+  if (response.status !== 403) return null;
+  const challenge = parseChallenge(response.headers.get('www-authenticate'));
+  if (challenge.error !== 'insufficient_scope') return null;
+  return challenge.scope
+    ? `the server refused a call and asked for the scope ${challenge.scope}`
+    : 'the server refused a call as outside the scope its token carries';
+}
+
+/** The MCP authorization discovery. The server's own `WWW-Authenticate`
+ *  challenge names its protected-resource document (RFC 9728), the
+ *  document names the resource identifier and its authorization server,
+ *  and RFC 8414 or OIDC discovery on that server names the endpoints.
+ *  Every missing step is a refusal: none of it can be guessed. */
+async function discover(serverUrl: string, allowLoopback: boolean): Promise<Discovery> {
   const server = new URL(serverUrl);
-  let issuer = server.origin;
-  // A resource that publishes no RFC 9728 metadata keeps its own origin
-  // as the issuer.
-  const prm = await fetchJson(
-    `${server.origin}/.well-known/oauth-protected-resource${server.pathname === '/' ? '' : server.pathname}`,
-    allowLoopback,
-  )
-    .catch(() => fetchJson(`${server.origin}/.well-known/oauth-protected-resource`, allowLoopback))
-    .catch(() => null);
-  const named = (prm as { authorization_servers?: string[] } | null)?.authorization_servers?.[0];
-  if (named) issuer = named;
+  const challenge = parseChallenge(
+    (await safeFetch(serverUrl, allowLoopback, { method: 'GET' })).headers.get('www-authenticate'),
+  );
+  const resourceMetadataUrl =
+    challenge.resourceMetadata ??
+    `${server.origin}/.well-known/oauth-protected-resource${server.pathname === '/' ? '' : server.pathname}`;
+  const prm = (await fetchJson(resourceMetadataUrl, allowLoopback).catch(() => null)) as {
+    resource?: string;
+    authorization_servers?: string[];
+  } | null;
+  if (!prm?.resource) {
+    throw new Error(
+      `${serverUrl} publishes no protected-resource document at ${resourceMetadataUrl}`,
+    );
+  }
+  const issuer = prm.authorization_servers?.[0];
+  if (!issuer) throw new Error(`${resourceMetadataUrl} names no authorization server`);
 
   const issuerUrl = new URL(issuer);
   const issuerLoopback = allowLoopback && isLoopbackUrl(issuer);
@@ -294,15 +396,30 @@ async function discover(serverUrl: string, allowLoopback: boolean): Promise<Auth
     authorization_endpoint?: string;
     token_endpoint?: string;
     registration_endpoint?: string;
+    device_authorization_endpoint?: string;
+    code_challenge_methods_supported?: string[];
+    token_endpoint_auth_methods_supported?: string[];
   } | null;
   if (!m?.authorization_endpoint || !m.token_endpoint) {
     throw new Error(`no authorization-server metadata was found for ${issuer}`);
   }
+  if (!m.code_challenge_methods_supported?.length) {
+    throw new Error(
+      `${issuer} advertises no code_challenge_methods_supported, and every request Hearthscale sends carries PKCE`,
+    );
+  }
   return {
+    resource: prm.resource,
+    resourceMetadataUrl,
     issuer: m.issuer ?? issuer,
     authorizationEndpoint: m.authorization_endpoint,
     tokenEndpoint: m.token_endpoint,
     ...(m.registration_endpoint && { registrationEndpoint: m.registration_endpoint }),
+    ...(m.device_authorization_endpoint && {
+      deviceAuthorizationEndpoint: m.device_authorization_endpoint,
+    }),
+    publicClient: (m.token_endpoint_auth_methods_supported ?? []).includes('none'),
+    ...(challenge.scope && { scope: challenge.scope }),
   };
 }
 

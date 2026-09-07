@@ -13,11 +13,18 @@ import {
   SettingsSection,
   SettingsSelect,
   SettingsTitle,
+  ToggleRow,
   TrashGlyph,
 } from '@hearthscale/ui';
-import { connectorAction, listConnectors, removeConnector, upsertConnector } from '../../../api.ts';
+import {
+  connectorAction,
+  listConnectors,
+  removeConnector,
+  setConnectorToolOn,
+  upsertConnector,
+} from '../../../api.ts';
 import { ConnectorMark } from '../ConnectorMark.tsx';
-import { FactRow, ToolRow } from '../Facts.tsx';
+import { FactRow } from '../Facts.tsx';
 
 export function ConnectorsPage({
   apps,
@@ -134,8 +141,8 @@ export function ConnectorsPage({
   if (openId && connectors.length === 0) return null;
   if (open) {
     const c = open;
-    const pending = c.tools.filter((t) => !t.pinned);
     const accepted = c.tools.filter((t) => t.pinned);
+    const pending = c.tools.filter((t) => !t.pinned && !t.off);
     const isHttp = c.config.transport.kind === 'http';
     const used = usedBy(c);
     return (
@@ -182,13 +189,24 @@ export function ConnectorsPage({
         )}
 
         <SettingsSection>Tools</SettingsSection>
-        {accepted.length === 0 && (
+        {c.tools.length === 0 && (
           <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '8px 2px' }}>
-            None accepted yet.
+            This connector serves no tools.
           </span>
         )}
-        {accepted.map((t) => (
-          <ToolRow key={t.name} name={t.name} description={t.description} />
+        {c.tools.map((t) => (
+          <ToggleRow
+            key={t.name}
+            id={`tool-${t.name}`}
+            title={t.name}
+            sub={[`~${t.tokens.toLocaleString()} tokens`, t.description]
+              .filter(Boolean)
+              .join(' · ')}
+            on={t.pinned}
+            onFlip={() =>
+              void act(c.config.id, () => setConnectorToolOn(c.config.id, t.name, !t.pinned))
+            }
+          />
         ))}
 
         <SettingsSection>Manage</SettingsSection>

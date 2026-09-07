@@ -133,6 +133,7 @@ async function dev(): Promise<void> {
         new URL('../../../packages/platform/host/app-host.cjs', import.meta.url),
       ),
       uiDir: fileURLToPath(new URL('../../../packages/ui/dist', import.meta.url)),
+      bundledDir: fileURLToPath(new URL('../../../bundled', import.meta.url)),
       dev: true,
       iroh: false,
       dataRoot,

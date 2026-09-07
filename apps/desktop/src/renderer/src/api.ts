@@ -253,6 +253,12 @@ export const removeConnector = (id: string) => api(`/connector/${id}`, { method:
 export const connectorAction = (id: string, action: 'reconnect' | 'disconnect' | 'logout') =>
   api(`/connector/${id}/${action}`, { method: 'POST' });
 
+export const setConnectorToolOn = (connector: string, tool: string, on: boolean) =>
+  api(`/connector/${connector}/tool/${encodeURIComponent(tool)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ on }),
+  });
+
 export const setConnectorDisabled = (app: string, connector: string, disabled: boolean) =>
   api(`/connector/attach/${app}/${connector}`, {
     method: 'PATCH',

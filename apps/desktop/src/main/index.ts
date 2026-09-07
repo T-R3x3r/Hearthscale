@@ -104,7 +104,7 @@ async function connectPlatform(): Promise<PlatformConnection> {
     // require resolves `@number0/iroh` from the tree beside it.
     appHostPath: hostEntry('app-host.cjs'),
     irohWorkerPath: hostEntry('iroh-endpoint.cjs'),
-    bundledAppsDir: join(RESOURCES, 'bundled'),
+    bundledDir: join(RESOURCES, 'bundled'),
     uiDir: join(RESOURCES, 'ui'),
     dev: Boolean(process.env.ELECTRON_RENDERER_URL),
     // The remote listener binds once the client half — pair-by-ticket and

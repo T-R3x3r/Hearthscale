@@ -81,6 +81,22 @@ export interface RunResult {
   output: string;
 }
 
+/** One trigger the core holds, declared in a manifest or created at
+ *  runtime. `ctx.schedule.list` returns only the triggers of the app the
+ *  running call belongs to. */
+export interface ScheduleEntry {
+  id: string;
+  app: string;
+  spec: string;
+  timezone?: string;
+  prompt: string;
+  session: 'new' | 'named';
+  heartbeat?: boolean;
+  lastFiredAt?: string;
+  declared?: boolean;
+  enabled?: boolean;
+}
+
 export interface ToolDecl {
   name: string;
   title: string;
@@ -224,6 +240,7 @@ export interface AppContext {
     }): Promise<void>;
     set(id: string, patch: { spec?: string; prompt?: string; enabled?: boolean }): Promise<void>;
     remove(id: string): Promise<void>;
+    list(): Promise<ScheduleEntry[]>;
   };
   notify?(n: { title: string; body: string; session?: string }): Promise<void>;
   onReady(fn: () => Promise<void> | void): void;

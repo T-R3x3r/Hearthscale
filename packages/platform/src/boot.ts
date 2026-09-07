@@ -19,6 +19,7 @@ import { ProviderRegistry } from './inference.ts';
 import { acquireDataRootLock } from './lock.ts';
 import { LocalLog } from './logs.ts';
 import { ConnectorSupervisor } from './connectors.ts';
+import { Market } from './market.ts';
 import { CoreSandbox } from './sandbox.ts';
 import { IrohDialer, IrohListener, type IrohAddr } from './iroh.ts';
 import { PairingBroker } from './pairing.ts';
@@ -49,8 +50,9 @@ export interface PlatformOptions {
    *  resolved by the embedder because bundlers move files. */
   appHostPath: string;
   /** Where the shipped first-party app folders live; each is installed
-   *  into `<data>/apps/<id>` from here. */
-  bundledAppsDir?: string;
+   *  into `<data>/apps/<id>` from here. `registry.json` beside them is the
+   *  seed catalogue. */
+  bundledDir: string;
   /** The design-system build (`packages/ui/dist`), served publicly at
    *  `GET /ui/*` so every app realm draws from the one stylesheet. */
   uiDir: string;
@@ -318,10 +320,16 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
         apps.noticeConnectorChanged(binding.app, binding.connector);
       }
     });
-    if (options.bundledAppsDir) {
-      await installBundledApps(options.bundledAppsDir, join(dataRoot, 'apps'));
-    }
+    await installBundledApps(options.bundledDir, join(dataRoot, 'apps'));
     await apps.init();
+
+    // The catalogue: the seed the build ships until a fetch replaces it.
+    const market = new Market({
+      dataRoot,
+      bundledDir: options.bundledDir,
+      log: (m) => void localLog.write('market', 'info', m),
+    });
+    await market.init();
 
     // The pairing broker owns the ticket window and the fingerprint
     // confirm; its ticket is the endpoint address, filled in once the
@@ -357,6 +365,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       sandbox,
       pairing,
       scheduler,
+      market,
       accepting: () => accepting,
     });
 
@@ -459,6 +468,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       // turn to the set the drain waits on.
       accepting = false;
       scheduler.close();
+      market.close();
       // Phase 2: the running turns finish. The listener and its event
       // stream stay up through it, so a surface can watch the count fall.
       const stillRunning = await server.drain(drainMs, onDraining);

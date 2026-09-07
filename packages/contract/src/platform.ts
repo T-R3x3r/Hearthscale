@@ -613,6 +613,13 @@ export interface ConnectorTool {
   name: string;
   description: string;
   pinned: boolean;
+  /** Set while the user has switched this tool off: it is never pinned and
+   *  never offered again as new. */
+  off: boolean;
+  /** The measured prompt cost of this tool's definition, in tokens. A tool
+   *  the connector is not listing costs nothing, because nothing carries
+   *  its definition into a prompt. */
+  tokens: number;
 }
 
 /** One connector as `GET /connector` lists it. */
@@ -638,6 +645,55 @@ export interface ConnectorBinding {
    *  contributes no tools. Absent means enabled. */
   disabled?: boolean;
 }
+
+// ---------- Marketplace (docs/launch/07 D1) ----------
+
+/** An app or a plugin: one release artifact, and every consent fact the
+ *  enable card will ask for. `kind` is computed from the manifest, and
+ *  `facts` is `consentedFacts` of it, so the browse card cannot promise
+ *  less than the enable card asks. */
+interface MarketArtifactEntry {
+  kind: 'app' | 'plugin';
+  id: string;
+  name: string;
+  version: string;
+  api: number;
+  description: string;
+  author: string;
+  homepage: string;
+  license: string;
+  url: string;
+  sha256: string;
+  bytes: number;
+  /** An `https:` URL, or a `data:image/svg+xml` or `data:image/png` one.
+   *  Absent when the manifest names no icon, and the kind's role mark
+   *  stands instead. */
+  icon?: string;
+  /** Who published it and where the bytes came from. `repo` is written only
+   *  for a public repository, and its absence is what the provenance line
+   *  prints as "source not public". */
+  source: { repo?: string; publisher: string; firstPublished: string };
+  facts: string[];
+}
+
+/** A connector: no artifact and no repository behind it, so it carries a
+ *  `ConnectorConfig` template instead. `enabled` is not on it — the
+ *  Install click is the consent, and nothing is written into
+ *  `connectors.json` until then. */
+interface MarketConnectorEntry {
+  kind: 'connector';
+  id: string;
+  name: string;
+  description: string;
+  homepage: string;
+  config: Omit<ConnectorConfig, 'id' | 'enabled'>;
+  /** Hearthscale's own editorial row: there is no repository behind it and
+   *  no release to date. */
+  source: { publisher: string };
+}
+
+/** One row of the catalogue. Ids are global across the three kinds. */
+export type MarketEntry = MarketArtifactEntry | MarketConnectorEntry;
 
 /** What `GET /hello` answers. Before authentication only `api` and
  *  `instanceId` — enough to detect a stale discovery file, naming nothing

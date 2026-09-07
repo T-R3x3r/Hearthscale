@@ -23,6 +23,7 @@ export type AuthorityEvent =
   | 'connector.disabled'
   | 'connector.enabled'
   | 'connector.tools-accepted'
+  | 'connector.tool-off'
   | 'connector.logout'
   | 'reader.promoted'
   | 'reader.unpromoted';

@@ -10,9 +10,13 @@
 'use strict';
 const Module = require('module');
 const path = require('path');
+const { AsyncLocalStorage } = require('node:async_hooks');
 
 /** callId -> AbortController for running tool bodies. */
 const runningTools = new Map();
+/** The call a tool body runs under, so a core capability the body reaches
+ *  is scoped to whoever called the tool rather than to this app. */
+const calls = new AsyncLocalStorage();
 /** Local implementations: tool name -> execute. */
 const toolBodies = new Map();
 /** Dynamic prompt layers: name -> (context) => string. */
@@ -290,10 +294,13 @@ function buildContext(params) {
     ctx.notify = (n) => rpc('notify', n);
   }
   if (has('scheduler')) {
+    // `callId` rides in the params, as `tool.output` and `run.file` do:
+    // it names the running call the core resolves the subject from.
     ctx.schedule = {
-      create: (o) => rpc('schedule.create', o),
-      set: (id, patch) => rpc('schedule.set', { id, ...patch }),
-      remove: (id) => rpc('schedule.remove', { id }),
+      create: (o) => rpc('schedule.create', { ...o, callId: calls.getStore() }),
+      set: (id, patch) => rpc('schedule.set', { id, ...patch, callId: calls.getStore() }),
+      remove: (id) => rpc('schedule.remove', { id, callId: calls.getStore() }),
+      list: () => rpc('schedule.list', { callId: calls.getStore() }),
     };
   }
   if (has('readers')) {
@@ -354,7 +361,7 @@ handlers.set('tool.execute', async ({ name, callId, args, sessionId }) => {
         return rpc('run.file', { callId, dataBase64: buffer.toString('base64'), ext });
       },
     };
-    const result = await body(args, run);
+    const result = await calls.run(callId, () => body(args, run));
     // A published tool may return `{ text, gate }`: the gate names the web
     // origin a read touched and whether it was signed in, and the core
     // holds the caller's per-origin grant against it (§7.11).

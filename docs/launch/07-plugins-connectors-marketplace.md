@@ -1331,6 +1331,33 @@ switched-off tool is absent from the model's tool list, and confirm it does not
 return as "new" after a Reconnect. Then confirm that app still composes its
 agent with `connectors()` deleted.
 
+_2026-09-07:_ The whole *Deleted* list was already gone when this slice ran:
+04-6 deleted `a.tools.connectors()`, `makeBuilder`'s `agentSpec.connectors`,
+the `AgentSpec.connectors` field and its `apps.ts` defaults, and the refusal
+sentence naming `a.tools.connector(slot, …)`. The budget moved with it into
+`packages/platform/src/harness.ts`, where `definitionCost` is the one token
+measure and `ConnectorInfo.tokenCost` already read it.
+
+_2026-09-07:_ The refusal in `harness.ts` keeps naming a larger window, not the
+connector page. It fires only where the mandatory block — the core tools plus
+the app's own — is over budget by itself, and no connector switch narrows that
+block; a connector group that does not fit is dropped, not refused, and the
+composer's connector submenu already prints "no room on this model" beside the
+group and opens the connector page from the same menu.
+
+_2026-09-07:_ `ConnectorTool` gains `off: boolean` beside `tokens`, because the
+page has to tell a tool the user switched off from one that is new and waiting
+on a card: both are unpinned, and only the second belongs under "Waiting on
+you". The switch is `PATCH /connector/:id/tool/:name { on }`. Switching off
+needs no live listing — deleting the pin is what drops the cost — so a
+connector that is signed out or down can still be narrowed; switching on needs
+the connector to be listing the tool, because the pin is taken over the
+description the server serves now.
+
+_2026-09-07:_ The page's measure priced every definition under the literal name
+`connector_<tool>` instead of `<id>_<tool>`, so it disagreed with the harness by
+the difference in the two prefixes. Both now price `<id>_<tool>`.
+
 **2. The OAuth relay to spec. [agent]**
 *Goal:* a real remote connector discovers correctly, and a server we cannot
 authorise says so.
@@ -1349,6 +1376,55 @@ today's `needs_client_registration`. Dynamic registration is **not** verified
 here — no public MCP server has been identified that offers it, so nothing
 claims it works. The `scope` on a real authorize or device request is verified
 at slice 5, against GitHub.
+
+_2026-09-07:_ The scope rule ships with its second rung only: `ConnectorConfig`
+has no `scope` field until slice 4, so `discover()` carries the challenge's
+`scope` and `startLogin` sends it. Slice 4 adds the field and one `??` in front
+of it; the protected-resource document's `scopes_supported` is read nowhere.
+Verified on a loopback stub whose challenge names `scope="stub:read
+stub:write"`: the authorize URL carries `scope=stub%3Aread+stub%3Awrite`.
+
+_2026-09-07:_ Taking `resource` from the protected-resource document makes the
+document mandatory: a server that publishes none has no resource identifier and
+the configured URL is not one, so discovery refuses with `<url> publishes no
+protected-resource document at <well-known url>`, and the old "keep the server's
+own origin as the issuer" branch is deleted. The one constructed well-known URL
+is the path-inserted RFC 9728 form, used only when the challenge names no
+`resource_metadata`.
+
+_2026-09-07:_ `needs_client_registration` is narrowed to the meaning D5 gives
+it. A server that advertises no `registration_endpoint` and has no configured
+`clientId` refuses with `<issuer> issues no client identity and none is
+configured`; only a registration that is offered and fails leaves the connector
+in `needs_client_registration`.
+
+_2026-09-07:_ The third arm reaches the card through a new
+`OAuthRelayOptions.onRefused`, wired in `connectors.ts` to
+`setState(id, 'failed', reason)`. The login route is unchanged: it answers 400
+with the same message. Verified against `https://mcp.slack.com/mcp` added by
+URL — the log reads `discovery for https://mcp.slack.com/mcp: resource
+https://mcp.slack.com from
+https://mcp.slack.com/.well-known/oauth-protected-resource, authorization server
+https://mcp.slack.com` and `grant: none - https://mcp.slack.com only accepts a
+client secret, and Hearthscale ships none`, and `GET /connector` shows
+`"state": "failed"` with that message.
+
+_2026-09-07:_ Slice 5 finds in place: the challenge parse, the
+protected-resource `resource`, the `code_challenge_methods_supported` refusal,
+and `chooseGrant()`, which returns `device` for a server advertising a
+`device_authorization_endpoint` and logs the endpoint it chose. `startLogin`
+then stops with `the device authorization grant is not built`; slice 5 replaces
+that one line with the call into `startDeviceLogin`. Probed against
+`https://api.githubcopilot.com/mcp/x/all` added by URL: the log reads `grant:
+the device authorization grant at https://github.com/login/device/code`, and no
+device request is sent.
+
+_2026-09-07:_ `StreamableHTTPClientTransport` keeps no response its caller can
+read, so the `403 insufficient_scope` line is taken where it arrives: the
+transport is built with a `fetch` wrapper that passes each response through
+`insufficientScope()` and moves the connector to `needs_auth` with the scope the
+server named. It is unverified — no server this slice can reach issues a token,
+so no call can be refused for scope.
 
 **3. The registry client and the seed catalogue. [agent]**
 *Goal:* the catalogue is in the daemon, offline and online.
@@ -1380,6 +1456,46 @@ against, which is what proves the `ETag` path, and the shipped URL becomes
 `https://apps.hearthscale.com/registry.json` in slice 8, when that host exists.
 With one id in `installed`, confirm the repeat is scheduled and that a shutdown
 clears it; with `installed` empty, no fetch happens at start-up.
+
+_2026-09-07:_ The seed ships **two** rows, not three. Ash's artifacts plugin is
+`04-ash-agent-harness.md`'s slice 9, which is a later phase, so no release
+exists to write a row from; the third row lands in the slice that releases it.
+Ash's row is written from `https://github.com/T-R3x3r/ash`, release tag `0.1.0`
+per D4, asset `ash-0.1.0.zip` in D3's one-zip shape.
+
+_2026-09-07:_ The registry URL is **one constant in `market.ts`**. Until slice
+8's `apps.hearthscale.com` exists it names
+`https://t-r3x3r.github.io/hearthscale-scratch-registry/registry.json`, a
+hand-published copy of the seed on a scratch repository's Pages site; slice 8
+replaces that one string.
+
+_2026-09-07:_ The `connector` row carries **no `icon`**, because D1 says a
+connector row always wears the kind's role mark. This item's "every row carrying
+its own icon" therefore reads on the artifact rows, which carry the `data:` URL
+D1 gives the seed.
+
+_2026-09-07:_ A **304 records `fetchedAt` and nothing else**: the entries and
+the `ETag` stand, so "304 leaves the cache alone" holds, and a catalogue the
+registry confirmed a minute ago does not read as `stale`, which is the date a
+person sees. `POST /market/refresh` answers `{ status, fetchedAt }`, where
+`status` is the conditional GET's 200 or 304, and 502 with the reason when the
+registry cannot be reached.
+
+_2026-09-07:_ The connector entry's `config` is `ConnectorConfig` without `id`
+and `enabled` — the entry's own id is the connector's, and D1 keeps `enabled`
+off because the Install click is the consent. It carries the `headers` and
+`scope` D1 prints, which `ConnectorConfig` gains in slice 4; nothing in this
+slice reads a config, so the two fields ride the seed as data until then.
+
+_2026-09-07:_ `PlatformOptions.bundledAppsDir` becomes the **required**
+`bundledDir`: the folder holds `registry.json` beside the app folders, and a
+platform with no seed has no catalogue to list, which is not a state this plan
+gives a listing. `hearthscale dev`'s scratch daemon passes it too, so that
+daemon also installs the bundled apps.
+
+_2026-09-07:_ The start sequence does not wait on the registry: `init()` loads
+the cache, schedules the repeat and starts the first fetch without awaiting it,
+so an unreachable host delays no boot.
 
 **4. `headers` and `scope` on the http transport, and connector install.
 [agent]**
@@ -1534,6 +1650,27 @@ owned by the caller; the plugin's `list` returns that trigger and not another
 app's; Permissions lists the `schedule` grant under the caller; a hand-made
 call with an unknown `callId` fails by name in the log instead of creating
 anything.
+
+_2026-09-07:_ `runningAppCalls` is not new: `apps.ts` already holds it for
+`tool.output`, `run.file` and `run.resolve`, keyed by the same `callId`, and
+both writers — `wrapAppTool` for an app's own agent and `executePublished` for
+a consumer's — already know the caller. It gains the caller beside the run, so
+its value is `{ run, caller }` and its three readers take `.run`.
+
+_2026-09-07:_ "that app has no agent" is read exactly as `agent()` reads it,
+`!host.spec && !record.manifest.agent`, so the refusal predicts what
+`runScheduled` would find rather than a second opinion about it.
+
+_2026-09-07:_ `set` and `remove` carried no grant check at all — only the
+`uses` one — so the subject's card and grant are what they now gain along with
+`create`'s. The ask takes the caller's abort signal beside its session id, as
+`gateOrigin` does, so the card closes with the turn that raised it instead of
+outliving it by the ask deadline.
+
+_2026-09-07:_ `schedule.list` answers `ScheduleEntry[]`, a type
+`packages/app-sdk` exports of its own: the SDK is the app's half of the seam and
+cannot import the platform's `ScheduleSpec`. It carries the fields the settings
+list reads, and not `namedSession`.
 
 **10. The scheduler finished. [agent]**
 *Goal:* every schedule can be seen, stopped and trusted.

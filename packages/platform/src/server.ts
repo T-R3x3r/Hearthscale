@@ -31,10 +31,13 @@
  *   GET  /ask · POST /ask/:id      open asks; first answer wins
  *   GET/POST /grant · POST /grant/revoke · GET/PUT /level · GET /surface
  *   GET  /schedule                 declared and created triggers (§7.9)
+ *   GET  /market                   the catalogue in force, and how old it is
+ *   POST /market/refresh           one conditional GET against the registry
  *   GET  /reader · POST /reader/:ext/promote · DELETE /reader/:ext   reader claims (§7.10)
  *   GET  /skill?session=           the skills a turn carries, or the whole index
  *   GET/POST /connector · DELETE /connector/:id · POST /connector/:id/{login,reconnect,disconnect,logout}
  *   POST /connector/login/:loginId/callback   the surface posts the browser's return
+ *   PATCH /connector/:id/tool/:name   { on } — one tool's switch on the connector page
  *   GET  /event?after=             SSE: replay, then live
  *   GET  /app/:id/ui/*             an app's client half, hash-tagged
  *   POST /app/:id/call             the typed pipe to an app's backend
@@ -87,6 +90,7 @@ import type { ConnectorSupervisor } from './connectors.ts';
 import type { ConsentBroker } from './consent.ts';
 import type { CoreSandbox } from './sandbox.ts';
 import type { PairingBroker } from './pairing.ts';
+import type { Market } from './market.ts';
 import type { Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
 import { admitTools } from './harness.ts';
@@ -194,6 +198,7 @@ export interface ServerOptions {
   sandbox: CoreSandbox;
   pairing: PairingBroker;
   scheduler: Scheduler;
+  market: Market;
   /** False once the platform's close has stopped accepting: every path
    *  that starts work refuses with `shutting-down`, and the reads keep
    *  answering. */
@@ -1129,6 +1134,23 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     return c.json({ ok: true });
   });
 
+  // One tool's switch. Every app the connector is attached to composes a
+  // different set from here on, so each is told its tools changed.
+  app.patch('/connector/:id/tool/:name', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { on?: unknown };
+    if (typeof body.on !== 'boolean') return c.json({ error: 'on must be a boolean' }, 400);
+    const id = c.req.param('id');
+    const name = c.req.param('name');
+    if (!options.connectors.configOf(id)) return c.json({ error: 'no such connector' }, 404);
+    if (!(await options.connectors.setToolOn(id, name, body.on))) {
+      return c.json({ error: `the connector is not listing a tool named "${name}"` }, 404);
+    }
+    for (const binding of options.connectors.bindingsOf(id)) {
+      apps.noticeConnectorChanged(binding.app, id);
+    }
+    return c.json({ on: body.on });
+  });
+
   // Attaching a connector to an app is the user's own act, so the click is
   // the consent; the switch only turns an attachment off and on.
   app.put('/connector/attach/:app/:connector', async (c) => {
@@ -1340,6 +1362,18 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   // Every declared and created trigger for the settings list (§7.9).
   app.get('/schedule', (c) => c.json(options.scheduler.list()));
+
+  // ---- The catalogue (07 D2): what is on offer, never what is configured -
+
+  app.get('/market', (c) => c.json(options.market.list()));
+
+  app.post('/market/refresh', async (c) => {
+    try {
+      return c.json(await options.market.refresh());
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);
+    }
+  });
 
   // The reader settings list and its promotion control (§7.10): which app
   // serves which extension install-wide, revocable here.

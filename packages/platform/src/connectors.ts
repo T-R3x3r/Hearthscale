@@ -39,7 +39,7 @@ import type { CoreSandbox } from './sandbox.ts';
 import type { LocalLog } from './logs.ts';
 import type { SecretStore } from './secrets.ts';
 import { definitionCost } from './harness.ts';
-import { OAuthRelay, tokenAccount } from './oauth.ts';
+import { insufficientScope, OAuthRelay, tokenAccount } from './oauth.ts';
 
 /** Reconnect backoff bounds and the try budget before a Reconnect button. */
 const BACKOFF_MIN_MS = 1_000;
@@ -69,6 +69,10 @@ interface GrantsFile {
   bindings: ConnectorBinding[];
   /** connector → tool name → sha256 of the accepted description. */
   pins: Record<string, Record<string, string>>;
+  /** connector → the tool names the user switched off. A name here is
+   *  never pinned and never offered as new, which is what makes the
+   *  switch outlive a reconnect. */
+  off: Record<string, string[]>;
 }
 
 export interface LiveTool {
@@ -122,14 +126,16 @@ export interface ConnectorSupervisorOptions {
 
 export class ConnectorSupervisor {
   private readonly runtimes = new Map<string, Runtime>();
-  private grants: GrantsFile = { bindings: [], pins: {} };
+  private grants: GrantsFile = { bindings: [], pins: {}, off: {} };
   readonly oauth: OAuthRelay;
 
   constructor(private readonly options: ConnectorSupervisorOptions) {
     this.oauth = new OAuthRelay({
       secrets: options.secrets,
       broker: options.broker,
+      log: options.log,
       onAuthorized: (id) => void this.reconnect(id),
+      onRefused: (id, reason) => this.setState(id, 'failed', reason),
     });
   }
 
@@ -154,7 +160,7 @@ export class ConnectorSupervisor {
     try {
       this.grants = JSON.parse(await readFile(this.grantsFile, 'utf8')) as GrantsFile;
     } catch {
-      this.grants = { bindings: [], pins: {} };
+      this.grants = { bindings: [], pins: {}, off: {} };
     }
     for (const [id, stored] of Object.entries(registry)) {
       this.runtimes.set(id, this.freshRuntime({ ...stored, id }));
@@ -191,38 +197,29 @@ export class ConnectorSupervisor {
 
   private info(r: Runtime): ConnectorInfo {
     const pins = this.grants.pins[r.config.id] ?? {};
+    const off = new Set(this.grants.off[r.config.id] ?? []);
     const tools: ConnectorTool[] = [...r.tools.values()].map((t) => ({
       name: t.name,
       description: t.description,
       pinned: pins[t.name] === descHash(t.description),
+      off: off.has(t.name),
+      tokens: definitionCost(toolDefinition(r.config.id, t)),
     }));
     // A disconnected connector still lists what was pinned, so a bind
     // card can price it while the server is signed out.
     for (const name of Object.keys(pins)) {
-      if (!r.tools.has(name)) tools.push({ name, description: '', pinned: true });
+      if (!r.tools.has(name)) {
+        tools.push({ name, description: '', pinned: true, off: false, tokens: 0 });
+      }
     }
     return {
       config: r.config,
       state: r.state,
       ...(r.error && { error: r.error }),
       tools,
-      tokenCost: this.tokenCost(r.config.id),
+      tokenCost: tools.reduce((sum, t) => sum + (t.pinned ? t.tokens : 0), 0),
       bindings: this.bindingsOf(r.config.id),
     };
-  }
-
-  /** The measured prompt cost of the connector's pinned definitions. */
-  private tokenCost(id: string): number {
-    const r = this.runtimes.get(id);
-    if (!r) return 0;
-    const pins = this.grants.pins[id] ?? {};
-    let tokens = 0;
-    for (const t of r.tools.values()) {
-      if (pins[t.name] === descHash(t.description)) {
-        tokens += definitionCost(toolDefinition('connector', t));
-      }
-    }
-    return tokens;
   }
 
   /** Installs or updates one connector. Secret values ride the call and
@@ -267,6 +264,7 @@ export class ConnectorSupervisor {
     this.runtimes.delete(id);
     this.grants.bindings = this.grants.bindings.filter((b) => b.connector !== id);
     delete this.grants.pins[id];
+    delete this.grants.off[id];
     await this.saveGrants();
     await this.saveRegistry();
     for (const ref of Object.values(r.config.envSecrets ?? {})) {
@@ -456,6 +454,14 @@ export class ConnectorSupervisor {
     const token = await this.oauth.accessToken(config.id);
     return new StreamableHTTPClientTransport(new URL(config.transport.url), {
       requestInit: token ? { headers: { authorization: `Bearer ${token}` } } : undefined,
+      // The transport keeps no response the caller can read, so the
+      // scope a refusal names is taken where it arrives.
+      fetch: async (url, init) => {
+        const res = await fetch(url, init);
+        const refusal = insufficientScope(res);
+        if (refusal) this.setState(config.id, 'needs_auth', refusal);
+        return res;
+      },
     });
   }
 
@@ -578,18 +584,26 @@ export class ConnectorSupervisor {
     const r = this.runtimes.get(id);
     if (!r) return;
     const pins = this.grants.pins[id] ?? {};
-    // A pin names a tool the connector serves; one it no longer lists is
-    // gone with it.
-    const stale = Object.keys(pins).filter((name) => !r.tools.has(name));
-    if (stale.length > 0) {
-      for (const name of stale) delete pins[name];
+    const off = this.grants.off[id] ?? [];
+    // A pin and an off name each name a tool the connector serves; one it
+    // no longer lists is gone with both.
+    const stalePins = Object.keys(pins).filter((name) => !r.tools.has(name));
+    const liveOff = off.filter((name) => r.tools.has(name));
+    if (stalePins.length > 0 || liveOff.length < off.length) {
+      for (const name of stalePins) delete pins[name];
+      if (liveOff.length > 0) this.grants.off[id] = liveOff;
+      else delete this.grants.off[id];
       await this.saveGrants();
     }
-    const pending = [...r.tools.values()].filter((t) => pins[t.name] !== descHash(t.description));
+    const switched = new Set(liveOff);
+    const pending = [...r.tools.values()].filter(
+      (t) => !switched.has(t.name) && pins[t.name] !== descHash(t.description),
+    );
     if (pending.length === 0) return;
     // The very first sight of a connector's tools is part of installing
-    // it: the install was the card. Later additions are what must wait.
-    if (Object.keys(pins).length === 0) {
+    // it: the install was the card. Later additions are what must wait,
+    // and a switched-off tool is proof the connector has been seen.
+    if (Object.keys(pins).length === 0 && switched.size === 0) {
       await this.pinAll(id, pending);
       return;
     }
@@ -632,6 +646,38 @@ export class ConnectorSupervisor {
       connector: id,
       state: this.runtimes.get(id)?.state ?? 'failed',
     });
+  }
+
+  /** Switches one of a connector's tools off or on. Off deletes the pin,
+   *  which is what takes the definition out of every agent and drops its
+   *  token cost, and remembers the name so the next listing does not
+   *  offer it as new. On forgets the name and pins the description the
+   *  server serves now, so the user accepts the description that is live.
+   *  Only switching on needs the connector to be listing the tool. */
+  async setToolOn(id: string, name: string, on: boolean): Promise<boolean> {
+    const r = this.runtimes.get(id);
+    if (!r) return false;
+    const pins = (this.grants.pins[id] ??= {});
+    const off = this.grants.off[id] ?? [];
+    if (on) {
+      const tool = r.tools.get(name);
+      if (!tool) return false;
+      const kept = off.filter((n) => n !== name);
+      if (kept.length > 0) this.grants.off[id] = kept;
+      else delete this.grants.off[id];
+      pins[name] = descHash(tool.description);
+    } else {
+      delete pins[name];
+      if (!off.includes(name)) this.grants.off[id] = [...off, name];
+    }
+    await this.saveGrants();
+    await this.options.authority.append(
+      on ? 'connector.tools-accepted' : 'connector.tool-off',
+      `${id}: ${name}`,
+      { connector: id },
+    );
+    this.options.emit({ type: 'grant/changed' });
+    return true;
   }
 
   // ---- Attachments ------------------------------------------------------

@@ -878,7 +878,7 @@ export class AppSupervisor {
       origin: 'app',
       execute: async (args: unknown, run: ToolRun) => {
         const callId = `${record.manifest.id}:${Math.random().toString(16).slice(2, 10)}`;
-        runs.set(callId, run);
+        runs.set(callId, { run, caller: record.manifest.id });
         const onAbort = () => void host.rpc.call('tool.cancel', { callId }, 5_000).catch(() => {});
         run.signal.addEventListener('abort', onAbort, { once: true });
         try {
@@ -896,7 +896,10 @@ export class AppSupervisor {
     };
   }
 
-  private readonly runningAppCalls = new Map<string, ToolRun>();
+  /** Every tool call running in a host, by the id its params carry: the
+   *  run it writes into and the app whose agent called it, which is the
+   *  subject of any core capability the body reaches. */
+  private readonly runningAppCalls = new Map<string, { run: ToolRun; caller: string }>();
 
   /** Every tool of an app under its own sandbox is ask-tier (§9). */
   ownSandbox(id: string): boolean {
@@ -1411,13 +1414,53 @@ export class AppSupervisor {
       });
     });
 
-    // The scheduler (§7.9). The first runtime create raises one card
-    // recorded as the `schedule` grant; after it the app creates, retimes
-    // and removes its own triggers freely. Declared schedules in the
-    // manifest are consented at enable and need no grant.
+    // The scheduler (§7.9). The subject of a `schedule.*` call is the app
+    // whose turn reached this host: a published tool schedules for its
+    // caller, so the trigger runs in an agent that exists and the card and
+    // the grant name that caller. It is read from the running call and
+    // never from a parameter, so a `callId` this core does not hold fails
+    // instead of becoming this app's own id. `uses.has('scheduler')` stays
+    // against this app's manifest: it is the principal reaching the core.
+    const subjectOf = (callId?: string): { subject: string; run?: ToolRun } => {
+      if (callId === undefined) {
+        if (!host.spec && !record.manifest.agent) throw new Error('schedule.noAgent');
+        return { subject: id };
+      }
+      const call = this.runningAppCalls.get(callId);
+      if (!call) throw new Error('schedule.noCall');
+      return { subject: call.caller, run: call.run };
+    };
+
+    // The first create, retime or removal for a subject raises one card,
+    // recorded as that subject's `schedule` grant; after it the subject's
+    // triggers are authored freely. Declared schedules in the manifest are
+    // consented at enable and need no grant.
+    const consentSchedule = async (subject: string, run?: ToolRun): Promise<void> => {
+      const holder: Principal = { kind: 'app', id: subject };
+      if (this.options.grants.covers(holder, 'schedule', subject)) return;
+      const label = `${subject} may schedule its own reminders`;
+      const resolution = await this.options.broker.ask(
+        'schedule',
+        holder,
+        { tool: 'schedule', argumentsText: label },
+        run?.sessionId,
+        run?.signal,
+      );
+      if (!resolution?.answer.allow) throw new Error('consent.refused: schedule');
+      await this.options.grants.add({
+        principal: holder,
+        capability: 'schedule',
+        subject,
+        label,
+        createdAt: new Date().toISOString(),
+      });
+      this.options.emit({ type: 'grant/changed' });
+    };
+
     on(
       'schedule.create',
       async (params: {
+        callId?: string;
         id: string;
         spec: string;
         timezone?: string;
@@ -1425,22 +1468,9 @@ export class AppSupervisor {
         session?: 'new' | 'named';
       }) => {
         if (!uses.has('scheduler')) throw new Error('capability.denied: scheduler');
-        if (!this.options.grants.covers(principal, 'schedule', id)) {
-          const resolution = await this.options.broker.ask('schedule', principal, {
-            tool: 'schedule',
-            argumentsText: `${id} may schedule its own reminders`,
-          });
-          if (!resolution?.answer.allow) throw new Error('consent.refused: schedule');
-          await this.options.grants.add({
-            principal,
-            capability: 'schedule',
-            subject: id,
-            label: `${id} may schedule its own reminders`,
-            createdAt: new Date().toISOString(),
-          });
-          this.options.emit({ type: 'grant/changed' });
-        }
-        await this.options.scheduler.create(id, {
+        const { subject, run } = subjectOf(params.callId);
+        await consentSchedule(subject, run);
+        await this.options.scheduler.create(subject, {
           id: params.id,
           spec: params.spec,
           timezone: params.timezone,
@@ -1454,9 +1484,17 @@ export class AppSupervisor {
 
     on(
       'schedule.set',
-      async (params: { id: string; spec?: string; prompt?: string; enabled?: boolean }) => {
+      async (params: {
+        callId?: string;
+        id: string;
+        spec?: string;
+        prompt?: string;
+        enabled?: boolean;
+      }) => {
         if (!uses.has('scheduler')) throw new Error('capability.denied: scheduler');
-        await this.options.scheduler.set(id, params.id, {
+        const { subject, run } = subjectOf(params.callId);
+        await consentSchedule(subject, run);
+        await this.options.scheduler.set(subject, params.id, {
           ...(params.spec !== undefined && { spec: params.spec }),
           ...(params.prompt !== undefined && { prompt: params.prompt }),
           ...(params.enabled !== undefined && { enabled: params.enabled }),
@@ -1465,26 +1503,36 @@ export class AppSupervisor {
       },
     );
 
-    on('schedule.remove', async (params: { id: string }) => {
+    on('schedule.remove', async (params: { callId?: string; id: string }) => {
       if (!uses.has('scheduler')) throw new Error('capability.denied: scheduler');
-      await this.options.scheduler.remove(id, params.id);
+      const { subject, run } = subjectOf(params.callId);
+      await consentSchedule(subject, run);
+      await this.options.scheduler.remove(subject, params.id);
       return {};
     });
 
+    // Reading your own triggers asks for nothing, and no app learns
+    // another app's schedule: the list is the subject's alone.
+    on('schedule.list', (params: { callId?: string }) => {
+      if (!uses.has('scheduler')) throw new Error('capability.denied: scheduler');
+      const { subject } = subjectOf(params.callId);
+      return this.options.scheduler.list().filter((s) => s.app === subject);
+    });
+
     on('tool.output', (params: { callId: string; output: string }) => {
-      this.runningAppCalls.get(params.callId)?.onUpdate?.(params.output);
+      this.runningAppCalls.get(params.callId)?.run.onUpdate?.(params.output);
     });
 
     on('run.file', async (params: { callId: string; dataBase64: string; ext: string }) => {
-      const run = this.runningAppCalls.get(params.callId);
-      if (!run) throw new Error('no running call for this artifact');
-      return run.file(Buffer.from(params.dataBase64, 'base64'), params.ext);
+      const call = this.runningAppCalls.get(params.callId);
+      if (!call) throw new Error('no running call for this artifact');
+      return call.run.file(Buffer.from(params.dataBase64, 'base64'), params.ext);
     });
 
     on('run.resolve', async (params: { callId: string; handle: string }) => {
-      const run = this.runningAppCalls.get(params.callId);
-      if (!run) throw new Error('no running call');
-      return run.resolve(params.handle);
+      const call = this.runningAppCalls.get(params.callId);
+      if (!call) throw new Error('no running call');
+      return call.run.resolve(params.handle);
     });
 
     return handlers;
@@ -1735,7 +1783,7 @@ export class AppSupervisor {
     const declared = record.manifest.tools?.find((t) => t.name === name);
     if (!declared) throw new Error(`no published tool "${name}"`);
     const callId = `${app}:${Math.random().toString(16).slice(2, 10)}`;
-    this.runningAppCalls.set(callId, run);
+    this.runningAppCalls.set(callId, { run, caller });
     const onAbort = () => void host.rpc.call('tool.cancel', { callId }, 5_000).catch(() => {});
     run.signal.addEventListener('abort', onAbort, { once: true });
     try {
