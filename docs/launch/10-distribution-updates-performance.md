@@ -2101,6 +2101,75 @@ is ignored; turn the automatic check off and confirm no further request leaves
 the machine. Open `resources/app-update.yml` in the packaged tree and confirm
 the provider, owner and repository are the ones above.
 
+_2026-09-07:_ `electron-updater` publishes `autoUpdater` as a lazy
+`Object.defineProperty` getter on `module.exports`, which Node's CommonJS export
+detection cannot see, and electron-vite leaves the package outside the main
+bundle, which is ESM. `import { autoUpdater } from 'electron-updater'` therefore
+fails to link on the first start of the installed build — no window, and a "A
+JavaScript error occurred in the main process" box. `main/updates.ts` reaches it
+through `createRequire(import.meta.url)` instead.
+
+_2026-09-07:_ The three policy calls are properties and positional flags, not
+setters and an options object: `autoUpdater.autoDownload = false`,
+`autoUpdater.autoInstallOnAppQuit = false`, and
+`autoUpdater.quitAndInstall(true, true)` for `isSilent` and `isForceRunAfter`.
+
+_2026-09-07:_ There is no `before-quit-for-update` handler, and one would be a
+handler nothing runs. Step 3's `quitting` mark is what stands the tray's quit
+guard down, and it is set before the drain, so the guard is already released by
+the time the installer is handed the machine. On Windows the event never fires
+either: `BaseUpdater.quitAndInstall` emits it on Electron's own `autoUpdater`
+module and then calls `app.quit()`, so `app.on('before-quit-for-update')` sees
+nothing.
+
+_2026-09-07:_ `UpdateState` carries one field the listing above does not,
+`auto`. The General page's toggle draws its real state, and both IPC rows that
+could carry it answer `UpdateState`; reading `<shared>/updates.json` a second
+time in the preload would be a second source of truth for one key.
+
+_2026-09-07:_ `autoUpdater.logger` is a small prefixing logger rather than the
+console. electron-updater's default logger is already `console`, so assigning it
+would change nothing; every line is prefixed `update:` so it reads beside the
+`shutdown:` and `server app:` lines in the client's log.
+
+_2026-09-07:_ `autoUpdater` needs an `error` listener, because an `EventEmitter`
+with none ends the process. It does nothing: `checkForUpdates()` and
+`downloadUpdate()` reject as well, and the failure is reduced where the action
+started, which is the only place that knows whether `available` or `error`
+follows.
+
+_2026-09-07:_ `onCheckStart` stamps `checkedAt`, so "Checked N minutes ago" is
+when the check ran, and one reducer owns the field rather than all three of the
+check's outcomes.
+
+_2026-09-07:_ The install sequence is Slice 4's shutdown path with one
+parameter: `shutdown({ onDraining, after })` in `main/index.ts`. The tray's Quit
+passes `app.exit(0)` as `after`; the install passes `quitAndInstall`. Everything
+before it — the drain, the log line, the Server app's stop, the realms, the
+headless windows, the tray and the window — is the same code for both.
+
+_2026-09-07:_ The confirmation's two sentences are `ShellConfirm`'s `title` and
+`body`, which is the component's shape, and `InfoRow`'s `title` widens from a
+string to a node so the `available` and `downloaded` rows can carry the version
+as the link that opens its release.
+
+_2026-09-07:_ The mark reads as a disc draining rather than a ring filling.
+Remix's `progress-1-fill` … `progress-8-fill` cut a growing wedge out of a full
+disc, so `progress-8-fill` is an empty ring; the frame is chosen by `percent` as
+this plan says, which leaves the mark emptiest at 100 %.
+
+_2026-09-07:_ The 10 % progress throttle is invisible against a loopback feed: a
+173 MB payload arrives in about a second and `electron-updater` emits two
+progress events, so the pushes are `0%` then `100%`. Verified against a
+rate-capped copy of the feed, where the pushes stepped 0, 3, 12, 22, 32, 42, 52,
+61, 71, 81, 91, 100 and the ring changed frame with them.
+
+_2026-09-07:_ Every rebuilt `Hearthscale.exe` raises the Windows Firewall
+consent dialog, which is Chromium's own listening socket and not the platform's
+— the session API binds `127.0.0.1`. The dialog runs elevated, so an unelevated
+session cannot answer it, and it blocks nothing: the client boots, serves and
+updates behind it.
+
 **Slice 6 — the Windows installer surface. [agent]**
 *Goal:* the first thing a user sees is ours, and the payload arrives behind it.
 *Changes:*

@@ -14,6 +14,9 @@ declare namespace React {
   }
 }
 
+/** The update flow's whole state, as the main process holds it. */
+type UpdateState = import('../../main/updates.ts').UpdateState;
+
 /** Exposed by the preload script; the renderer's only Electron-provided
  *  facts. Everything else arrives over the session API. */
 interface Window {
@@ -58,6 +61,12 @@ interface Window {
     }>;
     serverRetry(): Promise<void>;
     showServer(): void;
+    updateState(): Promise<UpdateState>;
+    updateCheck(): Promise<UpdateState>;
+    updateDownload(): Promise<UpdateState>;
+    updateInstall(): Promise<UpdateState>;
+    updateAuto(on: boolean): Promise<UpdateState>;
+    onUpdateChanged(fn: (state: UpdateState) => void): () => void;
     realmShow(
       app: string,
       slot: { kind: 'main' | 'panel'; id?: string },

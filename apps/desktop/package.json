@@ -90,6 +90,12 @@
       "oneClick": false,
       "perMachine": false,
       "differentialPackage": true
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "T-R3x3r",
+      "repo": "hearthscale-releases",
+      "releaseType": "release"
     }
   },
   "devDependencies": {
@@ -112,6 +118,7 @@
     "@anthropic-ai/sandbox-runtime": "0.0.74",
     "@assistant-ui/react": "^0.15.16",
     "@napi-rs/keyring": "^2.0.0",
+    "electron-updater": "^6.8.9",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1"
   }

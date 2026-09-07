@@ -13,13 +13,17 @@ import {
   HelpGlyph,
   Lockup,
   PersonGlyph,
+  ProgressGlyph,
+  RestartGlyph,
   ServerGlyph,
   Tip,
+  UpdateGlyph,
   WinCloseGlyph,
   WinMaxGlyph,
   WinMinGlyph,
   WinRestoreGlyph,
 } from '@hearthscale/ui';
+import { useUpdates } from './updates.tsx';
 
 const drag = { WebkitAppRegion: 'drag' } as CSSProperties;
 const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties;
@@ -120,6 +124,44 @@ function CaptionSymbols() {
   );
 }
 
+/**
+ * The update mark, and the whole announcement: no pill, no toast, no
+ * banner. It is chrome only while there is something to press — an offer,
+ * a download in flight, or an install waiting on a restart — and the
+ * accent is what makes it read as one.
+ */
+function UpdateMark({ updates }: { updates: ReturnType<typeof useUpdates> }) {
+  const state = updates.state;
+  if (!state) return null;
+  const accent = { color: 'var(--accent)' };
+  if (state.status === 'available') {
+    return (
+      <UtilityButton label={`Update ${state.availableVersion}`} onClick={updates.download}>
+        <UpdateGlyph size={17} style={accent} />
+      </UtilityButton>
+    );
+  }
+  if (state.status === 'downloading') {
+    const percent = state.percent ?? 0;
+    return (
+      <UtilityButton label={`Downloading ${Math.round(percent)}%`}>
+        <ProgressGlyph eighth={Math.max(1, Math.ceil(percent / 12.5))} size={17} style={accent} />
+      </UtilityButton>
+    );
+  }
+  if (state.status === 'downloaded') {
+    return (
+      <UtilityButton
+        label={`Restart to install ${state.downloadedVersion}`}
+        onClick={updates.askRestart}
+      >
+        <RestartGlyph size={17} style={accent} />
+      </UtilityButton>
+    );
+  }
+  return null;
+}
+
 export function TitleBar({
   settingsOpen,
   onSettings,
@@ -129,6 +171,7 @@ export function TitleBar({
 }) {
   const isMac = window.hearthscale.platform === 'darwin';
   const isWindows = window.hearthscale.platform === 'win32';
+  const updates = useUpdates();
   return (
     <div
       style={{
@@ -161,6 +204,7 @@ export function TitleBar({
         </div>
       )}
       <span style={{ flex: 1 }} />
+      <UpdateMark updates={updates} />
       <UtilityButton label="Server" onClick={() => window.hearthscale.showServer()}>
         <ServerGlyph size={18.5} />
       </UtilityButton>
@@ -193,6 +237,7 @@ export function TitleBar({
         />
       )}
       {isWindows && <CaptionSymbols />}
+      {updates.confirm}
     </div>
   );
 }

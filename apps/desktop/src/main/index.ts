@@ -38,6 +38,7 @@ import {
 import { loadPlatform } from './platform/platform.ts';
 import { RealmManager } from './realms.ts';
 import { ServerApp } from './server-app.ts';
+import { startUpdates } from './updates.ts';
 
 /** The installed tree's `resources` folder — host entries, the design
  *  system's build, the bundled apps, the colourways, the fonts, the icons
@@ -619,15 +620,22 @@ async function start(): Promise<void> {
 
   // The one shutdown path, and the only one: the platform drains first, so
   // a running turn finishes and persists, and the engine is asked to stop
-  // before anything is killed. The tray's Quit, a signal and any other
-  // request to end this process all arrive here.
+  // before anything is killed. The tray's Quit, a signal, the update's
+  // install and any other request to end this process all arrive here, and
+  // differ only in what `after` does once everything is down.
   let quitting = false;
-  const quit = async (): Promise<void> => {
+  const shutdown = async (options: {
+    onDraining?: (running: number) => void;
+    after: () => void;
+  }): Promise<void> => {
     if (quitting) return;
     quitting = true;
     const { drained, stillRunning } = await conn.close({
       drainMs: 30_000,
-      onDraining: (running) => console.log(`shutdown: draining, ${running} turn(s) running`),
+      onDraining: (running) => {
+        console.log(`shutdown: draining, ${running} turn(s) running`);
+        options.onDraining?.(running);
+      },
     });
     console.log(
       drained
@@ -639,8 +647,9 @@ async function start(): Promise<void> {
     for (const sessionId of [...headlessWindows.keys()]) destroyHeadless(sessionId);
     tray.destroy();
     win.destroy();
-    app.exit(0);
+    options.after();
   };
+  const quit = (): Promise<void> => shutdown({ after: () => app.exit(0) });
 
   const tray = new Tray(
     nativeImage.createFromPath(join(RESOURCES, 'icon.png')).resize({ width: 16, height: 16 }),
@@ -672,6 +681,16 @@ async function start(): Promise<void> {
     void quit();
   });
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => void quit());
+
+  await startUpdates({
+    window: win,
+    sharedDir,
+    running: async () => {
+      const hello = (await (await fetch(`${conn.url}/hello`)).json()) as PlatformHello;
+      return hello.running?.length ?? 0;
+    },
+    shutdown,
+  });
 
   if (process.env.ELECTRON_RENDERER_URL) {
     await win.loadURL(process.env.ELECTRON_RENDERER_URL);

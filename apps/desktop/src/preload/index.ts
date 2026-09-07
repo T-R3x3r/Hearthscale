@@ -10,6 +10,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type { ServerAppStatus } from '../main/server-app.ts';
+import type { UpdateState } from '../main/updates.ts';
 import {
   listColourways,
   loadColourway,
@@ -123,6 +124,24 @@ contextBridge.exposeInMainWorld('hearthscale', {
   serverRetry: (): Promise<void> => ipcRenderer.invoke('hs:server:retry'),
   /** Shows the Server window: the title bar's press. */
   showServer: (): void => ipcRenderer.send('hs:server:show'),
+  /** The update flow, whose whole state the main process holds: the
+   *  standing answer, the three actions, and the automatic check's
+   *  toggle. Each action answers with the state it left behind; an
+   *  install that starts never answers, because the app quits. */
+  updateState: (): Promise<UpdateState> => ipcRenderer.invoke('hs:update:state'),
+  updateCheck: (): Promise<UpdateState> => ipcRenderer.invoke('hs:update:check'),
+  updateDownload: (): Promise<UpdateState> => ipcRenderer.invoke('hs:update:download'),
+  updateInstall: (): Promise<UpdateState> => ipcRenderer.invoke('hs:update:install'),
+  updateAuto: (on: boolean): Promise<UpdateState> => ipcRenderer.invoke('hs:update:auto', on),
+  /** Every transition, including the drain's falling count. Returns the
+   *  way to stop listening. */
+  onUpdateChanged: (fn: (state: UpdateState) => void): (() => void) => {
+    const listener = (_event: unknown, state: UpdateState) => fn(state);
+    ipcRenderer.on('hs:update:changed', listener);
+    return () => {
+      ipcRenderer.off('hs:update:changed', listener);
+    };
+  },
   /** The sandbox's one elevated step, behind a single UAC prompt. */
   sandboxSetup: (): Promise<{ cancelled: boolean; status: string }> =>
     ipcRenderer.invoke('hs:sandbox-setup'),

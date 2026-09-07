@@ -35,8 +35,16 @@ const FIXED: SettingsHit[] = [
   {
     id: 'updates',
     page: 'general',
-    title: 'Automatic updates',
-    sub: 'Install updates in the background',
+    title: 'Check for updates automatically',
+    sub: 'Ask the release feed every six hours',
+    keywords: 'update version release restart',
+  },
+  {
+    id: 'version',
+    page: 'general',
+    title: 'Hearthscale version',
+    sub: 'The build this machine runs, and a manual check',
+    keywords: 'update release notes',
   },
   {
     id: 'scheme',

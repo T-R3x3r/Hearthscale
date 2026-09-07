@@ -299,7 +299,9 @@ export function InfoRow({
   value,
 }: {
   id?: string;
-  title: string;
+  /** A node where part of the label is itself a control — a version that
+   *  opens its release notes. */
+  title: ReactNode;
   /** Only where the label cannot carry the meaning on its own. */
   sub?: string;
   /** An explanation behind a question mark, for the same case. */
