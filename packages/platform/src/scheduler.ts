@@ -21,22 +21,39 @@ export interface ScheduleSpec {
   /** A cron expression (declared or created) or, for a heartbeat, the
    *  synthesized `@every <ms>` form. */
   spec: string;
-  timezone?: string;
+  /** The IANA zone the cron expression is read in, resolved when the
+   *  record is made: every schedule carries one. */
+  timezone: string;
   prompt: string;
-  /** A new session each fire, or one reused named session. */
-  session: 'new' | 'named';
+  /** A new session each fire, one reused named session, or the session
+   *  the creating call ran in, bound as `namedSession` at creation. */
+  session: 'new' | 'named' | 'here';
   /** After a sleep past a fire, run once or skip the missed window. */
   catchUp: 'skip' | 'once';
   /** True for a manifest `heartbeat`; shown apart from schedules. */
   heartbeat?: boolean;
   lastFiredAt?: string;
-  /** The reused session for a `named` trigger, set on first fire. */
+  /** The reused session: bound at creation for `here`, on first fire for
+   *  `named`. */
   namedSession?: string;
   /** A declared trigger is re-derived from the manifest each boot; a
    *  created one is durable until the app removes it. */
   declared?: boolean;
   enabled?: boolean;
 }
+
+/** `<data>/schedules.json`. A declared trigger is re-derived from its
+ *  manifest each boot, so its stamp lives beside the created records
+ *  rather than on one. */
+interface ScheduleFile {
+  created: ScheduleSpec[];
+  declaredLastFired: Record<string, string>;
+}
+
+/** How many triggers one app may create. A scheduled prompt is
+ *  model-authored text that becomes a future `user` entry, so the count
+ *  is bounded and the list is the user's brake. */
+const CREATED_PER_APP = 20;
 
 export interface SchedulerOptions {
   file: string;
@@ -54,8 +71,14 @@ export function everyToMs(every: string): number | null {
   return n * { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 }[m[2] as 's' | 'm' | 'h' | 'd'];
 }
 
+/** The machine's zone, which a caller that named none is scheduled in. */
+function hostZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 export class Scheduler {
   private created: ScheduleSpec[] = [];
+  private declaredLastFired: Record<string, string> = {};
   private declared = new Map<string, ScheduleSpec>();
   private readonly crons = new Map<string, Cron>();
   private readonly heartbeats = new Map<string, NodeJS.Timeout>();
@@ -64,9 +87,17 @@ export class Scheduler {
 
   async init(): Promise<void> {
     try {
-      this.created = JSON.parse(await readFile(this.options.file, 'utf8')) as ScheduleSpec[];
-    } catch {
+      const file = JSON.parse(await readFile(this.options.file, 'utf8')) as ScheduleFile;
+      if (!Array.isArray(file.created) || typeof file.declaredLastFired !== 'object') {
+        throw new Error('not a schedule file');
+      }
+      this.created = file.created;
+      this.declaredLastFired = file.declaredLastFired;
+    } catch (e) {
+      this.options.log(`schedules.json: ${e instanceof Error ? e.message : e} — starting empty`);
       this.created = [];
+      this.declaredLastFired = {};
+      await this.save();
     }
     this.reschedule();
   }
@@ -85,12 +116,13 @@ export class Scheduler {
           id,
           app: manifest.id,
           spec: s.spec,
-          timezone: s.timezone,
+          timezone: s.timezone ?? hostZone(),
           prompt: s.prompt,
           session: s.session === 'named' ? 'named' : 'new',
           catchUp: s.catchUp === 'once' ? 'once' : 'skip',
           declared: true,
           enabled: true,
+          ...(this.declaredLastFired[id] && { lastFiredAt: this.declaredLastFired[id] }),
         });
       }
       const hb = manifest.contributes?.heartbeat;
@@ -101,12 +133,14 @@ export class Scheduler {
           id,
           app: manifest.id,
           spec: `@every ${ms}`,
+          timezone: hostZone(),
           prompt: hb.prompt,
           session: 'named',
           catchUp: 'skip',
           heartbeat: true,
           declared: true,
           enabled: true,
+          ...(this.declaredLastFired[id] && { lastFiredAt: this.declaredLastFired[id] }),
         });
       }
     }
@@ -114,11 +148,28 @@ export class Scheduler {
   }
 
   /** An app creating its own trigger at runtime (under the schedule
-   *  grant); a second create with the same id retimes it. */
-  async create(app: string, spec: Omit<ScheduleSpec, 'app' | 'declared'>): Promise<void> {
+   *  grant); a second create with the same id retimes it. A caller that
+   *  named no zone is scheduled in the machine's. */
+  async create(
+    app: string,
+    spec: Omit<ScheduleSpec, 'app' | 'declared' | 'timezone'> & { timezone?: string },
+  ): Promise<void> {
     const id = spec.id.startsWith(`${app}:`) ? spec.id : `${app}:${spec.id}`;
+    const mine = this.created.filter((s) => s.app === app);
+    if (mine.length >= CREATED_PER_APP && !mine.some((s) => s.id === id)) {
+      throw new Error(
+        `${app} already has ${CREATED_PER_APP} schedules, which is the most one app may hold. ` +
+          `Remove one of its schedules before creating another.`,
+      );
+    }
     this.created = this.created.filter((s) => s.id !== id);
-    this.created.push({ ...spec, id, app, enabled: spec.enabled !== false });
+    this.created.push({
+      ...spec,
+      timezone: spec.timezone ?? hostZone(),
+      id,
+      app,
+      enabled: spec.enabled !== false,
+    });
     await this.save();
     this.reschedule();
   }
@@ -130,7 +181,7 @@ export class Scheduler {
   ): Promise<void> {
     const full = id.startsWith(`${app}:`) ? id : `${app}:${id}`;
     const entry = this.created.find((s) => s.id === full && s.app === app);
-    if (!entry) return;
+    if (!entry) throw new Error(`${app} has no schedule "${full}".`);
     Object.assign(entry, patch);
     await this.save();
     this.reschedule();
@@ -148,11 +199,19 @@ export class Scheduler {
     return [...this.declared.values(), ...this.created];
   }
 
+  /** One trigger by id, so a surface holding an id alone knows which app
+   *  owns it and whether its manifest declared it. */
+  find(id: string): ScheduleSpec | undefined {
+    return this.declared.get(id) ?? this.created.find((s) => s.id === id);
+  }
+
   /** Drops an app's created triggers when it is uninstalled. */
   async forget(app: string): Promise<void> {
-    const before = this.created.length;
     this.created = this.created.filter((s) => s.app !== app);
-    if (this.created.length !== before) await this.save();
+    for (const id of Object.keys(this.declaredLastFired)) {
+      if (id.startsWith(`${app}:`)) delete this.declaredLastFired[id];
+    }
+    await this.save();
     this.reschedule();
   }
 
@@ -201,19 +260,25 @@ export class Scheduler {
     const spec = this.all().find((s) => s.id === id);
     if (!spec) return;
     spec.lastFiredAt = new Date().toISOString();
+    // A declared trigger is re-derived from its manifest at every boot, so
+    // its stamp is kept beside the created records: without it `catchUp`
+    // is inert across the one sleep that matters, a restart.
+    if (spec.declared) this.declaredLastFired[spec.id] = spec.lastFiredAt;
     try {
       const outcome = await this.options.fire(spec);
-      if (spec.session === 'named' && outcome?.sessionId) spec.namedSession = outcome.sessionId;
+      if (spec.session !== 'new' && outcome?.sessionId) spec.namedSession = outcome.sessionId;
     } catch (e) {
       this.options.log(`schedule ${id} failed to fire: ${e instanceof Error ? e.message : e}`);
     }
-    // A created trigger's `lastFiredAt` and named session are durable so a
-    // restart resumes; a declared one is re-derived from the manifest.
-    if (!spec.declared) await this.save().catch(() => {});
+    await this.save().catch(() => {});
   }
 
   private async save(): Promise<void> {
-    await writeFile(this.options.file, JSON.stringify(this.created, null, 2));
+    const file: ScheduleFile = {
+      created: this.created,
+      declaredLastFired: this.declaredLastFired,
+    };
+    await writeFile(this.options.file, JSON.stringify(file, null, 2));
   }
 
   close(): void {

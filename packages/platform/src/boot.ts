@@ -327,7 +327,11 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     const market = new Market({
       dataRoot,
       bundledDir: options.bundledDir,
+      api: PLATFORM_API,
+      devLinked: (id) => apps.record(id)?.devLinked ?? false,
       log: (m) => void localLog.write('market', 'info', m),
+      emit: (event) => bus.emit(event),
+      upsertConnector: (config) => connectors.upsert(config),
     });
     await market.init();
 

@@ -226,6 +226,16 @@ export class ConnectorSupervisor {
    *  land in the keychain, never in the file; the reference names must
    *  live under the connector's own prefix. */
   async upsert(config: ConnectorConfig, secretValues?: Record<string, string>): Promise<void> {
+    if (config.transport.kind === 'http') {
+      const authorization = Object.keys(config.transport.headers ?? {}).find(
+        (name) => name.toLowerCase() === 'authorization',
+      );
+      if (authorization) {
+        throw new Error(
+          `the header ${authorization} is refused: an http connector's only credential is its OAuth token`,
+        );
+      }
+    }
     for (const ref of Object.values(config.envSecrets ?? {})) {
       if (!ref.startsWith(`connector:${config.id}/`)) {
         throw new Error(`secret reference ${ref} must start with connector:${config.id}/`);
@@ -237,6 +247,7 @@ export class ConnectorSupervisor {
       }
       await this.options.secrets.set(name, value);
     }
+    await this.oauth.dropTokenForOtherScope(config.id, config.scope);
     const existing = this.runtimes.get(config.id);
     if (existing) {
       await this.disconnect(config.id);
@@ -452,8 +463,23 @@ export class ConnectorSupervisor {
       throw new Error('an app-backed connector has no transport to build');
     }
     const token = await this.oauth.accessToken(config.id);
+    const headers: Record<string, string> = {
+      ...config.transport.headers,
+      ...(token && { authorization: `Bearer ${token}` }),
+    };
+    // What the server is asked with is a fact a person checks when it
+    // narrows or refuses; the bearer is the one header never written down.
+    const listed = Object.entries(headers)
+      .filter(([name]) => name.toLowerCase() !== 'authorization')
+      .map(([name, value]) => `${name}: ${value}`);
+    await this.options.log.write(
+      `connector:${config.id}`,
+      'info',
+      `connecting to ${config.transport.url} with ${listed.join(', ') || 'no extra headers'}` +
+        `${token ? ' and a bearer token' : ' and no bearer token'}`,
+    );
     return new StreamableHTTPClientTransport(new URL(config.transport.url), {
-      requestInit: token ? { headers: { authorization: `Bearer ${token}` } } : undefined,
+      requestInit: { headers },
       // The transport keeps no response the caller can read, so the
       // scope a refusal names is taken where it arrives.
       fetch: async (url, init) => {

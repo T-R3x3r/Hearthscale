@@ -160,9 +160,9 @@ export interface ScheduleRow {
   id: string;
   app: string;
   spec: string;
-  timezone?: string;
+  timezone: string;
   prompt: string;
-  session: 'new' | 'named';
+  session: 'new' | 'named' | 'here';
   heartbeat?: boolean;
   lastFiredAt?: string;
   declared?: boolean;
@@ -170,6 +170,15 @@ export interface ScheduleRow {
 }
 
 export const listSchedules = () => api<ScheduleRow[]>('/schedule');
+
+export const setScheduleEnabled = (id: string, enabled: boolean) =>
+  api<{ enabled: boolean }>(`/schedule/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ enabled }),
+  });
+
+export const removeSchedule = (id: string) =>
+  api<{ removed: true }>(`/schedule/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 /** One extension, the apps that declare a reader for it, and the app (if
  *  any) promoted to serve it install-wide. */
@@ -249,6 +258,9 @@ export const upsertConnector = (config: ConnectorConfig, secrets?: Record<string
   api<ConnectorInfo>('/connector', { method: 'POST', body: JSON.stringify({ config, secrets }) });
 
 export const removeConnector = (id: string) => api(`/connector/${id}`, { method: 'DELETE' });
+
+/** Installs one catalogue entry, and re-installs one whose entry changed. */
+export const installMarketEntry = (id: string) => api(`/market/install/${id}`, { method: 'POST' });
 
 export const connectorAction = (id: string, action: 'reconnect' | 'disconnect' | 'logout') =>
   api(`/connector/${id}/${action}`, { method: 'POST' });

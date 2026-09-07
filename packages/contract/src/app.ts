@@ -345,6 +345,16 @@ export function parseAppManifest(value: unknown): AppManifest {
       }
     }
   }
+  // `here` binds the session the creating call ran in, and a manifest is
+  // read at boot with no call and no session to bind.
+  const contributes = m.contributes as AppContributes | undefined;
+  for (const s of contributes?.schedules ?? []) {
+    if (s.session !== undefined && s.session !== 'new' && s.session !== 'named') {
+      throw new Error(
+        `schedule "${s.id}" declares "session": "${String(s.session)}" — a declared schedule runs in a new or a named session`,
+      );
+    }
+  }
   for (const id of (m.recommends as unknown[] | undefined) ?? []) {
     if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id)) {
       throw new Error(`"recommends" holds an invalid connector id: ${String(id)}`);

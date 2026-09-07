@@ -527,6 +527,15 @@ export type PlatformEvent =
   | { type: 'level/changed' }
   | { type: 'project/changed' }
   | { type: 'connector/status'; connector: string; state: ConnectorState; error?: string }
+  /** How far a catalogue install has got. A download runs inside one
+   *  request, so a surface that opened mid-install and every other paired
+   *  surface learn the phase from here; `error` carries the refusal. */
+  | {
+      type: 'market/install';
+      id: string;
+      phase: 'downloading' | 'verifying' | 'unpacking' | 'installed' | 'failed';
+      error?: string;
+    }
   /** A model's load state moved, relayed from the engine's own stream;
    *  `progress` fills while the weights download. */
   | {
@@ -592,7 +601,10 @@ export interface ConnectorConfig {
    *  and calls ride the app-host channel — no MCP process. */
   transport:
     | { kind: 'stdio'; command: string; args?: string[] }
-    | { kind: 'http'; url: string }
+    /** `headers` rides every request to the server. An `Authorization`
+     *  key is refused when the connector is written, so OAuth stays the
+     *  only credential path. */
+    | { kind: 'http'; url: string; headers?: Record<string, string> }
     | { kind: 'app'; app: string };
   enabled: boolean;
   timeouts?: { connectMs?: number; callMs?: number };
@@ -604,6 +616,10 @@ export interface ConnectorConfig {
   endpoints?: string[];
   /** A pre-registered OAuth client id, when the server issued one. */
   clientId?: string;
+  /** The space-separated scope every authorization request for this
+   *  connector asks for. It wins over the scope a `WWW-Authenticate`
+   *  challenge names, and only a registry entry authors it. */
+  scope?: string;
 }
 
 /** One tool as the connector's settings page and the bind card list it.
@@ -633,6 +649,10 @@ export interface ConnectorInfo {
   tokenCost: number;
   /** The slot bindings that name this connector. */
   bindings: ConnectorBinding[];
+  /** Set while the catalogue entry this connector was installed from
+   *  differs from the configuration on disk. The catalogue never rewrites
+   *  what is configured, so the page offers a re-install instead. */
+  registryChanged?: boolean;
 }
 
 /** One connector attached to one app; the durable record in

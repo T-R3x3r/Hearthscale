@@ -318,6 +318,15 @@ export class AppSupervisor {
       if (manifest.id !== folder) {
         throw new Error(`folder "${folder}" does not match manifest id "${manifest.id}"`);
       }
+      // One integer decides whether this runtime can run the app at all,
+      // and the two directions are two different things to do about it.
+      if (manifest.api !== this.options.api) {
+        throw new Error(
+          manifest.api > this.options.api
+            ? `api.mismatch: ${manifest.name} needs a newer Hearthscale — update Hearthscale`
+            : `api.mismatch: ${manifest.name} was built for an older Hearthscale — update the app`,
+        );
+      }
       const record: AppRecord = {
         dir,
         manifest,
@@ -631,7 +640,9 @@ export class AppSupervisor {
 
   // ---- Hosts ------------------------------------------------------------
 
-  private async stopHost(id: string, reason: string): Promise<void> {
+  /** Ends the app's process. An update calls it before the folder moves:
+   *  Windows holds `backend.js` open while the host runs. */
+  async stopHost(id: string, reason: string): Promise<void> {
     const record = this.records.get(id);
     const host = record?.host;
     if (!record || !host) return;
@@ -1465,18 +1476,30 @@ export class AppSupervisor {
         spec: string;
         timezone?: string;
         prompt: string;
-        session?: 'new' | 'named';
+        session: 'new' | 'named' | 'here';
+        catchUp: 'skip' | 'once';
       }) => {
         if (!uses.has('scheduler')) throw new Error('capability.denied: scheduler');
+        if (params.session !== 'new' && params.session !== 'named' && params.session !== 'here') {
+          throw new Error('"session" must be "new", "named" or "here"');
+        }
+        if (params.catchUp !== 'skip' && params.catchUp !== 'once') {
+          throw new Error('"catchUp" must be "skip" or "once"');
+        }
         const { subject, run } = subjectOf(params.callId);
+        // `here` is the session the creating call runs in, so a call that
+        // runs in none cannot ask for it.
+        const here = params.session === 'here' ? run?.sessionId : undefined;
+        if (params.session === 'here' && !here) throw new Error('schedule.noSession');
         await consentSchedule(subject, run);
         await this.options.scheduler.create(subject, {
           id: params.id,
           spec: params.spec,
-          timezone: params.timezone,
+          ...(params.timezone !== undefined && { timezone: params.timezone }),
           prompt: params.prompt,
-          session: params.session === 'named' ? 'named' : 'new',
-          catchUp: 'skip',
+          session: params.session,
+          catchUp: params.catchUp,
+          ...(here && { namedSession: here }),
         });
         return {};
       },

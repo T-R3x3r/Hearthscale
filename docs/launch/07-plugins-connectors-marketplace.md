@@ -1518,6 +1518,36 @@ refresh, and confirm `connectors.json` is unchanged and the page shows the one
 changed-entry line; then remove the GitHub connector, confirm `installed` is
 empty and that no fetch happens at the next start-up.
 
+_2026-09-07:_ **Re-install is the install route.** `POST /market/install/:id`
+serves the first install and the Re-install a changed entry offers, because a
+connector install is one `upsert` of the entry's template either way; a second
+route would be the same handler under another name. The route resolves the
+entry, 404s on an id the catalogue does not hold, and dispatches on
+`entry.kind`.
+
+_2026-09-07:_ **The changed-entry fact rides `GET /connector`** as
+`registryChanged: true` on the row whose entry differs, computed by
+`Market.connectorChanged`. The connector's page names the connector by its id,
+as every other line on that page does: "the registry entry for github changed;
+re-install to take it".
+
+_2026-09-07:_ **The scope drop lives in `upsert`, and a token records the scope
+it was issued for.** `StoredTokens` gains `scope`, written from the
+authorization request; `upsert` drops a stored token whose scope differs from
+`config.scope` before it writes the configuration, so the install, the
+re-install and the manual form all obey the rule once, and the reconnect that
+follows finds no token and lands in `needs_auth`. A connector carrying no
+`scope` of its own drops nothing.
+
+_2026-09-07:_ **The `installed` append starts the periodic fetch**, and the
+last removal stops it. `init()` schedules the repeat only when `installed` is
+already filled, so a machine's first install would otherwise wait for a restart
+before D2's six hours began.
+
+_2026-09-07:_ **Connecting an http connector logs the url and the headers it
+carries**, minus the bearer, which is how a person reads what the server was
+asked with.
+
 **5. The device authorization grant. [blocked: the connector GitHub App,
 registered with the device flow enabled and with the repository, issue and
 pull-request permissions the server's tools need]**
@@ -1558,6 +1588,34 @@ and confirm it parks in `needs-review` with the diff **and** that the old
 folder was still present until the new one landed; bump the entry's `api` past
 the host and confirm the row refuses before it downloads; remove it and clear
 the leftovers.
+
+_2026-09-07:_ `fflate` is a dependency of **`apps/hearthp`** as well as
+`packages/platform`. `pack` writes the archive with `zipSync`, and pnpm links a
+package only the dependencies it declares, so naming it in one manifest leaves
+it unresolvable in the other. `pack` builds into the OS temp folder — keyed by
+the project path, as `dev` already does — and writes only the zip beside the
+app folder, so nothing lands inside the project.
+
+_2026-09-07:_ The refusals **before** the first byte — a bundled or dev-linked
+id, `market.busy`, a non-`https` url and `api.mismatch` — answer the caller and
+emit no `market/install` event. No install started, so there is no phase for
+another surface to draw; the event carries the run from `downloading` onward,
+and `failed` carries every refusal after it.
+
+_2026-09-07:_ The staging leftovers an install clears are its own three paths —
+`<id>.part`, `<id>-<version>/` and `<id>.old` — cleared whether it succeeded or
+failed. Two installs of different ids may be in flight, so a sweep of the whole
+`market-staging` folder would take the other one's bytes.
+
+_2026-09-07:_ `DELETE /app/:id` refuses a **dev-linked** record, because
+`<data>/apps/<id>` holds nothing for one and the folder that does hold it is the
+developer's own: answering `removed` would be untrue. `hearthscale dev` ends the
+link by ending.
+
+_2026-09-07:_ `AppSupervisor.stopHost` becomes public. The install route is what
+holds the app's running turns, so it aborts them with `stopAs: 'app-update'` and
+then stops the host itself, in that order, as the callback the installer runs
+before it renames the old folder aside.
 
 **7. The Marketplace surface. [agent]**
 *Goal:* the sidebar row has a destination.
@@ -1697,6 +1755,47 @@ fires into one reused session after the union change, and that the same app
 declaring `session: 'here'` in its manifest is refused with `manifest.invalid`;
 sign out of GitHub and confirm the next due fire defers with a notification
 instead of failing mid-turn.
+
+_2026-09-07:_ The switch and Remove reach a **created** trigger only. A
+declared one is re-derived from its manifest by `applyManifest` at every load,
+so an `enabled: false` written onto it would not survive the next one; it is
+consented at enable and goes when its app is disabled. `DELETE /schedule/:id`
+and `PATCH /schedule/:id` therefore refuse a declared id by name, and the row
+draws neither control.
+
+_2026-09-07:_ `declaredLastFired` holds the **stamp alone**. A declared
+trigger's reused session is not durable: `named` binds it on the first fire
+after each start, as it does today, and the catch-up fire after a restart
+therefore opens a new session. `'here'` is the answer to "in this
+conversation", and a manifest cannot ask for it.
+
+_2026-09-07:_ The platform names no `manifest.invalid` code. A manifest
+declaring `session: 'here'` is refused by `parseAppManifest`, whose message is
+what `POST /app/dev` answers and what `scanOne` records as the app's `error`,
+leaving the app `found` and unenabled.
+
+_2026-09-07:_ The deferral writes its `app` entry into the session the fire
+would have used, which for a `new` trigger is a session made for it: an entry
+needs a session, and the trigger's next real fire then lands beside the line
+that explains the wait. The retry gate is the set of `needs_auth` connectors
+the trigger last deferred on, held in memory, so a restart may say it once
+more.
+
+_2026-09-07:_ `host/app-host.cjs` needs no change: `ctx.schedule.create`
+spreads the caller's object into the RPC params, so `session` and `catchUp`
+ride through it and the signature is `packages/app-sdk`'s alone. Neither field
+has a default — the handler refuses a call that names neither in the words the
+model reads.
+
+_2026-09-07:_ "The resolved timezone" is the machine's IANA zone, written by
+`Scheduler.create` and by `applyManifest`, so `ScheduleSpec.timezone` is
+required and every listed row carries one. The old array file's records have
+none, which is one more reason it is rewritten rather than read.
+
+_2026-09-07:_ The `needs_auth` deferral is verified against a GitHub connector
+that has **never been signed in**, not one signed out: the device grant is
+slice 5 and blocked, and a freshly installed GitHub entry lands in `needs_auth`
+already, which is the state the deferral reads.
 
 **11. The `schedules` plugin and `recommends` as the attachment. [agent]**
 *Goal:* Simon's central point for schedules across agents, reached without the

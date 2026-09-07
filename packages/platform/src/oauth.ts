@@ -35,6 +35,9 @@ interface StoredTokens {
   clientId: string;
   /** The RFC 8707 resource the token was minted for. */
   resource: string;
+  /** The scope the authorization request carried; absent when it carried
+   *  none. A connector configured for another scope drops the token. */
+  scope?: string;
 }
 
 interface OpenLogin {
@@ -48,6 +51,7 @@ interface OpenLogin {
   state: string;
   redirectUri: string;
   resource: string;
+  scope?: string;
   principal: Principal;
   timer: NodeJS.Timeout;
 }
@@ -90,6 +94,29 @@ export class OAuthRelay {
       if (Date.now() > tokens.issuedAt + tokens.expiresInMs) return null;
     }
     return tokens.accessToken;
+  }
+
+  /** Drops a stored token that was issued for a scope other than the one
+   *  the connector carries, so the connector asks for the configured scope
+   *  at the next sign-in instead of acting on a wider or narrower one. A
+   *  connector with no scope of its own takes whatever the token holds. */
+  async dropTokenForOtherScope(connectorId: string, scope: string | undefined): Promise<void> {
+    if (scope === undefined) return;
+    const raw = await this.options.secrets.get(tokenAccount(connectorId));
+    if (!raw) return;
+    let tokens: StoredTokens;
+    try {
+      tokens = JSON.parse(raw) as StoredTokens;
+    } catch {
+      return;
+    }
+    if (tokens.scope === scope) return;
+    await this.options.secrets.delete(tokenAccount(connectorId));
+    await this.note(
+      connectorId,
+      `the stored token was issued for the scope ${tokens.scope ?? '(none)'} and the connector ` +
+        `carries ${scope}; the token was dropped`,
+    );
   }
 
   /** One sweep over the given connectors; the supervisor runs it on an
@@ -228,7 +255,11 @@ export class OAuthRelay {
     url.searchParams.set('code_challenge_method', 'S256');
     url.searchParams.set('state', state);
     url.searchParams.set('resource', meta.resource);
-    if (meta.scope) url.searchParams.set('scope', meta.scope);
+    // The scope rule: the connector's own scope, else the one the
+    // challenge named, else none. A resource's `scopes_supported` is every
+    // scope it knows and is read nowhere.
+    const scope = config.scope ?? meta.scope;
+    if (scope) url.searchParams.set('scope', scope);
 
     const timer = setTimeout(() => this.logins.delete(loginId), LOGIN_TTL_MS);
     timer.unref();
@@ -243,6 +274,7 @@ export class OAuthRelay {
       state,
       redirectUri,
       resource: meta.resource,
+      ...(scope && { scope }),
       principal,
       timer,
     });
@@ -294,6 +326,7 @@ export class OAuthRelay {
       tokenEndpoint: login.tokenEndpoint,
       clientId: login.clientId,
       resource: login.resource,
+      ...(login.scope && { scope: login.scope }),
     };
     await this.options.secrets.set(tokenAccount(login.connector), JSON.stringify(tokens));
     this.options.onAuthorized(login.connector);

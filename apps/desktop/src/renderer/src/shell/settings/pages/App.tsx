@@ -36,7 +36,7 @@ import { AppIcon } from '../../../appIcons.tsx';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { GrantGroups } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
-import { describeSpec } from './Schedules.tsx';
+import { ScheduleRowView } from './Schedules.tsx';
 
 const STATE: Record<AppCatalogEntry['state'], [string, string]> = {
   enabled: ['Enabled', 'var(--ok)'],
@@ -343,16 +343,7 @@ export function AppPage({
         <>
           <SettingsSection>Schedules</SettingsSection>
           {schedules.map((row) => (
-            <InfoRow
-              key={row.id}
-              title={row.heartbeat ? 'Heartbeat' : row.prompt}
-              sub={
-                row.lastFiredAt
-                  ? `last ran ${new Date(row.lastFiredAt).toLocaleString()}`
-                  : 'has not run yet'
-              }
-              value={<span style={{ fontFamily: 'var(--font-mono)' }}>{describeSpec(row)}</span>}
-            />
+            <ScheduleRowView key={row.id} row={row} onChanged={refresh} />
           ))}
         </>
       )}

@@ -5,7 +5,7 @@
  * when none runs.
  *
  *   hearthscale dev [dir]              dev-link an app folder, rebuild and re-link on change
- *   hearthscale pack [dir]             the distributable folder, its sha256 manifest, the import list
+ *   hearthscale pack [dir]             the release zip, its tag and the facts the listing publishes
  *   hearthscale doctor                 the catalog: states, majors, capabilities, budgets
  *   hearthscale logs [app]             tail the daemon's local log, optionally one app's lines
  *   hearthscale pair [label]           open a pairing ticket and confirm the dialing fingerprint
@@ -18,9 +18,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, watch } from 'node:fs';
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
+import { zipSync } from 'fflate';
 import {
   KeychainSecretStore,
   inferenceDataRoot,
@@ -30,7 +31,7 @@ import {
   startPlatform,
   FixedSecretStore,
 } from '@hearthscale/platform';
-import { parseAppManifest, type HealthStatus } from '@hearthscale/contract';
+import { consentedFacts, parseAppManifest, type HealthStatus } from '@hearthscale/contract';
 
 const [, , command, ...args] = process.argv;
 
@@ -212,33 +213,45 @@ async function answerDevAsk(daemon: Daemon, path: string): Promise<void> {
   }
 }
 
+/** The release artifact: one `<id>-<version>.zip` holding the built
+ *  folder's contents at the archive root, which is the only shape the
+ *  installer reads. The tag and the facts are printed because they are
+ *  what publishing the release asserts: the tag must be the manifest's
+ *  version, and every fact becomes public on the browse card. */
 async function pack(): Promise<void> {
   const source = resolve(args[0] ?? '.');
-  const out = join(source, '..', `${basename(source)}-dist`);
-  await buildApp(source, out);
-  const files: Record<string, string> = {};
+  const key = createHash('sha256').update(source.toLowerCase()).digest('hex').slice(0, 8);
+  const built = join(tmpdir(), `hearthscale-pack-${key}`);
+  await buildApp(source, built);
+  const manifest = parseAppManifest(JSON.parse(await readFile(join(built, 'app.json'), 'utf8')));
+  const files: Record<string, Uint8Array> = {};
   const walk = async (dir: string, prefix: string): Promise<void> => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
       const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.isDirectory()) await walk(path, rel);
-      else
-        files[rel] = createHash('sha256')
-          .update(await readFile(path))
-          .digest('hex');
+      else files[rel] = new Uint8Array(await readFile(path));
     }
   };
-  await walk(out, '');
-  await writeFile(join(out, 'sha256.json'), JSON.stringify(files, null, 2));
-  const backend = join(out, 'backend.js');
-  if (existsSync(backend)) {
-    const code = await readFile(backend, 'utf8');
-    const imports = [...code.matchAll(/require\(["']([^"']+)["']\)/g)]
+  await walk(built, '');
+  const zip = join(source, '..', `${manifest.id}-${manifest.version}.zip`);
+  await writeFile(zip, zipSync(files, { level: 9 }));
+  await rm(built, { recursive: true, force: true });
+  const backend = files['backend.js'];
+  if (backend) {
+    const imports = [
+      ...Buffer.from(backend)
+        .toString('utf8')
+        .matchAll(/require\(["']([^"']+)["']\)/g),
+    ]
       .map((m) => m[1])
       .filter((name) => !name.startsWith('.'));
     console.log('imports:', [...new Set(imports)].join(', ') || '(none)');
   }
-  console.log(`packed into ${out}`);
+  console.log(`packed ${Object.keys(files).length} files into ${zip}`);
+  console.log(`release tag: ${manifest.version}`);
+  console.log('facts the listing publishes:');
+  for (const fact of consentedFacts(manifest)) console.log(`  ${fact}`);
 }
 
 async function doctor(): Promise<void> {

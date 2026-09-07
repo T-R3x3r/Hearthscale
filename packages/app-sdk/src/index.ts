@@ -88,9 +88,9 @@ export interface ScheduleEntry {
   id: string;
   app: string;
   spec: string;
-  timezone?: string;
+  timezone: string;
   prompt: string;
-  session: 'new' | 'named';
+  session: 'new' | 'named' | 'here';
   heartbeat?: boolean;
   lastFiredAt?: string;
   declared?: boolean;
@@ -231,12 +231,16 @@ export interface AppContext {
     set(name: string, value: string): Promise<void>;
   };
   schedule?: {
+    /** `session: 'here'` runs the trigger in the session this call runs
+     *  in; `catchUp` decides one missed window after a sleep. Both are
+     *  the caller's to state — neither has a default. */
     create(o: {
       id: string;
       spec: string;
       timezone?: string;
       prompt: string;
-      session?: 'new' | 'named';
+      session: 'new' | 'named' | 'here';
+      catchUp: 'skip' | 'once';
     }): Promise<void>;
     set(id: string, patch: { spec?: string; prompt?: string; enabled?: boolean }): Promise<void>;
     remove(id: string): Promise<void>;

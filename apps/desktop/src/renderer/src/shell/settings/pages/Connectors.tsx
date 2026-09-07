@@ -18,6 +18,7 @@ import {
 } from '@hearthscale/ui';
 import {
   connectorAction,
+  installMarketEntry,
   listConnectors,
   removeConnector,
   setConnectorToolOn,
@@ -172,6 +173,11 @@ export function ConnectorsPage({
         {c.error && (
           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)' }}>{c.error}</span>
         )}
+        {c.registryChanged && (
+          <span style={{ fontSize: 'var(--fs-body)', color: 'var(--warn)' }}>
+            the registry entry for {c.config.id} changed; re-install to take it
+          </span>
+        )}
 
         <SettingsSection>Information</SettingsSection>
         <FactRow label="Transport" value={c.config.transport.kind} />
@@ -211,6 +217,13 @@ export function ConnectorsPage({
 
         <SettingsSection>Manage</SettingsSection>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '4px 0' }}>
+          {c.registryChanged && (
+            <SettingsButton
+              strong
+              label="Re-install"
+              onClick={() => void act(c.config.id, () => installMarketEntry(c.config.id))}
+            />
+          )}
           {(c.state === 'disabled' || c.state === 'failed') && (
             <SettingsButton
               strong

@@ -14,6 +14,7 @@
  * app's WebContentsView, which sends no header):
  *   GET  /hello                    { api, instanceId }; the full payload with auth
  *   GET  /app                      the app catalog; enable, disable, revoke, dev-link
+ *   DELETE /app/:id                remove the folder; what the app learned survives
  *   POST /session                  { app? } — create a session
  *   GET  /session?app&updatedAfter summaries from the index, newest first
  *   GET  /session/:id              one summary
@@ -31,8 +32,10 @@
  *   GET  /ask · POST /ask/:id      open asks; first answer wins
  *   GET/POST /grant · POST /grant/revoke · GET/PUT /level · GET /surface
  *   GET  /schedule                 declared and created triggers (§7.9)
+ *   PATCH /schedule/:id { enabled } · DELETE /schedule/:id   a created trigger's switch and removal
  *   GET  /market                   the catalogue in force, and how old it is
  *   POST /market/refresh           one conditional GET against the registry
+ *   POST /market/install/:id       install one entry, or re-install a changed one
  *   GET  /reader · POST /reader/:ext/promote · DELETE /reader/:ext   reader claims (§7.10)
  *   GET  /skill?session=           the skills a turn carries, or the whole index
  *   GET/POST /connector · DELETE /connector/:id · POST /connector/:id/{login,reconnect,disconnect,logout}
@@ -51,7 +54,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import type { Server } from 'node:http';
-import { open as openFile, readFile, readdir, realpath, stat } from 'node:fs/promises';
+import { open as openFile, readFile, readdir, realpath, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, parse, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
@@ -215,7 +218,7 @@ export interface PlatformServer {
     id: string;
     app: string;
     prompt: string;
-    session: 'new' | 'named';
+    session: 'new' | 'named' | 'here';
     heartbeat?: boolean;
     namedSession?: string;
   }): Promise<{ sessionId: string } | void>;
@@ -237,8 +240,8 @@ interface ActiveTurn {
   queue: { text: string; attach?: string[] }[];
   abortedBy?: string;
   /** The stop reason an administrative abort writes instead of
-   *  `cancelled` — disabling an app mid-turn names itself. */
-  stopAs?: 'app-disabled';
+   *  `cancelled` — disabling or updating an app mid-turn names itself. */
+  stopAs?: 'app-disabled' | 'app-update';
   /** Resolves when the turn has fully stopped writing. Deleting a session
    *  aborts the turn and awaits this before removing the log, so a delete
    *  never races an in-flight append into the store. */
@@ -249,6 +252,9 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   const { store, bus, broker } = options;
 
   const active = new Map<string, ActiveTurn>();
+  /** Trigger id → the connectors it last deferred on, so a deferral says
+   *  so once and repeats only when that set changes. */
+  const deferredSchedules = new Map<string, string>();
   // A transcript nobody reads leaves memory; one with a running turn stays.
   setInterval(() => store.evictIdle(new Set(active.keys())), 30_000).unref();
   let catalogSeq = 1;
@@ -1022,7 +1028,15 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   // ---- Connectors (§8): the registry, the states, the login relay ------
 
-  app.get('/connector', (c) => c.json(options.connectors.list()));
+  app.get('/connector', (c) =>
+    c.json(
+      options.connectors
+        .list()
+        .map((info) =>
+          options.market.connectorChanged(info.config) ? { ...info, registryChanged: true } : info,
+        ),
+    ),
+  );
 
   app.post('/connector', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
@@ -1070,6 +1084,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const attached = options.connectors.bindingsOf(id).map((b) => b.app);
     await options.connectors.remove(id);
     for (const appId of attached) await dropUseGrant(appId, id);
+    await options.market.dropInstalled(id);
     bumpCatalog();
     return c.json({ removed: true });
   });
@@ -1350,6 +1365,24 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }
   });
 
+  // Remove (07 D8): the folder goes and nothing else does. The grants, the
+  // attachments, the app-data, the level and the sessions survive as a
+  // leftover, and `DELETE /app/leftover/:id` is the one call that clears
+  // them, so an accidental removal throws away no work.
+  app.delete('/app/:id', async (c) => {
+    const id = c.req.param('id');
+    const record = apps.record(id);
+    if (!record) return c.json({ error: `no app "${id}"` }, 404);
+    if (record.devLinked) {
+      return c.json({ error: `${id} is dev-linked; its folder is not Hearthscale's` }, 400);
+    }
+    await apps.stopHost(id, 'removed');
+    await rm(record.dir, { recursive: true, force: true });
+    await options.market.dropInstalled(id);
+    bumpCatalog();
+    return c.json({ removed: true });
+  });
+
   app.post('/app/:id/revoke', async (c) => {
     try {
       await apps.revoke(c.req.param('id'));
@@ -1363,6 +1396,38 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   // Every declared and created trigger for the settings list (§7.9).
   app.get('/schedule', (c) => c.json(options.scheduler.list()));
 
+  // A declared trigger belongs to its app's manifest and is consented at
+  // enable, so the switch and the removal reach the created ones; a
+  // declared one goes when its app is disabled.
+  const createdTrigger = (id: string) => {
+    const spec = options.scheduler.find(id);
+    if (!spec) throw new Error(`no schedule ${id}`);
+    if (spec.declared) throw new Error(`${id} is declared by ${spec.app}'s manifest`);
+    return spec;
+  };
+
+  app.patch('/schedule/:id', async (c) => {
+    try {
+      const spec = createdTrigger(c.req.param('id'));
+      const body = (await c.req.json()) as { enabled?: unknown };
+      if (typeof body.enabled !== 'boolean') throw new Error('"enabled" must be a boolean');
+      await options.scheduler.set(spec.app, spec.id, { enabled: body.enabled });
+      return c.json({ enabled: body.enabled });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  app.delete('/schedule/:id', async (c) => {
+    try {
+      const spec = createdTrigger(c.req.param('id'));
+      await options.scheduler.remove(spec.app, spec.id);
+      return c.json({ removed: true });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
   // ---- The catalogue (07 D2): what is on offer, never what is configured -
 
   app.get('/market', (c) => c.json(options.market.list()));
@@ -1372,6 +1437,48 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       return c.json(await options.market.refresh());
     } catch (e) {
       return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);
+    }
+  });
+
+  // The one install path, taken by the browse card and by the re-install a
+  // changed connector entry offers. A `connector` entry is written into the
+  // registry as it stands; an artifact is fetched.
+  app.post('/market/install/:id', async (c) => {
+    const id = c.req.param('id');
+    const entry = options.market.entry(id);
+    if (!entry) return c.json({ error: `the catalogue holds no entry ${id}` }, 404);
+    switch (entry.kind) {
+      case 'connector': {
+        try {
+          await options.market.installConnector(id);
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          return c.json({ error: message }, message === 'market.busy' ? 409 : 400);
+        }
+        bumpCatalog();
+        return c.json(options.connectors.list().find((i) => i.config.id === id));
+      }
+      case 'app':
+      case 'plugin': {
+        try {
+          await options.market.installArtifact(id, async () => {
+            // An update ends the app's running turns with a reason of
+            // their own before its host goes, exactly as disabling does.
+            for (const summary of store.list({ app: id })) {
+              const turn = active.get(summary.id);
+              if (!turn) continue;
+              turn.stopAs = 'app-update';
+              turn.controller.abort();
+            }
+            await apps.stopHost(id, 'app-update');
+          });
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          return c.json({ error: message }, message === 'market.busy' ? 409 : 400);
+        }
+        bumpCatalog();
+        return c.json({ installed: true });
+      }
     }
   });
 
@@ -2356,7 +2463,7 @@ ${styles}
     id: string;
     app: string;
     prompt: string;
-    session: 'new' | 'named';
+    session: 'new' | 'named' | 'here';
     heartbeat?: boolean;
     namedSession?: string;
   }): Promise<{ sessionId: string } | void> {
@@ -2367,11 +2474,43 @@ ${styles}
     if (!agent) return;
     if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) return;
     const reuse =
-      spec.session === 'named' && spec.namedSession && store.summary(spec.namedSession)
+      spec.session !== 'new' && spec.namedSession && store.summary(spec.namedSession)
         ? spec.namedSession
         : null;
     const sessionId = reuse ?? (await store.create(spec.app));
     if (!reuse) bus.emit({ type: 'session/created', sessionId });
+    const blocked = options.connectors
+      .list()
+      .filter(
+        (c) =>
+          c.state === 'needs_auth' &&
+          c.bindings.some((b) => b.app === spec.app && b.disabled !== true),
+      )
+      .map((c) => c.config.id)
+      .sort();
+    if (blocked.length > 0) {
+      // A turn that would fail on its first connector call is not run: the
+      // trigger waits, says so once, and is silent until the connectors it
+      // waits on are in another state.
+      if (deferredSchedules.get(spec.id) === blocked.join(' ')) return { sessionId };
+      deferredSchedules.set(spec.id, blocked.join(' '));
+      const entry = await store.append(sessionId, {
+        type: 'app',
+        parentId: await store.leaf(sessionId),
+        app: spec.app,
+        kind: 'schedule/deferred',
+        data: { schedule: spec.id, connectors: blocked },
+      } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+      emitEntry(sessionId, entry);
+      bus.emit({
+        type: 'notify',
+        title: apps.record(spec.app)?.manifest.name ?? spec.app,
+        body: `A scheduled run is waiting for you to sign in to ${blocked.join(', ')}.`,
+        sessionId,
+      });
+      return { sessionId };
+    }
+    deferredSchedules.delete(spec.id);
     if (active.get(sessionId)) return { sessionId };
     for (const entry of await store.repairInterrupted(sessionId).catch(() => [])) {
       emitEntry(sessionId, entry);
