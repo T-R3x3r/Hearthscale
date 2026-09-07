@@ -243,7 +243,7 @@ function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
   ];
 
   return `/* ${name}, ${scheme}: generated from one accent. Token values only. */
-.hs-app[data-theme] .hs-shell {
+.hs-shell {
 ${lines.map((l) => `  ${l}`).join('\n')}
 }
 `;

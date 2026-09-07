@@ -7,8 +7,9 @@ export interface ThemeRootProps {
   /** `system` follows the OS setting; `light`/`dark` pin the palette. */
   theme?: ThemePreference;
   /** A token stylesheet per scheme, from whichever colourway each scheme
-   *  wears. The one for the resolved scheme is injected after the base theme
-   *  so its rules win the cascade at equal specificity. */
+   *  wears. The one for the resolved scheme is injected into the
+   *  `hs.colourway` layer, which beats the base and a theme whatever the
+   *  selectors say. */
   palettes?: { light?: string; dark?: string };
   className?: string;
   style?: CSSProperties;
@@ -62,7 +63,9 @@ export function ThemeRoot({
       data-theme={resolved}
       style={style}
     >
-      {palettes?.[resolved] ? <style>{palettes[resolved]}</style> : null}
+      {palettes?.[resolved] ? (
+        <style>{`@layer hs.colourway { ${palettes[resolved]} }`}</style>
+      ) : null}
       {children}
     </div>
   );

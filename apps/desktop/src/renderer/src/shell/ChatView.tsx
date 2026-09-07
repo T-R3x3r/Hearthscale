@@ -1182,9 +1182,9 @@ export function ChatView(props: ChatViewProps) {
               >
                 Forked from{' '}
                 <span
-                  className="hs-hovink"
+                  className="hs-hovink hs-inkmut"
                   onClick={() => props.onOpenSession(props.forkedFrom!.id)}
-                  style={{ color: 'var(--mut)', cursor: 'pointer' }}
+                  style={{ cursor: 'pointer' }}
                 >
                   {props.forkedFrom.title}
                 </span>
@@ -1458,7 +1458,7 @@ function Composer({
       />
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 8px 8px' }}>
         <span
-          className="hs-hovink"
+          className="hs-hovink hs-inkdim"
           title="Attach"
           onClick={onPlusClick}
           style={{
@@ -1467,7 +1467,6 @@ function Composer({
             width: 30,
             height: 30,
             borderRadius: 'var(--r-row)',
-            color: 'var(--dim)',
             cursor: 'pointer',
           }}
         >
@@ -1598,7 +1597,7 @@ const UserBubble = memo(function UserBubble({
 }) {
   const action = (title: string, glyph: ReactNode, onClick: () => void) => (
     <span
-      className="hs-hovink"
+      className="hs-hovink hs-inkdim"
       title={title}
       onClick={onClick}
       style={{
@@ -1606,7 +1605,6 @@ const UserBubble = memo(function UserBubble({
         placeItems: 'center',
         width: 24,
         height: 24,
-        color: 'var(--dim)',
         cursor: 'pointer',
       }}
     >
@@ -1806,13 +1804,12 @@ const AssistantTurn = memo(function AssistantTurn({
                 placeItems: 'center',
                 width: 24,
                 height: 24,
-                color: 'var(--dim)',
                 flex: 'none',
               }}
             >
               <ChatIcon name={summaryIcon(tools)} />
             </span>
-            <span style={{ fontSize: 'var(--fs-md)', color: 'var(--mut)', userSelect: 'none' }}>
+            <span className="hs-inkmut" style={{ fontSize: 'var(--fs-md)', userSelect: 'none' }}>
               {turnSummary(tools)}
             </span>
           </div>
@@ -1875,14 +1872,13 @@ const AssistantTurn = memo(function AssistantTurn({
             >
               <div className="hs-abar" style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                 <span
-                  className="hs-hovink"
+                  className="hs-hovink hs-inkdim"
                   onClick={() => void navigator.clipboard.writeText(turn.text)}
                   style={{
                     display: 'grid',
                     placeItems: 'center',
                     width: 24,
                     height: 24,
-                    color: 'var(--dim)',
                     cursor: 'pointer',
                   }}
                 >
@@ -1890,7 +1886,7 @@ const AssistantTurn = memo(function AssistantTurn({
                 </span>
                 {onFork && (
                   <span
-                    className="hs-hovink"
+                    className="hs-hovink hs-inkdim"
                     title="Fork from here"
                     onClick={onFork}
                     style={{
@@ -1898,7 +1894,6 @@ const AssistantTurn = memo(function AssistantTurn({
                       placeItems: 'center',
                       width: 24,
                       height: 24,
-                      color: 'var(--dim)',
                       cursor: 'pointer',
                     }}
                   >
@@ -1982,36 +1977,29 @@ function ToolLine({
         }}
       >
         <span
+          className={tool.isError ? 'hs-inkbad' : undefined}
           style={{
             display: 'grid',
             placeItems: 'center',
             width: 24,
             height: 24,
-            color: tool.isError ? 'var(--bad)' : 'var(--dim)',
             flex: 'none',
           }}
         >
           <ChatIcon name={tool.isError ? 'alert' : phrase.icon} />
         </span>
         <span
-          style={{
-            fontSize: 'var(--fs-md)',
-            color: tool.isError ? 'var(--bad)' : 'var(--mut)',
-            userSelect: 'none',
-          }}
+          className={tool.isError ? 'hs-inkbad' : 'hs-inkmut'}
+          style={{ fontSize: 'var(--fs-md)', userSelect: 'none' }}
         >
           {phrase.text}
         </span>
-        <ChevronRightGlyph
-          size={11}
-          style={{ color: 'var(--dim)', transform: open ? 'rotate(90deg)' : undefined }}
-        />
+        <ChevronRightGlyph size={11} style={{ transform: open ? 'rotate(90deg)' : undefined }} />
         {tool.ms !== undefined && tool.done && (
           <span
             style={{
               fontFamily: 'var(--font-mono)',
               fontSize: 'var(--fs-mono-xs)',
-              color: 'var(--dim)',
             }}
           >
             {tool.ms >= 1000 ? `${(tool.ms / 1000).toFixed(1)}s` : `${tool.ms}ms`}
@@ -2270,12 +2258,11 @@ function PermissionAsk({
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         {grantable ? (
           <span
-            className="hs-glassbtn hs-hovink"
+            className="hs-glassbtn hs-hovink hs-inkmut"
             onClick={() => onAlways(folderOf(path as string))}
             style={{
               padding: '5px 12px',
               fontSize: 'var(--fs-sm)',
-              color: 'var(--mut)',
               cursor: 'pointer',
               userSelect: 'none',
             }}

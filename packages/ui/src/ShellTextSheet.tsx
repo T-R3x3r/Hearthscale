@@ -28,13 +28,12 @@ export function ShellTextSheet({
   const [text, setText] = useState(initial);
   const button = (label: string, onClick: () => void, strong: boolean) => (
     <span
-      className={strong ? 'hs-glassbtn hs-hovink' : 'hs-glassbtn'}
+      className={`hs-glassbtn hs-inktext${strong ? ' hs-hovink' : ''}`}
       onClick={onClick}
       style={{
         padding: '5px 14px',
         fontSize: 'var(--fs-body)',
         fontWeight: strong ? 'var(--fw-semi)' : undefined,
-        color: 'var(--text)',
         cursor: 'pointer',
         userSelect: 'none',
       }}

@@ -110,7 +110,9 @@ export function MItem({
 }) {
   return (
     <div
-      className={disabled ? 'hs-mitem' : 'hs-mitem hs-hovbox-ink'}
+      className={`hs-mitem ${
+        danger ? 'hs-inkbad hs-hovbox' : disabled ? 'hs-inkdim' : 'hs-inkmut hs-hovbox-ink'
+      }`}
       data-sel={selected ? 'true' : 'false'}
       onClick={disabled ? undefined : onClick}
       style={{
@@ -119,22 +121,13 @@ export function MItem({
         gap: 9,
         padding: '7px 10px',
         fontSize: 'var(--fs-sm)',
-        color: danger ? 'var(--bad)' : disabled ? 'var(--dim)' : 'var(--mut)',
         cursor: disabled ? 'default' : 'pointer',
         userSelect: 'none',
       }}
     >
       {icon}
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
-        <span
-          style={{
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            color: danger ? 'var(--bad)' : undefined,
-          }}
-        >
-          {label}
-        </span>
+        <span style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}>{label}</span>
         {sub && <span style={{ fontSize: 'var(--fs-mono-xs)', color: 'var(--dim)' }}>{sub}</span>}
       </span>
       {chip && (
@@ -285,7 +278,6 @@ export function Tip({
         backdropFilter: 'var(--blur-tip)',
         WebkitBackdropFilter: 'var(--blur-tip)',
         whiteSpace: 'nowrap',
-        opacity: 0,
         pointerEvents: 'none',
         transition: 'opacity var(--dur-fast)',
         zIndex: 10,

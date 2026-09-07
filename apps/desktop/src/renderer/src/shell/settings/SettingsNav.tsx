@@ -93,14 +93,13 @@ export function SettingsNav(props: {
         </div>
         <span
           title="Back"
-          className="hs-glassbtn hs-hovink"
+          className="hs-glassbtn hs-hovink hs-inktext"
           onClick={props.onBack}
           style={{
             display: 'grid',
             placeItems: 'center',
             width: 44,
             height: 40,
-            color: 'var(--text)',
             marginTop: 4,
             flex: 'none',
             cursor: 'pointer',
@@ -174,7 +173,7 @@ export function SettingsNav(props: {
       </div>
       <div style={{ flex: 'none', paddingRight: 4 }}>
         <div
-          className="hs-glassbtn hs-hovink"
+          className="hs-glassbtn hs-hovink hs-inktext"
           onClick={props.onBack}
           style={{
             display: 'flex',
@@ -184,7 +183,6 @@ export function SettingsNav(props: {
             padding: '0 12px',
             fontSize: 'var(--fs-body)',
             fontWeight: 'var(--fw-semi)',
-            color: 'var(--text)',
             cursor: 'pointer',
             userSelect: 'none',
             marginTop: 2,

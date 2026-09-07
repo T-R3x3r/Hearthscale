@@ -3,6 +3,10 @@
  * one action painted in the destructive colour. Frosted like the shell's
  * menus; a click on the backdrop cancels. Inline-style on the shell token
  * set; renders inside `.hs-shell`.
+ *
+ * Every part carries its own class, and the size and the ink of the title,
+ * the body and the two buttons come from `theme.css`'s `hs.guard` layer,
+ * which no theme can reach past.
  */
 export interface ShellConfirmProps {
   title: string;
@@ -17,13 +21,13 @@ export interface ShellConfirmProps {
 export function ShellConfirm({ title, body, action, onConfirm, onCancel }: ShellConfirmProps) {
   const button = (label: string, onClick: () => void, danger: boolean) => (
     <span
-      className={danger ? 'hs-glassbtn' : 'hs-glassbtn hs-hovink'}
+      className={
+        danger ? 'hs-glassbtn hs-confirm-action' : 'hs-glassbtn hs-hovink hs-confirm-cancel'
+      }
       onClick={onClick}
       style={{
         padding: '5px 14px',
-        fontSize: 'var(--fs-body)',
         fontWeight: danger ? 'var(--fw-semi)' : undefined,
-        color: danger ? 'var(--bad)' : 'var(--text)',
         cursor: 'pointer',
         userSelect: 'none',
       }}
@@ -41,6 +45,7 @@ export function ShellConfirm({ title, body, action, onConfirm, onCancel }: Shell
       style={{ position: 'fixed', inset: 0, zIndex: 70, display: 'grid', placeItems: 'center' }}
     >
       <div
+        className="hs-confirm-box"
         role="dialog"
         onClick={(e) => e.stopPropagation()}
         style={{
@@ -58,16 +63,10 @@ export function ShellConfirm({ title, body, action, onConfirm, onCancel }: Shell
           gap: 10,
         }}
       >
-        <span
-          style={{
-            fontSize: 'var(--fs-dialog)',
-            fontWeight: 'var(--fw-strong)',
-            color: 'var(--text)',
-          }}
-        >
+        <span className="hs-confirm-title" style={{ fontWeight: 'var(--fw-strong)' }}>
           {title}
         </span>
-        <span style={{ fontSize: 'var(--fs-body)', lineHeight: 1.55, color: 'var(--mut)' }}>
+        <span className="hs-confirm-body" style={{ lineHeight: 1.55 }}>
           {body}
         </span>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>

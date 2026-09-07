@@ -71,7 +71,7 @@ export function PermissionLevelControl({
   return (
     <span style={{ position: 'relative', flex: 'none' }}>
       <span
-        className="hs-glassbtn hs-hovink"
+        className="hs-glassbtn hs-hovink hs-inkdim"
         onClick={() => setOpen((shown) => !shown)}
         style={{
           display: 'flex',
@@ -81,7 +81,6 @@ export function PermissionLevelControl({
           height: 26,
           padding: '0 8px',
           fontSize: 'var(--fs-cap)',
-          color: 'var(--dim)',
           cursor: 'pointer',
           userSelect: 'none',
         }}

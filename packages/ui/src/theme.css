@@ -8,6 +8,13 @@
  */
 @import 'tailwindcss';
 
+/* Tailwind declares `theme, base, components, utilities` first, so these four
+ * follow them: our rules sit in `hs.base`, a theme's sheet in `hs.theme`, a
+ * colourway's in `hs.colourway`, and the approval surfaces' pinned rules last
+ * in `hs.guard`. A later layer wins whatever the specificity, which is how a
+ * theme and a colourway compose without either one knowing about the other. */
+@layer hs.base, hs.theme, hs.colourway, hs.guard;
+
 /* The mono family is vendored — the client never fetches chrome from a
  * third party. The UI face is the native system stack, so these four files
  * are the only fonts the product ships. */
@@ -54,1258 +61,1362 @@
   --font-brand: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
 
-.hs-app {
-  /* The user's glass opacity factor (-1..1 around the designed look) and
-     chat text size, both set inline on this root by the desktop, beside the
-     line height that size runs at. */
-  --gs: 0;
-  --chat-size: 15px;
-  --chat-lh: 1.65;
-  /* surfaces */
-  --bg: #f8f7f4;
-  --side: #f1efea;
-  --panel: #ffffff;
-  --panel2: #f4f2ee;
-  --line: #e4e0d8;
-  --line2: #d2ccc0;
-  --hover: #eae7e0;
-  --bubble: #ecebe5;
+@layer hs.base {
+  .hs-app {
+    /* The user's glass opacity factor (-1..1 around the designed look) and
+       chat text size, both set inline on this root by the desktop, beside the
+       line height that size runs at. */
+    --gs: 0;
+    --chat-size: 15px;
+    --chat-lh: 1.65;
+    /* surfaces */
+    --bg: #f8f7f4;
+    --side: #f1efea;
+    --panel: #ffffff;
+    --panel2: #f4f2ee;
+    --line: #e4e0d8;
+    --line2: #d2ccc0;
+    --hover: #eae7e0;
+    --bubble: #ecebe5;
 
-  /* text */
-  --fg: #0c162b;
-  --fg2: #5a6579;
-  --fg3: #8b93a3;
+    /* text */
+    --fg: #0c162b;
+    --fg2: #5a6579;
+    --fg3: #8b93a3;
 
-  /* Molten Gold — the one accent. Gradient fills use --grad; --goldink is the
-   * text color that sits on it. */
-  --gold: #ff9d2e;
-  --gold2: #ffd074;
-  --goldink: #08101f;
-  --grad: linear-gradient(180deg, var(--gold2), var(--gold));
-  --danger: #d1483a;
-  --danger-soft: rgba(209, 72, 58, 0.09);
+    /* Molten Gold — the one accent. Gradient fills use --grad; --goldink is the
+     * text color that sits on it. */
+    --gold: #ff9d2e;
+    --gold2: #ffd074;
+    --goldink: #08101f;
+    --grad: linear-gradient(180deg, var(--gold2), var(--gold));
+    --danger: #d1483a;
+    --danger-soft: rgba(209, 72, 58, 0.09);
 
-  --shadow: 0 8px 30px rgba(12, 22, 43, 0.1);
-  --r: 8px;
-  --r-lg: 12px;
-  --r-sm: 6px;
+    --shadow: 0 8px 30px rgba(12, 22, 43, 0.1);
+    --r: 8px;
+    --r-lg: 12px;
+    --r-sm: 6px;
 
-  background: var(--bg);
-  color: var(--fg);
-  font-family: var(--font-app);
-  -webkit-font-smoothing: antialiased;
-}
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-app);
+    -webkit-font-smoothing: antialiased;
+  }
 
-.hs-app[data-theme='dark'] {
-  --bg: #010409;
-  --side: #000102;
-  --panel: #04080f;
-  --panel2: #070c16;
-  --line: #0d1522;
-  --line2: #18202e;
-  --hover: #080e18;
-  --bubble: #0a111d;
+  .hs-app[data-theme='dark'] {
+    --bg: #010409;
+    --side: #000102;
+    --panel: #04080f;
+    --panel2: #070c16;
+    --line: #0d1522;
+    --line2: #18202e;
+    --hover: #080e18;
+    --bubble: #0a111d;
 
-  --fg: #e8edf6;
-  --fg2: #8b9ab4;
-  --fg3: #5c6a83;
+    --fg: #e8edf6;
+    --fg2: #8b9ab4;
+    --fg3: #5c6a83;
 
-  --shadow: 0 10px 34px rgba(0, 0, 0, 0.8);
-}
+    --shadow: 0 10px 34px rgba(0, 0, 0, 0.8);
+  }
 
-.hs-app ::placeholder {
-  color: var(--fg3);
-}
+  .hs-app ::placeholder {
+    color: var(--fg3);
+  }
 
-/* ---------------------------------------------------------------------------
- * The shell — the desktop app's glass frame (`.design-sync/conventions.md`, the shell scope).
- * Every value is a token on `.hs-shell`; a theme plugin restyles the whole
- * frame by overriding this set at `.hs-shell[data-theme]` specificity.
- * ------------------------------------------------------------------------- */
+  /* ---------------------------------------------------------------------------
+   * The shell — the desktop app's glass frame (`.design-sync/conventions.md`, the shell scope).
+   * Every value is a token on `.hs-shell`; a theme plugin restyles the whole
+   * frame by overriding this set at `.hs-shell[data-theme]` specificity.
+   * ------------------------------------------------------------------------- */
 
-.hs-shell {
-  --bg: #0b0b0c;
-  --fadeL:
-    radial-gradient(
-      460px 360px at 2% 0%,
-      rgba(94, 150, 196, 0.16) 0%,
-      rgba(94, 150, 196, 0.1) 35%,
-      rgba(94, 150, 196, 0.05) 60%,
-      rgba(94, 150, 196, 0) 85%
-    ),
-    radial-gradient(
-      480px 600px at 9% 50%,
-      rgba(60, 150, 135, 0.1) 0%,
-      rgba(60, 150, 135, 0.07) 35%,
-      rgba(60, 150, 135, 0.03) 60%,
-      rgba(60, 150, 135, 0) 85%
-    ),
-    radial-gradient(
-      560px 200px at 62% 0%,
-      rgba(94, 150, 196, 0.13) 0%,
-      rgba(94, 150, 196, 0.09) 35%,
-      rgba(94, 150, 196, 0.04) 60%,
-      rgba(94, 150, 196, 0) 85%
-    ),
-    radial-gradient(
-      420px 460px at 2% 102%,
-      rgba(215, 206, 190, 0.12) 0%,
-      rgba(215, 206, 190, 0.08) 35%,
-      rgba(215, 206, 190, 0.04) 60%,
-      rgba(215, 206, 190, 0) 85%
-    ),
-    radial-gradient(
-      600px 230px at 45% -8%,
-      rgba(140, 110, 220, 0.11) 0%,
-      rgba(140, 110, 220, 0.07) 35%,
-      rgba(140, 110, 220, 0.04) 60%,
-      rgba(140, 110, 220, 0) 85%
-    ),
-    radial-gradient(
-      520px 210px at 88% -6%,
-      rgba(94, 150, 196, 0.1) 0%,
-      rgba(94, 150, 196, 0.07) 35%,
-      rgba(94, 150, 196, 0.03) 60%,
-      rgba(94, 150, 196, 0) 85%
+  .hs-shell {
+    --bg: #0b0b0c;
+    --fadeL:
+      radial-gradient(
+        460px 360px at 2% 0%,
+        rgba(94, 150, 196, 0.16) 0%,
+        rgba(94, 150, 196, 0.1) 35%,
+        rgba(94, 150, 196, 0.05) 60%,
+        rgba(94, 150, 196, 0) 85%
+      ),
+      radial-gradient(
+        480px 600px at 9% 50%,
+        rgba(60, 150, 135, 0.1) 0%,
+        rgba(60, 150, 135, 0.07) 35%,
+        rgba(60, 150, 135, 0.03) 60%,
+        rgba(60, 150, 135, 0) 85%
+      ),
+      radial-gradient(
+        560px 200px at 62% 0%,
+        rgba(94, 150, 196, 0.13) 0%,
+        rgba(94, 150, 196, 0.09) 35%,
+        rgba(94, 150, 196, 0.04) 60%,
+        rgba(94, 150, 196, 0) 85%
+      ),
+      radial-gradient(
+        420px 460px at 2% 102%,
+        rgba(215, 206, 190, 0.12) 0%,
+        rgba(215, 206, 190, 0.08) 35%,
+        rgba(215, 206, 190, 0.04) 60%,
+        rgba(215, 206, 190, 0) 85%
+      ),
+      radial-gradient(
+        600px 230px at 45% -8%,
+        rgba(140, 110, 220, 0.11) 0%,
+        rgba(140, 110, 220, 0.07) 35%,
+        rgba(140, 110, 220, 0.04) 60%,
+        rgba(140, 110, 220, 0) 85%
+      ),
+      radial-gradient(
+        520px 210px at 88% -6%,
+        rgba(94, 150, 196, 0.1) 0%,
+        rgba(94, 150, 196, 0.07) 35%,
+        rgba(94, 150, 196, 0.03) 60%,
+        rgba(94, 150, 196, 0) 85%
+      );
+    --glassrgb: 19 19 21;
+    --glassa: 0.42;
+    --glass: rgb(
+      var(--glassrgb) /
+        calc(
+          var(--glassa) * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * (1 - var(--glassa))
+        )
     );
-  --glassrgb: 19 19 21;
-  --glassa: 0.42;
-  --glass: rgb(
-    var(--glassrgb) /
-      calc(var(--glassa) * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * (1 - var(--glassa)))
-  );
-  /* The inner window's own opacity, and the film the composer and the panel
-     float on: both thin out below the designed look, and the film thickens
-     above it. */
-  --wino: calc(1 + min(0, var(--gs)) * 0.6);
-  --panergb: 150 158 175;
-  --pane: rgb(
-    var(--panergb) / calc(0.13 * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * 0.3)
-  );
-  --gloss: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.07),
-    rgba(255, 255, 255, 0.02) 140px,
-    rgba(255, 255, 255, 0) 45%
-  );
-  --glossline: rgba(255, 255, 255, 0.1);
-  --text: #ebedf2;
-  --mut: #9aa0ae;
-  --dim: #63666f;
-  --win: #131316;
-  --winb: #26262c;
-  --line: #1e1e24;
-  --card: #18181d;
-  --cardb: #2b2b33;
-  --hov: rgba(150, 158, 175, 0.13);
-  --act: rgba(158, 166, 182, 0.19);
-  --accent: #ff9d2e;
-  --bad: #d5573f;
-  --ok: #3fb950;
-  --warn: #d29922;
-  --accent-grad: radial-gradient(
-    95% 130% at 50% 96%,
-    #fff3c4 0%,
-    #ffd77e 22%,
-    #ffab38 48%,
-    #ef8409 72%,
-    #cf6404 100%
-  );
-  --accent-grad-off: radial-gradient(
-    95% 130% at 50% 96%,
-    #ecd7a8 0%,
-    #dbb679 22%,
-    #c39149 48%,
-    #a97431 72%,
-    #91601f 100%
-  );
-  --accent-ink: #241505;
-  --accent-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
-    0 2px 8px rgba(240, 138, 18, 0.35);
-  /* The turn mark's gradient stops: the 22% and 72% stops of --accent-grad. */
-  --mark-hi: #ffd77e;
-  --mark-lo: #ef8409;
-  --bubu: #f4f5f6;
-  --bubut: #101115;
-  --buba: #1f2026;
-  --bubat: #ebedf2;
-  --tiprgb: 26 26 30;
-  --tipa: 0.28;
-  --tipbg: rgb(
-    var(--tiprgb) /
-      calc(var(--tipa) * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * (1 - var(--tipa)))
-  );
-  --tipline: rgba(255, 255, 255, 0.14);
-  --grain: 0.016;
-  --btnhov: rgba(158, 166, 182, 0.19);
-  --capt: #46484e;
-  --scroll: rgba(255, 255, 255, 0.14);
-  --scrollhov: rgba(255, 255, 255, 0.3);
-  --sline: #26262c;
-  --glimmer: rgba(255, 255, 255, 0.45);
-  --barbg: rgba(13, 13, 17, 0.3);
-  --wshadow: 0 2px 8px rgba(0, 0, 0, 0.2), 0 10px 28px rgba(0, 0, 0, 0.22);
-  /* Shape: the four corner roles, the round case and the pip. A corner is
-     picked by what the surface is, never scaled to how big it is. */
-  --r-ctl: 6px;
-  --r-row: 8px;
-  --r-mark: 10px;
-  --r-card: 12px;
-  --r-round: 50%;
-  --r-xs: 3px;
-  --bw: 1px;
-  /* Depth: the shadow a surface casts at each height, the inset ring, and
-     the lift a hovered control takes. `--shadow-raise` is a whole box-shadow
-     value, so a rule that already casts one cannot read it as a layer. */
-  --shadow-pop: 0 5px 16px rgba(0, 0, 0, 0.07);
-  --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.1);
-  --shadow-modal: 0 18px 48px rgba(0, 0, 0, 0.25);
-  --shadow-drag: 0 8px 24px rgba(0, 0, 0, 0.3);
-  --ring: inset 0 0 0 1px var(--cardb);
-  --shadow-raise: none;
-  --focus: 0 0 0 2px var(--accent);
-  /* Material: the frost each depth of surface stands on, and the grain the
-     frame lays over its background. `--grain` carries that grain's opacity. */
-  --blur-surface: blur(14px) saturate(1.35);
-  --blur-overlay: blur(24px) saturate(1.4);
-  --blur-sheet: blur(36px) saturate(1.45);
-  --blur-tip: blur(1px);
-  --grain-image: url('data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E');
-  /* Motion: the three speeds and the one curve every shell transition runs
-     on. A press moves the mark inside a button, a hover lifts the button
-     itself; both are inert until a theme gives them a value. */
-  --dur-fast: 0.1s;
-  --dur: 0.15s;
-  --dur-slow: 0.2s;
-  --ease: cubic-bezier(0.4, 0, 0.2, 1);
-  --press: none;
-  --press-fade: 1;
-  --hov-lift: none;
-  /* Type: the twelve sizes the shell's text is set in and the three weights
-     it leans on. A size names the role it serves, never the pixel it holds.
-     Chat prose is absent: it follows --chat-size and --chat-lh. */
-  --fs-pip: 9.5px;
-  --fs-mono-xs: 10.5px;
-  --fs-mono: 11px;
-  --fs-cap: 11.5px;
-  --fs-sm: 12px;
-  --fs-body: 12.5px;
-  --fs-row: 13px;
-  --fs-md: 13.5px;
-  --fs-dialog: 14px;
-  --fs-lead: 15.5px;
-  --fs-title: 18px;
-  --fs-hero: 27px;
-  --fw-med: 500;
-  --fw-semi: 600;
-  --fw-strong: 620;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-app);
-}
-
-.hs-shell[data-theme='light'],
-[data-theme='light'] .hs-shell {
-  --bg: #eef0f2;
-  --fadeL:
-    radial-gradient(
-      460px 360px at 2% 0%,
-      rgba(150, 192, 228, 0.65) 0%,
-      rgba(150, 192, 228, 0.43) 35%,
-      rgba(150, 192, 228, 0.22) 60%,
-      rgba(150, 192, 228, 0) 85%
-    ),
-    radial-gradient(
-      480px 600px at 9% 50%,
-      rgba(178, 214, 200, 0.42) 0%,
-      rgba(178, 214, 200, 0.28) 35%,
-      rgba(178, 214, 200, 0.14) 60%,
-      rgba(178, 214, 200, 0) 85%
-    ),
-    radial-gradient(
-      560px 200px at 62% 0%,
-      rgba(242, 211, 184, 0.38) 0%,
-      rgba(242, 211, 184, 0.25) 35%,
-      rgba(242, 211, 184, 0.13) 60%,
-      rgba(242, 211, 184, 0) 85%
-    ),
-    radial-gradient(
-      420px 460px at 2% 102%,
-      rgba(233, 222, 200, 0.5) 0%,
-      rgba(233, 222, 200, 0.33) 35%,
-      rgba(233, 222, 200, 0.16) 60%,
-      rgba(233, 222, 200, 0) 85%
-    ),
-    radial-gradient(
-      600px 230px at 45% -8%,
-      rgba(200, 186, 238, 0.45) 0%,
-      rgba(200, 186, 238, 0.3) 35%,
-      rgba(200, 186, 238, 0.15) 60%,
-      rgba(200, 186, 238, 0) 85%
-    ),
-    radial-gradient(
-      520px 210px at 88% -6%,
-      rgba(150, 192, 228, 0.4) 0%,
-      rgba(150, 192, 228, 0.27) 35%,
-      rgba(150, 192, 228, 0.13) 60%,
-      rgba(150, 192, 228, 0) 85%
+    /* The inner window's own opacity, and the film the composer and the panel
+       float on: both thin out below the designed look, and the film thickens
+       above it. */
+    --wino: calc(1 + min(0, var(--gs)) * 0.6);
+    --panergb: 150 158 175;
+    --pane: rgb(
+      var(--panergb) / calc(0.13 * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * 0.3)
     );
-  --glassrgb: 250 251 252;
-  --glassa: 0.4;
-  --panergb: 120 127 145;
-  --pane: rgb(
-    var(--panergb) / calc(0.12 * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * 0.3)
-  );
-  --gloss: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.55),
-    rgba(255, 255, 255, 0.18) 140px,
-    rgba(255, 255, 255, 0) 45%
-  );
-  --glossline: rgba(255, 255, 255, 0.75);
-  --text: #15181f;
-  --mut: #4c5260;
-  --dim: #7b8290;
-  --win: #ffffff;
-  --winb: #e7e1d6;
-  --line: #f0ede6;
-  --card: #faf8f4;
-  --cardb: #e7e1d6;
-  --hov: rgba(120, 127, 145, 0.12);
-  --act: rgba(255, 255, 255, 0.55);
-  --accent: #cf7514;
-  --bad: #c2452e;
-  --ok: #2f9e44;
-  --warn: #b7791f;
-  --bubu: #23262e;
-  --bubut: #f6f7f9;
-  --buba: #f2efe9;
-  --bubat: #23262e;
-  /* A popup's fill has to cover what it floats over, not merely tint it.
-     The dark colorway darkens whatever shows through, so its light ink
-     survives; here both the popup's ink and the page's are dark, and at a
-     tint they collide. */
-  --tiprgb: 252 252 253;
-  --tipa: 0.86;
-  --tipline: rgba(20, 20, 30, 0.12);
-  --grain: 0.01;
-  --btnhov: rgba(120, 127, 145, 0.2);
-  --capt: #b0b5be;
-  --scroll: rgba(0, 0, 0, 0.18);
-  --scrollhov: rgba(0, 0, 0, 0.34);
-  --sline: rgba(30, 30, 40, 0.11);
-  --glimmer: rgba(255, 255, 255, 0.95);
-  --barbg: rgba(215, 212, 206, 0.3);
-  --wshadow: 0 2px 8px rgba(95, 72, 40, 0.08), -8px 10px 48px rgba(95, 72, 40, 0.12);
-}
+    --gloss: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.07),
+      rgba(255, 255, 255, 0.02) 140px,
+      rgba(255, 255, 255, 0) 45%
+    );
+    --glossline: rgba(255, 255, 255, 0.1);
+    --text: #ebedf2;
+    --mut: #9aa0ae;
+    --dim: #63666f;
+    --win: #131316;
+    --winb: #26262c;
+    --line: #1e1e24;
+    --card: #18181d;
+    --cardb: #2b2b33;
+    --hov: rgba(150, 158, 175, 0.13);
+    --act: rgba(158, 166, 182, 0.19);
+    --accent: #ff9d2e;
+    --bad: #d5573f;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --accent-grad: radial-gradient(
+      95% 130% at 50% 96%,
+      #fff3c4 0%,
+      #ffd77e 22%,
+      #ffab38 48%,
+      #ef8409 72%,
+      #cf6404 100%
+    );
+    --accent-grad-off: radial-gradient(
+      95% 130% at 50% 96%,
+      #ecd7a8 0%,
+      #dbb679 22%,
+      #c39149 48%,
+      #a97431 72%,
+      #91601f 100%
+    );
+    --accent-ink: #241505;
+    --accent-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
+      0 2px 8px rgba(240, 138, 18, 0.35);
+    /* The turn mark's gradient stops: the 22% and 72% stops of --accent-grad. */
+    --mark-hi: #ffd77e;
+    --mark-lo: #ef8409;
+    --bubu: #f4f5f6;
+    --bubut: #101115;
+    --buba: #1f2026;
+    --bubat: #ebedf2;
+    --tiprgb: 26 26 30;
+    --tipa: 0.28;
+    --tipbg: rgb(
+      var(--tiprgb) /
+        calc(var(--tipa) * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * (1 - var(--tipa)))
+    );
+    --tipline: rgba(255, 255, 255, 0.14);
+    --grain: 0.016;
+    --btnhov: rgba(158, 166, 182, 0.19);
+    --capt: #46484e;
+    --scroll: rgba(255, 255, 255, 0.14);
+    --scrollhov: rgba(255, 255, 255, 0.3);
+    --sline: #26262c;
+    --glimmer: rgba(255, 255, 255, 0.45);
+    --barbg: rgba(13, 13, 17, 0.3);
+    --wshadow: 0 2px 8px rgba(0, 0, 0, 0.2), 0 10px 28px rgba(0, 0, 0, 0.22);
+    /* Shape: the four corner roles, the round case and the pip. A corner is
+       picked by what the surface is, never scaled to how big it is. */
+    --r-ctl: 6px;
+    --r-row: 8px;
+    --r-mark: 10px;
+    --r-card: 12px;
+    --r-round: 50%;
+    --r-xs: 3px;
+    --bw: 1px;
+    /* Depth: the shadow a surface casts at each height, the inset ring, and
+       the lift a hovered control takes. `--shadow-raise` is a whole box-shadow
+       value, so a rule that already casts one cannot read it as a layer. */
+    --shadow-pop: 0 5px 16px rgba(0, 0, 0, 0.07);
+    --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.1);
+    --shadow-modal: 0 18px 48px rgba(0, 0, 0, 0.25);
+    --shadow-drag: 0 8px 24px rgba(0, 0, 0, 0.3);
+    --ring: inset 0 0 0 1px var(--cardb);
+    --shadow-raise: none;
+    --focus: 0 0 0 2px var(--accent);
+    /* Material: the frost each depth of surface stands on, and the grain the
+       frame lays over its background. `--grain` carries that grain's opacity. */
+    --blur-surface: blur(14px) saturate(1.35);
+    --blur-overlay: blur(24px) saturate(1.4);
+    --blur-sheet: blur(36px) saturate(1.45);
+    --blur-tip: blur(1px);
+    --grain-image: url('data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E');
+    /* Motion: the three speeds and the one curve every shell transition runs
+       on. A press moves the mark inside a button, a hover lifts the button
+       itself; both are inert until a theme gives them a value. */
+    --dur-fast: 0.1s;
+    --dur: 0.15s;
+    --dur-slow: 0.2s;
+    --ease: cubic-bezier(0.4, 0, 0.2, 1);
+    --press: none;
+    --press-fade: 1;
+    --hov-lift: none;
+    /* Type: the twelve sizes the shell's text is set in and the three weights
+       it leans on. A size names the role it serves, never the pixel it holds.
+       Chat prose is absent: it follows --chat-size and --chat-lh. */
+    --fs-pip: 9.5px;
+    --fs-mono-xs: 10.5px;
+    --fs-mono: 11px;
+    --fs-cap: 11.5px;
+    --fs-sm: 12px;
+    --fs-body: 12.5px;
+    --fs-row: 13px;
+    --fs-md: 13.5px;
+    --fs-dialog: 14px;
+    --fs-lead: 15.5px;
+    --fs-title: 18px;
+    --fs-hero: 27px;
+    --fw-med: 500;
+    --fw-semi: 600;
+    --fw-strong: 620;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-app);
+  }
 
-/* Shell structural rules — hover surfaces, popups, animation grammar. No rule
- * here names a hue: every colour comes from a token, and the only literals are
- * the neutral black and white alphas that build gloss, shadow and masks. */
-.hs-shell a {
-  color: var(--accent);
-}
-.hs-hovbox:hover {
-  background: var(--hov);
-  box-shadow: inset 0 1px 0 var(--glossline);
-}
-.hs-hovbox-ink:hover {
-  background: var(--hov);
-  box-shadow: inset 0 1px 0 var(--glossline);
-  color: var(--text);
-}
-.hs-hovink:hover {
-  color: var(--text) !important;
-}
-.hs-hovmut:hover {
-  color: var(--mut);
-  background: var(--hov);
-  box-shadow: var(--shadow-raise);
-}
-.hs-boxsel {
-  background: var(--hov);
-  color: var(--text) !important;
-  box-shadow: inset 0 1px 0 var(--glossline);
-}
-.hs-boxact {
-  background: var(--act);
-  box-shadow: inset 0 1px 0 var(--glossline);
-}
-.hs-glassbtn {
-  border-radius: var(--r-row);
-  background: var(--hov);
-  border: var(--bw) solid var(--tipline);
-  box-shadow: inset 0 1px 0 var(--glossline);
-}
-.hs-glassbtn:hover {
-  background: var(--btnhov) !important;
-}
-.hs-utilbtn {
-  color: var(--capt);
-  transition: color var(--dur-fast);
-}
-.hs-utilbtn:hover {
-  color: var(--text);
-}
-/* A hover lifts the control, a press moves and fades the mark inside it
- * rather than the plate under it. Every icon in the shell is an inline
- * `svg`, so the mark is that element. */
-.hs-shell .hs-glassbtn:hover,
-.hs-shell .hs-utilbtn:hover,
-.hs-shell .hs-hovbox:hover,
-.hs-shell .hs-hovbox-ink:hover,
-.hs-shell .hs-hovmut:hover,
-.hs-shell .hs-work:hover,
-.hs-shell .hs-chip:hover,
-.hs-shell .hs-tog:hover,
-.hs-shell .hs-mitem:hover,
-.hs-shell .hs-sessrow:hover,
-.hs-shell .hs-projrow:hover,
-.hs-shell .hs-plugrow:hover,
-.hs-shell .hs-grantrow:hover {
-  transform: var(--hov-lift);
-}
-.hs-shell .hs-glassbtn:active svg,
-.hs-shell .hs-utilbtn:active svg,
-.hs-shell .hs-hovbox:active svg,
-.hs-shell .hs-hovbox-ink:active svg,
-.hs-shell .hs-hovmut:active svg,
-.hs-shell .hs-work:active svg,
-.hs-shell .hs-chip:active svg,
-.hs-shell .hs-tog:active svg {
-  transform: var(--press);
-  opacity: var(--press-fade);
-}
+  .hs-shell[data-theme='light'],
+  [data-theme='light'] .hs-shell {
+    --bg: #eef0f2;
+    --fadeL:
+      radial-gradient(
+        460px 360px at 2% 0%,
+        rgba(150, 192, 228, 0.65) 0%,
+        rgba(150, 192, 228, 0.43) 35%,
+        rgba(150, 192, 228, 0.22) 60%,
+        rgba(150, 192, 228, 0) 85%
+      ),
+      radial-gradient(
+        480px 600px at 9% 50%,
+        rgba(178, 214, 200, 0.42) 0%,
+        rgba(178, 214, 200, 0.28) 35%,
+        rgba(178, 214, 200, 0.14) 60%,
+        rgba(178, 214, 200, 0) 85%
+      ),
+      radial-gradient(
+        560px 200px at 62% 0%,
+        rgba(242, 211, 184, 0.38) 0%,
+        rgba(242, 211, 184, 0.25) 35%,
+        rgba(242, 211, 184, 0.13) 60%,
+        rgba(242, 211, 184, 0) 85%
+      ),
+      radial-gradient(
+        420px 460px at 2% 102%,
+        rgba(233, 222, 200, 0.5) 0%,
+        rgba(233, 222, 200, 0.33) 35%,
+        rgba(233, 222, 200, 0.16) 60%,
+        rgba(233, 222, 200, 0) 85%
+      ),
+      radial-gradient(
+        600px 230px at 45% -8%,
+        rgba(200, 186, 238, 0.45) 0%,
+        rgba(200, 186, 238, 0.3) 35%,
+        rgba(200, 186, 238, 0.15) 60%,
+        rgba(200, 186, 238, 0) 85%
+      ),
+      radial-gradient(
+        520px 210px at 88% -6%,
+        rgba(150, 192, 228, 0.4) 0%,
+        rgba(150, 192, 228, 0.27) 35%,
+        rgba(150, 192, 228, 0.13) 60%,
+        rgba(150, 192, 228, 0) 85%
+      );
+    --glassrgb: 250 251 252;
+    --glassa: 0.4;
+    --panergb: 120 127 145;
+    --pane: rgb(
+      var(--panergb) / calc(0.12 * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * 0.3)
+    );
+    --gloss: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.55),
+      rgba(255, 255, 255, 0.18) 140px,
+      rgba(255, 255, 255, 0) 45%
+    );
+    --glossline: rgba(255, 255, 255, 0.75);
+    --text: #15181f;
+    --mut: #4c5260;
+    --dim: #7b8290;
+    --win: #ffffff;
+    --winb: #e7e1d6;
+    --line: #f0ede6;
+    --card: #faf8f4;
+    --cardb: #e7e1d6;
+    --hov: rgba(120, 127, 145, 0.12);
+    --act: rgba(255, 255, 255, 0.55);
+    --accent: #cf7514;
+    --bad: #c2452e;
+    --ok: #2f9e44;
+    --warn: #b7791f;
+    --bubu: #23262e;
+    --bubut: #f6f7f9;
+    --buba: #f2efe9;
+    --bubat: #23262e;
+    /* A popup's fill has to cover what it floats over, not merely tint it.
+       The dark colorway darkens whatever shows through, so its light ink
+       survives; here both the popup's ink and the page's are dark, and at a
+       tint they collide. */
+    --tiprgb: 252 252 253;
+    --tipa: 0.86;
+    --tipline: rgba(20, 20, 30, 0.12);
+    --grain: 0.01;
+    --btnhov: rgba(120, 127, 145, 0.2);
+    --capt: #b0b5be;
+    --scroll: rgba(0, 0, 0, 0.18);
+    --scrollhov: rgba(0, 0, 0, 0.34);
+    --sline: rgba(30, 30, 40, 0.11);
+    --glimmer: rgba(255, 255, 255, 0.95);
+    --barbg: rgba(215, 212, 206, 0.3);
+    --wshadow: 0 2px 8px rgba(95, 72, 40, 0.08), -8px 10px 48px rgba(95, 72, 40, 0.12);
+  }
 
-.hs-shell .hs-scroll::-webkit-scrollbar {
-  width: 11px;
-  height: 11px;
-}
-.hs-shell .hs-scroll::-webkit-scrollbar-button {
-  display: none;
-  height: 0;
-  width: 0;
-}
-.hs-shell .hs-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.hs-shell .hs-scroll::-webkit-scrollbar-thumb {
-  background-color: var(--scroll);
-  background-clip: content-box;
-  border: 3px solid transparent;
-  border-radius: 9px;
-}
-.hs-shell .hs-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: var(--scrollhov);
-}
+  /* Shell structural rules — hover surfaces, popups, animation grammar. No rule
+   * here names a hue: every colour comes from a token, and the only literals are
+   * the neutral black and white alphas that build gloss, shadow and masks. */
+  .hs-shell a {
+    color: var(--accent);
+  }
+  /* The ink an element rests at, named at the site instead of set inline, so
+   * the hover and selection rules below can reach it. They are declared first:
+   * a state rule that lands on the same element at equal specificity follows
+   * them and wins. */
+  .hs-inktext {
+    color: var(--text);
+  }
+  .hs-inkmut {
+    color: var(--mut);
+  }
+  .hs-inkdim {
+    color: var(--dim);
+  }
+  .hs-inkbad {
+    color: var(--bad);
+  }
+  .hs-hovbox:hover {
+    background: var(--hov);
+    box-shadow: inset 0 1px 0 var(--glossline);
+  }
+  .hs-hovbox-ink:hover {
+    background: var(--hov);
+    box-shadow: inset 0 1px 0 var(--glossline);
+    color: var(--text);
+  }
+  .hs-hovink:hover {
+    color: var(--text);
+  }
+  .hs-hovmut:hover {
+    color: var(--mut);
+    background: var(--hov);
+    box-shadow: var(--shadow-raise);
+  }
+  .hs-boxsel {
+    background: var(--hov);
+    color: var(--text);
+    box-shadow: inset 0 1px 0 var(--glossline);
+  }
+  .hs-boxact {
+    background: var(--act);
+    box-shadow: inset 0 1px 0 var(--glossline);
+  }
+  .hs-glassbtn {
+    border-radius: var(--r-row);
+    background: var(--hov);
+    border: var(--bw) solid var(--tipline);
+    box-shadow: inset 0 1px 0 var(--glossline);
+  }
+  .hs-glassbtn:hover {
+    background: var(--btnhov);
+  }
+  .hs-utilbtn {
+    color: var(--capt);
+    transition: color var(--dur-fast);
+  }
+  .hs-utilbtn:hover {
+    color: var(--text);
+  }
+  /* A hover lifts the control, a press moves and fades the mark inside it
+   * rather than the plate under it. Every icon in the shell is an inline
+   * `svg`, so the mark is that element. */
+  .hs-shell .hs-glassbtn:hover,
+  .hs-shell .hs-utilbtn:hover,
+  .hs-shell .hs-hovbox:hover,
+  .hs-shell .hs-hovbox-ink:hover,
+  .hs-shell .hs-hovmut:hover,
+  .hs-shell .hs-work:hover,
+  .hs-shell .hs-chip:hover,
+  .hs-shell .hs-tog:hover,
+  .hs-shell .hs-mitem:hover,
+  .hs-shell .hs-sessrow:hover,
+  .hs-shell .hs-projrow:hover,
+  .hs-shell .hs-plugrow:hover,
+  .hs-shell .hs-grantrow:hover {
+    transform: var(--hov-lift);
+  }
+  .hs-shell .hs-glassbtn:active svg,
+  .hs-shell .hs-utilbtn:active svg,
+  .hs-shell .hs-hovbox:active svg,
+  .hs-shell .hs-hovbox-ink:active svg,
+  .hs-shell .hs-hovmut:active svg,
+  .hs-shell .hs-work:active svg,
+  .hs-shell .hs-chip:active svg,
+  .hs-shell .hs-tog:active svg {
+    transform: var(--press);
+    opacity: var(--press-fade);
+  }
 
-.hs-side {
-  width: 236px;
-  transition: width var(--dur) var(--ease);
-}
-.hs-shell[data-collapsed='true'] .hs-side {
-  width: 60px;
-}
-.hs-setrow + .hs-setrow {
-  border-top: var(--bw) solid var(--line);
-}
-.hs-sessrow {
-  height: 28px;
-  border-radius: var(--r-ctl);
-}
-.hs-projrow {
-  gap: 2px;
-  height: 30px;
-  border-radius: var(--r-ctl);
-}
-.hs-plugrow {
-  gap: 10px;
-  height: 29px;
-  padding: 0 10px;
-  border-radius: var(--r-row);
-}
-.hs-grantrow {
-  gap: 10px;
-  height: 30px;
-  padding: 0 2px;
-}
-.hs-chip {
-  padding: 7px 14px;
-  border-radius: var(--r-row);
-}
-.hs-plugrow .hs-rowact,
-.hs-sessrow .hs-rowact,
-.hs-projrow .hs-rowact,
-.hs-grantrow .hs-rowact {
-  opacity: 0;
-  transition: opacity var(--dur-fast);
-}
-.hs-plugrow:hover .hs-rowact,
-.hs-sessrow:hover .hs-rowact,
-.hs-projrow:hover .hs-rowact,
-.hs-grantrow:hover .hs-rowact,
-.hs-grantrow:focus-within .hs-rowact,
-.hs-rowact[data-open='true'] {
-  opacity: 1;
-}
-.hs-sessrow:hover .hs-pinned {
-  opacity: 0;
-}
-.hs-stitle {
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 62px), transparent calc(100% - 13px));
-  mask-image: linear-gradient(90deg, #000 calc(100% - 62px), transparent calc(100% - 13px));
-}
-.hs-sessrow:hover .hs-stitle,
-.hs-projrow:hover .hs-stitle {
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 84px), transparent calc(100% - 24px));
-  mask-image: linear-gradient(90deg, #000 calc(100% - 84px), transparent calc(100% - 24px));
-}
-.hs-sess {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows var(--dur) var(--ease);
-}
-.hs-sess[data-open='false'] {
-  grid-template-rows: 0fr;
-}
-.hs-sess > div {
-  min-height: 0;
-  overflow: hidden;
-  opacity: 1;
-  transition: opacity var(--dur);
-}
-.hs-sess[data-open='false'] > div {
-  opacity: 0;
-}
-/* A colourway's tile deepens under the pointer; its orbs grow a little
- * when hovered and a little more once picked. */
-.hs-waytile {
-  transition: background var(--dur-fast);
-}
-.hs-waytile:hover {
-  background: color-mix(in srgb, var(--card) 90%, #000);
-}
-.hs-orb {
-  transition:
-    transform var(--dur) var(--ease),
-    box-shadow var(--dur) var(--ease);
-}
-.hs-orb:hover {
-  transform: scale(1.05);
-}
-.hs-orb[data-sel='true'] {
-  transform: scale(1.08);
-}
+  .hs-shell .hs-scroll::-webkit-scrollbar {
+    width: 11px;
+    height: 11px;
+  }
+  .hs-shell .hs-scroll::-webkit-scrollbar-button {
+    display: none;
+    height: 0;
+    width: 0;
+  }
+  .hs-shell .hs-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .hs-shell .hs-scroll::-webkit-scrollbar-thumb {
+    background-color: var(--scroll);
+    background-clip: content-box;
+    border: 3px solid transparent;
+    border-radius: 9px;
+  }
+  .hs-shell .hs-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollhov);
+  }
 
-.hs-turn .hs-abar {
-  opacity: 0;
-  transition: opacity var(--dur);
-}
-.hs-turn:hover .hs-abar {
-  opacity: 1;
-}
-.hs-work {
-  gap: 6px;
-  min-height: 24px;
-  padding: 0 4px;
-  border-radius: var(--r-ctl);
-  transition: background var(--dur-fast);
-}
-.hs-work:hover {
-  background: var(--hov);
-  box-shadow: var(--shadow-raise);
-}
-.hs-work:hover span,
-.hs-work:hover svg {
-  color: var(--text) !important;
-}
+  .hs-side {
+    width: 236px;
+    transition: width var(--dur) var(--ease);
+  }
+  .hs-shell[data-collapsed='true'] .hs-side {
+    width: 60px;
+  }
+  .hs-setrow + .hs-setrow {
+    border-top: var(--bw) solid var(--line);
+  }
+  .hs-sessrow {
+    height: 28px;
+    border-radius: var(--r-ctl);
+  }
+  .hs-projrow {
+    gap: 2px;
+    height: 30px;
+    border-radius: var(--r-ctl);
+  }
+  .hs-plugrow {
+    gap: 10px;
+    height: 29px;
+    padding: 0 10px;
+    border-radius: var(--r-row);
+  }
+  .hs-grantrow {
+    gap: 10px;
+    height: 30px;
+    padding: 0 2px;
+  }
+  .hs-chip {
+    padding: 7px 14px;
+    border-radius: var(--r-row);
+  }
+  .hs-plugrow .hs-rowact,
+  .hs-sessrow .hs-rowact,
+  .hs-projrow .hs-rowact,
+  .hs-grantrow .hs-rowact {
+    opacity: 0;
+    transition: opacity var(--dur-fast);
+  }
+  .hs-plugrow:hover .hs-rowact,
+  .hs-sessrow:hover .hs-rowact,
+  .hs-projrow:hover .hs-rowact,
+  .hs-grantrow:hover .hs-rowact,
+  .hs-grantrow:focus-within .hs-rowact,
+  .hs-rowact[data-open='true'] {
+    opacity: 1;
+  }
+  .hs-sessrow:hover .hs-pinned {
+    opacity: 0;
+  }
+  .hs-stitle {
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      #000 calc(100% - 62px),
+      transparent calc(100% - 13px)
+    );
+    mask-image: linear-gradient(90deg, #000 calc(100% - 62px), transparent calc(100% - 13px));
+  }
+  .hs-sessrow:hover .hs-stitle,
+  .hs-projrow:hover .hs-stitle {
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      #000 calc(100% - 84px),
+      transparent calc(100% - 24px)
+    );
+    mask-image: linear-gradient(90deg, #000 calc(100% - 84px), transparent calc(100% - 24px));
+  }
+  .hs-sess {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows var(--dur) var(--ease);
+  }
+  .hs-sess[data-open='false'] {
+    grid-template-rows: 0fr;
+  }
+  .hs-sess > div {
+    min-height: 0;
+    overflow: hidden;
+    opacity: 1;
+    transition: opacity var(--dur);
+  }
+  .hs-sess[data-open='false'] > div {
+    opacity: 0;
+  }
+  /* A colourway's tile deepens under the pointer; its orbs grow a little
+   * when hovered and a little more once picked. */
+  .hs-waytile {
+    transition: background var(--dur-fast);
+  }
+  .hs-waytile:hover {
+    background: color-mix(in srgb, var(--card) 90%, #000);
+  }
+  .hs-orb {
+    transition:
+      transform var(--dur) var(--ease),
+      box-shadow var(--dur) var(--ease);
+  }
+  .hs-orb:hover {
+    transform: scale(1.05);
+  }
+  .hs-orb[data-sel='true'] {
+    transform: scale(1.08);
+  }
 
-@keyframes hsPop {
-  from {
+  .hs-turn .hs-abar {
+    opacity: 0;
+    transition: opacity var(--dur);
+  }
+  .hs-turn:hover .hs-abar {
+    opacity: 1;
+  }
+  /* The line's own ink, which every mark and every word inside it takes unless
+   * it names another; the hover rule reaches those by naming the elements. */
+  .hs-work {
+    gap: 6px;
+    min-height: 24px;
+    padding: 0 4px;
+    border-radius: var(--r-ctl);
+    color: var(--dim);
+    transition: background var(--dur-fast);
+  }
+  .hs-work:hover {
+    background: var(--hov);
+    box-shadow: var(--shadow-raise);
+  }
+  .hs-work:hover span,
+  .hs-work:hover svg {
+    color: var(--text);
+  }
+
+  @keyframes hsPop {
+    from {
+      opacity: 0;
+      transform: translateY(-5px);
+    }
+  }
+  @keyframes hsPopX {
+    from {
+      opacity: 0;
+      transform: translateX(-7px);
+    }
+  }
+  /* The live status line's sweep. The phrase sits twice in one box: the muted
+   * base, and a bright copy under a soft 72px mask band that crosses it. The
+   * text never moves; only the band does. */
+  .hs-shimmer {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+    width: fit-content;
+    color: var(--mut);
+  }
+  .hs-shimmer-hi {
+    position: absolute;
+    inset: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text);
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      transparent 0,
+      rgba(0, 0, 0, 0.12) 12%,
+      rgba(0, 0, 0, 0.55) 30%,
+      #000 50%,
+      rgba(0, 0, 0, 0.55) 70%,
+      rgba(0, 0, 0, 0.12) 88%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      90deg,
+      transparent 0,
+      rgba(0, 0, 0, 0.12) 12%,
+      rgba(0, 0, 0, 0.55) 30%,
+      #000 50%,
+      rgba(0, 0, 0, 0.55) 70%,
+      rgba(0, 0, 0, 0.12) 88%,
+      transparent 100%
+    );
+    -webkit-mask-size: 72px 100%;
+    mask-size: 72px 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    animation: hsSweep 2.2s linear infinite;
+  }
+  /* The working arc of a session's status mark. */
+  .hs-spin {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: hsSpin 0.9s linear infinite;
+  }
+  @keyframes hsSpin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes hsSweep {
+    from {
+      -webkit-mask-position: -72px 0;
+      mask-position: -72px 0;
+    }
+    to {
+      -webkit-mask-position: calc(100% + 72px) 0;
+      mask-position: calc(100% + 72px) 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hs-shell {
+      --dur-fast: 0.01s;
+      --dur: 0.01s;
+      --dur-slow: 0.01s;
+    }
+    /* The looping marks have their own clocks, so they stop by name. */
+    .hs-shell .hs-shimmer-hi,
+    .hs-shell .hs-spin,
+    .hs-shell .hs-flash {
+      animation: none;
+    }
+  }
+  .hs-menu {
+    opacity: 1;
+    transform: translateY(0);
+    border-radius: var(--r-card);
+    border: var(--bw) solid var(--tipline);
+    box-shadow:
+      inset 0 1px 0 var(--glossline),
+      var(--shadow-pop);
+    transition:
+      opacity var(--dur) var(--ease),
+      transform var(--dur) var(--ease);
+    animation: hsPop var(--dur) ease-out;
+  }
+  .hs-menu[data-closing='true'] {
     opacity: 0;
     transform: translateY(-5px);
   }
-}
-@keyframes hsPopX {
-  from {
-    opacity: 0;
-    transform: translateX(-7px);
+  .hs-mitem {
+    border-radius: var(--r-ctl);
   }
-}
-/* The live status line's sweep. The phrase sits twice in one box: the muted
- * base, and a bright copy under a soft 72px mask band that crosses it. The
- * text never moves; only the band does. */
-.hs-shimmer {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  overflow: hidden;
-  width: fit-content;
-  color: var(--mut);
-}
-.hs-shimmer-hi {
-  position: absolute;
-  inset: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text);
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent 0,
-    rgba(0, 0, 0, 0.12) 12%,
-    rgba(0, 0, 0, 0.55) 30%,
-    #000 50%,
-    rgba(0, 0, 0, 0.55) 70%,
-    rgba(0, 0, 0, 0.12) 88%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    90deg,
-    transparent 0,
-    rgba(0, 0, 0, 0.12) 12%,
-    rgba(0, 0, 0, 0.55) 30%,
-    #000 50%,
-    rgba(0, 0, 0, 0.55) 70%,
-    rgba(0, 0, 0, 0.12) 88%,
-    transparent 100%
-  );
-  -webkit-mask-size: 72px 100%;
-  mask-size: 72px 100%;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  animation: hsSweep 2.2s linear infinite;
-}
-/* The working arc of a session's status mark. */
-.hs-spin {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: hsSpin 0.9s linear infinite;
-}
-@keyframes hsSpin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes hsSweep {
-  from {
-    -webkit-mask-position: -72px 0;
-    mask-position: -72px 0;
-  }
-  to {
-    -webkit-mask-position: calc(100% + 72px) 0;
-    mask-position: calc(100% + 72px) 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hs-shell {
-    --dur-fast: 0.01s;
-    --dur: 0.01s;
-    --dur-slow: 0.01s;
-  }
-  /* The looping marks have their own clocks, so they stop by name. */
-  .hs-shell .hs-shimmer-hi,
-  .hs-shell .hs-spin,
-  .hs-shell .hs-flash {
-    animation: none;
-  }
-}
-.hs-menu {
-  opacity: 1;
-  transform: translateY(0);
-  border-radius: var(--r-card);
-  border: var(--bw) solid var(--tipline);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-pop);
-  transition:
-    opacity var(--dur) var(--ease),
-    transform var(--dur) var(--ease);
-  animation: hsPop var(--dur) ease-out;
-}
-.hs-menu[data-closing='true'] {
-  opacity: 0;
-  transform: translateY(-5px);
-}
-.hs-mitem {
-  border-radius: var(--r-ctl);
-}
-.hs-mitem[data-sel='true'] {
-  background: var(--hov);
-  color: var(--text) !important;
-  box-shadow: inset 0 1px 0 var(--glossline);
-}
-/* A settings row a search hit landed on. */
-.hs-flash {
-  animation: hsFlash 1.2s ease-out;
-}
-@keyframes hsFlash {
-  0%,
-  30% {
+  .hs-mitem[data-sel='true'] {
     background: var(--hov);
+    color: var(--text);
+    box-shadow: inset 0 1px 0 var(--glossline);
   }
-  100% {
-    background: transparent;
+  /* A settings row a search hit landed on. */
+  .hs-flash {
+    animation: hsFlash 1.2s ease-out;
   }
-}
-.hs-tip {
-  border-radius: var(--r-card);
-  border: var(--bw) solid var(--tipline);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-pop);
-}
-.hs-tipwrap:hover > .hs-tip {
-  opacity: 1 !important;
-}
-
-.hs-ta {
-  field-sizing: content;
-  min-height: 48px;
-  max-height: 136px;
-  overflow-y: auto;
-}
-.hs-ta::placeholder,
-.hs-in::placeholder {
-  color: var(--dim);
-}
-
-.hs-rpanel {
-  transition: width var(--dur-slow) var(--ease);
-}
-.hs-shell[data-rdrag='true'] .hs-rpanel,
-.hs-shell[data-vswitch='true'] .hs-rpanel {
-  transition: none;
-}
-/* A shell drag — a sidebar row or the panel edge — keeps the pointer
-   out of the panel's guest, which would otherwise swallow it. */
-.hs-shell[data-rdrag='true'] webview,
-.hs-shell[data-sdrag='true'] webview {
-  pointer-events: none;
-}
-/* The insertion line a sidebar drag shows between two rows. */
-.hs-sessrow[data-ins]::before {
-  content: '';
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--accent);
-}
-.hs-sessrow[data-ins='before']::before {
-  top: -1px;
-}
-.hs-sessrow[data-ins='after']::before {
-  bottom: -1px;
-}
-.hs-shell[data-vswitch='true'] .hs-rview,
-.hs-shell[data-vswitch='true'] .hs-ptab,
-.hs-shell[data-vswitch='true'] .hs-filechip {
-  animation: none;
-}
-.hs-rview {
-  animation: hsPop var(--dur) ease-out;
-}
-/* A panel tab is a menu item with a wider corner; the rule follows
- * `.hs-mitem` so its radius wins at equal specificity. */
-.hs-ptab {
-  border-radius: var(--r-row);
-}
-.hs-ptab,
-.hs-filechip {
-  animation: hsPopX var(--dur) ease-out;
-}
-.hs-shell .hs-tabscroll::-webkit-scrollbar-button {
-  display: none;
-  height: 0;
-  width: 0;
-}
-.hs-tabscroll[data-fade='r'] {
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
-  mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
-}
-.hs-tabscroll[data-fade='l'] {
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px);
-  mask-image: linear-gradient(90deg, transparent, #000 12px);
-}
-.hs-tabscroll[data-fade='lr'] {
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent,
-    #000 12px,
-    #000 calc(100% - 22px),
-    transparent
-  );
-  mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 22px), transparent);
-}
-.hs-shell .hs-tabscroll::-webkit-scrollbar {
-  height: 6px;
-}
-.hs-shell .hs-tabscroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.hs-shell .hs-tabscroll::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: var(--r-row);
-}
-.hs-shell .hs-tabscroll:hover::-webkit-scrollbar-thumb {
-  background: var(--scroll);
-}
-.hs-shell .hs-tabscroll:hover::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollhov);
-}
-
-.hs-tog {
-  display: flex;
-  align-items: center;
-  width: 40px;
-  height: 23px;
-  padding: 2px;
-  box-sizing: border-box;
-  border-radius: var(--r-ctl);
-  background: var(--hov);
-  border: var(--bw) solid var(--tipline);
-  box-shadow: inset 0 1px 0 var(--glossline);
-  backdrop-filter: var(--blur-surface);
-  -webkit-backdrop-filter: var(--blur-surface);
-  cursor: pointer;
-  flex: none;
-  transition:
-    background var(--dur),
-    border-color var(--dur);
-}
-.hs-tog:hover {
-  background: var(--btnhov);
-  box-shadow: var(--shadow-raise);
-}
-.hs-tog[data-on='true'] {
-  background: var(--accent);
-  /* --accent-shadow carries the ring, so the border must not draw a second. */
-  border-color: transparent;
-  box-shadow: var(--accent-shadow);
-}
-.hs-tog i {
-  width: 19px;
-  height: 19px;
-  border-radius: 4px;
-  background: var(--mut);
-  box-shadow: inset 0 1px 0 var(--glossline);
-  display: block;
-  transition:
-    transform var(--dur),
-    background var(--dur);
-}
-.hs-tog[data-on='true'] i {
-  transform: translateX(15px);
-  background: var(--accent-ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
-}
-
-/* A settings slider on the shell token set. */
-.hs-range {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 180px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--hov);
-  outline: none;
-}
-.hs-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: var(--r-round);
-  background: var(--text);
-  border: none;
-  cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-}
-.hs-url {
-  border-radius: var(--r-row);
-  background: var(--hov);
-  box-shadow: inset 0 1px 0 var(--glossline);
-  transition:
-    background var(--dur-fast),
-    box-shadow var(--dur-fast);
-}
-.hs-url:hover:not(:focus-within) {
-  background: var(--btnhov);
-}
-.hs-url:focus-within {
-  background: var(--barbg);
-  box-shadow: none;
-}
-.hs-urlin {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-family: var(--font-app);
-  font-size: var(--fs-sm);
-  color: var(--text);
-}
-.hs-urlin::placeholder {
-  color: transparent;
-}
-.hs-urlph {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  font-size: var(--fs-sm);
-  color: var(--mut);
-  pointer-events: none;
-  white-space: nowrap;
-  transition:
-    left var(--dur) var(--ease),
-    transform var(--dur) var(--ease),
-    opacity var(--dur-fast);
-}
-.hs-url:focus-within .hs-urlph {
-  left: 12px;
-  transform: translateY(-50%);
-}
-.hs-urlin:not(:placeholder-shown) ~ .hs-urlph {
-  opacity: 0;
-}
-.hs-urlgo {
-  opacity: 0;
-  transition: opacity var(--dur-fast);
-  pointer-events: none;
-}
-.hs-url:hover .hs-urlgo,
-.hs-url:focus-within .hs-urlgo {
-  opacity: 1;
-}
-.hs-url:focus-within .hs-ph-icon {
-  left: 29px;
-}
-
-/* Where the keyboard is. `:focus-visible` and not `:focus`, so a pointer
- * press never draws it; a surface that already casts a shadow keeps it
- * under the ring. The address field is absent because it answers focus with
- * its own `:focus-within` treatment, and `.hs-urlin` is the input inside it.
- * The composer's textarea is absent because a text control matches
- * `:focus-visible` on a click as well, and its caret already shows focus. */
-.hs-shell .hs-utilbtn:focus-visible,
-.hs-shell .hs-mitem:focus-visible,
-.hs-shell .hs-sessrow:focus-visible,
-.hs-shell .hs-projrow:focus-visible,
-.hs-shell .hs-plugrow:focus-visible,
-.hs-shell .hs-grantrow:focus-visible,
-.hs-shell .hs-chip:focus-visible,
-.hs-shell .hs-range:focus-visible,
-.hs-shell .hs-in:not(.hs-urlin):focus-visible {
-  outline: none;
-  box-shadow: var(--focus);
-}
-.hs-shell .hs-glassbtn:focus-visible,
-.hs-shell .hs-boxsel:focus-visible,
-.hs-shell .hs-mitem[data-sel='true']:focus-visible,
-.hs-shell .hs-tog:focus-visible {
-  outline: none;
-  box-shadow:
-    var(--focus),
-    inset 0 1px 0 var(--glossline);
-}
-.hs-shell .hs-tog[data-on='true']:focus-visible {
-  box-shadow: var(--focus), var(--accent-shadow);
-}
-
-.hs-app ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-.hs-app ::-webkit-scrollbar-thumb {
-  background: var(--line2);
-  border-radius: 6px;
-  border: 3px solid transparent;
-  background-clip: content-box;
-}
-
-/* Gradient text — the design's link/accent treatment. */
-.hs-gold-text {
-  background: var(--grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.hs-gold-text:hover {
-  filter: brightness(1.1);
-}
-
-@keyframes hs-pulse {
-  0%,
-  100% {
-    opacity: 0.25;
+  @keyframes hsFlash {
+    0%,
+    30% {
+      background: var(--hov);
+    }
+    100% {
+      background: transparent;
+    }
   }
-  50% {
+  .hs-tip {
+    opacity: 0;
+    border-radius: var(--r-card);
+    border: var(--bw) solid var(--tipline);
+    box-shadow:
+      inset 0 1px 0 var(--glossline),
+      var(--shadow-pop);
+  }
+  .hs-tipwrap:hover > .hs-tip {
     opacity: 1;
   }
+
+  .hs-ta {
+    field-sizing: content;
+    min-height: 48px;
+    max-height: 136px;
+    overflow-y: auto;
+  }
+  .hs-ta::placeholder,
+  .hs-in::placeholder {
+    color: var(--dim);
+  }
+
+  .hs-rpanel {
+    transition: width var(--dur-slow) var(--ease);
+  }
+  .hs-shell[data-rdrag='true'] .hs-rpanel,
+  .hs-shell[data-vswitch='true'] .hs-rpanel {
+    transition: none;
+  }
+  /* A shell drag — a sidebar row or the panel edge — keeps the pointer
+     out of the panel's guest, which would otherwise swallow it. */
+  .hs-shell[data-rdrag='true'] webview,
+  .hs-shell[data-sdrag='true'] webview {
+    pointer-events: none;
+  }
+  /* The insertion line a sidebar drag shows between two rows. */
+  .hs-sessrow[data-ins]::before {
+    content: '';
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent);
+  }
+  .hs-sessrow[data-ins='before']::before {
+    top: -1px;
+  }
+  .hs-sessrow[data-ins='after']::before {
+    bottom: -1px;
+  }
+  .hs-shell[data-vswitch='true'] .hs-rview,
+  .hs-shell[data-vswitch='true'] .hs-ptab,
+  .hs-shell[data-vswitch='true'] .hs-filechip {
+    animation: none;
+  }
+  .hs-rview {
+    animation: hsPop var(--dur) ease-out;
+  }
+  /* A panel tab is a menu item with a wider corner; the rule follows
+   * `.hs-mitem` so its radius wins at equal specificity. */
+  .hs-ptab {
+    border-radius: var(--r-row);
+  }
+  .hs-ptab,
+  .hs-filechip {
+    animation: hsPopX var(--dur) ease-out;
+  }
+  .hs-shell .hs-tabscroll::-webkit-scrollbar-button {
+    display: none;
+    height: 0;
+    width: 0;
+  }
+  .hs-tabscroll[data-fade='r'] {
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+  }
+  .hs-tabscroll[data-fade='l'] {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px);
+    mask-image: linear-gradient(90deg, transparent, #000 12px);
+  }
+  .hs-tabscroll[data-fade='lr'] {
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      transparent,
+      #000 12px,
+      #000 calc(100% - 22px),
+      transparent
+    );
+    mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 22px), transparent);
+  }
+  .hs-shell .hs-tabscroll::-webkit-scrollbar {
+    height: 6px;
+  }
+  .hs-shell .hs-tabscroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .hs-shell .hs-tabscroll::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: var(--r-row);
+  }
+  .hs-shell .hs-tabscroll:hover::-webkit-scrollbar-thumb {
+    background: var(--scroll);
+  }
+  .hs-shell .hs-tabscroll:hover::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollhov);
+  }
+
+  .hs-tog {
+    display: flex;
+    align-items: center;
+    width: 40px;
+    height: 23px;
+    padding: 2px;
+    box-sizing: border-box;
+    border-radius: var(--r-ctl);
+    background: var(--hov);
+    border: var(--bw) solid var(--tipline);
+    box-shadow: inset 0 1px 0 var(--glossline);
+    backdrop-filter: var(--blur-surface);
+    -webkit-backdrop-filter: var(--blur-surface);
+    cursor: pointer;
+    flex: none;
+    transition:
+      background var(--dur),
+      border-color var(--dur);
+  }
+  .hs-tog:hover {
+    background: var(--btnhov);
+    box-shadow: var(--shadow-raise);
+  }
+  .hs-tog[data-on='true'] {
+    background: var(--accent);
+    /* --accent-shadow carries the ring, so the border must not draw a second. */
+    border-color: transparent;
+    box-shadow: var(--accent-shadow);
+  }
+  .hs-tog i {
+    width: 19px;
+    height: 19px;
+    border-radius: 4px;
+    background: var(--mut);
+    box-shadow: inset 0 1px 0 var(--glossline);
+    display: block;
+    transition:
+      transform var(--dur),
+      background var(--dur);
+  }
+  .hs-tog[data-on='true'] i {
+    transform: translateX(15px);
+    background: var(--accent-ink);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  }
+
+  /* A settings slider on the shell token set. */
+  .hs-range {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 180px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--hov);
+    outline: none;
+  }
+  .hs-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: var(--r-round);
+    background: var(--text);
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  }
+  .hs-url {
+    border-radius: var(--r-row);
+    background: var(--hov);
+    box-shadow: inset 0 1px 0 var(--glossline);
+    transition:
+      background var(--dur-fast),
+      box-shadow var(--dur-fast);
+  }
+  .hs-url:hover:not(:focus-within) {
+    background: var(--btnhov);
+  }
+  .hs-url:focus-within {
+    background: var(--barbg);
+    box-shadow: none;
+  }
+  .hs-urlin {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: var(--font-app);
+    font-size: var(--fs-sm);
+    color: var(--text);
+  }
+  .hs-urlin::placeholder {
+    color: transparent;
+  }
+  .hs-urlph {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    font-size: var(--fs-sm);
+    color: var(--mut);
+    pointer-events: none;
+    white-space: nowrap;
+    transition:
+      left var(--dur) var(--ease),
+      transform var(--dur) var(--ease),
+      opacity var(--dur-fast);
+  }
+  .hs-url:focus-within .hs-urlph {
+    left: 12px;
+    transform: translateY(-50%);
+  }
+  .hs-urlin:not(:placeholder-shown) ~ .hs-urlph {
+    opacity: 0;
+  }
+  .hs-urlgo {
+    opacity: 0;
+    transition: opacity var(--dur-fast);
+    pointer-events: none;
+  }
+  .hs-url:hover .hs-urlgo,
+  .hs-url:focus-within .hs-urlgo {
+    opacity: 1;
+  }
+  .hs-url:focus-within .hs-ph-icon {
+    left: 29px;
+  }
+
+  /* Where the keyboard is. `:focus-visible` and not `:focus`, so a pointer
+   * press never draws it; a surface that already casts a shadow keeps it
+   * under the ring. The address field is absent because it answers focus with
+   * its own `:focus-within` treatment, and `.hs-urlin` is the input inside it.
+   * The composer's textarea is absent because a text control matches
+   * `:focus-visible` on a click as well, and its caret already shows focus. */
+  .hs-shell .hs-utilbtn:focus-visible,
+  .hs-shell .hs-mitem:focus-visible,
+  .hs-shell .hs-sessrow:focus-visible,
+  .hs-shell .hs-projrow:focus-visible,
+  .hs-shell .hs-plugrow:focus-visible,
+  .hs-shell .hs-grantrow:focus-visible,
+  .hs-shell .hs-chip:focus-visible,
+  .hs-shell .hs-range:focus-visible,
+  .hs-shell .hs-in:not(.hs-urlin):focus-visible {
+    outline: none;
+    box-shadow: var(--focus);
+  }
+  .hs-shell .hs-glassbtn:focus-visible,
+  .hs-shell .hs-boxsel:focus-visible,
+  .hs-shell .hs-mitem[data-sel='true']:focus-visible,
+  .hs-shell .hs-tog:focus-visible {
+    outline: none;
+    box-shadow:
+      var(--focus),
+      inset 0 1px 0 var(--glossline);
+  }
+  .hs-shell .hs-tog[data-on='true']:focus-visible {
+    box-shadow: var(--focus), var(--accent-shadow);
+  }
+
+  .hs-app ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  .hs-app ::-webkit-scrollbar-thumb {
+    background: var(--line2);
+    border-radius: 6px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+
+  /* Gradient text — the design's link/accent treatment. */
+  .hs-gold-text {
+    background: var(--grad);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .hs-gold-text:hover {
+    filter: brightness(1.1);
+  }
+
+  @keyframes hs-pulse {
+    0%,
+    100% {
+      opacity: 0.25;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+
+  .hs-jump {
+    border-radius: var(--r-round);
+    border: var(--bw) solid var(--tipline);
+    opacity: 1;
+    transition:
+      opacity var(--dur) var(--ease),
+      transform var(--dur) var(--ease);
+  }
+  .hs-jump:disabled {
+    opacity: 0;
+    transform: translateY(5px);
+    pointer-events: none;
+  }
+
+  /* The transcript's prose. Every size inside is `em`, so headings, code and
+   * tables scale with the body the call site sets from `--chat-size`. */
+  .hs-md > :first-child {
+    margin-top: 0;
+  }
+  .hs-md > :last-child {
+    margin-bottom: 0;
+  }
+  .hs-md p {
+    margin: 0 0 10px;
+  }
+  .hs-md h1,
+  .hs-md h2,
+  .hs-md h3,
+  .hs-md h4,
+  .hs-md h5,
+  .hs-md h6 {
+    margin: 18px 0 8px;
+    font-weight: var(--fw-strong);
+    line-height: 1.35;
+  }
+  .hs-md h1 {
+    font-size: 1.3333em;
+  }
+  .hs-md h2 {
+    font-size: 1.1667em;
+  }
+  .hs-md h3 {
+    font-size: 1.0667em;
+  }
+  .hs-md h4,
+  .hs-md h5,
+  .hs-md h6 {
+    font-size: 1em;
+  }
+  .hs-md ul,
+  .hs-md ol {
+    margin: 8px 0 10px;
+    padding-left: 22px;
+  }
+  .hs-md ul {
+    list-style: disc;
+  }
+  .hs-md ol {
+    list-style: decimal;
+  }
+  .hs-md ul ul {
+    list-style: circle;
+  }
+  .hs-md li {
+    margin: 3px 0;
+  }
+  .hs-md li > p {
+    margin: 0;
+  }
+  .hs-md li::marker {
+    color: var(--mut);
+  }
+  .hs-md strong {
+    font-weight: var(--fw-strong);
+  }
+  .hs-md a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .hs-md a:hover {
+    text-decoration: underline;
+  }
+  .hs-md code {
+    padding: 1px 5px;
+    border-radius: var(--r-ctl);
+    background: var(--hov);
+    font-family: var(--font-mono);
+    font-size: 0.8333em;
+  }
+  .hs-md pre {
+    margin: 10px 0;
+    padding: 10px 12px;
+    border-radius: var(--r-row);
+    border: var(--bw) solid var(--cardb);
+    background: var(--card);
+    overflow: auto;
+  }
+  .hs-md pre code {
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    line-height: 1.55;
+  }
+  .hs-md blockquote {
+    margin: 10px 0;
+    padding: 2px 0 2px 12px;
+    border-left: 2px solid var(--sline);
+    color: var(--mut);
+  }
+  .hs-md hr {
+    margin: 16px 0;
+    border: none;
+    border-top: var(--bw) solid var(--line);
+  }
+  .hs-md table {
+    margin: 10px 0;
+    border-collapse: collapse;
+    font-size: 0.9em;
+  }
+  .hs-md th,
+  .hs-md td {
+    padding: 6px 10px;
+    border: var(--bw) solid var(--line);
+    text-align: left;
+  }
+  .hs-md th {
+    background: var(--hov);
+    font-weight: var(--fw-strong);
+  }
+  .hs-md img {
+    max-width: 100%;
+    border-radius: var(--r-row);
+  }
+
+  /* ---------------------------------------------------------------------------
+   * Documentation article body: a prerendered page's prose, at a reading
+   * measure. Separate from `.hs-md`, the transcript's prose, so an edit to one
+   * never moves the other. The heading anchor mark is the `#` the build appends.
+   * ------------------------------------------------------------------------- */
+
+  .hs-doc {
+    font-size: 15.5px;
+    line-height: 1.7;
+  }
+  .hs-doc > :first-child {
+    margin-top: 0;
+  }
+  .hs-doc > :last-child {
+    margin-bottom: 0;
+  }
+  .hs-doc p,
+  .hs-doc ul,
+  .hs-doc ol,
+  .hs-doc blockquote,
+  .hs-doc table,
+  .hs-doc pre {
+    margin: 0 0 16px;
+  }
+  .hs-doc h2,
+  .hs-doc h3,
+  .hs-doc h4 {
+    margin: 2rem 0 0.75rem;
+    font-weight: 640;
+    line-height: 1.3;
+  }
+  .hs-doc h2 {
+    font-size: 1.35rem;
+  }
+  .hs-doc h3 {
+    font-size: 1.1rem;
+  }
+  .hs-doc h4 {
+    font-size: 1rem;
+  }
+  .hs-doc [data-anchor] {
+    margin-left: 0.4em;
+    color: var(--fg3);
+    text-decoration: none;
+    opacity: 0.5;
+  }
+  .hs-doc h2:hover [data-anchor],
+  .hs-doc h3:hover [data-anchor],
+  .hs-doc h4:hover [data-anchor] {
+    opacity: 1;
+  }
+  .hs-doc ul,
+  .hs-doc ol {
+    padding-left: 1.4rem;
+  }
+  .hs-doc ul {
+    list-style: disc;
+  }
+  .hs-doc ol {
+    list-style: decimal;
+  }
+  .hs-doc li {
+    margin: 4px 0;
+  }
+  .hs-doc li::marker {
+    color: var(--fg3);
+  }
+  .hs-doc strong {
+    font-weight: 640;
+  }
+  .hs-doc a {
+    color: var(--gold);
+    text-decoration: underline;
+    text-decoration-color: var(--gold);
+    text-underline-offset: 3px;
+  }
+  .hs-doc blockquote {
+    border-left: 2px solid var(--gold);
+    padding-left: 1rem;
+    color: var(--fg2);
+  }
+  .hs-doc :not(pre) > code {
+    border: 1px solid var(--line);
+    background: var(--panel2);
+    border-radius: 4px;
+    padding: 0.1rem 0.3rem;
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+  }
+  .hs-doc pre {
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel2);
+    overflow: auto;
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    line-height: 1.55;
+  }
+  .hs-doc table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9em;
+  }
+  .hs-doc th,
+  .hs-doc td {
+    border: 1px solid var(--line);
+    padding: 0.45rem 0.6rem;
+    text-align: left;
+    vertical-align: top;
+  }
+  .hs-doc th {
+    background: var(--panel2);
+    font-weight: 620;
+  }
+  .hs-doc hr {
+    margin: 24px 0;
+    border: none;
+    border-top: 1px solid var(--line);
+  }
+  .hs-doc img {
+    max-width: 100%;
+    border-radius: 8px;
+  }
 }
 
-.hs-jump {
-  border-radius: var(--r-round);
-  border: var(--bw) solid var(--tipline);
-  opacity: 1;
-  transition:
-    opacity var(--dur) var(--ease),
-    transform var(--dur) var(--ease);
-}
-.hs-jump:disabled {
-  opacity: 0;
-  transform: translateY(5px);
-  pointer-events: none;
-}
-
-/* The transcript's prose. Every size inside is `em`, so headings, code and
- * tables scale with the body the call site sets from `--chat-size`. */
-.hs-md > :first-child {
-  margin-top: 0;
-}
-.hs-md > :last-child {
-  margin-bottom: 0;
-}
-.hs-md p {
-  margin: 0 0 10px;
-}
-.hs-md h1,
-.hs-md h2,
-.hs-md h3,
-.hs-md h4,
-.hs-md h5,
-.hs-md h6 {
-  margin: 18px 0 8px;
-  font-weight: var(--fw-strong);
-  line-height: 1.35;
-}
-.hs-md h1 {
-  font-size: 1.3333em;
-}
-.hs-md h2 {
-  font-size: 1.1667em;
-}
-.hs-md h3 {
-  font-size: 1.0667em;
-}
-.hs-md h4,
-.hs-md h5,
-.hs-md h6 {
-  font-size: 1em;
-}
-.hs-md ul,
-.hs-md ol {
-  margin: 8px 0 10px;
-  padding-left: 22px;
-}
-.hs-md ul {
-  list-style: disc;
-}
-.hs-md ol {
-  list-style: decimal;
-}
-.hs-md ul ul {
-  list-style: circle;
-}
-.hs-md li {
-  margin: 3px 0;
-}
-.hs-md li > p {
-  margin: 0;
-}
-.hs-md li::marker {
-  color: var(--mut);
-}
-.hs-md strong {
-  font-weight: var(--fw-strong);
-}
-.hs-md a {
-  color: var(--accent);
-  text-decoration: none;
-}
-.hs-md a:hover {
-  text-decoration: underline;
-}
-.hs-md code {
-  padding: 1px 5px;
-  border-radius: var(--r-ctl);
-  background: var(--hov);
-  font-family: var(--font-mono);
-  font-size: 0.8333em;
-}
-.hs-md pre {
-  margin: 10px 0;
-  padding: 10px 12px;
-  border-radius: var(--r-row);
-  border: var(--bw) solid var(--cardb);
-  background: var(--card);
-  overflow: auto;
-}
-.hs-md pre code {
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  line-height: 1.55;
-}
-.hs-md blockquote {
-  margin: 10px 0;
-  padding: 2px 0 2px 12px;
-  border-left: 2px solid var(--sline);
-  color: var(--mut);
-}
-.hs-md hr {
-  margin: 16px 0;
-  border: none;
-  border-top: var(--bw) solid var(--line);
-}
-.hs-md table {
-  margin: 10px 0;
-  border-collapse: collapse;
-  font-size: 0.9em;
-}
-.hs-md th,
-.hs-md td {
-  padding: 6px 10px;
-  border: var(--bw) solid var(--line);
-  text-align: left;
-}
-.hs-md th {
-  background: var(--hov);
-  font-weight: var(--fw-strong);
-}
-.hs-md img {
-  max-width: 100%;
-  border-radius: var(--r-row);
-}
-
-/* ---------------------------------------------------------------------------
- * Documentation article body: a prerendered page's prose, at a reading
- * measure. Separate from `.hs-md`, the transcript's prose, so an edit to one
- * never moves the other. The heading anchor mark is the `#` the build appends.
- * ------------------------------------------------------------------------- */
-
-.hs-doc {
-  font-size: 15.5px;
-  line-height: 1.7;
-}
-.hs-doc > :first-child {
-  margin-top: 0;
-}
-.hs-doc > :last-child {
-  margin-bottom: 0;
-}
-.hs-doc p,
-.hs-doc ul,
-.hs-doc ol,
-.hs-doc blockquote,
-.hs-doc table,
-.hs-doc pre {
-  margin: 0 0 16px;
-}
-.hs-doc h2,
-.hs-doc h3,
-.hs-doc h4 {
-  margin: 2rem 0 0.75rem;
-  font-weight: 640;
-  line-height: 1.3;
-}
-.hs-doc h2 {
-  font-size: 1.35rem;
-}
-.hs-doc h3 {
-  font-size: 1.1rem;
-}
-.hs-doc h4 {
-  font-size: 1rem;
-}
-.hs-doc [data-anchor] {
-  margin-left: 0.4em;
-  color: var(--fg3);
-  text-decoration: none;
-  opacity: 0.5;
-}
-.hs-doc h2:hover [data-anchor],
-.hs-doc h3:hover [data-anchor],
-.hs-doc h4:hover [data-anchor] {
-  opacity: 1;
-}
-.hs-doc ul,
-.hs-doc ol {
-  padding-left: 1.4rem;
-}
-.hs-doc ul {
-  list-style: disc;
-}
-.hs-doc ol {
-  list-style: decimal;
-}
-.hs-doc li {
-  margin: 4px 0;
-}
-.hs-doc li::marker {
-  color: var(--fg3);
-}
-.hs-doc strong {
-  font-weight: 640;
-}
-.hs-doc a {
-  color: var(--gold);
-  text-decoration: underline;
-  text-decoration-color: var(--gold);
-  text-underline-offset: 3px;
-}
-.hs-doc blockquote {
-  border-left: 2px solid var(--gold);
-  padding-left: 1rem;
-  color: var(--fg2);
-}
-.hs-doc :not(pre) > code {
-  border: 1px solid var(--line);
-  background: var(--panel2);
-  border-radius: 4px;
-  padding: 0.1rem 0.3rem;
-  font-family: var(--font-mono);
-  font-size: 0.85em;
-}
-.hs-doc pre {
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel2);
-  overflow: auto;
-  font-family: var(--font-mono);
-  font-size: 0.85em;
-  line-height: 1.55;
-}
-.hs-doc table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9em;
-}
-.hs-doc th,
-.hs-doc td {
-  border: 1px solid var(--line);
-  padding: 0.45rem 0.6rem;
-  text-align: left;
-  vertical-align: top;
-}
-.hs-doc th {
-  background: var(--panel2);
-  font-weight: 620;
-}
-.hs-doc hr {
-  margin: 24px 0;
-  border: none;
-  border-top: 1px solid var(--line);
-}
-.hs-doc img {
-  max-width: 100%;
-  border-radius: 8px;
+@layer hs.guard {
+  /* The approval surfaces. A theme is arbitrary CSS in this renderer, layered
+   * above the base, and the shell is where tool grants and destructive actions
+   * are approved: the last layer therefore pins what a theme could otherwise
+   * use to hide, blank, shrink, move or disarm one. The sizes and inks pinned
+   * here are tokens, so a colourway still recolours these surfaces. */
+  .hs-confirm {
+    display: grid;
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    position: fixed;
+  }
+  .hs-confirm-box {
+    display: flex;
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    position: static;
+  }
+  .hs-confirm-title {
+    display: block;
+    visibility: visible;
+    opacity: 1;
+    position: static;
+    font-size: var(--fs-dialog);
+    color: var(--text);
+  }
+  .hs-confirm-body {
+    display: block;
+    visibility: visible;
+    opacity: 1;
+    position: static;
+    font-size: var(--fs-body);
+    color: var(--mut);
+  }
+  .hs-confirm-cancel {
+    display: block;
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    position: static;
+    font-size: var(--fs-body);
+    color: var(--text);
+  }
+  .hs-confirm-action {
+    display: block;
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    position: static;
+    font-size: var(--fs-body);
+    color: var(--bad);
+  }
+  /* The row's children carry their own ink and size, so the row pins only
+   * its presence. */
+  .hs-grantrow {
+    display: flex;
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    position: static;
+  }
+  .hs-tog {
+    display: flex;
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    position: static;
+  }
 }

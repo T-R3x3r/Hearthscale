@@ -5,346 +5,350 @@
  * need a pseudo-class, ::selection, or a media query live here. Everything is
  * scoped under `.site` (set on the pages' ThemeRoot) so none of it leaks into
  * the product surface.
+ *
+ * The `site` layer is the one `app/app.css` declares after the design
+ * system's four, so these rules beat the theme and never the other way round.
  */
+@layer site {
+  .site a {
+    color: var(--fg);
+    text-decoration: none;
+  }
 
-.site a {
-  color: var(--fg);
-  text-decoration: none;
-}
+  .site a:hover {
+    color: var(--gold);
+  }
 
-.site a:hover {
-  color: var(--gold);
-}
+  .site a.no-tint,
+  .site a.no-tint:hover {
+    color: var(--fg);
+  }
 
-.site a.no-tint,
-.site a.no-tint:hover {
-  color: var(--fg);
-}
+  .site ::selection {
+    background: rgba(255, 157, 46, 0.28);
+  }
 
-.site ::selection {
-  background: rgba(255, 157, 46, 0.28);
-}
+  .site :focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
 
-.site :focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
-}
+  /* The header is fixed, so a hash target must stop short of sliding under it. */
+  .site section[id] {
+    scroll-margin-top: 68px;
+  }
 
-/* The header is fixed, so a hash target must stop short of sliding under it. */
-.site section[id] {
-  scroll-margin-top: 68px;
-}
-
-/* The headline holds two unbreakable chunks ("Local AI." + the avatar, then
- * "Without the setup."), so on a phone the size must let the second chunk fit
- * a line of its own. */
-.site .hero-h1 {
-  font-size: clamp(42px, 7.2vw, 92px);
-}
-
-@media (max-width: 599px) {
+  /* The headline holds two unbreakable chunks ("Local AI." + the avatar, then
+   * "Without the setup."), so on a phone the size must let the second chunk fit
+   * a line of its own. */
   .site .hero-h1 {
-    font-size: 9vw;
-  }
-}
-
-.site a.site-link {
-  font-size: 13.5px;
-  color: var(--fg2);
-}
-
-.site a.site-link:hover {
-  color: var(--gold);
-}
-
-/* The fixed bar's inner row. On phones the lockup hugs the edge (it carries
- * 10px of its own left margin) and the actions yield to the burger. */
-.site .site-nav-inner {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 0 32px;
-  height: 68px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-}
-
-.site .site-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: 6px;
-}
-
-.site .site-burger {
-  display: none;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--fg2);
-  cursor: pointer;
-}
-
-.site .site-menu {
-  position: fixed;
-  top: 68px;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 59;
-  background: var(--bg);
-  padding: 12px 20px 24px;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-  opacity: 0;
-  transform: translateY(-10px);
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity 0.2s ease,
-    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    visibility 0s linear 0.24s;
-}
-
-.site .site-menu.is-open {
-  opacity: 1;
-  transform: none;
-  visibility: visible;
-  pointer-events: auto;
-  transition:
-    opacity 0.2s ease,
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.site .site-menu > a {
-  padding: 16px 4px;
-  border-bottom: 1px solid var(--line);
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-
-.site .site-menu-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 20px;
-}
-
-/* The rows drift in a beat behind the panel, one after another. */
-.site .site-menu > a,
-.site .site-menu .site-menu-actions {
-  opacity: 0;
-  transform: translateY(8px);
-  transition:
-    opacity 0.22s ease,
-    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.site .site-menu.is-open > a,
-.site .site-menu.is-open .site-menu-actions {
-  opacity: 1;
-  transform: none;
-}
-
-.site .site-menu.is-open > a:nth-child(1) {
-  transition-delay: 0.03s;
-}
-
-.site .site-menu.is-open > a:nth-child(2) {
-  transition-delay: 0.07s;
-}
-
-.site .site-menu.is-open > a:nth-child(3) {
-  transition-delay: 0.11s;
-}
-
-.site .site-menu.is-open .site-menu-actions {
-  transition-delay: 0.15s;
-}
-
-/* Sitewide, not per-element: the FAQ accordion and the menu carry inline
- * transitions, and inline styles cannot see the media query themselves. */
-@media (prefers-reduced-motion: reduce) {
-  .site *,
-  .site *::before,
-  .site *::after {
-    transition-duration: 0.01ms !important;
-    transition-delay: 0s !important;
-  }
-}
-
-/* The in-page app mockup: on narrow screens the conversation column carries
- * the picture alone — the sidebar and the header chips need more width than a
- * phone has. The `display` of every part that reflows lives here, not inline,
- * so the media query can actually win. */
-.site .mock-grid {
-  display: grid;
-  grid-template-columns: 280px 1fr;
-  min-height: 620px;
-}
-
-.site .mock-side {
-  display: flex;
-}
-
-.site .mock-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid var(--line);
-  padding: 12px 18px;
-  flex: none;
-}
-
-/* The phone header's sidebar trigger, exactly as the app renders it. */
-.site .mock-menu {
-  display: none;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  place-items: center;
-  border-radius: var(--r-sm);
-  color: var(--fg2);
-}
-
-.site .mock-body {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 34px 24px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 26px;
-}
-
-.site .mock-composer-wrap {
-  flex: none;
-  padding: 6px 24px 16px;
-}
-
-/* Each step row: a clipped oversize numeral beside the copy. */
-.site .step-row {
-  display: grid;
-  grid-template-columns: 96px 1fr;
-  gap: clamp(20px, 4vw, 56px);
-  align-items: center;
-  padding: 22px 0;
-}
-
-.site .step-num {
-  font-size: clamp(118px, 13vw, 165px);
-}
-
-/* The gold installer pill leaves phones entirely — the waitlist is the only
- * hero action there, and the download lives in the burger menu. */
-.site .dl-cta {
-  display: inline-flex;
-}
-
-/* The waitlist dialog's one field: the TextField treatment without the label
- * row — the dialog's prompt line already says what to type. The site-wide
- * `:focus-visible` outline stays on deliberately: a 1px border-colour change
- * alone is too faint a focus cue on a dark panel. */
-.site .waitlist-input {
-  width: 100%;
-  box-sizing: border-box;
-  border-radius: var(--r);
-  border: 1px solid var(--line2);
-  background: var(--panel2);
-  color: var(--fg);
-  padding: 11px 14px;
-  font: inherit;
-  font-size: 14px;
-}
-
-.site .waitlist-input:focus {
-  border-color: var(--gold);
-}
-
-.site .waitlist-input::placeholder {
-  color: var(--fg3);
-}
-
-@media (max-width: 919px) {
-  .site .mock-grid {
-    grid-template-columns: 1fr;
-    min-height: 540px;
+    font-size: clamp(42px, 7.2vw, 92px);
   }
 
-  /* The phone app has no visible sidebar; its header leads with the menu
-   * button, clamps the device chip, and keeps only the relay dot. */
-  .site .mock-side {
-    display: none;
+  @media (max-width: 599px) {
+    .site .hero-h1 {
+      font-size: 9vw;
+    }
   }
 
-  .site .mock-menu {
-    display: grid;
-  }
-
-  .site .mock-head {
-    padding: 12px 12px;
-  }
-
-  .site .mock-title {
-    flex-shrink: 1;
-    min-width: 0;
-  }
-
-  .site .mock-chip-label {
-    max-width: 32vw;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .site .mock-relay-text {
-    display: none;
-  }
-
-  .site .mock-body {
-    padding: 24px 16px 8px;
-  }
-
-  .site .mock-composer-wrap {
-    padding: 6px 12px 12px;
-  }
-}
-
-@media (max-width: 879px) {
   .site a.site-link {
-    display: none;
+    font-size: 13.5px;
+    color: var(--fg2);
   }
 
+  .site a.site-link:hover {
+    color: var(--gold);
+  }
+
+  /* The fixed bar's inner row. On phones the lockup hugs the edge (it carries
+   * 10px of its own left margin) and the actions yield to the burger. */
   .site .site-nav-inner {
-    padding: 0 14px 0 4px;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0 32px;
+    height: 68px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
   }
 
   .site .site-actions {
-    display: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: 6px;
   }
 
   .site .site-burger {
-    display: grid;
-  }
-
-  .site .dl-cta {
     display: none;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--fg2);
+    cursor: pointer;
   }
-}
 
-@media (max-width: 559px) {
+  .site .site-menu {
+    position: fixed;
+    top: 68px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 59;
+    background: var(--bg);
+    padding: 12px 20px 24px;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    opacity: 0;
+    transform: translateY(-10px);
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 0.2s ease,
+      transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 0.24s;
+  }
+
+  .site .site-menu.is-open {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      opacity 0.2s ease,
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .site .site-menu > a {
+    padding: 16px 4px;
+    border-bottom: 1px solid var(--line);
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  .site .site-menu-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  /* The rows drift in a beat behind the panel, one after another. */
+  .site .site-menu > a,
+  .site .site-menu .site-menu-actions {
+    opacity: 0;
+    transform: translateY(8px);
+    transition:
+      opacity 0.22s ease,
+      transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .site .site-menu.is-open > a,
+  .site .site-menu.is-open .site-menu-actions {
+    opacity: 1;
+    transform: none;
+  }
+
+  .site .site-menu.is-open > a:nth-child(1) {
+    transition-delay: 0.03s;
+  }
+
+  .site .site-menu.is-open > a:nth-child(2) {
+    transition-delay: 0.07s;
+  }
+
+  .site .site-menu.is-open > a:nth-child(3) {
+    transition-delay: 0.11s;
+  }
+
+  .site .site-menu.is-open .site-menu-actions {
+    transition-delay: 0.15s;
+  }
+
+  /* Sitewide, not per-element: the FAQ accordion and the menu carry inline
+   * transitions, and inline styles cannot see the media query themselves. */
+  @media (prefers-reduced-motion: reduce) {
+    .site *,
+    .site *::before,
+    .site *::after {
+      transition-duration: 0.01ms !important;
+      transition-delay: 0s !important;
+    }
+  }
+
+  /* The in-page app mockup: on narrow screens the conversation column carries
+   * the picture alone — the sidebar and the header chips need more width than a
+   * phone has. The `display` of every part that reflows lives here, not inline,
+   * so the media query can actually win. */
+  .site .mock-grid {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    min-height: 620px;
+  }
+
+  .site .mock-side {
+    display: flex;
+  }
+
+  .site .mock-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--line);
+    padding: 12px 18px;
+    flex: none;
+  }
+
+  /* The phone header's sidebar trigger, exactly as the app renders it. */
+  .site .mock-menu {
+    display: none;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    place-items: center;
+    border-radius: var(--r-sm);
+    color: var(--fg2);
+  }
+
+  .site .mock-body {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 34px 24px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+  }
+
+  .site .mock-composer-wrap {
+    flex: none;
+    padding: 6px 24px 16px;
+  }
+
+  /* Each step row: a clipped oversize numeral beside the copy. */
   .site .step-row {
-    grid-template-columns: 64px 1fr;
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    gap: clamp(20px, 4vw, 56px);
+    align-items: center;
+    padding: 22px 0;
   }
 
-  /* Small enough that every numeral — the wide "3" included — shows whole
-   * inside the narrowed column. */
   .site .step-num {
-    font-size: 88px;
+    font-size: clamp(118px, 13vw, 165px);
+  }
+
+  /* The gold installer pill leaves phones entirely — the waitlist is the only
+   * hero action there, and the download lives in the burger menu. */
+  .site .dl-cta {
+    display: inline-flex;
+  }
+
+  /* The waitlist dialog's one field: the TextField treatment without the label
+   * row — the dialog's prompt line already says what to type. The site-wide
+   * `:focus-visible` outline stays on deliberately: a 1px border-colour change
+   * alone is too faint a focus cue on a dark panel. */
+  .site .waitlist-input {
+    width: 100%;
+    box-sizing: border-box;
+    border-radius: var(--r);
+    border: 1px solid var(--line2);
+    background: var(--panel2);
+    color: var(--fg);
+    padding: 11px 14px;
+    font: inherit;
+    font-size: 14px;
+  }
+
+  .site .waitlist-input:focus {
+    border-color: var(--gold);
+  }
+
+  .site .waitlist-input::placeholder {
+    color: var(--fg3);
+  }
+
+  @media (max-width: 919px) {
+    .site .mock-grid {
+      grid-template-columns: 1fr;
+      min-height: 540px;
+    }
+
+    /* The phone app has no visible sidebar; its header leads with the menu
+     * button, clamps the device chip, and keeps only the relay dot. */
+    .site .mock-side {
+      display: none;
+    }
+
+    .site .mock-menu {
+      display: grid;
+    }
+
+    .site .mock-head {
+      padding: 12px 12px;
+    }
+
+    .site .mock-title {
+      flex-shrink: 1;
+      min-width: 0;
+    }
+
+    .site .mock-chip-label {
+      max-width: 32vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .site .mock-relay-text {
+      display: none;
+    }
+
+    .site .mock-body {
+      padding: 24px 16px 8px;
+    }
+
+    .site .mock-composer-wrap {
+      padding: 6px 12px 12px;
+    }
+  }
+
+  @media (max-width: 879px) {
+    .site a.site-link {
+      display: none;
+    }
+
+    .site .site-nav-inner {
+      padding: 0 14px 0 4px;
+    }
+
+    .site .site-actions {
+      display: none;
+    }
+
+    .site .site-burger {
+      display: grid;
+    }
+
+    .site .dl-cta {
+      display: none;
+    }
+  }
+
+  @media (max-width: 559px) {
+    .site .step-row {
+      grid-template-columns: 64px 1fr;
+    }
+
+    /* Small enough that every numeral — the wide "3" included — shows whole
+     * inside the narrowed column. */
+    .site .step-num {
+      font-size: 88px;
+    }
   }
 }

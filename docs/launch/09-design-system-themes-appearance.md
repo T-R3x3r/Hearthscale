@@ -1478,6 +1478,52 @@ tooltip: all three still work with the `!important` gone. Inject
 dialog's text and both buttons stay visible. Open the landing and the roadmap page and
 confirm their chrome is unchanged.
 
+**Notes from the build (2026-09-06).**
+
+- The class sits at **28** sites, not 27 (`PermissionLevelControl.tsx` is the extra),
+  and they rest on four inks, not two: `--text` at eight and `--bad` at three. A
+  single resting colour on `.hs-hovink` would therefore repaint half of them, so the
+  resting ink is named at the site by one of four new classes — `hs-inktext`,
+  `hs-inkmut`, `hs-inkdim`, `hs-inkbad` — declared before every rule that changes
+  ink, and `.hs-hovink` keeps only its hover. The two sites that inherit their ink
+  (`ChatView.tsx`'s pager arrows, `Shell.tsx`'s dialog button) still inherit it.
+- `.hs-mitem` does not gain `color: var(--mut)` either: its three call sites rest on
+  three inks, and a colour on the class would tie with an ink class at 0-1-0.
+- `.hs-work` gains `color: var(--dim)` and its marks, its chevron and its duration
+  inherit it; the summary word and the error pair name theirs, and the hover rule
+  still beats them at 0-1-1.
+- Moving the `.hs-boxsel` hosts' and the menu rows' ink off the `style` prop lets
+  `.hs-hovbox-ink:hover` reach them for the first time, so a session row, a project
+  row, a panel button and a menu item now brighten on hover as their class says.
+- No `.hs-tog` sits inside a `.hs-grantrow`, so `hs.guard` pins the bare `.hs-tog` —
+  the name the theme lint of limit 3 already rejects — rather than a descendant rule
+  that would match nothing.
+- The confirm dialog's title, body and two buttons take their size and their ink from
+  `hs.guard` itself, so no inline value shadows a pinned one; the parts are
+  `hs-confirm-box`, `hs-confirm-title`, `hs-confirm-body`, `hs-confirm-cancel` and
+  `hs-confirm-action`.
+- `@font-face`, `@source` and `@theme` stay unlayered at the top of the file; the
+  keyframes move into `hs.base` with the rules, which does not change how a named
+  animation resolves.
+- The bundled colourways keep `.hs-app[data-theme] .hs-shell` and still recolour the
+  light scheme: inside `hs.colourway` the layer decides, and their selector outranks
+  the base light block in any case.
+- `apps/landing` declares `site` in `app/app.css` after the theme import, and
+  `site.css` joins it; the built `assets/index-*.css` prints its layer statements in
+  the order Tailwind's four, `hs.base`, `hs.theme`, `hs.colourway`, `hs.guard`,
+  `site` — the order the plan asks for, and the one the script-less documentation
+  pages get as well, because `app.css` carries the `site` block.
+
+*2026-09-06:* `ThemeRoot` gains no `themeCss` prop in this slice — nothing passes one
+until the loader of slice 8, and an optional prop no caller sets is a stub — so only
+the colourway sheet is wrapped, in `@layer hs.colourway`, and the theme sheet's
+wrapper lands with the loader that fills it.
+
+*2026-09-07:* A destructive menu row (`ShellMenu.tsx`'s `danger`) takes `hs-hovbox`,
+the plate without the ink change, so its mark and its word stay `--bad` under the
+pointer, where `hs-hovbox-ink` would have brightened the mark alone; the label drops
+the inline red it carried beside the row's, since it inherits the row's ink.
+
 ### 8. The theme format, its loader and its watchers — [agent]
 
 **Goal.** A folder dropped into `<shared>/themes` becomes a wearable theme.

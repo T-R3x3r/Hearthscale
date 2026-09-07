@@ -316,7 +316,7 @@ function EmptyOrb({ scheme, onPick }: { scheme: 'light' | 'dark'; onPick: () => 
     <span
       onClick={onPick}
       title={scheme === 'light' ? 'Pick a light colour' : 'Pick a dark colour'}
-      className="hs-orb hs-hovink"
+      className="hs-orb hs-hovink hs-inkmut"
       style={{
         position: 'relative',
         display: 'grid',
@@ -324,7 +324,6 @@ function EmptyOrb({ scheme, onPick }: { scheme: 'light' | 'dark'; onPick: () => 
         width: 66,
         height: 66,
         borderRadius: 'var(--r-round)',
-        color: 'var(--mut)',
         boxShadow: 'var(--ring)',
         cursor: 'pointer',
         flex: 'none',
@@ -520,7 +519,7 @@ function Stepper({
 }) {
   const button = (label: string, next: number, enabled: boolean) => (
     <span
-      className={enabled ? 'hs-glassbtn hs-hovink' : 'hs-glassbtn'}
+      className={`hs-glassbtn hs-inktext${enabled ? ' hs-hovink' : ''}`}
       onClick={enabled ? () => onChange(next) : undefined}
       style={{
         display: 'grid',
@@ -528,7 +527,6 @@ function Stepper({
         width: 26,
         height: 26,
         fontSize: 'var(--fs-dialog)',
-        color: 'var(--text)',
         cursor: enabled ? 'pointer' : 'default',
         opacity: enabled ? 1 : 0.4,
         userSelect: 'none',
@@ -738,7 +736,7 @@ export function AppearancePage() {
             corner={
               mine.has(c.folder) ? (
                 <span
-                  className="hs-hovink"
+                  className="hs-hovink hs-inkbad"
                   title={`Remove ${c.name}`}
                   onClick={() => {
                     applyAppearance({
@@ -758,7 +756,6 @@ export function AppearancePage() {
                     height: 22,
                     borderRadius: 'var(--r-row)',
                     background: 'var(--tipbg)',
-                    color: 'var(--bad)',
                     cursor: 'pointer',
                   }}
                 >

@@ -144,11 +144,10 @@ export function GrantGroups({
         ))}
         {!all && rows.length > ROWS_SHOWN && (
           <span
-            className="hs-hovink"
+            className="hs-hovink hs-inkmut"
             onClick={() => setShowAll((m) => ({ ...m, [key]: true }))}
             style={{
               fontSize: 'var(--fs-sm)',
-              color: 'var(--mut)',
               padding: '6px 2px',
               cursor: 'pointer',
             }}

@@ -39,7 +39,7 @@ export function NavRow({
 }) {
   return (
     <div
-      className="hs-mitem hs-hovbox-ink"
+      className="hs-mitem hs-hovbox-ink hs-inkmut"
       data-sel={selected ? 'true' : 'false'}
       onClick={onClick}
       style={{
@@ -49,7 +49,6 @@ export function NavRow({
         height: 31,
         padding: '0 10px',
         fontSize: 'var(--fs-md)',
-        color: 'var(--mut)',
         cursor: 'pointer',
         userSelect: 'none',
         flex: 'none',
@@ -201,7 +200,7 @@ export function SettingsSelect<T extends string>({
   return (
     <span style={{ position: 'relative', flex: 'none' }}>
       <span
-        className="hs-glassbtn hs-hovink"
+        className="hs-glassbtn hs-hovink hs-inktext"
         onClick={() => setOpen((shown) => !shown)}
         style={{
           display: 'flex',
@@ -210,7 +209,6 @@ export function SettingsSelect<T extends string>({
           height: 30,
           padding: '0 10px',
           fontSize: 'var(--fs-body)',
-          color: 'var(--text)',
           cursor: 'pointer',
           userSelect: 'none',
           whiteSpace: 'nowrap',
@@ -378,7 +376,7 @@ export function SettingsButton({
 }) {
   return (
     <span
-      className={strong ? 'hs-glassbtn hs-hovink' : 'hs-glassbtn'}
+      className={`hs-glassbtn ${danger ? 'hs-inkbad' : 'hs-inktext'}${strong ? ' hs-hovink' : ''}`}
       onClick={onClick}
       style={{
         display: 'inline-flex',
@@ -387,7 +385,6 @@ export function SettingsButton({
         padding: '5px 14px',
         fontSize: 'var(--fs-body)',
         fontWeight: strong ? 'var(--fw-semi)' : undefined,
-        color: danger ? 'var(--bad)' : 'var(--text)',
         cursor: 'pointer',
         userSelect: 'none',
         flex: 'none',

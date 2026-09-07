@@ -1302,6 +1302,12 @@ slice 5 builds, and slice 8 draws the row that plan 02's picker slice resolves,
 with a **Download** that presses the route plan 01's downloads slice builds.
 Nothing waits on Simon.
 
+*Found while building phase 5, 2026-09-06:* the app page's "Delete every session
+of this app" and "Revoke every permission of this app" buttons act at once with
+no confirm, unlike the sidebar's multi-select delete, which raises
+`ShellConfirm`; one press deleted an app's 65 sessions. The slice that reshapes
+this page gives both a confirm dialog before anything else.
+
 ### 1. Anchor the app page header, and draw the app's own icon — [agent]
 
 **Goal.** The app name and its logo sit in the same place for every app and every

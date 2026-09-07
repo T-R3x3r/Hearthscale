@@ -138,7 +138,7 @@ function RowAction({
 }) {
   return (
     <span
-      className="hs-rowact hs-hovink"
+      className="hs-rowact hs-hovink hs-inkmut"
       data-open={open ? 'true' : 'false'}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => {
@@ -150,7 +150,6 @@ function RowAction({
         placeItems: 'center',
         width: 24,
         height: 26,
-        color: 'var(--mut)',
         cursor: 'pointer',
         flex: 'none',
         marginLeft: tight ? -8 : undefined,
@@ -526,7 +525,7 @@ export function Sidebar(props: SidebarProps) {
     return (
       <div key={s.id} style={{ display: 'flex', height: SESSION_ROW, alignItems: 'flex-start' }}>
         <div
-          className={`hs-sessrow hs-hovbox-ink${open || picked || sMenuOpen ? ' hs-boxsel' : ''}`}
+          className={`hs-sessrow hs-hovbox-ink hs-inkmut${open || picked || sMenuOpen ? ' hs-boxsel' : ''}`}
           data-drop={`row:${s.id}`}
           data-drop-app={appId}
           data-ins={ins}
@@ -540,7 +539,6 @@ export function Sidebar(props: SidebarProps) {
             display: 'flex',
             alignItems: 'center',
             fontSize: 'var(--fs-sm)',
-            color: 'var(--mut)',
             cursor: 'pointer',
             userSelect: 'none',
             minWidth: 0,
@@ -607,7 +605,7 @@ export function Sidebar(props: SidebarProps) {
             }}
           >
             <span
-              className="hs-hovink"
+              className={`hs-hovink ${s.pinned ? 'hs-inktext' : 'hs-inkmut'}`}
               title={s.pinned ? 'Unpin' : 'Pin'}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
@@ -619,7 +617,6 @@ export function Sidebar(props: SidebarProps) {
                 placeItems: 'center',
                 width: 24,
                 height: 26,
-                color: s.pinned ? 'var(--text)' : 'var(--mut)',
                 cursor: 'pointer',
                 flex: 'none',
               }}
@@ -627,7 +624,7 @@ export function Sidebar(props: SidebarProps) {
               <PinGlyph size={15} />
             </span>
             <span
-              className="hs-hovink"
+              className="hs-hovink hs-inkmut"
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
@@ -638,7 +635,6 @@ export function Sidebar(props: SidebarProps) {
                 placeItems: 'center',
                 width: 24,
                 height: 26,
-                color: 'var(--mut)',
                 cursor: 'pointer',
                 flex: 'none',
                 marginLeft: -8,
@@ -662,7 +658,7 @@ export function Sidebar(props: SidebarProps) {
         style={{ display: 'flex', height: PROJECT_ROW, alignItems: 'flex-start' }}
       >
         <div
-          className={`hs-projrow hs-hovbox-ink${pMenuOpen || over ? ' hs-boxsel' : ''}`}
+          className={`hs-projrow hs-hovbox-ink hs-inkmut${pMenuOpen || over ? ' hs-boxsel' : ''}`}
           data-drop={`project:${project.id}`}
           data-drop-app={appId}
           onClick={() => props.onToggleProject(project.id)}
@@ -673,7 +669,6 @@ export function Sidebar(props: SidebarProps) {
             alignItems: 'center',
             fontSize: 'var(--fs-body)',
             fontWeight: 'var(--fw-semi)',
-            color: 'var(--mut)',
             cursor: 'pointer',
             userSelect: 'none',
             minWidth: 0,
@@ -783,7 +778,7 @@ export function Sidebar(props: SidebarProps) {
       danger?: boolean,
     ) => (
       <span
-        className="hs-hovink"
+        className={`hs-hovink ${danger ? 'hs-inkbad' : 'hs-inkmut'}`}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
@@ -791,7 +786,6 @@ export function Sidebar(props: SidebarProps) {
         }}
         style={{
           padding: '0 4px',
-          color: danger ? 'var(--bad)' : 'var(--mut)',
           cursor: 'pointer',
           userSelect: 'none',
         }}
@@ -862,7 +856,7 @@ export function Sidebar(props: SidebarProps) {
           return (
             <div key={p.id} style={{ display: 'contents' }}>
               <div
-                className={`hs-plugrow hs-hovbox${menuOpen || over ? ' hs-boxsel' : ''}`}
+                className={`hs-plugrow hs-hovbox hs-inktext${menuOpen || over ? ' hs-boxsel' : ''}`}
                 data-drop={`app:${p.id}`}
                 data-drop-app={p.id}
                 onClick={() => (listed ? props.onToggleList(p.id) : props.onOpenApp(p.id))}
@@ -872,7 +866,6 @@ export function Sidebar(props: SidebarProps) {
                   alignItems: 'center',
                   fontSize: 'var(--fs-body)',
                   fontWeight: 'var(--fw-semi)',
-                  color: 'var(--text)',
                   cursor: 'pointer',
                   userSelect: 'none',
                   flex: 'none',

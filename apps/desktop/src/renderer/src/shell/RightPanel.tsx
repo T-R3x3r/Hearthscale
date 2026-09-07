@@ -140,7 +140,7 @@ function StripButton({
   return (
     <span
       onClick={onClick}
-      className={`hs-hovbox-ink hs-tipwrap${boxed ? ' hs-boxsel' : ''}`}
+      className={`hs-hovbox-ink hs-tipwrap hs-inkdim${boxed ? ' hs-boxsel' : ''}`}
       style={{
         position: 'relative',
         display: 'grid',
@@ -148,7 +148,6 @@ function StripButton({
         width: 28,
         height: 28,
         borderRadius: 'var(--r-ctl)',
-        color: 'var(--dim)',
         cursor: 'pointer',
         flex: 'none',
       }}
@@ -393,7 +392,7 @@ export function RightPanel({
               {state.tabs.map((tab) => (
                 <div
                   key={tab.id}
-                  className="hs-mitem hs-ptab hs-hovbox-ink"
+                  className="hs-mitem hs-ptab hs-hovbox-ink hs-inkmut"
                   data-sel={tab.id === state.active ? 'true' : 'false'}
                   onClick={() => onChange({ active: tab.id })}
                   style={{
@@ -403,7 +402,6 @@ export function RightPanel({
                     height: 30,
                     padding: '0 5px 0 10px',
                     fontSize: 'var(--fs-sm)',
-                    color: 'var(--mut)',
                     cursor: 'pointer',
                     maxWidth: 260,
                     userSelect: 'none',
@@ -808,7 +806,7 @@ function BrowserTab({
               onMouseLeave={() => setSiteInfo(false)}
             >
               <span
-                className={`hs-hovbox-ink${siteInfo ? ' hs-boxsel' : ''}`}
+                className={`hs-hovbox-ink hs-inkmut${siteInfo ? ' hs-boxsel' : ''}`}
                 onClick={() => setSiteInfo((open) => !open)}
                 style={{
                   display: 'grid',
@@ -816,7 +814,6 @@ function BrowserTab({
                   width: 24,
                   height: 24,
                   borderRadius: 'var(--r-ctl)',
-                  color: 'var(--mut)',
                   cursor: 'pointer',
                 }}
               >

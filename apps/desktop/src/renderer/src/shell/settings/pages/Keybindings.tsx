@@ -106,12 +106,12 @@ export function KeybindingsPage() {
               </span>
               {differs && !isRecording && (
                 <span
-                  className="hs-hovink"
+                  className="hs-hovink hs-inkmut"
                   onClick={() => {
                     resetBinding(c.id);
                     setClash(null);
                   }}
-                  style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)', cursor: 'pointer' }}
+                  style={{ fontSize: 'var(--fs-sm)', cursor: 'pointer' }}
                 >
                   Reset
                 </span>
@@ -158,7 +158,7 @@ export function KeybindingsPage() {
                   </span>
                   {combo && (
                     <span
-                      className="hs-hovink"
+                      className="hs-hovink hs-inkdim"
                       title="Unbind"
                       onClick={() => {
                         setBinding(c.id, null);
@@ -170,7 +170,6 @@ export function KeybindingsPage() {
                         width: 18,
                         height: 18,
                         fontSize: 'var(--fs-sm)',
-                        color: 'var(--dim)',
                         cursor: 'pointer',
                         userSelect: 'none',
                       }}
@@ -197,20 +196,20 @@ export function KeybindingsPage() {
                   {COMMANDS.find((x) => x.id === rowClash.other)?.title ?? rowClash.other}.
                 </span>
                 <span
-                  className="hs-hovink"
+                  className="hs-hovink hs-inktext"
                   onClick={() => {
                     setBinding(rowClash.other, null);
                     setBinding(rowClash.id, rowClash.combo);
                     setClash(null);
                   }}
-                  style={{ color: 'var(--text)', cursor: 'pointer', textDecoration: 'underline' }}
+                  style={{ cursor: 'pointer', textDecoration: 'underline' }}
                 >
                   Use here instead
                 </span>
                 <span
-                  className="hs-hovink"
+                  className="hs-hovink hs-inkmut"
                   onClick={() => setClash(null)}
-                  style={{ color: 'var(--mut)', cursor: 'pointer' }}
+                  style={{ cursor: 'pointer' }}
                 >
                   Keep
                 </span>
