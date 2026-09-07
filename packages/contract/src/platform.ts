@@ -437,6 +437,23 @@ export interface SessionSummary {
   rank: number;
 }
 
+/** What `GET /session/:id/harness` answers: the card this session's next
+ *  turn runs on and what the tool budget measured against it. A surface
+ *  draws these numbers and derives none of its own — the renderer never
+ *  receives a tool definition, so it cannot cost one. */
+export interface SessionHarness {
+  model: string;
+  contextTokens: number;
+  /** The card's raw parameter count; null when the row states none. */
+  params: number | null;
+  budgetTokens: number;
+  /** What the core tools and the app's own take, before any connector. */
+  mandatoryTokens: number;
+  /** Every connector attached to the app, in attachment order, with what
+   *  its whole tool group costs and whether it fit. */
+  connectors: { id: string; tools: number; tokens: number; admitted: boolean }[];
+}
+
 /** A project: one folder under its app's workspace, and the instructions
  *  its sessions read. Which sessions belong to it is their filing entry. */
 export interface ProjectRecord {

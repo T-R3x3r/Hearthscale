@@ -112,10 +112,7 @@ export interface AgentBuilder {
   tools: {
     use(...tools: ToolRef[]): void;
     add(...names: string[]): void;
-    connectors(): void;
   };
-  panels: { default(id: string): void };
-  compaction: { keep(fraction: number): void };
 }
 
 /** Everything an app's backend half reaches; a capability not named in
@@ -176,8 +173,6 @@ export interface AppContext {
     sessionSet(sessionId: string, key: string, value: JsonValue): Promise<void>;
   };
   connectors: {
-    /** Every tool of every connector the user attached to this app. */
-    tools(): Promise<ToolRef[]>;
     onChange(fn: (connector: string) => void): Disposer;
   };
   ask(a: AskRequest): Promise<AskAnswer>;

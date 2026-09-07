@@ -63,7 +63,6 @@ module.exports = defineApp({
       a.prompt.layer('persona', PERSONA, 'static');
       a.tools.use(...fileRefs, ...(shellRef ? [shellRef] : []));
       a.tools.add('note_progress', 'slow_echo');
-      a.panels.default('diff');
     });
   },
 });

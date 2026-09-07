@@ -23,6 +23,7 @@
  *   POST /session/:id/leaf         { leaf, expectedLeaf? } — rewind
  *   POST /session/:id/fork         a new session from the current path
  *   POST /session/:id/compact      fold history now
+ *   GET  /session/:id/harness      the card, the tool budget and what fit
  *   PATCH /session/:id             { title }
  *   DELETE /session/:id            abort any turn and remove the session
  *   DELETE /session?app=           every session of one app
@@ -31,6 +32,7 @@
  *   GET/POST /grant · POST /grant/revoke · GET/PUT /level · GET /surface
  *   GET  /schedule                 declared and created triggers (§7.9)
  *   GET  /reader · POST /reader/:ext/promote · DELETE /reader/:ext   reader claims (§7.10)
+ *   GET  /skill?session=           the skills a turn carries, or the whole index
  *   GET/POST /connector · DELETE /connector/:id · POST /connector/:id/{login,reconnect,disconnect,logout}
  *   POST /connector/login/:loginId/callback   the surface posts the browser's return
  *   GET  /event?after=             SSE: replay, then live
@@ -47,7 +49,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { open as openFile, readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, parse, resolve, sep } from 'node:path';
+import { isAbsolute, join, parse, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { serve, type ServerType } from '@hono/node-server';
 import { Hono } from 'hono';
@@ -65,6 +67,7 @@ import {
   type PlatformEvent,
   type Principal,
   type SessionEntry,
+  type SessionHarness,
 } from '@hearthscale/contract';
 import {
   maybeCompact,
@@ -73,8 +76,9 @@ import {
   shortId,
   walkRoot,
   type AgentInstance,
-  type Tool as AgentTool,
   type ResolvedCard,
+  type SkillCollision,
+  type SkillListing,
 } from '@hearthscale/agent';
 import type { AuthorityLog } from './authority.ts';
 import type { ConnectorSupervisor } from './connectors.ts';
@@ -83,6 +87,7 @@ import type { CoreSandbox } from './sandbox.ts';
 import type { PairingBroker } from './pairing.ts';
 import type { Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
+import { admitTools } from './harness.ts';
 import { bareModel, type ProviderRegistry } from './inference.ts';
 import { describeImages, imageMediaType } from './vision.ts';
 import { isInside, isInsideAny } from './paths.ts';
@@ -530,14 +535,23 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (!body.text && attach.length === 0) return c.json({ error: 'text is required' }, 400);
     const text = body.text ?? '';
 
+    const summary = store.summary(id);
+    if (!summary) return c.json({ error: 'no such session' }, 404);
+    // Checked before the message is taken as well as where the entry is
+    // written, so a refused attachment is answered here rather than
+    // failing a turn that has already started.
+    try {
+      for (const raw of attach) attachmentPath(summary.app, id, raw);
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 403);
+    }
+
     const running = active.get(id);
     if (running) {
       running.queue.push({ text, ...(attach.length && { attach }) });
       return c.json({ queued: true }, 202);
     }
 
-    const summary = store.summary(id);
-    if (!summary) return c.json({ error: 'no such session' }, 404);
     const agent = await apps.agent(summary.app, id).catch(() => null);
     if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
 
@@ -679,6 +693,32 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       bus.emit({ type: 'session/updated', sessionId: id });
     }
     return c.json({ compacted: entry !== null });
+  });
+
+  // What the next turn's tool set costs on the card it would run on. The
+  // platform measures once and every surface reads the measurement: a
+  // renderer receives no tool definition, so it can cost none.
+  app.get('/session/:id/harness', async (c) => {
+    const id = c.req.param('id');
+    const summary = store.summary(id);
+    if (!summary) return c.json({ error: 'no such session' }, 404);
+    const agent = await apps.agent(summary.app, id).catch(() => null);
+    if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
+    let card: ResolvedCard;
+    try {
+      card = resolveModels(id, summary.app).chat;
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 503);
+    }
+    const admitted = admitTools(await agent.tools(id), card);
+    return c.json({
+      model: card.id,
+      contextTokens: card.contextTokens,
+      params: card.params ?? null,
+      budgetTokens: admitted.budgetTokens,
+      mandatoryTokens: admitted.mandatoryTokens,
+      connectors: admitted.connectors,
+    } satisfies SessionHarness);
   });
 
   // A title appends a title entry; any filing field appends one complete
@@ -1272,6 +1312,44 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }
   });
 
+  // The skills a turn carries, over the accessor the prompt composes
+  // from, so the composer's `/` menu and a settings list can never
+  // disagree with what the model is told exists. With a `session` the
+  // answer is that session's agent's index; with none it is every enabled
+  // app's, and the user's own once. Reaching an app's index starts its
+  // host, exactly as a turn does. Handles are never served: a handle is
+  // the model's token for a skill body.
+  app.get('/skill', async (c) => {
+    const sessionId = c.req.query('session');
+    if (sessionId) {
+      const summary = store.summary(sessionId);
+      if (!summary) return c.json({ error: 'no such session' }, 404);
+      const agent = await apps.agent(summary.app, sessionId).catch(() => null);
+      if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
+      const index = await agent.skills();
+      return c.json({ skills: index.carried, collisions: index.collisions });
+    }
+    const skills: SkillListing[] = [];
+    const user = new Map<string, SkillListing>();
+    const collisions: SkillCollision[] = [];
+    for (const entry of apps.catalog()) {
+      if (entry.state !== 'enabled') continue;
+      const agent = await apps.agent(entry.manifest.id).catch(() => null);
+      if (!agent) continue;
+      const index = await agent.skills();
+      for (const skill of index.found) {
+        if (skill.source === 'user') user.set(skill.name, skill);
+        else skills.push(skill);
+      }
+      for (const clash of index.collisions) {
+        if (!collisions.some((k) => k.name === clash.name && k.kept === clash.kept)) {
+          collisions.push(clash);
+        }
+      }
+    }
+    return c.json({ skills: [...skills, ...user.values()], collisions });
+  });
+
   // Dev-linking runs code, so a card names the resolved path before any
   // of it loads; the route is refused unless the daemon runs with --dev.
   // A dev path answered once stays approved while this daemon runs, so
@@ -1679,6 +1757,25 @@ ${styles}
   /** Appends one user entry with its attachments; attaching a file mints
    *  an `fs.read` grant for the app that owns the session, so attaching
    *  never asks. */
+  /** An attachment made absolute. An absolute path is taken as given: the
+   *  native dialog that produced it is its consent. A relative one is the
+   *  session's workspace's — the only folder whose paths a client can
+   *  name — and is refused when it escapes it. Either shape is refused
+   *  inside a deny-read subtree, the floor `GET /fs/read` holds too. */
+  function attachmentPath(appId: string, sessionId: string, raw: string): string {
+    let path: string;
+    if (isAbsolute(raw)) {
+      path = resolve(raw);
+    } else {
+      const workspace = apps.sessionWorkspace(appId, sessionId);
+      if (!workspace) throw new Error(`no-workspace: ${appId} has no folder to resolve "${raw}"`);
+      path = resolve(workspace, raw);
+      if (!isInside(path, workspace)) throw new Error(`outside-workspace: ${raw}`);
+    }
+    if (isInsideAny(path, options.denyRead)) throw new Error(`deny-read: ${raw}`);
+    return path;
+  }
+
   async function appendUserEntry(
     sessionId: string,
     appId: string,
@@ -1689,7 +1786,7 @@ ${styles}
   ): Promise<SessionEntry> {
     const parts: EntryPart[] = [];
     for (const raw of attach) {
-      const path = resolve(raw);
+      const path = attachmentPath(appId, sessionId, raw);
       const name = parse(path).base;
       const handle = shortId();
       // A picture is a picture: it reaches the model as pixels or as a
@@ -1918,14 +2015,12 @@ ${styles}
       let recovered = false;
 
       for (;;) {
-        const systemPrompt = await agent.prompt(sessionId, card);
-        const agentTools = await agent.tools(sessionId);
-
-        // The tool-definition budget (§8): the app narrowed first at
-        // composition; refusal is last and names per-connector counts, so
-        // a scheduled turn fails visibly instead of thrashing the window.
-        const refusal = toolBudgetRefusal(agentTools, card.contextTokens);
-        if (refusal) {
+        // The tool set is measured against the card before the prompt is
+        // composed, so the prompt and the model's request are built over
+        // the same admitted set. A mandatory block that cannot fit the
+        // window ends the turn visibly instead of thrashing it.
+        const admitted = admitTools(await agent.tools(sessionId), card);
+        if (admitted.refusal) {
           const leaf = await store.leaf(sessionId);
           const entry = await store.append(sessionId, {
             type: 'assistant',
@@ -1935,17 +2030,18 @@ ${styles}
             inference: '',
             sandbox: sandboxLabel(agent.id),
             stop: 'refused',
-            error: refusal,
+            error: admitted.refusal,
           } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
           emitEntry(sessionId, entry);
           bus.emit({
             type: 'notify',
             title: 'Too many tools for this model',
-            body: refusal,
+            body: admitted.refusal,
             sessionId,
           });
           return;
         }
+        const systemPrompt = await agent.prompt(sessionId, card);
 
         const compacted = models.utility
           ? await maybeCompact(store, sessionId, systemPrompt, {
@@ -1996,7 +2092,7 @@ ${styles}
         const steps = runTurn({
           sessionId,
           systemPrompt,
-          tools: agentTools,
+          tools: admitted.tools,
           provider: options.inference.client(card.provider),
           gate: broker.gateFor(agent.id, sessionId, signal),
           artifacts: {
@@ -2231,41 +2327,4 @@ ${styles}
         server.close((e) => (e ? reject(e) : resolveClose()));
       }),
   };
-}
-
-/** The model-facing rendering of one freshly appended user entry, for
- *  steering mid-run. */
-/** The §8 budget: every definition rides every request, so the whole set
- *  must fit a fixed fraction of the context window. The mandatory block —
- *  the core tools plus the app's own — must clear the floor by itself;
- *  what remains is the connector budget. */
-const TOOL_BUDGET_FRACTION = 0.25;
-
-function toolBudgetRefusal(tools: AgentTool[], contextTokens: number): string | null {
-  const cost = (t: AgentTool) => Math.ceil(JSON.stringify(t.definition).length / 4);
-  const budget = Math.floor(contextTokens * TOOL_BUDGET_FRACTION);
-  const total = tools.reduce((sum, t) => sum + cost(t), 0);
-  if (total <= budget) return null;
-  const bySlot = new Map<string, { count: number; tokens: number }>();
-  let mandatory = 0;
-  for (const t of tools) {
-    if (t.origin !== 'connector') {
-      mandatory += cost(t);
-      continue;
-    }
-    const slot = t.definition.name.split('_')[0];
-    const entry = bySlot.get(slot) ?? { count: 0, tokens: 0 };
-    entry.count += 1;
-    entry.tokens += cost(t);
-    bySlot.set(slot, entry);
-  }
-  const perSlot = [...bySlot.entries()]
-    .map(([slot, s]) => `${slot}: ${s.count} tools (~${s.tokens} tokens)`)
-    .join(', ');
-  return (
-    `The tool definitions need ~${total} tokens but only ${budget} of the model's ` +
-    `${contextTokens}-token context are budgeted for them. The core and app tools take ` +
-    `~${mandatory}; the rest came from connectors — ${perSlot || 'none'}. ` +
-    `Narrow with a.tools.connector(slot, { include, max }), or bind fewer tools.`
-  );
 }

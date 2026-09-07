@@ -121,9 +121,6 @@ const agentSpec = {
   skillDirs: [],
   use: [],
   add: [],
-  connectors: false,
-  defaultPanel: null,
-  compactionKeep: null,
 };
 
 function addLayer(name, text, volatility) {
@@ -151,19 +148,6 @@ function makeBuilder(appDir) {
       },
       add: (...names) => {
         agentSpec.add.push(...names);
-      },
-      connectors: () => {
-        agentSpec.connectors = true;
-      },
-    },
-    panels: {
-      default: (id) => {
-        agentSpec.defaultPanel = id;
-      },
-    },
-    compaction: {
-      keep: (fraction) => {
-        agentSpec.compactionKeep = fraction;
       },
     },
   };
@@ -229,7 +213,6 @@ function buildContext(params) {
     ask: (a) => rpc('ask', a),
 
     connectors: {
-      tools: () => rpc('connectors.tools', {}),
       onChange: (fn) => hook('connector.changed', fn),
     },
 

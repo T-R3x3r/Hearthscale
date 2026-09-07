@@ -16,16 +16,59 @@ export interface SkillIndexEntry {
    *  the SKILL.md path. */
   handle: string;
   path: string;
+  source: 'user' | 'app';
+  /** The app whose folder holds it; absent for a user skill. */
+  app?: string;
 }
 
-/** Scans one skills directory. A folder that fails to parse is reported
- *  and skipped; a name collision warns and keeps the first found. */
-export async function loadSkills(dir: string, known: Map<string, SkillIndexEntry>): Promise<void> {
+/** One skill as a surface reads it. A handle is the model's token for a
+ *  body, so no surface is given one. */
+export type SkillListing = Omit<SkillIndexEntry, 'handle' | 'path'>;
+
+/** One name declared twice: which owner's skill the index carries, and
+ *  whose were dropped. An owner is an app id, or `user` for the user's
+ *  own skills folder. */
+export interface SkillCollision {
+  name: string;
+  kept: string;
+  dropped: string[];
+}
+
+/** Whose folder is being scanned. */
+export type SkillOrigin = { source: 'user' } | { source: 'app'; app: string };
+
+const owner = (entry: SkillIndexEntry): string => entry.app ?? 'user';
+
+/** Adds one skill under its name, keeping the first found and recording
+ *  every later claim on that name. */
+function keep(
+  known: Map<string, SkillIndexEntry>,
+  entry: SkillIndexEntry,
+  collisions: SkillCollision[],
+): void {
+  const clash = known.get(entry.name);
+  if (!clash) {
+    known.set(entry.name, entry);
+    return;
+  }
+  const seen = collisions.find((c) => c.name === entry.name);
+  if (seen) seen.dropped.push(owner(entry));
+  else collisions.push({ name: entry.name, kept: owner(clash), dropped: [owner(entry)] });
+}
+
+/** Scans one skills directory into `known`. A folder that fails to parse
+ *  is skipped; a name already taken is dropped and reported. */
+export async function loadSkills(
+  dir: string,
+  known: Map<string, SkillIndexEntry>,
+  origin: SkillOrigin,
+): Promise<SkillCollision[]> {
+  const collisions: SkillCollision[] = [];
   let folders;
   try {
     folders = (await readdir(dir, { withFileTypes: true })).filter((f) => f.isDirectory());
   } catch {
-    return;
+    return collisions;
   }
   for (const folder of folders) {
     const path = join(dir, folder.name, 'SKILL.md');
@@ -35,15 +78,24 @@ export async function loadSkills(dir: string, known: Map<string, SkillIndexEntry
       const meta = frontmatter(text);
       const name = meta.get('name') ?? folder.name;
       const description = meta.get('description') ?? '';
-      if (known.has(name)) {
-        console.warn(`skill "${name}" at ${path} collides; keeping the first found`);
-        continue;
-      }
-      known.set(name, { name, description, handle: shortId(), path });
+      keep(known, { name, description, handle: shortId(), path, ...origin }, collisions);
     } catch {
       // No SKILL.md, or unreadable: not a skill folder.
     }
   }
+  return collisions;
+}
+
+/** The index one agent carries: an app's own skills, then the user's own
+ *  where the name is still free. */
+export function resolveIndex(
+  app: Map<string, SkillIndexEntry>,
+  user: Iterable<SkillIndexEntry>,
+): { skills: SkillIndexEntry[]; collisions: SkillCollision[] } {
+  const known = new Map(app);
+  const collisions: SkillCollision[] = [];
+  for (const entry of user) keep(known, entry, collisions);
+  return { skills: [...known.values()], collisions };
 }
 
 /** The `key: value` pairs of a leading `---` block; everything else is

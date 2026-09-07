@@ -50,6 +50,7 @@ import {
   answerAsk,
   abortTurn,
   describeImage,
+  findFiles,
   forkSession,
   getEntries,
   getLeafEntries,
@@ -59,6 +60,8 @@ import {
 } from '../api.ts';
 import { baseName, SystemIcon, usePictureOf } from '../fileIcons.tsx';
 import { MARKDOWN_COMPONENTS } from '../markdown.tsx';
+import { ComposerMenu } from './ComposerMenu.tsx';
+import { mentionsIn, triggerAt } from './composer-trigger.ts';
 
 /** The pitch one mark occupies on the rail at rest, and the tightest it
  *  compresses to before the marks stop reading as separate. Between them
@@ -899,9 +902,24 @@ export function ChatView(props: ChatViewProps) {
     }
   };
 
+  /** The draft's mentions that name a file the workspace holds, as the
+   *  walker answers for them. Anything else — `@here`, an address, a
+   *  scoped package name — is prose and attaches nothing. */
+  const resolveMentions = async (id: string, text: string): Promise<string[]> => {
+    const resolved: string[] = [];
+    for (const mention of new Set(mentionsIn(text))) {
+      const answer = await findFiles(id, mention).catch(() => null);
+      if (answer?.entries.some((e) => !e.dir && e.path === mention)) resolved.push(mention);
+    }
+    return resolved;
+  };
+
   const sendText = async (text: string) => {
     if (!text.trim() && !props.attached.length) return;
-    const attach = props.attached;
+    const attach = [
+      ...props.attached,
+      ...(props.sessionId ? await resolveMentions(props.sessionId, text) : []),
+    ];
     const id = props.sessionId ?? (await props.ensureSession());
     props.onDraftChange('');
     props.onAttachedChange([]);
@@ -1366,6 +1384,7 @@ export function ChatView(props: ChatViewProps) {
               )}
               <div style={{ pointerEvents: 'auto' }}>
                 <Composer
+                  sessionId={props.sessionId}
                   draft={props.draft}
                   onDraftChange={props.onDraftChange}
                   attached={props.attached}
@@ -1403,6 +1422,7 @@ export function ChatView(props: ChatViewProps) {
 }
 
 function Composer({
+  sessionId,
   draft,
   onDraftChange,
   attached,
@@ -1414,6 +1434,9 @@ function Composer({
   onPlusClick,
   contextPct,
 }: {
+  /** The session the typing menus search in; both are session-scoped, so
+   *  a screen that holds no session yet opens neither. */
+  sessionId: string | null;
   draft: string;
   onDraftChange: (text: string) => void;
   attached: string[];
@@ -1426,176 +1449,211 @@ function Composer({
   /** How full the window is, or null where there is no window to fill. */
   contextPct: number | null;
 }) {
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const [caret, setCaret] = useState(0);
+  /** Where a menu was dismissed, so Escape closes it until the caret
+   *  leaves the token it was opened on. */
+  const [closedAt, setClosedAt] = useState<number | null>(null);
+  const trigger = sessionId ? triggerAt(draft, caret) : null;
+  const menu = trigger && trigger.start !== closedAt ? trigger : null;
+
+  const applyMenu = (next: string, at: number) => {
+    onDraftChange(next);
+    requestAnimationFrame(() => {
+      const ta = taRef.current;
+      if (!ta) return;
+      ta.focus();
+      ta.setSelectionRange(at, at);
+      setCaret(at);
+    });
+  };
+
   return (
-    <div
-      style={{
-        position: 'relative',
-        zIndex: 1,
-        borderRadius: 'var(--r-card)',
-        background: 'var(--pane)',
-        backdropFilter: 'var(--blur-surface)',
-        WebkitBackdropFilter: 'var(--blur-surface)',
-        border: 'var(--bw) solid var(--tipline)',
-        boxShadow: 'inset 0 1px 0 var(--glossline), var(--shadow-float)',
-        overflow: 'hidden',
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-    >
-      <span
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: '9%',
-          right: '9%',
-          height: 1,
-          background: 'linear-gradient(90deg,transparent,var(--glimmer) 50%,transparent)',
-          pointerEvents: 'none',
-        }}
-      />
-      {attached.length > 0 && (
-        <div
-          className="hs-scroll"
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 5,
-            padding: '10px 12px 0',
-            maxHeight: 104,
-            overflow: 'hidden auto',
-          }}
-        >
-          {attached.map((path) => (
-            <FileChip
-              key={path}
-              mark={
-                <SystemIcon
-                  path={path}
-                  isDir={false}
-                  size={14}
-                  thumbnail
-                  fallback={<DocGlyph size={13} />}
-                />
-              }
-              name={baseName(path)}
-              title={path}
-              onRemove={() => onDetach(path)}
-            />
-          ))}
-        </div>
+    <div style={{ position: 'relative' }}>
+      {menu && sessionId && (
+        <ComposerMenu
+          sessionId={sessionId}
+          trigger={menu}
+          draft={draft}
+          onApply={applyMenu}
+          onDismiss={() => setClosedAt(menu.start)}
+        />
       )}
-      <textarea
-        className="hs-ta hs-scroll"
-        value={draft}
-        onChange={(e) => onDraftChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            onSend();
-          }
-        }}
-        placeholder="Ask anything, attach pictures or files, let it do work for you"
+      <div
         style={{
-          margin: '14px 16px 4px',
-          padding: 0,
-          border: 'none',
-          outline: 'none',
-          background: 'transparent',
-          resize: 'none',
-          fontFamily: 'var(--font-app)',
-          fontSize: 'var(--chat-size)',
-          lineHeight: 1.55,
-          color: 'var(--text)',
+          position: 'relative',
+          zIndex: 1,
+          borderRadius: 'var(--r-card)',
+          background: 'var(--pane)',
+          backdropFilter: 'var(--blur-surface)',
+          WebkitBackdropFilter: 'var(--blur-surface)',
+          border: 'var(--bw) solid var(--tipline)',
+          boxShadow: 'inset 0 1px 0 var(--glossline), var(--shadow-float)',
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
         }}
-      />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 8px 8px' }}>
+      >
         <span
-          className="hs-hovink hs-inkdim"
-          title="Attach"
-          onClick={onPlusClick}
           style={{
-            display: 'grid',
-            placeItems: 'center',
-            width: 30,
-            height: 30,
-            borderRadius: 'var(--r-row)',
-            cursor: 'pointer',
+            position: 'absolute',
+            top: 0,
+            left: '9%',
+            right: '9%',
+            height: 1,
+            background: 'linear-gradient(90deg,transparent,var(--glimmer) 50%,transparent)',
+            pointerEvents: 'none',
           }}
-        >
-          <AttachPlusGlyph size={16} />
-        </span>
-        <span style={{ flex: 1 }} />
-        {contextPct !== null && (
-          <span
-            onClick={onCtxClick}
+        />
+        {attached.length > 0 && (
+          <div
+            className="hs-scroll"
             style={{
-              position: 'relative',
-              display: 'grid',
-              placeItems: 'center',
-              width: 26,
-              height: 26,
-              marginRight: 4,
-              cursor: 'pointer',
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 5,
+              padding: '10px 12px 0',
+              maxHeight: 104,
+              overflow: 'hidden auto',
             }}
           >
-            <ContextRing pct={contextPct} />
-          </span>
+            {attached.map((path) => (
+              <FileChip
+                key={path}
+                mark={
+                  <SystemIcon
+                    path={path}
+                    isDir={false}
+                    size={14}
+                    thumbnail
+                    fallback={<DocGlyph size={13} />}
+                  />
+                }
+                name={baseName(path)}
+                title={path}
+                onRemove={() => onDetach(path)}
+              />
+            ))}
+          </div>
         )}
-        {running ? (
+        <textarea
+          ref={taRef}
+          className="hs-ta hs-scroll"
+          value={draft}
+          onChange={(e) => {
+            onDraftChange(e.target.value);
+            setCaret(e.target.selectionStart);
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              onSend();
+            }
+          }}
+          placeholder="Ask anything, attach pictures or files, let it do work for you"
+          style={{
+            margin: '14px 16px 4px',
+            padding: 0,
+            border: 'none',
+            outline: 'none',
+            background: 'transparent',
+            resize: 'none',
+            fontFamily: 'var(--font-app)',
+            fontSize: 'var(--chat-size)',
+            lineHeight: 1.55,
+            color: 'var(--text)',
+          }}
+        />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 8px 8px' }}>
           <span
-            onClick={onStop}
+            className="hs-hovink hs-inkdim"
+            title="Attach"
+            onClick={onPlusClick}
             style={{
               display: 'grid',
               placeItems: 'center',
               width: 30,
               height: 30,
-              borderRadius: 'var(--r-round)',
-              background: 'var(--accent-grad)',
-              color: 'var(--accent-ink)',
+              borderRadius: 'var(--r-row)',
               cursor: 'pointer',
-              boxShadow: 'var(--accent-shadow)',
             }}
           >
-            <svg width={12} height={12} viewBox="0 0 20 20">
-              <rect x={5} y={5} width={10} height={10} rx={1.5} fill="currentColor" />
-            </svg>
+            <AttachPlusGlyph size={16} />
           </span>
-        ) : draft.trim() ? (
-          <span
-            onClick={onSend}
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 30,
-              height: 30,
-              borderRadius: 'var(--r-round)',
-              background: 'var(--accent-grad)',
-              color: 'var(--accent-ink)',
-              cursor: 'pointer',
-              boxShadow: 'var(--accent-shadow)',
-            }}
-          >
-            <SendGlyph size={18} />
-          </span>
-        ) : (
-          <span
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 30,
-              height: 30,
-              borderRadius: 'var(--r-round)',
-              background: 'var(--accent-grad-off)',
-              color: 'var(--accent-ink)',
-              cursor: 'default',
-              opacity: 0.6,
-              boxShadow:
-                'inset 0 0 0 1px rgba(255,255,255,.18),inset 0 1.5px 0 rgba(255,255,255,.45)',
-            }}
-          >
-            <SendGlyph size={18} />
-          </span>
-        )}
+          <span style={{ flex: 1 }} />
+          {contextPct !== null && (
+            <span
+              onClick={onCtxClick}
+              style={{
+                position: 'relative',
+                display: 'grid',
+                placeItems: 'center',
+                width: 26,
+                height: 26,
+                marginRight: 4,
+                cursor: 'pointer',
+              }}
+            >
+              <ContextRing pct={contextPct} />
+            </span>
+          )}
+          {running ? (
+            <span
+              onClick={onStop}
+              style={{
+                display: 'grid',
+                placeItems: 'center',
+                width: 30,
+                height: 30,
+                borderRadius: 'var(--r-round)',
+                background: 'var(--accent-grad)',
+                color: 'var(--accent-ink)',
+                cursor: 'pointer',
+                boxShadow: 'var(--accent-shadow)',
+              }}
+            >
+              <svg width={12} height={12} viewBox="0 0 20 20">
+                <rect x={5} y={5} width={10} height={10} rx={1.5} fill="currentColor" />
+              </svg>
+            </span>
+          ) : draft.trim() ? (
+            <span
+              onClick={onSend}
+              style={{
+                display: 'grid',
+                placeItems: 'center',
+                width: 30,
+                height: 30,
+                borderRadius: 'var(--r-round)',
+                background: 'var(--accent-grad)',
+                color: 'var(--accent-ink)',
+                cursor: 'pointer',
+                boxShadow: 'var(--accent-shadow)',
+              }}
+            >
+              <SendGlyph size={18} />
+            </span>
+          ) : (
+            <span
+              style={{
+                display: 'grid',
+                placeItems: 'center',
+                width: 30,
+                height: 30,
+                borderRadius: 'var(--r-round)',
+                background: 'var(--accent-grad-off)',
+                color: 'var(--accent-ink)',
+                cursor: 'default',
+                opacity: 0.6,
+                boxShadow:
+                  'inset 0 0 0 1px rgba(255,255,255,.18),inset 0 1.5px 0 rgba(255,255,255,.45)',
+              }}
+            >
+              <SendGlyph size={18} />
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );

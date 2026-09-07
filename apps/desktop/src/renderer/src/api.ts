@@ -21,6 +21,7 @@ import type {
   PlatformHello,
   ProjectRecord,
   SessionEntry,
+  SessionHarness,
   SessionSummary,
 } from '@hearthscale/contract';
 
@@ -67,6 +68,11 @@ export const patchSession = (
 ) => api<SessionSummary>(`/session/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 
 export const getSession = (id: string) => api<SessionSummary>(`/session/${id}`);
+
+/** What the session's next turn would carry: the card, the tool budget,
+ *  and what each attached connector cost the walk. Every number a surface
+ *  shows about the tool block comes from here. */
+export const getHarness = (id: string) => api<SessionHarness>(`/session/${id}/harness`);
 
 export const listLeftovers = () => api<AppLeftover[]>('/app/leftover');
 
@@ -115,6 +121,34 @@ export const deleteProject = (id: string) => api(`/project/${id}`, { method: 'DE
 
 export const attachRoot = (app: string, path: string) =>
   api(`/app/${app}/root`, { method: 'POST', body: JSON.stringify({ path }) });
+
+/** One hit from the workspace walker: a path relative to the session's
+ *  own folder, with `/` separators. */
+export interface FoundEntry {
+  path: string;
+  dir: boolean;
+}
+
+/** Ranked matches under the session's workspace. The platform resolves
+ *  that folder, so the renderer names no absolute path of its own. */
+export const findFiles = (session: string, q: string, limit = 50) =>
+  api<{ entries: FoundEntry[]; truncated: boolean }>(
+    `/fs/find?session=${encodeURIComponent(session)}&q=${encodeURIComponent(q)}&limit=${limit}`,
+  );
+
+/** One skill the session's turn carries. */
+export interface SkillRow {
+  name: string;
+  description: string;
+  source: 'user' | 'app';
+  app?: string;
+}
+
+export const listSkills = (session: string) =>
+  api<{
+    skills: SkillRow[];
+    collisions: { name: string; kept: string; dropped: string[] }[];
+  }>(`/skill?session=${encodeURIComponent(session)}`);
 
 /** One declared or created trigger, as the settings list shows it. */
 export interface ScheduleRow {

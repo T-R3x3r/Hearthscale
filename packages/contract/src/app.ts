@@ -336,6 +336,16 @@ export function parseAppManifest(value: unknown): AppManifest {
         throw new Error('"agent.model.models" must be an array of model ids');
       }
     }
+    // An agent that carries tools needs a model that takes tool
+    // definitions: the requirement is what the resolver matches a card
+    // against, so a tool-carrying agent that asks for none would run on a
+    // model that can never call one.
+    const carries = Array.isArray(m.tools) && m.tools.length > 0 ? 'its own "tools"' : null;
+    const uses = (m.uses as string[] | undefined)?.find((u) => u.startsWith('tools.'));
+    const carrying = carries ?? (uses ? `"uses": "${uses}"` : null);
+    if (carrying && model.tools !== true) {
+      throw new Error(`an "agent" that carries ${carrying} requires "agent.model.tools": true`);
+    }
   }
   if (m.publishes !== undefined) {
     const p = m.publishes as { connector?: unknown };

@@ -32,12 +32,15 @@ import {
   imageTool,
   isInside,
   loadSkills,
+  resolveIndex,
   SessionLogStore,
   type AgentInstance,
   type PromptLayer,
   type ResolvedCard,
   type ReaderResolver,
+  type SkillCollision,
   type SkillIndexEntry,
+  type SkillListing,
   type Tool,
   type ToolRun,
 } from '@hearthscale/agent';
@@ -53,6 +56,12 @@ import type { ProviderRegistry } from './inference.ts';
 import { LocalLog } from './logs.ts';
 import { HostRpc, type RpcHandler } from './host-rpc.ts';
 import type { SecretStore } from './secrets.ts';
+
+/** One skill as a surface reads it: the handle stays inside the agent,
+ *  because it is the model's token for the body. */
+function listing({ name, description, source, app }: SkillIndexEntry): SkillListing {
+  return { name, description, source, ...(app && { app }) };
+}
 
 /** POSIX single-quoting, for an argv joined into a bash command. */
 function shellQuote(arg: string): string {
@@ -76,9 +85,6 @@ interface AgentSpec {
   skillDirs: string[];
   use: string[];
   add: string[];
-  connectors: { slot: string; include?: string[]; max?: number }[];
-  defaultPanel: string | null;
-  compactionKeep: number | null;
 }
 
 interface HostHandle {
@@ -101,7 +107,14 @@ interface HostHandle {
   >;
   /** Core-kit tools handed out over root grants, by tool name. */
   coreTools: Map<string, Tool>;
-  skills: Map<string, SkillIndexEntry>;
+  /** Resolved once when the host starts: `carried` is the app's own
+   *  skills merged with the user's, one per name, which every turn of
+   *  this app holds; `found` is what the two folders hold between them. */
+  index: {
+    carried: SkillIndexEntry[];
+    found: SkillIndexEntry[];
+    collisions: SkillCollision[];
+  };
   /** Format ids the app's backend registered a live reader for (§7.10). */
   readers: Set<string>;
 }
@@ -157,6 +170,8 @@ export class AppSupervisor {
   private readonly records = new Map<string, AppRecord>();
   private userLayers: PromptLayer[] = [];
   private readonly userSkills = new Map<string, SkillIndexEntry>();
+  /** Names claimed twice inside the user's own skills folder. */
+  private userSkillCollisions: SkillCollision[] = [];
   /** Skill handles across every app, for the read tool's `file:` tokens. */
   private readonly skillHandles = new Map<string, string>();
   /** Transient handles minted for a reader invocation: the reader's
@@ -179,7 +194,10 @@ export class AppSupervisor {
       this.state = {};
     }
     await this.loadUserLayers();
-    await loadSkills(this.options.userSkillsDir, this.userSkills);
+    this.userSkillCollisions = await loadSkills(this.options.userSkillsDir, this.userSkills, {
+      source: 'user',
+    });
+    for (const clash of this.userSkillCollisions) await this.logCollision('skills', clash);
     for (const skill of this.userSkills.values()) this.skillHandles.set(skill.handle, skill.path);
     await this.scanAll();
     for (const record of this.records.values()) {
@@ -652,7 +670,7 @@ export class AppSupervisor {
       spec: null,
       registered: new Map(),
       coreTools: new Map(),
-      skills: new Map(),
+      index: { carried: [], found: [], collisions: [] },
       readers: new Set(),
     };
     host.rpc = new HostRpc(child, this.serviceHandlers(record, host));
@@ -697,16 +715,36 @@ export class AppSupervisor {
 
     // Skills load once per host: the app's declared folders plus the
     // user's own, indexed together for this app's prompt.
+    const own = new Map<string, SkillIndexEntry>();
+    const collisions: SkillCollision[] = [];
     for (const dir of host.spec?.skillDirs ?? []) {
       if (!isInside(dir, record.dir)) continue;
-      await loadSkills(dir, host.skills);
+      collisions.push(...(await loadSkills(dir, own, { source: 'app', app: id })));
     }
     const skillsFolder = join(record.dir, 'skills');
     if (existsSync(skillsFolder) && !(host.spec?.skillDirs ?? []).includes(skillsFolder)) {
-      await loadSkills(skillsFolder, host.skills);
+      collisions.push(...(await loadSkills(skillsFolder, own, { source: 'app', app: id })));
     }
-    for (const skill of host.skills.values()) this.skillHandles.set(skill.handle, skill.path);
+    for (const skill of own.values()) this.skillHandles.set(skill.handle, skill.path);
+    const resolved = resolveIndex(own, this.userSkills.values());
+    collisions.push(...resolved.collisions);
+    for (const clash of collisions) await this.logCollision(`app:${id}`, clash);
+    host.index = {
+      carried: resolved.skills,
+      found: [...own.values(), ...this.userSkills.values()],
+      collisions: [...collisions, ...this.userSkillCollisions],
+    };
     return host;
+  }
+
+  /** One name claimed twice, recorded where the collision is found so the
+   *  log holds it once and the listing can report it beside the skills. */
+  private logCollision(source: string, clash: SkillCollision): Promise<void> {
+    return this.options.log.write(
+      source,
+      'warn',
+      `skill "${clash.name}" is declared by ${[clash.kept, ...clash.dropped].join(' and ')}; keeping ${clash.kept}'s`,
+    );
   }
 
   resolveSkillHandle(handle: string): string | null {
@@ -731,9 +769,6 @@ export class AppSupervisor {
       skillDirs: [],
       use: [],
       add: [],
-      connectors: [],
-      defaultPanel: null,
-      compactionKeep: null,
     };
 
     return {
@@ -764,9 +799,13 @@ export class AppSupervisor {
             text: `This turn runs on ${this.options.inference.label(card.provider)}, which is not this computer. Anything the tools read is sent to it.`,
           });
         }
-        const skills = [...host.skills.values(), ...this.userSkills.values()];
-        return composePrompt(layers, skills, card.contextTokens);
+        return composePrompt(layers, host.index.carried, card.contextTokens);
       },
+      skills: async () => ({
+        carried: host.index.carried.map(listing),
+        found: host.index.found.map(listing),
+        collisions: host.index.collisions,
+      }),
       tools: async () => {
         const list: Tool[] = [];
         const wanted = [...spec.use, ...spec.add];
@@ -944,9 +983,6 @@ export class AppSupervisor {
         skillDirs: [],
         use: [],
         add: [],
-        connectors: [],
-        defaultPanel: null,
-        compactionKeep: null,
       };
       host.spec.layers.push(layer);
     });
@@ -957,9 +993,6 @@ export class AppSupervisor {
         skillDirs: [],
         use: [],
         add: [],
-        connectors: [],
-        defaultPanel: null,
-        compactionKeep: null,
       };
       host.spec.skillDirs.push(params.dir);
     });
@@ -987,10 +1020,6 @@ export class AppSupervisor {
         timeoutMs: decl.timeoutMs,
       });
     });
-
-    on('connectors.tools', () =>
-      this.options.connectors.toolsFor(id).map((t) => ({ name: t.definition.name })),
-    );
 
     on('tools.file', (params: { root: string }) => {
       if (!uses.has('tools.file')) throw new Error('capability.denied: tools.file');

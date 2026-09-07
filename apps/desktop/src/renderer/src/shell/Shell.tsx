@@ -24,6 +24,7 @@ import type {
   ModelCard,
   PlatformEvent,
   ProjectRecord,
+  SessionHarness,
   SessionSummary,
 } from '@hearthscale/contract';
 import {
@@ -64,6 +65,7 @@ import {
   createSession,
   deleteProject,
   deleteSession,
+  getHarness,
   getHello,
   getInferenceModels,
   getSession,
@@ -196,6 +198,7 @@ export function Shell() {
     reveal: string | null;
   } | null>(null);
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
+  const [harness, setHarness] = useState<SessionHarness | null>(null);
   const lastSettingsPage = useRef('general');
   const [rdrag, setRdrag] = useState(false);
   const [sdrag, setSdrag] = useState(false);
@@ -494,6 +497,16 @@ export function Shell() {
     void listConnectors()
       .then(setConnectors)
       .catch(() => {});
+  /** The platform's own measurement of the next turn's tool block. The
+   *  renderer never receives a tool definition, so it costs nothing
+   *  itself: the menus that show the numbers read them here. */
+  const refreshHarness = (id: string | null) => {
+    setHarness(null);
+    if (!id) return;
+    void getHarness(id)
+      .then(setHarness)
+      .catch(() => {});
+  };
   /** The connectors attached to the open app, each with its switch. */
   const attachedConnectors = connectors.filter((c) => c.bindings.some((b) => b.app === selAppId));
 
@@ -1098,6 +1111,7 @@ export function Shell() {
                         modelRow
                           ? (e) => {
                               setModelQuery('');
+                              refreshHarness(selSession);
                               openMenu('model', e);
                             }
                           : undefined
@@ -1186,6 +1200,7 @@ export function Shell() {
                         onCtxClick={(e) => openMenu('ctx', e)}
                         onPlusClick={(e) => {
                           refreshConnectors();
+                          refreshHarness(selSession);
                           openMenu('plus', e);
                         }}
                         onOpenSession={(id) => void openCreated(id)}
@@ -1462,6 +1477,20 @@ export function Shell() {
               />
             </div>
           )}
+          {harness && (
+            <>
+              <MItem
+                disabled
+                label={`${harness.budgetTokens.toLocaleString()} tokens for tools`}
+                sub={
+                  harness.connectors.length > 0
+                    ? `${harness.connectors.filter((c) => c.admitted).length} of ${harness.connectors.length} connectors fit`
+                    : `${harness.mandatoryTokens.toLocaleString()} taken by the core and app tools`
+                }
+              />
+              <MDivider />
+            </>
+          )}
           {searched.map(({ provider, models }) => (
             <Fragment key={provider.id}>
               <MSection {...(provider.message && { note: provider.message })}>
@@ -1509,11 +1538,17 @@ export function Shell() {
             {attachedConnectors.map((c) => {
               const off = c.bindings.find((b) => b.app === selAppId)?.disabled === true;
               const pinned = c.tools.filter((t) => t.pinned).length;
+              const measured = harness?.connectors.find((m) => m.id === c.config.id);
+              const dropped = measured && !measured.admitted;
               return (
                 <MItem
                   key={c.config.id}
                   label={c.config.id}
-                  sub={`${pinned} tool${pinned === 1 ? '' : 's'}`}
+                  sub={
+                    dropped
+                      ? `${pinned} tool${pinned === 1 ? '' : 's'}, ~${measured.tokens.toLocaleString()} tokens — no room on this model`
+                      : `${pinned} tool${pinned === 1 ? '' : 's'}`
+                  }
                   onClick={() => {
                     if (selAppId) {
                       void setConnectorDisabled(selAppId, c.config.id, !off).then(

@@ -38,6 +38,7 @@ import type { ConsentBroker } from './consent.ts';
 import type { CoreSandbox } from './sandbox.ts';
 import type { LocalLog } from './logs.ts';
 import type { SecretStore } from './secrets.ts';
+import { definitionCost } from './harness.ts';
 import { OAuthRelay, tokenAccount } from './oauth.ts';
 
 /** Reconnect backoff bounds and the try budget before a Reconnect button. */
@@ -215,13 +216,13 @@ export class ConnectorSupervisor {
     const r = this.runtimes.get(id);
     if (!r) return 0;
     const pins = this.grants.pins[id] ?? {};
-    let chars = 0;
+    let tokens = 0;
     for (const t of r.tools.values()) {
       if (pins[t.name] === descHash(t.description)) {
-        chars += JSON.stringify(toolDefinition('connector', t)).length;
+        tokens += definitionCost(toolDefinition('connector', t));
       }
     }
-    return Math.ceil(chars / 4);
+    return tokens;
   }
 
   /** Installs or updates one connector. Secret values ride the call and

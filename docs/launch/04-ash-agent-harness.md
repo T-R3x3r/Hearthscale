@@ -1360,6 +1360,20 @@ attaches anything and neither warns. Delete the mention text before sending; the
 not attached. Post a message whose `attach` holds `../../Windows/System32/config`; the
 route refuses.
 
+_2026-09-07:_ Both menus are session-scoped, because `GET /fs/find` and
+`GET /skill` both are, so neither opens on the unsaved screen: starting a session
+on `@` would write the record "starting a session is an intent, not a record"
+keeps unwritten. The first send creates the session and both work from then on.
+
+_2026-09-07:_ The walker answers folders as well as files and the menu draws them
+with the `folder` mark, so a folder row is drawn dimmed and inert: a mention names
+a file, and "Attach external folder" is the path for a folder.
+
+_2026-09-07:_ A mention draws no chip above the textarea. The chip row draws
+`SessionMemory.attached`, and D-c adds no state there; the attachment is visible
+where the send puts it, in the sent message's `Attached: <name>` line, and in the
+`fs.read` grant.
+
 **5. Slash commands for skills. [agent]**
 _Goal:_ `/` lists skills and writes prose, and the same index answers a settings page.
 _Changes:_ `SkillIndexEntry` gains `source` and `app`, set by the caller of `loadSkills`;
@@ -1377,6 +1391,23 @@ no menu opens. Add a second skill with the same name in an app's `skills/`; the 
 one row and the platform log warns. Read `GET /skill` **with no `session`** and confirm it
 returns both skills with their `source` and `app`, and the same collision reported once —
 the listing 08-7 draws.
+
+_2026-09-07:_ The accessor is `skills()`, and it answers
+`{ carried, found, collisions }`. It takes no session id, because the index is one
+host's and does not vary by session, and `GET /skill` with no session must call it
+with none — a session id there would be an invented input. `carried` is the
+collision-resolved index the prompt composes from and the session listing returns;
+`found` is what the app's folders and the user's hold between them, which is what
+the whole-index listing must return, since it shows both skills of a collision while
+a turn carries one. The collision is recorded once where it is found — in `init` for
+the user's folder, at host start for an app's — and the log carries the names only,
+never a path.
+
+_2026-09-07:_ On the shipped 4B chat model a `/` prompt does not make the model
+read the skill's handle: it answers from the index line, which carries the name and
+the description. The handle itself resolves — asked for `file:<handle>` by name, the
+`read` tool returns the SKILL.md body — so the mechanism holds and the judgement is
+the card's.
 
 **6. The harness. [agent]**
 _Goal:_ the tool set adapts to the model, automatically and visibly.
@@ -1416,6 +1447,63 @@ model. Give that cloud model a real window and confirm its tool set is the one a
 model of the same size gets. Point Ash at a model whose row carries no `vision`
 capability; the turn is refused with a card naming the model and what it lacks, and the
 same model still runs a session of an app that asks for no vision.
+
+_2026-09-07:_ `admitTools(tools, card)` takes the whole resolved card rather than
+`{ contextTokens, params, hosted }`. All three values are fields of the card the turn
+already holds — `contextTokens`, `params` and `location` — so slice 8's step 1 reads
+`card.params` and `card.location` without changing the signature, and the refusal names
+the card's own name.
+
+_2026-09-07:_ `admitTools` answers the whole connector walk, `connectors: { id, tools,
+tokens, admitted }[]`, instead of a `dropped` list. `GET /session/:id/harness` serves
+exactly that shape, and a second field holding the same measurement is a second place it
+could disagree with itself.
+
+_2026-09-07:_ The route serves six fields: `model`, `contextTokens`, `params`,
+`budgetTokens`, `mandatoryTokens` and `connectors`. `params` costs nothing — it is on the
+card. `withheld` is not served and `admitTools` does not answer it: nothing declares
+`minParams` until slice 8, and an always-empty list is a stub for a capability nothing
+calls. Slice 8 adds the field with its only producer.
+
+_2026-09-07:_ `agent.prompt` keeps the `(sessionId, card)` signature 02-3 gave it and
+gains no `tools` parameter. The resolved window reaches the prompt composer as
+`card.contextTokens`, which is what budgets the skills index, and no prompt layer reads
+the admitted tool set; a parameter nothing reads is dead code. The order D-b requires
+does land: the tool set is admitted before the prompt is composed, and `maybeCompact`
+still runs on the same window before `store.modelView`.
+
+_2026-09-07:_ The `a.tools.connector(slot, …)` sentence is deleted from `server.ts`, the
+only place it was ever stated as canon. Its other occurrences are records of the
+deletion — this plan's own D-b, plan 07's supersession list and the README's table — and
+`docs/archive` is never written to. `.design-sync` never named it. `AgentBuilder.panels`
+and `AgentBuilder.compaction` go with the two `AgentSpec` fields they set, in the SDK,
+the host and `examples/coding-app/backend.js`, which called `a.panels.default('diff')`:
+a builder method whose only effect was a field nothing reads is dead with it.
+
+_2026-09-07:_ The Verify's 6,000- and 1,000-token windows could not be produced as
+written: 01-6, which exposes the per-model load setting, is a phase 11 slice, and
+`hearthd` reads `defaults.load.contextLength` once at start, so a smaller window needs
+the Server app stopped, which the other agents' turns run on. The same three cases were
+verified on cards the machine already carries. The drop: Ash on
+`hearthd/hearthscale/qwen3-0.6b` (8,192 tokens, budget 2,048) drops the browser whole —
+`{ id: 'browser', tools: 19, tokens: 1756, admitted: false }` — while its six core tools,
+769 tokens, still ride and the model answers with them. The refusal: a scratch app whose
+own 20 declared tools cost 3,120 tokens, over the same 2,048 budget, ends the turn with
+`assistant { stop: 'refused' }` and the `notify` frame. What is measured is the ratio of
+the mandatory block to the budget, which is what the harness decides on; how the ratio
+was reached — a smaller window or a larger tool block — changes nothing in the code the
+case exercises.
+
+_2026-09-07:_ The chip row measures the session's **durable** model, because the route
+resolves the card the next turn would run on and a model picked in the menu reaches the
+session only with the next message. The row is a measurement of the turn as the platform
+would run it, so it takes no query parameter naming a card the session has not chosen.
+
+_2026-09-07:_ `ConnectorInfo.tokenCost`, which the connector page draws, summed the
+characters of every pinned definition and rounded once (1,759 for the browser), while
+`admitTools` rounds each definition and sums (1,756). Both read one `definitionCost`
+from `harness.ts` since the same day, so the page and the chip name one number; plan 07's
+`ConnectorTool.tokens` reads it too.
 
 **7. Artifact cards and the `preview` panel. [agent]**
 _Goal:_ a file the agent wrote is a thing you can look at.

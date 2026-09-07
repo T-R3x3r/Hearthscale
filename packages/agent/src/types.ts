@@ -12,6 +12,7 @@ import type {
   ModelCard,
   ToolDefinition,
 } from '@hearthscale/contract';
+import type { SkillCollision, SkillListing } from './skills.ts';
 
 /**
  * Where tokens come from. The only seam between the agent and inference:
@@ -116,4 +117,12 @@ export interface AgentInstance {
    *  this computer is disclosed in a layer of its own. */
   prompt(sessionId: string, card: ResolvedCard): Promise<string>;
   tools(sessionId: string): Promise<Tool[]>;
+  /** `carried` is the index this agent's prompt holds, one skill per
+   *  name; `found` is every skill its folders hold, the ones a name
+   *  collision displaced included; `collisions` names each one once. */
+  skills(): Promise<{
+    carried: SkillListing[];
+    found: SkillListing[];
+    collisions: SkillCollision[];
+  }>;
 }
