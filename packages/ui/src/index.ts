@@ -49,6 +49,8 @@ export {
 export { Toggle, type ToggleProps } from './Toggle.js';
 export { SettingRow, type SettingRowProps } from './SettingRow.js';
 
+export { Terminal, type TerminalHandle, type TerminalProps } from './Terminal.js';
+
 export { Modal, type ModalProps } from './Modal.js';
 export { Sheet, type SheetProps } from './Sheet.js';
 export { Menu, MenuItem, MenuSeparator, type MenuProps, type MenuItemProps } from './Menu.js';
@@ -98,6 +100,15 @@ export { PlanRow, type PlanRowProps, type PlanStepState } from './PlanRow.js';
 export { WorkingStatus, type WorkingStatusProps } from './WorkingStatus.js';
 export { WebSearchCard, type WebSearchCardProps, type WebSearchSource } from './WebSearchCard.js';
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';
+export {
+  DiffView,
+  parsePatch,
+  type DiffLine,
+  type DiffViewProps,
+  type Hunk,
+  type ParsedPatch,
+  type PatchFile,
+} from './Diff.js';
 export { Diagram, type DiagramProps } from './Diagram.js';
 export { Chart, type ChartProps } from './Chart.js';
 export { ArtifactCard, type ArtifactCardProps, type ArtifactKind } from './ArtifactCard.js';
@@ -215,6 +226,7 @@ export {
   DiagramGlyph,
   ChartGlyph,
   ForkGlyph,
+  BranchGlyph,
   SessionStatusGlyph,
   ProjectGlyph,
   CopyGlyph,

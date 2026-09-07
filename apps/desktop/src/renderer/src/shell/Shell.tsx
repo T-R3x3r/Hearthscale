@@ -611,10 +611,15 @@ export function Shell() {
       const command = combo ? commandFor(combo) : null;
       if (!command) return;
       e.preventDefault();
+      // A core panel opens by keystroke exactly where it opens from the
+      // launcher: only for an app whose manifest declares the kind.
+      const declared =
+        apps.find((a) => a.manifest.id === selAppId)?.manifest.contributes?.corePanels ?? [];
       if (command === 'settings.open') openSettings();
       else if (command === 'sidebar.toggle') setCollapsed((c) => !c);
       else if (command === 'panel.toggle') togglePanel();
       else if (command === 'tab.new') {
+        if (!declared.includes('browser')) return;
         const id = newTabId();
         patchPanel({
           open: true,
@@ -622,6 +627,7 @@ export function Shell() {
           active: id,
         });
       } else if (command === 'files.open') {
+        if (!declared.includes('files')) return;
         const id = newTabId();
         patchPanel({
           open: true,
@@ -632,7 +638,7 @@ export function Shell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [panel, memKey]);
+  }, [panel, memKey, apps, selAppId]);
 
   // Tooltips name the combination as bound, so a rebinding shows at once.
   const keyOverrides = useKeybindingOverrides();
@@ -1304,21 +1310,35 @@ export function Shell() {
                     )}
                   </div>
                   {showChat && (
-                    <RightPanel
-                      state={panel}
-                      appPanels={(selApp?.manifest.contributes?.panels ?? []).map((p) => ({
-                        app: selApp!.manifest.id,
-                        id: p.id,
-                        title: p.title,
-                      }))}
-                      onChange={patchPanel}
-                      onResizing={setRdrag}
-                      onAttach={attachFile}
-                      onFileMenu={(path, e) => {
-                        setMenuFile(path);
-                        openMenu('file', e);
-                      }}
-                    />
+                    // The panel reads the stream for the state another
+                    // surface can change: a terminal's grant is minted on
+                    // a card that is answered outside this panel.
+                    <PlatformEvents.Provider value={subscribeTurn}>
+                      <RightPanel
+                        state={panel}
+                        appId={selApp!.manifest.id}
+                        corePanels={selApp?.manifest.contributes?.corePanels ?? []}
+                        appPanels={(selApp?.manifest.contributes?.panels ?? []).map((p) => {
+                          // A panel is marked by the app it belongs to: its
+                          // own drawing where the manifest names one, the
+                          // app's otherwise.
+                          const icon = p.icon ?? selApp!.manifest.icon;
+                          return {
+                            app: selApp!.manifest.id,
+                            id: p.id,
+                            title: p.title,
+                            ...(icon && { icon }),
+                          };
+                        })}
+                        onChange={patchPanel}
+                        onResizing={setRdrag}
+                        onAttach={attachFile}
+                        onFileMenu={(path, e) => {
+                          setMenuFile(path);
+                          openMenu('file', e);
+                        }}
+                      />
+                    </PlatformEvents.Provider>
                   )}
                 </div>
               </>
@@ -1722,8 +1742,9 @@ function AskButton({
 
 /** The server-scope cards: a protected read, a connector tool set with its
  *  choices and token costs, tools awaiting acceptance, a login naming its
- *  issuer and port, an app asking to schedule itself, and an app asking for
- *  a root the user picks. Core-drawn, outside every app realm. */
+ *  issuer and port, an app asking to schedule itself, a terminal about to
+ *  start in a folder, and an app asking for a root the user picks.
+ *  Core-drawn, outside every app realm. */
 function GlobalAskBody({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: AskAnswer) => void }) {
   const mono: CSSProperties = {
     fontFamily: 'var(--font-mono)',
@@ -1792,6 +1813,35 @@ function GlobalAskBody({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: AskAnsw
         <div style={row}>
           <AskButton label="Deny" onClick={() => onAnswer({ allow: false })} />
           <AskButton strong label="Link it" onClick={() => onAnswer({ allow: true })} />
+        </div>
+      </>
+    );
+  }
+
+  // The terminal card. Its yes is the user's own click and no level
+  // answers it, so it says plainly what a shell here is: their own, with
+  // their own permissions, starting in this folder and free to leave it.
+  if (ask.kind === 'terminal' && ask.facts.path) {
+    const path = ask.facts.path;
+    return (
+      <>
+        <span style={text}>
+          Open a terminal in <span style={mono}>{path}</span>? A terminal here runs your own shell
+          with your full permissions, outside any sandbox. It starts in this folder and can move
+          anywhere on this computer.
+        </span>
+        {ask.facts.shell && (
+          <span style={{ ...text, color: 'var(--mut)' }}>
+            It starts <span style={mono}>{ask.facts.shell}</span>.
+          </span>
+        )}
+        <div style={row}>
+          <AskButton label="Deny" onClick={() => onAnswer({ allow: false })} />
+          <AskButton
+            strong
+            label="Open a terminal here"
+            onClick={() => onAnswer({ allow: true, grant: { path, capability: 'terminal' } })}
+          />
         </div>
       </>
     );

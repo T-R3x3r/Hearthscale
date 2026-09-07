@@ -32,6 +32,6 @@
   ],
   "contributes": {
     "main": { "title": "Coding", "kind": "core-session" },
-    "panels": [{ "id": "diff", "title": "Diff", "offersTo": "*" }]
+    "panels": [{ "id": "diff", "title": "Diff", "icon": "assets/diff.svg", "offersTo": "*" }]
   }
 }

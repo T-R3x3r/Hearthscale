@@ -28,3 +28,7 @@ allowBuilds:
   # Squirrel.Windows' binaries, reached through electron-builder. The
   # Windows target is NSIS.
   electron-winstaller: false
+  # node-pty's install script downloads the published N-API prebuild for the
+  # platform, and its post-install script sets the executable bit on
+  # spawn-helper outside Windows.
+  node-pty: true

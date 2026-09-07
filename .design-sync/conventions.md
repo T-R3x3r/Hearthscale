@@ -87,6 +87,7 @@ community theme restyles the product by overriding these, and nothing else:
 | Ink | `--text`, `--mut`, `--dim`, `--capt` (caption symbols) |
 | States | `--hov`, `--act`, `--btnhov`, `--scroll`, `--scrollhov` |
 | Accent | `--accent`, `--bad`, `--glimmer` |
+| Diff | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter` — mixed from `--ok` and `--bad`, so recolouring those recolours a patch |
 | Bubbles | `--bubu` / `--bubut` (user), `--buba` / `--bubat` (assistant) |
 | Popups | `--tipbg`, `--tipline` |
 

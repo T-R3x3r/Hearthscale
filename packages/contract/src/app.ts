@@ -97,7 +97,7 @@ export interface AppContributes {
     offersTo?: '*' | string[];
   }[];
   /** Core panels the app places; host-drawn. */
-  corePanels?: ('browser' | 'files' | 'preview')[];
+  corePanels?: ('browser' | 'files' | 'diff' | 'terminal')[];
   statusItems?: { id: string; title: string }[];
   settings?: { title: string; fields?: unknown[] };
   /** Transcript part kinds the app writes and renders. */

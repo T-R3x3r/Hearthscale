@@ -485,6 +485,16 @@ and `@hearthscale/agent` is bundled by electron-vite, and the session index is
 `node:sqlite` (`index-db.ts:9`), which is part of the runtime and needs no
 native module.
 
+**Note (2026-09-07): `node-pty` is the fourth.** Plan 06's terminal added
+`**/node_modules/node-pty/**` to `asarUnpack` in the same change as the
+dependency, made `node-pty` an external of the main bundle, and declared it in
+`apps/desktop`'s own dependencies so electron-builder collects it beside the
+other three. The glob covers the whole package because the module loads its
+binary from `prebuilds/<platform>-<arch>/` and, on Windows, `conpty.dll` and
+`OpenConsole.exe` from `build/Release/conpty/`. There is no published Linux
+prebuild, so the machine that builds the AppImage compiles `pty.node` at
+install time and needs a compiler and Python.
+
 **The workspace gains a root `.npmrc` with `node-linker=hoisted`.** There is no
 `.npmrc` today, so pnpm uses the isolated linker and
 `apps/desktop/node_modules/@napi-rs/keyring` is a symlink into the store;
@@ -2015,6 +2025,12 @@ runtime fails on its first import with the closure incomplete.
 _2026-09-07:_ `resources\THIRD-PARTY-NOTICES.md` is written by hand here, naming the
 shipped programs and libraries with their licences; plan 06 slice 1 replaces it with
 the generated file.
+
+_2026-09-07:_ Plan 06 slice 1 moved that source file to `THIRD-PARTY-NOTICES.md` at
+the repository root, where it carries the same table plus the verbatim notices of the
+work this repository copies, and pointed `extraResources.from` at
+`../../THIRD-PARTY-NOTICES.md`. The packaged path is unchanged:
+`resources\THIRD-PARTY-NOTICES.md`.
 
 _2026-09-07:_ `directories.buildResources` is `nsis`, because `.gitignore` excludes
 `build/` at every depth; electron-builder finds `nsis/installer.nsh` there with no

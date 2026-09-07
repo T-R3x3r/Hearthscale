@@ -1,9 +1,9 @@
 /**
  * Durable grants grouped by the app that holds them. A group carries the
- * app's permission level and three sub-lists — Local files (`fs.read`,
- * `fs.write`), Websites (`origin.read`) and Connectors (`connector`) —
- * plus an Other list for any capability with no home of its own, so a
- * grant can never vanish from the surface. `reader` grants are homed in
+ * app's permission level and four sub-lists — Local files (`fs.read`,
+ * `fs.write`), Websites (`origin.read`), Connectors (`connector`) and
+ * Terminals (`terminal`) — plus an Other list for any capability with no
+ * home of its own, so a grant can never vanish from the surface. `reader` grants are homed in
  * the readers section and `schedule` grants on the app's own page. Without
  * `appId` the groups render with headers, a filter and collapse; with it,
  * one app's sub-lists render bare.
@@ -99,12 +99,14 @@ export function GrantGroups({
         local: rows.filter((g) => g.capability === 'fs.read' || g.capability === 'fs.write'),
         sites: rows.filter((g) => g.capability === 'origin.read'),
         connectors: rows.filter((g) => g.capability === 'connector'),
+        terminals: rows.filter((g) => g.capability === 'terminal'),
         other: rows.filter(
           (g) =>
             g.capability !== 'fs.read' &&
             g.capability !== 'fs.write' &&
             g.capability !== 'origin.read' &&
-            g.capability !== 'connector',
+            g.capability !== 'connector' &&
+            g.capability !== 'terminal',
         ),
         visible: !q || rows.length > 0 || nameHit,
         isOpen: open[id] ?? (q.length > 0 || revealed || index < GROUPS_OPEN),
@@ -115,7 +117,7 @@ export function GrantGroups({
 
   const list = (
     groupId: string,
-    kind: 'local' | 'sites' | 'connectors' | 'other',
+    kind: 'local' | 'sites' | 'connectors' | 'terminals' | 'other',
     caption: string,
     rows: Grant[],
     revealed: boolean,
@@ -178,6 +180,14 @@ export function GrantGroups({
         g.revealed,
         'None yet — a connector is granted the first time the agent calls one of its tools.',
       )}
+      {list(
+        g.id,
+        'terminals',
+        'Terminals',
+        g.terminals,
+        g.revealed,
+        'None yet — a terminal is granted the first time you open one in a folder.',
+      )}
       {list(g.id, 'other', 'Other', g.other, g.revealed)}
     </>
   );
@@ -224,6 +234,8 @@ export function GrantGroups({
           g.sites.length > 0 && 'browser profile',
           g.connectors.length > 0 &&
             `${g.connectors.length} connector${g.connectors.length === 1 ? '' : 's'}`,
+          g.terminals.length > 0 &&
+            `${g.terminals.length} terminal${g.terminals.length === 1 ? '' : 's'}`,
           g.other.length > 0 && `${g.other.length} other`,
         ].filter(Boolean);
         return (
@@ -309,7 +321,9 @@ function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
         ? 'read & write'
         : grant.capability === 'fs.read'
           ? 'read'
-          : grant.capability;
+          : grant.capability === 'terminal'
+            ? 'a shell starts here'
+            : grant.capability;
   return (
     <div
       className="hs-grantrow hs-setrow"

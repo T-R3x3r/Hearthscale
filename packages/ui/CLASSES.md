@@ -76,6 +76,19 @@ Scopes:
 | -------- | ----------------------------------- |
 | `hs-doc` | a documentation page's article body |
 
+## Diff
+
+| Class                                        | Marks                                                              |
+| -------------------------------------------- | ------------------------------------------------------------------ |
+| `hs-diff`                                    | the diff view, carrying the mono face its rows are set in          |
+| `hs-diff-bar`                                | its bar: the counts, collapse-all, and a raw patch's reason        |
+| `hs-diff-act`                                | a control on that bar                                              |
+| `hs-diff-file`, `hs-diff-path`               | one file's header, sticky over that file's rows; the path on it    |
+| `hs-diff-row`                                | one unified row; `data-kind` is `add`, `del` or `ctx`              |
+| `hs-diff-no`, `hs-diff-sign`, `hs-diff-text` | a row's two line-number gutters, its marker column, its text       |
+| `hs-diff-gap`, `hs-diff-hunk`                | an unmodified run that expands in place; the hunk header beside it |
+| `hs-diff-raw`                                | a patch the parser did not read, shown as text                     |
+
 ## Product components (`packages/ui/src`)
 
 One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
@@ -87,7 +100,7 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 `hs-option-number`, `hs-page-header`, `hs-page-title`, `hs-permission-card`,
 `hs-plan-row`, `hs-pulse`, `hs-question-card`, `hs-section-label`,
 `hs-segmented-control`, `hs-setting-row`, `hs-sheet`, `hs-sheet-backdrop`,
-`hs-sidebar-item`, `hs-text-field`,
+`hs-sidebar-item`, `hs-terminal`, `hs-text-field`,
 `hs-timeline-entry`, `hs-timeline-stub`, `hs-timeline-collapse`,
 `hs-timeline-collapse-strip`, `hs-toggle`, `hs-tool-chip`,
 `hs-web-search-card`, `hs-working-status`, `hs-gold-text`, `hs-gold-link`,

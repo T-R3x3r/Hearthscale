@@ -5,9 +5,10 @@ import { defineConfig } from 'electron-vite';
 /**
  * Main and preload bundle the workspace packages (they ship TypeScript
  * source, which plain Node cannot load). Electron, the native keychain,
- * and the sandbox runtime stay external: the last two carry binaries the
+ * the sandbox runtime and the pty stay external: they carry binaries the
  * bundler cannot inline — the sandbox helper resolves its vendored
- * `srt-win.exe` relative to its own node_modules location.
+ * `srt-win.exe` relative to its own node_modules location, and the pty
+ * loads its prebuild relative to its own.
  *
  * The renderer's dep-optimizer cache lives outside the repo: Dropbox holds
  * file locks that make vite's cache-directory renames fail with EBUSY.
@@ -16,7 +17,7 @@ export default defineConfig({
   main: {
     build: {
       rollupOptions: {
-        external: ['@napi-rs/keyring', '@anthropic-ai/sandbox-runtime'],
+        external: ['@napi-rs/keyring', '@anthropic-ai/sandbox-runtime', 'node-pty'],
       },
     },
   },

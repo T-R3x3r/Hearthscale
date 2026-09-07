@@ -19,7 +19,7 @@ import {
 } from '@hearthscale/ui';
 import { formatBytes } from '../format.ts';
 import {
-  addGrant,
+  createGrant,
   getHello,
   listApps,
   listLeftovers,
@@ -320,7 +320,12 @@ function FolderPicker({
 
   const grant = async (capability: GrantCapability) => {
     if (!listing || !app) return;
-    await addGrant(listing.path, capability, app);
+    await createGrant({
+      principal: { kind: 'app', id: app },
+      capability,
+      subject: listing.path,
+      label: `${capability === 'fs.write' ? 'read and write' : 'read'} ${listing.path}`,
+    });
     onDone();
   };
 

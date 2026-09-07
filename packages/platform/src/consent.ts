@@ -153,11 +153,15 @@ export class ConsentBroker {
     grant: { path: string; capability: GrantCapability },
   ): Promise<boolean> {
     // A `sessions.spawn` subject is an app, not a path, so it reads as
-    // what the allowance lets the holder do with it.
+    // what the allowance lets the holder do with it. A `terminal` subject
+    // is the folder a shell starts in, under the window that holds the
+    // tab, which is what the card said.
     const label =
       grant.capability === 'sessions.spawn'
         ? `start sessions in ${grant.path.replace(/^app:/, '')}`
-        : `${grant.capability === 'fs.write' ? 'read and write' : 'read'} ${grant.path}`;
+        : grant.capability === 'terminal'
+          ? `A terminal may start in ${grant.path} from the ${principalLabel(ask.principal)} window`
+          : `${grant.capability === 'fs.write' ? 'read and write' : 'read'} ${grant.path}`;
     const added = await this.options.grants.add({
       principal: ask.principal,
       capability: grant.capability,

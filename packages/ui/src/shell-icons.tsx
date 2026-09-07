@@ -235,6 +235,8 @@ export const DiagramGlyph = remix('diagram', 'flow-chart');
 export const ChartGlyph = remix('chart', 'bar-chart-fill');
 /** Fork: one line that splits in two. @category Icons */
 export const ForkGlyph = remix('fork', 'git-fork-fill');
+/** A branch of a repository, and the changes read against it. @category Icons */
+export const BranchGlyph = remix('branch', 'git-branch-line');
 /** File-tree twisty. @category Icons */
 export const TreeChevronGlyph = remix('tree-chevron', 'arrow-right-s-line');
 /** Site controls: two sliders. @category Icons */

@@ -12,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentType,
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -21,6 +22,7 @@ import remarkGfm from 'remark-gfm';
 import {
   AttachPlusGlyph,
   BackGlyph,
+  BranchGlyph,
   Chart,
   ChevronDownGlyph,
   CloseGlyph,
@@ -40,16 +42,32 @@ import {
   PlusGlyph,
   ReloadGlyph,
   SearchGlyph,
+  Terminal,
   Tip,
+  TerminalGlyph,
   TreeChevronGlyph,
   TuneGlyph,
+  type GlyphProps,
+  type TerminalHandle,
 } from '@hearthscale/ui';
+import type { AppContributes } from '@hearthscale/contract';
+import {
+  closeTerminal,
+  openTerminal,
+  resizeTerminal,
+  subscribeTerminal,
+  writeTerminal,
+} from '../api.ts';
+import { useAppearance } from '../appearance.tsx';
+import { usePlatformEvent } from '../events.ts';
+import { AppIcon } from '../appIcons.tsx';
 import { previewKind } from '../artifacts.ts';
 import { baseName, primeIcons, SystemIcon } from '../fileIcons.tsx';
 import { MARKDOWN_COMPONENTS } from '../markdown.tsx';
 import { registerDrivenWebview, type DrivenWebview } from '../browserDriver.tsx';
 import { RegisterHistory, usePanelHistory, type PanelHistory } from '../panelHistory.ts';
 import { RealmSlot } from './AppMainView.tsx';
+import { bindingOf, displayCombo, useKeybindingOverrides } from './keybindings.ts';
 
 export interface PanelTab {
   id: string;
@@ -66,6 +84,21 @@ export interface PanelTab {
   /** The tab is agent-driven (§7.11): the strip marks it, so navigation
    *  the user did not do is never anonymous. */
   driven?: boolean;
+  /** The repository and the scope a `diff` tab reads its patch from. */
+  source?: DiffSource;
+  /** The folder a `terminal` tab's shell started in, written on the first
+   *  attach so the tab keeps naming the folder it opened. */
+  term?: { cwd: string };
+}
+
+/** What a diff tab reads: a repository the user attached, one of the three
+ *  scopes `git` answers, the base a `branch` scope compares against, and the
+ *  files the view is narrowed to. */
+export interface DiffSource {
+  root: string;
+  scope: 'working' | 'staged' | 'branch';
+  base?: string;
+  paths?: string[];
 }
 
 export interface PanelState {
@@ -86,6 +119,30 @@ export const PANEL_DEFAULT: PanelState = {
 };
 
 export const newTabId = () => crypto.randomUUID().slice(0, 8);
+
+/** A host-drawn panel kind, named by the manifest field that offers it. */
+export type CorePanel = NonNullable<AppContributes['corePanels']>[number];
+
+/** A panel an app contributes: `icon` is a drawing in the app's own
+ *  folder, which the platform serves beside its `ui.js`. */
+export interface AppPanel {
+  app: string;
+  id: string;
+  title: string;
+  icon?: string;
+}
+
+/** How the launcher draws each core kind: its mark, its row's label, the
+ *  title of the tab it opens, and the command whose chip the row shows. */
+const CORE_PANELS: Record<
+  CorePanel,
+  { label: string; tab: string; mark: ComponentType<GlyphProps>; command?: string }
+> = {
+  browser: { label: 'Browser', tab: 'New tab', mark: GlobeGlyph, command: 'tab.new' },
+  files: { label: 'Files', tab: 'Files', mark: FolderGlyph, command: 'files.open' },
+  diff: { label: 'Diff', tab: 'Diff', mark: BranchGlyph },
+  terminal: { label: 'Terminal', tab: 'Terminal', mark: TerminalGlyph },
+};
 
 interface WebviewElement extends HTMLElement {
   loadURL(url: string): Promise<void>;
@@ -170,7 +227,9 @@ export function RightPanel({
   onResizing,
   onAttach,
   onFileMenu,
+  corePanels,
   appPanels,
+  appId,
 }: {
   state: PanelState;
   onChange: (patch: Partial<PanelState>) => void;
@@ -180,12 +239,19 @@ export function RightPanel({
   /** The shell roots the menu: its anchor is measured against the shell,
    *  and this panel is positioned, so a menu drawn here would be offset. */
   onFileMenu: (path: string, e: ReactMouseEvent<HTMLElement>) => void;
+  /** Core panels the selected app declares, in manifest order: the rows
+   *  the launcher offers and the only kinds it opens. */
+  corePanels: CorePanel[];
   /** Panels the selected app contributes, drawn as tabs whose bodies run
    *  in the app's own realm. */
-  appPanels: { app: string; id: string; title: string }[];
+  appPanels: AppPanel[];
+  /** The app whose window this panel belongs to. A terminal is allowed per
+   *  app and folder, and this app is the one its grant names. */
+  appId: string;
 }) {
   const [tabFade, setTabFade] = useState<'none' | 'l' | 'r' | 'lr'>('none');
   const [deadIcons, setDeadIcons] = useState<Set<string>>(new Set());
+  const keyOverrides = useKeybindingOverrides();
   const stripRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
@@ -263,6 +329,12 @@ export function RightPanel({
   const closeTab = (id: string) => {
     histories.current.delete(id);
     registrars.current.delete(id);
+    // A terminal's tab is the only way back to its shell — nothing lists
+    // the running ones — so closing the tab ends the shell. A tab whose
+    // shell never started has none to end.
+    if (state.tabs.find((t) => t.id === id)?.kind === 'terminal') {
+      void closeTerminal(id).catch(() => {});
+    }
     const tabs = state.tabs.filter((t) => t.id !== id);
     onChange({
       tabs,
@@ -316,7 +388,18 @@ export function RightPanel({
       ) : (
         <DocGlyph size={13} />
       );
+    if (tab.kind === 'diff') return <BranchGlyph size={13} />;
+    if (tab.kind === 'terminal') return <TerminalGlyph size={13} />;
     if (tab.kind === 'preview') return <EyeGlyph size={13} />;
+    const panel = appPanels.find((p) => tab.kind === `app:${p.app}/${p.id}`);
+    if (panel)
+      return (
+        <AppIcon
+          manifest={{ id: panel.app, ...(panel.icon && { icon: panel.icon }) }}
+          size={13}
+          mark={<DocGlyph size={13} />}
+        />
+      );
     return <DocGlyph size={13} />;
   };
 
@@ -475,22 +558,35 @@ export function RightPanel({
                 padding: '0 16px 40px',
               }}
             >
-              <LauncherRow
-                icon={<GlobeGlyph size={16} style={{ color: 'var(--mut)' }} />}
-                label="Browser"
-                chip="Ctrl+T"
-                onClick={() => openTab({ id: newTabId(), kind: 'browser', title: 'New tab' })}
-              />
-              <LauncherRow
-                icon={<FolderGlyph size={16} style={{ color: 'var(--mut)' }} />}
-                label="Files"
-                chip="Ctrl+P"
-                onClick={() => openTab({ id: newTabId(), kind: 'files', title: 'Files' })}
-              />
+              {corePanels.length === 0 && appPanels.length === 0 && (
+                <span style={{ fontSize: 'var(--fs-lead)', color: 'var(--dim)' }}>
+                  This app offers no panels.
+                </span>
+              )}
+              {corePanels.map((kind) => {
+                const core = CORE_PANELS[kind];
+                const Mark = core.mark;
+                const combo = core.command ? bindingOf(core.command, keyOverrides) : null;
+                return (
+                  <LauncherRow
+                    key={kind}
+                    icon={<Mark size={16} style={{ color: 'var(--mut)' }} />}
+                    label={core.label}
+                    {...(combo && { chip: displayCombo(combo) })}
+                    onClick={() => openTab({ id: newTabId(), kind, title: core.tab })}
+                  />
+                );
+              })}
               {appPanels.map((panel) => (
                 <LauncherRow
                   key={`${panel.app}/${panel.id}`}
-                  icon={<DocGlyph size={15} style={{ color: 'var(--mut)' }} />}
+                  icon={
+                    <AppIcon
+                      manifest={{ id: panel.app, ...(panel.icon && { icon: panel.icon }) }}
+                      size={15}
+                      mark={<DocGlyph size={15} style={{ color: 'var(--mut)' }} />}
+                    />
+                  }
                   label={panel.title}
                   onClick={() =>
                     openTab({
@@ -528,6 +624,10 @@ export function RightPanel({
                     onAttach={onAttach}
                     onFileMenu={onFileMenu}
                   />
+                ) : tab.kind === 'diff' ? (
+                  <DiffTab />
+                ) : tab.kind === 'terminal' ? (
+                  <TerminalTab tab={tab} app={appId} onPatch={(patch) => patchTab(tab.id, patch)} />
                 ) : tab.kind === 'preview' ? (
                   <PreviewTab tab={tab} />
                 ) : (
@@ -1375,6 +1475,33 @@ function refusedBecause(error: string | undefined): string {
 }
 
 /** A file the harness would not read, and the way to open it. */
+/** The diff panel. A patch is read out of a repository the user attached; a
+ *  session workspace the platform minted is not one. */
+function DiffTab() {
+  return (
+    <div
+      className="hs-rview"
+      style={{ flex: 1, minHeight: 0, display: 'grid', placeItems: 'center', padding: '0 24px' }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 8,
+          maxWidth: 320,
+          textAlign: 'center',
+        }}
+      >
+        <BranchGlyph size={20} style={{ color: 'var(--mut)' }} />
+        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)', lineHeight: 1.5 }}>
+          No repository here yet. Attach a folder that is a git repository to read its changes.
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function RefusedRead({ path, reason }: { path: string; reason: string }) {
   return (
     <div style={{ flex: 1, display: 'grid', placeItems: 'center', padding: '0 24px' }}>
@@ -1956,6 +2083,160 @@ function TreeRow({
     >
       {icon}
       <span style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}>{name}</span>
+    </div>
+  );
+}
+
+/** Why the platform would not open a shell here, in the words the panel
+ *  shows. Both refusals raise a card, so both name it. */
+function refusedTerminal(error: string): string {
+  if (error === 'terminal-grant') return 'Approve the card to run a shell in this folder.';
+  if (error === 'outside-roots') {
+    return 'This folder is outside every folder you have granted. Approve the card to grant it.';
+  }
+  return error;
+}
+
+/**
+ * A terminal tab: the grid, and the routes that carry it. The shell behind
+ * it is the platform's own child, with the user's own permissions and
+ * outside every sandbox, which is what the card that allowed it said. The
+ * pty's id is the tab's, so re-attaching needs nothing to correlate: the
+ * stream opens with the scrollback and continues live.
+ */
+function TerminalTab({
+  tab,
+  app,
+  onPatch,
+}: {
+  tab: PanelTab;
+  app: string;
+  onPatch: (patch: Partial<PanelTab>) => void;
+}) {
+  const { prefs } = useAppearance();
+  const grid = useRef<TerminalHandle | null>(null);
+  const size = useRef({ cols: 80, rows: 24 });
+  const running = useRef(true);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const patch = useRef(onPatch);
+  patch.current = onPatch;
+  // A tab the launcher opened names no folder, and the user's own is the
+  // one folder every install has been shown. `cd` leaves it on the first
+  // command, which the card says in those words.
+  const cwd = tab.term?.cwd ?? window.hearthscale.home;
+
+  // The card the refusal raised is answered outside this panel; the grant
+  // it mints is what makes the retry succeed.
+  usePlatformEvent('grant/changed', () => setAttempt((n) => n + 1));
+
+  useEffect(() => {
+    let live = true;
+    let stop: (() => void) | null = null;
+    void (async () => {
+      const opened = await openTerminal({
+        id: tab.id,
+        app,
+        cwd,
+        cols: size.current.cols,
+        rows: size.current.rows,
+      });
+      if (!live) return;
+      if (!opened.ok) {
+        setRefusal(opened.error);
+        return;
+      }
+      setRefusal(null);
+      running.current = opened.snapshot.status === 'running';
+      // The title names the binary that is running and the folder it
+      // started in, read from the shell itself on every attach.
+      patch.current({
+        title: `${opened.snapshot.shell} · ${baseName(opened.snapshot.cwd)}`,
+        term: { cwd: opened.snapshot.cwd },
+      });
+      // The scrollback rides the stream's own first frame, so output
+      // between the open and the attach is neither lost nor written twice.
+      stop = subscribeTerminal(tab.id, (frame) => {
+        if (frame.type === 'snapshot') grid.current?.write(frame.snapshot.history);
+        else if (frame.type === 'output') grid.current?.write(frame.data);
+        else {
+          running.current = false;
+          grid.current?.write(
+            `\r\n\u001b[2mThis shell exited (code ${frame.exitCode}).\u001b[0m\r\n`,
+          );
+        }
+      });
+      grid.current?.focus();
+    })();
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, [tab.id, app, cwd, attempt]);
+
+  const send = (data: string) => {
+    if (!running.current) return;
+    void writeTerminal(tab.id, data).catch(() => {
+      running.current = false;
+    });
+  };
+
+  const fitTo = (cols: number, rows: number) => {
+    size.current = { cols, rows };
+    if (!running.current) return;
+    void resizeTerminal(tab.id, cols, rows).catch(() => {
+      running.current = false;
+    });
+  };
+
+  return (
+    <div
+      className="hs-rview"
+      style={{ flex: 1, minHeight: 0, position: 'relative', background: 'var(--win)' }}
+    >
+      <div style={{ position: 'absolute', inset: 8 }}>
+        <Terminal
+          ref={grid}
+          paint={`${prefs.scheme}/${prefs.light ?? ''}/${prefs.dark ?? ''}`}
+          onData={send}
+          onResize={fitTo}
+        />
+      </div>
+      {refusal && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'grid',
+            placeItems: 'center',
+            padding: '0 24px',
+            background: 'var(--win)',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 8,
+              maxWidth: 340,
+              textAlign: 'center',
+            }}
+          >
+            <TerminalGlyph size={20} style={{ color: 'var(--mut)' }} />
+            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)', lineHeight: 1.5 }}>
+              {refusedTerminal(refusal)}
+            </span>
+            <span
+              className="hs-hovink hs-inkmut"
+              onClick={() => setAttempt((n) => n + 1)}
+              style={{ fontSize: 'var(--fs-sm)', cursor: 'pointer' }}
+            >
+              Try again
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

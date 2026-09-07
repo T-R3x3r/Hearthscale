@@ -183,7 +183,7 @@
         },
         "corePanels": {
           "type": "array",
-          "items": { "enum": ["browser", "files", "preview"] }
+          "items": { "enum": ["browser", "files", "diff", "terminal"] }
         },
         "statusItems": { "type": "array" },
         "settings": { "type": "object" },

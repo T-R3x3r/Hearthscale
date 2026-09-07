@@ -13,7 +13,6 @@ import type {
   ConnectorConfig,
   ConnectorInfo,
   Grant,
-  GrantCapability,
   InferenceCatalog,
   LevelState,
   MarketEntry,
@@ -24,6 +23,8 @@ import type {
   SessionEntry,
   SessionHarness,
   SessionSummary,
+  TerminalFrame,
+  TerminalSnapshot,
 } from '@hearthscale/contract';
 
 const { harnessUrl, token } = window.hearthscale;
@@ -240,8 +241,10 @@ export const answerAsk = (id: string, answer: AskAnswer) =>
 
 export const listGrants = () => api<Grant[]>('/grant');
 
-export const addGrant = (path: string, capability: GrantCapability, app: string) =>
-  api<Grant>('/grant', { method: 'POST', body: JSON.stringify({ path, capability, app }) });
+/** Records one durable allowance. The label is the words the surface
+ *  showed, which is what canon means by "what the user was shown". */
+export const createGrant = (grant: Omit<Grant, 'createdAt'>) =>
+  api<Grant>('/grant', { method: 'POST', body: JSON.stringify(grant) });
 
 export const revokeGrant = (grant: Grant) =>
   api('/grant/revoke', {
@@ -315,6 +318,71 @@ export const getLevel = () => api<LevelState>('/level');
  *  which `null` clears so the app follows the global level again. */
 export const setLevel = (app: string | undefined, level: PermissionLevel | null) =>
   api<LevelState>('/level', { method: 'PUT', body: JSON.stringify({ app, level }) });
+
+/** What opening a terminal answered. A refusal carries the daemon's own
+ *  word for it: the folder is outside every granted root, or the card that
+ *  grants a shell there is open and unanswered. */
+export type TerminalOpened =
+  { ok: true; snapshot: TerminalSnapshot } | { ok: false; error: string };
+
+/** Opens a terminal under an id the panel chose, or re-attaches the one
+ *  that id already names. */
+export async function openTerminal(body: {
+  id: string;
+  app: string;
+  cwd: string;
+  cols: number;
+  rows: number;
+}): Promise<TerminalOpened> {
+  const res = await request('/terminal', { method: 'POST', body: JSON.stringify(body) });
+  const answer = (await res.json().catch(() => null)) as
+    (TerminalSnapshot & { error?: string }) | null;
+  if (res.ok && answer) return { ok: true, snapshot: answer };
+  return { ok: false, error: answer?.error ?? `terminal: HTTP ${res.status}` };
+}
+
+export const writeTerminal = (id: string, data: string) =>
+  api<{ ok: true }>(`/terminal/${id}/write`, { method: 'POST', body: JSON.stringify({ data }) });
+
+export const resizeTerminal = (id: string, cols: number, rows: number) =>
+  api<{ ok: true }>(`/terminal/${id}/resize`, {
+    method: 'POST',
+    body: JSON.stringify({ cols, rows }),
+  });
+
+export const closeTerminal = (id: string) =>
+  api<{ closed: true }>(`/terminal/${id}`, { method: 'DELETE' });
+
+/** Reads one terminal's frames until the caller stops: the snapshot, then
+ *  the output as it comes, then the exit. Over fetch, because EventSource
+ *  cannot carry the Authorization header. */
+export function subscribeTerminal(id: string, onFrame: (frame: TerminalFrame) => void): () => void {
+  const controller = new AbortController();
+  void (async () => {
+    const res = await fetch(`${harnessUrl}/terminal/${id}/stream`, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    }).catch(() => null);
+    if (!res?.ok || !res.body) return;
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }));
+      if (done) return;
+      buffer += decoder.decode(value, { stream: true });
+      let cut;
+      while ((cut = buffer.indexOf('\n\n')) !== -1) {
+        const lines = buffer.slice(0, cut).split('\n');
+        buffer = buffer.slice(cut + 2);
+        for (const line of lines) {
+          if (line.startsWith('data: ')) onFrame(JSON.parse(line.slice(6)) as TerminalFrame);
+        }
+      }
+    }
+  })();
+  return () => controller.abort();
+}
 
 export interface EventSubscription {
   onEvent: (event: PlatformEvent) => void;

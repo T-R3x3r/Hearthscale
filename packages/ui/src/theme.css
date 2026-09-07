@@ -8,6 +8,11 @@
  */
 @import 'tailwindcss';
 
+/* The terminal grid's own layout rules, which its renderer needs to place
+   rows and the caret. They ride in the base layer, so a theme's own rules
+   still win. */
+@import '@xterm/xterm/css/xterm.css' layer(hs.base);
+
 /* Tailwind declares `theme, base, components, utilities` first, so these four
  * follow them: our rules sit in `hs.base`, a theme's sheet in `hs.theme`, a
  * colourway's in `hs.colourway`, and the approval surfaces' pinned rules last
@@ -213,6 +218,13 @@
     --bad: #d5573f;
     --ok: #3fb950;
     --warn: #d29922;
+    /* A patch's two tints and the stronger wash behind their line numbers,
+       mixed from the two status colours, so a colourway that recolours those
+       recolours a diff with them. */
+    --diff-add: color-mix(in srgb, var(--ok) 16%, transparent);
+    --diff-add-gutter: color-mix(in srgb, var(--ok) 30%, transparent);
+    --diff-del: color-mix(in srgb, var(--bad) 16%, transparent);
+    --diff-del-gutter: color-mix(in srgb, var(--bad) 30%, transparent);
     --accent-grad: radial-gradient(
       95% 130% at 50% 96%,
       #fff3c4 0%,
@@ -1332,6 +1344,125 @@
   .hs-doc img {
     max-width: 100%;
     border-radius: 8px;
+  }
+
+  /* ---------------------------------------------------------------------------
+   * The diff view: a bar over one sticky header per file, and mono rows two
+   * gutters wide. Every height here is a constant `Diff.tsx` also measures its
+   * row window with, so the scroll range and the painted rows agree.
+   * ------------------------------------------------------------------------- */
+
+  .hs-diff {
+    font-family: var(--font-mono);
+    font-size: var(--fs-mono);
+  }
+  .hs-diff-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    height: 38px;
+    padding: 0 10px 0 14px;
+    border-bottom: var(--bw) solid var(--tipline);
+    color: var(--mut);
+  }
+  .hs-diff-act {
+    padding: 3px 8px;
+    border-radius: var(--r-ctl);
+    cursor: pointer;
+    user-select: none;
+  }
+  .hs-diff-file {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    height: 34px;
+    padding: 0 12px;
+    border-bottom: var(--bw) solid var(--line);
+    background: var(--card);
+    cursor: pointer;
+    user-select: none;
+  }
+  .hs-diff-path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hs-diff-row {
+    display: flex;
+    box-sizing: border-box;
+    height: 20px;
+    line-height: 20px;
+    white-space: pre;
+  }
+  .hs-diff-row[data-kind='add'] {
+    background: var(--diff-add);
+  }
+  .hs-diff-row[data-kind='del'] {
+    background: var(--diff-del);
+  }
+  .hs-diff-no {
+    flex: none;
+    padding-right: 8px;
+    color: var(--dim);
+    text-align: right;
+    user-select: none;
+  }
+  .hs-diff-row[data-kind='add'] .hs-diff-no {
+    background: var(--diff-add-gutter);
+  }
+  .hs-diff-row[data-kind='del'] .hs-diff-no {
+    background: var(--diff-del-gutter);
+  }
+  .hs-diff-sign {
+    flex: none;
+    width: 16px;
+    text-align: center;
+    user-select: none;
+  }
+  .hs-diff-row[data-kind='add'] .hs-diff-sign {
+    color: var(--ok);
+  }
+  .hs-diff-row[data-kind='del'] .hs-diff-sign {
+    color: var(--bad);
+  }
+  /* The row's own width comes from its text, and the trailing space is what
+     keeps the longest line off the panel's edge. */
+  .hs-diff-text {
+    flex: none;
+    padding-right: 14px;
+  }
+  .hs-diff-gap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    height: 26px;
+    border-top: var(--bw) solid var(--line);
+    border-bottom: var(--bw) solid var(--line);
+    background: var(--hov);
+    color: var(--mut);
+    cursor: pointer;
+    user-select: none;
+  }
+  .hs-diff-hunk {
+    overflow: hidden;
+    color: var(--dim);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hs-diff-raw {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 10px 14px;
+    overflow: auto;
+    white-space: pre;
   }
 }
 

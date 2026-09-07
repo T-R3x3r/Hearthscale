@@ -33,7 +33,8 @@ export type GrantCapability =
   | 'panel.place'
   | 'schedule'
   | 'reader'
-  | 'origin.read';
+  | 'origin.read'
+  | 'terminal';
 
 /** A durable allowance the user created. A root is a grant whose subject
  *  is a folder or a single file; `fs.write` covers create, edit and
@@ -141,6 +142,9 @@ export interface Ask {
     /** A `tool` ask for `bash` the command review sent to the human: why
      *  it did, and the correctness finding where it made one. */
     review?: { reason: string; correctness?: string };
+    /** A `terminal` ask: the absolute path of the binary the shell would
+     *  start, which the card names. */
+    shell?: string;
   };
   createdAt: string;
   deadline: string;
@@ -665,6 +669,35 @@ export interface ConnectorBinding {
    *  contributes no tools. Absent means enabled. */
   disabled?: boolean;
 }
+
+// ---------- Terminals (docs/launch/06, "The terminal") ----------
+
+/** One terminal as `POST /terminal` answers it and as the stream's first
+ *  frame carries it. The id is the client's own: a panel re-attaches by
+ *  it and is given the scrollback, so nothing correlates ids anywhere. */
+export interface TerminalSnapshot {
+  id: string;
+  /** The app whose window the terminal was opened in; the grant names it. */
+  app: string;
+  /** The folder the shell started in. It is where the shell starts, not
+   *  where it stays: `cd` leaves it. */
+  cwd: string;
+  /** The shell's own name: PowerShell, zsh, bash. */
+  shell: string;
+  status: 'running' | 'exited';
+  /** The scrollback, capped at the core's line ring. */
+  history: string;
+  exitCode: number | null;
+}
+
+/** A frame on `GET /terminal/:id/stream`: the snapshot once, then the
+ *  bytes as they come, then the exit. This is a byte stream and not the
+ *  platform event bus, whose bounded queue answers overflow with a
+ *  resync. */
+export type TerminalFrame =
+  | { type: 'snapshot'; snapshot: TerminalSnapshot }
+  | { type: 'output'; data: string }
+  | { type: 'exited'; exitCode: number };
 
 // ---------- Marketplace (docs/launch/07 D1) ----------
 

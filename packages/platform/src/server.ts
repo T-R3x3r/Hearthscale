@@ -45,6 +45,10 @@
  *   GET  /app/:id/ui/*             an app's client half, hash-tagged
  *   POST /app/:id/call             the typed pipe to an app's backend
  *   GET  /fs/list · /fs/read       the panel's file browser; deny-read asks
+ *   POST /terminal                 { id, app, cwd, cols, rows } — open or re-attach a shell
+ *   GET  /terminal/:id/stream      SSE: one snapshot frame, then output and exited
+ *   POST /terminal/:id/write · /terminal/:id/resize   keystrokes; a new grid
+ *   DELETE /terminal/:id           kill the tree and forget the history
  *   GET  /inference/models         the merged catalogue: providers, cards, roles, apps
  *   POST /inference/models/pull    { model } — starts a download on this machine
  *   PUT  /inference/role/:role     { model } — a role default; null clears `chat`
@@ -75,6 +79,7 @@ import {
   type Principal,
   type SessionEntry,
   type SessionHarness,
+  type TerminalFrame,
   type UserOrigin,
 } from '@hearthscale/contract';
 import {
@@ -106,6 +111,7 @@ import type { SessionLogStore } from '@hearthscale/agent';
 import type { SurfaceStore } from './surfaces.ts';
 import { isPermissionLevel, type LevelStore } from './levels.ts';
 import type { ProjectStore } from './projects.ts';
+import { shellPath, Terminals } from './terminal.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -122,6 +128,10 @@ const STORAGE_FLOOR_BYTES = 500 * 1024 * 1024;
 /** Per-stream send queue; on overflow transient frames drop first, then
  *  the stream closes with a `resync` frame. */
 const STREAM_QUEUE_MAX = 256;
+
+/** The most one `POST /terminal/:id/write` carries: a person's keystrokes
+ *  and the block they pasted, never a file. */
+const TERMINAL_WRITE_BYTES = 64 * 1024;
 
 /** The level as the authority line names it: the word the user read on
  *  the control they used. */
@@ -252,6 +262,10 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   const { store, bus, broker } = options;
 
   const active = new Map<string, ActiveTurn>();
+  // The shells this process is the parent of. They die with it: a terminal
+  // that survives a platform restart is deferred until the platform is a
+  // program of its own.
+  const terminals = new Terminals();
   /** Trigger id → the connectors it last deferred on, so a deferral says
    *  so once and repeats only when that set changes. */
   const deferredSchedules = new Map<string, string>();
@@ -878,11 +892,14 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   app.post('/ask/:id', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as Partial<AskAnswer>;
     // A grant riding the answer names a path for the file capabilities and
+    // for `terminal`, whose subject is the folder a shell starts in, and
     // an app for `sessions.spawn`, whose subject is no path to resolve.
     const asked = body.grant;
     const grant =
       asked && typeof asked.path === 'string'
-        ? asked.capability === 'fs.read' || asked.capability === 'fs.write'
+        ? asked.capability === 'fs.read' ||
+          asked.capability === 'fs.write' ||
+          asked.capability === 'terminal'
           ? { path: resolve(asked.path), capability: asked.capability }
           : asked.capability === 'sessions.spawn'
             ? { path: asked.path, capability: asked.capability }
@@ -904,33 +921,47 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   app.get('/grant', (c) => c.json(options.grants.list()));
 
+  // The caller's own label is stored: canon defines it as what the user
+  // was shown, verbatim, and only the surface that drew the words knows
+  // them. A subject is resolved as a path for the file capabilities alone;
+  // every other capability names something that is not one.
   app.post('/grant', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
-      app?: string;
-      path?: string;
+      principal?: Principal;
       capability?: GrantCapability;
+      subject?: string;
+      label?: string;
     };
-    if (typeof body.app !== 'string' || !body.app) {
-      return c.json({ error: 'app is required' }, 400);
+    if (!body.principal || typeof body.principal.kind !== 'string') {
+      return c.json({ error: 'principal is required' }, 400);
     }
-    if (typeof body.path !== 'string' || !body.path) {
-      return c.json({ error: 'path is required' }, 400);
+    if (typeof body.capability !== 'string' || !body.capability) {
+      return c.json({ error: 'capability is required' }, 400);
     }
-    if (body.capability !== 'fs.read' && body.capability !== 'fs.write') {
-      return c.json({ error: 'capability must be fs.read or fs.write' }, 400);
+    if (typeof body.subject !== 'string' || !body.subject) {
+      return c.json({ error: 'subject is required' }, 400);
     }
-    const path = resolve(body.path);
-    const appId = body.app;
-    const label = `${body.capability === 'fs.write' ? 'read and write' : 'read'} ${path}`;
+    if (typeof body.label !== 'string' || !body.label) {
+      return c.json({ error: 'label is required' }, 400);
+    }
+    const file = body.capability === 'fs.read' || body.capability === 'fs.write';
+    const subject = file ? resolve(body.subject) : body.subject;
+    if (file) {
+      try {
+        await stat(subject);
+      } catch {
+        return c.json({ error: 'no such path', subject }, 400);
+      }
+    }
     const grant = {
-      principal: { kind: 'app', id: appId } as Principal,
+      principal: body.principal,
       capability: body.capability,
-      subject: path,
-      label,
+      subject,
+      label: body.label,
       createdAt: new Date().toISOString(),
     };
     if (await options.grants.add(grant)) {
-      await options.authority.append('grant.added', label, { principal: grant.principal });
+      await options.authority.append('grant.added', grant.label, { principal: grant.principal });
       bus.emit({ type: 'grant/changed' });
       bumpCatalog();
     }
@@ -1865,6 +1896,138 @@ ${styles}
     }
   });
 
+  // ---- Terminals: the user's own shell, outside every sandbox ---------
+
+  // The surface that opened a terminal, as it names itself. Ids are the
+  // client's, so a second surface reaching for one is refused rather than
+  // sharing a writer with the first.
+  const holderOf = (principal: Principal): string =>
+    principal.kind === 'core' ? 'core' : `${principal.kind}:${principal.id}`;
+
+  // The window the tab lives in is the app the grant names; the caller is
+  // the surface. The precondition is the install-wide root set — a folder
+  // this install has been shown — and the allowance is a `terminal` grant
+  // on the folder, which one card mints once per app and folder.
+  app.post('/terminal', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      id?: string;
+      app?: string;
+      cwd?: string;
+      cols?: number;
+      rows?: number;
+    };
+    if (typeof body.id !== 'string' || !body.id) return c.json({ error: 'id is required' }, 400);
+    if (typeof body.app !== 'string' || !body.app) return c.json({ error: 'app is required' }, 400);
+    if (typeof body.cwd !== 'string' || !body.cwd) return c.json({ error: 'cwd is required' }, 400);
+    if (!Number.isInteger(body.cols) || !Number.isInteger(body.rows)) {
+      return c.json({ error: 'cols and rows are required' }, 400);
+    }
+    const cols = body.cols as number;
+    const rows = body.rows as number;
+    if (cols < 1 || rows < 1) return c.json({ error: 'cols and rows must be positive' }, 400);
+    const cwd = resolve(body.cwd);
+    const windowApp: Principal = { kind: 'app', id: body.app };
+    let shell: string;
+    try {
+      shell = shellPath();
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+    if (!readInRootSet(cwd)) {
+      void broker.ask('root', windowApp, { path: cwd, want: 'fs.read', shape: 'folder' });
+      return c.json({ error: 'outside-roots', path: cwd }, 403);
+    }
+    if (!options.grants.covers(windowApp, 'terminal', cwd)) {
+      void broker.ask('terminal', windowApp, { path: cwd, shell });
+      return c.json({ error: 'terminal-grant', path: cwd }, 403);
+    }
+    let opened;
+    try {
+      opened = terminals.open({
+        id: body.id,
+        app: body.app,
+        cwd,
+        cols,
+        rows,
+        surface: holderOf(c.get('principal')),
+      });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+    if (!opened.ok) {
+      return c.json(
+        { error: 'terminal.bound', message: 'This terminal is open on another device.' },
+        409,
+      );
+    }
+    return c.json(opened.snapshot);
+  });
+
+  // A byte stream of its own, not the event bus: the bus answers overflow
+  // with a resync, and one `dir /s` would trip it for every surface.
+  app.get('/terminal/:id/stream', (c) => {
+    const id = c.req.param('id');
+    const opening = terminals.snapshot(id);
+    if (!opening) return c.json({ error: 'no such terminal' }, 404);
+    return streamSSE(c, async (stream) => {
+      const queue: TerminalFrame[] = [{ type: 'snapshot', snapshot: opening }];
+      let wake: (() => void) | null = null;
+      let closed = false;
+      const detach = terminals.attach(id, (frame) => {
+        if (closed) return;
+        queue.push(frame);
+        wake?.();
+      });
+      stream.onAbort(() => {
+        closed = true;
+        detach?.();
+        wake?.();
+      });
+      while (!closed) {
+        const next = queue.shift();
+        if (next === undefined) {
+          await new Promise<void>((resolveWake) => {
+            wake = resolveWake;
+          });
+          wake = null;
+          continue;
+        }
+        await stream.writeSSE({ data: JSON.stringify(next) });
+      }
+    });
+  });
+
+  app.post('/terminal/:id/write', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { data?: string };
+    if (typeof body.data !== 'string') return c.json({ error: 'data is required' }, 400);
+    if (Buffer.byteLength(body.data, 'utf8') > TERMINAL_WRITE_BYTES) {
+      return c.json({ error: 'too large' }, 413);
+    }
+    const reached = terminals.write(c.req.param('id'), body.data);
+    if (reached === 'missing') return c.json({ error: 'no such terminal' }, 404);
+    if (reached === 'exited') return c.json({ error: 'terminal.exited' }, 409);
+    return c.json({ ok: true });
+  });
+
+  app.post('/terminal/:id/resize', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { cols?: number; rows?: number };
+    if (!Number.isInteger(body.cols) || !Number.isInteger(body.rows)) {
+      return c.json({ error: 'cols and rows are required' }, 400);
+    }
+    const cols = body.cols as number;
+    const rows = body.rows as number;
+    if (cols < 1 || rows < 1) return c.json({ error: 'cols and rows must be positive' }, 400);
+    const reached = terminals.resize(c.req.param('id'), cols, rows);
+    if (reached === 'missing') return c.json({ error: 'no such terminal' }, 404);
+    if (reached === 'exited') return c.json({ error: 'terminal.exited' }, 409);
+    return c.json({ ok: true });
+  });
+
+  app.delete('/terminal/:id', (c) => {
+    if (!terminals.close(c.req.param('id'))) return c.json({ error: 'no such terminal' }, 404);
+    return c.json({ closed: true });
+  });
+
   // The stream: replay from the durable cursor, then live, with a bounded
   // send queue per stream. A cursor ahead of the writer names a different
   // data root; the client resyncs instead of waiting forever.
@@ -2635,6 +2798,7 @@ ${styles}
         return turn.done?.catch(() => {});
       });
       await Promise.all(stopped);
+      terminals.closeAll();
       await new Promise<void>((resolveClose, reject) => {
         server.close((e) => (e ? reject(e) : resolveClose()));
         // A surface's `GET /event` stream ends only when its socket does,

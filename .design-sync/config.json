@@ -20,6 +20,7 @@
     "Avatar": "src/Typography.tsx",
     "BackGlyph": "src/shell-icons.tsx",
     "BrainGlyph": "src/shell-icons.tsx",
+    "BranchGlyph": "src/shell-icons.tsx",
     "Button": "src/Button.tsx",
     "Card": "src/Card.tsx",
     "Chart": "src/Chart.tsx",
@@ -49,6 +50,7 @@
     "DeleteIcon": "src/icons.tsx",
     "Diagram": "src/Diagram.tsx",
     "DiagramGlyph": "src/shell-icons.tsx",
+    "DiffView": "src/Diff.tsx",
     "DocGlyph": "src/shell-icons.tsx",
     "DotsGlyph": "src/shell-icons.tsx",
     "DownloadButton": "src/DownloadButton.tsx",
@@ -173,6 +175,7 @@
     "SubscriptionGlyph": "src/shell-icons.tsx",
     "SunGlyph": "src/shell-icons.tsx",
     "TableGlyph": "src/shell-icons.tsx",
+    "Terminal": "src/Terminal.tsx",
     "TerminalGlyph": "src/shell-icons.tsx",
     "TextField": "src/TextField.tsx",
     "ThemeRoot": "src/ThemeRoot.tsx",
@@ -218,6 +221,9 @@
     "QuestionCard": {
       "cardMode": "column"
     },
+    "Terminal": {
+      "cardMode": "column"
+    },
     "TimelineCollapse": {
       "cardMode": "column"
     },
@@ -234,6 +240,9 @@
       "cardMode": "column"
     },
     "WorkingStatus": {
+      "cardMode": "column"
+    },
+    "DiffView": {
       "cardMode": "column"
     },
     "Modal": {

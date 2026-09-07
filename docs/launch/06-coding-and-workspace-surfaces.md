@@ -273,6 +273,30 @@ the pinned version, and is proved by running only when Simon runs it. That is th
 shape every macOS and Linux statement in this plan takes: built now, checked as
 far as this machine reaches, and confirmed on the real hardware afterwards.
 
+**Note (2026-09-07): the check passed, so the terminal ships as planned.**
+`node-pty`'s current release is **1.1.0**, and it builds against
+`node-addon-api` 7, so every binary it loads is N-API and no runtime pins it.
+From **one** hoisted install of that release:
+
+- **Windows.** `prebuilds/win32-x64/pty.node` loaded and spawned
+  `powershell.exe` under plain Node 22.16.0 (module ABI 127) and under the
+  shipped Electron 43.4.0's main process (Node 24.18.1, module ABI 148), N-API
+  10 in both. Two runtimes, two module ABIs, one install, no rebuild.
+- **Linux.** The published tarball carries prebuilds for `darwin-arm64`,
+  `darwin-x64`, `win32-arm64` and `win32-x64` and **none for Linux**, so a
+  Linux install compiles `pty.node` from source through the same install
+  script; that one binary is N-API too. Under WSL2 it loaded under plain Node
+  22.23.2 and spawned `$SHELL`. The consequence belongs to plan 10: the machine
+  that builds the AppImage needs a compiler and Python for that install step.
+- **macOS.** `prebuilds/darwin-arm64/pty.node` in the published tarball is a
+  64-bit Mach-O that imports only `napi_*` and exports
+  `node_api_module_get_api_version_v1`, with no V8 symbols at all, and
+  `spawn-helper` sits beside it. Simon proves it by running it.
+- **`spawn-helper` is a macOS-only target** in 1.1.0's `binding.gyp`, and the
+  Linux build produces none, so there is no executable bit to read under WSL2.
+  It is a packaging fact for the two `darwin` prebuilds alone, which is where
+  plan 10 already puts it.
+
 ## Design
 
 ### Both surfaces are host-drawn core panels, because the core owns what they show
@@ -784,6 +808,30 @@ reviewer governs the agent's `bash` tool and never the user's terminal.
    a document glyph, and `resources/THIRD-PARTY-NOTICES.md` is in the packaged
    tree.
 
+   _2026-09-07:_ The notices file already existed: plan 10 slice 4 wrote
+   `apps/desktop/resources/THIRD-PARTY-NOTICES.md`, a table of the programs and
+   libraries an install ships. This slice moves that file to the repository root,
+   keeps its table, adds the verbatim notices under it, and points
+   `extraResources.from` at `../../THIRD-PARTY-NOTICES.md`, which electron-builder
+   resolves against `apps/desktop` the way the config's other `../../` entries are
+   resolved.
+
+   _2026-09-07:_ The pinned `remixicon@4.9.1` declares `Apache-2.0` in its
+   `package.json` and ships the text of the **Remix Icon License v1.0**. The
+   notices file records both and carries the attribution sentence that licence
+   names for itself.
+
+   _2026-09-07:_ `packages/ui/CLASSES.md` is the `hs-*` class list, and a glyph
+   adds no class, so a role has no row there; the ritual's other three steps —
+   the `remix()` call, the regenerated `remix-paths.ts` and the
+   `.design-sync/config.json` entry — are all this mark needs.
+
+   _2026-09-07:_ The panel's mark is `AppIcon`
+   (`apps/desktop/src/renderer/src/appIcons.tsx`), which already fetches an
+   app-served image with the bearer token and falls to a role mark. `Shell.tsx`
+   resolves `panel.icon ?? manifest.icon` where it holds the manifest, and the
+   launcher and the tab strip both draw the result.
+
 2. **The launcher reads the manifest.** [agent]
    *Goal:* `contributes.corePanels` is the switch it was always declared to be,
    so every later slice's manifest edit means something.
@@ -807,6 +855,20 @@ reviewer governs the agent's `bash` tool and never the user's terminal.
    Browser row and `Ctrl+T` gone; remove `"files"` and find the Files row and
    `Ctrl+P` gone; put both back and find them return.
 
+   _2026-09-07:_ The launcher's chips were the literal strings `Ctrl+T` and
+   `Ctrl+P`, not `keyChip`, which is Shell's own helper. Each core kind names its
+   command in the launcher's table and the row reads `bindingOf` and
+   `displayCombo` from `shell/keybindings.ts`, so a rebound command shows its new
+   chip.
+
+   _2026-09-07:_ That table is a `Record<CorePanel, …>` over the manifest union,
+   so a core kind cannot join `contributes.corePanels` without a label, a mark and
+   the title of the tab it opens.
+
+   _2026-09-07:_ `'preview'` stays a `PanelTab.kind`: plan 04 slice 7's artifact
+   card opens one (`Shell.tsx`'s `openArtifact`), and only the `corePanels` union
+   and the schema lose the member.
+
 3. **The patch parser and the diff view.** [agent]
    *Goal:* a unified patch renders in the panel.
    *Changes:* `packages/ui/src/Diff.tsx` (parser, view, row window, sticky
@@ -822,6 +884,25 @@ reviewer governs the agent's `bash` tool and never the user's terminal.
    schemes, collapse and expand a context run, and scroll to the last row of a
    long patch to prove the row window's geometry. No file-reading diff source is
    built here — the one source is `git`, and it lands in slice 4.
+
+   _2026-09-07:_ The cache key is the patch text itself. A `Map` keyed by the
+   string is exact where an fnv1a pair over length and content can collide, and
+   it costs no code; the map holds the last three patches, and `parsePatch`
+   hands back the identical result object for a text it has already read.
+
+   _2026-09-07:_ `<DiffView>`'s `loadFile(path, oldPath)` answers **one** file's
+   text. An unmodified run between two hunks is the same on both sides, so one
+   text fills both gutters; `oldPath` is passed so a rename's source can be
+   resolved by whoever reads the file.
+
+   _2026-09-07:_ Separators are drawn for the run before the first hunk and for
+   every run between hunks. The run after the last hunk has no length until a
+   file is read, so nothing claims one.
+
+   _2026-09-07:_ The `diff` arm draws the "No repository here yet" empty state
+   this plan names above, because `git` is the only source of a patch and it
+   lands in slice 4. `PanelTab.source` is declared here, as the shape of a diff
+   tab, and first read there.
 
 4. **`/vcs/*` and the real diff.** [agent]
    *Goal:* the panel shows the working tree of a repository the user attached.
@@ -891,6 +972,41 @@ reviewer governs the agent's `bash` tool and never the user's terminal.
    afterwards**, which is where `zsh` as `$SHELL`, the packaged unpacked module
    and the signed `.node` are proved. Nothing here waits for that: the code ships
    written, and the signing half sits in plan 10.
+   *Note (2026-09-07):* **where a terminal starts.** The plan says the body
+   carries `cwd` and never says which folder the launcher's row opens in, and
+   the renderer holds no absolute path for a session's workspace — the platform
+   mints that folder and answers only workspace-relative paths. So a terminal
+   tab the launcher opened starts in the **user's own folder**, which every
+   install has already been shown, and `PanelTab.term` records the folder the
+   shell started in on the first attach, which is what a restored tab reopens
+   with.
+   *Note (2026-09-07):* **closing the tab ends the shell.** There is no list
+   route by decision, so a tab is the only way back to a terminal and a tab
+   nobody can reach must not leave a shell running; `closeTab` calls
+   `DELETE /terminal/:id`. "Close the tab and reopen it" is therefore read as
+   detach and re-attach, which is the same code path slice 8 restores through:
+   leaving the session unmounts the body, and returning re-attaches the same id
+   and paints the scrollback from the stream's `snapshot` frame.
+   *Note (2026-09-07):* the scrollback rides the **stream's** first frame and
+   not the `POST /terminal` answer, so output between the open and the attach
+   is neither lost nor drawn twice.
+   *Note (2026-09-07):* the grant's label names the app by its **id** — "A
+   terminal may start in `<folder>` from the ash window" — because the broker
+   records the grant where no display name is in hand, and every other label it
+   writes names the principal the same way.
+   *Note (2026-09-07):* `terminal` joining plan 05's session-less asks is
+   **structural, not a list**: no list of those kinds exists in the code, and an
+   ask raised outside a session never reaches `LevelStore` at all. The route
+   raises its ask with no `sessionId` and reads no level, which is what plan 05
+   states in prose.
+   *Note (2026-09-07):* the panel needs the platform event stream to retry by
+   itself once the card mints the grant, so `Shell.tsx` wraps `RightPanel` in
+   the `PlatformEvents.Provider` it already gives the settings view, and
+   `RightPanel` gains an `appId` prop — the window the tab lives in, which is
+   the app the grant names.
+   *Note (2026-09-07):* `POST /terminal/:id/write` answers **413** over 64 KB
+   and **409 `terminal.exited`** for a shell that has ended, so a keystroke into
+   a dead shell is refused rather than dropped.
 
 7. **Terminal manners.** [agent]
    *Goal:* it behaves like a terminal.
