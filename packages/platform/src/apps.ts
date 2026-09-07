@@ -8,12 +8,12 @@
  * A changed manifest is a changed consent: additions to the consented
  * facts park the app in `needs-review` until the user accepts the diff.
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { fork, type ChildProcess } from 'node:child_process';
 import { existsSync, watch } from 'node:fs';
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import {
   consentedFacts,
   parseAppManifest,
@@ -55,6 +55,7 @@ import type { LevelStore } from './levels.ts';
 import type { ProjectStore } from './projects.ts';
 import type { ProviderRegistry } from './inference.ts';
 import { LocalLog } from './logs.ts';
+import { isInsideAny } from './paths.ts';
 import { HostRpc, type RpcHandler } from './host-rpc.ts';
 import type { SecretStore } from './secrets.ts';
 
@@ -955,6 +956,32 @@ export class AppSupervisor {
    *  subject of any core capability the body reaches. */
   private readonly runningAppCalls = new Map<string, { run: ToolRun; caller: string }>();
 
+  /** Every artifact document a published call raised, by the opaque id
+   *  `GET /artifact/:id` is addressed with. The route answers before the
+   *  bearer token, so the id is the whole authority and neither the path
+   *  nor the caller is ever a parameter of it. One per providing app: its
+   *  panel shows the artifact it last raised. */
+  private readonly artifacts = new Map<
+    string,
+    { path: string; caller: string; provider: string }
+  >();
+
+  /** Whether an app could open this path through `GET /fs/read`: inside
+   *  one of its own granted roots and outside the deny-read set. */
+  private readable(caller: string, path: string): boolean {
+    if (isInsideAny(path, this.options.denyRead)) return false;
+    return this.options.grants.covers({ kind: 'app', id: caller }, 'fs.read', path);
+  }
+
+  /** The artifact behind a document id, re-checked on every load: a root
+   *  revoked since the tool ran stops serving a document already open. */
+  artifact(id: string): { path: string; provider: string } | null {
+    const doc = this.artifacts.get(id);
+    if (!doc) return null;
+    if (!this.readable(doc.caller, doc.path)) return null;
+    return { path: doc.path, provider: doc.provider };
+  }
+
   /** Every tool of an app under its own sandbox is ask-tier (§9). */
   ownSandbox(id: string): boolean {
     return this.records.get(id)?.manifest.sandbox === 'own';
@@ -1595,10 +1622,28 @@ export class AppSupervisor {
       return call.run.file(Buffer.from(params.dataBase64, 'base64'), params.ext);
     });
 
-    on('run.resolve', async (params: { callId: string; handle: string }) => {
+    // An artifact document, named by a published tool and served by the
+    // core. The app names a path and never reads one: the path is
+    // measured against the roots of the app whose session called the
+    // tool, read from the running call and never from a parameter, so
+    // attaching this app's connector widens nothing the caller could not
+    // already open.
+    on('run.artifact', (params: { callId: string; path: string }) => {
       const call = this.runningAppCalls.get(params.callId);
-      if (!call) throw new Error('no running call');
-      return call.run.resolve(params.handle);
+      if (!call) throw new Error('artifact.noCall');
+      const path = resolve(params.path);
+      if (extname(path).toLowerCase() !== '.html') {
+        throw new Error(`artifact.notHtml: an artifact is one .html file, and this is ${path}`);
+      }
+      if (!this.readable(call.caller, path)) {
+        throw new Error(`artifact.outsideRoots: ${call.caller} cannot read ${path}`);
+      }
+      for (const [key, doc] of this.artifacts) {
+        if (doc.provider === id) this.artifacts.delete(key);
+      }
+      const documentId = randomBytes(16).toString('hex');
+      this.artifacts.set(documentId, { path, caller: call.caller, provider: id });
+      return documentId;
     });
 
     return handlers;

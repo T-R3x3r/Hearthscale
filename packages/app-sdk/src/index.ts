@@ -276,6 +276,12 @@ export interface ToolRunContext {
   signal: AbortSignal;
   progress(output: string): void;
   file(data: Uint8Array, ext: string): Promise<{ name: string; token: string }>;
+  /** Raises one `.html` file as an artifact document and answers the id
+   *  `GET /artifact/:id` serves it under. The path is measured against
+   *  the roots of the app whose session called the tool, so a published
+   *  tool names a path its caller could already read and never one of
+   *  its own. */
+  artifact(path: string): Promise<string>;
 }
 
 /** Pairs a declared tool with its body for `ctx.tools.register`. */

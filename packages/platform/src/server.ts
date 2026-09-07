@@ -10,8 +10,8 @@
  * stream is transient; a reconnecting client refetches state instead.
  *
  * Routes (all under the bearer token except the pre-auth GETs `/hello`,
- * `/realm/:id`, `/app/:id/ui/*` and `/ui/*` — the last three load into an
- * app's WebContentsView, which sends no header):
+ * `/realm/:id`, `/artifact/:id`, `/app/:id/ui/*` and `/ui/*` — the last
+ * four load into an app's WebContentsView, which sends no header):
  *   GET  /hello                    { api, instanceId }; the full payload with auth
  *   GET  /app                      the app catalog; enable, disable, revoke, dev-link
  *   DELETE /app/:id                remove the folder; what the app learned survives
@@ -43,6 +43,7 @@
  *   PATCH /connector/:id/tool/:name   { on } — one tool's switch on the connector page
  *   GET  /event?after=             SSE: replay, then live
  *   GET  /app/:id/ui/*             an app's client half, hash-tagged
+ *   GET  /artifact/:id             one `.html` artifact, under its own hashes
  *   POST /app/:id/call             the typed pipe to an app's backend
  *   GET  /fs/list · /fs/read       the panel's file browser; deny-read asks
  *   GET  /vcs/repo?path=           { root, branch }, or that the folder is not one
@@ -147,6 +148,19 @@ const LEVEL_WORDS: Record<PermissionLevel, string> = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ARTIFACT_NAME = /^[0-9a-f]{8}\.[a-z0-9]{1,8}$/;
+
+/** An attribute value as the HTML parser hands it to the script engine:
+ *  character references resolved, which is what a CSP hash is taken over. */
+function htmlText(raw: string): string {
+  return raw
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_m, dec: string) => String.fromCodePoint(Number(dec)))
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
 
 /** How often and how much streamed text accrues before a durable `part`
  *  snapshot is written. */
@@ -346,12 +360,16 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   // document, an app's client-half files and the design-system build load
   // into a WebContentsView, which sends no authorization header. All are
   // already publicly readable content; every call a realm makes afterwards
-  // carries the token the embedder stamped on.
+  // carries the token the embedder stamped on. An artifact document is
+  // framed by a realm and sends no header either; its unguessable id is
+  // minted by the core against the roots of the app that raised it, so
+  // the id is what stands in for the token on that one route.
   const preAuth = (method: string, path: string): boolean =>
     method === 'GET' &&
     (path === '/hello' ||
       path.startsWith('/ui/') ||
       /^\/realm\/[^/]+$/.test(path) ||
+      /^\/artifact\/[0-9a-f]{32}$/.test(path) ||
       /^\/app\/[^/]+\/ui\//.test(path));
   app.use('*', async (c, next) => {
     // A request arriving over an iroh bi-stream carries its principal on
@@ -1728,6 +1746,9 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       "img-src 'self' data:",
       "font-src 'self'",
       `connect-src ${connect}`,
+      // An artifact document is served by this platform and framed by the
+      // panel that raised it; nothing off this origin may be framed.
+      "frame-src 'self'",
     ].join('; ');
     const styles = record.ui.styles ? `<link rel="stylesheet" href="/app/${id}/ui/ui.css">` : '';
     const html = `<!doctype html>
@@ -1739,6 +1760,62 @@ ${styles}
 </head><body><div id="root" class="hs-shell"></div>
 <script type="module">${boot}</script></body></html>`;
     return c.html(html);
+  });
+
+  // One artifact per document: the `.html` file a published tool raised,
+  // served verbatim under a Content-Security-Policy computed over its own
+  // inline scripts. It loads into the raising app's partition, framed by
+  // that app's panel with `sandbox="allow-scripts"`, so the document has
+  // an opaque origin, reaches no bridge and holds no token. The id is
+  // minted by the core against the roots of the app whose session called
+  // the tool, which is why this route answers before authentication: the
+  // id is the whole authority, and it names no path.
+  app.get('/artifact/:id', async (c) => {
+    const doc = apps.artifact(c.req.param('id'));
+    if (!doc) return c.json({ error: 'no such artifact' }, 404);
+    let html: string;
+    try {
+      html = await readFile(doc.path, 'utf8');
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 404);
+    }
+    // A single-file page is inline script by construction, so its own
+    // hashes are the only scripts the document may run; recomputing them
+    // on every load is what lets the file be edited and reloaded. An
+    // `onclick` attribute is inline script too, and a hash reaches one
+    // only beside `'unsafe-hashes'` — which admits this document's own
+    // handler texts and no others.
+    const hashOf = (source: string): string =>
+      `'sha256-${createHash('sha256').update(source, 'utf8').digest('base64')}'`;
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+      .filter((m) => !/\bsrc\s*=/i.test(m[1]))
+      .map((m) => hashOf(m[2]));
+    // The parser resolves character references before the handler is
+    // compiled, so the hash is over the resolved text.
+    const handlers = [
+      ...html.matchAll(/\son[a-z]+\s*=\s*"([^"]*)"|\son[a-z]+\s*=\s*'([^']*)'/gi),
+    ].map((m) => hashOf(htmlText(m[1] ?? m[2])));
+    const scriptSrc = [
+      ...new Set([...scripts, ...handlers, ...(handlers.length > 0 ? ["'unsafe-hashes'"] : [])]),
+    ];
+    // What an artifact may reach is disclosed by the app that raises
+    // artifacts, on the card that enabled it, and not by the app whose
+    // file this is.
+    const record = apps.record(doc.provider);
+    const connect = record?.manifest.disclosures.network ?? [];
+    const csp = [
+      "default-src 'none'",
+      `script-src ${scriptSrc.length > 0 ? scriptSrc.join(' ') : "'none'"}`,
+      "style-src 'unsafe-inline'",
+      'img-src data:',
+      'font-src data:',
+      `connect-src ${connect.length > 0 ? connect.join(' ') : "'none'"}`,
+    ].join('; ');
+    return c.body(html, 200, {
+      'content-type': 'text/html; charset=utf-8',
+      'content-security-policy': csp,
+      'cache-control': 'no-store',
+    });
   });
 
   app.post('/app/:id/call', async (c) => {

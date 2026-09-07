@@ -3,7 +3,7 @@
   "name": "Coding",
   "version": "0.1.0",
   "api": 1,
-  "description": "The reference third-party app: its own tools, its own memory, a diff panel.",
+  "description": "The reference third-party app: its own tools, its own memory, the core panels it places.",
   "disclosures": {
     "network": [],
     "pathsOutsideDataRoot": ["~"]
@@ -32,6 +32,6 @@
   ],
   "contributes": {
     "main": { "title": "Coding", "kind": "core-session" },
-    "panels": [{ "id": "diff", "title": "Diff", "icon": "assets/diff.svg", "offersTo": "*" }]
+    "corePanels": ["files", "diff", "terminal"]
   }
 }

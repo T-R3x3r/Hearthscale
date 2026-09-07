@@ -569,9 +569,13 @@ export class ConnectorSupervisor {
     }
   }
 
+  /** A connector that is not connected offers nothing: the tool list is
+   *  what an agent composes, so it goes with the client. The pins survive
+   *  in the grant store and the next connect adopts them again. */
   private async teardown(r: Runtime): Promise<void> {
     const client = r.client;
     r.client = null;
+    r.tools.clear();
     if (client) await client.close().catch(() => {});
   }
 

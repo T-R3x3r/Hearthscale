@@ -133,7 +133,8 @@ bundled/       First-party apps installed into <data>/apps at boot.
                tools are the authoring surface for the core's own timer.
 examples/
   coding-app/  The reference third-party app: own tools, per-session memory,
-               a diff panel drawn in its own realm.
+               and the core panels it places through contributes.corePanels.
+               It draws no UI of its own.
 tools/
   create-hearthscale-app/
                The scaffolder: the smallest app that runs.

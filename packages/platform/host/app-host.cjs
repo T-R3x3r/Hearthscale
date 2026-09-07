@@ -360,6 +360,7 @@ handlers.set('tool.execute', async ({ name, callId, args, sessionId }) => {
         const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
         return rpc('run.file', { callId, dataBase64: buffer.toString('base64'), ext });
       },
+      artifact: (path) => rpc('run.artifact', { callId, path }),
     };
     const result = await calls.run(callId, () => body(args, run));
     // A published tool may return `{ text, gate }`: the gate names the web

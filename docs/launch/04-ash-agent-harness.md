@@ -1678,6 +1678,58 @@ that app's tool set under its own per-connector grant. Detach it; the tool disap
 Disable the plugin; the connector goes with it, and Ash keeps working without it. Remove
 Ash and confirm the plugin still installs and still serves the other app.
 
+_2026-09-08:_ The document route is `GET /artifact/:id` and it answers **before the bearer
+token**, like `GET /realm/:id`, because the panel frames it and a realm sends no header.
+So the id is the whole authority: the core mints 16 random bytes when the tool runs, holds
+`{ path, caller, provider }` against it, and the URL names neither the path nor the caller.
+A route that took a path and an app id in its query would have been an unauthenticated
+reader of every file the named app can open, which is the token path this slice's review
+asks about.
+
+_2026-09-08:_ The mint is `run.artifact(path)` on the tool run — one host RPC beside
+`run.file`, `ToolRunContext.artifact` in the SDK. It reads the caller from the running
+published call exactly as `ctx.schedule.*` reads its subject (`subjectOf`), so the caller
+is never a parameter, and it applies `GET /fs/read`'s two checks against that caller before
+it answers an id. D-h's "nothing in the app contract changes" holds for the transport, the
+attachment, the grants and the pinning; raising an artifact needed this one member, because
+the plugin cannot mint an unguessable id the core will honour.
+
+_2026-09-08:_ **The `script-src` covers the artifact's inline event handlers too, with
+`'unsafe-hashes'`.** A model writes `<button onclick="…">`, which is inline script that no
+`<script>` hash reaches, so the page drew and the button did nothing — the inert artifact
+D-h set out to prevent, in another form. Every quoted `on*` attribute value is hashed
+beside every inline `<script>` body, character references resolved as the parser resolves
+them, and `'unsafe-hashes'` is added only when the document holds one. Nothing outside that
+one file is admitted.
+
+_2026-09-08:_ The realm CSP gains `frame-src 'self'`: `default-src 'none'` blocked every
+frame, and the artifact document is a frame the panel opens on this platform's own origin.
+The panel's frame carries `sandbox="allow-scripts"` and **not** `allow-same-origin`, so the
+document runs on an opaque origin — `window.hearthscale` is undefined in it, reading
+`window.parent.hearthscale` throws, and `document.cookie` is refused.
+
+_2026-09-08:_ The plugin discloses `network: []`, so an artifact is served
+`connect-src 'none'` and reaches nothing. The disclosure read is the **plugin's**, not the
+calling app's: what an artifact may reach is what the plugin's enable card promised.
+
+_2026-09-08:_ One artifact per providing app. The core drops that app's previous record on
+each mint, so the id a panel last loaded stops resolving, and the plugin's own record —
+`{ id, name, path }` in `ctx.store`, with an `app:artifacts/shown` event — is what the
+panel reads. The panel knows no host app, so a plugin placed in two windows shows the
+artifact it last raised in both.
+
+_2026-09-08:_ `ConnectorSupervisor.teardown` now clears the runtime's tool list.
+`toolsFor` composes from `runtime.tools`, and a disabled app-backed connector kept its
+tools there — so disabling the plugin left `artifact_show` in every attached agent's
+request, calling it only to fail. "The connector's lifetime is the plugin's enablement"
+now holds in the tool set as well as in the connector page's state.
+
+_2026-09-08:_ `.html` renders in the artifact document and in no other model-authored
+surface, confirmed against the code slice 7 landed: `artifactKind` finds `.html` in
+neither map, so a `wrote[]` naming one draws no card, and `previewKind` returns null, so
+the `preview` panel draws nothing for it. The files panel's `file:///` `<webview>` keeps
+`html` in `NATIVE_VIEW_EXTS`, which is D-h's own distinction — a file the person chose.
+
 ---
 
 ## Open questions for Simon

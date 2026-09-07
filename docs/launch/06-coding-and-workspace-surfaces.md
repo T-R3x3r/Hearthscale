@@ -1217,6 +1217,29 @@ reviewer governs the agent's `bash` tool and never the user's terminal.
     made the manifest the switch — and confirm nothing in the repository still
     draws a patch by hand.
 
+    _2026-09-08:_ `examples/coding-app/assets/diff.svg` goes with `ui.js`. Slice 1
+    added it as the mark of the app's own `diff` panel, and with no contributed
+    panel nothing names it; the `assets` folder is deleted with it. The manifest's
+    `description` and `AGENTS.md`'s layout line both said "a diff panel", and both
+    now say what the app is: its own tools, its own memory, and the core panels it
+    places.
+
+    _2026-09-08:_ `tools/create-hearthscale-app` needed no change. Its scaffolded
+    panel is `hello`, which prints one sentence, so it is the smallest app that
+    runs rather than a second diff. `.design-sync/previews/DiffView.tsx` feeds its
+    sample patches to `packages/ui`'s own `DiffView`, so it renders the one
+    implementation rather than repeating it.
+
+    _2026-09-08:_ A `panel.place` grant whose panel the providing app no longer
+    contributes draws nothing and revokes normally. `Shell.tsx`'s `appPanels`
+    resolves each placement to the provider's manifest panel and contributes
+    nothing when the lookup misses, so the launcher has no row for it and a tab
+    restored over it reads "This panel is no longer placed here." The **Panels**
+    section on the host app's settings page is built from what the other enabled
+    apps offer, so a stale placement has no switch there and Permissions' Panels
+    list is where it is dropped — which it does, by subject, leaving the app's
+    other grants alone.
+
 ## Open questions for Simon
 
 **None.** The one question this plan carried on 2026-09-06 — whether the
