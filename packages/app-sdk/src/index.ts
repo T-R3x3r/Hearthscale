@@ -46,6 +46,12 @@ export interface SessionSnapshot extends SessionSummary {
   entries: JsonValue[];
 }
 
+/** How a turn ended and what the assistant said last. */
+export interface TurnResult {
+  text: string;
+  stop: string;
+}
+
 export interface AppEntry {
   kind: string;
   data: JsonValue;
@@ -156,14 +162,16 @@ export interface AppContext {
   sessions?: {
     list(): Promise<SessionSummary[]>;
     open(id: string): Promise<SessionSnapshot>;
-    spawn(o: { app?: string; text: string; parent?: string }): Promise<string>;
+    /** A child session of `parent`, in this app or in `app` — which needs
+     *  the `sessions.spawn` capability and raises the user's card the
+     *  first time. It holds no message; `continue` starts its turn. */
+    spawn(o: { parent: string; app?: string; title?: string }): Promise<string>;
+    /** Posts a message into a child session and starts its turn. */
     continue(id: string, text: string): Promise<void>;
-    wait(id: string): Promise<{ runId: string }>;
+    /** Waits for a child's running turn and answers its final reply. */
+    wait(id: string): Promise<TurnResult>;
     append(id: string, e: AppEntry): Promise<void>;
-    context(id: string): Promise<{ attachments: FileHandleRef[]; entries: AppEntry[] }>;
     onDeleted(fn: (id: string) => void): Disposer;
-    onRewound(fn: (id: string) => void): Disposer;
-    onForked(fn: (source: string, fork: string) => void): Disposer;
   };
   store: {
     get(key: string): Promise<JsonValue | undefined>;

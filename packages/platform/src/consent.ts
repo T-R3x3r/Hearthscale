@@ -152,7 +152,12 @@ export class ConsentBroker {
     ask: Ask,
     grant: { path: string; capability: GrantCapability },
   ): Promise<boolean> {
-    const label = `${grant.capability === 'fs.write' ? 'read and write' : 'read'} ${grant.path}`;
+    // A `sessions.spawn` subject is an app, not a path, so it reads as
+    // what the allowance lets the holder do with it.
+    const label =
+      grant.capability === 'sessions.spawn'
+        ? `start sessions in ${grant.path.replace(/^app:/, '')}`
+        : `${grant.capability === 'fs.write' ? 'read and write' : 'read'} ${grant.path}`;
     const added = await this.options.grants.add({
       principal: ask.principal,
       capability: grant.capability,

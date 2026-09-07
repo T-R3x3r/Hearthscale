@@ -264,9 +264,10 @@ function buildContext(params) {
       list: () => rpc('sessions.list', {}),
       open: (id) => rpc('sessions.open', { id }),
       append: (id, entry) => rpc('sessions.append', { id, ...entry }),
+      spawn: (o) => rpc('sessions.spawn', o),
+      continue: (id, text) => rpc('sessions.continue', { id, text }),
+      wait: (id) => rpc('sessions.wait', { id }),
       onDeleted: (fn) => hook('session.deleted', fn),
-      onRewound: (fn) => hook('session.rewound', fn),
-      onForked: (fn) => hook('session.forked', fn),
     };
   }
   if (has('exec')) {

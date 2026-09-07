@@ -216,11 +216,12 @@ function writeTool(root: string, roots?: () => string[]): Tool {
     root,
     mutating: true,
     outbound: false,
-    async execute(args) {
+    async execute(args, run: ToolRun) {
       const { path, content } = args as { path: string; content: string };
       const target = confine(root, path, roots);
       await mkdir(dirname(target), { recursive: true });
       await atomicWrite(target, content);
+      run.wrote(target);
       return `Wrote ${Buffer.byteLength(content)} bytes to ${target}`;
     },
   };
@@ -255,13 +256,14 @@ function editTool(root: string, roots?: () => string[]): Tool {
     root,
     mutating: true,
     outbound: false,
-    async execute(args) {
+    async execute(args, run: ToolRun) {
       const { path, edits } = args as { path: string; edits: Edit[] };
       const target = confine(root, path, roots);
       const { bom, text } = stripBom(await readFile(target, 'utf8'));
       const ending = detectLineEnding(text);
       const edited = applyEdits(normalizeToLF(text), edits, path);
       await atomicWrite(target, bom + restoreLineEndings(edited, ending));
+      run.wrote(target);
       return `Applied ${edits.length} edit${edits.length === 1 ? '' : 's'} to ${target}`;
     },
   };

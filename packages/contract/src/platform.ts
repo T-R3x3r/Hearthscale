@@ -131,6 +131,9 @@ export interface Ask {
     unsandboxed?: boolean;
     /** An app whose tools run under its own sandbox; the card names it. */
     sandbox?: string;
+    /** A `sessions.spawn` ask: the app the caller would start a session
+     *  in, which runs under that app's own principal and grants. */
+    app?: string;
     /** An `origin.read` ask: the origin whose read raised the card, named
      *  as the example of what the browser profile reaches. The grant the
      *  yes mints covers the app's reads of every site. */
@@ -279,6 +282,8 @@ export interface ToolResultEntry extends TreeEntryBase {
   spill?: string;
   /** Artifacts in `files/` this call produced. */
   files?: string[];
+  /** Absolute paths this call created or changed. */
+  wrote?: string[];
 }
 
 export interface CompactionEntry extends TreeEntryBase {
@@ -413,6 +418,9 @@ export interface SessionHeader {
   app: string;
   api: number;
   forkedFrom?: { session: string; leaf: string };
+  /** The session and the app that spawned this one; absent on a session a
+   *  person started. */
+  spawnedBy?: { session: string; app: string };
 }
 
 /** One session as `GET /session` lists it, served from the index. */
@@ -429,6 +437,8 @@ export interface SessionSummary {
   bytes: number;
   leaf: string | null;
   forkedFrom?: string;
+  /** The parent session, on a session an agent spawned. */
+  spawnedBy?: string;
   project: string | null;
   pinned: boolean;
   archived: boolean;
@@ -449,6 +459,9 @@ export interface SessionHarness {
   budgetTokens: number;
   /** What the core tools and the app's own take, before any connector. */
   mandatoryTokens: number;
+  /** Declared tools this card is too small for, with the parameter count
+   *  each asks for. */
+  withheld: { name: string; minParams: number }[];
   /** Every connector attached to the app, in attachment order, with what
    *  its whole tool group costs and whether it fit. */
   connectors: { id: string; tools: number; tokens: number; admitted: boolean }[];

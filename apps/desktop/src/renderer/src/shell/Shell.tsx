@@ -56,6 +56,7 @@ import {
   TextField,
   Tip,
   TrashGlyph,
+  type ChatIconName,
   type MenuAnchor,
 } from '@hearthscale/ui';
 import {
@@ -80,6 +81,8 @@ import {
   subscribeEvents,
 } from '../api.ts';
 import { AppIcon } from '../appIcons.tsx';
+import { previewKind } from '../artifacts.ts';
+import { baseName } from '../fileIcons.tsx';
 import { AppMainView } from './AppMainView.tsx';
 import { useBrowserDriver } from '../browserDriver.tsx';
 import { ChatView } from './ChatView.tsx';
@@ -125,6 +128,13 @@ function dropFrom(set: Set<string>, id: string): Set<string> {
 }
 
 /** The sidebar's order: pinned rows first, then the manual rank, highest first. */
+/** A parameter count as a person reads it: 100,000,000,000 is 100B. */
+function formatParams(params: number): string {
+  if (params >= 1e12) return `${Math.round(params / 1e11) / 10}T`;
+  if (params >= 1e9) return `${Math.round(params / 1e8) / 10}B`;
+  return `${Math.round(params / 1e5) / 10}M`;
+}
+
 function sortSessions(list: SessionSummary[]): SessionSummary[] {
   return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.rank - a.rank);
 }
@@ -393,6 +403,19 @@ export function Shell() {
     localStorage.setItem('shell:openProjects', JSON.stringify(openProjects));
   }, [openProjects]);
 
+  // The session list carries no spawned session, so the open session's
+  // children are asked for by parent; the sidebar draws them under it.
+  useEffect(() => {
+    if (!selSession) return;
+    void listSessions({ spawnedBy: selSession })
+      .then((rows) =>
+        setSessions((cur) =>
+          sortSessions([...cur, ...rows.filter((row) => !cur.some((s) => s.id === row.id))]),
+        ),
+      )
+      .catch(() => {});
+  }, [selSession]);
+
   // The session switch is a clean cut for the panel too: suppress its
   // width and mount animations for one frame around the change.
   useEffect(() => {
@@ -470,6 +493,22 @@ export function Shell() {
   const settingsPages = settingsHits ? new Set(settingsHits.map((h) => h.page)) : null;
 
   const session = sessions.find((s) => s.id === selSession) ?? null;
+  // The children of the open session, and the marks its app declared for
+  // its own tools: both are the session's app talking about itself.
+  const subagents = useMemo(
+    () =>
+      sessions
+        .filter((s) => s.spawnedBy === selSession)
+        .map((s) => ({ id: s.id, title: s.title, app: s.app, running: running.has(s.id) })),
+    [sessions, selSession, running],
+  );
+  const toolIcons = useMemo(() => {
+    const marks: Record<string, ChatIconName> = {};
+    for (const tool of apps.find((a) => a.manifest.id === selAppId)?.manifest.tools ?? []) {
+      if (tool.icon) marks[tool.name] = tool.icon;
+    }
+    return marks;
+  }, [apps, selAppId]);
   const memKey = selSession ?? `new:${selAppId}`;
   const mem = memory[memKey] ?? {};
   const patchMem = (patch: SessionMemory) =>
@@ -525,6 +564,21 @@ export function Shell() {
         ? { active: panel.tabs[panel.tabs.length - 1].id }
         : {}),
     });
+
+  // A file the agent wrote opens in the panel: `preview` draws what the
+  // files panel cannot, and everything else goes to the files panel's own
+  // viewer, so one extension has one renderer.
+  const openArtifact = (path: string) => {
+    const id = newTabId();
+    patchPanel({
+      open: true,
+      tabs: [
+        ...panel.tabs,
+        { id, kind: previewKind(path) ? 'preview' : 'files', title: baseName(path), path },
+      ],
+      active: id,
+    });
+  };
 
   // A link anywhere in the shell — a chat message, a card — opens in the
   // panel browser, never by navigating the app away. The ref keeps the
@@ -636,6 +690,19 @@ export function Shell() {
   const appName = shellApp?.name ?? selAppId;
   const appLogo = shellApp?.logo;
   const appHasSessions = shellApp?.sessions === 'many';
+
+  /** One app's own mark, wherever a row names an app the rail does not. */
+  const markOf = useCallback(
+    (appId: string) => {
+      const entry = apps.find((a) => a.manifest.id === appId);
+      return entry ? (
+        <AppIcon manifest={entry.manifest} size={14} mark={<PlugGlyph size={14} />} />
+      ) : (
+        <PlugGlyph size={14} />
+      );
+    },
+    [apps],
+  );
 
   const openSession = (id: string) => {
     const s = sessions.find((x) => x.id === id);
@@ -899,6 +966,7 @@ export function Shell() {
               collapsed={collapsed}
               apps={shellApps}
               sessions={sessions}
+              markOf={markOf}
               selectedSession={selSession}
               selected={selected}
               onSessionClick={clickSession}
@@ -1204,7 +1272,10 @@ export function Shell() {
                           openMenu('plus', e);
                         }}
                         onOpenSession={(id) => void openCreated(id)}
+                        onOpenArtifact={openArtifact}
                         forkedFrom={forkedFrom}
+                        subagents={subagents}
+                        toolIcons={toolIcons}
                         onContextPct={setCtxPct}
                         serverAsk={
                           globalAsk ? (
@@ -1488,6 +1559,14 @@ export function Shell() {
                     : `${harness.mandatoryTokens.toLocaleString()} taken by the core and app tools`
                 }
               />
+              {harness.withheld.map((tool) => (
+                <MItem
+                  key={tool.name}
+                  disabled
+                  label={`${tool.name} is not offered here`}
+                  sub={`it asks for a model of ${formatParams(tool.minParams)} parameters`}
+                />
+              ))}
               <MDivider />
             </>
           )}

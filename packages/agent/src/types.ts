@@ -43,6 +43,9 @@ export interface ToolRun {
    *  model sees and what the read tool accepts. A tool never names a path
    *  for its output. */
   file(data: Uint8Array, ext: string): Promise<{ name: string; token: string }>;
+  /** Names an absolute path this call created or changed, so the record
+   *  carries the file itself rather than a sentence about it. */
+  wrote(path: string): void;
   /** Resolves a `file:<handle>` token to an absolute path the core owns. */
   resolve(handle: string): Promise<string | null>;
   /** Records an ask the body raised and the permission level answered.
@@ -70,6 +73,9 @@ export interface Tool {
    *  tools that take a path. The gate reads it, so it decides on the file
    *  the tool opens. */
   root?: string;
+  /** The smallest model the tool is offered on, as a raw parameter count;
+   *  the harness withholds it from a smaller card. */
+  minParams?: number;
   execute(args: unknown, run: ToolRun): Promise<string>;
 }
 

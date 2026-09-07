@@ -78,6 +78,8 @@ export interface SidebarProps {
   onSelectionMove: (appId: string, e: ReactMouseEvent<HTMLElement>) => void;
   onSelectionArchive: () => void;
   onSelectionDelete: () => void;
+  /** One app's own mark, drawn on the subagent rows of that app. */
+  markOf: (appId: string) => ReactNode;
   /** Sessions with a turn running; sessions whose turn finished unseen. */
   running: Set<string>;
   unread: Set<string>;
@@ -97,6 +99,7 @@ export interface SidebarProps {
 }
 
 const SESSION_ROW = 29;
+const SUBAGENT_ROW = 27;
 const PROJECT_ROW = 31;
 const BAR_ROW = 28;
 const DRAG_ARM_PX = 4;
@@ -106,7 +109,8 @@ const EDGE_SCROLL_PX = 24;
 type Row =
   | { kind: 'new-project'; app: string }
   | { kind: 'project'; project: ProjectRecord; open: boolean; count: number }
-  | { kind: 'session'; session: SessionSummary; list: string | null };
+  | { kind: 'session'; session: SessionSummary; list: string | null }
+  | { kind: 'subagent'; session: SessionSummary; list: string | null };
 
 interface DragOver {
   key: string;
@@ -222,22 +226,30 @@ export function Sidebar(props: SidebarProps) {
     if (app.sessions !== 'many') return [];
     const rows: Row[] = [];
     if (props.creatingProject === app.id) rows.push({ kind: 'new-project', app: app.id });
-    const sessions = props.sessions.filter((s) => s.app === app.id);
+    // A spawned session is drawn under its parent, never in the list.
+    const sessions = props.sessions.filter((s) => s.app === app.id && !s.spawnedBy);
+    const push = (session: SessionSummary, list: string | null) => {
+      rows.push({ kind: 'session', session, list });
+      if (props.selectedSession !== session.id) return;
+      for (const child of props.sessions.filter((s) => s.spawnedBy === session.id).sort(byRank)) {
+        rows.push({ kind: 'subagent', session: child, list });
+      }
+    };
     if (app.projects) {
       for (const project of props.projects.filter((p) => p.app === app.id).sort(byRank)) {
         const members = sessions.filter((s) => s.project === project.id).sort(byRank);
         const open = props.openProjects[project.id] ?? false;
         rows.push({ kind: 'project', project, open, count: members.length });
-        if (open)
-          for (const session of members) rows.push({ kind: 'session', session, list: project.id });
+        if (open) for (const session of members) push(session, project.id);
       }
     }
     for (const session of sessions.filter((s) => !s.project).sort(byRank)) {
-      rows.push({ kind: 'session', session, list: null });
+      push(session, null);
     }
     return rows;
   };
-  const heightOf = (row: Row) => (row.kind === 'session' ? SESSION_ROW : PROJECT_ROW);
+  const heightOf = (row: Row) =>
+    row.kind === 'session' ? SESSION_ROW : row.kind === 'subagent' ? SUBAGENT_ROW : PROJECT_ROW;
   const sessionOrder = (rows: Row[]) =>
     rows.flatMap((r) => (r.kind === 'session' ? [r.session.id] : []));
 
@@ -648,6 +660,69 @@ export function Sidebar(props: SidebarProps) {
     );
   };
 
+  /** A child of the open session: its status, its title and the mark of
+   *  the app it runs under. It selects like any other session, because it
+   *  is one. */
+  const renderSubagent = (s: SessionSummary, list: string | null) => {
+    const open = props.selectedSession === s.id;
+    return (
+      <div key={s.id} style={{ display: 'flex', height: SUBAGENT_ROW, alignItems: 'flex-start' }}>
+        <div
+          className={`hs-sessrow hs-hovbox-ink hs-inkmut${open ? ' hs-boxsel' : ''}`}
+          onClick={() => props.onSessionClick(s.id, { shift: false, ctrl: false }, [s.id])}
+          style={{
+            flex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            fontSize: 'var(--fs-sm)',
+            cursor: 'pointer',
+            userSelect: 'none',
+            minWidth: 0,
+            gap: 2,
+            marginLeft: (list ? 14 : 0) + 16,
+          }}
+        >
+          <span
+            style={{
+              display: 'grid',
+              placeItems: 'center',
+              width: 20,
+              height: 26,
+              marginLeft: 4,
+              flex: 'none',
+            }}
+          >
+            <SessionStatusGlyph
+              state={
+                props.running.has(s.id) ? 'working' : props.unread.has(s.id) ? 'unread' : 'rest'
+              }
+            />
+          </span>
+          <span
+            className="hs-stitle"
+            style={{ flex: 1, padding: '0 4px', whiteSpace: 'nowrap', overflow: 'hidden' }}
+          >
+            {s.title}
+          </span>
+          <span
+            title={s.app}
+            style={{
+              display: 'grid',
+              placeItems: 'center',
+              width: 16,
+              height: 16,
+              marginRight: 8,
+              flex: 'none',
+              color: 'var(--mut)',
+            }}
+          >
+            {props.markOf(s.app)}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
   const renderProject = (row: Extract<Row, { kind: 'project' }>, appId: string) => {
     const { project, open, count } = row;
     const pMenuOpen = props.menuProject === project.id;
@@ -928,9 +1003,11 @@ export function Sidebar(props: SidebarProps) {
                               .map((row) =>
                                 row.kind === 'session'
                                   ? renderSession(row.session, row.list, p.id, order)
-                                  : row.kind === 'project'
-                                    ? renderProject(row, p.id)
-                                    : renderNewProject(row.app),
+                                  : row.kind === 'subagent'
+                                    ? renderSubagent(row.session, row.list)
+                                    : row.kind === 'project'
+                                      ? renderProject(row, p.id)
+                                      : renderNewProject(row.app),
                               )}
                             {end < rows.length && (
                               <div style={{ height: total - tops[end], flex: 'none' }} />

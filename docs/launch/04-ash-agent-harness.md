@@ -1531,7 +1531,24 @@ viewer, not `preview`. Ask for a list of five things; confirm it stays in the tr
 and no file is written. Ask it to revise the report; confirm the same path, a second
 `tool_result` carrying it, and the panel showing the new text.
 
-**8. Subagents, and `delegate` into any app. [agent]**
+_2026-09-07:_ The two ceilings ship as **256 MiB per session and 2 GiB per data root**,
+one `const` block in `session/store.ts`, measured over every session's `files/` folder on
+each `saveArtifact` and refused in words the model reads: "the artifact budget for one
+session is 256 MB and this session already holds 256 MB". A session is one conversation's
+pictures and spilled output, and a data root is every conversation on the machine, so the
+root ceiling is eight sessions' worth.
+
+_2026-09-07:_ **A `create_image` picture raises no card.** The image goes to the session's
+`files/` and the `tool_result` names it in `files[]` — §5.6's artifact — so `wrote[]` is
+empty and the transcript draws it inline through `IMAGE_MARKER`, as it always has. The
+card's `NATIVE_VIEW_EXTS` arm belongs to a picture the agent **writes into the workspace**,
+which is what the verification exercised with a `badge.svg`: the card carries the `image`
+mark and opens the files panel's viewer at that path.
+
+_2026-09-07:_ `PanelTab.path` was already there — the tree, a turn's output and an app all
+set it — so the slice adds only the `preview` arm beside it, and `'preview'` joins the
+kind's comment. The panel reads through `GET /fs/read`, which serves the first 256 KiB of
+a file; a rendering artifact past that size is drawn from its head.
 _Goal:_ Ash delegates — to itself or to another app — and the sidebar shows the children.
 _Changes:_ `spawnedBy` on `SessionHeader` and `SessionSummary`; the index column and
 **`FORMAT` 2 → 3** in `session/index-db.ts`; `store.create` signature; `store.list`
@@ -1570,6 +1587,62 @@ from the request, the model never mentions it, and the chip's harness row names 
 and the size it asks for. Switch to a hosted model whose row carries no count; `delegate`
 is in the request and a child session runs on it. Declare an unknown tool-mark name in
 Ash's manifest and confirm the app refuses to install, by name.
+
+_2026-09-07:_ `ctx.sessions.spawn({ parent, app?, title? })` creates the child and carries
+no message; `continue(id, text)` writes the first user entry and starts the turn; `wait(id)`
+answers `{ text, stop }`. The SDK's dead `spawn({ text })` shape would have left `continue`
+with no caller, and this slice implements each of the three or deletes it. `delegate` calls
+all three in that order.
+
+_2026-09-07:_ The app supervisor reaches the turn machinery through one late-bound seam,
+`options.turns.post` and `options.turns.wait`, bound in `boot.ts` to the server's `postTurn`
+and `awaitTurn` exactly as the scheduler's `fire` is: `runSessionTurn` and `appendUserEntry`
+live in `server.ts` and the supervisor is built before the server exists.
+
+_2026-09-07:_ The enable card gains **three** lines, not two. A declared tool is a consented
+fact of its own, so `consentedFacts` emits `tool:delegate:::` beside `uses:sessions` and
+`uses:sessions.spawn`, and the review card names all three.
+
+_2026-09-07:_ Fan-out counts the parent's existing children, not the ones with a turn
+running. `delegate` blocks until its child's turn ends, so a running count never reaches
+four and the cap could never refuse anything.
+
+_2026-09-07:_ The transcript's spawn card is drawn once, at the tail, from the session's
+children — not one card per `delegate` call. Nothing in the log names the child a call
+created: the client learns a child from `GET /session?spawnedBy=<id>`, and putting the id
+into the `tool_result` would be a contract field for the client's benefit alone.
+
+_2026-09-07:_ `POST /ask/:id` admits a `sessions.spawn` grant whose subject is `app:<id>`.
+The route resolves every other subject it takes as a filesystem path, which on this one
+would have made the subject an absolute path ending in `app:coding`, and the broker's
+label reads "start sessions in <app>": the subject of that capability is an app, not a
+path.
+
+_2026-09-07:_ The closed list of transcript role names lives in `packages/contract/src/app.ts`
+as `CHAT_ICON_NAMES`, beside `CORE_TOOL_NAMES`: `parseAppManifest` is the install check and
+`packages/contract` depends on nothing, so it cannot read `packages/ui`'s table or the
+schema file. `app.schema.json` publishes the same names as the `chatIcon` enum, and
+`AppToolDecl.icon` is typed to them.
+
+_2026-09-07:_ The `needs-review` case cannot be produced on a dev-linked app: `devLink`
+accepts the manifest's facts outright, because the dev-link card is the consent. It was
+verified on an installed folder — a copy of Ash's manifest as `ashrev` under the scratch
+root's `apps/`, enabled with the old `uses`, then rewritten with the new one, which parked
+it in `needs-review` with the three lines above.
+
+_2026-09-07:_ The hosted-row and runtime-row cases could not be exercised on this machine
+and are not verified. Every card here is built from a `hearthd` catalogue, and
+`inference.ts`'s `location()` answers `local` or `lan` and never `cloud`, while every other
+provider kind is added as an error record with no models — so no card can carry
+`location: 'cloud'`, and a row with no count that runs on a machine (the one local card
+that states no `params` is the image model) is refused a turn for its kind before the
+harness sees it. The branch that decides both is one line of `admitTools`:
+`card.params === undefined ? card.location === 'cloud' : card.params >= tool.minParams`.
+
+_2026-09-07:_ The depth refusal reaches the model as the tool error `sessions.depth`, but
+the 4-billion-parameter card does not "say so in words": it repeated the same refused call
+430 times until the turn ended in an error. The cap holds; what the model does with a tool
+error is the model's.
 
 **9. Interactive artifacts, as a plugin of Ash's. [agent]**
 _Goal:_ an artifact that runs, and any app can have one.

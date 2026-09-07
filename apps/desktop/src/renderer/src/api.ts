@@ -47,10 +47,15 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const getHello = () => api<PlatformHello>('/hello');
 
-export const listSessions = (options?: { app?: string; archived?: boolean }) => {
+export const listSessions = (options?: {
+  app?: string;
+  archived?: boolean;
+  spawnedBy?: string;
+}) => {
   const query = new URLSearchParams();
   if (options?.app) query.set('app', options.app);
   if (options?.archived) query.set('archived', 'true');
+  if (options?.spawnedBy) query.set('spawnedBy', options.spawnedBy);
   const qs = query.toString();
   return api<SessionSummary[]>(qs ? `/session?${qs}` : '/session');
 };

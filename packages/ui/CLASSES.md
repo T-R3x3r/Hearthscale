@@ -67,6 +67,7 @@ Scopes:
 | `hs-chat-bubble`                         | a user bubble                                            |
 | `hs-unknown-part`                        | a transcript part no registered view claims              |
 | `hs-described-image`                     | an attached picture and the description a model read     |
+| `hs-artifact-card`                       | a file the agent wrote, as a card that opens it          |
 | `hs-live`, `hs-shimmer`, `hs-shimmer-hi` | the live status line, its swept phrase, the bright layer |
 
 ## Documentation

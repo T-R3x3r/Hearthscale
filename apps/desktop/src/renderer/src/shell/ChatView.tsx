@@ -28,6 +28,7 @@ import remarkGfm from 'remark-gfm';
 import { IMAGE_MARKER, isTreeEntry } from '@hearthscale/contract';
 import type { Ask, ChatMessage, PlatformEvent, SessionEntry } from '@hearthscale/contract';
 import {
+  ArtifactCard,
   AttachPlusGlyph,
   ChatIcon,
   ChevronDownGlyph,
@@ -42,8 +43,10 @@ import {
   LockClosedGlyph,
   RetryGlyph,
   SendGlyph,
+  SessionStatusGlyph,
   ShellConfirm,
   UnknownPart,
+  type ArtifactKind,
   type ChatIconName,
 } from '@hearthscale/ui';
 import {
@@ -58,6 +61,7 @@ import {
   sendMessage,
   setLeaf,
 } from '../api.ts';
+import { artifactKind } from '../artifacts.ts';
 import { baseName, SystemIcon, usePictureOf } from '../fileIcons.tsx';
 import { MARKDOWN_COMPONENTS } from '../markdown.tsx';
 import { ComposerMenu } from './ComposerMenu.tsx';
@@ -333,11 +337,12 @@ function toolPhrase(
   name: string,
   args: string,
   done: boolean,
+  declared?: ChatIconName,
 ): { text: string; icon: ChatIconName } {
   const words = wordsFor(name);
   const subject = subjectOf(name, args);
   const word = done ? words.done : words.doing;
-  return { text: subject ? `${word} ${subject}` : word, icon: words.icon };
+  return { text: subject ? `${word} ${subject}` : word, icon: declared ?? words.icon };
 }
 
 function argsOf(args: string): Record<string, unknown> {
@@ -407,11 +412,14 @@ const ACTION_ICON: Record<ToolAction, ChatIconName> = {
   other: 'wrench',
 };
 
-/** One kind of work wears its own mark; mixed work wears the hammer. */
-function summaryIcon(tools: ToolItem[]): ChatIconName {
-  const kinds = new Set(tools.map((tool) => actionOf(tool.name)));
-  const [only] = kinds;
-  return kinds.size === 1 && only ? ACTION_ICON[only] : 'hammer';
+/** One kind of work wears its own mark; mixed work wears the hammer. An
+ *  app's tool wears the mark its manifest declared. */
+function summaryIcon(tools: ToolItem[], declared: Record<string, ChatIconName>): ChatIconName {
+  const marks = new Set(
+    tools.map((tool) => declared[tool.name] ?? ACTION_ICON[actionOf(tool.name)]),
+  );
+  const [only] = marks;
+  return marks.size === 1 && only ? only : 'hammer';
 }
 
 function turnSummary(tools: ToolItem[]): string {
@@ -458,6 +466,8 @@ interface ToolItem {
   result?: string;
   output?: string;
   ms?: number;
+  /** Absolute paths the call created or changed, from its `tool_result`. */
+  wrote?: string[];
 }
 
 /** A picture a prompt carried, with what the model read in its place. */
@@ -532,8 +542,14 @@ export interface ChatViewProps {
   ensureSession: () => Promise<string>;
   /** Opens a session this view created — a fork — in the shell. */
   onOpenSession: (id: string) => void;
+  /** Opens a file the agent wrote in the right panel. */
+  onOpenArtifact: (path: string) => void;
   /** The session this one was forked from, for the line at its top. */
   forkedFrom: { id: string; title: string } | null;
+  /** The subagents this session spawned, in the order they started. */
+  subagents: { id: string; title: string; app: string; running: boolean }[];
+  /** The transcript marks the session's app declares for its own tools. */
+  toolIcons: Record<string, ChatIconName>;
   subscribeTurn: (fn: (event: PlatformEvent) => void) => () => void;
   model?: string;
   /** The resolved model's context window; null draws no ring at all. */
@@ -553,7 +569,7 @@ export interface ChatViewProps {
  *  host-rendered row — never skipped when it carries model context. */
 function turnsFromEntries(entries: SessionEntry[], log: SessionEntry[]): ShellMsg[] {
   const turns: ShellMsg[] = [];
-  const results = new Map<string, { result: string; isError: boolean }>();
+  const results = new Map<string, { result: string; isError: boolean; wrote?: string[] }>();
   // A prompt's work ends with the last reply, result or app entry before
   // the next prompt.
   const workEnd = new Map<string, string>();
@@ -573,7 +589,9 @@ function turnsFromEntries(entries: SessionEntry[], log: SessionEntry[]): ShellMs
   }
   let prompt: string | null = null;
   for (const e of entries) {
-    if (e.type === 'tool_result') results.set(e.callId, { result: e.result, isError: e.isError });
+    if (e.type === 'tool_result') {
+      results.set(e.callId, { result: e.result, isError: e.isError, wrote: e.wrote });
+    }
     if (e.type === 'user') prompt = e.id;
     else if (prompt && (e.type === 'assistant' || e.type === 'tool_result' || e.type === 'app')) {
       workEnd.set(prompt, e.at);
@@ -624,6 +642,7 @@ function turnsFromEntries(entries: SessionEntry[], log: SessionEntry[]): ShellMs
           done: true,
           isError: results.get(call.id)?.isError ?? false,
           result: results.get(call.id)?.result,
+          wrote: results.get(call.id)?.wrote,
         })),
       });
       workedMs = undefined;
@@ -657,6 +676,9 @@ export function ChatView(props: ChatViewProps) {
   const [streamText, setStreamText] = useState('');
   const [liveTools, setLiveTools] = useState<ToolItem[]>([]);
   const [ask, setAsk] = useState<Ask | null>(null);
+  /** Open asks belonging to other sessions, by ask id, so the spawn card
+   *  counts the children waiting on the user. */
+  const [elsewhereAsks, setElsewhereAsks] = useState<Record<string, string>>({});
   const [turnError, setTurnError] = useState<string | null>(null);
   const [openWorked, setOpenWorked] = useState<Record<string, boolean>>({});
   const [openCall, setOpenCall] = useState<Record<string, boolean>>({});
@@ -728,11 +750,18 @@ export function ChatView(props: ChatViewProps) {
     // switch, is still waiting on the server.
     if (props.sessionId) {
       void listAsks()
-        .then((asks) =>
+        .then((asks) => {
           setAsk(
             asks.find((a) => sessionCardKind(a.kind) && a.sessionId === props.sessionId) ?? null,
-          ),
-        )
+          );
+          setElsewhereAsks(
+            Object.fromEntries(
+              asks
+                .filter((a) => a.sessionId && a.sessionId !== props.sessionId)
+                .map((a) => [a.id, a.sessionId as string]),
+            ),
+          );
+        })
         .catch(() => {});
     }
   }, [props.sessionId, resetTurn, loadEntries]);
@@ -742,12 +771,22 @@ export function ChatView(props: ChatViewProps) {
       // Asks are addressed events: a tool ask belonging to this session
       // parks the turn on the card below the transcript.
       if (event.type === 'ask/opened') {
+        const elsewhere = event.ask.sessionId;
+        if (elsewhere && elsewhere !== sessionRef.current) {
+          setElsewhereAsks((open) => ({ ...open, [event.ask.id]: elsewhere }));
+        }
         if (sessionCardKind(event.ask.kind) && event.ask.sessionId === sessionRef.current) {
           setAsk(event.ask);
         }
         return;
       }
       if (event.type === 'ask/closed') {
+        setElsewhereAsks((open) => {
+          if (!(event.askId in open)) return open;
+          const rest = { ...open };
+          delete rest[event.askId];
+          return rest;
+        });
         setAsk((current) => (current && current.id === event.askId ? null : current));
         return;
       }
@@ -811,6 +850,7 @@ export function ChatView(props: ChatViewProps) {
                       done: true,
                       isError: entry.isError,
                       result: entry.result,
+                      wrote: entry.wrote,
                       ms: Date.now() - (t.ms ?? Date.now()),
                     }
                   : t,
@@ -1133,16 +1173,21 @@ export function ChatView(props: ChatViewProps) {
 
   const answer = async (allow: boolean, grantPath?: string) => {
     if (!ask) return;
-    await answerAsk(ask.id, {
-      allow,
-      ...(grantPath && { grant: { path: grantPath, capability: 'fs.write' as const } }),
-    });
+    // Allowing a session in another app is itself the durable allowance:
+    // its subject is the app the card named.
+    const grant =
+      allow && ask.kind === 'sessions.spawn' && ask.facts.app
+        ? { path: `app:${ask.facts.app}`, capability: 'sessions.spawn' as const }
+        : grantPath
+          ? { path: grantPath, capability: 'fs.write' as const }
+          : null;
+    await answerAsk(ask.id, { allow, ...(grant && { grant }) });
     setAsk(null);
   };
 
   const runningTool = [...liveTools].reverse().find((t) => !t.done);
   const activity = runningTool
-    ? toolPhrase(runningTool.name, runningTool.arguments, false)
+    ? toolPhrase(runningTool.name, runningTool.arguments, false, props.toolIcons[runningTool.name])
     : { text: 'Thinking', icon: 'brain' as ChatIconName };
 
   const toggleWorked = useCallback(
@@ -1209,6 +1254,8 @@ export function ChatView(props: ChatViewProps) {
         openCall={openCall}
         onToggleCall={toggleCall}
         onFork={locked ? null : () => void fork(turn.id)}
+        onOpenArtifact={props.onOpenArtifact}
+        toolIcons={props.toolIcons}
       />
     );
   };
@@ -1263,6 +1310,13 @@ export function ChatView(props: ChatViewProps) {
             <ThreadPrimitive.Messages>
               {({ message }) => renderTurn(message.id)}
             </ThreadPrimitive.Messages>
+            {props.subagents.length > 0 && (
+              <SpawnCard
+                subagents={props.subagents}
+                waiting={new Set(Object.values(elsewhereAsks))}
+                onOpen={props.onOpenSession}
+              />
+            )}
             {ask && (
               <PermissionAsk
                 ask={ask}
@@ -1898,6 +1952,8 @@ const AssistantTurn = memo(function AssistantTurn({
   openCall,
   onToggleCall,
   onFork,
+  onOpenArtifact,
+  toolIcons,
 }: {
   turn: ShellMsg;
   /** When the live turn started; null for a settled one. */
@@ -1909,6 +1965,8 @@ const AssistantTurn = memo(function AssistantTurn({
   onToggleCall: (id: string) => void;
   /** Forks a new session from this reply; null while the turn runs. */
   onFork: (() => void) | null;
+  onOpenArtifact: (path: string) => void;
+  toolIcons: Record<string, ChatIconName>;
 }) {
   const tools = turn.tools;
   const timed = turn.running ? startedAt !== null : turn.workedMs !== undefined;
@@ -1941,6 +1999,7 @@ const AssistantTurn = memo(function AssistantTurn({
               key={tool.callId}
               tool={tool}
               sessionId={sessionId}
+              icon={toolIcons[tool.name]}
               open={openCall[tool.callId] ?? false}
               onToggle={() => onToggleCall(tool.callId)}
             />
@@ -1968,7 +2027,7 @@ const AssistantTurn = memo(function AssistantTurn({
                 flex: 'none',
               }}
             >
-              <ChatIcon name={summaryIcon(tools)} />
+              <ChatIcon name={summaryIcon(tools, toolIcons)} />
             </span>
             <span className="hs-inkmut" style={{ fontSize: 'var(--fs-md)', userSelect: 'none' }}>
               {turnSummary(tools)}
@@ -2000,6 +2059,7 @@ const AssistantTurn = memo(function AssistantTurn({
                   key={tool.callId}
                   tool={tool}
                   sessionId={sessionId}
+                  icon={toolIcons[tool.name]}
                   open={openCall[tool.callId] ?? false}
                   onToggle={() => onToggleCall(tool.callId)}
                 />
@@ -2012,6 +2072,19 @@ const AssistantTurn = memo(function AssistantTurn({
               <SessionImage key={tool.callId} sessionId={sessionId} name={marker[1]} />
             ) : null;
           })}
+          {tools.flatMap((tool) =>
+            (tool.wrote ?? []).map((path) => {
+              const kind = artifactKind(path);
+              return kind ? (
+                <WrittenFile
+                  key={`${tool.callId}:${path}`}
+                  path={path}
+                  kind={kind}
+                  onOpen={onOpenArtifact}
+                />
+              ) : null;
+            }),
+          )}
         </div>
       )}
       {turn.text && (
@@ -2075,15 +2148,18 @@ const AssistantTurn = memo(function AssistantTurn({
 function ToolLine({
   tool,
   sessionId,
+  icon,
   open,
   onToggle,
 }: {
   tool: ToolItem;
   sessionId: string;
+  /** The mark the app declared for this tool, where it declared one. */
+  icon?: ChatIconName;
   open: boolean;
   onToggle: () => void;
 }) {
-  const phrase = toolPhrase(tool.name, tool.arguments, tool.done);
+  const phrase = toolPhrase(tool.name, tool.arguments, tool.done, icon);
   if (!tool.done) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -2238,6 +2314,38 @@ function MonoBlock({ label, text }: { label: string; text: string }) {
 
 /** An image the specialist produced, fetched with the bearer token (an
  *  <img src> cannot carry it) and shown from an object URL. */
+/** A file the turn wrote, as a card that opens it. The size comes from the
+ *  same silent-read route the panel reads the bytes through, so the card
+ *  states what is on disc rather than what the tool's sentence claimed. */
+function WrittenFile({
+  path,
+  kind,
+  onOpen,
+}: {
+  path: string;
+  kind: ArtifactKind;
+  onOpen: (path: string) => void;
+}) {
+  const [size, setSize] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    setSize(undefined);
+    void fetch(`${window.hearthscale.harnessUrl}/fs/read?path=${encodeURIComponent(path)}`, {
+      headers: { authorization: `Bearer ${window.hearthscale.token}` },
+    })
+      .then((res) => (res.ok ? (res.json() as Promise<{ size: number }>) : null))
+      .then((read) => setSize(read?.size));
+  }, [path]);
+  return (
+    <ArtifactCard
+      kind={kind}
+      name={baseName(path)}
+      title={path}
+      size={size}
+      onClick={() => onOpen(path)}
+    />
+  );
+}
+
 function SessionImage({ sessionId, name }: { sessionId: string; name: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -2272,6 +2380,90 @@ function SessionImage({ sessionId, name }: { sessionId: string; name: string }) 
   );
 }
 
+/** The children this session started: one card, the roster is the
+ *  sidebar's. It counts the ones still working and the ones waiting on an
+ *  answer, and a name opens that session. */
+function SpawnCard({
+  subagents,
+  waiting,
+  onOpen,
+}: {
+  subagents: { id: string; title: string; app: string; running: boolean }[];
+  waiting: Set<string>;
+  onOpen: (id: string) => void;
+}) {
+  const live = subagents.filter((child) => child.running).length;
+  const needs = subagents.filter((child) => waiting.has(child.id)).length;
+  return (
+    <div
+      style={{
+        margin: '8px 0 2px',
+        padding: '11px 14px',
+        borderRadius: 'var(--r-card)',
+        border: 'var(--bw) solid var(--cardb)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span
+          style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 'var(--fs-pip)',
+            letterSpacing: '0.12em',
+            color: 'var(--mut)',
+          }}
+        >
+          {subagents.length === 1 ? '1 SUBAGENT' : `${subagents.length} SUBAGENTS`}
+        </span>
+        <span style={{ flex: 1 }} />
+        {live > 0 && (
+          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>{live} working</span>
+        )}
+        {needs > 0 && (
+          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text)' }}>{needs} needs you</span>
+        )}
+      </div>
+      {subagents.map((child) => (
+        <div
+          key={child.id}
+          className="hs-hovbox-ink hs-inkmut"
+          onClick={() => onOpen(child.id)}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '3px 4px',
+            borderRadius: 'var(--r-row)',
+            cursor: 'pointer',
+            userSelect: 'none',
+          }}
+        >
+          <SessionStatusGlyph state={child.running ? 'working' : 'rest'} />
+          <span
+            style={{
+              flex: 1,
+              minWidth: 0,
+              fontSize: 'var(--fs-row)',
+              color: 'var(--text)',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {child.title}
+          </span>
+          {waiting.has(child.id) && (
+            <span style={{ fontSize: 'var(--fs-cap)', color: 'var(--mut)' }}>needs you</span>
+          )}
+          <span style={{ fontSize: 'var(--fs-cap)', color: 'var(--dim)' }}>{child.app}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** The ask kinds that park a card below this session's transcript: the
  *  tool and sandbox gates, the browser-profile gate (§7.11), the connector
  *  gate, and any app-declared kind (`app:<id>/<kind>`) such as the browser
@@ -2282,6 +2474,7 @@ function sessionCardKind(kind: string): boolean {
     kind === 'sandbox.violation' ||
     kind === 'origin.read' ||
     kind === 'connector.use' ||
+    kind === 'sessions.spawn' ||
     kind.startsWith('app:')
   );
 }
@@ -2309,10 +2502,12 @@ function PermissionAsk({
   const violation = ask.kind === 'sandbox.violation';
   const origin = ask.kind === 'origin.read' ? (ask.facts.origin ?? '') : null;
   const connector = ask.kind === 'connector.use' ? (ask.facts.connector ?? '') : null;
+  /** A `sessions.spawn` ask: the app the agent would work through. */
+  const spawnApp = ask.kind === 'sessions.spawn' ? (ask.facts.app ?? '') : null;
   /** An app-declared ask (`app:<id>/<kind>`): the app that raised it. */
   const appAsk = ask.kind.startsWith('app:') ? ask.kind.slice(4).split('/')[0] : null;
   /** The kinds with no sentence of their own take the gate's own. */
-  const plain = origin === null && connector === null && !appAsk;
+  const plain = origin === null && connector === null && spawnApp === null && !appAsk;
   const who = ask.principal.kind === 'app' ? ask.principal.id : 'The agent';
   const review = ask.facts.review ?? null;
   const denied = [...(ask.facts.paths ?? []), ...(ask.facts.hosts ?? [])];
@@ -2329,21 +2524,23 @@ function PermissionAsk({
       ? 'PERMISSION · YOUR BROWSER PROFILE'
       : connector !== null
         ? 'PERMISSION · CONNECTOR'
-        : appAsk
-          ? `THE ${appAsk.toUpperCase()} APP ASKS`
-          : violation
-            ? ask.facts.notPreChecked
-              ? 'PERMISSION · NOT PRE-CHECKED'
-              : 'PERMISSION · SANDBOX'
-            : ask.facts.denyRead
-              ? 'PERMISSION · PROTECTED PATH'
-              : tool === 'write' || tool === 'edit'
-                ? 'PERMISSION · FILE WRITE'
-                : tool === 'bash'
-                  ? ask.facts.unsandboxed
-                    ? 'PERMISSION · RUN COMMAND (UNSANDBOXED)'
-                    : 'PERMISSION · RUN COMMAND'
-                  : `PERMISSION · ${tool.toUpperCase()}`;
+        : spawnApp !== null
+          ? 'PERMISSION · ANOTHER APP'
+          : appAsk
+            ? `THE ${appAsk.toUpperCase()} APP ASKS`
+            : violation
+              ? ask.facts.notPreChecked
+                ? 'PERMISSION · NOT PRE-CHECKED'
+                : 'PERMISSION · SANDBOX'
+              : ask.facts.denyRead
+                ? 'PERMISSION · PROTECTED PATH'
+                : tool === 'write' || tool === 'edit'
+                  ? 'PERMISSION · FILE WRITE'
+                  : tool === 'bash'
+                    ? ask.facts.unsandboxed
+                      ? 'PERMISSION · RUN COMMAND (UNSANDBOXED)'
+                      : 'PERMISSION · RUN COMMAND'
+                    : `PERMISSION · ${tool.toUpperCase()}`;
   return (
     <div
       style={{
@@ -2382,6 +2579,13 @@ function PermissionAsk({
             {who} wants to use <span style={chip}>{tool}</span> from the{' '}
             <span style={chip}>{connector}</span> connector. Allowing covers every tool of that
             connector from now on.
+          </>
+        )}
+        {spawnApp !== null && (
+          <>
+            {who} wants to run part of this work in the <span style={chip}>{spawnApp}</span> app.
+            The session it starts runs under that app, with that app's own permissions. Allowing
+            covers every session it starts there from now on.
           </>
         )}
         {appAsk && <>{ask.facts.argumentsText ?? 'The app asks for your go-ahead.'}</>}

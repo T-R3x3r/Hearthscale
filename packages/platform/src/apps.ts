@@ -23,6 +23,7 @@ import {
   type PlatformEvent,
   type Principal,
   type SessionEntry,
+  type UserOrigin,
 } from '@hearthscale/contract';
 import {
   bashTool,
@@ -74,6 +75,13 @@ const CRASH_LIMIT = 3;
 
 const ACTIVATE_TIMEOUT_MS = 5_000;
 const TOOL_TIMEOUT_MS = 120_000;
+
+/** How far and how wide an agent may spawn. The children share one engine
+ *  slot, so they serialise and the person waits through all of them: a
+ *  subagent starts none of its own, and four is what one wait holds. */
+const SPAWN_FANOUT = 4;
+const SPAWN_DEPTH_ERROR = 'sessions.depth';
+const SPAWN_FANOUT_ERROR = 'sessions.fanout';
 
 interface AgentSpec {
   layers: {
@@ -162,6 +170,13 @@ export interface AppSupervisorOptions {
   sandbox: CoreSandbox;
   scheduler: Scheduler;
   projects: ProjectStore;
+  /** Driving one session's turn, which belongs to the server: `post`
+   *  writes the message and starts the turn, `wait` answers the reply the
+   *  turn ended on. */
+  turns: {
+    post: (sessionId: string, text: string, origin: UserOrigin) => Promise<void>;
+    wait: (sessionId: string) => Promise<{ text: string; stop: string }>;
+  };
   /** The deny-read set, which the file kit's `find` never walks into. */
   denyRead: string[];
 }
@@ -856,6 +871,7 @@ export class AppSupervisor {
       // lower them.
       mutating: manifestDecl?.mutating ?? declared.mutating,
       outbound: manifestDecl?.outbound ?? declared.outbound,
+      ...(manifestDecl?.minParams !== undefined && { minParams: manifestDecl.minParams }),
       origin: 'app',
       execute: async (args: unknown, run: ToolRun) => {
         const callId = `${record.manifest.id}:${Math.random().toString(16).slice(2, 10)}`;
@@ -1208,6 +1224,80 @@ export class AppSupervisor {
         this.options.emit({ type: 'entry', sessionId: params.id, seq: entry.seq, entry });
       },
     );
+
+    /** A child of one of this app's sessions, whatever app it runs under:
+     *  the spawner drives it, the target app owns what it does. */
+    const subagentOf = (childId: string) => {
+      const child = this.options.store.summary(childId);
+      const parent = child?.spawnedBy ? this.options.store.summary(child.spawnedBy) : null;
+      if (!child || !parent || parent.app !== id) {
+        throw new Error('capability.denied: not this app’s subagent');
+      }
+      return child;
+    };
+
+    on('sessions.spawn', async (params: { parent: string; app?: string; title?: string }) => {
+      if (!uses.has('sessions.spawn')) throw new Error('capability.denied: sessions.spawn');
+      const parent = sessionOwned(params.parent);
+      if (parent.spawnedBy) {
+        throw new Error(`${SPAWN_DEPTH_ERROR}: a subagent cannot start another one`);
+      }
+      const siblings = this.options.store.list({ spawnedBy: params.parent }).length;
+      if (siblings >= SPAWN_FANOUT) {
+        throw new Error(
+          `${SPAWN_FANOUT_ERROR}: a session runs at most ${SPAWN_FANOUT} subagents, and this one has ${siblings}`,
+        );
+      }
+      const target = params.app ?? id;
+      if (target !== id) {
+        const record = this.records.get(target);
+        if (!record?.enabled) throw new Error(`no enabled app "${target}"`);
+        const subject = `app:${target}`;
+        const held = this.options.grants
+          .list()
+          .some(
+            (g) =>
+              g.principal.kind === 'app' &&
+              g.principal.id === id &&
+              g.capability === 'sessions.spawn' &&
+              g.subject === subject,
+          );
+        if (!held) {
+          const resolution = await this.options.broker.ask(
+            'sessions.spawn',
+            principal,
+            { app: target },
+            params.parent,
+          );
+          if (!resolution?.answer.allow) {
+            throw new Error(`the user did not allow a session in "${target}"`);
+          }
+        }
+      }
+      const child = await this.options.store.create(target, {
+        spawnedBy: { session: params.parent, app: id },
+      });
+      if (params.title) {
+        await this.options.store.append(child, {
+          type: 'title',
+          title: params.title.slice(0, 200),
+        } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+      }
+      this.options.emit({ type: 'session/created', sessionId: child });
+      return child;
+    });
+
+    on('sessions.continue', async (params: { id: string; text: string }) => {
+      if (!uses.has('sessions.spawn')) throw new Error('capability.denied: sessions.spawn');
+      subagentOf(params.id);
+      await this.options.turns.post(params.id, params.text, { agent: id });
+    });
+
+    on('sessions.wait', async (params: { id: string }) => {
+      if (!uses.has('sessions.spawn')) throw new Error('capability.denied: sessions.spawn');
+      subagentOf(params.id);
+      return this.options.turns.wait(params.id);
+    });
 
     on(
       'ask',

@@ -100,6 +100,7 @@ export { WebSearchCard, type WebSearchCardProps, type WebSearchSource } from './
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';
 export { Diagram, type DiagramProps } from './Diagram.js';
 export { Chart, type ChartProps } from './Chart.js';
+export { ArtifactCard, type ArtifactCardProps, type ArtifactKind } from './ArtifactCard.js';
 export { ChatBubble } from './Message.js';
 export { HearthPulse, type HearthPulseProps, type PulseVariant } from './HearthPulse.js';
 export {
@@ -210,6 +211,9 @@ export {
   CursorGlyph,
   ScrollGlyph,
   ImageGlyph,
+  TableGlyph,
+  DiagramGlyph,
+  ChartGlyph,
   ForkGlyph,
   SessionStatusGlyph,
   ProjectGlyph,

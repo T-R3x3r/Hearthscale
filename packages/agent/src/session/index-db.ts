@@ -9,7 +9,7 @@ import { rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { SessionSummary } from '@hearthscale/contract';
 
-const FORMAT = 2;
+const FORMAT = 3;
 
 export interface SessionRow extends SessionSummary {
   lastSeq: number;
@@ -68,6 +68,7 @@ export class SessionIndex {
           last_seq INTEGER NOT NULL,
           leaf TEXT,
           forked_from TEXT,
+          spawned_by TEXT,
           project TEXT,
           pinned INTEGER NOT NULL,
           archived INTEGER NOT NULL,
@@ -91,14 +92,15 @@ export class SessionIndex {
   upsertSession(row: SessionRow): void {
     this.db
       .prepare(
-        `INSERT INTO session (id, app, title, preview, model, created_at, updated_at, entries, bytes, last_seq, leaf, forked_from, project, pinned, archived, rank)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO session (id, app, title, preview, model, created_at, updated_at, entries, bytes, last_seq, leaf, forked_from, spawned_by, project, pinned, archived, rank)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            app = excluded.app, title = excluded.title, preview = excluded.preview,
            model = excluded.model, updated_at = excluded.updated_at,
            entries = excluded.entries, bytes = excluded.bytes,
            last_seq = excluded.last_seq, leaf = excluded.leaf,
-           forked_from = excluded.forked_from, project = excluded.project,
+           forked_from = excluded.forked_from, spawned_by = excluded.spawned_by,
+           project = excluded.project,
            pinned = excluded.pinned, archived = excluded.archived, rank = excluded.rank`,
       )
       .run(
@@ -114,6 +116,7 @@ export class SessionIndex {
         row.lastSeq,
         row.leaf,
         row.forkedFrom ?? null,
+        row.spawnedBy ?? null,
         row.project,
         row.pinned ? 1 : 0,
         row.archived ? 1 : 0,
@@ -152,10 +155,23 @@ export class SessionIndex {
   }
 
   /** Archived sessions are listed only when asked for; the order is the
-   *  sidebar's — pinned first, then the manual rank, highest first. */
-  list(options?: { app?: string; updatedAfter?: string; archived?: boolean }): SessionRow[] {
+   *  sidebar's — pinned first, then the manual rank, highest first. A
+   *  spawned session is listed only when a parent is named, or `null`
+   *  asks for every one of them. */
+  list(options?: {
+    app?: string;
+    updatedAfter?: string;
+    archived?: boolean;
+    spawnedBy?: string | null;
+  }): SessionRow[] {
     const where: string[] = ['archived = ?'];
     const args: (string | number)[] = [options?.archived ? 1 : 0];
+    if (options?.spawnedBy === undefined) where.push('spawned_by IS NULL');
+    else if (options.spawnedBy === null) where.push('spawned_by IS NOT NULL');
+    else {
+      where.push('spawned_by = ?');
+      args.push(options.spawnedBy);
+    }
     if (options?.app) {
       where.push('app = ?');
       args.push(options.app);
@@ -214,6 +230,7 @@ function toRow(row: Record<string, unknown>): SessionRow {
     lastSeq: Number(row.last_seq),
     leaf: (row.leaf as string | null) ?? null,
     forkedFrom: (row.forked_from as string | null) ?? undefined,
+    spawnedBy: (row.spawned_by as string | null) ?? undefined,
     project: (row.project as string | null) ?? null,
     pinned: row.pinned === 1,
     archived: row.archived === 1,

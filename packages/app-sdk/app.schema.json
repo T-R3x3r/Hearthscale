@@ -136,6 +136,11 @@
             "description": "A consented fact; registration cannot lower it."
           },
           "timeoutMs": { "type": "number" },
+          "minParams": {
+            "type": "number",
+            "description": "The smallest model this tool is offered on, as a raw parameter count: a 4-billion-parameter model reads 4022458880. The harness withholds the tool below it."
+          },
+          "icon": { "$ref": "#/$defs/chatIcon" },
           "grantable": {
             "type": "object",
             "required": ["capability", "subjectFrom"],

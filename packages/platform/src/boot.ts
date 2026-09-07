@@ -269,6 +269,18 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       sandbox,
       scheduler,
       projects,
+      // An app drives its subagent's turns through the server, bound with
+      // the scheduler's fire once the server exists.
+      turns: {
+        post: (sessionId, text, origin) => {
+          if (!serverRef) throw new Error('the session server is not up yet');
+          return serverRef.postTurn(sessionId, text, origin);
+        },
+        wait: (sessionId) => {
+          if (!serverRef) throw new Error('the session server is not up yet');
+          return serverRef.awaitTurn(sessionId);
+        },
+      },
       denyRead,
     });
     appsRef = apps;

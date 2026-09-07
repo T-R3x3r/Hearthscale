@@ -227,6 +227,12 @@ export const CursorGlyph = remix('cursor', 'cursor-fill');
 export const ScrollGlyph = remix('scroll', 'expand-up-down-line');
 /** An image. @category Icons */
 export const ImageGlyph = remix('image', 'image-fill');
+/** Rows and columns: a spreadsheet, a CSV. @category Icons */
+export const TableGlyph = remix('table', 'table-fill');
+/** A diagram: boxes joined by lines. @category Icons */
+export const DiagramGlyph = remix('diagram', 'flow-chart');
+/** A chart: bars on an axis. @category Icons */
+export const ChartGlyph = remix('chart', 'bar-chart-fill');
 /** Fork: one line that splits in two. @category Icons */
 export const ForkGlyph = remix('fork', 'git-fork-fill');
 /** File-tree twisty. @category Icons */

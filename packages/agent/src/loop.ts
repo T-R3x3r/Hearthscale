@@ -47,6 +47,7 @@ export type TurnStep =
       result: string;
       isError: boolean;
       files?: string[];
+      wrote?: string[];
     }
   | {
       type: 'finished';
@@ -168,7 +169,7 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnStep> {
     for (const call of calls) {
       const tool = tools.find((t) => t.definition.name === call.name);
 
-      let outcome: { result: string; isError: boolean; files?: string[] };
+      let outcome: { result: string; isError: boolean; files?: string[]; wrote?: string[] };
       const args = parseArguments(call);
       if (!tool) {
         outcome = { result: `no such tool: ${call.name}`, isError: true };
@@ -212,6 +213,7 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnStep> {
         result: outcome.result,
         isError: outcome.isError,
         ...(outcome.files?.length && { files: outcome.files }),
+        ...(outcome.wrote?.length && { wrote: outcome.wrote }),
       };
       messages.push({ role: 'tool', content: outcome.result, toolCallId: call.id });
     }
@@ -220,7 +222,7 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnStep> {
 
 /** Runs one tool body, bridging its update callback and the consent
  *  records it raises into the step stream, and collecting the artifacts
- *  it wrote. */
+ *  it saved and the paths it wrote. */
 async function* execute(
   tool: { execute(args: unknown, run: ToolRun): Promise<string> },
   args: unknown,
@@ -228,8 +230,12 @@ async function* execute(
   sessionId: string,
   artifacts: TurnArtifacts,
   signal: AbortSignal,
-): AsyncGenerator<TurnStep, { result: string; isError: boolean; files?: string[] }> {
+): AsyncGenerator<
+  TurnStep,
+  { result: string; isError: boolean; files?: string[]; wrote?: string[] }
+> {
   const files: string[] = [];
+  const wrote: string[] = [];
   let update: string | null = null;
   let wake: (() => void) | null = null;
   let settled = false;
@@ -245,6 +251,9 @@ async function* execute(
       const saved = await artifacts.save(data, ext);
       files.push(saved.name);
       return saved;
+    },
+    wrote: (path) => {
+      wrote.push(path);
     },
     resolve: (handle) => artifacts.resolve(handle),
     consent: (record) => {
@@ -280,7 +289,7 @@ async function* execute(
     wake = null;
   }
   const outcome = await running;
-  return { ...outcome, ...(files.length && { files }) };
+  return { ...outcome, ...(files.length && { files }), ...(wrote.length && { wrote }) };
 }
 
 /** Sentinel for a call whose arguments do not parse. */

@@ -16,13 +16,18 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   AttachPlusGlyph,
   BackGlyph,
+  Chart,
   ChevronDownGlyph,
   CloseGlyph,
+  Diagram,
   DocGlyph,
   ExpandGlyph,
+  EyeGlyph,
   FolderGlyph,
   ForwardGlyph,
   GlobeGlyph,
@@ -39,22 +44,24 @@ import {
   TreeChevronGlyph,
   TuneGlyph,
 } from '@hearthscale/ui';
+import { previewKind } from '../artifacts.ts';
 import { baseName, primeIcons, SystemIcon } from '../fileIcons.tsx';
+import { MARKDOWN_COMPONENTS } from '../markdown.tsx';
 import { registerDrivenWebview, type DrivenWebview } from '../browserDriver.tsx';
 import { RegisterHistory, usePanelHistory, type PanelHistory } from '../panelHistory.ts';
 import { RealmSlot } from './AppMainView.tsx';
 
 export interface PanelTab {
   id: string;
-  /** 'browser' | 'files' | an app panel tab id. */
+  /** 'browser' | 'files' | 'preview' | an app panel tab id. */
   kind: string;
   title: string;
   url?: string;
   /** The page's own favicon, once it reports one. */
   icon?: string;
-  /** The file a files tab has open, which is what names it and what the
-   *  strip draws its icon from. Anything that opens a file into the panel
-   *  — the tree, a turn's output, an app — sets this. */
+  /** The file a files or preview tab has open, which is what names it and
+   *  what the strip draws its icon from. Anything that opens a file into
+   *  the panel — the tree, a turn's output, an app — sets this. */
   path?: string;
   /** The tab is agent-driven (§7.11): the strip marks it, so navigation
    *  the user did not do is never anonymous. */
@@ -309,6 +316,7 @@ export function RightPanel({
       ) : (
         <DocGlyph size={13} />
       );
+    if (tab.kind === 'preview') return <EyeGlyph size={13} />;
     return <DocGlyph size={13} />;
   };
 
@@ -520,6 +528,8 @@ export function RightPanel({
                     onAttach={onAttach}
                     onFileMenu={onFileMenu}
                   />
+                ) : tab.kind === 'preview' ? (
+                  <PreviewTab tab={tab} />
                 ) : (
                   (() => {
                     const match = /^app:([a-z0-9-]+)\/(.+)$/.exec(tab.kind);
@@ -1356,6 +1366,164 @@ function useRowWindow(at: string) {
   return [box, span] as const;
 }
 
+/** Why `GET /fs/read` refused, in the words the panel shows. Both refusals
+ *  raise a card in the session, so approving one lets a retry read. */
+function refusedBecause(error: string | undefined): string {
+  return error === 'deny-read'
+    ? 'This path holds credentials or another program’s secrets.'
+    : 'This file is outside every folder you have granted.';
+}
+
+/** A file the harness would not read, and the way to open it. */
+function RefusedRead({ path, reason }: { path: string; reason: string }) {
+  return (
+    <div style={{ flex: 1, display: 'grid', placeItems: 'center', padding: '0 24px' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 8,
+          textAlign: 'center',
+        }}
+      >
+        <LockClosedGlyph size={20} style={{ color: 'var(--mut)' }} />
+        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--text)' }}>{baseName(path)}</span>
+        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)', lineHeight: 1.5 }}>
+          {reason} Approve the card in the chat to open it.
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** A CSV's rows, with quoted fields kept whole and the doubled quote inside
+ *  one read as a single character. */
+function csvRows(text: string): string[][] {
+  const rows: string[][] = [[]];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch !== '"') field += ch;
+      else if (text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else quoted = false;
+      continue;
+    }
+    if (ch === '"') quoted = true;
+    else if (ch === ',') {
+      rows[rows.length - 1].push(field);
+      field = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      rows[rows.length - 1].push(field);
+      field = '';
+      rows.push([]);
+    } else field += ch;
+  }
+  rows[rows.length - 1].push(field);
+  return rows.filter((row) => row.some((cell) => cell !== ''));
+}
+
+/** A CSV as the table it is: the first row is the header. */
+function CsvTable({ text }: { text: string }) {
+  const rows = csvRows(text);
+  const [head, ...body] = rows;
+  if (!head) return null;
+  const cell: CSSProperties = {
+    padding: '5px 10px',
+    borderBottom: 'var(--bw) solid var(--line)',
+    textAlign: 'left',
+    whiteSpace: 'nowrap',
+  };
+  return (
+    <table style={{ borderCollapse: 'collapse', fontSize: 'var(--fs-row)', color: 'var(--text)' }}>
+      <thead>
+        <tr>
+          {head.map((name, i) => (
+            <th key={i} style={{ ...cell, color: 'var(--mut)', fontWeight: 'var(--fw-med)' }}>
+              {name}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {body.map((row, r) => (
+          <tr key={r}>
+            {head.map((_, c) => (
+              <td key={c} style={cell}>
+                {row[c] ?? ''}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** The preview view: what the files panel cannot draw — markdown through the
+ *  transcript's own component map, a CSV as a table, and Mermaid and
+ *  Vega-Lite through the two renderers a fence uses. The bytes come from the
+ *  silent-read route, so the panel sees exactly what the tree would. */
+function PreviewTab({ tab }: { tab: PanelTab }) {
+  const path = tab.path;
+  const [read, setRead] = useState<{ text?: string; denied?: string } | null>(null);
+
+  useEffect(() => {
+    if (!path) return;
+    let live = true;
+    setRead(null);
+    void (async () => {
+      const res = await fetch(
+        `${window.hearthscale.harnessUrl}/fs/read?path=${encodeURIComponent(path)}`,
+        { headers: { authorization: `Bearer ${window.hearthscale.token}` } },
+      );
+      const body = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
+      if (!live) return;
+      setRead(res.ok ? { text: body.text ?? '' } : { denied: refusedBecause(body.error) });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [path]);
+
+  if (!path) return null;
+  if (read?.denied) return <RefusedRead path={path} reason={read.denied} />;
+  const kind = previewKind(path);
+  const text = read?.text;
+  return (
+    <div
+      className="hs-rview hs-scroll"
+      style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '14px 18px' }}
+    >
+      {text === undefined ? null : kind === 'doc' ? (
+        <div
+          className="hs-md"
+          style={{
+            fontSize: 'var(--chat-size)',
+            lineHeight: 'var(--chat-lh)',
+            color: 'var(--text)',
+          }}
+        >
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+            {text}
+          </ReactMarkdown>
+        </div>
+      ) : kind === 'table' ? (
+        <CsvTable text={text} />
+      ) : kind === 'diagram' ? (
+        <Diagram source={text} />
+      ) : kind === 'chart' ? (
+        <Chart spec={text} />
+      ) : null}
+    </div>
+  );
+}
+
 /** The Files view: the workspace tree on the right, a preview on the left,
  *  served by the harness's silent-read routes. */
 function FilesTab({
@@ -1451,14 +1619,7 @@ function FilesTab({
       setPreview((await res.json()) as typeof preview);
     } else if (res.status === 403) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
-      setPreview({
-        path,
-        size: 0,
-        denied:
-          body.error === 'deny-read'
-            ? 'This path holds credentials or another program’s secrets.'
-            : 'This file is outside every folder you have granted.',
-      });
+      setPreview({ path, size: 0, denied: refusedBecause(body.error) });
     }
   };
 
@@ -1580,25 +1741,7 @@ function FilesTab({
         >
           {preview ? (
             preview.denied ? (
-              <div style={{ flex: 1, display: 'grid', placeItems: 'center', padding: '0 24px' }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 8,
-                    textAlign: 'center',
-                  }}
-                >
-                  <LockClosedGlyph size={20} style={{ color: 'var(--mut)' }} />
-                  <span style={{ fontSize: 'var(--fs-row)', color: 'var(--text)' }}>
-                    {baseName(preview.path)}
-                  </span>
-                  <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)', lineHeight: 1.5 }}>
-                    {preview.denied} Approve the card in the chat to open it.
-                  </span>
-                </div>
-              </div>
+              <RefusedRead path={preview.path} reason={preview.denied} />
             ) : preview.native ? (
               // Keyed by path so a new file mounts a fresh guest; a changed
               // src on a live webview restarts navigation mid-load.

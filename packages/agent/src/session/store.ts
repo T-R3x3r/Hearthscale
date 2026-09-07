@@ -57,6 +57,13 @@ interface Marks {
 /** How long a transcript stays resident after its last read or append. */
 export const SESSION_IDLE_MS = 120_000;
 
+/** The artifact ceilings, measured over the `files/` folders: what one
+ *  session may hold, and what every session in one data root may hold
+ *  together. A save that would cross either is refused. */
+const ARTIFACT_BUDGET = { session: 256 * 1024 * 1024, root: 2 * 1024 * 1024 * 1024 };
+
+const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
+
 type ImagePart = Extract<EntryPart, { kind: 'image' }>;
 
 export interface ModelViewOptions {
@@ -202,6 +209,7 @@ export class SessionLogStore {
       lastSeq: last?.seq ?? 0,
       leaf: state.leaf,
       forkedFrom: state.header.forkedFrom?.session,
+      spawnedBy: state.header.spawnedBy?.session,
       project: state.filing?.project ?? null,
       pinned: state.filing?.pinned ?? false,
       archived: state.filing?.archived ?? false,
@@ -209,7 +217,13 @@ export class SessionLogStore {
     };
   }
 
-  async create(app: string, forkedFrom?: { session: string; leaf: string }): Promise<string> {
+  async create(
+    app: string,
+    origin?: {
+      forkedFrom?: { session: string; leaf: string };
+      spawnedBy?: { session: string; app: string };
+    },
+  ): Promise<string> {
     const id = uuidv7();
     const header: SessionHeader = {
       type: 'session',
@@ -218,7 +232,8 @@ export class SessionLogStore {
       createdAt: new Date().toISOString(),
       app,
       api: this.api,
-      ...(forkedFrom && { forkedFrom }),
+      ...(origin?.forkedFrom && { forkedFrom: origin.forkedFrom }),
+      ...(origin?.spawnedBy && { spawnedBy: origin.spawnedBy }),
     };
     const bytes = await createLog(this.dir(id), header);
     const state = buildState(header, [], bytes);
@@ -227,7 +242,14 @@ export class SessionLogStore {
     return id;
   }
 
-  list(options?: { app?: string; updatedAfter?: string; archived?: boolean }): SessionSummary[] {
+  /** The sessions a surface lists. A spawned session is left out unless
+   *  its parent is named, or `spawnedBy: null` asks for every one. */
+  list(options?: {
+    app?: string;
+    updatedAfter?: string;
+    archived?: boolean;
+    spawnedBy?: string | null;
+  }): SessionSummary[] {
     return this.index.list(options).map(toSummary);
   }
 
@@ -484,14 +506,49 @@ export class SessionLogStore {
     return null;
   }
 
+  /** What the session's own `files/` holds and what every session's
+   *  `files/` holds in this data root, in bytes. */
+  private async artifactBytes(id: string): Promise<{ session: number; root: number }> {
+    const held = async (dir: string): Promise<number> => {
+      let bytes = 0;
+      for (const name of await readdir(dir).catch(() => [])) {
+        const info = await stat(join(dir, name)).catch(() => null);
+        if (info?.isFile()) bytes += info.size;
+      }
+      return bytes;
+    };
+    let session = 0;
+    let root = 0;
+    for (const entry of await readdir(this.root, { withFileTypes: true }).catch(() => [])) {
+      if (!entry.isDirectory()) continue;
+      const bytes = await held(this.filesDir(entry.name));
+      root += bytes;
+      if (entry.name === id) session = bytes;
+    }
+    return { session, root };
+  }
+
   /** Writes one artifact into the session's `files/`; the handle is the
-   *  8-hex basename, so the mapping needs no store of its own. */
+   *  8-hex basename, so the mapping needs no store of its own. Both
+   *  ceilings are measured first, and a save that crosses either is
+   *  refused in words the model reads. */
   async saveArtifact(
     id: string,
     data: Uint8Array,
     ext: string,
   ): Promise<{ name: string; handle: string }> {
     if (!/^[a-z0-9]{1,8}$/.test(ext)) throw new Error(`invalid artifact extension "${ext}"`);
+    const bytes = await this.artifactBytes(id);
+    if (bytes.session + data.byteLength > ARTIFACT_BUDGET.session) {
+      throw new Error(
+        `the artifact budget for one session is ${megabytes(ARTIFACT_BUDGET.session)} and this session already holds ${megabytes(bytes.session)}; delete artifacts or continue in a new session`,
+      );
+    }
+    if (bytes.root + data.byteLength > ARTIFACT_BUDGET.root) {
+      throw new Error(
+        `the artifact budget for this data root is ${megabytes(ARTIFACT_BUDGET.root)} and its sessions already hold ${megabytes(bytes.root)}; delete sessions or their artifacts`,
+      );
+    }
     const handle = shortId();
     const name = `${handle}.${ext}`;
     await mkdir(this.filesDir(id), { recursive: true });
@@ -514,8 +571,7 @@ export class SessionLogStore {
     const outOfTree = state.entries.filter((e) => e.type === 'title' || e.type === 'settings');
 
     const forkId = await this.create(state.header.app, {
-      session: id,
-      leaf: tip ?? '',
+      forkedFrom: { session: id, leaf: tip ?? '' },
     });
     // Fresh entry ids re-chain the copied path; the source's own entries
     // are never touched.

@@ -22,6 +22,34 @@ export const CORE_TOOL_NAMES = new Set(['read', 'write', 'edit', 'find', 'bash',
 export const APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 export const APP_TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 
+/** The transcript's mark roles, the closed list a tool declaration names
+ *  one of: the names `packages/app-sdk/app.schema.json` publishes as
+ *  `chatIcon` and `packages/ui/src/chat-icons.tsx` draws. */
+export const CHAT_ICON_NAMES = [
+  'back',
+  'brain',
+  'camera',
+  'check',
+  'chevron-down',
+  'alert',
+  'clock',
+  'code',
+  'eye',
+  'globe',
+  'hammer',
+  'image',
+  'keyboard',
+  'click',
+  'scroll',
+  'search',
+  'pen',
+  'terminal',
+  'wrench',
+  'x',
+] as const;
+
+export type ChatIconRole = (typeof CHAT_ICON_NAMES)[number];
+
 /** What the enable-time card shows, machine-checked afterwards: `network`
  *  becomes the app realm's `connect-src` and the sandbox network policy; a
  *  root request outside `pathsOutsideDataRoot` is refused before a card is
@@ -38,6 +66,12 @@ export interface AppToolDecl {
   mutating: boolean;
   outbound: boolean;
   timeoutMs?: number;
+  /** The smallest model the tool is offered on, as the raw parameter
+   *  count a catalogue row states. The harness withholds the tool from a
+   *  card below it. */
+  minParams?: number;
+  /** The transcript's mark for this tool, by role name. */
+  icon?: ChatIconRole;
   /** Names the argument the core compares against an existing grant. */
   grantable?: { capability: string; subjectFrom: string };
 }
@@ -296,6 +330,18 @@ export function parseAppManifest(value: unknown): AppManifest {
       seen.add(tool.name);
       if (typeof tool.mutating !== 'boolean' || typeof tool.outbound !== 'boolean') {
         throw new Error(`tool "${tool.name}" must declare "mutating" and "outbound"`);
+      }
+      if (
+        tool.minParams !== undefined &&
+        (typeof tool.minParams !== 'number' || tool.minParams <= 0)
+      ) {
+        throw new Error(`tool "${tool.name}" has a "minParams" that is not a parameter count`);
+      }
+      // The mark is a name from a closed list, resolved against the table
+      // the client ships, so an unknown one is refused here rather than
+      // missing at draw time.
+      if (tool.icon !== undefined && !CHAT_ICON_NAMES.includes(tool.icon)) {
+        throw new Error(`tool "${tool.name}" names an unknown mark "${String(tool.icon)}"`);
       }
     }
   }

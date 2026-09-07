@@ -68,6 +68,7 @@ import {
   type Principal,
   type SessionEntry,
   type SessionHarness,
+  type UserOrigin,
 } from '@hearthscale/contract';
 import {
   maybeCompact,
@@ -208,6 +209,12 @@ export interface PlatformServer {
     heartbeat?: boolean;
     namedSession?: string;
   }): Promise<{ sessionId: string } | void>;
+  /** Writes one message into a session and runs its turn; the path an app
+   *  drives a subagent on. */
+  postTurn(sessionId: string, text: string, origin: UserOrigin): Promise<void>;
+  /** Waits for a session's running turn and answers the reply it ended
+   *  on. */
+  awaitTurn(sessionId: string): Promise<{ text: string; stop: string }>;
   close(): Promise<void>;
 }
 
@@ -240,6 +247,22 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (!turn) return;
     turn.controller.abort();
     await turn.done?.catch(() => {});
+  };
+
+  /** A session's children, archived ones included. */
+  const childrenOf = (id: string) => [
+    ...store.list({ spawnedBy: id, archived: false }),
+    ...store.list({ spawnedBy: id, archived: true }),
+  ];
+
+  /** Removes a session and the children it spawned, in one operation: a
+   *  child is reachable through its parent alone, and one left behind
+   *  counts against the session and artifact budgets from nowhere. */
+  const removeSession = async (id: string): Promise<void> => {
+    for (const child of childrenOf(id)) await removeSession(child.id);
+    await stopTurn(id);
+    await store.delete(id);
+    bus.emit({ type: 'session/deleted', sessionId: id });
   };
 
   const sandboxCaps = await options.sandbox.probe();
@@ -474,11 +497,16 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     return c.json(store.summary(id), 201);
   });
 
+  // A spawned session is a child of the session that started it and is
+  // listed only when one is asked for; `?spawnedBy=` with no id asks for
+  // every child there is.
   app.get('/session', (c) => {
     const appId = c.req.query('app');
     const updatedAfter = c.req.query('updatedAfter');
     const archived = c.req.query('archived') === 'true';
-    return c.json(store.list({ app: appId, updatedAfter, archived }));
+    const parent = c.req.query('spawnedBy');
+    const spawnedBy = parent === undefined ? undefined : parent === '' ? null : parent;
+    return c.json(store.list({ app: appId, updatedAfter, archived, spawnedBy }));
   });
 
   app.delete('/session', async (c) => {
@@ -488,11 +516,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       ...store.list({ app: appId, archived: false }),
       ...store.list({ app: appId, archived: true }),
     ];
-    for (const row of doomed) {
-      await stopTurn(row.id);
-      await store.delete(row.id);
-      bus.emit({ type: 'session/deleted', sessionId: row.id });
-    }
+    for (const row of doomed) await removeSession(row.id);
     return c.json({ deleted: doomed.length });
   });
 
@@ -717,6 +741,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       params: card.params ?? null,
       budgetTokens: admitted.budgetTokens,
       mandatoryTokens: admitted.mandatoryTokens,
+      withheld: admitted.withheld,
       connectors: admitted.connectors,
     } satisfies SessionHarness);
   });
@@ -768,16 +793,28 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
         rank,
       } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
       emitEntry(id, entry);
+      // A child follows its parent out of the list and back into it: it
+      // is reachable through the parent alone.
+      if (archived !== summary.archived) {
+        for (const child of childrenOf(id)) {
+          const filed = await store.append(child.id, {
+            type: 'filing',
+            project: child.project,
+            pinned: child.pinned,
+            archived,
+            rank: child.rank,
+          } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+          emitEntry(child.id, filed);
+          bus.emit({ type: 'session/updated', sessionId: child.id });
+        }
+      }
     }
     bus.emit({ type: 'session/updated', sessionId: id });
     return c.json(store.summary(id));
   });
 
   app.delete('/session/:id', async (c) => {
-    const id = c.req.param('id');
-    await stopTurn(id);
-    await store.delete(id);
-    bus.emit({ type: 'session/deleted', sessionId: id });
+    await removeSession(c.req.param('id'));
     return c.json({ deleted: true });
   });
 
@@ -817,13 +854,20 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   app.post('/ask/:id', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as Partial<AskAnswer>;
+    // A grant riding the answer names a path for the file capabilities and
+    // an app for `sessions.spawn`, whose subject is no path to resolve.
+    const asked = body.grant;
+    const grant =
+      asked && typeof asked.path === 'string'
+        ? asked.capability === 'fs.read' || asked.capability === 'fs.write'
+          ? { path: resolve(asked.path), capability: asked.capability }
+          : asked.capability === 'sessions.spawn'
+            ? { path: asked.path, capability: asked.capability }
+            : null
+        : null;
     const answer: AskAnswer = {
       allow: body.allow === true,
-      ...(body.grant &&
-        typeof body.grant.path === 'string' &&
-        (body.grant.capability === 'fs.read' || body.grant.capability === 'fs.write') && {
-          grant: { path: resolve(body.grant.path), capability: body.grant.capability },
-        }),
+      ...(grant && { grant }),
       ...(typeof body.connector === 'string' && { connector: body.connector }),
     };
     const principal = c.get('principal');
@@ -1235,11 +1279,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       ...store.list({ app: id, archived: false }),
       ...store.list({ app: id, archived: true }),
     ];
-    for (const row of rows) {
-      await stopTurn(row.id);
-      await store.delete(row.id);
-      bus.emit({ type: 'session/deleted', sessionId: row.id });
-    }
+    for (const row of rows) await removeSession(row.id);
     await apps.removeLeftover(id);
     bumpCatalog();
     return c.json({ removed: true, sessions: rows.length });
@@ -1781,7 +1821,7 @@ ${styles}
     appId: string,
     text: string,
     attach: string[],
-    origin: 'user' | 'steer' | 'scheduler' | 'heartbeat',
+    origin: UserOrigin,
     by: Principal,
   ): Promise<SessionEntry> {
     const parts: EntryPart[] = [];
@@ -2187,6 +2227,7 @@ ${styles}
                 result: step.result,
                 isError: step.isError,
                 ...(step.files?.length && { files: step.files }),
+                ...(step.wrote?.length && { wrote: step.wrote }),
               });
               break;
             case 'finished':
@@ -2309,6 +2350,37 @@ ${styles}
     return { sessionId };
   }
 
+  /** Writes one message into a session and starts its turn. A spawning
+   *  app drives its subagent through here, so a child's turn runs on the
+   *  same path a person's message does. */
+  async function postTurn(sessionId: string, text: string, origin: UserOrigin): Promise<void> {
+    const summary = store.summary(sessionId);
+    if (!summary) throw new Error('no such session');
+    if (active.get(sessionId)) throw new Error('the session is already running a turn');
+    const agent = await apps.agent(summary.app, sessionId).catch(() => null);
+    if (!agent) throw new Error(`app-disabled: ${summary.app}`);
+    if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) throw new Error('storage.full');
+    const by: Principal =
+      typeof origin === 'object' ? { kind: 'app', id: origin.agent } : { kind: 'core' };
+    await appendUserEntry(sessionId, agent.id, text, [], origin, by);
+    const turn: ActiveTurn = { controller: new AbortController(), queue: [] };
+    active.set(sessionId, turn);
+    turn.done = runSessionTurn(sessionId, agent, turn);
+  }
+
+  /** The reply a session's turn ended on, once it has stopped writing. */
+  async function awaitTurn(sessionId: string): Promise<{ text: string; stop: string }> {
+    await active.get(sessionId)?.done?.catch(() => {});
+    const path = await store.leafPath(sessionId);
+    const last = [...path].reverse().find((entry) => entry.type === 'assistant');
+    if (!last || last.type !== 'assistant') throw new Error('the session holds no reply');
+    const text = last.parts
+      .map((part) => (part.kind === 'text' ? part.text : ''))
+      .join('')
+      .trim();
+    return { text: text || (last.error ?? ''), stop: last.stop };
+  }
+
   const server = await new Promise<ServerType>((resolveServer) => {
     const s = serve({ fetch: app.fetch, port: options.port, hostname: '127.0.0.1' }, () =>
       resolveServer(s),
@@ -2321,6 +2393,8 @@ ${styles}
     port,
     http: server,
     runScheduled,
+    postTurn,
+    awaitTurn,
     close: () =>
       new Promise((resolveClose, reject) => {
         for (const turn of active.values()) turn.controller.abort();

@@ -5,7 +5,9 @@
  * tools plus the app's own — clears the floor by itself, and what remains
  * is the connector budget. A connector's tool group rides whole or not at
  * all, so the model never sees half a server, and a group that does not fit
- * is dropped while the walk continues to the next one.
+ * is dropped while the walk continues to the next one. A tool that
+ * declares a model size larger than the card's leaves before any of that
+ * is measured.
  */
 import type { ResolvedCard, Tool } from '@hearthscale/agent';
 
@@ -26,6 +28,9 @@ export interface Admission {
   tools: Tool[];
   budgetTokens: number;
   mandatoryTokens: number;
+  /** Declared tools the card is too small for, and the size each asks
+   *  for. They are withheld before anything is measured. */
+  withheld: { name: string; minParams: number }[];
   connectors: HarnessConnector[];
   /** Set when the mandatory block alone is over budget; the turn does not
    *  run. */
@@ -52,7 +57,20 @@ export function admitTools(tools: Tool[], card: ResolvedCard): Admission {
   const mandatory: Tool[] = [];
   let mandatoryTokens = 0;
   const groups = new Map<string, Tool[]>();
+  const withheld: { name: string; minParams: number }[] = [];
   for (const tool of tools) {
+    // A size the card cannot meet withholds the tool before anything is
+    // measured. A card that states no count is above the bar where it is
+    // hosted — no vendor publishes one — and below it where it runs on a
+    // machine, whose own file always states its size.
+    if (tool.minParams !== undefined) {
+      const large =
+        card.params === undefined ? card.location === 'cloud' : card.params >= tool.minParams;
+      if (!large) {
+        withheld.push({ name: tool.definition.name, minParams: tool.minParams });
+        continue;
+      }
+    }
     const id = tool.origin === 'connector' ? tool.connector : undefined;
     if (id === undefined) {
       mandatory.push(tool);
@@ -68,6 +86,7 @@ export function admitTools(tools: Tool[], card: ResolvedCard): Admission {
       tools: [],
       budgetTokens,
       mandatoryTokens,
+      withheld,
       connectors: [],
       refusal:
         `The core and app tools need ~${mandatoryTokens} tokens of definitions, but only ` +
@@ -87,5 +106,5 @@ export function admitTools(tools: Tool[], card: ResolvedCard): Admission {
     }
     connectors.push({ id, tools: group.length, tokens, admitted: fits });
   }
-  return { tools: admitted, budgetTokens, mandatoryTokens, connectors, refusal: null };
+  return { tools: admitted, budgetTokens, mandatoryTokens, withheld, connectors, refusal: null };
 }
