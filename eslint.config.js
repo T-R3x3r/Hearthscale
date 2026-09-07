@@ -14,8 +14,12 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/target/**',
-      // electron-vite's build output.
+      // electron-vite's build output, the landing's prerender output, and the
+      // client's staged resources tree (links to built output and copied
+      // programs, filled by tools/release/stage-resources.mjs).
       'apps/desktop/out/**',
+      '**/dist-ssr/**',
+      'apps/desktop/resources/**',
       '**/*.timestamp-*.mjs',
       '.ds-sync/**',
       '.design-sync/**',
@@ -83,8 +87,9 @@ export default tseslint.config(
     },
   },
   {
-    // The CLI's bin wrapper and the scaffolder: plain Node ES modules.
-    files: ['apps/*/bin/*.mjs', 'tools/*/*.mjs'],
+    // The CLI's bin wrapper and its bundle step, the scaffolder and the
+    // release tools: plain Node ES modules.
+    files: ['apps/*/bin/*.mjs', 'apps/*/build.mjs', 'tools/*/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
