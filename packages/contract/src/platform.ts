@@ -177,6 +177,17 @@ export type EntryPart =
        *  `files/`; an artifact carries none — its handle is its basename.
        *  Resolved and read by the core alone. */
       path?: string;
+    }
+  | {
+      kind: 'image';
+      /** The opaque handle the core resolves, and the key a description
+       *  entry names. */
+      handle: string;
+      name: string;
+      /** The absolute path of the picture on the platform machine. */
+      path: string;
+      /** The `image/*` type the data URL carries. */
+      mediaType: string;
     };
 
 /** What started a user entry. */
@@ -341,6 +352,25 @@ export interface PartEntry extends EntryBase {
   text: string;
 }
 
+/** Why an image carries no description. */
+export type DescriptionFailure = 'vision_model_absent' | 'engine_failed' | 'timed_out' | 'over_cap';
+
+/** Out of tree; latest wins per `handle`. What a chat model that takes no
+ *  image parts reads in place of one: the vision model's own words, or the
+ *  reason there are none. Derived and untrusted, like a compaction
+ *  summary — an image can carry an instruction, and here it becomes text.
+ *  Reprocessing appends another, and the newest is the one in force. */
+export interface DescriptionEntry extends EntryBase {
+  type: 'description';
+  /** The image part this describes. */
+  handle: string;
+  /** The vision model that wrote it; null when none did. */
+  model: string | null;
+  /** The description; null when none could be made. */
+  text: string | null;
+  reason?: DescriptionFailure;
+}
+
 export type SessionEntry =
   | UserEntry
   | AssistantEntry
@@ -353,10 +383,12 @@ export type SessionEntry =
   | FilingEntry
   | LeafEntry
   | SettingsEntry
-  | PartEntry;
+  | PartEntry
+  | DescriptionEntry;
 
 /** The entry kinds that hang in the branch tree and move the leaf; every
- *  other kind — title, filing, settings, leaf, part — sits beside it. */
+ *  other kind — title, filing, settings, leaf, part, description — sits
+ *  beside it. */
 const TREE_ENTRY_TYPES: ReadonlySet<SessionEntry['type']> = new Set<SessionEntry['type']>([
   'user',
   'assistant',

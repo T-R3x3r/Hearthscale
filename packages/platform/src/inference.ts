@@ -17,6 +17,10 @@ import { join } from 'node:path';
 import { Entry } from '@napi-rs/keyring';
 import {
   LOOPBACK_PORT,
+  meetsModelRequirement,
+  modelRequirementWords,
+  type AgentModelRequirement,
+  type AppAgent,
   type AppModelChoice,
   type CatalogModel,
   type ChatCompletionChunk,
@@ -114,6 +118,11 @@ interface ProviderState {
   /** The card id of the engine's first `utility` row, which seeds the
    *  `utility` role. */
   utilityRow: string | null;
+  /** The row this engine names as its image describer, and the
+   *  `role: "vision"` rows it can run. A vision row raises no card, so it
+   *  is held here rather than among the models. */
+  visionModel: string | null;
+  visionRows: Set<string>;
   status: ProviderStatus['status'];
   message?: string;
   checkedAt: number;
@@ -194,10 +203,11 @@ export class ProviderRegistry {
   }
 
   /** The merged catalogue, plus what every installed app's next turn
-   *  would run on. */
-  catalogue(appIds: string[]): InferenceCatalog {
+   *  would run on. An app with no agent runs no turn, so it has no
+   *  requirement to resolve and no entry. */
+  catalogue(agents: { id: string; agent: AppAgent }[]): InferenceCatalog {
     const apps: Record<string, AppModelChoice> = {};
-    for (const appId of appIds) apps[appId] = this.choice(appId);
+    for (const { id, agent } of agents) apps[id] = this.choice(id, agent);
     return {
       providers: this.statuses(),
       models: this.cards(),
@@ -261,9 +271,10 @@ export class ProviderRegistry {
   }
 
   /** The card a session's turn runs on: what the session itself names,
-   *  then what the app's user picked, then the automatic pick. A card a
-   *  person chose is never replaced — an unusable one refuses. */
-  resolveChat(appId: string, sessionModel?: string): ResolvedCard {
+   *  then what the app's user picked, then the automatic pick against the
+   *  agent's requirement. A card a person chose is never replaced — an
+   *  unusable one refuses. */
+  resolveChat(appId: string, agent: AppAgent, sessionModel?: string): ResolvedCard {
     if (sessionModel) {
       const card = this.usable(sessionModel);
       if (typeof card === 'string') {
@@ -273,19 +284,27 @@ export class ProviderRegistry {
       }
       return card;
     }
-    const chosen = this.file.apps[appId];
-    if (chosen) {
-      const card = this.usable(chosen);
-      if (typeof card === 'string') {
-        throw new Error(
-          `The model chosen for this app, \`${chosen}\`, is not available: ${card}. Pick another one on the app's settings page.`,
-        );
-      }
-      return card;
+    const picked = this.picked(appId, agent.model);
+    if (typeof picked === 'string') {
+      throw new Error(`${picked} Pick another one on the app's settings page.`);
     }
-    const automatic = this.automatic();
-    if (!automatic) throw new Error('no chat model is available on this computer');
+    if (picked) return picked;
+    const automatic = this.automatic(agent.model);
+    if (!automatic) throw new Error(this.nothingMeets(agent));
     return automatic;
+  }
+
+  /** The model that describes an image for a chat card that cannot see
+   *  one. It is this machine's engine's own setting: an image is
+   *  described where the picture already is, and a paired machine's
+   *  library is not this one's to spend. Null when the engine names no
+   *  row, or names one it cannot run. */
+  resolveVision(): { provider: string; model: string } | null {
+    const state = this.states.get(LOCAL_ENGINE_ID);
+    if (!state || state.status !== 'ready') return null;
+    const named = state.visionModel;
+    if (!named || !state.visionRows.has(named)) return null;
+    return { provider: LOCAL_ENGINE_ID, model: named };
   }
 
   /** The card that folds history and names a session. It comes from
@@ -296,6 +315,48 @@ export class ProviderRegistry {
     if (!named) return null;
     const card = this.usable(named);
     return typeof card === 'string' ? null : card;
+  }
+
+  /** Writes a role default, or clears the `chat` preference. Both roles
+   *  end in a chat completion, so a card of another kind is refused
+   *  however it was named. Answers the refusal in words, or null when the
+   *  file was written. */
+  async setRole(role: 'chat' | 'utility', model: string | null): Promise<string | null> {
+    if (model === null) {
+      if (role !== 'chat') return 'the utility role names the card that folds a session';
+      delete this.file.roles.chat;
+      await this.write();
+      return null;
+    }
+    const card = this.card(model);
+    if (!card) return `no model "${model}" in the catalogue`;
+    if (card.kind !== 'chat') {
+      return `"${model}" answers as ${card.kind}, and both roles end in a chat completion`;
+    }
+    if (card.contextTokens === undefined) return `"${model}" states no context window`;
+    this.file.roles[role] = model;
+    await this.write();
+    return null;
+  }
+
+  /** Writes one app's own model, or clears it and returns the app to the
+   *  automatic pick. Answers the refusal in words, or null when the file
+   *  was written. */
+  async setAppModel(appId: string, agent: AppAgent, model: string | null): Promise<string | null> {
+    if (model === null) {
+      delete this.file.apps[appId];
+      await this.write();
+      return null;
+    }
+    const card = this.card(model);
+    if (!card) return `no model "${model}" in the catalogue`;
+    if (card.contextTokens === undefined) return `"${model}" states no context window`;
+    if (!meetsModelRequirement(card, agent.model)) {
+      return `${agent.name} needs ${modelRequirementWords(agent.model)}, and "${model}" is not one`;
+    }
+    this.file.apps[appId] = model;
+    await this.write();
+    return null;
   }
 
   /** The status a turn's own failure leaves on the record it ran against,
@@ -330,6 +391,8 @@ export class ProviderRegistry {
       unusable: new Set(),
       absent: new Set(),
       utilityRow: null,
+      visionModel: null,
+      visionRows: new Set(),
       status: error ? 'error' : 'unreachable',
       ...(error && { message: error }),
       checkedAt: 0,
@@ -376,7 +439,12 @@ export class ProviderRegistry {
     state.unusable.clear();
     state.absent.clear();
     state.utilityRow = null;
+    state.visionModel = catalog.visionModel;
+    state.visionRows.clear();
     for (const row of catalog.models) {
+      if (row.role === 'vision') {
+        if (row.state !== 'absent' && row.state !== 'unavailable') state.visionRows.add(row.id);
+      }
       const kind = cardKind(row.role);
       if (!kind) continue;
       const id = `${state.record.id}/${row.id}`;
@@ -414,54 +482,84 @@ export class ProviderRegistry {
     return card as ResolvedCard;
   }
 
-  /** The best chat card this machine can run: the user's stated
-   *  preference, else the largest model with a window, else the first the
-   *  catalogue lists. */
-  private automatic(): ResolvedCard | null {
+  /** The card the app's own pick names, the reason in words it cannot
+   *  serve a turn, or null while nobody picked one. */
+  private picked(appId: string, block: AgentModelRequirement): ResolvedCard | string | null {
+    const chosen = this.file.apps[appId];
+    if (!chosen) return null;
+    const card = this.usable(chosen);
+    if (typeof card === 'string') {
+      return `The model chosen for this app, \`${chosen}\`, is not available: ${card}.`;
+    }
+    if (!meetsModelRequirement(card, block)) {
+      return `The model chosen for this app, \`${chosen}\`, is not ${modelRequirementWords(block)}.`;
+    }
+    return card;
+  }
+
+  /** The best card this machine can run for one requirement: the user's
+   *  stated preference when it meets the block, then a model the author
+   *  names, then the largest, then catalogue order. */
+  private automatic(block: AgentModelRequirement): ResolvedCard | null {
     const preferred = this.file.roles.chat;
     if (preferred) {
       const card = this.usable(preferred);
-      if (typeof card !== 'string' && card.kind === 'chat') return card;
+      if (typeof card !== 'string' && meetsModelRequirement(card, block)) return card;
     }
+    const offered = this.offered(block);
+    const named = new Set(block.models ?? []);
+    // A card with no count sorts below every card with one, and the sort
+    // is stable, so two equal cards keep catalogue order.
+    offered.sort(
+      (a, b) =>
+        Number(named.has(bareModel(b))) - Number(named.has(bareModel(a))) ||
+        (b.params ?? -1) - (a.params ?? -1),
+    );
+    return offered[0] ?? null;
+  }
+
+  /** Every card a turn could run on right now for one requirement. */
+  private offered(block: AgentModelRequirement): ResolvedCard[] {
     const offered: ResolvedCard[] = [];
     for (const state of this.states.values()) {
       if (state.status !== 'ready') continue;
       for (const card of state.models) {
-        if (card.kind !== 'chat' || card.contextTokens === undefined) continue;
-        if (state.unusable.has(card.id)) continue;
+        if (state.unusable.has(card.id) || !meetsModelRequirement(card, block)) continue;
         offered.push(card as ResolvedCard);
       }
     }
-    // A card with no count sorts below every card with one, and the sort
-    // is stable, so two equal cards keep catalogue order.
-    offered.sort((a, b) => (b.params ?? -1) - (a.params ?? -1));
-    return offered[0] ?? null;
+    return offered;
   }
 
-  private choice(appId: string): AppModelChoice {
-    const chosen = this.file.apps[appId];
-    if (chosen) {
-      const card = this.usable(chosen);
-      if (typeof card !== 'string') return { model: card.id, chosen: true };
-      return {
-        model: null,
-        reason: `The model chosen for this app, \`${chosen}\`, is not available: ${card}.`,
-        candidates: this.candidates(),
-      };
+  /** The refusal when this machine holds nothing the agent can use. */
+  private nothingMeets(agent: AppAgent): string {
+    return `${agent.name} needs ${modelRequirementWords(agent.model)}. Nothing on this machine does. Install one, or add a provider in Settings → Providers.`;
+  }
+
+  private choice(appId: string, agent: AppAgent): AppModelChoice {
+    const picked = this.picked(appId, agent.model);
+    if (picked && typeof picked !== 'string') return { model: picked.id, chosen: true };
+    if (typeof picked === 'string') {
+      return { model: null, reason: picked, candidates: this.candidates(agent.model) };
     }
-    const automatic = this.automatic();
+    const automatic = this.automatic(agent.model);
     if (automatic) return { model: automatic.id, chosen: false };
     return {
       model: null,
-      reason: 'no chat model is available on this computer',
-      candidates: this.candidates(),
+      reason: this.nothingMeets(agent),
+      candidates: this.candidates(agent.model),
     };
   }
 
-  /** The rows this device's engine could pull. A row on a paired machine
-   *  is another machine's disk, so it is never offered here. */
-  private candidates(): string[] {
-    return [...(this.states.get(LOCAL_ENGINE_ID)?.absent ?? [])];
+  /** The rows this device's engine could pull that would meet the
+   *  requirement. A row on a paired machine is another machine's disk, so
+   *  it is never offered here. */
+  private candidates(block: AgentModelRequirement): string[] {
+    const state = this.states.get(LOCAL_ENGINE_ID);
+    if (!state) return [];
+    return state.models
+      .filter((card) => state.absent.has(card.id) && meetsModelRequirement(card, block))
+      .map((card) => card.id);
   }
 
   /** Compaction and titling are the core's own work and no app asks for
@@ -895,6 +993,7 @@ function toWire(request: ChatCompletionRequest): unknown {
     stream: true,
     stream_options: { include_usage: true },
     messages: request.messages.map(toWireMessage),
+    ...(request.maxTokens !== undefined && { max_tokens: request.maxTokens }),
     ...(request.tools?.length && {
       tools: request.tools.map((t) => ({
         type: 'function',

@@ -275,9 +275,11 @@ async function start(): Promise<void> {
   // whatever that empty lookup lands on. The shell's own image for the
   // item does answer, and honours the marks a desktop puts on its special
   // folders. A picture asked for as a thumbnail is drawn as itself, the
-  // shell's own image of the file at 64 px: only Windows and macOS have
-  // that service, and where it answers nothing — an empty or unreadable
-  // file, a format with no provider — the association stands.
+  // shell's own image of the file at 512 px — the size the transcript
+  // reads it at, and the one every smaller place scales down from: only
+  // Windows and macOS have that service, and where it answers nothing —
+  // an empty or unreadable file, a format with no provider — the
+  // association stands.
   //
   // The shell answers for a folder only when it has an image for that one
   // in hand, and comes back empty for plenty of ordinary folders, so a
@@ -299,7 +301,7 @@ async function start(): Promise<void> {
       if (isDir) return folderImage(path);
       if (thumbnail && canThumbnail && isImagePath(path)) {
         const image = await nativeImage
-          .createThumbnailFromPath(path, { width: 64, height: 64 })
+          .createThumbnailFromPath(path, { width: 512, height: 512 })
           .catch(() => null);
         if (image && !image.isEmpty()) return image.toDataURL();
       }

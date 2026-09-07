@@ -626,6 +626,9 @@ async fn local_settings(State(state): State<SharedState>) -> Response {
 
 /// Merges the given fields into the settings and writes them. The
 /// resident count and the cache size reach the router at its next start.
+/// The catalogue document states the vision model and each row's
+/// keep-alive, so a settings change is a catalogue change and says so on
+/// the stream.
 async fn local_settings_patch(
     State(state): State<SharedState>,
     Json(patch): Json<serde_json::Value>,
@@ -650,6 +653,7 @@ async fn local_settings_patch(
     };
     crate::settings::save(&merged);
     *state.settings.write().unwrap() = merged.clone();
+    state.events.control(ControlEvent::CatalogChanged);
     Json(merged).into_response()
 }
 

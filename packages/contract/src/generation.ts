@@ -11,9 +11,19 @@
  * their first vertical slice.
  */
 
+/** One piece of a multimodal message, in the OpenAI wire shape the
+ *  generation routes carry it in: the field names travel to the engine
+ *  untranslated, so this is the one place in the contract that is not
+ *  camelCase. An image is a `data:` URL — the bytes never leave the
+ *  machine as a fetchable address. */
+export type ContentPart =
+  { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
+
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
-  content: string;
+  /** Parts only where the message carries something that is not text; a
+   *  model that takes no image parts never sees the array form. */
+  content: string | ContentPart[];
   /** Present on assistant messages that propose tool calls. Emitting a
    *  proposal is a model output format, never authority to execute it —
    *  execution belongs to the requester's harness alone. */
@@ -34,6 +44,8 @@ export interface ChatCompletionRequest {
   messages: ChatMessage[];
   /** Tool definitions offered to the model, OpenAI function-tool shape. */
   tools?: ToolDefinition[];
+  /** The ceiling on the reply, where the caller has one. */
+  maxTokens?: number;
 }
 
 export interface ToolDefinition {
@@ -55,7 +67,10 @@ export interface ImageGenerationResponse {
 export interface ChatCompletionChunk {
   id: string;
   model: string;
-  delta: Partial<ChatMessage>;
+  /** What this frame adds: text as it arrives, and the completed calls on
+   *  the frame that closes the reply. A reply is never multimodal, so a
+   *  delta is never content parts. */
+  delta: { content?: string; toolCalls?: ToolCall[] };
   finishReason?: 'stop' | 'length' | 'tool_calls';
   /** The engine's own count for the whole call, carried on the last chunk
    *  of a stream that asked for it. */

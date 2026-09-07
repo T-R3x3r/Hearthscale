@@ -149,6 +149,8 @@ export interface AppSupervisorOptions {
   sandbox: CoreSandbox;
   scheduler: Scheduler;
   projects: ProjectStore;
+  /** The deny-read set, which the file kit's `find` never walks into. */
+  denyRead: string[];
 }
 
 export class AppSupervisor {
@@ -203,9 +205,18 @@ export class AppSupervisor {
     return summary?.project ? this.options.projects.get(summary.project) : null;
   }
 
-  /** Where a session's shell runs: its project's folder inside the app's
-   *  workspace, or the workspace itself when the session is loose. A root
-   *  other than the workspace is used as given. */
+  /** The folder a session works in: its project's folder inside the app's
+   *  workspace, or the workspace itself when the session is loose. Null
+   *  when the app has no workspace at all. */
+  sessionWorkspace(appId: string, sessionId: string): string | null {
+    const workspace = this.workspaceRoot(appId);
+    if (!workspace) return null;
+    const project = this.projectOf(sessionId);
+    return project ? join(workspace, project.name) : workspace;
+  }
+
+  /** Where a session's shell runs. A root other than the workspace is
+   *  used as given. */
   private sessionCwd(appId: string, root: string, sessionId: string): string {
     const workspace = this.workspaceRoot(appId);
     if (!workspace || resolve(root) !== resolve(workspace)) return root;
@@ -215,10 +226,9 @@ export class AppSupervisor {
 
   /** What a prompt layer learns about the session it renders for. */
   private sessionContext(appId: string, sessionId: string) {
-    const workspace = this.workspaceRoot(appId);
     const project = this.projectOf(sessionId);
     return {
-      workspace: workspace ? (project ? join(workspace, project.name) : workspace) : null,
+      workspace: this.sessionWorkspace(appId, sessionId),
       project: project ? { name: project.name, instructions: project.instructions } : null,
     };
   }
@@ -985,11 +995,16 @@ export class AppSupervisor {
     on('tools.file', (params: { root: string }) => {
       if (!uses.has('tools.file')) throw new Error('capability.denied: tools.file');
       const subject = this.rootSubject(principal, params.root);
-      const kit = fileTools(subject, this.readerResolver(id), () => this.grantedRoots(id));
+      const kit = fileTools(
+        subject,
+        this.readerResolver(id),
+        () => this.grantedRoots(id),
+        () => this.options.denyRead,
+      );
       for (const tool of kit) {
         host.coreTools.set(tool.definition.name, tool);
       }
-      return ['read', 'write', 'edit'].map((name) => ({ name }));
+      return kit.map((tool) => ({ name: tool.definition.name }));
     });
 
     on('tools.shell', (params: { root: string }) => {

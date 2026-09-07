@@ -269,6 +269,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       sandbox,
       scheduler,
       projects,
+      denyRead,
     });
     appsRef = apps;
     // A connector's state change reaches every app bound to it, so a

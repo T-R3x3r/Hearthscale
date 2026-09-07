@@ -1,12 +1,12 @@
 /**
  * The file tools — read, write, edit — following pi-agent-core's tool
- * shapes (MIT), implemented natively. Read changes nothing; write and edit
- * are mutating and pass the consent gate.
+ * shapes (MIT), implemented natively, and the kit that composes them with
+ * `find`. Read changes nothing; write and edit are mutating and pass the
+ * consent gate.
  */
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import {
   applyEdits,
   detectLineEnding,
@@ -15,7 +15,8 @@ import {
   stripBom,
   type Edit,
 } from './edit-match.ts';
-import { isInside } from '../paths.ts';
+import { confine } from '../paths.ts';
+import { findTool } from './find.ts';
 import type { Tool, ToolRun } from '../types.ts';
 
 /** Caps on what one read returns; the output says how to continue. */
@@ -24,13 +25,6 @@ const MAX_BYTES = 50_000;
 
 /** A PDF's header, which readers accept anywhere in the first kilobyte. */
 const PDF_MAGIC = Buffer.from('%PDF-');
-
-export function resolvePath(cwd: string, path: string): string {
-  if (path === '~' || path.startsWith('~/') || path.startsWith('~\\')) {
-    return join(homedir(), path.slice(1));
-  }
-  return isAbsolute(path) ? resolve(path) : resolve(cwd, path);
-}
 
 /** An attachment token names a file through its handle; anything else is
  *  a path. */
@@ -61,11 +55,23 @@ export type ReaderResolver = (
 /** The file tool kit over one granted root: paths resolve against it and
  *  a path outside it is refused before the gate ever sees the call. A
  *  broad root (the home folder the chat app disclosed at enable) makes
- *  the kit as wide as the grant, never wider. A reader resolver, when
- *  passed, serves extensions no core reader claims; `roots`, when passed,
- *  names the further trees the user granted, which the kit reaches too. */
-export function fileTools(root: string, readers?: ReaderResolver, roots?: () => string[]): Tool[] {
-  return [readTool(root, readers, roots), writeTool(root, roots), editTool(root, roots)];
+ *  the kit as wide as the grant, never wider. The reader resolver serves
+ *  extensions no core reader claims; `roots` names the further trees the
+ *  user granted, which the kit reaches too, and `deny` names the trees
+ *  `find` never walks into. Both are read at call time, because a grant
+ *  can arrive after the kit is composed. */
+export function fileTools(
+  root: string,
+  readers: ReaderResolver,
+  roots: () => string[],
+  deny: () => string[],
+): Tool[] {
+  return [
+    readTool(root, readers, roots),
+    writeTool(root, roots),
+    editTool(root, roots),
+    findTool(root, roots, deny),
+  ];
 }
 
 /** Extracts PDF text page by page with the read caps (§7.10): dispatch on
@@ -101,14 +107,6 @@ async function readPdf(bytes: Buffer, offset?: number, limit?: number): Promise<
     return `${out}\n\n[Showing pages ${firstPage}-${shownTo} of ${total}. Use offset=${shownTo + 1} to continue.]`;
   }
   return out;
-}
-
-function confine(root: string, path: string, roots?: () => string[]): string {
-  const resolved = resolvePath(root, path);
-  if (!isInside(resolved, root) && !(roots?.() ?? []).some((r) => isInside(resolved, r))) {
-    throw new Error(`${path} is outside the granted root ${root}`);
-  }
-  return resolved;
 }
 
 /** Atomic replace (§7.10): write a sibling temp file, then rename over

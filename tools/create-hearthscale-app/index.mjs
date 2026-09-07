@@ -29,7 +29,8 @@ const manifest = {
   api: 1,
   description: `The ${id} app.`,
   disclosures: { network: [], pathsOutsideDataRoot: [] },
-  agent: { name: id },
+  agent: { name: id, model: { kind: 'chat', tools: true, vision: false } },
+  sessions: 'many',
   tools: [
     {
       name: 'greet',

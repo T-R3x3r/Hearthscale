@@ -28,6 +28,7 @@ process hosts it in-process, and `dev/serve.ts` runs it headless.
 | `src/sandbox.ts`    | the core sandbox (§9): the bundled provider behind one interface, the two-tier bash (quiet then the violation card then consented), the Windows elevated setup                                           |
 | `src/review/`       | the Auto level's command review: `judge.ts` parses a command with `mvdan-sh` and matches the read-only shapes, `reviewer.ts` runs one utility-card turn that answers risk, authorisation and correctness |
 | `src/storage.ts`    | the free-space floor: below 500 MB new turns refuse while reads keep working                                                                                                                             |
+| `src/vision.ts`     | the described image: which attachments become image parts, and the vision model reading one for a chat model that takes none, cached under `vision-cache/`                                               |
 | `dev/serve.ts`      | the dev runner: a scratch data root under the OS temp path, port 7301, token `dev`                                                                                                                       |
 
 ## Traps

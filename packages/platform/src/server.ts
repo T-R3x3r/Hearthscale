@@ -39,6 +39,8 @@
  *   GET  /fs/list · /fs/read       the panel's file browser; deny-read asks
  *   GET  /inference/models         the merged catalogue: providers, cards, roles, apps
  *   POST /inference/models/pull    { model } — starts a download on this machine
+ *   PUT  /inference/role/:role     { model } — a role default; null clears `chat`
+ *   PUT  /inference/app/:appId/model  { model } — one app's own card; null is automatic
  *   GET  /v1/models · POST /v1/chat/completions   the OpenAI-compatible relay
  */
 import { execFile } from 'node:child_process';
@@ -66,8 +68,10 @@ import {
 } from '@hearthscale/contract';
 import {
   maybeCompact,
+  rankMatches,
   runTurn,
   shortId,
+  walkRoot,
   type AgentInstance,
   type Tool as AgentTool,
   type ResolvedCard,
@@ -80,6 +84,7 @@ import type { PairingBroker } from './pairing.ts';
 import type { Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
 import { bareModel, type ProviderRegistry } from './inference.ts';
+import { describeImages, imageMediaType } from './vision.ts';
 import { isInside, isInsideAny } from './paths.ts';
 import type { AppSupervisor } from './apps.ts';
 import { freeBytes } from './storage.ts';
@@ -244,10 +249,14 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
    *  session, the app or the automatic pick names, and the card that folds
    *  history and names the session. Throws the refusal in words, which the
    *  caller records. */
-  const resolveModels = (sessionId: string, appId: string) => ({
-    chat: options.inference.resolveChat(appId, store.summary(sessionId)?.model),
-    utility: options.inference.resolveUtility(),
-  });
+  const resolveModels = (sessionId: string, appId: string) => {
+    const agent = options.apps.record(appId)?.manifest.agent;
+    if (!agent) throw new Error(`${appId} states no agent, so it states no model requirement`);
+    return {
+      chat: options.inference.resolveChat(appId, agent, store.summary(sessionId)?.model),
+      utility: options.inference.resolveUtility(),
+    };
+  };
 
   /** The compaction seam for one resolved `utility` card. */
   const foldWith = (card: ResolvedCard) => ({
@@ -352,8 +361,44 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   // every card under the one id scheme, the role defaults, and what each
   // installed app's next turn would run on.
   app.get('/inference/models', (c) =>
-    c.json(options.inference.catalogue(apps.catalog().map((entry) => entry.manifest.id))),
+    c.json(
+      options.inference.catalogue(
+        apps
+          .catalog()
+          .flatMap((entry) =>
+            entry.manifest.agent ? [{ id: entry.manifest.id, agent: entry.manifest.agent }] : [],
+          ),
+      ),
+    ),
   );
+
+  // The two picks a person makes outside a session. Both are validated
+  // against the merged catalogue, so a hand-written file meets the same
+  // refusal as a bad request.
+  app.put('/inference/role/:role', async (c) => {
+    const role = c.req.param('role');
+    if (role !== 'chat' && role !== 'utility') return c.json({ error: `no role "${role}"` }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { model?: unknown };
+    if (typeof body.model !== 'string' && body.model !== null) {
+      return c.json({ error: 'model is required, or null to clear' }, 400);
+    }
+    const refusal = await options.inference.setRole(role, body.model);
+    if (refusal) return c.json({ error: refusal }, 400);
+    return c.json({ model: body.model });
+  });
+
+  app.put('/inference/app/:appId/model', async (c) => {
+    const appId = c.req.param('appId');
+    const agent = apps.record(appId)?.manifest.agent;
+    if (!agent) return c.json({ error: `no app "${appId}" with an agent` }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { model?: unknown };
+    if (typeof body.model !== 'string' && body.model !== null) {
+      return c.json({ error: 'model is required, or null for the automatic pick' }, 400);
+    }
+    const refusal = await options.inference.setAppModel(appId, agent, body.model);
+    if (refusal) return c.json({ error: refusal }, 400);
+    return c.json({ model: body.model });
+  });
 
   // A download is the user's own act on a surface that holds full
   // authority, so the client asks the platform and the platform speaks
@@ -496,6 +541,20 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const agent = await apps.agent(summary.app, id).catch(() => null);
     if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
 
+    // An image goes wherever the turn goes, so an app that declares it
+    // sends none may not carry one into its own transcript.
+    const decl = apps.record(summary.app)?.manifest.agent;
+    const image =
+      decl?.model.vision === false
+        ? attach.find((path) => imageMediaType(path) !== null)
+        : undefined;
+    if (image && decl) {
+      return c.json(
+        { error: `${decl.name} sends no images to a model, so "${parse(image).base}" cannot go` },
+        400,
+      );
+    }
+
     if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) {
       return c.json({ error: 'storage.full' }, 409);
     }
@@ -528,6 +587,18 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     active.set(id, turn);
     turn.done = runSessionTurn(id, agent, turn);
     return c.json({ started: true }, 202);
+  });
+
+  // The reprocess action behind a description's disclosure: the vision
+  // model reads the picture again, ignoring what it said last time, and
+  // the newest description is the one the next turn carries.
+  app.post('/session/:id/describe', async (c) => {
+    const id = c.req.param('id');
+    if (!store.summary(id)) return c.json({ error: 'no such session' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { handle?: string };
+    if (!body.handle) return c.json({ error: 'handle is required' }, 400);
+    await describeBranch(id, c.req.raw.signal, { redescribe: body.handle });
+    return c.json({ described: true });
   });
 
   app.post('/session/:id/abort', (c) => {
@@ -1443,6 +1514,28 @@ ${styles}
     }
   });
 
+  // The search behind the composer's `@` menu. It is session-scoped and
+  // the platform resolves the root, because the session's workspace folder
+  // is the supervisor's to know and the client never holds an absolute
+  // path it did not already have: every answer is workspace-relative.
+  app.get('/fs/find', async (c) => {
+    const sessionId = c.req.query('session');
+    if (!sessionId) return c.json({ error: 'session is required' }, 400);
+    const summary = store.summary(sessionId);
+    if (!summary) return c.json({ error: 'no such session' }, 404);
+    const workspace = apps.sessionWorkspace(summary.app, sessionId);
+    if (!workspace) return c.json({ error: 'no-workspace', app: summary.app }, 400);
+    const limit = Number(c.req.query('limit') ?? 50);
+    if (!Number.isInteger(limit) || limit < 1) {
+      return c.json({ error: 'limit must be a positive integer' }, 400);
+    }
+    const { entries, truncated } = await walkRoot(workspace, options.denyRead);
+    return c.json({
+      entries: rankMatches(entries, c.req.query('q') ?? '', workspace, limit),
+      truncated,
+    });
+  });
+
   // The panel preview resolves against a root set, never an ambient path
   // (§6.3): a folder granted to any app, or a file the user already
   // approved this session. A path outside it is refused with a `root` ask,
@@ -1599,6 +1692,13 @@ ${styles}
       const path = resolve(raw);
       const name = parse(path).base;
       const handle = shortId();
+      // A picture is a picture: it reaches the model as pixels or as a
+      // description, never through the read tool, so it mints no grant.
+      const mediaType = imageMediaType(path);
+      if (mediaType) {
+        parts.push({ kind: 'image', handle, name, path, mediaType });
+        continue;
+      }
       const added = await options.grants.add({
         principal: { kind: 'app', id: appId },
         capability: 'fs.read',
@@ -1626,6 +1726,58 @@ ${styles}
     } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
     emitEntry(sessionId, entry);
     return entry;
+  }
+
+  /** Writes the description every image on this branch is missing, so a
+   *  chat model that takes no image parts reads words where the picture
+   *  is. A card that sees images needs none: the pixels go whole.
+   *
+   *  `redescribe` names the one image the reprocess action asks again
+   *  for, whatever the card can see, and it is the one call that ignores
+   *  the cache. */
+  async function describeBranch(
+    sessionId: string,
+    signal: AbortSignal,
+    ask: { vision: boolean } | { redescribe: string },
+  ): Promise<void> {
+    if ('vision' in ask && ask.vision) return;
+    const redescribe = 'redescribe' in ask ? ask.redescribe : undefined;
+    const entries = await store.entries(sessionId);
+    if (!entries) return;
+    const described = new Set(entries.filter((e) => e.type === 'description').map((e) => e.handle));
+    const path = await store.leafPath(sessionId);
+    const visionModel = options.inference.resolveVision();
+    for (const entry of path) {
+      if (entry.type !== 'user') continue;
+      const images = entry.parts.filter((p) => p.kind === 'image');
+      if (images.length === 0) continue;
+      const wanted = new Set(
+        images
+          .filter((p) => (redescribe ? p.handle === redescribe : !described.has(p.handle)))
+          .map((p) => p.handle),
+      );
+      if (wanted.size === 0) continue;
+      const text = entry.parts
+        .filter((p) => p.kind === 'text')
+        .map((p) => p.text)
+        .join('\n');
+      const written = await describeImages(
+        { images, wanted, contextText: text, useCache: redescribe === undefined },
+        {
+          dataRoot: options.dataRoot,
+          model: visionModel,
+          client: (providerId) => options.inference.client(providerId),
+        },
+        signal,
+      );
+      for (const description of written) {
+        const appended = await store.append(sessionId, {
+          type: 'description',
+          ...description,
+        } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+        emitEntry(sessionId, appended);
+      }
+    }
   }
 
   /** Drives one turn to completion, mapping loop steps onto log entries
@@ -1757,6 +1909,10 @@ ${styles}
         location: card.location,
       });
 
+      // Every picture on the branch reaches this card as something it can
+      // read, before the first token is asked for.
+      await describeBranch(sessionId, signal, { vision: card.vision });
+
       // One recovery per turn: a request the model's window rejects is
       // folded and sent again; a second rejection is the turn's error.
       let recovered = false;
@@ -1800,7 +1956,7 @@ ${styles}
           : null;
         if (compacted) emitEntry(sessionId, compacted);
 
-        const view = await store.modelView(sessionId);
+        const view = await store.modelView(sessionId, { vision: card.vision });
         let tip = await store.leaf(sessionId);
         const appendTree = async (partial: Record<string, unknown>): Promise<SessionEntry> => {
           const entry = await store.append(sessionId, {
@@ -1866,7 +2022,8 @@ ${styles}
                 { kind: 'surface', id: 'local' },
               );
               tip = entry.id;
-              const message = entryToMessage(entry);
+              await describeBranch(sessionId, signal, { vision: card.vision });
+              const message = await store.messageFor(sessionId, entry, { vision: card.vision });
               if (message) messages.push(message);
             }
             return messages;
@@ -2111,17 +2268,4 @@ function toolBudgetRefusal(tools: AgentTool[], contextTokens: number): string | 
     `~${mandatory}; the rest came from connectors — ${perSlot || 'none'}. ` +
     `Narrow with a.tools.connector(slot, { include, max }), or bind fewer tools.`
   );
-}
-
-function entryToMessage(entry: SessionEntry): ChatMessage | null {
-  if (entry.type !== 'user') return null;
-  const lines: string[] = [];
-  const files = entry.parts.filter((p) => p.kind === 'file');
-  if (files.length) {
-    lines.push('Attached files, to open with the read tool:');
-    for (const f of files) if (f.kind === 'file') lines.push(`- ${f.name} (file:${f.handle})`);
-    lines.push('');
-  }
-  for (const p of entry.parts) if (p.kind === 'text') lines.push(p.text);
-  return { role: 'user', content: lines.join('\n') };
 }

@@ -14,6 +14,7 @@ import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
+import { meetsModelRequirement } from '@hearthscale/contract';
 import type {
   AppCatalogEntry,
   Ask,
@@ -51,6 +52,7 @@ import {
   ShellTextSheet,
   SideNarrowGlyph,
   SideWideGlyph,
+  TextField,
   Tip,
   TrashGlyph,
   type MenuAnchor,
@@ -151,6 +153,7 @@ export function Shell() {
   const [selAppId, setSelAppId] = useState<string | null>(null);
   const [selSession, setSelSession] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
+  const [modelQuery, setModelQuery] = useState('');
   const [menuSession, setMenuSession] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -571,11 +574,15 @@ export function Shell() {
     return combo ? displayCombo(combo) : undefined;
   };
 
-  // The picker offers chat cards, grouped by their provider and ordered
-  // by where each one runs: this computer first, then the machines on the
-  // network, then everything hosted elsewhere.
+  // The picker offers the cards the owning app's agent can run on,
+  // grouped by their provider and ordered by where each one runs: this
+  // computer first, then the machines on the network, then everything
+  // hosted elsewhere.
   const sections = useMemo(() => {
-    const rows = (catalog?.models ?? []).filter((m) => m.kind === 'chat');
+    const block = apps.find((a) => a.manifest.id === selAppId)?.manifest.agent?.model;
+    const rows = block
+      ? (catalog?.models ?? []).filter((m) => meetsModelRequirement(m, block))
+      : [];
     return (catalog?.providers ?? [])
       .map((provider) => ({
         provider,
@@ -583,7 +590,24 @@ export function Shell() {
       }))
       .filter((section) => section.models.length > 0)
       .sort((a, b) => PLACE_ORDER[a.provider.location] - PLACE_ORDER[b.provider.location]);
-  }, [catalog]);
+  }, [catalog, apps, selAppId]);
+  // A long list gets a search field over the model name and the provider
+  // label; a short one is faster to read than to type into.
+  const offeredCount = sections.reduce((count, section) => count + section.models.length, 0);
+  const searched = useMemo(() => {
+    const query = modelQuery.trim().toLowerCase();
+    if (!query) return sections;
+    return sections
+      .map((section) => ({
+        ...section,
+        models: section.models.filter(
+          (m) =>
+            m.name.toLowerCase().includes(query) ||
+            section.provider.label.toLowerCase().includes(query),
+        ),
+      }))
+      .filter((section) => section.models.length > 0);
+  }, [sections, modelQuery]);
   // What this session runs on: the model it was set to, else the one the
   // platform resolves for its app right now.
   const appChoice = selAppId ? catalog?.apps[selAppId] : undefined;
@@ -1070,7 +1094,14 @@ export function Shell() {
                   {showChat && (
                     <span
                       className={`hs-tipwrap hs-hovbox${menu?.key === 'model' ? ' hs-boxsel' : ''}`}
-                      onClick={modelRow ? (e) => openMenu('model', e) : undefined}
+                      onClick={
+                        modelRow
+                          ? (e) => {
+                              setModelQuery('');
+                              openMenu('model', e);
+                            }
+                          : undefined
+                      }
                       style={{
                         position: 'relative',
                         display: 'flex',
@@ -1421,7 +1452,17 @@ export function Shell() {
 
       {menu?.key === 'model' && (
         <MenuSurface anchor={menu} align="right" onDismiss={closeMenus} minWidth={238}>
-          {sections.map(({ provider, models }) => (
+          {offeredCount > 12 && (
+            <div style={{ padding: '4px 6px 8px' }}>
+              <TextField
+                label="Search"
+                autoFocus
+                value={modelQuery}
+                onChange={(e) => setModelQuery(e.target.value)}
+              />
+            </div>
+          )}
+          {searched.map(({ provider, models }) => (
             <Fragment key={provider.id}>
               <MSection {...(provider.message && { note: provider.message })}>
                 {provider.label.toUpperCase()}

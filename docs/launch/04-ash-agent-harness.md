@@ -146,7 +146,7 @@ back to a hard-coded `16_384` when the plane is unreachable; `Shell.tsx:531` fal
 `grep toolCallFormat` across the workspace finds **only the two type declarations**.
 Nothing reads any of them. In the same file `TierBundle.tier: string` is commented
 `e.g. "top" | "mid" — the curated hardware tiers from the vision doc`, and §14 lists
-"Reference machines and tier-bundle contents" as open, so the noun *tier* is taken.
+"Reference machines and tier-bundle contents" as open, so the noun _tier_ is taken.
 
 `hearthd` publishes every provider-proxied model with **`context_length: 0`**
 (`apps/inference/hearthd/src/server.rs:87-96`: `role: "cloud"`,
@@ -344,19 +344,19 @@ projects outright.
 
 ## What we copy, and from whom
 
-| Source | Licence | What we copy | Verified or inferred |
-| --- | --- | --- | --- |
-| T3 Code, `packages/shared/src/composerTrigger.ts` | MIT (`C:\Users\Bebob\AppData\Local\t3code-src\LICENSE`, "Copyright (c) 2026 T3 Tools Inc.") | The trigger rules only: `/` counts at a **line start**, `@` counts at any token start where a token runs back to the previous whitespace. We write our own function over a `<textarea>`; T3's is written for Lexical. | Verified in `ext-t3-coding-surfaces.md` §4 |
-| T3 Code, `packages/shared/src/composerInlineTokens.ts` | MIT | Three guards, adopted as rules: a mention label body bounded to 512 characters (unbounded scanning is quadratic on input like `" [[[[[…"`), the quoted form `@"path with spaces"` that `serializeComposerMentionPath` emits whenever the path holds whitespace, and `SCOPED_PACKAGE_REFERENCE_REGEX`, which rejects bare `@scope/package` prose so `@t3tools/contracts` is not a file mention. | Verified |
-| T3 Code, `chat/composerSlashCommandSearch.ts` | MIT | The ranking shape: exact < prefix < word-boundary < includes < fuzzy, with a name match always beating a description match. Written fresh; the idea is what we take. | Verified |
-| T3 Code, `ComposerCommandMenu.tsx` | MIT | One menu component serving every trigger, and `applyPromptReplacement(rangeStart, rangeEnd, replacement, { expectedText })` — an optimistic-concurrency guard so a stale menu selection cannot clobber text typed since. | Verified |
-| T3 Code, `provider/Drivers/ClaudeSkills.ts` | MIT | Nothing. Our skill discovery already exists in `packages/agent/src/skills.ts` and already matches the published Agent Skills format. | Verified |
-| T3 Code, `state/subagentRuntime.ts` and `AgentsPanel.tsx` | MIT | Two rules, not code: classify a run's kind **once, at ingestion, server-side** (the client only reads the stamp), and "active" means the user may still need to care — a run waiting on the user counts as active. | Verified in `ext-t3-coding-surfaces.md` §6 |
-| Anthropic's Claude system prompt, `artifact_usage_criteria` (leaked, `github.com/asgeirtj/system_prompts_leaks`, `Anthropic/claude-opus-5.md`) | Not licensed to us | The **design**, restated in our own words: "An artifact is a file written with create_file… it renders in the user interface." We copy the shape — a file plus a rendering extension — and we write our own prompt text. We do **not** copy their prose. | Verified quotation in `ext-artifacts-tiers.md` §1.2 |
-| `mermaid` 11.17.2 | MIT | The library, as a dependency. `mermaid.render(id, text)` → `{ svg }`, run at `securityLevel: 'strict'`, which is its own HTML-stripping default. | Verified live against npm in `ext-artifacts-tiers.md` §4 |
-| `vega-lite` 6.4.3, `vega` 6.4.0, `vega-interpreter` 2.3.2 | BSD-3-Clause | The libraries. `vega` compiles expressions with `new Function`; `vega-interpreter` is the published CSP-safe evaluator, so one renderer works both in the shell renderer and inside a realm, whose CSP has no `'unsafe-eval'`. | Verified |
-| Raycast and Obsidian, how a third-party app reaches a store | not code | The release path, not code: an author installs the registry's GitHub App on the repository once, then publishes a release per version, and the listing follows. Ash uses that path exactly as a stranger does, with no privileged route into the registry. | Verified in `_research/ext-marketplace-publishing.md` §6, §7.1 |
-| Cline, `apps/vscode/src/shared/api.ts` | Apache-2.0 | One inverted lesson. Cline's comment says "Absent means 'capabilities unknown', which SDK checks fail open on." We **fail closed**, because our tool calls carry consent. | Verified |
+| Source                                                                                                                                         | Licence                                                                                     | What we copy                                                                                                                                                                                                                                                                                                                                                                                   | Verified or inferred                                           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| T3 Code, `packages/shared/src/composerTrigger.ts`                                                                                              | MIT (`C:\Users\Bebob\AppData\Local\t3code-src\LICENSE`, "Copyright (c) 2026 T3 Tools Inc.") | The trigger rules only: `/` counts at a **line start**, `@` counts at any token start where a token runs back to the previous whitespace. We write our own function over a `<textarea>`; T3's is written for Lexical.                                                                                                                                                                          | Verified in `ext-t3-coding-surfaces.md` §4                     |
+| T3 Code, `packages/shared/src/composerInlineTokens.ts`                                                                                         | MIT                                                                                         | Three guards, adopted as rules: a mention label body bounded to 512 characters (unbounded scanning is quadratic on input like `" [[[[[…"`), the quoted form `@"path with spaces"` that `serializeComposerMentionPath` emits whenever the path holds whitespace, and `SCOPED_PACKAGE_REFERENCE_REGEX`, which rejects bare `@scope/package` prose so `@t3tools/contracts` is not a file mention. | Verified                                                       |
+| T3 Code, `chat/composerSlashCommandSearch.ts`                                                                                                  | MIT                                                                                         | The ranking shape: exact < prefix < word-boundary < includes < fuzzy, with a name match always beating a description match. Written fresh; the idea is what we take.                                                                                                                                                                                                                           | Verified                                                       |
+| T3 Code, `ComposerCommandMenu.tsx`                                                                                                             | MIT                                                                                         | One menu component serving every trigger, and `applyPromptReplacement(rangeStart, rangeEnd, replacement, { expectedText })` — an optimistic-concurrency guard so a stale menu selection cannot clobber text typed since.                                                                                                                                                                       | Verified                                                       |
+| T3 Code, `provider/Drivers/ClaudeSkills.ts`                                                                                                    | MIT                                                                                         | Nothing. Our skill discovery already exists in `packages/agent/src/skills.ts` and already matches the published Agent Skills format.                                                                                                                                                                                                                                                           | Verified                                                       |
+| T3 Code, `state/subagentRuntime.ts` and `AgentsPanel.tsx`                                                                                      | MIT                                                                                         | Two rules, not code: classify a run's kind **once, at ingestion, server-side** (the client only reads the stamp), and "active" means the user may still need to care — a run waiting on the user counts as active.                                                                                                                                                                             | Verified in `ext-t3-coding-surfaces.md` §6                     |
+| Anthropic's Claude system prompt, `artifact_usage_criteria` (leaked, `github.com/asgeirtj/system_prompts_leaks`, `Anthropic/claude-opus-5.md`) | Not licensed to us                                                                          | The **design**, restated in our own words: "An artifact is a file written with create_file… it renders in the user interface." We copy the shape — a file plus a rendering extension — and we write our own prompt text. We do **not** copy their prose.                                                                                                                                       | Verified quotation in `ext-artifacts-tiers.md` §1.2            |
+| `mermaid` 11.17.2                                                                                                                              | MIT                                                                                         | The library, as a dependency. `mermaid.render(id, text)` → `{ svg }`, run at `securityLevel: 'strict'`, which is its own HTML-stripping default.                                                                                                                                                                                                                                               | Verified live against npm in `ext-artifacts-tiers.md` §4       |
+| `vega-lite` 6.4.3, `vega` 6.4.0, `vega-interpreter` 2.3.2                                                                                      | BSD-3-Clause                                                                                | The libraries. `vega` compiles expressions with `new Function`; `vega-interpreter` is the published CSP-safe evaluator, so one renderer works both in the shell renderer and inside a realm, whose CSP has no `'unsafe-eval'`.                                                                                                                                                                 | Verified                                                       |
+| Raycast and Obsidian, how a third-party app reaches a store                                                                                    | not code                                                                                    | The release path, not code: an author installs the registry's GitHub App on the repository once, then publishes a release per version, and the listing follows. Ash uses that path exactly as a stranger does, with no privileged route into the registry.                                                                                                                                     | Verified in `_research/ext-marketplace-publishing.md` §6, §7.1 |
+| Cline, `apps/vscode/src/shared/api.ts`                                                                                                         | Apache-2.0                                                                                  | One inverted lesson. Cline's comment says "Absent means 'capabilities unknown', which SDK checks fail open on." We **fail closed**, because our tool calls carry consent.                                                                                                                                                                                                                      | Verified                                                       |
 
 **Not copied, and why.** OpenCode's tier flag (`opencode.ai/docs/agents/`, Apache-2.0)
 and `ext-artifacts-tiers.md`'s own four-name tier table are read and **declined**: D-b
@@ -1153,31 +1153,31 @@ the document that holds the platform token.
 
 ### What this plan assumes other plans provide
 
-| From | What |
-| --- | --- |
-| 01 — inference engine and models | A resolved `ModelInfo` for the **session's** model, per turn, before the first token, with a **non-zero `contextLength` on every catalogue row**; `contextTokens` taken from that model rather than the bundle's first chat model (`inference.ts:184`), and the per-model load setting 01-6 exposes, so a small window is produced by loading a model at a small `contextLength` rather than by an environment variable; `HEARTHSCALE_CTX` is deleted in 01-3 and this plan asks for no replacement knob. Without those the harness measures the wrong model. Also `params` — the raw parameter count the GGUF states — on **every** device row, which is what `minParams` is measured against and why a locally-run model never reaches the harness without a size (D-i), and the deletion of `AppModel`, `AppProvider` and `ctx.models` (`packages/contract/src/app.ts:106`, `:121`, `:168-169`) in 01-12, so an app declares a requirement and never a model. |
+| From                                           | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 01 — inference engine and models               | A resolved `ModelInfo` for the **session's** model, per turn, before the first token, with a **non-zero `contextLength` on every catalogue row**; `contextTokens` taken from that model rather than the bundle's first chat model (`inference.ts:184`), and the per-model load setting 01-6 exposes, so a small window is produced by loading a model at a small `contextLength` rather than by an environment variable; `HEARTHSCALE_CTX` is deleted in 01-3 and this plan asks for no replacement knob. Without those the harness measures the wrong model. Also `params` — the raw parameter count the GGUF states — on **every** device row, which is what `minParams` is measured against and why a locally-run model never reaches the harness without a size (D-i), and the deletion of `AppModel`, `AppProvider` and `ctx.models` (`packages/contract/src/app.ts:106`, `:121`, `:168-169`) in 01-12, so an app declares a requirement and never a model.                                                                                                                                                                                            |
 | 02 — cloud, subscriptions and the model picker | The merged catalogue served through the platform, `body.model` validated against it, a real window on every cloud row (`hearthd` publishes `context_length: 0` today), and the model chip menu that hosts the harness row. Also the `agent.model` block's shape, the capability flags a requirement is matched against (`tools`, `vision`) on every catalogue row, the resolver that picks the best model on this machine meeting an app's requirement, the per-app choice on an app's settings page, and `params` for cloud and subscription rows from the maintained model table — `null` where the vendor publishes none, with no second mark beside it, because a hosted row with no count admits a `minParams` tool (D-i). Also the card's `location`, which the harness reads as one boolean and for nothing else. Plan 02 also owns the copy that marks a cloud model on the chip, which is the whole of what this plan does about where a model runs. Plan 02 also owns the core `turn` prompt layer that states where a turn ran, built in 02-1 for `location !== 'local'`, which is what replaces the place claim D-a removes from Ash's persona. |
-| 05 — permissions and approvals | The `sessions.spawn` grant row on the Permissions page's "Other" list, which this plan gives its first minting path. |
-| 06 — coding and workspace surfaces | The `panel.place` minting path: the Panels section on an app's settings page, the grant `{ principal: app `artifacts`, capability: `panel.place`, subject: `'ash/artifact'` }`, and the `POST /grant` body that carries `{ principal, capability, subject, label }`. Without it a plugin's panel reaches no app's window. |
-| 07 — plugins, connectors and marketplace | The registry seed that carries Ash **and the artifacts plugin**, each its own entry — and a marketplace that installs them on a first run, offering an app's `recommends` in the same step; without it Ash reaches no machine and D-h's panel reaches no app. Also `ConnectorTool.tokens` (`packages/contract/src/platform.ts:500-504`), the per-tool measured cost 07-1 prints on the connector page. The measure is this plan's — `ceil(JSON.stringify(t.definition).length / 4)`, defined in D-b and shipped in 04-6, which lands first — and `GET /session/:id/harness` sums it per connector, so the connector page's per-tool number and the chip's per-connector number can never disagree. |
-| 08 — settings and UI polish | A Skills page over the session-less `GET /skill` slice 5 builds. Also what every settings page reads with no app installed at all. |
-| 09 — design system | The vocabulary: the class names and tokens for `Diagram`, `Chart` and `ArtifactCard`, and the transcript's Remix line roles this plan lets an app name (D-j). The three new interface roles are added by slice 7 itself, under plan 09's own rule that a plan may name a mark of its own in its own slice; plan 09's shipped drop-in list counts them. **The components themselves are built in this plan**, in slices 2 and 7, each with its `CLASSES.md` row and its `.design-sync/config.json` row in the same commit and `packages/ui` rebuilt. |
-| 12 — onboarding | The step that installs Ash from the marketplace and ends on its enable card. Nothing in the platform enables an app by itself, so onboarding is how Ash reaches a person's machine and the card is how it is consented to. |
+| 05 — permissions and approvals                 | The `sessions.spawn` grant row on the Permissions page's "Other" list, which this plan gives its first minting path.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 06 — coding and workspace surfaces             | The `panel.place` minting path: the Panels section on an app's settings page, the grant `{ principal: app `artifacts`, capability: `panel.place`, subject: `'ash/artifact'` }`, and the `POST /grant` body that carries `{ principal, capability, subject, label }`. Without it a plugin's panel reaches no app's window.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 07 — plugins, connectors and marketplace       | The registry seed that carries Ash **and the artifacts plugin**, each its own entry — and a marketplace that installs them on a first run, offering an app's `recommends` in the same step; without it Ash reaches no machine and D-h's panel reaches no app. Also `ConnectorTool.tokens` (`packages/contract/src/platform.ts:500-504`), the per-tool measured cost 07-1 prints on the connector page. The measure is this plan's — `ceil(JSON.stringify(t.definition).length / 4)`, defined in D-b and shipped in 04-6, which lands first — and `GET /session/:id/harness` sums it per connector, so the connector page's per-tool number and the chip's per-connector number can never disagree.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 08 — settings and UI polish                    | A Skills page over the session-less `GET /skill` slice 5 builds. Also what every settings page reads with no app installed at all.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 09 — design system                             | The vocabulary: the class names and tokens for `Diagram`, `Chart` and `ArtifactCard`, and the transcript's Remix line roles this plan lets an app name (D-j). The three new interface roles are added by slice 7 itself, under plan 09's own rule that a plan may name a mark of its own in its own slice; plan 09's shipped drop-in list counts them. **The components themselves are built in this plan**, in slices 2 and 7, each with its `CLASSES.md` row and its `.design-sync/config.json` row in the same commit and `packages/ui` rebuilt.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 12 — onboarding                                | The step that installs Ash from the marketplace and ends on its enable card. Nothing in the platform enables an app by itself, so onboarding is how Ash reaches a person's machine and the card is how it is consented to.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 **Icon roles, named.** Every glyph comes from remixicon.com by name in
 `packages/ui/src/shell-icons.tsx`, never drawn by hand, and its path is added to
 `remix-paths.ts` (53 entries today). Verify each name on remixicon.com before adding it.
 
-| Role | Remix name | New or reused | Where | Slice |
-| --- | --- | --- | --- | --- |
-| `doc` | `file-fill` | reused | `ArtifactCard` for `.md` | 7 |
-| `image` | `image-fill` | reused | `ArtifactCard` for `.svg` and `.png` | 7 |
-| `table` | `table-fill` | **new** | `ArtifactCard` for `.csv`; the `preview` panel's CSV view | 7 |
-| `diagram` | `flow-chart` | **new** | `ArtifactCard` for `.mermaid` | 7 |
-| `chart` | `bar-chart-fill` | **new** | `ArtifactCard` for `.vega-lite` | 7 |
-| `eye` | `eye-fill` | reused | the `preview` tab's strip mark | 7 |
-| `folder`, `doc` | `folder-line`, `file-fill` | reused | the `@` menu's rows | 4 |
-| the app's own mark | — | reused | the `subagent` sidebar row, from the child app's manifest | 8 |
+| Role               | Remix name                 | New or reused | Where                                                     | Slice |
+| ------------------ | -------------------------- | ------------- | --------------------------------------------------------- | ----- |
+| `doc`              | `file-fill`                | reused        | `ArtifactCard` for `.md`                                  | 7     |
+| `image`            | `image-fill`               | reused        | `ArtifactCard` for `.svg` and `.png`                      | 7     |
+| `table`            | `table-fill`               | **new**       | `ArtifactCard` for `.csv`; the `preview` panel's CSV view | 7     |
+| `diagram`          | `flow-chart`               | **new**       | `ArtifactCard` for `.mermaid`                             | 7     |
+| `chart`            | `bar-chart-fill`           | **new**       | `ArtifactCard` for `.vega-lite`                           | 7     |
+| `eye`              | `eye-fill`                 | reused        | the `preview` tab's strip mark                            | 7     |
+| `folder`, `doc`    | `folder-line`, `file-fill` | reused        | the `@` menu's rows                                       | 4     |
+| the app's own mark | —                          | reused        | the `subagent` sidebar row, from the child app's manifest | 8     |
 
 Ash takes no row: its rail mark is the `icon.svg` it ships (D-a), and an app that ships
 one never spends a role.
@@ -1213,20 +1213,20 @@ one never spends a role.
 
 Which ask each slice answers:
 
-| Ask | Slices |
-| --- | --- |
-| Rename Chat to Ash, make it the default | 1 |
-| Adapt to the model; more tools when more context is available | 6 |
-| Tag files in a workspace folder | 3, 4 |
-| Slash commands for skills | 5 |
-| Artifacts and inline visualisations | 2, 7, 9 |
+| Ask                                                            | Slices                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Rename Chat to Ash, make it the default                        | 1                                                                                                                                                                                                                                                      |
+| Adapt to the model; more tools when more context is available  | 6                                                                                                                                                                                                                                                      |
+| Tag files in a workspace folder                                | 3, 4                                                                                                                                                                                                                                                   |
+| Slash commands for skills                                      | 5                                                                                                                                                                                                                                                      |
+| Artifacts and inline visualisations                            | 2, 7, 9                                                                                                                                                                                                                                                |
 | AI-powered artifacts, meaning an artifact that calls the model | none — deferred. Q36 was answered on 2026-09-05: an artifact reads and draws, and the agent is what calls the model; the trigger is in Deferred. Slice 9's interactive artifact is the running half of the ask, and it runs without reaching the model |
-| Subagent view in the sidebar | 8 |
+| Subagent view in the sidebar                                   | 8                                                                                                                                                                                                                                                      |
 
 **1. Ash leaves the tree, and no app id is hard-coded. [agent]**
-*Goal:* Ash is an ordinary app, installed like any other, and the product has no
+_Goal:_ Ash is an ordinary app, installed like any other, and the product has no
 favourite.
-*Changes, in Ash's own repository:* today's `bundled/chat/` becomes the Ash app under the
+_Changes, in Ash's own repository:_ today's `bundled/chat/` becomes the Ash app under the
 MIT licence — `app.json` `id: "ash"`, `name: "Ash"`, `agent.name: "Ash"`,
 `agent.model` declaring `kind: 'chat'` with the capabilities `tools` and `vision` and no
 model list, `contributes.main.title`, `license`, an `icon.svg` of its own,
@@ -1240,7 +1240,7 @@ added by slice 9 — the persona layer of D-a,
 or `chat` literal inside the app folder — the workspace lookup is the one that silently
 removes `bash` when it misses, because `shellRef` becomes `null` and `home` falls to
 `roots[0]`.
-*Changes, in this repository:* `bundled/chat/` is deleted, so `installBundledApps`
+_Changes, in this repository:_ `bundled/chat/` is deleted, so `installBundledApps`
 (`boot.ts:453`) installs `bundled/browser` and the `schedules` plugin plan 07 ships and
 nothing else; the auto-enable at `boot.ts:283-287` goes; `POST /session` requires
 `body.app` and refuses by name without it (`server.ts:322`); `Shell.tsx:124` starts
@@ -1258,7 +1258,7 @@ names none, never the brand `Mark`; `GET /app/:id/ui/*`'s allow-list gains `icon
 (`apps.ts:1385`) — the first is a second way to say what the manifest's `icon` now says,
 and the other two are declared surfaces no client reaches; `AGENTS.md`'s layout table
 loses `bundled/chat`.
-*Verify:* `hearthscale dev <the Ash checkout>`; the app installs, the rail draws the
+_Verify:_ `hearthscale dev <the Ash checkout>`; the app installs, the rail draws the
 `icon.svg` the folder ships and not the brand mark, a session starts in it, **one shell
 command runs in `~/Hearthscale/Ash`**, and `read` still reaches a file in the home folder
 outside the workspace. Swap the icon for an `icon.png` and confirm the rail draws that,
@@ -1272,23 +1272,45 @@ because no Marketplace surface exists when this slice lands. Open the browser pl
 realm and confirm it still loads.
 
 **2. Fenced diagrams and charts. [agent]**
-*Goal:* every model, whatever it is, can draw.
-*Changes:* add `mermaid`, `vega-lite`, `vega`, `vega-interpreter` to `packages/ui`; new
+_Goal:_ every model, whatever it is, can draw.
+_Changes:_ add `mermaid`, `vega-lite`, `vega`, `vega-interpreter` to `packages/ui`; new
 `Diagram.tsx` and `Chart.tsx` with dynamic imports, Mermaid at `securityLevel: 'strict'`
 with its SVG sanitised before insertion and Vega rendering through its own DOM API;
 `packages/ui/CLASSES.md` and `.design-sync/config.json` rows added and `packages/ui`
 rebuilt; `ChatView.tsx:1875` gains a `components` map routing `mermaid`, `vega-lite` and
 every other fence to `CodeBlock`; one static prompt layer in Ash's `backend.js` naming the
 two fences.
-*Verify:* ask Ash for a flowchart of the boot sequence and a bar chart of three numbers;
+_Verify:_ ask Ash for a flowchart of the boot sequence and a bar chart of three numbers;
 both render in the transcript. Paste a broken Mermaid source; the source shows with a
 reason and the transcript keeps scrolling. Paste a Mermaid node label holding
 `<img src=x onerror=…>`; nothing executes. Open an app realm (the browser plugin's) and
 confirm it still loads.
 
+_Found while building, 2026-09-07:_ Mermaid draws its labels as SVG text
+(`htmlLabels: false`) and the sanitiser allows the SVG vocabulary only. DOMPurify does not
+count `foreignObject` as an HTML integration point, so every HTML label inside one is
+removed and the diagram comes out with empty boxes; turning the HTML labels off is what
+makes the label survive, and it also leaves nothing HTML in a model-authored diagram at
+all.
+
+_Found while building, 2026-09-07:_ `vega.parse(spec, config, { ast: true })`. Without
+`ast`, Vega compiles its expressions to code, `vega-interpreter` cannot read it, and the
+view runs to an empty chart with no error. The frame — background, type, axis and legend
+ink — comes from the scope's tokens through Vega's config; the marks keep Vega's own
+palette, which carries data.
+
+_Found while building, 2026-09-07:_ The `components` map replaces the `pre` the parser
+emits, because each of the three renderers presents the fence body itself. That makes
+`.hs-md pre` and `.hs-md pre code` unreachable, so both go, and `CodeBlock` gains a
+`reason` prop for the one line the failed render says. The map is
+`apps/desktop/src/renderer/src/markdown.tsx`: `AppMainView.tsx` renders markdown on the
+same path, so one map serves both surfaces. `CodeBlock`'s own type sizes become `em` in
+the same change, because the rule that went carried the reply's scale and the component
+that replaces it must carry it too.
+
 **3. The workspace walker: `GET /fs/find` and the `find` core tool. [agent]**
-*Goal:* one bounded, confined search, reachable by the client and the model.
-*Changes:* new walker module in `packages/platform/src` that prunes `denyRead`,
+_Goal:_ one bounded, confined search, reachable by the client and the model.
+_Changes:_ new walker module in `packages/platform/src` that prunes `denyRead`,
 dot-folders and `node_modules`; `GET /fs/find?session=&q=&limit=` beside `/fs/list` in
 `server.ts`, resolving the root from the session as `sessionCwd` does and answering
 workspace-relative paths; `packages/agent/src/tools/find.ts` as `findTool(root, roots,
@@ -1296,15 +1318,32 @@ deny)` wired into the file kit beside `read`/`write`/`edit`, with `path` confine
 `confine(root, path, roots)`; **`pathOf` (`packages/platform/src/consent.ts:239`) gains
 `find`**, so the deny-read floor reaches the sixth core tool in the same commit that adds
 it and never trails it by a slice; `boot.ts` hands `denyRead` to `AppSupervisor`.
-*Verify:* in `~/Hearthscale/Ash`, ask Ash to find every `.md` file; the tool runs silently
+_Verify:_ in `~/Hearthscale/Ash`, ask Ash to find every `.md` file; the tool runs silently
 (no card) and returns paths. Ask Ash to find files in your Chrome profile folder; the tool
 refuses and the model says so in words. Call the route with a session id whose app has no
 workspace; it refuses by name. Confirm the walker returns nothing from a `denyRead`
 subtree even when that subtree sits inside a granted root.
 
+_Found while building, 2026-09-07:_ The walker is `packages/agent/src/walk.ts`, not a
+module in `packages/platform/src`. The route and the tool run on one walker, and
+`packages/agent` may not depend on `packages/platform`, so the shared module goes in the
+package the other one already depends on; the platform reaches `walkRoot` and
+`rankMatches` through `@hearthscale/agent`.
+
+_Found while building, 2026-09-07:_ `confine(root, path, roots)` does not refuse a Chrome
+profile folder: Ash's file kit is rooted at the home folder, and the profile sits inside
+it. So `find` refuses a `path` inside `denyRead` itself, by name, on top of the ask
+`pathOf` raises at the gate — the walk never enumerates a deny-read subtree, and an
+approval of that ask cannot turn the search into a way to list a credential store.
+
+_2026-09-07:_ The route resolves the root through one public method,
+`AppSupervisor.sessionWorkspace(appId, sessionId)`, which `sessionContext` reads too;
+`sessionCwd` stays private, because its own answer is a shell's working directory and a
+root other than the workspace is used as given.
+
 **4. `@` mentions in the composer. [agent]**
-*Goal:* tag a workspace file by typing, without inventing an authority.
-*Changes:* `api.ts` gains the `GET /fs/find` client, in the slice that has its first
+_Goal:_ tag a workspace file by typing, without inventing an authority.
+_Changes:_ `api.ts` gains the `GET /fs/find` client, in the slice that has its first
 caller; new `composer-trigger.ts` and `ComposerMenu.tsx` in the renderer, with T3's
 line-start `/` rule and token-start `@` rule, the 512-character bound, the quoted form for
 any path holding whitespace, separators normalised to `/`, and a trailing space on
@@ -1313,7 +1352,7 @@ merges resolved mentions into `attach` as workspace-relative strings; `appendUse
 (`server.ts:1492`) resolves a relative entry against the **session's workspace** instead of
 the daemon's cwd, refuses one that escapes it, and refuses any entry inside `denyRead`
 — the confinement check that is missing today.
-*Verify:* type `@` in a session filed to a project; the menu lists that project's folder
+_Verify:_ type `@` in a session filed to a project; the menu lists that project's folder
 only. Select a file with a space in its name; the draft shows the quoted form and the file
 attaches. Send, and confirm the chip, the `file` part in `GET /session/:id/entries`, and
 the new `fs.read` grant in Permissions. Type `@here` and `@scope/pkg` and send; neither
@@ -1322,8 +1361,8 @@ not attached. Post a message whose `attach` holds `../../Windows/System32/config
 route refuses.
 
 **5. Slash commands for skills. [agent]**
-*Goal:* `/` lists skills and writes prose, and the same index answers a settings page.
-*Changes:* `SkillIndexEntry` gains `source` and `app`, set by the caller of `loadSkills`;
+_Goal:_ `/` lists skills and writes prose, and the same index answers a settings page.
+_Changes:_ `SkillIndexEntry` gains `source` and `app`, set by the caller of `loadSkills`;
 `AgentInstance` gains `skills(sessionId)` beside `prompt` and `tools`, resolved at the
 turn boundary; **one `GET /skill` route in `server.ts` whose `session` query is
 optional** — with a session it answers what that session's turn would carry, without one
@@ -1331,7 +1370,7 @@ it answers the whole index, every entry carrying `source` and `app` — over **o
 accessor**, with **one place a name collision is reported**, a warning the route returns
 beside the listing and the platform log records once; `api.ts` client; the same
 `ComposerMenu` gains the `/` trigger and the skill item.
-*Verify:* put a `SKILL.md` in `<data>/skills/`, restart the platform, type `/` and pick
+_Verify:_ put a `SKILL.md` in `<data>/skills/`, restart the platform, type `/` and pick
 it; the draft reads `Use the <name> skill: `. Send a task; the transcript shows the model
 calling `read` on the skill's handle before it acts. Type `/` mid-line after other words;
 no menu opens. Add a second skill with the same name in an app's `skills/`; the menu shows
@@ -1340,12 +1379,12 @@ returns both skills with their `source` and `app`, and the same collision report
 the listing 08-7 draws.
 
 **6. The harness. [agent]**
-*Goal:* the tool set adapts to the model, automatically and visibly.
-*Depends on:* plan 01's per-turn model resolution and its per-model `contextLength`
+_Goal:_ the tool set adapts to the model, automatically and visibly.
+_Depends on:_ plan 01's per-turn model resolution and its per-model `contextLength`
 setting, without which the harness measures the wrong model's window and no small window
 can be produced by hand; and plan 02's capability flags on a catalogue row, without which
 an app's requirement cannot be checked.
-*Changes:* `admitTools` in `packages/platform/src/harness.ts`; `runSessionTurn` reordered
+_Changes:_ `admitTools` in `packages/platform/src/harness.ts`; `runSessionTurn` reordered
 to resolve the model first and to keep `maybeCompact` before `store.modelView`, both on
 the resolved window; `agent.prompt(sessionId, { contextTokens, tools })`;
 `toolBudgetRefusal` folded into `admitTools` and its text rewritten to name the mandatory
@@ -1356,7 +1395,7 @@ read it. The three fail-closed refusals D-b requires are already in place when t
 lands — 01-3 refuses a row carrying no window with `model_unavailable`, and 02-3 validates
 `body.model` against the merged catalogue and against the app's `agent.model` block — so
 this slice adds no refusal of its own and only reads the resolved model.
-*Deleted in the same commit:* `a.tools.connectors()` from the SDK, the host, `AgentSpec`
+_Deleted in the same commit:_ `a.tools.connectors()` from the SDK, the host, `AgentSpec`
 and Ash's `backend.js`; `ctx.connectors.tools()` from the SDK, the host and
 `apps.ts:954-955`; `AgentSpec.defaultPanel`; `AgentSpec.compactionKeep`; and the
 `a.tools.connector(slot, …)` sentence wherever it appears in code and canon. Those three
@@ -1364,7 +1403,7 @@ go here, in phase 6, so plan 07's connector page inherits the deletion rather th
 repeating it. `apps.ts:745`'s `.catch(() => 16_384)` and `Shell.tsx:531`'s `?? 16384` are
 deleted by 01-3 in phase 2, which is where the resolved window arrives; this plan states
 the rule and deletes nothing twice.
-*Verify:* with the shipped 16,384-token chat model, attach the browser plugin to Ash and
+_Verify:_ with the shipped 16,384-token chat model, attach the browser plugin to Ash and
 confirm all 19 `browser_*` tools reach the model and the chip row says how many tokens
 the tool block took. Set the chat model's `defaults.load.contextLength` to 6,000 in
 `hearthd`'s catalogue, reload it, and confirm `instance.contextLength` reads 6,000, the
@@ -1379,8 +1418,8 @@ capability; the turn is refused with a card naming the model and what it lacks, 
 same model still runs a session of an app that asks for no vision.
 
 **7. Artifact cards and the `preview` panel. [agent]**
-*Goal:* a file the agent wrote is a thing you can look at.
-*Changes:* `ToolRun.wrote(path)` in `packages/agent/src/types.ts`, called by `write` and
+_Goal:_ a file the agent wrote is a thing you can look at.
+_Changes:_ `ToolRun.wrote(path)` in `packages/agent/src/types.ts`, called by `write` and
 `edit` with their confined absolute path; the loop collects it into
 `ToolResultEntry.wrote?: string[]`; `ArtifactCard` in `packages/ui` plus its `CLASSES.md`
 and `.design-sync` rows; the three new icon roles `table`, `diagram` and `chart` as
@@ -1396,7 +1435,7 @@ budget §5.6 promises, enforced here** — two shipped ceilings in one `const` b
 session and per data root, measured over `files/` when `ToolRun.file` writes and refused
 by name in the `tool_result` when either is reached, so the sentence stops being a promise
 nothing keeps.
-*Verify:* ask Ash to write a two-page report as `report.md` in its workspace; confirm the
+_Verify:_ ask Ash to write a two-page report as `report.md` in its workspace; confirm the
 card with the `doc` mark, click it, and read it in the `preview` panel. Ask for a chart as
 `spend.vega-lite`; the card carries the `chart` mark and the panel draws it. Ask for a
 diagram as `flow.mermaid`; same. Ask for a picture; the card opens the **files** panel's
@@ -1405,8 +1444,8 @@ and no file is written. Ask it to revise the report; confirm the same path, a se
 `tool_result` carrying it, and the panel showing the new text.
 
 **8. Subagents, and `delegate` into any app. [agent]**
-*Goal:* Ash delegates — to itself or to another app — and the sidebar shows the children.
-*Changes:* `spawnedBy` on `SessionHeader` and `SessionSummary`; the index column and
+_Goal:_ Ash delegates — to itself or to another app — and the sidebar shows the children.
+_Changes:_ `spawnedBy` on `SessionHeader` and `SessionSummary`; the index column and
 **`FORMAT` 2 → 3** in `session/index-db.ts`; `store.create` signature; `store.list`
 gains `spawnedBy`; `GET /session?spawnedBy=`; deleting or archiving a parent deletes or
 archives its children, on the session route and on `DELETE /app/leftover/:id`; the
@@ -1426,7 +1465,7 @@ the 20 chat role names 09-2 published, with the transcript drawing that role in 
 lands with its first declarer;
 `Sidebar.tsx` gains the `subagent` row kind and its height constant; `ChatView` gains the
 spawn card.
-*Verify:* restart after the manifest change and confirm the app shows `needs-review` with
+_Verify:_ restart after the manifest change and confirm the app shows `needs-review` with
 two enable-card lines reading `uses: sessions` and `uses: sessions.spawn`; approve them.
 Ask Ash to research two topics at once; two rows appear under the selected session with
 rotating arcs, the parent's card counts them, and both children are selectable. Confirm
@@ -1445,28 +1484,28 @@ is in the request and a child session runs on it. Declare an unknown tool-mark n
 Ash's manifest and confirm the app refuses to install, by name.
 
 **9. Interactive artifacts, as a plugin of Ash's. [agent]**
-*Goal:* an artifact that runs, and any app can have one.
-*Depends on:* plan 06's `panel.place` minting slice, without which the plugin's panel can
+_Goal:_ an artifact that runs, and any app can have one.
+_Depends on:_ plan 06's `panel.place` minting slice, without which the plugin's panel can
 be contributed but never placed — so slice 9 lands after it, not in the phase the other
 Ash slices sit in.
-*Changes, in the artifacts plugin's own repository:* a new app with no sessions, released
+_Changes, in the artifacts plugin's own repository:_ a new app with no sessions, released
 and listed as its own marketplace entry (D-a) — `publishes: { connector: 'artifacts' }`,
 one tool `artifact_show(path)`, `contributes.panels: [{ id: 'artifact', kind: 'own',
 offersTo: '*' }]`, its own `icon.svg`, `license`, and `disclosures.network` stating what an
 artifact may reach.
-*Changes, in Ash's repository:* `recommends` gains the plugin's id, which is a consented
+_Changes, in Ash's repository:_ `recommends` gains the plugin's id, which is a consented
 fact, so the installed app shows one review card with that line.
-*Changes, in this repository:* a document route beside `GET /realm/:id` in `server.ts`
+_Changes, in this repository:_ a document route beside `GET /realm/:id` in `server.ts`
 serves one artifact per document on the app's own partition, with `script-src` computed
 over that artifact's own inline script hashes, over bytes read with the confinement and
 deny-read checks `GET /fs/read` performs, **against the roots of the app whose session
 called the tool**; `.html` renders there and in no other surface.
-*Review before it lands:* the artifact document is read against the token path — it loads
+_Review before it lands:_ the artifact document is read against the token path — it loads
 on the plugin's partition and never the shell renderer's, its CSP names only that
 artifact's own hashes, it receives no bridge to the model, its network is what the
 plugin's manifest discloses, and the path it serves is one the calling app could already
 read.
-*Verify:* dev-link the plugin from its own checkout with `hearthscale dev` and ask Ash to
+_Verify:_ dev-link the plugin from its own checkout with `hearthscale dev` and ask Ash to
 build a small interactive page; the marketplace path — the plugin offered as a row under
 Install on Ash's recommendation — is verified in 07-7 and 07-11. Confirm it opens in the
 panel, that its own script runs,
@@ -1561,15 +1600,15 @@ becomes false.
 
 ## Deferred
 
-| Left out | Trigger that brings it back |
-| --- | --- |
-| An artifact calling the model | a log record shaped like a turn to put the call in, and an artifact that cannot do its work without asking |
-| `render_chart` as a validated tool | fenced specs failing often enough to annoy |
-| A named harness-level enum | the measured numbers stop explaining a dropped connector to the person reading them |
-| A smaller tool set for a cloud model | the first report that a cloud turn read a file the person did not expect it to read |
-| `@` outside the workspace, and `@` on folders | a person asks for the same file from outside the workspace three times in a week |
-| Built-in slash commands (`/model`, `/plan`) | a second thing worth a command; today there is none, and the noun budget says no |
-| Permanent nesting of child sessions in the sidebar | a person loses a live child when its parent is not the selected row |
-| A settings control over the artifact budget | a person who needs a ceiling other than the shipped one. Slice 7 enforces both ceilings; only the control is left out |
-| `ctx.files.read` | typed in the SDK, built by no host, and needed by nothing here. `ctx.models` is not deferred with it: an app declares what it needs from a model and never reaches one outside a turn, so plan 01 deletes it |
-| Removing the `packages/harness` and `packages/protocol` leftover directories | housekeeping in whichever slice next touches `packages/` |
+| Left out                                                                     | Trigger that brings it back                                                                                                                                                                                  |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| An artifact calling the model                                                | a log record shaped like a turn to put the call in, and an artifact that cannot do its work without asking                                                                                                   |
+| `render_chart` as a validated tool                                           | fenced specs failing often enough to annoy                                                                                                                                                                   |
+| A named harness-level enum                                                   | the measured numbers stop explaining a dropped connector to the person reading them                                                                                                                          |
+| A smaller tool set for a cloud model                                         | the first report that a cloud turn read a file the person did not expect it to read                                                                                                                          |
+| `@` outside the workspace, and `@` on folders                                | a person asks for the same file from outside the workspace three times in a week                                                                                                                             |
+| Built-in slash commands (`/model`, `/plan`)                                  | a second thing worth a command; today there is none, and the noun budget says no                                                                                                                             |
+| Permanent nesting of child sessions in the sidebar                           | a person loses a live child when its parent is not the selected row                                                                                                                                          |
+| A settings control over the artifact budget                                  | a person who needs a ceiling other than the shipped one. Slice 7 enforces both ceilings; only the control is left out                                                                                        |
+| `ctx.files.read`                                                             | typed in the SDK, built by no host, and needed by nothing here. `ctx.models` is not deferred with it: an app declares what it needs from a model and never reaches one outside a turn, so plan 01 deletes it |
+| Removing the `packages/harness` and `packages/protocol` leftover directories | housekeeping in whichever slice next touches `packages/`                                                                                                                                                     |

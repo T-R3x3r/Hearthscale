@@ -8,7 +8,11 @@
     "network": [],
     "pathsOutsideDataRoot": ["~"]
   },
-  "agent": { "name": "Coder" },
+  "agent": {
+    "name": "Coder",
+    "model": { "kind": "chat", "tools": true, "vision": false }
+  },
+  "sessions": "many",
   "uses": ["tools.file", "exec", "roots", "sessions", "memory.session"],
   "tools": [
     {

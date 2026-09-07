@@ -33,6 +33,7 @@ import {
   ChevronDownGlyph,
   ChevronRightGlyph,
   CopyGlyph,
+  DescribedImage,
   DocGlyph,
   FileChip,
   EditGlyph,
@@ -48,6 +49,7 @@ import {
 import {
   answerAsk,
   abortTurn,
+  describeImage,
   forkSession,
   getEntries,
   getLeafEntries,
@@ -55,7 +57,8 @@ import {
   sendMessage,
   setLeaf,
 } from '../api.ts';
-import { baseName, SystemIcon } from '../fileIcons.tsx';
+import { baseName, SystemIcon, usePictureOf } from '../fileIcons.tsx';
+import { MARKDOWN_COMPONENTS } from '../markdown.tsx';
 
 /** The pitch one mark occupies on the rail at rest, and the tightest it
  *  compresses to before the marks stop reading as separate. Between them
@@ -454,6 +457,16 @@ interface ToolItem {
   ms?: number;
 }
 
+/** A picture a prompt carried, with what the model read in its place. */
+interface TurnImage {
+  handle: string;
+  name: string;
+  path: string;
+  /** The description in force, absent while the picture has none — which
+   *  is what a model that sees images leaves. */
+  described?: { text: string | null; model: string | null; reason?: string };
+}
+
 /** One turn as the thread renders it — the external store's message type. */
 interface ShellMsg {
   id: string;
@@ -461,6 +474,7 @@ interface ShellMsg {
   /** The tree parent; null at the root and for the rows a turn draws live. */
   parentId: string | null;
   text: string;
+  images: TurnImage[];
   tools: ToolItem[];
   running: boolean;
   /** How long the work after the prompt took, on the first reply after it. */
@@ -534,12 +548,26 @@ export interface ChatViewProps {
 /** The branch's entries folded into turns: an assistant turn absorbs the
  *  tool results that answer its calls, and an app-written entry becomes a
  *  host-rendered row — never skipped when it carries model context. */
-function turnsFromEntries(entries: SessionEntry[]): ShellMsg[] {
+function turnsFromEntries(entries: SessionEntry[], log: SessionEntry[]): ShellMsg[] {
   const turns: ShellMsg[] = [];
   const results = new Map<string, { result: string; isError: boolean }>();
   // A prompt's work ends with the last reply, result or app entry before
   // the next prompt.
   const workEnd = new Map<string, string>();
+  // The newest description for each picture; a later one replaces it. A
+  // description hangs out of the tree, so the branch fetch never carries
+  // one and the whole log answers for it; the branch is read after, for
+  // the one a running turn has only streamed.
+  const described = new Map<string, TurnImage['described']>();
+  for (const e of [...log, ...entries]) {
+    if (e.type === 'description') {
+      described.set(e.handle, {
+        text: e.text,
+        model: e.model,
+        ...(e.reason && { reason: e.reason }),
+      });
+    }
+  }
   let prompt: string | null = null;
   for (const e of entries) {
     if (e.type === 'tool_result') results.set(e.callId, { result: e.result, isError: e.isError });
@@ -561,6 +589,17 @@ function turnsFromEntries(entries: SessionEntry[]): ShellMsg[] {
         role: 'user',
         parentId: e.parentId,
         text: lines.join('\n'),
+        images: e.parts
+          .filter((p) => p.kind === 'image')
+          .map((p) => {
+            const description = described.get(p.handle);
+            return {
+              handle: p.handle,
+              name: p.name,
+              path: p.path,
+              ...(description && { described: description }),
+            };
+          }),
         tools: [],
         running: false,
       });
@@ -572,6 +611,7 @@ function turnsFromEntries(entries: SessionEntry[]): ShellMsg[] {
         role: 'assistant',
         parentId: e.parentId,
         text,
+        images: [],
         running: false,
         ...(workedMs !== undefined && { workedMs }),
         tools: (e.toolCalls ?? []).map((call) => ({
@@ -590,6 +630,7 @@ function turnsFromEntries(entries: SessionEntry[]): ShellMsg[] {
         role: 'assistant',
         parentId: e.parentId,
         text: '',
+        images: [],
         tools: [],
         running: false,
         appEntry: { kind: e.kind, app: e.app, data: e.data, context: e.context },
@@ -943,11 +984,19 @@ export function ChatView(props: ChatViewProps) {
   // Settled turns keep their object identities across streaming updates,
   // so the runtime's per-message conversion cache holds and each token
   // re-renders only the live turn.
-  const historyTurns = useMemo(() => turnsFromEntries(entries), [entries]);
+  const historyTurns = useMemo(() => turnsFromEntries(entries, tree), [entries, tree]);
   const turns = useMemo(() => {
     const list = [...historyTurns];
     pendingUsers.forEach((text, i) =>
-      list.push({ id: `p${i}`, role: 'user', parentId: null, text, tools: [], running: false }),
+      list.push({
+        id: `p${i}`,
+        role: 'user',
+        parentId: null,
+        text,
+        images: [],
+        tools: [],
+        running: false,
+      }),
     );
     if (running || streamText || liveTools.length) {
       list.push({
@@ -955,6 +1004,7 @@ export function ChatView(props: ChatViewProps) {
         role: 'assistant',
         parentId: null,
         text: streamText,
+        images: [],
         tools: liveTools,
         running: true,
       });
@@ -1108,6 +1158,8 @@ export function ChatView(props: ChatViewProps) {
         <UserBubble
           id={turn.id}
           text={turn.text}
+          images={turn.images}
+          sessionId={props.sessionId ?? ''}
           locked={locked}
           editing={editing?.id === turn.id ? editing.text : null}
           onEditChange={(text) => setEditing({ id: turn.id, text })}
@@ -1570,9 +1622,54 @@ function ContextRing({ pct }: { pct: number }) {
 /** A prompt: the bubble, or the editor in its place, and the actions the
  *  branch allows — copy, edit, regenerate, and the pager where the log
  *  holds more than one prompt at this point. */
+/** One picture a prompt carried: the picture itself, and behind a
+ *  disclosure the words a model that cannot see it read instead. */
+function PromptPicture({ image, sessionId }: { image: TurnImage; sessionId: string }) {
+  const picture = usePictureOf(image.path);
+  const [busy, setBusy] = useState(false);
+  const described = image.described;
+  return (
+    <DescribedImage
+      picture={
+        picture ? (
+          <img
+            src={picture}
+            alt={image.name}
+            style={{
+              maxWidth: '100%',
+              maxHeight: 260,
+              borderRadius: 'var(--r-mark)',
+              display: 'block',
+            }}
+          />
+        ) : (
+          <FileChip mark={<DocGlyph size={13} />} name={image.name} title={image.path} />
+        )
+      }
+      name={image.name}
+      text={described?.text ?? null}
+      model={described?.model ?? null}
+      {...(described &&
+        described.text === null && {
+          gap:
+            described.reason === 'over_cap'
+              ? 'not described: more than ten images'
+              : `could not be described: ${described.reason}`,
+        })}
+      busy={busy}
+      onReprocess={() => {
+        setBusy(true);
+        void describeImage(sessionId, image.handle).finally(() => setBusy(false));
+      }}
+    />
+  );
+}
+
 const UserBubble = memo(function UserBubble({
   id,
   text,
+  images,
+  sessionId,
   locked,
   editing,
   onEditChange,
@@ -1584,6 +1681,9 @@ const UserBubble = memo(function UserBubble({
 }: {
   id: string;
   text: string;
+  /** The pictures the prompt carried, each with what the model read. */
+  images: TurnImage[];
+  sessionId: string;
   /** No branch actions while a turn runs or the row is not yet in the log. */
   locked: boolean;
   /** The editor's text while this prompt is being edited. */
@@ -1623,6 +1723,9 @@ const UserBubble = memo(function UserBubble({
         margin: '12px 0 2px',
       }}
     >
+      {images.map((image) => (
+        <PromptPicture key={image.handle} image={image} sessionId={sessionId} />
+      ))}
       {editing !== null ? (
         <textarea
           className="hs-ta"
@@ -1864,7 +1967,9 @@ const AssistantTurn = memo(function AssistantTurn({
               margin: '6px 0 2px',
             }}
           >
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{turn.text}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+              {turn.text}
+            </ReactMarkdown>
           </div>
           {!turn.running && (
             <div

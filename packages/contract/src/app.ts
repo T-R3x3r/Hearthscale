@@ -13,6 +13,7 @@
  * (rule 7), and registration cannot lower them.
  */
 
+import type { ModelCard, ModelKind } from './control.ts';
 import type { PermissionLevel } from './platform.ts';
 
 /** Core tool names an app tool may never take. */
@@ -124,6 +125,49 @@ export interface AppProvider {
   models: string[];
 }
 
+/** What an agent needs of a model, stated as capability. An app never
+ *  names a model the user must have: the platform picks the best card on
+ *  the machine that meets this, and the user may override the pick. */
+export interface AgentModelRequirement {
+  kind: ModelKind;
+  /** Whether the agent needs request-side tool definitions. */
+  tools: boolean;
+  /** Whether the agent sends images to the model. It admits image parts
+   *  into the app's turns and narrows nothing: a card that reads no image
+   *  serves the app through the core's description. */
+  vision: boolean;
+  /** Models the author knows the app runs well on, as the catalogue
+   *  spells them, without a provider prefix. A preference in the pick,
+   *  never a requirement: a name that matches no card costs nothing. */
+  models?: string[];
+}
+
+/** One app, one agent. The `model` block is required: an invented default
+ *  would silently offer a music app a chat model. */
+export interface AppAgent {
+  name: string;
+  description?: string;
+  model: AgentModelRequirement;
+}
+
+/** Whether one card can serve one agent: the kind it answers, the tool
+ *  definitions it takes when the agent needs them, and a window, since a
+ *  card that states none is never offered. `vision` is not a term: the
+ *  core describes an image for a card that cannot read one, so the flag
+ *  never costs the app a model. */
+export function meetsModelRequirement(card: ModelCard, block: AgentModelRequirement): boolean {
+  return (
+    card.kind === block.kind && (!block.tools || card.tools) && card.contextTokens !== undefined
+  );
+}
+
+/** What the agent needs of a model, in the words a refusal and an enable
+ *  card use. */
+export function modelRequirementWords(block: AgentModelRequirement): string {
+  const noun = `${block.kind === 'chat' ? 'a' : 'an'} ${block.kind} model`;
+  return block.tools ? `${noun} that takes tool definitions` : noun;
+}
+
 export interface AppManifest {
   /** Immutable; equals the folder name; namespaces every contributed id. */
   id: string;
@@ -139,7 +183,7 @@ export interface AppManifest {
   license?: string;
   disclosures: AppDisclosures;
   /** One app, one agent; present when the app runs sessions. */
-  agent?: { name: string; description?: string };
+  agent?: AppAgent;
   /** A session list, or exactly one session; absent means the app has no
    *  sessions. */
   sessions?: 'many' | 'one';
@@ -149,9 +193,6 @@ export interface AppManifest {
   tools?: AppToolDecl[];
   contributes?: AppContributes;
   uses?: AppCapability[];
-  /** Connector needs by app-chosen slot; the app never names a connector
-   *  id. `slot` matches `^[a-z][a-z0-9]*$` so it cannot collide with an
-   *  app tool name. */
   /** Connectors worth attaching to this app, offered on its settings page.
    *  A hint only: what the app actually gets is what the user attached. */
   recommends?: string[];
@@ -278,8 +319,23 @@ export function parseAppManifest(value: unknown): AppManifest {
   if (m.projects === true && m.sessions !== 'many') {
     throw new Error('"projects" requires "sessions": "many"');
   }
-  if (m.agent !== undefined && m.sessions === undefined) {
-    throw new Error('an "agent" requires "sessions"');
+  if (m.agent !== undefined) {
+    if (m.sessions === undefined) throw new Error('an "agent" requires "sessions"');
+    const model = (m.agent as { model?: Record<string, unknown> }).model;
+    if (typeof model !== 'object' || model === null) {
+      throw new Error('an "agent" must declare "model": what it needs of a model');
+    }
+    if (model.kind !== 'chat' && model.kind !== 'embedding' && model.kind !== 'image') {
+      throw new Error('"agent.model.kind" must be "chat", "embedding" or "image"');
+    }
+    if (typeof model.tools !== 'boolean' || typeof model.vision !== 'boolean') {
+      throw new Error('"agent.model" must declare "tools" and "vision"');
+    }
+    if (model.models !== undefined) {
+      if (!Array.isArray(model.models) || model.models.some((id) => typeof id !== 'string')) {
+        throw new Error('"agent.model.models" must be an array of model ids');
+      }
+    }
   }
   if (m.publishes !== undefined) {
     const p = m.publishes as { connector?: unknown };
@@ -297,15 +353,20 @@ export function parseAppManifest(value: unknown): AppManifest {
 
 /**
  * The consented facts a changed manifest re-asks about: `uses`,
- * `connectors`, `disclosures`, `formats`, `sandbox`, `publishes`,
- * schedules, the heartbeat, and each tool's `mutating`, `outbound` and
- * `grantable`. A
- * strict subset applies at once; any addition puts the app in
- * `needs-review`.
+ * `recommends`, `disclosures`, `formats`, `sandbox`, `publishes`,
+ * schedules, the heartbeat, what the agent asks of a model, and each
+ * tool's `mutating`, `outbound` and `grantable`. A strict subset applies
+ * at once; any addition puts the app in `needs-review`.
  */
 export function consentedFacts(manifest: AppManifest): string[] {
   const facts: string[] = [];
   for (const u of manifest.uses ?? []) facts.push(`uses:${u}`);
+  // An image goes wherever the turn goes, including a provider that is
+  // not this computer, so what the agent asks of a model is consented.
+  const model = manifest.agent?.model;
+  if (model) {
+    facts.push(`model:${model.kind}:${model.tools ? 'tools' : ''}:${model.vision ? 'images' : ''}`);
+  }
   for (const id of manifest.recommends ?? []) facts.push(`recommends:${id}`);
   for (const n of manifest.disclosures.network) facts.push(`network:${n}`);
   for (const p of manifest.disclosures.pathsOutsideDataRoot) facts.push(`path:${p}`);

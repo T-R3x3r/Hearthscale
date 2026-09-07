@@ -62,6 +62,14 @@ export function subscribe(onEvent: () => void): () => void {
   };
 }
 
+export async function patch(path: string, body: unknown): Promise<Response> {
+  return fetch(`${BASE}${path}`, {
+    method: 'PATCH',
+    headers: headers(true),
+    body: JSON.stringify(body),
+  });
+}
+
 export async function post(path: string, body?: unknown): Promise<Response> {
   return fetch(`${BASE}${path}`, {
     method: 'POST',

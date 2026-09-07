@@ -1822,6 +1822,39 @@ that provider's record by hand, restart, send a message, and read the refusal in
 the transcript. With more than twelve cards meeting the block, confirm the search
 field appears and narrows the list; with fewer, confirm it is absent.
 
+*2026-09-07:* A changed manifest raises no ask. `needs-review` is a state on
+`GET /app`, carrying the addition lines the enable card redraws, and the app is
+restored by `POST /app/:id/enable`; there is no `manifest.review` ask kind and
+none was added, because the review card already asks the question in the place
+the app lives. The addition this slice makes is the one line `model:chat:tools:`.
+
+*2026-09-07:* The `apps` map carries one entry per installed app **that declares
+an agent**. An app with no agent runs no turn and states no requirement, so
+there is nothing to resolve for it and an entry would have to invent a block;
+the `browser` plugin therefore has no entry.
+
+*2026-09-07:* The enable card names the block as one disclosure line — "Runs on
+a chat model that takes tool definitions, and sends it the images you attach" —
+beside the network, path and capability lines it already draws, since that list
+is the card and a fact drawn nowhere is a fact nobody consents to.
+
+*2026-09-07:* `examples/coding-app/app.json` and the scaffolder's manifest
+(`tools/create-hearthscale-app/index.mjs`) also gained `"sessions"`, because
+`parseAppManifest` requires it beside an `agent` and both shipped manifests
+failed that check before this slice, so neither could be installed to carry the
+new block.
+
+*2026-09-07:* The two marks, their `.design-sync` entries and the picker's
+per-provider sections landed with slices 1 and 2, as the note there records, so
+this slice adds no icon and rebuilds nothing. `packages/ui/CLASSES.md` documents
+CSS classes and holds no icon rows, so an icon addition writes none.
+
+*2026-09-07:* `app.schema.json` refuses unknown keys and did not know `sessions`,
+`projects`, `recommends` or `publishes`, so Ash's own manifest failed the schema
+the SDK ships, while it still carried a `connectors` key the contract lost with
+the connector slots. The four keys are added and the stale one removed, and the
+three shipped manifests (Ash, the coding example, the browser plugin) validate.
+
 **4. Ollama and LM Studio.** `[blocked: Ollama and LM Studio installed and
 running on the machine]`
 

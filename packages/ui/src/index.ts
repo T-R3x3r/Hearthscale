@@ -98,6 +98,8 @@ export { PlanRow, type PlanRowProps, type PlanStepState } from './PlanRow.js';
 export { WorkingStatus, type WorkingStatusProps } from './WorkingStatus.js';
 export { WebSearchCard, type WebSearchCardProps, type WebSearchSource } from './WebSearchCard.js';
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';
+export { Diagram, type DiagramProps } from './Diagram.js';
+export { Chart, type ChartProps } from './Chart.js';
 export { ChatBubble } from './Message.js';
 export { HearthPulse, type HearthPulseProps, type PulseVariant } from './HearthPulse.js';
 export {
@@ -249,6 +251,7 @@ export {
 
 export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
 export { FileChip } from './FileChip.js';
+export { DescribedImage, type DescribedImageProps } from './DescribedImage.js';
 export { UiIcon, type UiIconName } from './ui-icons.js';
 export { ChatIcon, CHAT_ICON_NAMES, setChatIconSet, type ChatIconName } from './chat-icons.js';
 export { ShellConfirm, type ShellConfirmProps } from './ShellConfirm.js';

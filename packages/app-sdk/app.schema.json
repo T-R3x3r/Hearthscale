@@ -5,7 +5,28 @@
   "$defs": {
     "chatIcon": {
       "description": "A mark from the transcript's vocabulary, by role name.",
-      "enum": ["back", "brain", "camera", "check", "chevron-down", "alert", "clock", "code", "eye", "globe", "hammer", "image", "keyboard", "click", "scroll", "search", "pen", "terminal", "wrench", "x"]
+      "enum": [
+        "back",
+        "brain",
+        "camera",
+        "check",
+        "chevron-down",
+        "alert",
+        "clock",
+        "code",
+        "eye",
+        "globe",
+        "hammer",
+        "image",
+        "keyboard",
+        "click",
+        "scroll",
+        "search",
+        "pen",
+        "terminal",
+        "wrench",
+        "x"
+      ]
     }
   },
   "type": "object",
@@ -49,8 +70,53 @@
     },
     "agent": {
       "type": "object",
-      "required": ["name"],
-      "properties": { "name": { "type": "string" }, "description": { "type": "string" } }
+      "required": ["name", "model"],
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "model": {
+          "type": "object",
+          "description": "What the agent needs of a model. Never a model the user must have.",
+          "required": ["kind", "tools", "vision"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["chat", "embedding", "image"] },
+            "tools": {
+              "type": "boolean",
+              "description": "Whether the agent needs request-side tool definitions."
+            },
+            "vision": {
+              "type": "boolean",
+              "description": "Whether the agent sends images to the model. A card that reads none is served by the core's description."
+            },
+            "models": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Models the author knows the app runs well on, without a provider prefix. A preference in the pick, never a requirement."
+            }
+          }
+        }
+      }
+    },
+    "sessions": {
+      "enum": ["many", "one"],
+      "description": "A session list, or exactly one session; absent means the app has no sessions."
+    },
+    "projects": {
+      "type": "boolean",
+      "description": "Folders under the app's workspace that hold sessions; allowed only with sessions: many."
+    },
+    "recommends": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Connectors worth attaching to this app, offered on its settings page. A hint only."
+    },
+    "publishes": {
+      "type": "object",
+      "required": ["connector"],
+      "additionalProperties": false,
+      "properties": { "connector": { "type": "string" } },
+      "description": "An app-backed connector this app publishes; its declared tools become the connector's tool list."
     },
     "tools": {
       "type": "array",
@@ -160,22 +226,6 @@
           "tools.shell",
           "tools.image"
         ]
-      }
-    },
-    "connectors": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["slot", "label", "purpose", "tools", "required"],
-        "properties": {
-          "slot": { "type": "string", "pattern": "^[a-z][a-z0-9]*$" },
-          "label": { "type": "string" },
-          "purpose": { "type": "string" },
-          "tools": {
-            "oneOf": [{ "const": "*" }, { "type": "array", "items": { "type": "string" } }]
-          },
-          "required": { "type": "boolean" }
-        }
       }
     },
     "formats": { "type": "array" },

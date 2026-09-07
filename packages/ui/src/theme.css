@@ -1178,20 +1178,6 @@
     font-family: var(--font-mono);
     font-size: 0.8333em;
   }
-  .hs-md pre {
-    margin: 10px 0;
-    padding: 10px 12px;
-    border-radius: var(--r-row);
-    border: var(--bw) solid var(--cardb);
-    background: var(--card);
-    overflow: auto;
-  }
-  .hs-md pre code {
-    padding: 0;
-    border-radius: 0;
-    background: none;
-    line-height: 1.55;
-  }
   .hs-md blockquote {
     margin: 10px 0;
     padding: 2px 0 2px 12px;

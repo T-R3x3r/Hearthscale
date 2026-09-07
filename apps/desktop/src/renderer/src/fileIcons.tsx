@@ -120,6 +120,12 @@ function useFileIcon(path: string, isDir: boolean, thumbnail: boolean): string |
   return cache.get(key) ?? (isDir ? folderFace : null);
 }
 
+/** The machine's own picture of a file, as a data URL. Null until it
+ *  arrives, and for a path the shell draws nothing for. */
+export function usePictureOf(path: string): string | null {
+  return useFileIcon(path, false, true);
+}
+
 /** The system's icon for a path, with something of ours until it arrives
  *  and for the paths it has nothing for. `thumbnail` asks for a picture's
  *  own image; a wide one is cropped square rather than squashed. */

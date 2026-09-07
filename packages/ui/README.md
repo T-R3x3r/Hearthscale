@@ -27,7 +27,7 @@ Defined on `.hs-app` in `src/theme.css`:
 | Text            | `--fg` `--fg2` `--fg3`                                                       |
 | Accent          | `--gold` `--gold2` `--goldink` `--grad` `--danger` `--danger-soft`           |
 | Depth and shape | `--shadow` `--r` `--r-lg` `--r-sm`                                           |
-| Chat and glass  | `--chat-size` `--gs` (set inline by the desktop)                              |
+| Chat and glass  | `--chat-size` `--gs` (set inline by the desktop)                             |
 | Fonts           | `--font-app` `--font-mono`                                                   |
 
 The set grows as components move hard-coded values onto variables.
@@ -71,6 +71,8 @@ whose styling branches on an enum prop mirror it as a `data-*` attribute.
 | WorkingStatus                                           | `hs-working-status`                                                        |                                |
 | WebSearchCard                                           | `hs-web-search-card`                                                       |                                |
 | CodeBlock                                               | `hs-code-block`                                                            |                                |
+| Diagram                                                 | `hs-diagram`                                                               |                                |
+| Chart                                                   | `hs-chart`                                                                 |                                |
 | ChatBubble                                              | `hs-chat-bubble`                                                           |                                |
 | HearthPulse                                             | `hs-hearth-pulse`                                                          | `data-variant`, `data-state`   |
 | HearthAvatar                                            | `hs-hearth-avatar`                                                         | `data-state`                   |

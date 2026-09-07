@@ -419,7 +419,7 @@ function subjectOf(kind: AskKind, facts: Ask['facts']): string {
  *  read. */
 function pathOf(tool: Tool, args: unknown): string | undefined {
   const name = tool.definition.name;
-  if (name !== 'read' && name !== 'write' && name !== 'edit') return undefined;
+  if (name !== 'read' && name !== 'write' && name !== 'edit' && name !== 'find') return undefined;
   if (tool.root === undefined) return undefined;
   const { path } = args as { path?: unknown };
   if (typeof path !== 'string') return undefined;

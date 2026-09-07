@@ -66,6 +66,7 @@ Scopes:
 | `hs-jump`                                | scroll-to-latest                                         |
 | `hs-chat-bubble`                         | a user bubble                                            |
 | `hs-unknown-part`                        | a transcript part no registered view claims              |
+| `hs-described-image`                     | an attached picture and the description a model read     |
 | `hs-live`, `hs-shimmer`, `hs-shimmer-hi` | the live status line, its swept phrase, the bright layer |
 
 ## Documentation
@@ -76,9 +77,9 @@ Scopes:
 
 ## Product components (`packages/ui/src`)
 
-One class per component, named after it: `hs-button`, `hs-card`,
+One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 `hs-code-block`, `hs-composer`, `hs-conversation-row`, `hs-decisions-card`,
-`hs-download-button`, `hs-agent-error-card`, `hs-hearth-avatar`,
+`hs-diagram`, `hs-download-button`, `hs-agent-error-card`, `hs-hearth-avatar`,
 `hs-hearth-pulse`, `hs-icon-button`, `hs-list-row`, `hs-lockup`,
 `hs-stacked-lockup`, `hs-mark`, `hs-menu-item`, `hs-menu-separator`,
 `hs-modal`, `hs-modal-backdrop`, `hs-mono-label`, `hs-notice`,

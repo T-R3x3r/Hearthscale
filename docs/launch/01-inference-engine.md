@@ -1459,6 +1459,53 @@ vision model deleted the entry reads "could not be described:
 vision_model_absent" and the turn still completes; eleven images describe ten
 and name the cap.
 
+**Notes from the build (2026-09-07).**
+
+- **The description is a log entry of its own, `description`**, out of tree and
+  latest wins per `handle` — the shape the `part` entry already uses. It carries
+  the image's handle, the `model` that read it, the `text`, and where there is
+  none a `reason` of `vision_model_absent`, `engine_failed`, `timed_out` or
+  `over_cap`. A field on the user entry could not hold it: the log is
+  append-only and the reprocess action has to replace a description, which a
+  newer entry does and a field cannot. The transcript and the model's view read
+  the same record, and `over_cap` is the fourth reason because D10's cap sentence
+  — "not described: more than ten images" — is not one of its three failures and
+  needed a name of its own.
+- **An attached picture is a new `EntryPart` kind, `image`**, carrying its
+  absolute path and its media type. It mints no `fs.read` grant, unlike a file
+  attachment: a picture reaches the model as pixels or as words and never through
+  the read tool, which §7.10 forbids OCR inside, so a grant for it would be one
+  nothing uses. The formats that become one are `png`, `jpg`, `jpeg`, `gif` and
+  `bmp` — the set the engine's own decoder reads — so a picture that becomes an
+  image part can always actually be looked at; every other attachment stays a
+  file. Plan 02's refusal for a `vision: false` app reads the same set.
+- **`visionModel` set to `null` and no `role: "vision"` row are the same case**,
+  and both answer `vision_model_absent`. With no row named there is nothing to
+  call, and choosing one on the user's behalf would be the invented default rule 3
+  forbids.
+- **The cache is D10's key in a file named by that key's own digest.** The key is
+  `sha256(bytes) + sha256(contextText) + visionModelId`; the file holding one
+  description is `<data>/vision-cache/<sha256 of the key>.txt`, because the key
+  itself is longer than a name a file system takes.
+- **The control that sets `visionModel` sits in the dashboard's "Models on this
+  device" section**, which is the My models page until slice 7 rebuilds the
+  dashboard into pages; that slice moves it and adds nothing.
+- **`mmproj` needed no engine change.** `write_preset` already emits `mmproj =`
+  beside `model =` (slice 2), and `llama-server` b10825 loads the projector from
+  the preset section: the row loads and answers image parts with the key as
+  written. `POST /v1/chat/completions` needed none either — `hearthd` proxies the
+  body through as bytes, so OpenAI content parts already reached the engine.
+- **Two contract shapes changed to carry the parts.** `ChatMessage.content` is
+  `string | ContentPart[]`, and `ChatCompletionChunk.delta` becomes
+  `{ content?, toolCalls? }` rather than `Partial<ChatMessage>`: a reply is never
+  multimodal, and leaving the delta a partial message would make every reader
+  narrow a type that cannot occur. `ChatCompletionRequest` gains `maxTokens`,
+  which is how the 512-token cap is stated to the engine.
+- **The curated row is `ggml-org/qwen2.5-vl-3b`**: `Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf`
+  (1,929,901,056 bytes) with `mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf`
+  (1,338,428,128 bytes) from `ggml-org/Qwen2.5-VL-3B-Instruct-GGUF`, both hashes
+  the repository's own LFS `oid`. `catalogVersion` moves to `2026-09-07`.
+
 **11. Supervision, logging and the drain — [agent]**
 Goal: §3.3 and §3.4, built.
 Changes: attach-or-spawn against the well-known port, a pid file swept at the

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { callApp } from '../api.ts';
+import { MARKDOWN_COMPONENTS } from '../markdown.tsx';
 
 export function AppMainView({
   app,
@@ -42,7 +43,11 @@ function MarkdownMain({ app }: { app: string }) {
       }}
     >
       {error && <span style={{ color: 'var(--bad)', fontSize: 'var(--fs-row)' }}>{error}</span>}
-      {text !== null && <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>}
+      {text !== null && (
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+          {text}
+        </ReactMarkdown>
+      )}
     </div>
   );
 }

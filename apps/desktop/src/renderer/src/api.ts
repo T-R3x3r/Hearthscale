@@ -177,6 +177,9 @@ export const sendMessage = (
   body: { text: string; attach?: string[]; model?: string; expectedLeaf?: string },
 ) => api(`/session/${id}/message`, { method: 'POST', body: JSON.stringify(body) });
 
+export const describeImage = (id: string, handle: string) =>
+  api(`/session/${id}/describe`, { method: 'POST', body: JSON.stringify({ handle }) });
+
 export const abortTurn = (id: string) => api(`/session/${id}/abort`, { method: 'POST' });
 
 export const deleteSession = (id: string) => api(`/session/${id}`, { method: 'DELETE' });

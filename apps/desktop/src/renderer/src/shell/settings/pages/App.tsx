@@ -4,7 +4,7 @@
  * The About list is the enable card: the exact facts the user consents to.
  */
 import { useEffect, useState } from 'react';
-import { isPlugin } from '@hearthscale/contract';
+import { isPlugin, modelRequirementWords } from '@hearthscale/contract';
 import type { AppCatalogEntry, ConnectorInfo, SessionSummary } from '@hearthscale/contract';
 import {
   CloseGlyph,
@@ -395,7 +395,8 @@ export function AppPage({
 }
 
 /** The consented facts in words: every disclosure, capability, mutating or
- *  outbound tool, schedule, model and provider the manifest declares. */
+ *  outbound tool, schedule, model and provider the manifest declares, and
+ *  what the agent asks of a model. */
 function disclosureLines(entry: AppCatalogEntry): string[] {
   const m = entry.manifest;
   const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
@@ -415,6 +416,13 @@ function disclosureLines(entry: AppCatalogEntry): string[] {
     ...(m.disclosures.network ?? []).map((n) => `Talks to the network: ${n}`),
     ...(m.disclosures.pathsOutsideDataRoot ?? []).map((f) => `Reads files under: ${f}`),
     ...(m.uses ?? []).flatMap((u) => (capability[u] ? [capability[u]] : [])),
+    ...(m.agent
+      ? [
+          `Runs on ${modelRequirementWords(m.agent.model)}${
+            m.agent.model.vision ? ', and sends it the images you attach' : ''
+          }`,
+        ]
+      : []),
     ...(m.tools ?? [])
       .filter((t) => t.mutating || t.outbound)
       .map(

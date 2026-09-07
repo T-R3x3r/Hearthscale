@@ -10,10 +10,11 @@ import {
   Modal,
   MonoLabel,
   SectionLabel,
+  SettingsSelect,
   StackedLockup,
 } from '@hearthscale/ui';
 import type { CatalogModel, ModelCatalog, RenderState } from '@hearthscale/contract';
-import { get, post, subscribe } from './daemon.ts';
+import { get, patch, post, subscribe } from './daemon.ts';
 
 interface Host {
   endpointId: string;
@@ -68,6 +69,7 @@ const shortKey = (id: string) => `${id.slice(0, 8)}…${id.slice(-8)}`;
 export function App() {
   const [host, setHost] = useState<Host | null>(null);
   const [models, setModels] = useState<CatalogModel[]>([]);
+  const [visionModel, setVisionModel] = useState<string | null>(null);
   const [grants, setGrants] = useState<string[]>([]);
   const [peers, setPeers] = useState<Peer[]>([]);
   const [account, setAccount] = useState<Account>({ linked: false, linking: null });
@@ -89,6 +91,7 @@ export function App() {
       ]);
       setHost(h);
       setModels(m.models);
+      setVisionModel(m.visionModel);
       setGrants(g);
       setPeers(p);
       setAccount(a);
@@ -137,6 +140,7 @@ export function App() {
     <Dashboard
       host={host}
       models={models}
+      visionModel={visionModel}
       grants={grants}
       peers={peers}
       account={account}
@@ -233,6 +237,7 @@ function ProgressRow({ label, fraction }: { label: string; fraction: number }) {
 function Dashboard({
   host,
   models,
+  visionModel,
   grants,
   peers,
   account,
@@ -242,6 +247,7 @@ function Dashboard({
 }: {
   host: Host;
   models: CatalogModel[];
+  visionModel: string | null;
   grants: string[];
   peers: Peer[];
   account: Account;
@@ -348,6 +354,25 @@ function Dashboard({
               </div>
             </ListRow>
           ))}
+          <ListRow divided>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1 }}>
+              <span style={{ fontSize: 13.5 }}>Describes pictures</span>
+              <span style={{ fontSize: 12, color: 'var(--fg2)' }}>
+                What reads a picture for a chat model that cannot see one. With None, a picture
+                reaches such a model as a stated gap.
+              </span>
+            </div>
+            <SettingsSelect
+              value={visionModel ?? ''}
+              options={[
+                { value: '', label: 'None' },
+                ...models
+                  .filter((m) => m.role === 'vision')
+                  .map((m) => ({ value: m.id, label: m.name })),
+              ]}
+              onPick={(id) => void patch('/local/settings', { visionModel: id || null })}
+            />
+          </ListRow>
         </Card>
       </section>
 

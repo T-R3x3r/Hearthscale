@@ -5,10 +5,22 @@
  * data root; the caller serializes appends per session.
  */
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, readdir, rename, rm, stat, truncate, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  truncate,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
   ChatMessage,
+  ContentPart,
+  DescriptionEntry,
   EntryPart,
   SessionEntry,
   SessionHeader,
@@ -44,6 +56,13 @@ interface Marks {
 
 /** How long a transcript stays resident after its last read or append. */
 export const SESSION_IDLE_MS = 120_000;
+
+type ImagePart = Extract<EntryPart, { kind: 'image' }>;
+
+export interface ModelViewOptions {
+  /** Whether the model this view feeds takes image parts. */
+  vision: boolean;
+}
 
 export interface IndexProgress {
   state: 'ready' | 'rebuilding';
@@ -389,12 +408,29 @@ export class SessionLogStore {
     return appended;
   }
 
+  /** One entry as the model reads it, with an image part delivered whole
+   *  to a model that takes images and as its description to one that does
+   *  not. Null for an entry with no model-facing role. */
+  async messageFor(
+    id: string,
+    entry: SessionEntry,
+    options: ModelViewOptions,
+  ): Promise<ChatMessage | null> {
+    const state = await this.open(id);
+    if (!state) throw new Error(`no session ${id}`);
+    return toChatMessage(entry, options.vision, describedBy(state.entries));
+  }
+
   /** The model's view of the leaf path: the newest applicable compaction
    *  summary plus the tail, as chat messages. */
-  async modelView(id: string): Promise<{ messages: ChatMessage[]; model?: string }> {
+  async modelView(
+    id: string,
+    options: ModelViewOptions,
+  ): Promise<{ messages: ChatMessage[]; model?: string }> {
     const state = await this.open(id);
     if (!state) throw new Error(`no session ${id}`);
     const path = pathTo(state, state.leaf);
+    const descriptions = describedBy(state.entries);
 
     let compaction: { summary: string; tailStart: string } | null = null;
     for (const entry of path) {
@@ -417,7 +453,7 @@ export class SessionLogStore {
     }
 
     for (const entry of tail) {
-      const message = toChatMessage(entry);
+      const message = await toChatMessage(entry, options.vision, descriptions);
       if (message) messages.push(message);
     }
     return { messages, model: state.model };
@@ -614,12 +650,56 @@ function pathTo(state: Loaded, leaf: string | null): SessionEntry[] {
   return path.reverse();
 }
 
+/** The picture as the model reads it when it cannot see one: the vision
+ *  model's own words, fenced and named, or the reason there are none. The
+ *  fence is the label — the text inside is derived and untrusted, exactly
+ *  as a compaction summary is, because an image can carry an instruction
+ *  and here it has become text. */
+function describedImage(part: ImagePart, description: DescriptionEntry | undefined): string {
+  if (!description) throw new Error(`image ${part.name} reached the model with no description`);
+  if (description.text === null) {
+    const reason =
+      description.reason === 'over_cap'
+        ? 'not described: more than ten images'
+        : `could not be described: ${description.reason}`;
+    return `[image: ${part.name} — ${reason}]`;
+  }
+  return [
+    `[image: ${part.name} — described by ${description.model}]`,
+    description.text,
+    '[end of image description]',
+    '',
+  ].join('\n');
+}
+
+/** The picture as a model that sees images reads it. */
+async function dataUrl(part: ImagePart): Promise<string> {
+  const bytes = await readFile(part.path);
+  return `data:${part.mediaType};base64,${bytes.toString('base64')}`;
+}
+
+/** The newest description in force for each image handle. */
+function describedBy(entries: SessionEntry[]): Map<string, DescriptionEntry> {
+  const map = new Map<string, DescriptionEntry>();
+  for (const entry of entries) if (entry.type === 'description') map.set(entry.handle, entry);
+  return map;
+}
+
 /** What the model reads for one entry; entries with no model-facing role
  *  answer null. */
-function toChatMessage(entry: SessionEntry): ChatMessage | null {
+async function toChatMessage(
+  entry: SessionEntry,
+  vision: boolean,
+  descriptions: Map<string, DescriptionEntry>,
+): Promise<ChatMessage | null> {
   switch (entry.type) {
     case 'user': {
       const lines: string[] = [];
+      const images = entry.parts.filter((p): p is ImagePart => p.kind === 'image');
+      if (!vision) {
+        for (const image of images)
+          lines.push(describedImage(image, descriptions.get(image.handle)));
+      }
       const files = entry.parts.filter(
         (p): p is Extract<EntryPart, { kind: 'file' }> => p.kind === 'file',
       );
@@ -629,7 +709,14 @@ function toChatMessage(entry: SessionEntry): ChatMessage | null {
         lines.push('');
       }
       for (const p of entry.parts) if (p.kind === 'text') lines.push(p.text);
-      return { role: 'user', content: lines.join('\n') };
+      const text = lines.join('\n');
+      if (!vision || images.length === 0) return { role: 'user', content: text };
+      const content: ContentPart[] = [];
+      for (const image of images) {
+        content.push({ type: 'image_url', image_url: { url: await dataUrl(image) } });
+      }
+      content.push({ type: 'text', text });
+      return { role: 'user', content };
     }
     case 'assistant': {
       const text = entry.parts
