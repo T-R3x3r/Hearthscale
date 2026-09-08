@@ -1,11 +1,12 @@
+import { useState } from 'react';
+
 /**
  * The host renderer for transcript parts and app entries no registered
  * view claims: a collapsed row naming the kind and the app, with the raw
  * JSON behind a disclosure. An entry carrying model-visible context is
  * never skipped — the transcript must show what the model saw.
+ * @category Chat
  */
-import { useState } from 'react';
-
 export function UnknownPart({
   kind,
   app,

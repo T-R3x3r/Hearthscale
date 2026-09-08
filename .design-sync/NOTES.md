@@ -66,7 +66,14 @@ with a drop-in folder under `<shared>/fonts/`.
 
 ## Known render warns
 
-None. The last full validate was clean: 62/62 previews render, zero warnings.
+None. The last full validate was clean: 193/193 previews render, zero warnings.
+
+`[GRID_OVERFLOW]` is never recorded here: it is a presentation fact, not a
+defect, and it is answered rather than accepted. A story wider than the
+product card's ~304px cell either narrows its stage or takes
+`cfg.overrides.<Name>.cardMode: "column"`; a story that positions content
+outside its cell (`position: fixed`, a portal) takes `"single"` with a
+`primaryStory`.
 
 ## The avatar (2026-08-12)
 
@@ -124,13 +131,15 @@ transcript's tool marks (`chat-icons.tsx`) are a separate vocabulary.
 - **Drift between the apps and `packages/ui`** is prevented only by code
   review: `apps/desktop` must never render its own copies of a pattern the
   package holds.
-- **`componentSrcMap` rots.** It names all 83 components explicitly. A rename in
-  `packages/ui/src` that isn't mirrored there drops the component to `general`
-  with no doc; a deletion leaves a dead entry. Add an entry AND an `@category`
-  tag with every new component (TimelineCollapse landed without the tag and
-  fell into `general` until fixed).
+- **`componentSrcMap` rots.** It names every exported component explicitly — 193
+  today. A rename in `packages/ui/src` that isn't mirrored there drops the
+  component to `general` with no doc; a deletion leaves a dead entry. Add an
+  entry AND an `@category` tag on the exported symbol itself with every new
+  component (TimelineCollapse landed without the tag, and UnknownPart carried
+  one that a file-level comment held out of reach; both fell into `general`
+  until fixed).
 - **`conventions.md` names tokens, classes and components explicitly.** All of
-  them verified against the build on 2026-07-31. Re-verify after any rename —
+  them verified against the build on 2026-09-08. Re-verify after any rename —
   a wrong name there makes the design agent emit vocabulary that resolves to
   nothing, and nothing downstream catches it.
 - **`IconButton` has no 32px size.** If the app is ever refactored onto this
@@ -197,6 +206,41 @@ Two gotchas for the next run, both cost a failed attempt here:
   spares fetching the anchor through the agent's context, and without an anchor
   every component captures and re-grades.
 
-**Still open:** `HelpIcon` and `StackedLockup` are in `componentSrcMap` with no
-preview under `.design-sync/previews/` (137 mapped, 135 previews). They came in
-with the 2026-08-17 pass and have carried floor cards since.
+## Re-sync 2026-09-08 — the vocabulary the theme system needs
+
+`.design-sync/conventions.md` now carries the whole of what a theme rewrites:
+the 42 shape, border, depth, material, type, motion, hover/press and focus
+tokens with their built-in values; the four-layer cascade
+(`hs.base` → `hs.theme` → `hs.colourway` → `hs.guard`); the radius role names;
+the motion grammar; the rule that no inline `color`, `opacity`, `background`,
+`border-radius`, `border`, `box-shadow`, `padding`, `gap`, `height` or
+`min-height` may sit on an element carrying an `hs-*` class a base rule also
+styles; the two icon vocabularies with their role lists (83 interface roles in
+`shell-icons.tsx`, 20 transcript roles in `chat-icons.tsx`); and the boundary
+that the house corner rule binds the built-in look and every new surface but
+**not** a theme — the bundled Cupertino wears a pill on purpose. Four sites
+that keep a literal are named there with their reasons.
+
+**`componentSrcMap` is complete against `packages/ui/src/index.ts`:** 193
+components, 193 previews, no floor cards. `DescribedImage` and `UnknownPart`
+were the two exported components never mapped; `StreamingIndicator`,
+`SystemMessage` and `TypingDots` are gone with their components. `HelpIcon` and
+`StackedLockup`, open since the 2026-08-17 pass, have authored previews at last.
+43 previews were authored in this pass — 20 marks, the settings row vocabulary
+(`NavHeader`, `NavRow`, `SettingsTitle`, `SettingsSection`, `SettingsSearch`,
+`SettingsSelect`, `ToggleRow`, `InfoRow`, `ModeChip`, `SettingsButton`,
+`HelpTip`), the two shell overlays, `MSub`, `UiIcon`, `HelpIcon`,
+`StackedLockup`, `LiveStatus`, `ArtifactCard`, `Chart`, `Diagram`,
+`DescribedImage` and `UnknownPart`.
+
+**A file-level JSDoc does not carry `@category`.** `UnknownPart`'s block sat
+above the `import`, so the tag reached nothing and the component landed in
+`general`. The doc comment has to sit directly on the exported function.
+
+**Run result.** Verdict v2 `ok: true`, anchor `ok`, all four stages green
+(build → diff → validate → capture). 88 unchanged, 46 changed, 59 added,
+3 removed; render check clean across 193 with zero warnings. Every component in
+`pendingGrade` graded good, so the list is empty. `upload.any` is true: 114
+components, 18 delete paths, plus the bundle, the styling and the sidecar.
+**The upload is pending** — it is the one step of the recipe this pass could not
+run. The bundle sits at `C:/Users/Bebob/hearthscale-ds-bundle`.

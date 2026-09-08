@@ -1,7 +1,7 @@
 # Building with Hearthscale
 
 Hearthscale is a local-AI product: people run a model on their own machine and
-talk to it from the browser. The interface is quiet and dense — one accent
+talk to it from a desktop client. The interface is quiet and dense — one accent
 colour, no decoration, and it never pretends work is happening somewhere it
 isn't. Every state the product can be in has a designed, honest presentation.
 
@@ -44,12 +44,12 @@ The full vocabulary — use these names exactly:
 | Danger | `--danger`, `--danger-soft` (its hover tint) |
 | Shape | `--r-sm` 6px, `--r` 8px, `--r-lg` 12px, `--shadow` |
 | Type | `--font-app` (Inter Variable), `--font-mono` (JetBrains Mono) |
-| Chat type | `--chat-size` (the conversation body size, set by the desktop) |
+| Chat type | `--chat-size` (the conversation body size, set by the desktop), `--chat-lh` 1.65 (the line height it runs at) |
 | Glass | `--gs` (the glass factor, -1..1), `--glassrgb`, `--glassa`, `--glass`, `--wino`, `--panergb`, `--pane`, `--gloss`, `--glossline`, `--grain`, `--glimmer` |
 | Shell surfaces | `--win`, `--winb`, `--card`, `--cardb`, `--sline`, `--barbg`, `--wshadow` |
 | Shell text | `--text`, `--mut`, `--dim`, `--capt` (the caption glyphs) |
 | Shell states | `--hov`, `--act`, `--btnhov`, `--ok`, `--warn`, `--bad` |
-| Shell accent | `--accent`, `--accent-ink`, `--accent-grad`, `--accent-grad-off`, `--accent-shadow` |
+| Shell accent | `--accent`, `--accent-ink`, `--accent-grad`, `--accent-grad-off`, `--accent-shadow`, `--mark-hi` / `--mark-lo` (the turn mark's two gradient stops) |
 | Bubbles | `--bubu`, `--bubut` (the user bubble and its text), `--buba`, `--bubat` (the assistant's) |
 | Tips | `--tiprgb`, `--tipa`, `--tipbg`, `--tipline` |
 | Scroll | `--scroll`, `--scrollhov` |
@@ -57,28 +57,16 @@ The full vocabulary — use these names exactly:
 
 One helper class ships too: `hs-gold-text` (gradient text). The tokens from
 `--gs` down are the desktop shell's, defined on `.hs-shell`; the rest are
-`.hs-app`'s.
-
-### Icons
-
-Every icon in the product is a **Remix Icon** — https://remixicon.com/
-(Apache-2.0). The shell's vocabulary is `packages/ui/src/shell-icons.tsx`,
-where each glyph names its icon by the name shown on remixicon.com; the
-paths come from the `remixicon` package through `scripts/remix-icons.mjs`.
-Fill variants by default, line variants where a lighter mark reads better;
-the names in `shell-icons.tsx` are the record of which. A new mark is picked
-on remixicon.com and named there; nothing is
-drawn by hand. The four sidebar and panel marks are the shell's own
-rectangles, and the window's caption glyphs, the session status mark and
-the brand are not icons.
+`.hs-app`'s, and `--chat-size` / `--chat-lh` sit together on `.hs-app` because
+the shell nests inside it.
 
 ### The shell scope
 
 The desktop shell is a second, complete palette on the `.hs-shell` class —
 glass over a colour-blob field, with a solid inner window floating on it. It
 is what the shell primitives (`MenuSurface`, `Tip`, the Remix Icon glyphs)
-read, so a preview that uses them wraps its stage in a `.hs-shell` div. A
-community theme restyles the product by overriding these, and nothing else:
+read, so a preview that uses them wraps its stage in a `.hs-shell` div. Its
+colour axis is:
 
 | Group | Tokens |
 |---|---|
@@ -86,8 +74,8 @@ community theme restyles the product by overriding these, and nothing else:
 | Inner window | `--win`, `--winb`, `--wshadow`, `--line`, `--card`, `--cardb`, `--sline` |
 | Ink | `--text`, `--mut`, `--dim`, `--capt` (caption symbols) |
 | States | `--hov`, `--act`, `--btnhov`, `--scroll`, `--scrollhov` |
-| Accent | `--accent`, `--bad`, `--glimmer` |
-| Diff | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter` — mixed from `--ok` and `--bad`, so recolouring those recolours a patch |
+| Accent | `--accent`, `--ok`, `--warn`, `--bad`, `--glimmer` |
+| Diff | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch |
 | Bubbles | `--bubu` / `--bubut` (user), `--buba` / `--bubat` (assistant) |
 | Popups | `--tipbg`, `--tipline` |
 
@@ -95,9 +83,242 @@ Shell helper classes: `hs-md` (markdown prose), `hs-doc` (a documentation articl
 (scrollbars), `hs-tipwrap` (hover host for a `<Tip>`), `hs-utilbtn`,
 `hs-glassbtn`, `hs-hovbox` / `hs-hovbox-ink` / `hs-hovink` / `hs-hovmut`
 (hover fills), `hs-boxsel` / `hs-boxact` (held states), `hs-stitle` (the
-session-title fade), `hs-jump` (the scroll-to-latest button).
+session-title fade), `hs-jump` (the scroll-to-latest button), `hs-mask` (a
+drop-in icon set's mark). `packages/ui/CLASSES.md` holds the whole list; every
+name there is versioned API.
 
-## 3. House rules the components encode
+### The 42 shape, depth, material, type and motion tokens
+
+Beside the colour axis above, `.hs-shell` declares the properties that carry
+the product's *form*. These are the ones a theme rewrites. The value in each
+row is the built-in look's own.
+
+**Shape — 6.** A corner is picked by what the surface **is**, never scaled to
+how big it is, and the name says which role it serves.
+
+| Token | Value | The role it names |
+|---|---|---|
+| `--r-ctl` | 6px | buttons, chips, small controls |
+| `--r-row` | 8px | rows, list items, bubbles |
+| `--r-mark` | 10px | marks, openers, logo plates |
+| `--r-card` | 12px | cards, the inner window, popups, dialogs |
+| `--r-round` | 50% | the send button, orbs, status dots |
+| `--r-xs` | 3px | favicons, insertion pips, a prompt bubble's tail |
+
+There is no `--corner` token. `corner-shape` is not set anywhere in the
+built-in look, so a theme reaches it with an ordinary `hs-*` selector rather
+than through a variable.
+
+**Border — 1.** `--bw` `1px`, read by every hairline. A theme that wants no
+hairlines sets it to `0`.
+
+**Depth — 6.**
+
+| Token | Value | Where |
+|---|---|---|
+| `--shadow-pop` | `0 5px 16px rgba(0,0,0,.07)` | menus, tips |
+| `--shadow-float` | `0 8px 28px rgba(0,0,0,.1)` | the composer film |
+| `--shadow-modal` | `0 18px 48px rgba(0,0,0,.25)` | confirm, sheet |
+| `--shadow-drag` | `0 8px 24px rgba(0,0,0,.3)` | the drag ghost |
+| `--ring` | `inset 0 0 0 1px var(--cardb)` | the inset ring idiom |
+| `--shadow-raise` | `none` | on `:hover` of shell buttons and rows, beside the background change |
+
+`--shadow-raise` is a whole `box-shadow` value, not a layer: a rule that
+already casts a shadow cannot read it as one.
+
+**Material — 5.**
+
+| Token | Value | Where |
+|---|---|---|
+| `--blur-surface` | `blur(14px) saturate(1.35)` | menus, chips, the panel |
+| `--blur-overlay` | `blur(24px) saturate(1.4)` | confirm, sheet |
+| `--blur-sheet` | `blur(36px) saturate(1.45)` | the window frame |
+| `--blur-tip` | `blur(1px)` | the tooltip's veil |
+| `--grain-image` | the `feTurbulence` data URL | the grain the frame lays over its background |
+
+`--grain` (the grain's opacity) and `--fadeL` (six radial gradients) are the
+rest of the texture axis and sit on the colour side. There is no separate
+background-image token: `--fadeL` **is** the background image.
+
+**Type — 16.** Twelve sizes, three weights, one line height. A size names the
+role it serves, never the pixel it holds.
+
+| Token | Value | The role it names |
+|---|---|---|
+| `--fs-pip` | 9.5px | the smallest badge captions |
+| `--fs-mono-xs` | 10.5px | mono captions |
+| `--fs-mono` | 11px | mono labels |
+| `--fs-cap` | 11.5px | captions |
+| `--fs-sm` | 12px | small interface text |
+| `--fs-body` | 12.5px | body |
+| `--fs-row` | 13px | list rows |
+| `--fs-md` | 13.5px | menu items, section text |
+| `--fs-dialog` | 14px | confirm and sheet titles |
+| `--fs-lead` | 15.5px | leading text |
+| `--fs-title` | 18px | page titles |
+| `--fs-hero` | 27px | the empty-transcript hero |
+| `--fw-med` | 500 | the medium weight |
+| `--fw-semi` | 600 | the semibold weight |
+| `--fw-strong` | 620 | the one strong weight |
+| `--chat-lh` | 1.65 | the line height chat prose runs at, beside `--chat-size` |
+
+Chat prose is absent from the size list on purpose: it follows `--chat-size`,
+which the reader sets, and `--chat-lh` beside it. The composer, the user's
+prompt bubble and its edit box read `--chat-size` too, so the reader's size
+control moves what they write as well as what the model replies.
+
+**Motion — 4.**
+
+| Token | Value | The role it names |
+|---|---|---|
+| `--dur-fast` | 0.1s | a hover, a press, an ink change |
+| `--dur` | 0.15s | the ordinary transition |
+| `--dur-slow` | 0.2s | a surface that travels: the panel's width, a sheet's entry |
+| `--ease` | `cubic-bezier(0.4, 0, 0.2, 1)` | the one curve all three run on |
+
+The grammar is: **a duration is named by its speed, not by its surface**, and
+every shell transition names one of the three. One
+`@media (prefers-reduced-motion: reduce)` block sets all three to `0.01s` at
+the root, so a theme that respects the three names respects the preference for
+free.
+
+**Hover and press — 3.**
+
+| Token | Value | The role it names |
+|---|---|---|
+| `--press` | `none` | a `transform` on the **mark inside** a pressed control |
+| `--press-fade` | `1` | that mark's opacity while it is held |
+| `--hov-lift` | `none` | a `transform` on a hovered button or row |
+
+A press that shrinks and fades the glyph rather than the plate is what makes a
+control feel like it has a pressed core. All three are inert in the built-in
+look and are real only because a theme sets them. The press rule reaches both
+kinds of mark — `:is(svg, .hs-mask)` — so it still lands once a drop-in icon
+set has replaced our drawings with masked spans.
+
+**Focus — 1.** `--focus` `0 0 0 2px var(--accent)`, carried by one base
+`:focus-visible` rule over the shell's buttons, rows and inputs. **The shell
+has a visible keyboard focus ring**, and a theme restyles it like any other
+token.
+
+## 3. Themes: four layers, and where a theme's reach ends
+
+A theme is a folder — `manifest.json`, `theme.css`, optional `light.css`,
+`dark.css`, `icons/` and `fonts/` — dropped into the client's shared themes
+directory. Its stylesheet rewrites the tokens above and may select on the
+`hs-*` class names, which are versioned API.
+
+### The four layers
+
+```css
+@layer hs.base, hs.theme, hs.colourway, hs.guard;
+```
+
+- **`hs.base`** — this library's own rules.
+- **`hs.theme`** — the worn theme's sheet.
+- **`hs.colourway`** — the worn colourway's sheet.
+- **`hs.guard`** — the approval surfaces' pinned rules.
+
+A later layer wins **whatever the specificity**, which is how a theme and a
+colourway compose without either knowing about the other: the theme owns shape,
+depth, material and motion; the colourway owns colour and beats the theme on
+it. Because a colourway assigns variables, and a variable is inherited rather
+than overridden per rule, a colourway still recolours the guarded surfaces.
+
+Four things a theme's sheet may not contain, each reported by name and line
+when it loads: `@import` or a remote `url(…)` (the client stays offline),
+`!important` (it would beat the colourway layer above it), the approval-surface
+class names, and unbalanced braces (one stray `}` would put every rule after it
+outside the layers and hand it the whole cascade).
+
+### A theme cannot hide a consent surface
+
+The shell is also the approval surface for tool grants and destructive actions.
+`hs.guard` is declared last and pins the presence, size and ink of
+`hs-confirm` and its title, body and two buttons, of `hs-grantrow`, and of the
+`hs-tog` inside one. A theme cannot unset them, and naming those classes
+directly is one of the four rejections above.
+
+### No inline declaration where a class rule can carry it
+
+Inline React styles beat any stylesheet, at any specificity, in any layer. So
+a class name is only a real restyling seam if the resting value lives in the
+class rule. The rule this system holds to:
+
+> **No inline `color`, `opacity`, `background`, `border-radius`, `border`,
+> `box-shadow`, `padding`, `gap`, `height` or `min-height` on an element that
+> carries an `hs-*` class a base rule also styles.**
+
+An element with no class keeps its token inline, and a theme reaches it through
+the token only. This is also the whole of how a theme reaches **density** —
+there is no spacing, row-height or density token, and there will not be one:
+the interface's spacing has no ladder to extract, and a token set over it would
+be invented rather than found.
+
+### The house style binds us, not a theme
+
+The corner rule below — small, constant, named by role, never a pill — binds
+the built-in look and **every new surface the product adds**. It does not bind
+a theme. Departing from the house style is what a theme is *for*, which is why
+the bundled **Cupertino** theme sets `--r-mark: 100vh` and wears a pill. The
+same holds for every other rule in §4: they are how *we* build, not a fence
+around a stylesheet.
+
+### What the ported theme proved, and what it could not reach
+
+Cupertino is a port of an outside look, carried across into these names, and it
+is the completeness test for the vocabulary. Two readings came out of wearing
+it, and they are the shape of the seams as they stand.
+
+**A slow default is not slow if nothing frequent is on it.** Cupertino's
+`--dur-slow` is 320ms, and it does not read as sluggish, because the surface
+that opens every turn is not on that clock: the port gives a menu no entry
+motion at all, so `--dur-slow` is worn only by the right panel's width and a
+sheet's scale entry, which travel far enough for the long settle to read as
+deliberate. Had the menu kept a 320ms fade, the answer would have been the
+other one. **The number is not the finding — which surfaces wear it is.**
+
+**Six things the token set and the class API could not supply**, all named
+exceptions rather than defects:
+
+1. **`corner-shape` reaches no list of class names.** It has no token, and most
+   of the shell's radii are set at the call site, so a theme that wants a
+   superellipse writes it on `.hs-shell *` and names the round marks back out.
+2. **`.hs-mitem`'s resting `padding` and `gap`** were inline and are now in the
+   class rule, which is what lets a theme set a menu row's density at all.
+3. **`.hs-glassbtn`'s `padding` and `height` are still inline at every call
+   site**, and so are `.hs-tip`'s padding and every `.hs-setrow`'s. A theme
+   therefore cannot give a glass button its own height or a settings row its
+   own side padding; the diff panel's own classes are the one place that
+   density lands. These are the outstanding exceptions to the inline rule
+   above.
+4. **A drop-in icon set's mark is a masked `span`, not an `svg`.** It carries
+   `hs-mask` for exactly this reason, and every rule that reaches a built-in
+   mark reaches it too.
+5. **The pinned approval surfaces are not portable.** A toggle's size and a
+   confirm dialog's own corner cannot be themed — the toggle is pinned by
+   `hs.guard`, and the dialog's corner follows `--r-card` with the rest of the
+   card role. That is the cost of the rule in §3, and it is paid on purpose.
+6. **No token was missing.** The 42 above, plus the class API, carried
+   everything else the port needed.
+
+### Sites that keep a literal, and why
+
+Four places do not read a token, and none of them is an oversight:
+
+- **The miniature window inside an Appearance preview tile.** Its corners are
+  computed from its own tiny box, because the tile draws a *picture* of a
+  control and not a control.
+- **The wordmark's geometry.** `Lockup` and `StackedLockup` hold tuned numbers
+  that move together under one `scale`. The lockup is one artefact, not a set
+  of type and shape roles — never re-space it by eye.
+- **`MonoLabel`'s default size**, which is a prop default rather than a
+  declaration, and `ConnectorMark`'s inner mark size, which is derived from its
+  own box and is geometry rather than a type role.
+- **`hs-doc`'s heading and `strong` weight**, which stays at 640 because
+  `hs-doc` is `.hs-app` scope and the shell's weight roles do not reach it.
+
+## 4. House rules the components encode
 
 - **One gold thing per view.** `<Button variant="gold">` is the single primary
   action on a screen. Everything else is `variant="outline"` or `"ghost"`.
@@ -108,28 +329,28 @@ session-title fade), `hs-jump` (the scroll-to-latest button).
 - **Say what is wrong and offer one remedy.** Blocked states are a `<Notice>`
   holding a `<StatusDot on={false} />`, a sentence, and one `<GoldLink>` or
   `<GoldActionButton>`. No toasts, no banners, no modal errors.
-- **Designed-but-unbuilt is shown, not hidden.** `<SettingRow comingSoon>` dims
-  the row to 45% and disables it. Ship the surface, admit it is inert.
+- **Designed-but-unbuilt is shown, not hidden.** `<SettingRow comingSoon>` and
+  `<ToggleRow comingSoon>` dim the row to 45% and disable it. Ship the surface,
+  admit it is inert.
 - **Desktop dialog, phone sheet.** `<Modal>` on desktop; `<Sheet>` below `md`.
   The sheet has no close button on purpose — drag it down or tap the backdrop.
-- **Icons come from Remix Icon only.** The shell's vocabulary is
-  `shell-icons.tsx`: Remix roles on a 24-unit box, fill variants by default,
-  plus the four sidebar and panel rectangles on a 20-unit box. The
-  transcript's tool marks are a second vocabulary in `chat-icons.tsx`, Remix
-  line variants under their own roles, replaced on their own by a drop-in
-  set's `chat/` folder; `icons.tsx` is the landing's 20×20 stroked set. Never
-  mix in another icon set; a missing mark is picked and named on
-  remixicon.com, never substituted.
-- **Brand geometry is fixed.** Use `<Lockup>` for mark + wordmark. Never place
+- **Icons come from Remix Icon only**, and there are two vocabularies (below).
+  Never mix in another icon set; a missing mark is picked and named on
+  remixicon.com, never drawn by hand.
+- **Brand geometry is fixed.** Use `<Lockup>` for mark + wordmark on a row, and
+  `<StackedLockup>` where the surface has height rather than width. Never place
   a bare `<Mark>` beside hand-set text.
 - **One kind of tooltip.** Every hoverable control that needs a label hosts a
-  `<Tip>` inside an `hs-tipwrap` element. Never set a `title` attribute: the
-  browser draws that one itself, in no theme and on its own timing, and the
-  two kinds side by side read as a bug. The system's window buttons are the
-  one exception, and only because their tooltip cannot be turned off.
+  `<Tip>` inside an `hs-tipwrap` element, or uses `<HelpTip>` where a whole
+  sentence is needed. Never set a `title` attribute: the browser draws that one
+  itself, in no theme and on its own timing, and the two kinds side by side read
+  as a bug. The system's window buttons are the one exception, and only because
+  their tooltip cannot be turned off.
 - **Corners are small and constant.** 6px for controls, 8px for rows, 10px for
-  marks and openers, 12px for cards, windows and popups. Never a pill, never a
-  radius scaled to the element.
+  marks and openers, 12px for cards, windows and popups, 3px for pips.
+  Never a pill, never a radius scaled to the element. Reach them by role name —
+  `--r-ctl`, `--r-row`, `--r-mark`, `--r-card`, `--r-round`, `--r-xs` — never as
+  a number. This binds us and every new surface; it does not bind a theme (§3).
 - **Scrollbars are furniture.** `hs-scroll` gives a neutral thumb on
   `--scroll`, brightening to `--scrollhov`, inset from its track and carrying
   no stepper arrows. Setting the standard `scrollbar-width` or `scrollbar-color`
@@ -140,13 +361,68 @@ session-title fade), `hs-jump` (the scroll-to-latest button).
   paints no symbols, so `WinMinGlyph`, `WinMaxGlyph`, `WinRestoreGlyph` and
   `WinCloseGlyph` are the only ones there and light one at a time on `--capt` →
   `--text`. They stroke a whole device pixel, as the system does, and the close
-  cross copies the mark the system paints over its own hovered button.
+  cross copies the mark the system paints over its own hovered button. They
+  have no role, so no icon set replaces them; a theme recolours them through
+  `--capt` and reaches nothing else.
 - **Class names are public API.** Every component's root carries a stable
   `hs-*` class, with `data-variant` / `data-size` / `data-tone` / `data-state`
-  hooks where an enum prop selects styling. Community themes target these
-  selectors, so they never change casually — a rename is a breaking change.
+  hooks where an enum prop selects styling. Themes target these selectors, so
+  they never change casually — a rename is a breaking change.
 
-## 4. A representative screen
+## 5. Icons: two vocabularies, one source
+
+Every icon in the product is a **Remix Icon** — https://remixicon.com/
+(Apache-2.0). One source of glyph data, two role namespaces. Each glyph names
+its Remix icon by the name shown on remixicon.com; the paths come from the
+`remixicon` package. A drop-in icon set is a folder of monochrome SVGs named
+`<role>.svg`, each drawn as a mask in the surrounding ink, and it replaces only
+the roles it covers.
+
+**The interface vocabulary** — `packages/ui/src/shell-icons.tsx`. Fill variants
+by default, line variants where a lighter mark reads better. 83 roles:
+
+`help` · `person` · `gear` · `dots` · `kebab` · `plus` · `pin` · `pencil` ·
+`archive` · `trash` · `chevron-right` · `chevron-down` · `tree-chevron` ·
+`laptop` · `network` · `server` · `cloud` · `subscription` · `check` ·
+`market` · `folder` · `doc` · `back` · `forward` · `reload` · `expand` ·
+`search` · `go` · `send` · `retry` · `edit` · `attach-plus` · `lock-closed` ·
+`lock-open` · `palette` · `keyboard` · `package` · `plug` · `clock` · `eye` ·
+`terminal` · `brain` · `sun` · `moon` · `chat` · `hammer` · `code` · `cursor` ·
+`scroll` · `image` · `table` · `diagram` · `chart` · `fork` · `branch` ·
+`tune` · `copy` · `close` · `globe` · `level-manual` · `level-auto` ·
+`level-skip` · `integrations` · `skills` · `update` · `download` ·
+`progress-1` … `progress-8` · `restart` · `project-open` · `project-closed` ·
+`project-open-empty` · `project-closed-empty` · `side-wide` · `side-narrow` ·
+`panel-closed` · `panel-open`.
+
+The last four are the shell's own rectangles rather than Remix marks. The
+window's caption glyphs, the session status mark and the brand are not icons
+and carry no role. `UiIcon` sits over this table and names the topics the
+interface talks about — `general`, `appearance`, `keybindings`, `providers`,
+`connectors`, `integrations`, `skills`, `permissions`, `schedules`, `about`,
+`archive`, `sessions`, `publishes`, `app`, `plugin`, `marketplace` — so a topic
+wears one mark everywhere.
+
+**The transcript vocabulary** — `packages/ui/src/chat-icons.tsx`, drawn through
+`<ChatIcon>`. Remix line variants, so a running turn's marks read lighter than
+the interface around them. It is replaced on its own, by a drop-in set's
+`chat/` folder, and an app names a mark from this list for its own tools. 20
+roles:
+
+`back` · `brain` · `camera` · `check` · `chevron-down` · `alert` · `clock` ·
+`code` · `eye` · `globe` · `hammer` · `image` · `keyboard` · `click` ·
+`scroll` · `search` · `pen` · `terminal` · `wrench` · `x`.
+
+A third, smaller set — `icons.tsx` — is the marketing site's own 20×20 stroked
+drawing, and belongs to that surface alone.
+
+**A mark's size is layout, and layout is the product's.** A theme changes what
+a mark *is*, never how big it is: there is no icon-size token, and every size
+comes from the call site. Where a surface draws an application's own picture in
+place of a role mark, it draws it at exactly the size that role mark takes, in
+a square box, so no layout moves when an app brings an icon of its own.
+
+## 6. A representative screen
 
 ```jsx
 <ThemeRoot theme="system" style={{ minHeight: '100dvh' }}>

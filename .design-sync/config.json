@@ -48,6 +48,7 @@
     "CursorGlyph": "src/shell-icons.tsx",
     "DecisionsCard": "src/DecisionsCard.tsx",
     "DeleteIcon": "src/icons.tsx",
+    "DescribedImage": "src/DescribedImage.tsx",
     "Diagram": "src/Diagram.tsx",
     "DiagramGlyph": "src/shell-icons.tsx",
     "DiffView": "src/Diff.tsx",
@@ -194,6 +195,7 @@
     "TuneGlyph": "src/shell-icons.tsx",
     "TurnMark": "src/shell-icons.tsx",
     "UiIcon": "src/ui-icons.tsx",
+    "UnknownPart": "src/UnknownPart.tsx",
     "UnpairIcon": "src/icons.tsx",
     "UpdateGlyph": "src/shell-icons.tsx",
     "WebSearchCard": "src/WebSearchCard.tsx",
@@ -245,6 +247,67 @@
     },
     "DiffView": {
       "cardMode": "column"
+    },
+    "Chart": {
+      "cardMode": "column"
+    },
+    "Diagram": {
+      "cardMode": "column"
+    },
+    "DescribedImage": {
+      "cardMode": "column"
+    },
+    "UnknownPart": {
+      "cardMode": "column"
+    },
+    "ArtifactCard": {
+      "cardMode": "column"
+    },
+    "LiveStatus": {
+      "cardMode": "column"
+    },
+    "StackedLockup": {
+      "cardMode": "column"
+    },
+    "UiIcon": {
+      "cardMode": "column"
+    },
+    "MSub": {
+      "cardMode": "column"
+    },
+    "HelpTip": {
+      "cardMode": "column"
+    },
+    "InfoRow": {
+      "cardMode": "column"
+    },
+    "SettingsHeader": {
+      "cardMode": "column"
+    },
+    "SettingsSearch": {
+      "cardMode": "column"
+    },
+    "SettingsSection": {
+      "cardMode": "column"
+    },
+    "SettingsSelect": {
+      "cardMode": "column"
+    },
+    "SettingsTitle": {
+      "cardMode": "column"
+    },
+    "ToggleRow": {
+      "cardMode": "column"
+    },
+    "ShellConfirm": {
+      "cardMode": "single",
+      "primaryStory": "Destructive",
+      "viewport": "560x360"
+    },
+    "ShellTextSheet": {
+      "cardMode": "single",
+      "primaryStory": "WithText",
+      "viewport": "620x480"
     },
     "Modal": {
       "cardMode": "single",

@@ -1754,6 +1754,24 @@ deleted in slice 1, plus one per new component — 06-1's `branch`, 07-7's
 `server` among them), and the design project shows the current marks, the current tokens
 and no floor cards.
 
+*Found while building phase 10, 2026-09-08:* four corrections to this slice.
+**The counts are 191 and 43, not 169 and 33.** `componentSrcMap` held 191 entries when
+the slice opened — the three deleted in slice 1 were already gone — and 41 of them had no
+preview; two exported components, `DescribedImage` and `UnknownPart`, had never been
+mapped at all, so 43 previews were authored and the map ends at 193 entries against 193
+previews. **`validate` has a fifth warn class the recipe does not name:**
+`[GRID_OVERFLOW]`, which fired 26 times on the first run and is presentation rather than
+defect — a story wider than the product card's ~304px cell, or one that positions content
+outside it. It is answered, never recorded: narrow the stage, or take
+`cardMode: "column"` (`"single"` with a `primaryStory` for a fixed or portalled story).
+**A file-level JSDoc does not carry `@category`** — `UnknownPart`'s block sat above the
+`import`, the tag reached nothing and the component landed in `general`; the comment has
+to sit directly on the exported function. And **step 6 did not run**: the `DesignSync`
+tool was not available to the pass, so the verdict's `upload.any` is true with 114
+components and 18 delete paths, the bundle stands at
+`C:/Users/Bebob/hearthscale-ds-bundle`, and the design project still shows the previous
+sync until it is uploaded.
+
 ### 14. The other two platforms — [agent]
 
 **Goal.** The theme system, the font and the corner shape read the same on macOS and
