@@ -31,6 +31,11 @@
  *   GET  /session/:id/file/:name   one artifact from the session's files/
  *   GET  /ask · POST /ask/:id      open asks; first answer wins
  *   GET/POST /grant · POST /grant/revoke · GET/PUT /level · GET /surface
+ *   GET  /account                  { linked, linking } — local state, no api call
+ *   POST /account/link             starts the link; answers the approval URL
+ *   DELETE /account/link           cancels the link in flight
+ *   POST /account/unlink           revokes the row, then forgets the token
+ *   GET  /account/directory        the account name and this account's computers
  *   GET  /schedule                 declared and created triggers (§7.9)
  *   PATCH /schedule/:id { enabled } · DELETE /schedule/:id   a created trigger's switch and removal
  *   GET  /market                   the catalogue in force, and how old it is
@@ -106,6 +111,7 @@ import type { AuthorityLog } from './authority.ts';
 import type { ConnectorSupervisor } from './connectors.ts';
 import type { ConsentBroker } from './consent.ts';
 import type { CoreSandbox } from './sandbox.ts';
+import type { AccountClient } from './account.ts';
 import type { PairingBroker } from './pairing.ts';
 import type { Market } from './market.ts';
 import type { Scheduler } from './scheduler.ts';
@@ -238,6 +244,9 @@ export interface ServerOptions {
   connectors: ConnectorSupervisor;
   sandbox: CoreSandbox;
   pairing: PairingBroker;
+  /** The account half: the keychain stays behind one reader, so the routes
+   *  are given the client and never the secret store. */
+  account: AccountClient;
   scheduler: Scheduler;
   market: Market;
   /** False once the platform's close has stopped accepting: every path
@@ -284,6 +293,9 @@ interface ActiveTurn {
    *  aborts the turn and awaits this before removing the log, so a delete
    *  never races an in-flight append into the store. */
   done?: Promise<void>;
+  /** True for a turn a timer started rather than a person: nobody is at
+   *  the keyboard while it runs. */
+  unattended?: boolean;
 }
 
 export async function startServer(options: ServerOptions): Promise<PlatformServer> {
@@ -468,15 +480,23 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   // The provider records themselves, without the cards they serve: the
   // rows the Providers page draws, and the four writes it makes. A key
-  // goes in through POST or PATCH and never comes back out.
-  app.get('/provider', (c) => c.json(options.inference.statuses()));
+  // goes in through POST or PATCH and never comes back out. Opening the
+  // page is one of the moments a runtime on a well-known port is looked
+  // for, so a runtime the user started after the daemon appears here.
+  app.get('/provider', async (c) => {
+    await options.inference.discover();
+    return c.json(options.inference.statuses());
+  });
 
   app.post('/provider', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as NewProvider;
     const made = await options.inference.create(body);
     if (typeof made === 'string') return c.json({ error: made }, 400);
     bumpCatalog();
-    return c.json(made);
+    // A paired machine answers a knock on its own screen, which may take
+    // an hour, so the record is accepted and its status settles on
+    // `provider/changed`.
+    return c.json(made, body.remote ? 202 : 200);
   });
 
   app.patch('/provider/:id', async (c) => {
@@ -548,10 +568,14 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (typeof body.model !== 'string' || !body.model) {
       return c.json({ error: { code: 'model_unknown', message: 'model is required' } }, 400);
     }
+    const named = options.inference.deviceModel(body.model);
+    if ('refusal' in named) {
+      return c.json({ error: { code: 'model_unavailable', message: named.refusal } }, 409);
+    }
     return relay('/local/models/pull', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ catalogue: body.model }),
+      body: JSON.stringify({ catalogue: named.model }),
     });
   });
 
@@ -1132,6 +1156,41 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     await options.authority.append('surface.unpaired', id, { surface: id });
     bumpCatalog();
     return c.json({ unpaired: true });
+  });
+
+  // ---- The account (docs/launch/03 §C) --------------------------------
+
+  // Ordinary authenticated routes: no route is scoped to the local
+  // surface, so a paired remote surface links the platform it drives
+  // exactly like the local one.
+  app.get('/account', async (c) => c.json(await options.account.state()));
+
+  app.post('/account/link', async (c) => {
+    const started = await options.account.link();
+    if (started.ok) return c.json({ linking: started.linking }, 201);
+    if (started.error === 'already-linked') return c.json({ error: 'already linked' }, 409);
+    if (started.error === 'start-failed') return c.json({ error: started.detail }, 502);
+    return c.json({ error: started.error }, 503);
+  });
+
+  app.delete('/account/link', (c) =>
+    options.account.cancel() ? c.body(null, 204) : c.json({ error: 'no link is in flight' }, 409),
+  );
+
+  app.post('/account/unlink', async (c) => {
+    const unlinked = await options.account.unlink();
+    if (unlinked.ok) return c.json({ unlinked: true });
+    if (unlinked.error === 'not-linked') return c.json({ error: 'not linked' }, 409);
+    return c.json({ error: unlinked.detail }, 502);
+  });
+
+  // One shape per status: 401 says the row was revoked elsewhere and the
+  // record is already gone, so the surface re-reads `GET /account`.
+  app.get('/account/directory', async (c) => {
+    const listing = await options.account.directory();
+    if (listing.ok) return c.json(listing.directory);
+    if (listing.error === 'revoked') return c.body(null, 401);
+    return c.json({ error: 'the account service did not answer' }, 503);
   });
 
   // ---- Connectors (§8): the registry, the states, the login relay ------
@@ -2574,6 +2633,26 @@ ${styles}
         return;
       }
       const card = models.chat;
+      // A turn a timer started runs while nobody is there to answer for
+      // it, and some providers answer only to a person.
+      const unattended = turn.unattended
+        ? options.inference.unattendedRefusal(card.provider)
+        : null;
+      if (unattended) {
+        const leaf = await store.leaf(sessionId);
+        const entry = await store.append(sessionId, {
+          type: 'assistant',
+          parentId: leaf,
+          parts: [],
+          model: card.id,
+          inference: card.provider,
+          sandbox: sandboxLabel(agent.id),
+          stop: 'refused',
+          error: unattended,
+        } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+        emitEntry(sessionId, entry);
+        return;
+      }
       bus.emit({
         type: 'turn/started',
         sessionId,
@@ -2906,7 +2985,7 @@ ${styles}
       spec.heartbeat ? 'heartbeat' : 'scheduler',
       { kind: 'core' },
     );
-    const turn: ActiveTurn = { controller: new AbortController(), queue: [] };
+    const turn: ActiveTurn = { controller: new AbortController(), queue: [], unattended: true };
     active.set(sessionId, turn);
     turn.done = runSessionTurn(sessionId, agent, turn);
     await turn.done;

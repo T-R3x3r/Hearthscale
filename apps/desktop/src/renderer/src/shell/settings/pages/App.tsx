@@ -5,11 +5,13 @@
  * The About list is the enable card: the exact facts the user consents to.
  */
 import { useContext, useEffect, useState } from 'react';
-import { isPlugin, modelRequirementWords } from '@hearthscale/contract';
+import { isPlugin, meetsModelRequirement, modelRequirementWords } from '@hearthscale/contract';
 import type {
+  AppAgent,
   AppCatalogEntry,
   ConnectorInfo,
   Grant,
+  InferenceCatalog,
   MarketEntry,
   SessionSummary,
 } from '@hearthscale/contract';
@@ -41,9 +43,11 @@ import {
   listGrants,
   listSchedules,
   listSessions,
+  pullModel,
   removeApp,
   revokeApp,
   revokeGrant,
+  setAppModel,
   setConnectorDisabled,
   attachConnector,
   detachConnector,
@@ -66,6 +70,7 @@ const STATE: Record<AppCatalogEntry['state'], [string, string]> = {
 
 export function AppPage({
   app,
+  catalog,
   connectors,
   onAppsChanged,
   onConnectorsChanged,
@@ -73,6 +78,8 @@ export function AppPage({
   onRemoved,
 }: {
   app: AppCatalogEntry;
+  /** The merged catalogue, which names what this app's next turn runs on. */
+  catalog: InferenceCatalog | null;
   connectors: ConnectorInfo[];
   onAppsChanged: () => void;
   onConnectorsChanged: () => void;
@@ -231,6 +238,10 @@ export function AppPage({
         <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)', margin: '6px 0 0' }}>
           {notice}
         </span>
+      )}
+
+      {app.manifest.agent && (
+        <ModelSection appId={id} agent={app.manifest.agent} catalog={catalog} />
       )}
 
       <SettingsSection>Information</SettingsSection>
@@ -604,12 +615,139 @@ export function AppPage({
   );
 }
 
+/** The engine's own id for a card: the frames a download reports on and
+ *  the row the engine's dashboard names both leave the provider out. */
+function engineRow(cardId: string): string {
+  return cardId.slice(cardId.indexOf('/') + 1);
+}
+
+/** What this app's next turn runs on, and what the user may take instead:
+ *  every card on this machine its agent can use, the automatic pick under
+ *  the first option, and — where the platform resolves to none — its
+ *  answer in words with the rows this device's engine could pull. */
+function ModelSection({
+  appId,
+  agent,
+  catalog,
+}: {
+  appId: string;
+  agent: AppAgent;
+  catalog: InferenceCatalog | null;
+}) {
+  const subscribe = useContext(PlatformEvents);
+  const [pulling, setPulling] = useState<Record<string, number>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(
+    () =>
+      subscribe((event) => {
+        if (event.type !== 'model/residency') return;
+        setPulling((held) => {
+          const next = { ...held };
+          if (event.state === 'downloading' && event.progress?.totalBytes) {
+            next[event.modelId] = event.progress.receivedBytes / event.progress.totalBytes;
+          } else delete next[event.modelId];
+          return next;
+        });
+      }),
+    [subscribe],
+  );
+
+  const choice = catalog?.apps[appId];
+  if (!catalog || !choice) return null;
+  const nameOf = (cardId: string) => catalog.models.find((m) => m.id === cardId)?.name ?? cardId;
+  const providerOf = (cardId: string) => {
+    const card = catalog.models.find((m) => m.id === cardId);
+    return catalog.providers.find((p) => p.id === card?.provider)?.label ?? card?.provider ?? '';
+  };
+  // The author's own list is a preference in the pick, so a card it names
+  // says so where the pick is made.
+  const named = new Set(agent.model.models ?? []);
+  const meeting = catalog.models.filter((m) => meetsModelRequirement(m, agent.model));
+  const download = (cardId: string) => {
+    setNotice(null);
+    void pullModel(cardId).catch((e: unknown) =>
+      setNotice(e instanceof Error ? e.message : String(e)),
+    );
+  };
+
+  return (
+    <>
+      <SettingsSection>Model</SettingsSection>
+      <InfoRow
+        id="model"
+        title="Model"
+        sub={`Needs ${modelRequirementWords(agent.model)}`}
+        value={
+          <span
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-end',
+              gap: 8,
+              maxWidth: 320,
+              textAlign: 'right',
+            }}
+          >
+            {choice.model === null && <span>{choice.reason}</span>}
+            {meeting.length > 0 && (
+              <SettingsSelect
+                value={choice.model !== null && choice.chosen ? choice.model : ''}
+                options={[
+                  {
+                    value: '',
+                    label: 'Automatic',
+                    ...(choice.model !== null && !choice.chosen && { sub: nameOf(choice.model) }),
+                  },
+                  ...meeting.map((m) => ({
+                    value: m.id,
+                    label: m.name,
+                    sub: named.has(engineRow(m.id))
+                      ? `${providerOf(m.id)} · the author runs this app on it`
+                      : providerOf(m.id),
+                  })),
+                ]}
+                onPick={(model) => {
+                  setNotice(null);
+                  void setAppModel(appId, model || null).catch((e: unknown) =>
+                    setNotice(e instanceof Error ? e.message : String(e)),
+                  );
+                }}
+                minWidth={240}
+              />
+            )}
+            {choice.model !== null && !choice.chosen && <span>{nameOf(choice.model)}</span>}
+          </span>
+        }
+      />
+      {choice.model === null &&
+        choice.candidates.map((cardId) => (
+          <InfoRow
+            key={cardId}
+            title={nameOf(cardId)}
+            sub={engineRow(cardId)}
+            value={
+              pulling[engineRow(cardId)] === undefined ? (
+                <SettingsButton
+                  icon={<DownloadGlyph size={13} />}
+                  label="Download"
+                  onClick={() => download(cardId)}
+                />
+              ) : (
+                `Downloading · ${Math.round((pulling[engineRow(cardId)] ?? 0) * 100)}%`
+              )
+            }
+          />
+        ))}
+      {notice && <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)' }}>{notice}</span>}
+    </>
+  );
+}
+
 /** The consented facts in words: every disclosure, capability, mutating or
- *  outbound tool, schedule, model and provider the manifest declares, and
- *  what the agent asks of a model. */
+ *  outbound tool and schedule the manifest declares, and what the agent
+ *  asks of a model. */
 function disclosureLines(entry: AppCatalogEntry): string[] {
   const m = entry.manifest;
-  const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
   const capability: Record<string, string> = {
     exec: 'Runs programs on this computer',
     addons: 'Loads native code',
@@ -643,8 +781,6 @@ function disclosureLines(entry: AppCatalogEntry): string[] {
             .join(' and ')}`,
       ),
     ...(m.contributes?.schedules ?? []).map((s) => `Runs on a schedule: ${s.spec}`),
-    ...(m.models ?? []).map((model) => `Downloads a model: ${model.id} (${gb(model.bytes)})`),
-    ...(m.providers ?? []).map((p) => `Offers a cloud model provider: ${p.baseUrl}`),
     ...(entry.ui
       ? ['Runs code in the app window', "Can draw windows that look like Hearthscale's"]
       : []),

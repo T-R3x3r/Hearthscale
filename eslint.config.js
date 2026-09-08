@@ -21,6 +21,7 @@ export default tseslint.config(
       '**/dist-ssr/**',
       'apps/desktop/resources/**',
       '**/*.timestamp-*.mjs',
+      'apps/desktop/electron.vite.config.*.mjs',
       '.ds-sync/**',
       '.design-sync/**',
       'ds-bundle/**',

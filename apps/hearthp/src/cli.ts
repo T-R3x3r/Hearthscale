@@ -10,6 +10,7 @@
  *   hearthscale logs [app]             tail the daemon's local log, optionally one app's lines
  *   hearthscale pair [label]           open a pairing ticket and confirm the dialing fingerprint
  *   hearthscale unpair <id>            close a paired surface's authority
+ *   hearthscale account [link|unlink]  the account, its computers, and the two acts
  *   hearthscale connector login <id>   host the OAuth loopback listener on this machine
  *   hearthscale sandbox status|setup   the provider's capabilities; the one elevated step
  *   hearthscale fsck                   check every session log and the index; repairs nothing
@@ -31,7 +32,13 @@ import {
   startPlatform,
   FixedSecretStore,
 } from '@hearthscale/platform';
-import { consentedFacts, parseAppManifest, type HealthStatus } from '@hearthscale/contract';
+import {
+  consentedFacts,
+  parseAppManifest,
+  type AccountDirectory,
+  type AccountState,
+  type HealthStatus,
+} from '@hearthscale/contract';
 
 const [, , command, ...args] = process.argv;
 
@@ -132,6 +139,9 @@ async function dev(): Promise<void> {
       secrets: new FixedSecretStore('dev'),
       appHostPath: fileURLToPath(
         new URL('../../../packages/platform/host/app-host.cjs', import.meta.url),
+      ),
+      codexBridgePath: fileURLToPath(
+        new URL('../../../packages/platform/host/codex-bridge.cjs', import.meta.url),
       ),
       uiDir: fileURLToPath(new URL('../../../packages/ui/dist', import.meta.url)),
       bundledDir: fileURLToPath(new URL('../../../bundled', import.meta.url)),
@@ -501,6 +511,83 @@ async function unpair(id: string): Promise<void> {
   console.log(`unpaired ${id}`);
 }
 
+/** `hearthscale account`: a headless install has no Account card, and the
+ *  flow needs no loopback redirect, so the terminal is a whole surface for
+ *  it — the approval happens in a browser on any machine. */
+async function account(sub: string | undefined): Promise<void> {
+  const daemon = await findDaemon();
+  if (!daemon) {
+    console.error('no running daemon was found');
+    process.exitCode = 1;
+    return;
+  }
+  if (sub === 'link') return accountLink(daemon);
+  if (sub === 'unlink') return accountUnlink(daemon);
+  return accountState(daemon);
+}
+
+/** The state, and the listing while the account service answers. */
+async function accountState(daemon: Daemon): Promise<void> {
+  const state = (await (await api(daemon, '/account')).json()) as AccountState;
+  if (state.linking) console.log(`waiting for approval at ${state.linking}`);
+  if (!state.linked) {
+    console.log('not linked');
+    return;
+  }
+  const res = await api(daemon, '/account/directory');
+  if (res.status === 401) {
+    console.log('not linked');
+    return;
+  }
+  if (!res.ok) {
+    console.log('linked · your computer list is not available right now');
+    return;
+  }
+  const listing = (await res.json()) as AccountDirectory;
+  console.log(`linked to ${listing.account.name}`);
+  for (const device of listing.devices) {
+    console.log(`  ${device.name} · ${device.kind}${device.self ? ' · this computer' : ''}`);
+  }
+}
+
+async function accountLink(daemon: Daemon): Promise<void> {
+  const res = await api(daemon, '/account/link', { method: 'POST' });
+  const body = (await res.json()) as { linking?: string; error?: string };
+  if (!res.ok || !body.linking) {
+    console.error(`link refused: ${body.error ?? res.status}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`open this URL in a browser and approve:\n\n  ${body.linking}\n`);
+  console.log('waiting for the approval…');
+  // The daemon polls for ten minutes and then gives up; this outlasts it
+  // so the terminal always reports the end of the flow it started.
+  for (let i = 0; i < 330; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const state = (await (await api(daemon, '/account')).json()) as AccountState;
+    if (state.linked) {
+      await accountState(daemon);
+      return;
+    }
+    if (!state.linking) {
+      console.error('the link did not complete; `hearthscale logs` names why');
+      process.exitCode = 1;
+      return;
+    }
+  }
+}
+
+async function accountUnlink(daemon: Daemon): Promise<void> {
+  const res = await api(daemon, '/account/unlink', { method: 'POST' });
+  const body = (await res.json()) as { unlinked?: boolean; error?: string };
+  if (!res.ok) {
+    console.error(`unlink refused: ${body.error ?? res.status}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log('unlinked');
+}
+
 async function logs(): Promise<void> {
   const daemon = await findDaemon();
   if (!daemon) {
@@ -556,6 +643,14 @@ switch (command) {
       process.exitCode = 1;
     }
     break;
+  case 'account':
+    if (args[0] === undefined || args[0] === 'link' || args[0] === 'unlink') {
+      await account(args[0]);
+    } else {
+      console.log('usage: hearthscale account [link | unlink]');
+      process.exitCode = 1;
+    }
+    break;
   case 'fsck':
     await import('./fsck.ts');
     break;
@@ -596,7 +691,7 @@ switch (command) {
   }
   default:
     console.log(
-      'usage: hearthscale <dev [dir] | pack [dir] | doctor | logs [app] | pair [label] | unpair <id> | connector login <id> | sandbox status|setup | fsck>',
+      'usage: hearthscale <dev [dir] | pack [dir] | doctor | logs [app] | pair [label] | unpair <id> | account [link|unlink] | connector login <id> | sandbox status|setup | fsck>',
     );
     process.exitCode = command ? 1 : 0;
 }

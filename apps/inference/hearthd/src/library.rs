@@ -4,6 +4,7 @@
 //! curated set; a curated row whose files have not landed is a row all the
 //! same, so a surface can offer the download.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use anyhow::{bail, Context, Result};
@@ -39,19 +40,12 @@ pub struct Capabilities {
     pub reasoning: Option<String>,
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct LoadDefaults {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub context_length: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub flash_attention: Option<bool>,
-}
-
+/// The catalogue's own load settings for a model: the layer under the
+/// user's per-model default and above the engine's own defaults.
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Defaults {
-    pub load: LoadDefaults,
+    pub load: crate::load::LoadConfig,
 }
 
 /// One model as `model.json` records it.
@@ -89,7 +83,9 @@ pub struct ModelRecord {
 #[serde(rename_all = "camelCase")]
 pub struct Catalog {
     pub catalog_version: String,
-    pub tier: String,
+    /// Tier name → the curated ids a machine of that size is offered,
+    /// which is what its first run downloads.
+    pub tiers: BTreeMap<String, Vec<String>>,
     pub models: Vec<ModelRecord>,
 }
 
@@ -193,7 +189,9 @@ pub fn scan() -> Vec<ModelRecord> {
             let Ok(text) = std::fs::read_to_string(&path) else {
                 continue;
             };
-            match serde_json::from_str::<ModelRecord>(&text) {
+            // A record written by hand on Windows often starts with a byte
+            // order mark, which is not JSON.
+            match serde_json::from_str::<ModelRecord>(text.trim_start_matches('\u{feff}')) {
                 Ok(record) => out.push(record),
                 Err(e) => tracing::warn!("{}: {e}", path.display()),
             }

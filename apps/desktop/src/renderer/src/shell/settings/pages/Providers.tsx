@@ -6,7 +6,12 @@
  * and quantisations belong to the engine's own dashboard.
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import type { InferenceCatalog, ModelCard, ProviderStatus } from '@hearthscale/contract';
+import type {
+  AccountDirectory,
+  InferenceCatalog,
+  ModelCard,
+  ProviderStatus,
+} from '@hearthscale/contract';
 import {
   HelpTip,
   InfoRow,
@@ -18,9 +23,11 @@ import {
   TrashGlyph,
 } from '@hearthscale/ui';
 import {
+  addComputer,
   checkProvider,
   createProvider,
   deleteProvider,
+  getAccountDirectory,
   listProviders,
   patchProvider,
   setInferenceRole,
@@ -45,6 +52,8 @@ const field: CSSProperties = {
   fontSize: 'var(--fs-body)',
   outline: 'none',
 };
+
+const note: CSSProperties = { fontSize: 'var(--fs-sm)', color: 'var(--mut)' };
 
 const KEY_HELP =
   'The key goes to this computer’s keychain, never to a file, and is never read back out.';
@@ -169,6 +178,25 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
     return () => clearInterval(timer);
   }, []);
 
+  // The account's computers, read while the control is open and never
+  // cached. The list leaves out every computer an existing record already
+  // names — this computer's own engine included, because the derived
+  // `hearthd` record names it.
+  const [offering, setOffering] = useState(false);
+  const [listing, setListing] = useState<AccountDirectory | 'unlinked' | 'unavailable' | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!offering) return;
+    setListing(null);
+    void getAccountDirectory().then(setListing);
+  }, [offering]);
+  const served = new Set(providers.map((p) => p.endpointId).filter(Boolean));
+  const offered =
+    typeof listing === 'object' && listing
+      ? listing.devices.filter((d) => d.kind === 'inference' && !served.has(d.endpointId))
+      : [];
+
   const stopped = server?.stopped;
   const supervision = server?.conflict
     ? server.conflict
@@ -248,8 +276,11 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
               <InfoRow
                 id={p.id}
                 title={p.label}
-                value={value(p)}
-                {...(p.message && { sub: quoted(p.message) })}
+                // A machine approves this computer where an endpoint signs
+                // one in, and the sentence under the row is this client's
+                // own about that machine rather than the machine's words.
+                value={p.status === 'unauthenticated' ? 'Not approved' : value(p)}
+                {...(p.message && { sub: p.message })}
               />
               <RowActions>
                 {checkButton(p)}
@@ -263,6 +294,67 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
             </div>
           ))}
         </>
+      )}
+
+      <SettingsSection
+        action={
+          <SettingsButton
+            label={offering ? 'Cancel' : 'Add a computer'}
+            onClick={() => setOffering(!offering)}
+          />
+        }
+      >
+        Add a computer
+      </SettingsSection>
+      <div style={{ padding: '0 2px 6px', fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+        Adding a computer publishes this computer’s address to iroh’s directory, so the two can find
+        each other.
+      </div>
+      {offering && (
+        <div
+          data-row="add-computer"
+          style={{
+            padding: '12px 14px',
+            borderRadius: 'var(--r-mark)',
+            border: 'var(--bw) dashed var(--cardb)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          {listing === null && <span style={note}>Reading your computers…</span>}
+          {listing === 'unlinked' && (
+            <span style={note}>
+              Sign in from the profile mark to list the computers on your account.
+            </span>
+          )}
+          {listing === 'unavailable' && (
+            <span style={note}>Your computers are not available right now.</span>
+          )}
+          {typeof listing === 'object' && listing !== null && offered.length === 0 && (
+            <span style={note}>
+              Every computer on this account already serves models on this one.
+            </span>
+          )}
+          {offered.map((d) => (
+            <div
+              key={d.endpointId}
+              data-row={`computer-${d.endpointId.slice(0, 8)}`}
+              style={{ display: 'flex', alignItems: 'center', gap: 14 }}
+            >
+              <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+                {d.name}
+              </span>
+              <SettingsButton
+                strong
+                label="Add"
+                onClick={() =>
+                  act(() => addComputer(d.endpointId, d.name).then(() => setOffering(false)))
+                }
+              />
+            </div>
+          ))}
+        </div>
       )}
 
       {runtimes.length > 0 && (
@@ -308,7 +400,7 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
                 }
                 {...(p.message && { sub: quoted(p.message) })}
               />
-              {p.status === 'not-installed' && (
+              {(p.status === 'not-installed' || p.binPath) && (
                 <FieldRow
                   id={`${p.id}-bin`}
                   title="Choose binary"
@@ -318,6 +410,7 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
                   onCommit={(text) => patch(p.id, { binPath: text })}
                 />
               )}
+              {windowRow(p)}
               <RowActions>{checkButton(p)}</RowActions>
             </div>
           ))}

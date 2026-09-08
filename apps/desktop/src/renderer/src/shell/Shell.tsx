@@ -88,6 +88,7 @@ import { AppIcon } from '../appIcons.tsx';
 import { previewKind } from '../artifacts.ts';
 import { baseName } from '../fileIcons.tsx';
 import { levelOf, useLevels } from '../levels.ts';
+import { AccountMenu } from './AccountMenu.tsx';
 import { AppMainView } from './AppMainView.tsx';
 import { useBrowserDriver } from '../browserDriver.tsx';
 import { ChatView, type TerminalQuote } from './ChatView.tsx';
@@ -1117,6 +1118,8 @@ export function Shell() {
       />
 
       <TitleBar
+        accountOpen={menu?.key === 'account' && !menu.closing}
+        onAccount={(e) => openMenu('account', e)}
         settingsOpen={settings !== null}
         onSettings={() => (settings ? closeSettings() : openSettings())}
       />
@@ -1887,6 +1890,8 @@ export function Shell() {
           </div>
         </MenuSurface>
       )}
+
+      {menu?.key === 'account' && <AccountMenu anchor={menu} onDismiss={closeMenus} />}
 
       {drivenPool}
     </div>

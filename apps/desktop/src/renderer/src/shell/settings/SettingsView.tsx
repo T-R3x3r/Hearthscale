@@ -183,6 +183,7 @@ export function SettingsView(props: {
     <AppPage
       key={app.manifest.id}
       app={app}
+      catalog={props.catalog}
       connectors={props.connectors}
       onAppsChanged={props.onAppsChanged}
       onConnectorsChanged={props.onConnectorsChanged}

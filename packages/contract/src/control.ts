@@ -48,14 +48,24 @@ export type CatalogRole = 'chat' | 'utility' | 'vision' | 'image';
 export type CatalogModelState =
   'absent' | 'downloading' | 'present' | 'loading' | 'resident' | 'failed' | 'unavailable';
 
-/** What the engine allocated for a loaded model; present only while it is
- *  loaded. `contextLength` here is the effective window, which `--fit` may
- *  have made smaller than the plan. */
+/** How much of a model the device holds: a fraction of its layers, none of
+ *  them, or all of them. */
+export type GpuOffload = number | 'off' | 'max';
+
+/** What the engine allocated for a loaded model, and the load settings it
+ *  was asked for; present only while it is loaded. `contextLength` here is
+ *  the effective window, which `--fit` may have made smaller than the plan.
+ *  A setting no layer of the resolution order stated is absent, because the
+ *  value is the engine's own and the host does not know it. */
 export interface ModelInstance {
   contextLength: number;
-  flashAttention: boolean;
+  gpuOffload?: GpuOffload;
+  flashAttention?: boolean;
   loadedAt: number;
   keepAliveSeconds: number;
+  /** Seconds since the last request through this model ended, which is
+   *  what the keep-alive counts; null while one is streaming through it. */
+  idleSeconds: number | null;
   pinned: boolean;
   /** The engine's own `timings.predicted_per_second` from its last
    *  completion, passed through unchanged. */
@@ -102,7 +112,10 @@ export interface DownloadProgressBytes {
 /** `GET /control/models`: the library and what is loaded, in one document. */
 export interface ModelCatalog {
   catalogVersion: string;
+  /** The tier this host's device memory earns: `small`, `mid` or `large`. */
   tier: string;
+  /** Every byte the tier holds, downloaded or not. */
+  tierBytes: number;
   /** The `role: "vision"` model that describes images for a text-only
    *  chat model, or null. */
   visionModel: string | null;
@@ -161,6 +174,11 @@ export interface ProviderStatus {
   account?: { email: string; plan: string };
   /** Whether a key is stored. Never the key. */
   hasKey: boolean;
+  /** The iroh identity a `hearthd` record serves from: the endpoint id a
+   *  paired machine is dialled at, and this computer's own engine id on
+   *  the derived record. It is what lets a surface offering the account's
+   *  computers leave out the ones already serving models here. */
+  endpointId?: string;
   /** The fields the Providers page edits through `PATCH /provider/:id`,
    *  as they stand. Absent where the record states none. */
   baseUrl?: string;

@@ -1,6 +1,7 @@
 //! Reads what a GGUF file states about itself: its architecture, the
-//! context length the weights support, and the parameter count summed from
-//! its tensor shapes.
+//! context length the weights support, the layer count a fractional GPU
+//! offload is taken of, and the parameter count summed from its tensor
+//! shapes.
 
 use std::io::{BufReader, Read};
 use std::path::Path;
@@ -10,6 +11,8 @@ use anyhow::{bail, Context, Result};
 pub struct GgufInfo {
     pub architecture: String,
     pub context_length: Option<u32>,
+    /// The model's transformer blocks, which `--n-gpu-layers` counts.
+    pub block_count: Option<u32>,
     pub params: u64,
 }
 
@@ -29,6 +32,7 @@ pub fn inspect(path: &Path) -> Result<GgufInfo> {
 
     let mut architecture = String::new();
     let mut context_length = None;
+    let mut block_count = None;
     for _ in 0..n_kv {
         let key = string_of(&mut r)?;
         let kind = u32_of(&mut r)?;
@@ -39,6 +43,11 @@ pub fn inspect(path: &Path) -> Result<GgufInfo> {
             }
         } else if key.ends_with(".context_length") {
             context_length = match value {
+                Value::Int(n) => Some(n as u32),
+                _ => None,
+            };
+        } else if key.ends_with(".block_count") {
+            block_count = match value {
                 Value::Int(n) => Some(n as u32),
                 _ => None,
             };
@@ -60,6 +69,7 @@ pub fn inspect(path: &Path) -> Result<GgufInfo> {
     Ok(GgufInfo {
         architecture,
         context_length,
+        block_count,
         params,
     })
 }

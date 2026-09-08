@@ -6,6 +6,7 @@ export * from './paths.ts';
 export * from './secrets.ts';
 export * from './lock.ts';
 export * from './authority.ts';
+export * from './account.ts';
 export * from './surfaces.ts';
 export * from './grants.ts';
 export * from './levels.ts';

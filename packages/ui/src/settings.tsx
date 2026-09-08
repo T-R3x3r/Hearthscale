@@ -292,6 +292,34 @@ export function SettingsSelect<T extends string>({
   );
 }
 
+/** The shell's switch: the settings surface's toggle, on its own, for a row
+ *  whose shape is not a settings row. Without `onFlip` it is inert.
+ *  @category Settings */
+export function ShellToggle({
+  on,
+  label,
+  onFlip,
+}: {
+  on: boolean;
+  /** What the switch turns, where nothing beside it says so. */
+  label?: string;
+  onFlip?: () => void;
+}) {
+  return (
+    <span
+      className="hs-tog"
+      role="switch"
+      aria-checked={on}
+      {...(label && { 'aria-label': label })}
+      data-on={on ? 'true' : 'false'}
+      onClick={onFlip}
+      style={onFlip ? undefined : { pointerEvents: 'none' }}
+    >
+      <i />
+    </span>
+  );
+}
+
 /** A labelled row with a toggle at its end. `comingSoon` dims the row and
  *  disarms the toggle: a designed control with nothing behind it yet.
  *  @category Settings */
@@ -333,14 +361,7 @@ export function ToggleRow({
         </span>
         {sub && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>{sub}</span>}
       </span>
-      <span
-        className="hs-tog"
-        data-on={on ? 'true' : 'false'}
-        onClick={comingSoon ? undefined : onFlip}
-        style={comingSoon ? { pointerEvents: 'none' } : undefined}
-      >
-        <i />
-      </span>
+      <ShellToggle on={on} {...(comingSoon ? {} : { onFlip })} />
     </div>
   );
 }

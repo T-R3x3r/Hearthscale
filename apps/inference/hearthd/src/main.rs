@@ -1,7 +1,7 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 
-use hearthd::{client, daemon, grants, iroh_srv};
+use hearthd::{client, daemon, grants, iroh_srv, link};
 
 #[derive(Parser)]
 #[command(name = "hearthd", about = "Hearthscale inference client")]
@@ -27,6 +27,13 @@ enum Command {
     Revoke { endpoint_id: String },
     /// List granted endpoint ids.
     Grants,
+    /// Print whether this device is linked, and the account's device list.
+    Account,
+    /// Link this device to a Hearthscale account: prints the approval page's
+    /// address, then waits for the approval.
+    Link,
+    /// Unlink this device from its account.
+    Unlink,
     /// Handshake with a device (loopback, or --node for iroh).
     Hello {
         #[arg(long)]
@@ -101,6 +108,36 @@ async fn main() -> Result<()> {
             for g in grants::list() {
                 println!("{g}");
             }
+            Ok(())
+        }
+        Command::Account => {
+            if link::stored_token().is_none() {
+                println!("not linked");
+                return Ok(());
+            }
+            let directory = link::directory(&reqwest::Client::new()).await?;
+            println!("linked to {}", directory.account.name);
+            for device in directory.devices {
+                let mine = if device.is_self { " (this device)" } else { "" };
+                println!(
+                    "{} {} {}{mine}",
+                    device.endpoint_id, device.kind, device.name
+                );
+            }
+            Ok(())
+        }
+        Command::Link => {
+            let key = iroh_srv::secret_key()?;
+            link::link(&reqwest::Client::new(), &key, |url| {
+                println!("Approve this device at {url}");
+            })
+            .await?;
+            println!("linked");
+            Ok(())
+        }
+        Command::Unlink => {
+            link::unlink(&reqwest::Client::new()).await;
+            println!("unlinked");
             Ok(())
         }
         Command::Hello { node } => client::hello(node.as_deref()).await,

@@ -163,6 +163,7 @@
     "SettingsTitle": "src/settings.tsx",
     "Sheet": "src/Sheet.tsx",
     "ShellConfirm": "src/ShellConfirm.tsx",
+    "ShellToggle": "src/settings.tsx",
     "ShellTextSheet": "src/ShellTextSheet.tsx",
     "ShieldIcon": "src/icons.tsx",
     "SideNarrowGlyph": "src/shell-icons.tsx",

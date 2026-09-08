@@ -16,6 +16,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Entry } from '@napi-rs/keyring';
 import {
+  CONTRACT_VERSION,
   LOOPBACK_PORT,
   meetsModelRequirement,
   modelRequirementWords,
@@ -27,6 +28,7 @@ import {
   type ChatCompletionRequest,
   type ChatMessage,
   type ControlEvent,
+  type HelloRequest,
   type ImageGenerationRequest,
   type ImageGenerationResponse,
   type RenderJob,
@@ -41,6 +43,9 @@ import {
   type ToolCall,
 } from '@hearthscale/contract';
 import type { ImageProvider, InferenceProvider, ResolvedCard } from '@hearthscale/agent';
+import { CodexProvider, findCodex } from './codex/index.ts';
+import { DialFailed } from './iroh.ts';
+import { MODEL_TABLE } from './model-table.ts';
 import { inferenceDataRoot } from './paths.ts';
 import type { SecretStore } from './secrets.ts';
 
@@ -55,6 +60,15 @@ const RECONNECT_MS = 2_000;
  *  derives. */
 const LOOPBACK_ENGINE = `http://127.0.0.1:${LOOPBACK_PORT}`;
 const LOCAL_ENGINE_ID = 'hearthd';
+
+/** The reason `hearthd` closes a dial from a peer it holds no grant for,
+ *  which the peer reads back off the closed connection. */
+const NOT_APPROVED = 'not_approved';
+
+/** The subscription record, derived at every start from whether the
+ *  vendor's binary is on this machine. */
+const CODEX_ID = 'codex';
+const CODEX_ABSENT = 'Codex CLI (`codex`) was not found on PATH.';
 
 /** A refusal a provider named. Every non-2xx answer carries one, and the
  *  turn that caused it reports the code rather than matching prose. */
@@ -133,8 +147,9 @@ interface ProvidersFile {
  *  what the last probe found. */
 interface ProviderState {
   record: ProviderRecord;
-  /** Null for a kind this build has no adapter for. */
-  provider: HttpProvider | null;
+  /** Null for a kind this build has no adapter for, and for a
+   *  subscription whose binary is not on the machine. */
+  provider: HttpProvider | CodexProvider | null;
   /** Present only on a record whose kind can serve `kind: 'image'` cards. */
   image?: ImageProvider;
   models: ModelCard[];
@@ -153,12 +168,20 @@ interface ProviderState {
   visionRows: Set<string>;
   status: ProviderStatus['status'];
   message?: string;
+  /** Who a signed-in subscription answers as. */
+  account?: { email: string; plan: string };
   checkedAt: number;
   /** Whether the keychain holds `provider:<id>`. The key itself is read
    *  only where a request needs it. */
   hasKey: boolean;
   /** The catalogue subscription, on a `hearthd` record. */
   link?: EngineLink;
+  /** The iroh identity a `hearthd` record serves from: the endpoint id
+   *  the record names for a paired machine, and the one this computer's
+   *  own engine reports for the derived record. */
+  endpointId?: string;
+  /** The live dialer behind a paired machine's proxy. */
+  dial?: EngineDial;
 }
 
 /** The bare model id a request carries: a card id without its provider. */
@@ -166,15 +189,31 @@ export function bareModel(card: ModelCard): string {
   return card.id.slice(card.provider.length + 1);
 }
 
+/** One paired machine's dialer. A completed dial is not an approved
+ *  dial — the engine accepts the connection and then refuses a peer it
+ *  has no grant for — so the handle carries the peer's close reason
+ *  beside the proxy's URL, and closing it unbinds the endpoint. */
+export interface EngineDial {
+  /** The loopback URL the dialer's proxy answers on. */
+  baseUrl: string;
+  /** The peer's own close code and reason from the last dial or stream
+   *  that died, or null while nothing has closed. */
+  closeReason(): string | null;
+  close(): Promise<void>;
+}
+
 export interface ProviderRegistryOptions {
   dataRoot: string;
   /** Where `provider:<id>` keys live. A key is written here and never
    *  into `<data>/providers.json`. */
   secrets: SecretStore;
-  /** Dials a paired engine over iroh and answers the loopback URL its
-   *  proxy listens on. */
-  dial(endpointId: string): Promise<string>;
+  /** Dials a paired engine over iroh by its endpoint id alone. */
+  dial(endpointId: string): Promise<EngineDial>;
   emit(event: PlatformEvent): void;
+  /** The per-turn MCP server a subscription's child is told to start
+   *  (`packages/platform/host/codex-bridge.cjs`), resolved by the
+   *  embedder because bundlers move files. */
+  codexBridgePath: string;
 }
 
 /** How long a provider with no event stream has to answer its model list
@@ -199,20 +238,67 @@ export class ProviderRegistry {
       label: 'This device',
       baseUrl: LOOPBACK_ENGINE,
     });
+    this.add({
+      id: CODEX_ID,
+      kind: 'codex',
+      derived: true,
+      label: 'ChatGPT (Codex CLI)',
+    });
     for (const stored of this.file.providers) {
-      await this.attach({ ...stored, derived: false });
+      this.attach({ ...stored, derived: false });
     }
     for (const state of this.states.values()) {
       state.hasKey = (await this.options.secrets.get(keyAccount(state.record.id))) !== null;
     }
     await Promise.all([...this.states.values()].map((state) => this.probe(state)));
+    await this.discover();
     await this.seedUtility();
   }
 
-  /** Puts one record the user created into the registry, dialling a
-   *  paired machine first. A record that cannot be built becomes an
-   *  `error` row rather than throwing. */
-  private async attach(record: ProviderRecord): Promise<void> {
+  /** The runtimes a user installed themselves, on the ports they serve
+   *  on. One that answers is a record at once and needs no enabling
+   *  click: it is the user's own software, on their own machine, and
+   *  listing it manages nothing inside it. One that refuses the
+   *  connection is not installed and leaves nothing behind — the next
+   *  start simply does not derive it. */
+  async discover(): Promise<void> {
+    for (const runtime of RUNTIMES) {
+      const known = this.states.get(runtime.id);
+      if (known) {
+        await this.refresh(known);
+        continue;
+      }
+      const baseUrl = this.file.overrides[runtime.id]?.baseUrl ?? runtime.baseUrl();
+      if (!(await answers(`${baseUrl}${runtime.probe}`))) continue;
+      this.add({
+        id: runtime.id,
+        kind: runtime.kind,
+        derived: true,
+        label: runtime.label,
+        baseUrl,
+      });
+      const state = this.states.get(runtime.id);
+      if (!state) continue;
+      state.hasKey = (await this.options.secrets.get(keyAccount(runtime.id))) !== null;
+      await this.probe(state);
+      this.options.emit({ type: 'provider/changed', provider: runtime.id });
+    }
+  }
+
+  /** A probe whose event fires only when the row's own answer moved, so a
+   *  surface that refetches on the event does not refetch for ever. */
+  private async refresh(state: ProviderState): Promise<void> {
+    const before = answerOf(state);
+    await this.probe(state);
+    if (answerOf(state) !== before) {
+      this.options.emit({ type: 'provider/changed', provider: state.record.id });
+    }
+  }
+
+  /** Puts one record the user created into the registry. A paired
+   *  machine's row starts at the question it is waiting on; the dial and
+   *  the probe behind it settle the rest. */
+  private attach(record: ProviderRecord): void {
     if (record.kind === 'openai-compatible') {
       this.add(record);
       return;
@@ -225,16 +311,19 @@ export class ProviderRegistry {
       this.add(record, 'a second engine record states no paired machine');
       return;
     }
-    try {
-      record.baseUrl = await this.options.dial(record.remote.endpointId);
-      this.add(record);
-    } catch (e) {
-      this.add(record, e instanceof Error ? e.message : String(e));
-    }
+    this.add(record);
+    const state = this.states.get(record.id);
+    if (!state) return;
+    state.endpointId = record.remote.endpointId;
+    state.message = `Waiting for ${record.remote.name} to approve this computer.`;
   }
 
-  close(): void {
-    for (const state of this.states.values()) state.link?.close();
+  async close(): Promise<void> {
+    for (const state of this.states.values()) {
+      state.link?.close();
+      await state.dial?.close();
+      if (state.provider instanceof CodexProvider) state.provider.close();
+    }
   }
 
   /** Every provider as a surface reads it. */
@@ -251,10 +340,12 @@ export class ProviderRegistry {
       location: location(record),
       status: state.status,
       ...(state.message && { message: state.message }),
+      ...(state.account && { account: state.account }),
       checkedAt: state.checkedAt,
       modelCount: state.models.length,
       removable: !record.derived,
       hasKey: state.hasKey,
+      ...(state.endpointId && { endpointId: state.endpointId }),
       ...(record.baseUrl && { baseUrl: record.baseUrl }),
       ...(record.contextTokens !== undefined && { contextTokens: record.contextTokens }),
       ...(record.tools !== undefined && { tools: record.tools }),
@@ -289,6 +380,18 @@ export class ProviderRegistry {
     return null;
   }
 
+  /** The engine's own id for a card this machine holds, or the reason
+   *  another machine holds it. `hearthd`'s local plane is loopback only,
+   *  so a download starts on the machine whose engine serves the row. */
+  deviceModel(id: string): { model: string } | { refusal: string } {
+    const cut = id.indexOf('/');
+    const provider = cut === -1 ? id : id.slice(0, cut);
+    if (provider === LOCAL_ENGINE_ID) return { model: id.slice(cut + 1) };
+    return {
+      refusal: `${id} is served by ${this.label(provider)}; its models are downloaded there`,
+    };
+  }
+
   label(providerId: string): string {
     const state = this.states.get(providerId);
     return state ? label(state.record) : providerId;
@@ -298,8 +401,21 @@ export class ProviderRegistry {
    *  the download route speak to, and the only one either may reach. */
   engine(): HttpProvider {
     const state = this.states.get(LOCAL_ENGINE_ID);
-    if (!state?.provider) throw new Error('this computer has no inference engine record');
+    if (!(state?.provider instanceof HttpProvider)) {
+      throw new Error('this computer has no inference engine record');
+    }
     return state.provider;
+  }
+
+  /** The reason a turn nobody is watching may not run on a record, or
+   *  null when it may. A subscription is one person's seat at a vendor's
+   *  service, reached through their own sign-in and their own quota, so a
+   *  timer that spends it while they are away is not the timer's to
+   *  start. */
+  unattendedRefusal(providerId: string): string | null {
+    const state = this.states.get(providerId);
+    if (state?.record.kind !== 'codex') return null;
+    return `${label(state.record)} answers a person at the keyboard, so a scheduled run cannot use it. Choose a model from another provider for this app.`;
   }
 
   /** The client a turn runs through: the record's own adapter, with every
@@ -340,7 +456,7 @@ export class ProviderRegistry {
       const card = this.usable(sessionModel);
       if (typeof card === 'string') {
         throw new Error(
-          `The model this session uses, \`${sessionModel}\`, is not available: ${card}. Pick another model.`,
+          `The model this session uses, \`${sessionModel}\`, is not available: ${ended(card)} Pick another model.`,
         );
       }
       return card;
@@ -409,9 +525,11 @@ export class ProviderRegistry {
    *  automatic pick. Answers the refusal in words, or null when the file
    *  was written. */
   async setAppModel(appId: string, agent: AppAgent, model: string | null): Promise<string | null> {
+    const cleared = this.file.apps[appId];
     if (model === null) {
       delete this.file.apps[appId];
       await this.write();
+      if (cleared) this.options.emit({ type: 'provider/changed', provider: providerOf(cleared) });
       return null;
     }
     const card = this.card(model);
@@ -422,6 +540,9 @@ export class ProviderRegistry {
     }
     this.file.apps[appId] = model;
     await this.write();
+    // Every surface that draws a resolved model holds the catalogue this
+    // write changes, and refetches on this event.
+    this.options.emit({ type: 'provider/changed', provider: card.provider });
     return null;
   }
 
@@ -460,10 +581,19 @@ export class ProviderRegistry {
     this.file.providers.push(stored);
     await this.write();
     if (body.key) await this.options.secrets.set(keyAccount(id), body.key);
-    await this.attach({ ...stored, derived: false });
+    this.attach({ ...stored, derived: false });
     const state = this.states.get(id);
     if (!state) return `"${id}" could not be built`;
     state.hasKey = Boolean(body.key);
+    if (stored.remote) {
+      // A knock is a durable question on the other computer, not a wait
+      // inside one connection, so the row is answered on the words it is
+      // waiting on and the settled status arrives on the event.
+      void this.probe(state).then(() =>
+        this.options.emit({ type: 'provider/changed', provider: id }),
+      );
+      return this.wire(state);
+    }
     await this.probe(state);
     this.options.emit({ type: 'provider/changed', provider: id });
     return this.wire(state);
@@ -517,6 +647,10 @@ export class ProviderRegistry {
       return `"${label(state.record)}" is found again at every start, so it cannot be removed`;
     }
     state.link?.close();
+    // The dialer's endpoint unbinds with it, so a machine that added a
+    // computer stops publishing itself to iroh's directory when it
+    // removes the last one.
+    await state.dial?.close();
     this.states.delete(id);
     this.file.providers = this.file.providers.filter((p) => p.id !== id);
     delete this.file.overrides[id];
@@ -541,16 +675,14 @@ export class ProviderRegistry {
     state.link?.close();
     delete state.link;
     const provider =
-      state.record.kind === 'hearthd' && state.record.baseUrl
-        ? new HttpProvider(
-            state.record.id,
-            state.record.baseUrl,
-            state.record.id === LOCAL_ENGINE_ID,
-          )
-        : null;
+      state.record.kind === 'codex'
+        ? codexAdapter(state.record, this.options.codexBridgePath)
+        : this.http(state.record);
+    if (state.provider instanceof CodexProvider) state.provider.close();
     state.provider = provider;
-    if (provider) state.image = provider;
+    if (provider instanceof HttpProvider && state.record.kind === 'hearthd') state.image = provider;
     else delete state.image;
+    delete state.account;
     state.models = [];
     state.unusable.clear();
     state.absent.clear();
@@ -558,13 +690,10 @@ export class ProviderRegistry {
     state.visionRows.clear();
     state.visionModel = null;
     state.checkedAt = Date.now();
-    if (provider || state.record.kind === 'openai-compatible') {
-      state.status = 'unreachable';
-      delete state.message;
-    } else {
-      state.status = 'error';
-      state.message = `no adapter for kind ${state.record.kind}`;
-    }
+    const pending = waiting(state.record, provider);
+    state.status = pending.status;
+    if (pending.message) state.message = pending.message;
+    else delete state.message;
     await this.probe(state);
     this.options.emit({ type: 'provider/changed', provider: state.record.id });
   }
@@ -581,11 +710,28 @@ export class ProviderRegistry {
         : error.code === 'upstream_unavailable'
           ? 'unreachable'
           : state.status;
+    const moved = status !== state.status || error.message !== state.message;
     state.message = error.message;
     state.checkedAt = Date.now();
-    if (status === state.status) return;
     state.status = status;
-    this.options.emit({ type: 'provider/changed', provider: state.record.id });
+    // A code that leaves the status alone still changes what the row
+    // says: an endpoint that rejected tool definitions stays ready, and
+    // its own words are what the row must show beside the user's claim.
+    if (moved) this.options.emit({ type: 'provider/changed', provider: state.record.id });
+  }
+
+  /** The HTTP client one record speaks through. This machine's engine
+   *  answers to the install's own inference token; every other record
+   *  answers to the key the user pasted, and a paired engine to neither,
+   *  because the iroh grant is already the principal there. */
+  private http(record: ProviderRecord): HttpProvider | null {
+    if (!record.baseUrl) return null;
+    const openai = record.kind === 'openai-compatible' ? record.baseUrl : `${record.baseUrl}/v1`;
+    return new HttpProvider(record.id, record.baseUrl, openai, () =>
+      record.id === LOCAL_ENGINE_ID
+        ? readInferenceToken()
+        : this.options.secrets.get(keyAccount(record.id)),
+    );
   }
 
   private add(base: ProviderRecord, error?: string): void {
@@ -593,21 +739,24 @@ export class ProviderRegistry {
     // `overrides` and is applied wherever that record came from.
     const record = base.derived ? { ...base, ...this.file.overrides[base.id] } : base;
     const provider =
-      record.kind === 'hearthd' && record.baseUrl
-        ? new HttpProvider(record.id, record.baseUrl, record.id === LOCAL_ENGINE_ID)
-        : null;
+      record.kind === 'codex'
+        ? codexAdapter(record, this.options.codexBridgePath)
+        : this.http(record);
+    const pending = error
+      ? { status: 'error' as const, message: error }
+      : waiting(record, provider);
     const state: ProviderState = {
       record,
       provider,
-      ...(provider && { image: provider }),
+      ...(provider instanceof HttpProvider && record.kind === 'hearthd' && { image: provider }),
       models: [],
       unusable: new Set(),
       absent: new Set(),
       utilityRow: null,
       visionModel: null,
       visionRows: new Set(),
-      status: error ? 'error' : 'unreachable',
-      ...(error && { message: error }),
+      status: pending.status,
+      ...(pending.message && { message: pending.message }),
       checkedAt: 0,
       hasKey: false,
     };
@@ -618,25 +767,40 @@ export class ProviderRegistry {
    *  every later change arrives on the engine's own stream. A provider
    *  with no such stream is asked for its model list instead. */
   private async probe(state: ProviderState): Promise<void> {
-    if (state.record.kind === 'openai-compatible') {
+    if (state.record.kind !== 'hearthd' && state.record.kind !== 'codex') {
       await this.reach(state);
       return;
     }
-    if (!state.provider) return;
+    if (state.record.kind === 'codex') {
+      await this.ask(state);
+      return;
+    }
+    if (state.record.remote && !(await this.greet(state))) return;
+    if (!(state.provider instanceof HttpProvider)) return;
     state.link = new EngineLink(state.provider, {
       onCatalog: (catalog) => {
         this.take(state, catalog);
-        this.options.emit({ type: 'provider/changed', provider: state.record.id });
-        void this.seedUtility().catch(() => {});
+        void this.identify(state).finally(() => {
+          this.options.emit({ type: 'provider/changed', provider: state.record.id });
+          void this.seedUtility().catch(() => {});
+        });
       },
       // The last probe's cards stay, listed and disabled, so a user whose
       // model stopped working sees which one it was and why.
       onLost: (message) => {
-        const changed = state.status !== 'unreachable';
-        state.status = 'unreachable';
-        state.message = message;
-        state.checkedAt = Date.now();
-        if (changed) this.options.emit({ type: 'provider/changed', provider: state.record.id });
+        const before = answerOf(state);
+        // A paired machine's row is worded about the machine at every
+        // step, so a dropped iroh stream reads as the machine, not as the
+        // stream.
+        if (state.record.remote) this.wordMachine(state, state.dial?.closeReason() ?? null);
+        else {
+          state.status = 'unreachable';
+          state.message = message;
+          state.checkedAt = Date.now();
+        }
+        if (answerOf(state) !== before) {
+          this.options.emit({ type: 'provider/changed', provider: state.record.id });
+        }
       },
       onResidency: (frame) =>
         this.options.emit({
@@ -649,38 +813,127 @@ export class ProviderRegistry {
     await state.link.start();
   }
 
-  /** One request for a record's model list, whose outcome is the row's
-   *  status and whose words are the row's message. */
+  /** Dials a paired machine and asks it the one question that settles the
+   *  row. A completed dial is not an approved dial: the engine finishes
+   *  the handshake and then closes a peer it holds no grant for, so the
+   *  status comes from `POST /hello` and never from the connection.
+   *  Answers whether the machine is serving. */
+  private async greet(state: ProviderState): Promise<boolean> {
+    const remote = state.record.remote;
+    if (!remote) return false;
+    await state.dial?.close();
+    delete state.dial;
+    let dial: EngineDial;
+    try {
+      dial = await this.options.dial(remote.endpointId);
+    } catch (e) {
+      this.wordMachine(state, e instanceof DialFailed ? e.closeReason : null);
+      return false;
+    }
+    state.dial = dial;
+    state.record.baseUrl = dial.baseUrl;
+    state.provider = this.http(state.record);
+    const provider = state.provider;
+    try {
+      if (!(provider instanceof HttpProvider)) throw new Error('the dial answered no address');
+      const hello: HelloRequest = { contractVersion: CONTRACT_VERSION };
+      const res = await provider.send('/hello', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(hello),
+      });
+      if (!res.ok) throw new Error(`the engine answered HTTP ${res.status}`);
+      await res.json();
+    } catch {
+      this.wordMachine(state, dial.closeReason());
+      return false;
+    }
+    return true;
+  }
+
+  /** What a paired machine's row says when it is not serving. A refusal
+   *  and an absence are different facts and never read the same. It says
+   *  "has not approved" rather than "declined", because the engine closes
+   *  the same way whether the question was answered no or never answered
+   *  at all, and naming a decline would be a guess told as a fact. */
+  private wordMachine(state: ProviderState, closeReason: string | null): void {
+    const name = state.record.remote?.name ?? label(state.record);
+    const refused = closeReason?.includes(NOT_APPROVED) ?? false;
+    state.status = refused ? 'unauthenticated' : 'unreachable';
+    state.message = refused
+      ? `${name} has not approved this computer. Approve it on that computer, then check again.`
+      : `${name} did not answer. It may be off, or not on a network this computer can reach.`;
+    state.checkedAt = Date.now();
+  }
+
+  /** This computer's own engine identity, read from the record's own base
+   *  URL — loopback, behind the engine's own bearer token, never through
+   *  the plane, which answers for whichever provider a request names. A
+   *  paired machine states its id in the record, so the derived record is
+   *  the only one with anything to ask. */
+  private async identify(state: ProviderState): Promise<void> {
+    if (state.endpointId || !(state.provider instanceof HttpProvider)) return;
+    const res = await state.provider.send('/control/endpoint').catch(() => null);
+    if (!res?.ok) return;
+    const body = (await res.json().catch(() => null)) as { endpointId?: string } | null;
+    if (body?.endpointId) state.endpointId = body.endpointId;
+  }
+
+  /** One handshake with the subscription binary: the account it is signed
+   *  in as drives the row, and the models it offers become the cards. The
+   *  cards carry the turn's tool set through the bridge, and their window
+   *  is the one the user stated on the row — the vendor reports none. */
+  private async ask(state: ProviderState): Promise<void> {
+    state.checkedAt = Date.now();
+    if (!(state.provider instanceof CodexProvider)) {
+      state.status = 'not-installed';
+      state.message = CODEX_ABSENT;
+      return;
+    }
+    const probe = await state.provider.probe();
+    state.status = probe.status;
+    if (probe.message) state.message = probe.message;
+    else delete state.message;
+    if (probe.account) state.account = probe.account;
+    else delete state.account;
+    state.models = probe.models.map((row) => ({
+      id: `${state.record.id}/${row.id}`,
+      provider: state.record.id,
+      name: row.name,
+      kind: 'chat' as const,
+      location: location(state.record),
+      ...(state.record.contextTokens && { contextTokens: state.record.contextTokens }),
+      // The turn's tool set reaches this card through the bridge: one
+      // MCP server of ours, started for the turn and gone with it.
+      tools: true,
+      // A Codex turn carries text, so a picture on the branch reaches
+      // this card as the core's description of it.
+      vision: false,
+      ...(MODEL_TABLE[row.id]?.params !== undefined && { params: MODEL_TABLE[row.id]?.params }),
+    }));
+    state.checkedAt = Date.now();
+  }
+
+  /** One catalogue read for a record with no event stream. What the
+   *  provider answers becomes the row's cards; how it refused becomes the
+   *  row's status and the row's message, in the provider's own words. */
   private async reach(state: ProviderState): Promise<void> {
     state.checkedAt = Date.now();
-    const baseUrl = state.record.baseUrl;
-    if (!baseUrl) {
+    const provider = state.provider;
+    if (!(provider instanceof HttpProvider)) {
       state.status = 'error';
       state.message = 'the record states no base URL';
       return;
     }
-    const key = state.hasKey ? await this.options.secrets.get(keyAccount(state.record.id)) : null;
     try {
-      const res = await fetch(`${baseUrl}/models`, {
-        ...(key && { headers: { authorization: `Bearer ${key}` } }),
-        signal: AbortSignal.timeout(REACH_DEADLINE_MS),
-      });
-      const text = await res.text().catch(() => '');
-      if (res.status === 401 || res.status === 403) {
-        state.status = 'unauthenticated';
-        state.message = parseError(text)?.message ?? (text.trim() || `HTTP ${res.status}`);
-        return;
-      }
-      if (!res.ok) {
-        state.status = 'error';
-        state.message = parseError(text)?.message ?? (text.trim() || `HTTP ${res.status}`);
-        return;
-      }
+      state.models = await cards(state.record, provider);
       state.status = 'ready';
       delete state.message;
     } catch (e) {
-      state.status = 'unreachable';
-      state.message = reason(e);
+      // The last probe's cards stay, listed and disabled, so a user whose
+      // model stopped working sees which one it was and why.
+      state.status = failureStatus(e);
+      state.message = e instanceof Error ? e.message : String(e);
     }
   }
 
@@ -744,7 +997,7 @@ export class ProviderRegistry {
     if (!chosen) return null;
     const card = this.usable(chosen);
     if (typeof card === 'string') {
-      return `The model chosen for this app, \`${chosen}\`, is not available: ${card}.`;
+      return `The model chosen for this app, \`${chosen}\`, is not available: ${ended(card)}`;
     }
     if (!meetsModelRequirement(card, block)) {
       return `The model chosen for this app, \`${chosen}\`, is not ${modelRequirementWords(block)}.`;
@@ -879,6 +1132,13 @@ function label(record: ProviderRecord): string {
   return record.label ?? record.remote?.name ?? record.id;
 }
 
+/** A reason as the end of a sentence. A record's reason is a fragment on
+ *  one row and a whole sentence on another — a paired machine's row states
+ *  one — so the full stop is added only where the reason has none. */
+function ended(reason: string): string {
+  return /[.!?]$/.test(reason) ? reason : `${reason}.`;
+}
+
 /** `fetch` reports every transport failure as "fetch failed"; what
  *  actually happened is on the cause. */
 function reason(e: unknown): string {
@@ -930,30 +1190,372 @@ function shape(body: ProviderOverride & { key?: string }): string | null {
   return null;
 }
 
-/** Where a record's bytes go: this machine for the engine it derives, and
- *  a machine the user owns for one they paired. */
+/** Where a record's bytes go, read from the host its base URL names. A
+ *  kind is not a place, so the rule does not branch on one: a record
+ *  pointed at loopback is `local` whatever it is, and one pointed at
+ *  someone else's machine is `cloud`. A paired engine is `lan` with no
+ *  host to read: iroh dials an endpoint id, and the machine is one the
+ *  user owns. */
 function location(record: ProviderRecord): ModelCard['location'] {
-  return record.remote ? 'lan' : 'local';
+  // A subscription has no base URL to read a host from: the child reaches
+  // the vendor, so every card it serves leaves the machine.
+  if (record.kind === 'codex') return 'cloud';
+  if (record.remote) return 'lan';
+  return place(record.baseUrl ?? '');
 }
 
-/** One provider's HTTP client: the OpenAI-compatible generation routes
- *  and the engine's control routes over one base URL. On this machine's
- *  engine the bearer token is the principal; over the iroh proxy the
- *  grant already is, and a peer cannot read this machine's keychain. */
+/** `127.0.0.1`, `::1` and `localhost` give `local`; a private or
+ *  link-local address, a `.local` name and a single-label host name give
+ *  `lan`; every other host gives `cloud`. */
+function place(baseUrl: string): ModelCard['location'] {
+  let host: string;
+  try {
+    host = new URL(baseUrl).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  } catch {
+    return 'cloud';
+  }
+  if (host === '127.0.0.1' || host === '::1' || host === 'localhost') return 'local';
+  if (host.includes(':')) return /^(f[cd]|fe[89ab])/.test(host) ? 'lan' : 'cloud';
+  if (/^(10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return 'lan';
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return 'cloud';
+  return host.endsWith('.local') || !host.includes('.') ? 'lan' : 'cloud';
+}
+
+/** The runtimes a user brings, on the ports they serve on. No port is
+ *  ever scanned: a refused connection on one of these means the runtime
+ *  is not installed, and nothing is shown. */
+const RUNTIMES: {
+  id: string;
+  kind: ProviderKind;
+  label: string;
+  baseUrl: () => string;
+  probe: string;
+}[] = [
+  {
+    id: 'ollama',
+    kind: 'ollama',
+    label: 'Ollama',
+    baseUrl: ollamaHost,
+    probe: '/api/version',
+  },
+  {
+    id: 'lmstudio',
+    kind: 'lmstudio',
+    label: 'LM Studio',
+    baseUrl: () => 'http://127.0.0.1:1234',
+    probe: '/api/v1/models',
+  },
+];
+
+/** How long a well-known port has to answer before the runtime behind it
+ *  counts as absent. */
+const DISCOVERY_DEADLINE_MS = 500;
+
+/** What an LM Studio too old for the catalogue route is told. There is no
+ *  second catalogue shape for one runtime. */
+const LMSTUDIO_OLD =
+  'This LM Studio is older than 0.4.0. Update it, or add it by hand as an OpenAI-compatible provider.';
+
+/** What a runtime that answered 401 is told, since the key field beside
+ *  the row is the remedy. */
+const REQUIRE_AUTH =
+  "LM Studio's Require Authentication is on. Paste the token from LM Studio's own settings on this row.";
+
+/** Where this machine's Ollama listens: the variable Ollama itself binds
+ *  by, where the user set one. */
+function ollamaHost(): string {
+  const stated = process.env.OLLAMA_HOST?.trim();
+  if (!stated) return 'http://127.0.0.1:11434';
+  return /^https?:\/\//.test(stated) ? stated.replace(/\/$/, '') : `http://${stated}`;
+}
+
+/** Whether anything is behind a URL. Any answer means the software is
+ *  there — a 401 is a runtime asking for its token, a 404 is one too old
+ *  to serve the route — while a refused connection means nothing is
+ *  listening. */
+async function answers(url: string): Promise<boolean> {
+  try {
+    await fetch(url, { signal: AbortSignal.timeout(DISCOVERY_DEADLINE_MS) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** What one row says right now, so a re-probe that moved nothing emits
+ *  nothing. */
+function answerOf(state: ProviderState): string {
+  return `${state.status}:${state.models.length}:${state.message ?? ''}`;
+}
+
+/** The row a failed catalogue read leaves. The remedy differs by code, so
+ *  the code decides and the shape of the body never does. */
+function failureStatus(e: unknown): ProviderStatus['status'] {
+  if (!(e instanceof InferenceError)) return 'error';
+  if (e.code === 'upstream_auth') return 'unauthenticated';
+  if (e.code === 'upstream_unavailable') return 'unreachable';
+  return 'error';
+}
+
+/** Every card one record serves, from the catalogue its kind publishes. */
+async function cards(record: ProviderRecord, provider: HttpProvider): Promise<ModelCard[]> {
+  switch (record.kind) {
+    case 'openai-compatible':
+      return openAiCards(record, await catalogue<OpenAiModels>(provider, '/models', record));
+    case 'ollama':
+      return ollamaCards(record, provider);
+    case 'lmstudio':
+      return lmStudioCards(
+        record,
+        await catalogue<LmStudioModels>(provider, '/api/v1/models', record),
+      );
+    default:
+      throw new InferenceError('engine_failed', `no adapter for kind ${record.kind}`, record.id);
+  }
+}
+
+/** One catalogue call. A refusal carries the provider's own words, and a
+ *  code that decides the row it leaves. */
+async function catalogue<T>(
+  provider: HttpProvider,
+  path: string,
+  record: ProviderRecord,
+): Promise<T> {
+  const res = await within(provider, record, path);
+  if (!res.ok) throw await catalogueRefusal(res, record);
+  return (await res.json()) as T;
+}
+
+/** One call a probe makes, under the deadline a row waits for. Anything
+ *  that is not the provider's own answer is the provider not answering. */
+async function within(
+  provider: HttpProvider,
+  record: ProviderRecord,
+  path: string,
+  init?: RequestInit,
+): Promise<Response> {
+  try {
+    return await provider.send(path, { ...init, signal: AbortSignal.timeout(REACH_DEADLINE_MS) });
+  } catch (e) {
+    if (e instanceof InferenceError) throw e;
+    throw new InferenceError('upstream_unavailable', reason(e), record.id);
+  }
+}
+
+async function catalogueRefusal(res: Response, record: ProviderRecord): Promise<InferenceError> {
+  const text = await res.text().catch(() => '');
+  if (res.status === 404 && record.kind === 'lmstudio') {
+    return new InferenceError('engine_failed', LMSTUDIO_OLD, record.id);
+  }
+  const body = upstreamError(text);
+  const message = body?.message ?? text.trim();
+  if (res.status === 401 || res.status === 403) {
+    return new InferenceError(
+      'upstream_auth',
+      record.kind === 'lmstudio' ? REQUIRE_AUTH : message || `HTTP ${res.status}`,
+      record.id,
+    );
+  }
+  return new InferenceError(
+    upstreamCode(res.status, body?.code, false),
+    message || `HTTP ${res.status}`,
+    record.id,
+  );
+}
+
+/** The fields every card carries whatever answered for it. */
+function cardHead(
+  record: ProviderRecord,
+  model: string,
+  name: string,
+): Pick<ModelCard, 'id' | 'provider' | 'name' | 'location'> {
+  return {
+    id: `${record.id}/${model}`,
+    provider: record.id,
+    name,
+    location: location(record),
+  };
+}
+
+interface OpenAiModels {
+  data?: { id?: unknown }[];
+}
+
+/** `GET /v1/models` reports a list of ids and nothing else, so the window
+ *  and the two capabilities are what the record states, and the count is
+ *  what the maintained table publishes about that name. */
+function openAiCards(record: ProviderRecord, body: OpenAiModels): ModelCard[] {
+  const out: ModelCard[] = [];
+  for (const row of body.data ?? []) {
+    if (typeof row.id !== 'string' || !row.id) continue;
+    const published = MODEL_TABLE[row.id]?.params;
+    out.push({
+      ...cardHead(record, row.id, row.id),
+      kind: 'chat',
+      ...(record.contextTokens && { contextTokens: record.contextTokens }),
+      tools: record.tools ?? false,
+      vision: record.vision ?? false,
+      ...(published !== undefined && { params: published }),
+    });
+  }
+  return out;
+}
+
+interface OllamaTags {
+  models?: { name?: unknown; digest?: unknown; details?: { parameter_size?: unknown } }[];
+}
+
+/** `POST /api/show` costs a round trip per model, and a digest names the
+ *  content it answers about, so an answer is held for the life of the
+ *  daemon. */
+const ollamaCapabilities = new Map<string, string[]>();
+
+/** Ollama states a model's capabilities on a call of its own and its
+ *  rounded parameter count on the library listing. It reports no window
+ *  at all, so a card's window is the number the user stated on the row,
+ *  and a card with none is listed and cannot be run. */
+async function ollamaCards(record: ProviderRecord, provider: HttpProvider): Promise<ModelCard[]> {
+  const tags = await catalogue<OllamaTags>(provider, '/api/tags', record);
+  const out: ModelCard[] = [];
+  for (const row of tags.models ?? []) {
+    if (typeof row.name !== 'string' || typeof row.digest !== 'string') continue;
+    let capabilities = ollamaCapabilities.get(row.digest);
+    if (!capabilities) {
+      capabilities = await ollamaShow(provider, record, row.name);
+      ollamaCapabilities.set(row.digest, capabilities);
+    }
+    const params = parseParams(row.details?.parameter_size);
+    out.push({
+      ...cardHead(record, row.name, row.name),
+      kind: capabilities.includes('embedding') ? 'embedding' : 'chat',
+      ...(record.contextTokens && { contextTokens: record.contextTokens }),
+      tools: capabilities.includes('tools'),
+      vision: capabilities.includes('vision'),
+      ...(params !== undefined && { params }),
+    });
+  }
+  return out;
+}
+
+async function ollamaShow(
+  provider: HttpProvider,
+  record: ProviderRecord,
+  model: string,
+): Promise<string[]> {
+  const res = await within(provider, record, '/api/show', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model }),
+  });
+  if (!res.ok) throw await catalogueRefusal(res, record);
+  const body = (await res.json()) as { capabilities?: unknown };
+  const stated = Array.isArray(body.capabilities) ? body.capabilities : [];
+  return stated.filter((c): c is string => typeof c === 'string');
+}
+
+interface LmStudioModels {
+  models?: {
+    key?: unknown;
+    display_name?: unknown;
+    type?: unknown;
+    params_string?: unknown;
+    loaded_instances?: { config?: { context_length?: unknown } }[];
+    capabilities?: { vision?: unknown; trained_for_tool_use?: unknown };
+  }[];
+}
+
+/** LM Studio reports its whole library and what is loaded in one
+ *  document. A loaded instance's `context_length` is what was actually
+ *  allocated and is the window; the model's maximum is what the weights
+ *  support and is never a budget. `type` is a closed set, and a row
+ *  outside it names an endpoint shape no card can state. */
+function lmStudioCards(record: ProviderRecord, body: LmStudioModels): ModelCard[] {
+  const out: ModelCard[] = [];
+  for (const row of body.models ?? []) {
+    if (typeof row.key !== 'string' || !row.key) continue;
+    if (row.type !== 'llm' && row.type !== 'embedding') continue;
+    const loaded = row.loaded_instances?.[0]?.config?.context_length;
+    const window = typeof loaded === 'number' ? loaded : record.contextTokens;
+    const params = parseParams(row.params_string);
+    out.push({
+      ...cardHead(
+        record,
+        row.key,
+        typeof row.display_name === 'string' ? row.display_name : row.key,
+      ),
+      kind: row.type === 'embedding' ? 'embedding' : 'chat',
+      ...(window && { contextTokens: window }),
+      tools: row.capabilities?.trained_for_tool_use === true,
+      vision: row.capabilities?.vision === true,
+      ...(params !== undefined && { params }),
+    });
+  }
+  return out;
+}
+
+/** A rounded parameter string as a raw count: `"3.2B"` is 3.2 billion,
+ *  and a mixture's `"26B-A4B"` is its total, which is the count before
+ *  the dash. */
+function parseParams(stated: unknown): number | undefined {
+  if (typeof stated !== 'string') return undefined;
+  const match = /^(\d+(?:\.\d+)?)\s*([kmb])/i.exec(stated.trim());
+  if (!match) return undefined;
+  const [, size, unit] = match;
+  const scale = { k: 1e3, m: 1e6, b: 1e9 }[unit?.toLowerCase() ?? ''];
+  return scale === undefined ? undefined : Math.round(Number(size) * scale);
+}
+
+/** The subscription's adapter, or null when the binary the record names
+ *  is not on this machine. */
+function codexAdapter(record: ProviderRecord, bridgePath: string): CodexProvider | null {
+  const bin = findCodex(record.binPath);
+  return bin ? new CodexProvider(record.id, bin, bridgePath) : null;
+}
+
+/** The row one record starts at, before its probe has answered. A
+ *  subscription with no binary is `not-installed` rather than an error,
+ *  because the remedy is a path rather than a retry. */
+function waiting(
+  record: ProviderRecord,
+  provider: HttpProvider | CodexProvider | null,
+): { status: ProviderStatus['status']; message?: string } {
+  if (provider) return { status: 'unreachable' };
+  if (record.kind === 'codex') return { status: 'not-installed', message: CODEX_ABSENT };
+  // A paired machine has no address until its dial answers, so a record
+  // with no client is one whose dial has not run yet, not a broken one.
+  if (record.kind === 'openai-compatible' || record.kind === 'hearthd') {
+    return { status: 'unreachable' };
+  }
+  return { status: 'error', message: `no adapter for kind ${record.kind}` };
+}
+
+/** One provider's HTTP client: the OpenAI-compatible generation routes,
+ *  a runtime's own catalogue routes, and the engine's control routes.
+ *  On this machine's engine the bearer token is the principal; over the
+ *  iroh proxy the grant already is, and a peer cannot read this machine's
+ *  keychain. */
 export class HttpProvider implements InferenceProvider, ImageProvider {
-  private token: string | null = null;
+  private token?: string | null;
 
   constructor(
     readonly id: string,
+    /** The record's own base URL: what a runtime's catalogue routes and
+     *  the engine's control routes hang off. */
     readonly baseUrl: string,
-    private readonly bearer: boolean,
+    /** What `/chat/completions` and `/images/generations` hang off. A
+     *  runtime serves them under `/v1`; an OpenAI-compatible record's
+     *  base URL already names them. */
+    private readonly openai: string,
+    /** This record's bearer token, or null when it takes none. A key
+     *  that changes is written through a new client, so the answer is
+     *  read once and held. */
+    private readonly key: () => Promise<string | null>,
   ) {}
 
   /** The headers every request to this provider carries. */
   async headers(): Promise<Record<string, string>> {
-    if (!this.bearer) return {};
-    if (!this.token) this.token = await readInferenceToken();
-    return { authorization: `Bearer ${this.token}` };
+    if (this.token === undefined) this.token = await this.key();
+    return this.token ? { authorization: `Bearer ${this.token}` } : {};
   }
 
   /** One image. The engine answers a job at once and renders it from its
@@ -963,7 +1565,7 @@ export class HttpProvider implements InferenceProvider, ImageProvider {
     request: ImageGenerationRequest,
     signal: AbortSignal,
   ): Promise<ImageGenerationResponse> {
-    const submitted = await this.send('/v1/images/generations', {
+    const submitted = await this.request(`${this.openai}/images/generations`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(request),
@@ -1037,7 +1639,7 @@ export class HttpProvider implements InferenceProvider, ImageProvider {
     const combined = AbortSignal.any([signal, idle.signal]);
     let res: Response;
     try {
-      res = await this.send('/v1/chat/completions', {
+      res = await this.request(`${this.openai}/chat/completions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(toWire(request)),
@@ -1056,7 +1658,7 @@ export class HttpProvider implements InferenceProvider, ImageProvider {
     }
     if (!res.ok || !res.body) {
       clearTimeout(timer);
-      throw await this.refusal(res);
+      throw await this.refusal(res, Boolean(request.tools?.length));
     }
 
     const calls: ToolCall[] = [];
@@ -1095,32 +1697,42 @@ export class HttpProvider implements InferenceProvider, ImageProvider {
     clearTimeout(timer);
   }
 
+  /** One request to a path under the record's own base URL: a runtime's
+   *  catalogue routes and the engine's control routes. */
+  async send(path: string, init?: RequestInit): Promise<Response> {
+    return this.request(`${this.baseUrl}${path}`, init);
+  }
+
   /** One request to this provider. A connection that never opens is the
    *  provider being away, which is a code the record's status reads. */
-  async send(path: string, init?: RequestInit): Promise<Response> {
+  private async request(url: string, init?: RequestInit): Promise<Response> {
     const headers = {
       ...(await this.headers()),
       ...((init?.headers as Record<string, string> | undefined) ?? {}),
     };
     try {
-      return await fetch(`${this.baseUrl}${path}`, { ...init, headers });
+      return await fetch(url, { ...init, headers });
     } catch (e) {
       if (init?.signal?.aborted) throw e;
-      throw new InferenceError(
-        'upstream_unavailable',
-        e instanceof Error ? e.message : String(e),
-        this.id,
-      );
+      throw new InferenceError('upstream_unavailable', reason(e), this.id);
     }
   }
 
-  /** The error a non-2xx answer states, or an engine failure carrying the
-   *  text when the body is not the contract's shape. */
-  private async refusal(res: Response): Promise<InferenceError> {
+  /** The error a non-2xx answer states, classified for the caller that
+   *  keys on the code. A third party answers in its own vocabulary, so
+   *  the status carries the classification where the body does not, and
+   *  the words shown are always the upstream's own. */
+  private async refusal(res: Response, sentTools = false): Promise<InferenceError> {
     const text = await res.text().catch(() => '');
     const named = parseError(text);
     if (named) return new InferenceError(named.code, named.message, this.id);
-    return new InferenceError('engine_failed', text.trim() || `HTTP ${res.status}`, this.id);
+    const body = upstreamError(text);
+    const message = body?.message ?? text.trim() ?? '';
+    return new InferenceError(
+      upstreamCode(res.status, body?.code, sentTools),
+      message || `HTTP ${res.status}`,
+      this.id,
+    );
   }
 }
 
@@ -1238,15 +1850,81 @@ export async function readInferenceToken(): Promise<string> {
   return password;
 }
 
+/** Every code the contract names. A third party answers in a vocabulary
+ *  of its own, so a body is only read as the contract's when the code it
+ *  states is one of these. */
+const CONTRACT_CODES: Record<InferenceErrorCode, true> = {
+  contract_version: true,
+  model_unknown: true,
+  model_unavailable: true,
+  context_overflow: true,
+  no_capacity: true,
+  engine_failed: true,
+  tools_unsupported: true,
+  upstream_auth: true,
+  upstream_rate_limit: true,
+  upstream_unavailable: true,
+  disk_full: true,
+  checksum_mismatch: true,
+  checksum_unavailable: true,
+  engine_absent: true,
+  not_approved: true,
+};
+
 function parseError(text: string): InferenceErrorBody['error'] | null {
   try {
     const body = JSON.parse(text) as Partial<InferenceErrorBody>;
     const error = body.error;
-    if (error && typeof error.code === 'string' && typeof error.message === 'string') return error;
+    if (
+      error &&
+      typeof error.code === 'string' &&
+      typeof error.message === 'string' &&
+      CONTRACT_CODES[error.code]
+    ) {
+      return error;
+    }
   } catch {
     return null;
   }
   return null;
+}
+
+/** The OpenAI error body a third party answers with: `error` as an object
+ *  carrying its own vocabulary, or as a bare sentence, which is the shape
+ *  Ollama uses. */
+function upstreamError(text: string): { code?: string; message?: string } | null {
+  try {
+    const body = JSON.parse(text) as { error?: unknown };
+    if (typeof body.error === 'string') return { message: body.error };
+    if (body.error && typeof body.error === 'object') {
+      const error = body.error as { code?: unknown; message?: unknown };
+      return {
+        ...(typeof error.code === 'string' && { code: error.code }),
+        ...(typeof error.message === 'string' && { message: error.message }),
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** What a third party's refusal is, in the contract's vocabulary. A 400
+ *  on a request that carried tool definitions is the endpoint rejecting
+ *  them, which is the one thing about an OpenAI-compatible record that
+ *  nobody could ask the endpoint in advance; it refuses the turn and
+ *  edits nothing the user typed. */
+function upstreamCode(
+  status: number,
+  code: string | undefined,
+  sentTools: boolean,
+): InferenceErrorCode {
+  if (code === 'context_length_exceeded') return 'context_overflow';
+  if (status === 401 || status === 403) return 'upstream_auth';
+  if (status === 429) return 'upstream_rate_limit';
+  if (status >= 500) return 'upstream_unavailable';
+  if (status === 400 && sentTools) return 'tools_unsupported';
+  return 'engine_failed';
 }
 
 interface WireChunk {

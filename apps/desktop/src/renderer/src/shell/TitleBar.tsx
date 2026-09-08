@@ -7,7 +7,13 @@
  * on every platform. The whole bar drags the window; every interactive
  * element opts out.
  */
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
 import {
   GearGlyph,
   HelpGlyph,
@@ -37,7 +43,8 @@ function UtilityButton({
   label: string;
   /** Lit while the surface the button opens is showing. */
   active?: boolean;
-  onClick?: () => void;
+  /** The event is what a menu measures its anchor from. */
+  onClick?: (e: ReactMouseEvent<HTMLElement>) => void;
   children: ReactNode;
 }) {
   return (
@@ -163,9 +170,13 @@ function UpdateMark({ updates }: { updates: ReturnType<typeof useUpdates> }) {
 }
 
 export function TitleBar({
+  accountOpen,
+  onAccount,
   settingsOpen,
   onSettings,
 }: {
+  accountOpen: boolean;
+  onAccount: (e: ReactMouseEvent<HTMLElement>) => void;
   settingsOpen: boolean;
   onSettings: () => void;
 }) {
@@ -216,7 +227,7 @@ export function TitleBar({
       <UtilityButton label="Help">
         <HelpGlyph size={20} />
       </UtilityButton>
-      <UtilityButton label="Profile">
+      <UtilityButton label="Profile" active={accountOpen} onClick={onAccount}>
         <PersonGlyph size={18.5} style={{ transform: 'translateY(0.4px)' }} />
       </UtilityButton>
       <UtilityButton label="Settings" active={settingsOpen} onClick={onSettings}>

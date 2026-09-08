@@ -12,8 +12,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::sync::OnceLock;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use hearthd::contract::{CatalogModelState, ModelCatalog};
 use hearthd::daemon::Daemon;
@@ -31,6 +31,13 @@ enum Host {
 static HOST: OnceLock<Host> = OnceLock::new();
 
 const TRAY_ID: &str = "hearthscale";
+
+/// When the pointer last touched the tray icon. Replacing the menu closes
+/// the one a user is reading and leaves the item under the pointer inert,
+/// and Windows raises no event for a menu that closes, so the rebuild
+/// stands back for a while after any tray interaction.
+static TRAY_TOUCHED: Mutex<Option<Instant>> = Mutex::new(None);
+const TRAY_QUIET: Duration = Duration::from_secs(15);
 const OPEN_LABEL: &str = "Open Hearthscale Server";
 const QUIT_LABEL: &str = "Quit Hearthscale Server";
 
@@ -75,6 +82,7 @@ fn main() {
     }
 
     let no_tray = std::env::args().any(|a| a == "--no-tray");
+    let show = std::env::args().any(|a| a == "--show");
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -130,7 +138,10 @@ fn main() {
                     .tooltip("Hearthscale Inference")
                     .menu(&menu)
                     .on_menu_event(on_menu_event)
+                    .on_tray_icon_event(|_, _| *TRAY_TOUCHED.lock().unwrap() = Some(Instant::now()))
                     .build(app)?;
+            }
+            if show || !no_tray {
                 show_window(app.handle());
             }
 
@@ -160,6 +171,9 @@ fn main() {
 
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        // A minimized window takes focus without coming back, so the raise
+        // is unminimize, show and focus in that order.
+        let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }
@@ -235,9 +249,12 @@ fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     }
 }
 
-/// Rebuild the tray menu from the catalogue every few seconds. Menus
-/// touch the OS and must be built on the main thread.
+/// Rebuild the tray menu from the catalogue every few seconds, and only
+/// where its text changed: replacing the menu a user is reading closes it
+/// and leaves the item under the pointer inert. Menus touch the OS and
+/// must be built on the main thread.
 async fn refresh_tray(handle: AppHandle) {
+    let mut shown: Vec<String> = Vec::new();
     loop {
         tokio::time::sleep(Duration::from_secs(3)).await;
         let catalog: ModelCatalog = match HOST.get() {
@@ -273,6 +290,14 @@ async fn refresh_tray(handle: AppHandle) {
                 format!("{} — {label}", m.name)
             })
             .collect();
+        let reading = TRAY_TOUCHED
+            .lock()
+            .unwrap()
+            .is_some_and(|touched| touched.elapsed() < TRAY_QUIET);
+        if reading || lines == shown {
+            continue;
+        }
+        shown = lines.clone();
         let resident = catalog
             .models
             .iter()

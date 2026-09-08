@@ -6,7 +6,7 @@
 //! so every load goes through the residency plan.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -18,6 +18,7 @@ use serde_json::json;
 
 use crate::contract::{CatalogModelState, ControlEvent};
 use crate::library::{self, ModelRecord};
+use crate::load::LoadConfig;
 use crate::paths;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -62,11 +63,11 @@ pub struct Router {
     events: tokio::sync::broadcast::Sender<ControlEvent>,
 }
 
-/// Writes `hearthscale.ini`: one section per present llama.cpp model,
-/// carrying the file paths and the catalogue's load defaults.
-pub fn write_preset(models: &[ModelRecord]) -> Result<PathBuf> {
+/// `hearthscale.ini`: one section per present llama.cpp model, carrying
+/// the file paths and the load config resolved for it.
+pub fn preset_text(models: &[(ModelRecord, LoadConfig)]) -> Result<String> {
     let mut ini = String::new();
-    for m in models {
+    for (m, config) in models {
         if m.engine != "llama.cpp" || !library::present(m) {
             continue;
         }
@@ -77,17 +78,27 @@ pub fn write_preset(models: &[ModelRecord]) -> Result<PathBuf> {
         if let Some(projector) = library::projector_path(m) {
             ini.push_str(&format!("mmproj = {}\n", projector.display()));
         }
-        if let Some(ctx) = m.defaults.load.context_length {
-            ini.push_str(&format!("ctx-size = {ctx}\n"));
-        }
-        if let Some(fa) = m.defaults.load.flash_attention {
-            ini.push_str(&format!("flash-attn = {}\n", if fa { "on" } else { "off" }));
-        }
+        ini.push_str(&crate::load::preset_lines(config, m)?);
         ini.push('\n');
     }
-    let path = paths::preset_file();
-    std::fs::write(&path, ini)?;
-    Ok(path)
+    Ok(ini)
+}
+
+/// Whether the preset on disk — the one the router read — says something
+/// other than this.
+pub fn preset_differs(text: &str) -> bool {
+    std::fs::read_to_string(paths::preset_file()).map(|old| old != text).unwrap_or(true)
+}
+
+/// Writes the preset where it says something new, and answers whether it
+/// did. The file mirrors what the router last read, so an unchanged
+/// preset costs the router no re-read.
+pub fn write_preset(text: &str) -> Result<bool> {
+    if !preset_differs(text) {
+        return Ok(false);
+    }
+    std::fs::write(paths::preset_file(), text)?;
+    Ok(true)
 }
 
 impl Router {
@@ -160,7 +171,9 @@ impl Router {
         format!("Bearer {}", self.api_key)
     }
 
-    /// Re-reads the preset and lists the models, refreshing the status map.
+    /// Re-reads the preset and lists the models, refreshing the status
+    /// map. The router unloads the models whose section changed, and
+    /// leaves the rest running.
     pub async fn reload(&self) -> Result<()> {
         self.list(true).await
     }

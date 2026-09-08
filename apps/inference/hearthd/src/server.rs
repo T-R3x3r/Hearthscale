@@ -10,14 +10,29 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde_json::json;
 
 use crate::contract::{ControlEvent, HelloRequest, HelloResponse, CONTRACT_VERSION};
 use crate::events::LocalEvent;
 use crate::fail::fail;
+use crate::load::LoadConfig;
 use crate::state::SharedState;
+
+/// The granted peer a contract-plane request arrived from, put on the
+/// request by the iroh transport. A request without one came over
+/// loopback, where the principal is this machine's platform.
+#[derive(Clone)]
+pub struct Peer(pub String);
+
+/// Who asked, for the surfaces list.
+fn principal_of(peer: &Option<axum::Extension<Peer>>) -> (String, &'static str) {
+    match peer {
+        Some(axum::Extension(peer)) => (peer.0.clone(), "peer"),
+        None => ("loopback".to_string(), "platform"),
+    }
+}
 
 pub fn router(state: SharedState) -> Router {
     Router::new()
@@ -48,7 +63,24 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/models/load", post(local_models_load))
         .route("/local/models/unload", post(local_models_unload))
         .route("/local/models/pull", post(local_models_pull))
+        .route("/local/models/cancel", post(local_models_cancel))
+        .route(
+            "/local/models/{publisher}/{model}",
+            delete(local_models_delete),
+        )
         .route("/local/models/estimate", post(local_models_estimate))
+        .route(
+            "/local/models/{publisher}/{model}/defaults",
+            get(local_models_defaults_read).put(local_models_defaults),
+        )
+        .route(
+            "/local/models/{publisher}/{model}/pin",
+            post(local_models_pin),
+        )
+        .route("/local/discover", get(local_discover))
+        .route("/local/discover/{owner}/{repo}", get(local_discover_repo))
+        .route("/local/hf-token", post(local_hf_token))
+        .route("/local/surfaces", get(local_surfaces))
         .route("/local/settings", get(local_settings).patch(local_settings_patch))
         .route("/local/knocks", get(local_knocks))
         .route("/local/knocks/{endpoint_id}", post(local_knock_answer))
@@ -125,15 +157,74 @@ struct ModelRef {
     id: String,
 }
 
+#[derive(serde::Deserialize)]
+struct LoadRequest {
+    id: String,
+    #[serde(default)]
+    config: LoadConfig,
+}
+
 /// Loads a model the way a turn would, and lets it go at once; the sweeper
-/// unloads it after the keep-alive like any turn-loaded model.
-async fn local_models_load(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Response {
-    match state.ensure_loaded(&m.id).await {
-        Ok(()) => {
-            state.release(&m.id);
-            StatusCode::NO_CONTENT.into_response()
+/// unloads it after the keep-alive like any turn-loaded model. Answers the
+/// settings the resolution order gave the load, whose context length is
+/// what the engine allocated.
+async fn local_models_load(
+    State(state): State<SharedState>,
+    Json(req): Json<LoadRequest>,
+) -> Response {
+    match state.ensure_loaded(&req.id, &req.config).await {
+        Ok(resolved) => {
+            state.release(&req.id);
+            Json(resolved).into_response()
         }
-        Err(e) => error(StatusCode::CONFLICT, e),
+        Err(e) => error(refusal_status(&e), e),
+    }
+}
+
+/// The user's per-model load defaults as they stand, so the surface that
+/// replaces them starts from what is set rather than from nothing.
+async fn local_models_defaults_read(
+    State(state): State<SharedState>,
+    axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
+) -> Response {
+    let stored = state
+        .model_defaults
+        .read()
+        .unwrap()
+        .get(&format!("{publisher}/{model}"))
+        .cloned()
+        .unwrap_or_default();
+    Json(stored).into_response()
+}
+
+/// Replaces the user's per-model load defaults, the layer above the
+/// catalogue's own and below the request's. The id is the two segments of
+/// `<publisher>/<model>`.
+async fn local_models_defaults(
+    State(state): State<SharedState>,
+    axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
+    Json(config): Json<LoadConfig>,
+) -> Response {
+    match state.set_defaults(&format!("{publisher}/{model}"), config) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(refusal_status(&e), e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct PinRequest {
+    pinned: bool,
+}
+
+/// Pins a model resident, or lets the sweeper have it again.
+async fn local_models_pin(
+    State(state): State<SharedState>,
+    axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
+    Json(req): Json<PinRequest>,
+) -> Response {
+    match state.set_pinned(&format!("{publisher}/{model}"), req.pinned) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(refusal_status(&e), e),
     }
 }
 
@@ -156,24 +247,71 @@ async fn local_models_unload(
 
 #[derive(serde::Deserialize)]
 struct PullRequest {
-    catalogue: String,
+    catalogue: Option<String>,
+    hf: Option<HuggingFaceRef>,
 }
 
-/// Starts downloading a catalogue row. Answers as soon as the task is
-/// spawned; progress rides the residency frame. The only gate beyond the
-/// caller's consent is actual free disk space.
+#[derive(serde::Deserialize)]
+struct HuggingFaceRef {
+    repo: String,
+    file: String,
+}
+
+/// Starts downloading a catalogue row or a Hugging Face file. Answers the
+/// row the catalogue document carries, as soon as the task is spawned;
+/// progress rides the residency frame. The gates before a byte is written
+/// are the engine that would run it, a published checksum for every file,
+/// and free disk space.
 async fn local_models_pull(
     State(state): State<SharedState>,
     Json(req): Json<PullRequest>,
 ) -> Response {
-    let Some(model) = state.model(&req.catalogue) else {
-        return error(
-            StatusCode::NOT_FOUND,
-            fail("model_unknown", format!("no model named {}", req.catalogue)),
-        );
+    let model = match (req.catalogue, req.hf) {
+        (Some(id), None) => match state.model(&id) {
+            Some(model) => model,
+            None => {
+                return error(
+                    StatusCode::NOT_FOUND,
+                    fail("model_unknown", format!("no model named {id}")),
+                )
+            }
+        },
+        (None, Some(hf)) => {
+            match crate::huggingface::record(&state.http, &hf.repo, &hf.file).await {
+                Ok(model) => model,
+                Err(e) => return error(refusal_status(&e), e),
+            }
+        }
+        _ => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                fail(
+                    "model_unknown",
+                    "a pull names a catalogue row or a Hugging Face file",
+                ),
+            )
+        }
     };
+    let engines_present: Vec<String> = {
+        let engines = state.engines.lock().unwrap();
+        engines
+            .rows
+            .iter()
+            .filter(|r| r.installed)
+            .map(|r| r.spec.engine.clone())
+            .collect()
+    };
+    if !engines_present.contains(&model.engine) {
+        return error(
+            StatusCode::CONFLICT,
+            fail(
+                "engine_absent",
+                format!("no {} engine on this machine runs {}", model.engine, model.id),
+            ),
+        );
+    }
     if crate::library::present(&model) {
-        return StatusCode::NO_CONTENT.into_response();
+        return row_of(&state, &model.id, StatusCode::OK).await;
     }
     if state
         .runtime
@@ -182,9 +320,9 @@ async fn local_models_pull(
         .get(&model.id)
         .is_some_and(|r| r.downloading.is_some())
     {
-        return StatusCode::ACCEPTED.into_response();
+        return row_of(&state, &model.id, StatusCode::ACCEPTED).await;
     }
-    let needed: u64 = model.files.iter().map(|f| f.size_bytes).sum();
+    let needed = remaining_bytes(&model);
     if let Ok(free) = fs4::available_space(crate::paths::models_dir()) {
         if free < needed {
             return error(
@@ -196,8 +334,74 @@ async fn local_models_pull(
             );
         }
     }
+    let id = model.id.clone();
     state.pull(model);
-    StatusCode::ACCEPTED.into_response()
+    row_of(&state, &id, StatusCode::ACCEPTED).await
+}
+
+/// What a pull still has to write: every file not yet on disk, less the
+/// bytes its part file already holds.
+fn remaining_bytes(model: &crate::library::ModelRecord) -> u64 {
+    model
+        .files
+        .iter()
+        .filter(|f| !crate::library::file_path(&model.id, f).exists())
+        .map(|f| {
+            let part = crate::library::part_path(f)
+                .metadata()
+                .map(|m| m.len())
+                .unwrap_or(0);
+            f.size_bytes.saturating_sub(part)
+        })
+        .sum()
+}
+
+/// Stops a running download. Its part files stay, so the next pull of the
+/// same model carries on from where this one stopped.
+async fn local_models_cancel(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Response {
+    if state.model(&m.id).is_none() {
+        return error(
+            StatusCode::NOT_FOUND,
+            fail("model_unknown", format!("no model named {}", m.id)),
+        );
+    }
+    state.cancel_pull(&m.id);
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// Removes a model's weights from disk. A model id is
+/// `<publisher>/<model>`, which is two path segments.
+async fn local_models_delete(
+    State(state): State<SharedState>,
+    axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
+) -> Response {
+    let id = format!("{publisher}/{model}");
+    match state.delete(&id).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(refusal_status(&e), e),
+    }
+}
+
+/// The catalogue row a mutation left, so its caller reads the state the
+/// document carries.
+async fn row_of(state: &SharedState, id: &str, status: StatusCode) -> Response {
+    match state.row(id).await {
+        Some(row) => (status, Json(row)).into_response(),
+        None => error(
+            StatusCode::NOT_FOUND,
+            fail("model_unknown", format!("no model named {id}")),
+        ),
+    }
+}
+
+/// The status a refusal answers with, keyed on the code it carries.
+fn refusal_status(e: &anyhow::Error) -> StatusCode {
+    match e.downcast_ref::<crate::fail::Fail>().map(|f| f.code) {
+        Some("model_unknown") => StatusCode::NOT_FOUND,
+        Some("checksum_unavailable") | Some("invalid_config") => StatusCode::BAD_REQUEST,
+        Some("disk_full") => StatusCode::INSUFFICIENT_STORAGE,
+        _ => StatusCode::CONFLICT,
+    }
 }
 
 async fn v1_models(State(state): State<SharedState>) -> Response {
@@ -214,7 +418,11 @@ async fn v1_models(State(state): State<SharedState>) -> Response {
 /// its final timings are read for the catalogue; the model's active count
 /// drops when the stream ends. The engine's own overflow answer becomes
 /// `context_overflow`.
-async fn chat(State(state): State<SharedState>, body: axum::body::Bytes) -> Response {
+async fn chat(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+    body: axum::body::Bytes,
+) -> Response {
     let Ok(req) = serde_json::from_slice::<serde_json::Value>(&body) else {
         return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("body is not JSON"));
     };
@@ -222,9 +430,27 @@ async fn chat(State(state): State<SharedState>, body: axum::body::Bytes) -> Resp
         return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("missing model field"));
     };
 
-    if let Err(e) = state.ensure_loaded(&model).await {
+    if !state.settings.read().unwrap().jit
+        && !state
+            .router
+            .lock()
+            .await
+            .as_ref()
+            .is_some_and(|r| r.loaded_ids().contains(&model))
+    {
+        return error(
+            StatusCode::CONFLICT,
+            fail(
+                "model_unavailable",
+                format!("{model} is not loaded, and this host does not load on demand"),
+            ),
+        );
+    }
+    if let Err(e) = state.ensure_loaded(&model, &LoadConfig::default()).await {
         return error(StatusCode::CONFLICT, e);
     }
+    let (principal, kind) = principal_of(&peer);
+    state.note_surface(&principal, kind, &model);
     let guard = ReleaseGuard {
         state: state.clone(),
         model: model.clone(),
@@ -403,10 +629,11 @@ async fn host(State(state): State<SharedState>) -> Response {
     Json(json!({
         "endpointId": state.endpoint_id.to_string(),
         "version": env!("CARGO_PKG_VERSION"),
-        "tier": state.tier,
+        "tier": state.tier(),
         "catalogVersion": state.catalog_version,
         "engines": engines,
         "devices": devices,
+        "modelsDir": crate::paths::models_dir(),
     }))
     .into_response()
 }
@@ -548,27 +775,13 @@ async fn local_engines_install(
     StatusCode::ACCEPTED.into_response()
 }
 
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct EstimateConfig {
-    #[serde(default)]
-    context_length: Option<u32>,
-}
-
-#[derive(serde::Deserialize)]
-struct EstimateRequest {
-    id: String,
-    #[serde(default)]
-    config: Option<EstimateConfig>,
-}
-
-/// Runs the engine's own fit estimator for a model and a context length
-/// and answers what it projects: whether the whole model fits on the
-/// device at that context, the device bytes it would take, the free bytes
-/// it saw, and the arguments it settled on.
+/// Runs the engine's own fit estimator for a model under the settings the
+/// resolution order gives it and answers what it projects: whether the
+/// whole model fits on the device that way, the device bytes it would
+/// take, the free bytes it saw, and the arguments it settled on.
 async fn local_models_estimate(
     State(state): State<SharedState>,
-    Json(req): Json<EstimateRequest>,
+    Json(req): Json<LoadRequest>,
 ) -> Response {
     let Some(model) = state.model(&req.id) else {
         return error(StatusCode::NOT_FOUND, fail("model_unknown", format!("no model named {}", req.id)));
@@ -583,14 +796,19 @@ async fn local_models_estimate(
         Ok(exe) => exe.with_file_name(format!("llama-fit-params{}", std::env::consts::EXE_SUFFIX)),
         Err(e) => return error(StatusCode::CONFLICT, e),
     };
-    let ctx = req
-        .config
-        .and_then(|c| c.context_length)
-        .or(model.defaults.load.context_length)
-        .unwrap_or(0);
+    let config = state.resolved_config(&model, &req.config);
+    if let Err(e) = crate::load::validate(&config) {
+        return error(refusal_status(&e), e);
+    }
+    let settings = match crate::load::estimate_args(&config, &model) {
+        Ok(args) => args,
+        Err(e) => return error(StatusCode::CONFLICT, e),
+    };
     let output = tokio::process::Command::new(&exe)
         .current_dir(exe.parent().unwrap_or(std::path::Path::new(".")))
-        .args(["-m", weights.to_str().unwrap_or(""), "-c", &ctx.to_string(), "--fit-target", "1536", "--verbose"])
+        .args(["-m", weights.to_str().unwrap_or("")])
+        .args(settings)
+        .args(["--fit-target", "1536", "--verbose"])
         .output()
         .await;
     let output = match output {
@@ -655,6 +873,98 @@ async fn local_settings_patch(
     *state.settings.write().unwrap() = merged.clone();
     state.events.control(ControlEvent::CatalogChanged);
     Json(merged).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct DiscoverQuery {
+    q: String,
+}
+
+/// The repositories a Hugging Face search names. The query is the user's
+/// own keystroke: nothing on this host searches on a timer.
+async fn local_discover(
+    State(state): State<SharedState>,
+    axum::extract::Query(query): axum::extract::Query<DiscoverQuery>,
+) -> Response {
+    match crate::huggingface::search(&state.http, &query.q).await {
+        Ok(found) => Json(found).into_response(),
+        Err(e) => error(refusal_status(&e), e),
+    }
+}
+
+/// The files of one repository a pull could name, each with the bytes it
+/// would write and whether its checksum is published.
+async fn local_discover_repo(
+    State(state): State<SharedState>,
+    axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
+) -> Response {
+    match crate::huggingface::candidates(&state.http, &format!("{owner}/{repo}")).await {
+        Ok(listing) => Json(listing).into_response(),
+        Err(e) => error(refusal_status(&e), e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct HfToken {
+    token: String,
+}
+
+/// Writes the Hugging Face token a gated repository needs into the
+/// operating system's keychain. No route reads it back: the pull presents
+/// it and nothing else ever sees it. An empty string clears it.
+async fn local_hf_token(Json(body): Json<HfToken>) -> Response {
+    match crate::huggingface::save_token(body.token.trim()) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+/// Who uses this engine: this machine's platform and every granted peer,
+/// each with the models it asked for that are resident now. A grant that
+/// has asked for nothing is a row all the same, because it is the row its
+/// revoke sits on.
+async fn local_surfaces(State(state): State<SharedState>) -> Response {
+    let resident = match state.router.lock().await.as_ref() {
+        Some(router) => router.loaded_ids(),
+        None => Vec::new(),
+    };
+    let connected = state.peers.lock().unwrap().clone();
+    let surfaces = state.surfaces.lock().unwrap();
+    let holding = |principal: &str| -> Vec<String> {
+        surfaces
+            .get(principal)
+            .map(|s| {
+                let mut models: Vec<String> = s
+                    .models
+                    .keys()
+                    .filter(|id| resident.contains(id))
+                    .cloned()
+                    .collect();
+                models.sort();
+                models
+            })
+            .unwrap_or_default()
+    };
+    let mut rows: Vec<serde_json::Value> = Vec::new();
+    if let Some(platform) = surfaces.get("loopback") {
+        rows.push(json!({
+            "kind": platform.kind,
+            "id": "loopback",
+            "connected": true,
+            "since": platform.since,
+            "models": holding("loopback"),
+        }));
+    }
+    for id in crate::grants::list() {
+        rows.push(json!({
+            "kind": "peer",
+            "id": id,
+            "connected": connected.contains_key(&id),
+            "since": connected.get(&id).copied().or(surfaces.get(&id).map(|s| s.since)),
+            "models": holding(&id),
+        }));
+    }
+    Json(rows).into_response()
 }
 
 async fn local_knocks() -> Response {

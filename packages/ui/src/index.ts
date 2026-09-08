@@ -257,6 +257,7 @@ export {
   HelpTip,
   SettingsSearch,
   SettingsSelect,
+  ShellToggle,
   ToggleRow,
   InfoRow,
   ModeChip,

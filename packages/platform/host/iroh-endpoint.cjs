@@ -20,14 +20,19 @@
  *   { t:'shutdown', streamId }             finish and drop the stream
  *   { t:'stop' }                           close the endpoint
  *
- * Dialing (the desktop's loopback proxy): the same worker, `mode:'dial'`,
- * connects to a remote platform and pipes each proxied socket through an
- * outbound bi-stream — the mirror of the accept path.
+ * Dialing (the loopback proxy): the same worker, `mode:'dial'`, connects
+ * to a remote platform or a remote engine and pipes each proxied socket
+ * through an outbound bi-stream — the mirror of the accept path. It
+ * advertises no ALPN and accepts nothing; what it dials is named in
+ * `dialAlpn`.
  *   down: { t:'dial', addr } · { t:'psend', proxyId, chunk } · { t:'pshutdown', proxyId }
- *   up:   { t:'dialed' | 'dial-failed', message? } · { t:'pdata', proxyId, chunk }
- *         · { t:'pend', proxyId }
+ *   up:   { t:'dialed' } · { t:'dial-failed', message, closeReason? }
+ *         · { t:'pdata', proxyId, chunk } · { t:'pend', proxyId }
+ *         · { t:'pfail', proxyId, message, closeReason? }
  * The main thread assigns proxyId and opens one bi-stream per socket via
- * a `psend` with `open:true`.
+ * a `psend` with `open:true`. `closeReason` is the peer's own close code
+ * and reason, which is what tells a machine that refused this computer
+ * from one that never answered.
  */
 const { parentPort, workerData } = require('node:worker_threads');
 const { createRequire } = require('node:module');
@@ -40,8 +45,10 @@ const ALPN = Array.from(Buffer.from('hearthscale/1'));
  *  present its key, and the platform confirms the fingerprint by hand. */
 const PAIR_ALPN = Array.from(Buffer.from('hearthscale-pair/1'));
 /** A dialer talks the ALPN of what it dials — the platform for a remote
- *  surface, `hearthd`'s own for a remote engine. */
-const DIAL_ALPN = Array.from(Buffer.from(workerData.dialAlpn ?? 'hearthscale/1'));
+ *  surface, `hearthd`'s own for a remote engine — and states it. */
+const DIALING = workerData.mode === 'dial';
+if (DIALING && !workerData.dialAlpn) throw new Error('a dialer states the ALPN it dials');
+const DIAL_ALPN = DIALING ? Array.from(Buffer.from(workerData.dialAlpn)) : null;
 const FRAME = 64 * 1024;
 
 const sameAlpn = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -60,7 +67,10 @@ async function main() {
   const builder = iroh.Endpoint.builder();
   iroh.presetN0(builder);
   builder.secretKey(Array.from(Buffer.from(workerData.secretKey, 'hex')));
-  builder.alpns([ALPN, PAIR_ALPN]);
+  // A dial-mode endpoint advertises nothing, so neither the platform ALPN
+  // nor the pairing ALPN is published for it and the accept loop below is
+  // unreachable from it. What is bound is a dialer.
+  builder.alpns(DIALING ? [] : [ALPN, PAIR_ALPN]);
   endpoint = await builder.bind();
   await endpoint.online().catch(() => {});
   const addr = endpoint.addr();
@@ -75,7 +85,7 @@ async function main() {
   });
 
   // A dialer never accepts; it waits for `dial` and proxies sockets out.
-  if (workerData.mode === 'dial') return;
+  if (DIALING) return;
 
   for (;;) {
     const incoming = await endpoint.acceptNext().catch(() => null);
@@ -91,6 +101,17 @@ async function main() {
 let dialConn = null;
 const proxyStreams = new Map();
 
+/** The peer's own close code and reason, once the connection carries
+ *  one. A handshake completes before the far side decides, so this is
+ *  what separates a machine that refused this computer from one that was
+ *  never reached. */
+function peerClose() {
+  const reason = dialConn ? dialConn.closeReason() : null;
+  return reason ? { closeReason: reason } : {};
+}
+
+const told = (e) => (e instanceof Error ? e.message : String(e));
+
 async function dial(addrData) {
   try {
     const addr = new iroh.EndpointAddr(
@@ -101,7 +122,7 @@ async function dial(addrData) {
     dialConn = await endpoint.connect(addr, DIAL_ALPN);
     post({ t: 'dialed' });
   } catch (e) {
-    post({ t: 'dial-failed', message: e instanceof Error ? e.message : String(e) });
+    post({ t: 'dial-failed', message: told(e), ...peerClose() });
   }
 }
 
@@ -110,8 +131,9 @@ async function proxyPump(proxyId, recv) {
     let chunk;
     try {
       chunk = await recv.read(FRAME);
-    } catch {
-      break;
+    } catch (e) {
+      post({ t: 'pfail', proxyId, message: told(e), ...peerClose() });
+      return;
     }
     if (chunk === null || chunk.length === 0) break;
     post({ t: 'pdata', proxyId, chunk: Buffer.from(chunk) });
@@ -239,16 +261,22 @@ async function onMessage(msg) {
     let s = proxyStreams.get(msg.proxyId);
     if (!s && msg.open && dialConn) {
       // First bytes of a proxied socket open its outbound bi-stream.
-      const bi = await dialConn.openBi();
-      s = { send: bi.send, recv: bi.recv };
-      proxyStreams.set(msg.proxyId, s);
-      void proxyPump(msg.proxyId, bi.recv);
+      try {
+        const bi = await dialConn.openBi();
+        s = { send: bi.send, recv: bi.recv };
+        proxyStreams.set(msg.proxyId, s);
+        void proxyPump(msg.proxyId, bi.recv);
+      } catch (e) {
+        post({ t: 'pfail', proxyId: msg.proxyId, message: told(e), ...peerClose() });
+        return;
+      }
     }
     if (!s) return;
     try {
       await s.send.writeAll(Array.from(Buffer.from(msg.chunk)));
-    } catch {
+    } catch (e) {
       proxyStreams.delete(msg.proxyId);
+      post({ t: 'pfail', proxyId: msg.proxyId, message: told(e), ...peerClose() });
     }
     return;
   }

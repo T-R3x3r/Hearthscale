@@ -43,6 +43,9 @@ pub async fn start() -> Result<Daemon> {
     if let Err(e) = state.router_start().await {
         tracing::warn!("text engine not started: {e:#}");
     }
+    if library::scan().is_empty() {
+        state.pull_tier();
+    }
     let st = state.clone();
     tokio::spawn(async move {
         loop {

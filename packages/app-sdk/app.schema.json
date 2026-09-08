@@ -64,8 +64,7 @@
           "type": "array",
           "items": { "type": "string" },
           "description": "Paths outside the data root the app touches; a root request outside them is refused."
-        },
-        "models": { "type": "array" }
+        }
       }
     },
     "agent": {
@@ -235,8 +234,6 @@
     },
     "formats": { "type": "array" },
     "sandbox": { "enum": ["core", "own"] },
-    "models": { "type": "array" },
-    "providers": { "type": "array" },
     "dev": {
       "type": "object",
       "properties": { "watch": { "type": "array", "items": { "type": "string" } } }

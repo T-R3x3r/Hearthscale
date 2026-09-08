@@ -1634,6 +1634,29 @@ from the dashboard of Hearthscale Server's Tauri shell (`apps/inference/shell`)
 does. Send a turn in the enabled app before that pull finishes: the refusal must
 name the missing capability.
 
+*Found while building phase 11, 2026-09-08:* five things this row met that the
+decision does not name. **One,** plan 02's predicate has no `vision` term — the
+core describes an image for a card that cannot read one — so deleting the
+library's vision models empties no app's list, and the state where nothing
+qualifies is reached instead by an app whose block names a kind this machine
+serves no card for. **Two,** the same `{ model: null }` answer carries two
+different reasons: nothing meets the block, and the app's own pick left the
+library. A fixed line would misstate the second, so the row states the answer's
+own `reason`, which is the wording the turn refuses with. **Three,** the select
+draws whenever a card still meets the block rather than only where the answer
+resolves, so a person whose picked model went away returns to **Automatic** in
+the same row. **Four,** a closed `SettingsSelect` shows only its option's label,
+so the resolved model's name is drawn under the control as well as on the
+**Automatic** option's `sub`. **Five,** `PUT /inference/app/:appId/model` emits
+`provider/changed` as `PUT /inference/role/:role` already did; without it no
+surface holding the catalogue redraws after the pick.
+
+*Found while building phase 11, 2026-09-08:* a row the engine reports as
+`downloading` is in neither the registry's `absent` nor its `unusable` set
+(`inference.ts`'s `take`), so an app whose pick is mid-download resolves to it
+and its offer row leaves the page before the bytes are on disk. Plan 02 owns
+that set.
+
 ### 9. The Server button in the title bar — [agent]
 
 **Goal.** The Server window is one press away, in the client that starts it.
@@ -1653,6 +1676,17 @@ the copy already running. This slice sits after 10-4 and builds neither.
 appear and take focus. Press it twice and confirm one window and one process.
 With an update offered, confirm the update mark sits left of the Server mark and
 neither moves the other.
+
+*Found while building phase 11, 2026-09-08:* 10-4 had already drawn the button
+this slice states — the fourth `hs-utilbtn`, left of Help, `ServerGlyph` at
+18.5 px on `showServer()` — so the slice is this file's words plus the presses
+that confirm them, and no code changed. Two things the presses showed. The window
+is raised by `show_window` in `apps/inference/shell/src/main.rs`, which shows and
+focuses but never unminimizes, so a Server window the user minimized takes focus
+without coming back: the raise plan 10 owns has to unminimize as well. And the
+update mark cannot be offered on a development build at all — `updates.ts` reports
+`disabled` while `app.isPackaged` is false — so its place beside the Server mark
+is read from the packaged build or not at all.
 
 ---
 

@@ -135,30 +135,6 @@ export type AppCapability =
   | 'tools.shell'
   | 'tools.image';
 
-/** A model the app needs the inference client to download and serve.
- *  Served namespaced as `app:<appId>/<id>`; never a router target. */
-export interface AppModel {
-  id: string;
-  url: string;
-  sha256: string;
-  bytes: number;
-  engine: string;
-  contextLength: number;
-  vramBytes: number;
-  name?: string;
-  toolCallFormat?: 'native' | 'generic' | 'none';
-}
-
-/** An OpenAI-compatible cloud upstream the app declares. The key is never
- *  in the manifest: the user enters it and it lives in the inference
- *  machine's keychain under `keyRef`. */
-export interface AppProvider {
-  id: string;
-  baseUrl: string;
-  keyRef: string;
-  models: string[];
-}
-
 /** What an agent needs of a model, stated as capability. An app never
  *  names a model the user must have: the platform picks the best card on
  *  the machine that meets this, and the user may override the pick. */
@@ -239,8 +215,6 @@ export interface AppManifest {
   /** `'own'` implies `uses: 'exec'` and makes every tool that runs in it
    *  ask. */
   sandbox?: 'core' | 'own';
-  models?: AppModel[];
-  providers?: AppProvider[];
   /** Read only when dev-linked. */
   dev?: { watch?: string[] };
 }
@@ -306,6 +280,13 @@ export function parseAppManifest(value: unknown): AppManifest {
   }
   if (typeof m.api !== 'number' || !Number.isInteger(m.api)) {
     throw new Error('"api" must be an integer');
+  }
+  for (const brought of ['models', 'providers'] as const) {
+    if (m[brought] !== undefined) {
+      throw new Error(
+        `"${brought}" is not a manifest field: an app states what it needs of a model in "agent.model" — a kind, "tools", "vision" and an optional list of models it runs well on — and never brings a model of its own`,
+      );
+    }
   }
   const disclosures = m.disclosures as AppDisclosures | undefined;
   if (

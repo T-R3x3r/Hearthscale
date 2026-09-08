@@ -770,3 +770,31 @@ export interface PlatformHello {
    *  or reconnects mid-turn draws the right state at once. */
   running?: string[];
 }
+
+// ---------- The account (docs/launch/03 §C) ----------
+
+/** What `GET /account` answers: the local state and nothing else. The
+ *  account name is never device state, so it is not here. */
+export interface AccountState {
+  linked: boolean;
+  /** The approval URL while a link is in flight, and null otherwise. */
+  linking: string | null;
+}
+
+/** One device on the account. `kind` is the identity the machine linked:
+ *  its platform key or its inference key. The name comes from another
+ *  machine, so a surface renders it as plain text. */
+export interface AccountDevice {
+  endpointId: string;
+  kind: 'platform' | 'inference';
+  name: string;
+  /** This machine's own row. */
+  self: boolean;
+}
+
+/** What `GET /account/directory` answers while the api answers. Nothing
+ *  caches it: the listing lives for as long as the card is open. */
+export interface AccountDirectory {
+  account: { name: string };
+  devices: AccountDevice[];
+}

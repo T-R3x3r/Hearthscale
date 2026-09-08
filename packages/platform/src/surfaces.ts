@@ -46,14 +46,6 @@ export class SurfaceStore {
     return true;
   }
 
-  /** Records the addresses a surface last reached the daemon from. */
-  async noteAddresses(peerKey: string, addresses: string[]): Promise<void> {
-    const surface = this.byPeerKey(peerKey);
-    if (!surface) return;
-    surface.lastAddresses = addresses;
-    await this.save();
-  }
-
   private async save(): Promise<void> {
     await writeFile(this.file, JSON.stringify(this.surfaces, null, 2));
   }

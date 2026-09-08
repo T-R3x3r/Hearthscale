@@ -80,6 +80,9 @@ async fn serve_connection(conn: Connection, router: Router, state: crate::state:
         .unwrap_or(0);
     state.peers.lock().unwrap().insert(remote.to_string(), now);
 
+    // Every request of this connection carries the peer it came from, so
+    // the surfaces list can say which models each granted peer holds.
+    let router = router.layer(axum::Extension(crate::server::Peer(remote.to_string())));
     while let Ok((send, recv)) = conn.accept_bi().await {
         let service = TowerToHyperService::new(router.clone());
         tokio::spawn(async move {

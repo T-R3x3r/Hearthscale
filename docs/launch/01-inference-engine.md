@@ -556,6 +556,18 @@ never write unverified bytes into the library and never load them. The exact
 listing route and field name are the first thing the discovery slice checks
 against the live API, because no research digest covers the Hugging Face API.
 
+*Found while building phase 11, 2026-09-08:* the listing is
+`GET https://huggingface.co/api/models/<repo>/tree/<revision>?recursive=1`,
+which answers one entry per path with `{ type, path, size, oid, lfs? }`. The
+sha256 is `lfs.oid`; the top-level `oid` is the git blob sha1 and is never a
+checksum. A file the repository does not store in LFS carries no `lfs` at all —
+`happy.gguf` in `ngxson/test_gguf_models` is one — and is what
+`checksum_unavailable` refuses. A repository that has moved answers a redirect
+to its new name, which the client follows. A discovered file keeps its
+repository-relative path as its `files[].path`, which is both the URL suffix and
+the path under the model directory, so a repository that keeps its weights in a
+folder lands them in the same folder here.
+
 **Which engine runs a discovered file** is decided by its name and extension,
 and by nothing else: `*.gguf` → `llama.cpp`; a sibling whose name starts with
 `mmproj` is that model's projector and is pulled with it; `…-00001-of-000NN.gguf`
@@ -1378,6 +1390,21 @@ same row, the same progress and the same finish on the dashboard as one started
 there, and the same route asked for a cloud or a remote row answers
 `model_unavailable` naming the machine that holds that engine.
 
+*Found while building phase 11, 2026-09-08:* pause is `POST
+/local/models/cancel` and resume is another `POST /local/models/pull`: a
+cancelled pull keeps its `.part`, and `DELETE /local/models/:id` is what
+discards those bytes with the model's own. The id is two path segments, so the
+delete route is `/local/models/{publisher}/{model}`; a catch-all conflicts with
+slice 6's `/local/models/{publisher}/{model}/defaults`. Both the pull's answer
+and the relayed `model/residency` frame carry the engine's own row id
+(`hearthscale/qwen3-0.6b`), not the merged `<providerId>/<modelId>`, so a
+surface matches them against a card id with its provider segment removed. A
+discovered row states `capabilities.tools: false` and no `defaults.load`,
+because the listing publishes neither, so such a row has no window until slice
+6's ladder resolves one. A finished pull tells the router nothing: the engine
+takes a new section on the next load, where slice 6's guard already weighs the
+re-read against what is streaming.
+
 **6. Load settings and per-model defaults — [agent]**
 Goal: LM Studio's settings, in the order LM Studio learned to give them.
 Changes: `LoadConfig` (the public five, then the advanced set); resolution
@@ -1397,6 +1424,33 @@ own tokens per second fall on the Loaded page — the setting is observable
 because that number is reported, not because it is felt; raise `contextLength`
 past what the card holds and watch the estimate line turn to a stated shortfall
 before the load is pressed.
+
+*Found while building phase 11, 2026-09-08:* four things this slice needed and
+D7 and D8 do not name. **One,** a refused setting has no code in D7's list, so
+the V-cache rule and an out-of-range `gpuOffload` answer `invalid_config` with
+400, beside the `invalid_request` the routes already used. **Two,** the gear
+cannot start from what is set without reading it, so `GET` joins `PUT` on
+`/local/models/:id/defaults`; a `PUT` replaces the whole per-model set and an
+empty body clears it. **Three,** the id is two path segments, so the route is
+spelled `/local/models/{publisher}/{model}/defaults`. **Four,** `instance`
+gains D6's `gpuOffload` and `flashAttention` becomes optional beside it: a
+setting no layer of the resolution order states is absent from the row, because
+the value is the engine's own and `hearthd` does not know it — the constant
+`false` it used to print was an invented default. The router preset carries the
+resolved set as one llama.cpp long option per line, `gpuOffload` as
+`gpu-layers = all | 0 | round(ratio × block_count)` with the block count read
+from the GGUF, and the preset is re-read only when its text changed.
+
+The re-read is the only way the engine takes new load settings, and
+`GET /models?reload=1` unloads the models whose section changed and leaves the
+rest running (probed on b10825). So a resident model keeps in the preset the
+settings it was loaded with, which makes the model a load is asking for the only
+one that re-read drops, and a load whose settings differ from the running ones
+is refused with `no_capacity` while that model is answering — a request
+streaming through it would die with it. The settings a `PUT` writes therefore
+reach the engine at that model's next load, not at the `PUT`, and
+`plannedContextLength` states them from the moment they are written while
+`instance` keeps stating what the engine allocated.
 
 **7. The dashboard, in the Tauri shell — [agent]**
 Goal: the surface Simon described, built from `packages/ui`, in a window that
@@ -1438,6 +1492,59 @@ it on a model a turn is streaming through and read the refusal rather than a
 killed stream.
 Put the two windows side by side on the same appearance: the title bars, the
 glass and the controls must read as one product.
+
+*Found while building phase 11, 2026-09-08:* **the dashboard renders inside
+`.hs-shell`, and that one class is the whole of slice 6's finding.** Every
+token `hs-glassbtn`, `hs-menu` and the settings rows read is defined on
+`.hs-shell` and on nothing else, and `MenuSurface` measures its anchor against
+`closest('.hs-shell')`, so a `SettingsSelect` under a bare `.hs-app` painted
+unstyled and anchored nowhere. `packages/ui` has no defect: the shell's root
+carries `hs-shell` inside `ThemeRoot` exactly as the client's `Shell.tsx` does,
+and the four glass layers, the 42px bar, the nav column and the inner window
+pane are the client's own recipe. A select at the very foot of a scrolled page
+still opens under the fold, which the client's settings pages do too.
+**Five things this window needed that no table names.** *One,* the Loaded
+page's pin has to write somewhere:
+`POST /local/models/{publisher}/{model}/pin` takes `{ pinned }` and writes the
+flag into the model's own `model.json`. *Two,* `GET /local/host` states
+`modelsDir`, because My models shows each row's disk path and deriving it in a
+surface would be inventing what `library::dir` already decides. *Three,*
+`instance` gains `idleSeconds`, null while a request is streaming through the
+model: the keep-alive counts from the moment the last request ended, the row
+carried no such number, and a countdown drawn from `loadedAt` would be a
+measurement we do not have. *Four,* `/local/settings` gains `jit` and nothing
+else, though D7's table also names a port, autostart and the engine selection:
+the engine selection is the Runtime page's own control, and a port or an
+autostart setting no page in D12 reaches would be the stub rule 2 forbids —
+each lands with the surface that needs it. *Five,* Tauri's window commands are
+ACL-gated, so the shell gains its first capability file,
+`apps/inference/shell/capabilities/dashboard.json`
+(`core:window:allow-start-dragging|minimize|toggle-maximize|is-maximized|hide`);
+`inference_token` never needed one because an application's own commands are
+not gated.
+**The tray menu was inert, and nothing said so.** `refresh_tray` replaced the
+menu every three seconds, and replacing a menu a user has open closes it and
+leaves the item under the pointer dead — so the tray's Open and Quit did
+nothing whenever the pointer arrived more than three seconds after the last
+rebuild, which is nearly always. The rebuild now runs only where the text
+changed and stands back for fifteen seconds after any tray icon event, because
+Windows raises an event for a menu that opens and none for one that closes.
+`show_window` unminimizes before it shows, which is 08-9's finding.
+**The library re-reads itself on the sweeper's tick**, so a model dropped into
+`models/<publisher>/<name>/` by hand appears with no restart, and the scan
+tolerates a leading byte order mark, which is what a Windows editor writes in
+front of a hand-written `model.json`. A record whose files are deleted by hand
+stays as an `absent` row until the next start: the same re-read carries a
+cancelled pull's row, which must survive so its download can be resumed.
+**The Hugging Face token rides every request to Hugging Face**, not only a
+gated one — a public search and a public listing answer the same either way,
+including with a token that is not valid. **`packages/ui` gains one component**,
+`ShellToggle`: the settings switch on its own, for a row whose shape is not a
+settings row, and `ToggleRow` draws it now. The dashboard's own line to the
+daemon refetches when an event stream opens as well as on every frame, which is
+what stops a window that painted before the daemon's listener from sitting on
+"Waiting for the local daemon…", and it re-reads `/local/appearance` every five
+seconds, so a scheme or colourway chosen in the client reaches this window too.
 
 **9. Vision for a text-only primary — [agent]**
 Goal: Simon's Bionic idea, honestly rendered.
@@ -1554,6 +1661,19 @@ requirement runs a turn on the model the resolver picked, the transcript names
 that model, and a turn on a cloud upstream shows the upstream's own provider id
 on the turn and the cloud mark in the chip.
 
+*Found while building phase 11, 2026-09-08:* `hearthd` already carried no
+`ProviderDecl`, no `cloud_chat`, no `POST /control/provider/key` and no
+`/local/providers*` route, and `contract.rs` no mirror of either deleted shape,
+so this slice changed no Rust and needed no engine build. No bundled app, no
+example and Ash declared `models` or `providers` either, so the deletion reached
+only `packages/contract`, `packages/app-sdk` and the enable card. Two strays went
+with them: `disclosures.models` in `app.schema.json`, an entry `AppDisclosures`
+has no field for, and the enable card's byte formatter, which only the deleted
+model line used. The archive's §10 sentence stays as it stands — nothing is
+written back into `docs/archive/` — and its supersession is what D13, D14 and
+category 02 record. The cloud half of the verification waits on 02-6: no upstream
+record can be added until the registry serves one.
+
 **13. Tier bundles — [agent]**
 Goal: what a first run actually downloads.
 Changes: `catalog.json` gains three tiers keyed on what the survey measures —
@@ -1571,6 +1691,34 @@ its byte total, pulls it with progress, and reaches a first reply without a
 manual step; a machine with 6 GB of device memory is offered the small tier and
 no image model; the Linux guest, whose usable memory is what the hypervisor was
 given, reports the tier that memory earns.
+
+*Found while building phase 11, 2026-09-08:* six things this slice settled.
+**One,** `catalog.json`'s `tier` field is replaced by `tiers`, a map from tier
+name to the curated ids that tier offers; the release file states the three
+lists and states no tier of its own, because the tier is a fact about the
+machine, surveyed at every start, and a constant in the release would be a
+second answer to the same question. **Two,** the memory the tier is keyed on is
+the largest single device the selected text engine's `--list-devices` reports —
+this desktop's Vulkan row says 10267 MiB — and the thresholds are read as
+binary units: under 8 GiB small, 8 to 16 GiB mid, above 16 GiB large. A machine
+whose engine lists no device measures nothing and takes the small tier, which
+is what a CPU-only box earns rather than an invented number. **Three,**
+`GET /control/models` gains `tierBytes` beside `tier`: D6's document carries the
+tier's name and this slice asks the route to report its byte total, which is the
+sum of the tier's rows on this machine. **Four,** the pull is one of slice 5's
+per-model jobs for each row of the tier, run one row after another, and not a
+tier form on `POST /local/models/pull`: a tier is a set of separate models, each
+its own file set, and the route's `{ catalogue: id }` form already pulls one.
+`pull` splits into the spawn a caller gets and the `pull_row` the tier awaits.
+**Five,** the first run this slice fills is an empty library: with no `model.json`
+anywhere under `models/`, the daemon downloads its tier before anything asks for
+a model, so a fresh install needs no manual step and an install that already
+holds models is never re-fetched. A user who deletes every model has an empty
+library and is offered the tier again at the next start. **Six,** the tier drops
+a row whose engine kind this install has no engine for, reading the same
+installed-engine list the `engine_absent` row state reads, so the image model is
+absent from the tier on a platform whose engine table has no image row rather
+than being offered and refused.
 
 **14. macOS and Linux — [agent]**
 Goal: the daemon stops being Windows-only. Both platforms are **built blind from

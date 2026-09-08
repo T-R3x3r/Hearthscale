@@ -70,15 +70,23 @@ pub enum CatalogModelState {
     Unavailable,
 }
 
-/// What the engine allocated for a loaded model; present only while it is
-/// loaded.
+/// What the engine allocated for a loaded model, and the load settings it
+/// was asked for; present only while it is loaded. A setting no layer of
+/// the resolution order stated is absent, because the value is the
+/// engine's own and this daemon does not know it.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelInstance {
     pub context_length: u32,
-    pub flash_attention: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu_offload: Option<crate::load::GpuOffload>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flash_attention: Option<bool>,
     pub loaded_at: u64,
     pub keep_alive_seconds: u64,
+    /// Seconds since the last request through this model ended, which is
+    /// what the keep-alive counts; null while one is streaming through it.
+    pub idle_seconds: Option<u64>,
     pub pinned: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tokens_per_second: Option<f64>,
@@ -129,6 +137,7 @@ pub struct CatalogModel {
 pub struct ModelCatalog {
     pub catalog_version: String,
     pub tier: String,
+    pub tier_bytes: u64,
     pub vision_model: Option<String>,
     pub models: Vec<CatalogModel>,
 }

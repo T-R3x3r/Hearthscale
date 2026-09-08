@@ -1,6 +1,15 @@
 {
-  "catalogVersion": "2026-09-07",
-  "tier": "dev",
+  "catalogVersion": "2026-09-08",
+  "tiers": {
+    "small": ["hearthscale/qwen3-0.6b", "hearthscale/qwen3-4b"],
+    "mid": ["hearthscale/qwen3-0.6b", "hearthscale/qwen3-4b", "ggml-org/qwen2.5-vl-3b"],
+    "large": [
+      "hearthscale/qwen3-0.6b",
+      "hearthscale/qwen3-4b",
+      "ggml-org/qwen2.5-vl-3b",
+      "stable-diffusion-v1-5/sd-1-5"
+    ]
+  },
   "models": [
     {
       "id": "hearthscale/qwen3-4b",

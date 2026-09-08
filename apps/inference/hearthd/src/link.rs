@@ -10,8 +10,8 @@ use sha2::{Digest, Sha256};
 
 use crate::paths;
 
-pub fn api_base() -> String {
-    std::env::var("HEARTHSCALE_API").unwrap_or_else(|_| "https://app.hearthscale.com".into())
+fn api_base() -> Result<String> {
+    std::env::var("HEARTHSCALE_API").context("HEARTHSCALE_API names the account service")
 }
 
 fn token_file() -> std::path::PathBuf {
@@ -47,6 +47,30 @@ struct CompleteResponse {
     device_token: Option<String>,
 }
 
+/// The account's listing: the name the row belongs to, and every device on it.
+#[derive(Serialize, Deserialize)]
+pub struct Directory {
+    pub account: DirectoryAccount,
+    pub devices: Vec<DirectoryDevice>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct DirectoryAccount {
+    pub name: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectoryDevice {
+    pub endpoint_id: String,
+    /// Which of a machine's two identities the row names: `platform` or
+    /// `inference`.
+    pub kind: String,
+    pub name: String,
+    #[serde(rename = "self")]
+    pub is_self: bool,
+}
+
 /// Start a link, open the approval page in the browser, poll to completion,
 /// persist the token. Returns the approval URL immediately via the callback
 /// so the caller can surface it while polling continues.
@@ -55,7 +79,7 @@ pub async fn link(
     key: &iroh::SecretKey,
     on_url: impl FnOnce(String),
 ) -> Result<()> {
-    let base = api_base();
+    let base = api_base()?;
     let endpoint_id = key.public().to_string();
     let name = hostname();
 
@@ -68,6 +92,7 @@ pub async fn link(
         .post(format!("{base}/api/link/start"))
         .json(&serde_json::json!({
             "endpointId": endpoint_id,
+            "kind": "inference",
             "name": name,
             "codeChallenge": challenge,
         }))
@@ -120,7 +145,7 @@ pub async fn link(
 
 /// The account's device list, fetched with the stored token. A 401 means the
 /// device was unlinked remotely: the stale token is forgotten on the spot.
-pub async fn directory(http: &reqwest::Client) -> Result<serde_json::Value> {
+pub async fn directory(http: &reqwest::Client) -> Result<Directory> {
     let Some(stored) = stored_token() else {
         bail!("not linked");
     };

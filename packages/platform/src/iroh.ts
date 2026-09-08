@@ -196,26 +196,42 @@ export class IrohListener {
 type DialUp =
   | { t: 'ready'; endpointId: string; addr: IrohAddr }
   | { t: 'dialed' }
-  | { t: 'dial-failed'; message: string }
+  | { t: 'dial-failed'; message: string; closeReason?: string }
   | { t: 'pdata'; proxyId: number; chunk: Buffer }
-  | { t: 'pend'; proxyId: number };
+  | { t: 'pend'; proxyId: number }
+  | { t: 'pfail'; proxyId: number; message: string; closeReason?: string };
+
+/** A dial that did not reach the peer. `closeReason` carries the peer's
+ *  own close code and reason where it sent one, and is null where the
+ *  connection never opened; each caller words its own card from it,
+ *  because one program's refusal reads nothing like another's. */
+export class DialFailed extends Error {
+  constructor(
+    message: string,
+    readonly closeReason: string | null,
+  ) {
+    super(message);
+    this.name = 'DialFailed';
+  }
+}
 
 export interface IrohDialerOptions {
   /** The surface's own paired ed25519 secret, hex. */
   secretKey: string;
   /** The remote platform's address, from its pairing ticket. */
   remote: IrohAddr;
-  /** The ALPN of what is dialed; defaults to the platform's. A remote
-   *  `hearthd` engine speaks its own. */
-  alpn?: string;
+  /** The ALPN of what is dialed: the platform's for a remote surface,
+   *  `hearthd`'s own for a remote engine. */
+  alpn: string;
   workerPath?: string;
 }
 
 /**
- * The desktop's loopback proxy (§6.5): dials a remote platform over iroh
- * and pipes each socket of a local TCP listener through one outbound
- * bi-stream. The renderer's HTTP client needs no change — its base URL
- * becomes `http://127.0.0.1:<port>` and every request rides iroh.
+ * The loopback proxy (§6.5): dials a remote platform or a remote engine
+ * over iroh and pipes each socket of a local TCP listener through one
+ * outbound bi-stream. The HTTP client on this side needs no change — its
+ * base URL becomes `http://127.0.0.1:<port>` and every request rides
+ * iroh. The endpoint it binds advertises no ALPN and accepts nothing.
  */
 export class IrohDialer {
   private readonly worker: Worker;
@@ -223,6 +239,7 @@ export class IrohDialer {
   private server: NetServer | null = null;
   private nextProxy = 1;
   private readonly sockets = new Map<number, Socket>();
+  private peerClose: string | null = null;
 
   constructor(private readonly options: IrohDialerOptions) {
     const worker = workerOf(options.workerPath);
@@ -230,7 +247,7 @@ export class IrohDialer {
       workerData: {
         mode: 'dial',
         secretKey: options.secretKey,
-        ...(options.alpn && { dialAlpn: options.alpn }),
+        dialAlpn: options.alpn,
         irohFrom: worker.irohFrom,
       },
     });
@@ -253,11 +270,8 @@ export class IrohDialer {
         resolveReady();
         return;
       case 'dial-failed':
-        rejectReady(
-          new Error(
-            `the platform is not reachable on this network; open it on the platform machine and pair again (${msg.message})`,
-          ),
-        );
+        this.peerClose = msg.closeReason ?? null;
+        rejectReady(new DialFailed(msg.message, this.peerClose));
         return;
       case 'pdata':
         this.sockets.get(msg.proxyId)?.write(Buffer.from(msg.chunk));
@@ -265,7 +279,20 @@ export class IrohDialer {
       case 'pend':
         this.sockets.get(msg.proxyId)?.end();
         return;
+      case 'pfail':
+        // The stream died, so the proxied socket dies with it and the
+        // request on this side fails at once instead of waiting out its
+        // own deadline.
+        this.peerClose = msg.closeReason ?? null;
+        this.sockets.get(msg.proxyId)?.destroy();
+        return;
     }
+  }
+
+  /** The peer's own close code and reason from the last dial or stream
+   *  that died, or null while nothing has closed. */
+  closeReason(): string | null {
+    return this.peerClose;
   }
 
   /** Binds the local proxy and returns its `127.0.0.1:<port>` base URL. */

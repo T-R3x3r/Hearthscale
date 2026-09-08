@@ -60,12 +60,6 @@ export interface AppEntry {
   context?: string;
 }
 
-export interface ModelInfo {
-  id: string;
-  contextLength: number;
-  location?: 'local' | 'cloud';
-}
-
 export interface AskRequest {
   kind: string;
   facts: Record<string, JsonValue>;
@@ -206,11 +200,6 @@ export interface AppContext {
   call(
     handler: (name: string, body: JsonValue, caller: Principal) => Promise<JsonValue>,
   ): Promise<Disposer>;
-  models: {
-    complete(req: Record<string, JsonValue>): Promise<{ requestId: string }>;
-    cancel(requestId: string): Promise<void>;
-    list(): Promise<ModelInfo[]>;
-  };
   files: {
     read(h: FileHandleRef, opts?: { page?: number }): Promise<ReadResult>;
     bytes(h: FileHandleRef, r?: { offset: number; length: number }): Promise<Uint8Array>;

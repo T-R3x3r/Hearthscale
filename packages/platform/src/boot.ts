@@ -10,6 +10,7 @@ import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { IROH_ALPN, PLATFORM_API } from '@hearthscale/contract';
 import { SessionLogStore } from '@hearthscale/agent';
+import { AccountClient } from './account.ts';
 import { AppSupervisor } from './apps.ts';
 import { AuthorityLog } from './authority.ts';
 import { ConsentBroker } from './consent.ts';
@@ -49,6 +50,10 @@ export interface PlatformOptions {
   /** The forked app-host entry (`packages/platform/host/app-host.cjs`),
    *  resolved by the embedder because bundlers move files. */
   appHostPath: string;
+  /** The per-turn MCP server a subscription's child is told to start
+   *  (`packages/platform/host/codex-bridge.cjs`), resolved by the
+   *  embedder for the same reason. */
+  codexBridgePath: string;
   /** Where the shipped first-party app folders live; each is installed
    *  into `<data>/apps/<id>` from here. `registry.json` beside them is the
    *  seed catalogue. */
@@ -185,14 +190,15 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     const bus = new EventBus();
 
     // Every provider the machine can reach, merged into one catalogue.
-    // A paired engine (§10) is dialled over iroh and reached through a
-    // loopback proxy, so its adapter is a plain HTTP client like this
-    // machine's own.
-    const engineDialers: IrohDialer[] = [];
+    // A paired engine (§10) is dialled over iroh by its endpoint id
+    // alone — no relay URL, no address, and none stored — and reached
+    // through a loopback proxy, so its adapter is a plain HTTP client
+    // like this machine's own.
     const inference = new ProviderRegistry({
       dataRoot,
       secrets: options.secrets,
       emit: (event) => bus.emit(event),
+      codexBridgePath: options.codexBridgePath,
       dial: async (endpointId) => {
         const dialer = new IrohDialer({
           secretKey: await ensureIrohSecret(),
@@ -200,8 +206,13 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
           alpn: IROH_ALPN,
           ...(options.irohWorkerPath && { workerPath: options.irohWorkerPath }),
         });
-        engineDialers.push(dialer);
-        return dialer.listen();
+        try {
+          const baseUrl = await dialer.listen();
+          return { baseUrl, closeReason: () => dialer.closeReason(), close: () => dialer.close() };
+        } catch (e) {
+          await dialer.close();
+          throw e;
+        }
       },
     });
     await inference.init();
@@ -354,6 +365,16 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       addr: () => irohAddr,
     });
 
+    // The account's link client. It signs with the same iroh secret the
+    // listener binds, so a platform that has never bound one still has a
+    // stable identity, and the keychain stays behind one reader.
+    const account = new AccountClient({
+      secrets: options.secrets,
+      irohSecret: ensureIrohSecret,
+      authority,
+      log: (m) => void localLog.write('account', 'info', m),
+    });
+
     const server = await startServer({
       apps,
       inference,
@@ -375,6 +396,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       connectors,
       sandbox,
       pairing,
+      account,
       scheduler,
       market,
       accepting: () => accepting,
@@ -483,10 +505,11 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       // Phase 2: the running turns finish. The listener and its event
       // stream stay up through it, so a surface can watch the count fall.
       const stillRunning = await server.drain(drainMs, onDraining);
-      // Phase 3: teardown.
+      // Phase 3: teardown. A link in flight ends with the process: the
+      // link id is spent and the token is never collected.
+      account.cancel();
       if (iroh) await iroh.close();
-      inference.close();
-      for (const dialer of engineDialers) await dialer.close();
+      await inference.close();
       await server.close();
       await apps.closeAll();
       await connectors.closeAll();

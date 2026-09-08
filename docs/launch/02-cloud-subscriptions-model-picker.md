@@ -1907,6 +1907,58 @@ set it back. Turn on Require Authentication in LM Studio, press **Check again**,
 and read `unauthenticated` with that message; paste the token on the row and
 confirm the models return and a turn runs.
 
+*Found while building phase 11, 2026-09-08:* **Ollama is not installed on this
+machine, so the first step could not be taken and the fourth unverified item
+stands.** `GET /api/ps` and `POST /api/show` were not called against a running
+Ollama, so nothing here establishes whether a loaded instance reports its
+window. The conservative design therefore ships unchanged: Ollama's window is
+the record's stated number, its cards are listed disabled until the user states
+one, and the **Context window** field on the Ollama row and the paragraph under
+discovery that defends it both stay. The `ollama` kind, its `/api/version`
+probe, its `/api/tags` plus `/api/show` catalogue and its capability mapping are
+built from this plan and the research digest, and no arm of them ran against a
+real Ollama. The LM Studio half was verified end to end on LM Studio 0.4.21.
+
+*Found while building phase 11, 2026-09-08:* **A runtime's parameter string is
+not on every row.** LM Studio states `params_string: null` on an embedding row —
+`text-embedding-nomic-embed-text-v1.5` carries none while `qwen/qwen3-vl-4b`
+carries `"4B"` — so the confirmation the first step asks for holds for chat rows
+and not for the whole catalogue. That costs nothing: an embedding card is never
+a chat card, and the strength gate reads chat cards alone.
+
+*Found while building phase 11, 2026-09-08:* **A 401 names LM Studio's setting
+only on an LM Studio row.** The message a runtime's 401 leaves is
+"LM Studio's Require Authentication is on. Paste the token from LM Studio's own
+settings on this row." on an `lmstudio` record, and the upstream's own words on
+an `ollama` one, because naming another program's setting on Ollama's row would
+point the user at software that row is not about.
+
+*Found while building phase 11, 2026-09-08:* **The Require Authentication arm
+could not be turned on.** LM Studio 0.4.21 exposes that setting in neither
+`lms server start` nor `.lmstudio/.internal/http-server-config.json`, and this
+session cannot drive its window, so the arm ran against a scratch endpoint that
+demands a bearer and proxies to LM Studio: the row read `unauthenticated` with
+the message above, the pasted token went to `provider:lmstudio`, the models
+returned and a turn ran. LM Studio's own switch is still unexercised.
+
+*Found while building phase 11, 2026-09-08:* **A failed probe keeps the last
+probe's cards**, as an engine record's lost stream already does, because "the
+section is visible, disabled and carrying the message rather than erroring or
+vanishing" is only true of a row that still has rows to draw. `PATCH` and
+**Check again** still drop them first, since a base URL that moved points at
+another library.
+
+*Found while building phase 11, 2026-09-08:* **The ring's measured-window rule
+is not built, so its half of this verification could not be read.** The
+composer's ring draws from `ModelCard.contextTokens` alone
+(`ChatView.tsx:1007-1023`), so it appears on the first turn of a card whose
+window is the user's estimate, and nothing writes a turn's `usage.promptTokens`
+back onto the card. What this slice did confirm is the runtime's own half: the
+first turn ran on the stated 6000, both turns reported a real `usage`, and the
+probe after LM Studio's just-in-time load read the loaded instance's 8192 onto
+the card. The rule and the card correction belong to the picker section and
+slice 2's change list, and both are unbuilt.
+
 **5. The Providers page becomes read-write.** `[agent]`
 
 Goal: the user can add, check and remove a provider and set the role defaults.
@@ -1978,6 +2030,40 @@ at a model the maintained table carries and confirm its card reports the count;
 point it at one the table does not carry and confirm the card reports none.
 Remove the provider and confirm the keychain entry is gone (Credential Manager).
 
+*Found while building phase 11, 2026-09-08:* **No cloud account exists on this
+machine, so no arm ran against a vendor.** What stood in for one is this
+machine's own engine, which serves the OpenAI-compatible routes behind a bearer
+token: a record pointed at `http://127.0.0.1:7283/v1` with that token wrote it
+to `provider:local-router`, raised four cards from `GET /models`, and streamed a
+turn that the entry records as `"inference": "local-router"`. Every field a
+vendor would have reported — the window, the two toggles, the count — comes from
+the record and the table either way, so the adapter is exercised whole; what is
+untested is one vendor's own dialect of error body and nothing else.
+
+*Found while building phase 11, 2026-09-08:* **A 400 on a request that carried
+tool definitions is what raises `tools_unsupported`.** The endpoint answers in
+its own vocabulary, so the status carries the classification where the body does
+not: `context_length_exceeded` in the body gives `context_overflow`, 401 and 403
+give `upstream_auth`, 429 gives `upstream_rate_limit`, 5xx gives
+`upstream_unavailable`, and a 400 on a request that carried `tools` gives
+`tools_unsupported`. Nothing the user typed is edited by any of them, so a 400
+that was really a wrong model id costs only the wording of a refusal that would
+have happened anyway.
+
+*Found while building phase 11, 2026-09-08:* **A record's own words reach its row
+even when its status does not move.** `tools_unsupported` leaves the record
+`ready`, so the `provider/changed` event now fires on a changed `message` as
+well as a changed status; without it the page would draw the user's claim with
+no answer beside it.
+
+*Found while building phase 11, 2026-09-08:* **`location` is read from the base
+URL's host for every kind that has one**, which is what makes the loopback arm
+of this slice differ from the cloud arm. One scratch endpoint registered twice —
+once by a host name and once by `127.0.0.1` — proved the whole rule in one pass:
+the first record's cards read `cloud`, drew the cloud mark and raised the core
+`turn` layer naming the provider; the second's read `local`, drew the laptop
+mark and raised none.
+
 **7. Codex, text only.** `[blocked: the codex CLI installed and signed in]`
 
 Goal: a ChatGPT subscription answers a turn.
@@ -2011,6 +2097,59 @@ stop mid-stream and confirm the turn ends and the next turn still works on the
 same child. Point a schedule at that session and confirm the scheduled turn is
 refused in words rather than run.
 
+*Found while building phase 11, 2026-09-08:* the three inferred items, read out
+of `codex app-server generate-json-schema --out <dir>` on codex-cli 0.153.4 (the
+command takes `--out` and writes one file per type, plus `v1/` and `v2/`
+subfolders). **The turn methods are `turn/start`, `turn/steer` and
+`turn/interrupt`**, and a thread is opened with `thread/start`. **A turn's
+`input` is `UserInput[]` and carries the user's side only** — `text`, `image`,
+`localImage`, `audio`, `localAudio`, `skill`, `mention` — so it cannot hold a
+system prompt, a prior assistant message or a tool result. The rest of a model
+view has two other homes, and both were verified against the live binary: the
+system prompt is `thread/start`'s `developerInstructions`, and every message
+before the newest goes through **`thread/inject_items`**, whose `items` are
+"raw Responses API items to append to the thread's model-visible history" —
+`{ type: 'message', role, content: [{ type: 'input_text' | 'output_text', text }] }`.
+A turn started that way answered from the injected history, so a Codex turn does
+take a full model view and the slice stands. **The cancel method is
+`turn/interrupt { threadId, turnId }`**; the thread is then closed with
+`thread/unsubscribe { threadId }` and the child survives. Streaming is
+`item/agentMessage/delta { delta }`, the turn ends on `turn/completed` carrying
+`turn.status` and a `TurnError` whose `codexErrorInfo` is the closed set the
+adapter maps to `InferenceErrorCode`, and `thread/tokenUsage/updated` carries
+`last.inputTokens`.
+
+*Found while building phase 11, 2026-09-08:* **the Windows binary rule needs one
+more step than the adapter design states.** Node refuses to spawn a `.cmd` or
+`.bat` without a shell — it raises `EINVAL` — so resolving `codex` against
+`PATHEXT` and spawning the resolved absolute path is not enough on Windows,
+where the npm install puts `codex.cmd` on PATH. The resolved absolute path is
+run under `%ComSpec% /d /s /c`, which is still an absolute path and still not
+`shell: true`: nothing is looked up by name and no argument is parsed by a
+shell. On macOS and Linux the resolved path is spawned directly, as stated.
+
+*Found while building phase 11, 2026-09-08:* `model/list` **does** report
+`inputModalities` (`["text","image"]` on every current row), which the adapter
+design assumed a hosted list never carries. The maintained model table stays the
+source for a Codex card's `vision`, as decided; the finding is recorded because
+it is a vendor-published fact a later slice could read instead of maintaining.
+
+*Found while building phase 11, 2026-09-08:* a Codex card states
+`vision: false` outright rather than reading the maintained table's `vision`.
+The adapter maps a model view onto text input items only, so a card that
+claimed to read images would be handed content parts it cannot send. That is
+what the model table's own paragraph already implies — "no `vision`, which costs
+a card nothing, because an image is described before the turn instead" — and it
+is what makes this slice text-only. `params` still comes from the table, and no
+current Codex model id is in it, so no Codex card carries a count.
+
+*Found while building phase 11, 2026-09-08:* the Providers page section
+describes the Subscriptions row without a **Context window** field, while the
+adapter design says "a Codex card's window is the record's stated
+`contextTokens` and the row on the Providers page asks for it". Without the
+field every Codex card states no window and is never offered, so the row carries
+the same **Context window** field the runtime and cloud rows carry.
+
 **8. The subscription tool bridge.** `[blocked: the codex CLI installed and signed in]`
 
 Goal: a subscription model can call Hearthscale's tools, so Ash can use it.
@@ -2028,6 +2167,115 @@ card appears in the transcript with the resolved absolute path, that Allow
 returns the content, and that Deny returns a refusal the model works with. Ask
 it to run a shell command and confirm the Hearthscale `bash` tool runs it under
 the sandbox, not Codex's own executor.
+
+*Found while building phase 11, 2026-09-08:* **a thread does take an MCP server
+configuration, so the slice stands.** `thread/start` carries `config`, an
+object the schema types as free-form (`"additionalProperties": true`), which the
+CLI overlays on `~/.codex/config.toml` for that thread alone; `mcp_servers` in it
+is honoured. Against codex-cli 0.153.4 a server named there started
+(`mcpServer/startupStatus/updated` reached `ready`), its tools were registered
+on the thread (`mcpServerStatus/list { threadId }` listed them by name), a
+client call through `mcpServer/tool/call` reached the process, and a turn's own
+model called them. `config/read` answers with the whole configuration document,
+including the `mcp_servers` and `plugins` tables the user's own file fills, so
+the adapter can name every one of them.
+
+*Found while building phase 11, 2026-09-08:* **the shape of the bridge.** The
+MCP server is `packages/platform/host/codex-bridge.cjs`, a host entry beside
+`app-host.cjs`, started by the Codex child with `process.execPath` and threaded
+to the platform as `PlatformOptions.codexBridgePath` because bundlers move
+files. It holds no tools: `packages/platform/src/codex/bridge.ts` opens one
+loopback listener per subscription and mints a token per turn, the child is
+given both in its environment, and it asks the platform for the turn's tool
+definitions and hands every call back. **A call closes the model call rather
+than being answered inside it**, which is what keeps the gate in one place: the
+adapter yields it to the agent loop as `delta.toolCalls` with
+`finishReason: 'tool_calls'` and returns, the loop gates and runs it exactly as
+for every other provider, and the request that carries the `tool` message back
+settles the waiting call and reads on down the same Codex turn. So the consent
+card, the grant, the deny-read ask, the sandbox, the transcript's tool rows and
+the authority log are the ones already built, and none of them knows a
+subscription is on the other side. A turn's surface is gone when the turn ends,
+and anything still waiting is refused.
+
+*Found while building phase 11, 2026-09-08:* **the bridge does not use
+`@modelcontextprotocol/sdk`.** A host entry is plain CommonJS with no import
+beyond Node core, as `app-host.cjs` states, because it must start unchanged from
+the bundled daemon, the dev runner and the Electron main process — and in a
+packaged build `packages/platform/host` is copied out beside the archive with no
+resolvable `node_modules`. The server half of MCP that a tool surface needs is
+`initialize`, `ping`, `tools/list` and `tools/call` over newline-delimited
+JSON-RPC, which is the whole file. The dependency stays where it is already
+used: `connectors.ts`, the client half.
+
+*Found while building phase 11, 2026-09-08:* **denying the vendor's approvals is
+not enough to make its process execute nothing, and not enough for the bridge to
+be used at all.** The user's own `~/.codex` carries MCP servers and plugins, and
+the CLI carries its own shells; with them present the model reached for
+PowerShell and its `node_repl` server, and when those were refused it asked the
+user to paste the file rather than calling a tool of ours. So each thread's
+`config` also switches off every MCP server and every plugin `config/read`
+names, `apps._default`, and the vendor features that let its process act on this
+machine — `shell_tool`, `unified_exec`, `view_image`, `hooks`, `browser_use` and
+its two companions, `computer_use`, `in_app_local_automation`. The approval
+denials stay as the backstop for anything a later version adds. With the shells
+gone the same model called the bridge's tools on the same prompt.
+
+*Found while building phase 11, 2026-09-08:* **a tool call on the bridge is put
+to the client as `mcpServer/elicitation/request`**, whose `_meta` names it
+(`codex_approval_kind: "mcp_tool_call"`), and refusing it blocks the call before
+it reaches the gate. `approvalPolicy`'s granular form does not stop it. So the
+adapter answers that one request with `accept` when `serverName` is the bridge's
+and `decline` otherwise: the call it names has already been gated by
+Hearthscale, and asking a second time in the vendor's own words is the wrong
+question in the wrong place.
+
+*Found while building phase 11, 2026-09-08:* **the system prompt is the thread's
+`baseInstructions`, not its `developerInstructions`**, which corrects the note
+beside slice 7. As developer instructions it sits under the vendor's own
+coding-agent prompt, and the model answered out of that prompt — "outside the
+workspace", "from this sandbox" — instead of using the tools it held. The agent
+running is Hearthscale's, so its prompt is the thread's base prompt, and the
+four blocks the vendor prepends of its own accord are off with it:
+`include_environment_context`, `include_permissions_instructions`,
+`include_collaboration_mode_instructions` and `include_apps_instructions`. Each
+thread also runs in an empty directory of the platform's own making rather than
+the OS temp path, so nothing of the user's is under the agent's cwd.
+
+*Found while building phase 11, 2026-09-08:* **a session that ran tools carries
+them into its next turn as Responses API items.** `thread/inject_items` takes
+`function_call` and `function_call_output` beside `message`, so an assistant
+message with `toolCalls` and the `tool` message answering it inject in the
+vocabulary the history is already in; without that a second turn on a session
+that used a tool could not start at all.
+
+*Found while building phase 11, 2026-09-08:* **a read raises a consent card only
+inside the deny-read set.** A path outside the app's granted root is refused by
+the file kit itself ("… is outside the granted root …") and never reaches an
+ask, and a path inside it is read silently, which is the skip. So this slice's
+first arm ran against `~/.aws`, a deny-read root: the card carried the resolved
+absolute path with `denyRead: true`, Allow returned the file's text and the
+model answered from it, and Deny left `The user did not consent to this call.`,
+which the model worked with by asking the user for consent rather than stopping.
+
+*Found while building phase 11, 2026-09-08:* **`model/list` offers a model the
+account may not run.** Part-way through this slice every turn on
+`codex/gpt-5.4-mini` began ending with a 400 and the upstream's own words — "The
+'gpt-5.4-mini' model is not supported when using Codex with a ChatGPT account" —
+while `model/list` went on listing the row and `gpt-5.5` went on answering. The
+turn ends visibly with that sentence on the assistant entry, which is what plan
+01 slice 3's structured errors already do, so nothing here is a defect; the fact
+worth recording is that a subscription's catalogue is what the CLI offers, not
+what the account may run, and no probe of ours can tell the two apart.
+
+*Found while building phase 11, 2026-09-08:* **the model reaches for the file
+tools on a vague prompt and needs a direct one for the shell.** "Run the shell
+command `ls -la`" was answered with "I can't run shell commands in this chat"
+although `bash` was registered on the thread, while "Use your bash tool to run:
+ls -la" called it at once. The call ran under Hearthscale's sandbox — the
+listing is owned by `srt-sandbox` — with the consent row `by: sandbox`, which is
+the quiet-sandbox rule, and the reluctance is the model's own rather than
+anything the bridge does.
 
 ## Open questions for Simon
 

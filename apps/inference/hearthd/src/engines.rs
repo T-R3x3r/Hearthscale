@@ -110,6 +110,23 @@ pub struct Device {
     pub free_mib: u64,
 }
 
+/// The device memory a tier is measured against: the largest single
+/// device the selected text engine lists, in MiB. A machine whose engine
+/// lists no device has none, and takes the smallest tier.
+pub fn usable_device_mib(devices: &[Device]) -> u64 {
+    devices.iter().map(|d| d.total_mib).max().unwrap_or(0)
+}
+
+/// The tier that much device memory earns: `small` under 8 GiB, `mid` from
+/// 8 to 16 GiB, `large` above it.
+pub fn tier(usable_mib: u64) -> &'static str {
+    match usable_mib {
+        mib if mib < 8 * 1024 => "small",
+        mib if mib <= 16 * 1024 => "mid",
+        _ => "large",
+    }
+}
+
 pub struct Engines {
     pub rows: Vec<EngineRow>,
     /// Engine kind → `<name>@<build>`.
@@ -455,13 +472,22 @@ pub async fn install(
     let dir = dir(spec);
     std::fs::create_dir_all(&dir)?;
     let mut done_before = 0u64;
+    // An engine pack is installed in one act; nothing cancels it part-way.
+    let never = std::sync::atomic::AtomicBool::new(false);
     for asset in &spec.assets {
         let name = asset.url.rsplit('/').next().unwrap_or("engine.zip");
         let archive = dir.join(name);
         let part = archive.with_extension("part");
-        crate::download::fetch(client, &asset.url, &archive, &part, &asset.sha256, |got| {
-            progress(done_before + got)
-        })
+        crate::download::fetch(
+            client,
+            &asset.url,
+            &archive,
+            &part,
+            &asset.sha256,
+            None,
+            &never,
+            |got| progress(done_before + got),
+        )
         .await
         .with_context(|| format!("downloading {name}"))?;
         done_before += asset.bytes;

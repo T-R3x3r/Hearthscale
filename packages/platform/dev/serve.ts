@@ -18,6 +18,7 @@ const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const platform = await startPlatform({
   secrets: new FixedSecretStore('dev'),
   appHostPath: join(packageRoot, 'host', 'app-host.cjs'),
+  codexBridgePath: join(packageRoot, 'host', 'codex-bridge.cjs'),
   bundledDir: join(packageRoot, '..', '..', 'bundled'),
   uiDir: join(packageRoot, '..', 'ui', 'dist'),
   dev: true,

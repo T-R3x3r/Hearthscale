@@ -1126,6 +1126,22 @@ relay URL and no direct addresses, on ALPN `hearthscale/contract/0`.
 the dial reaches `hearthd`'s `/hello`. If (b) fails, the directory row must
 carry a relay URL and the design changes here, before any code.
 
+*Found while building phase 11, 2026-09-08:* both facts hold. The keychain's
+`iroh-secret` derives
+`510328d2fe842d276e9fec4c99b7a7f364c88c80aeba9fbb043c6a9fe0b79db8` identically
+through `node:crypto` and through `@number0/iroh`'s `SecretKey.public()`, in 64
+lowercase hex characters, and a signature over `hearthscale-link:…` verifies
+against the OKP JWK the api builds from that id. The dial connected to
+`hearthd` in ~50 ms with `relayUrl` null and `directAddresses` empty and
+`POST /hello` answered `{"contractVersion":"0.1.0"}`, so **the directory row
+needs no relay URL and no address**. `hearthd`'s ALPN is
+`hearthscale/contract/0` exactly as written (`contract.rs:13`, `IROH_ALPN`).
+Two facts slice 6 needs: the Node binding's `EndpointId.toString()` documents
+itself as "Base32 string form" in `index.d.ts` and returns lowercase hex; and
+**calling `SendStream.finish()` before reading the answer loses it** — the peer's
+response never arrives and `RecvStream.read()` returns empty chunks for ever,
+so a request over iroh keeps its send half open until the response is read.
+
 **Slice 2a — The database column and the directory response. [agent]**
 *Goal:* the server half's data is complete, with no browser in the loop.
 *What changes:* `packages/db/src/schema.ts` (`kind` on `linkedDevice`) and a
@@ -1184,6 +1200,24 @@ in, approve, and see the device complete. Read the page in both colour schemes
 and confirm the button, the card and the mark look like `packages/ui`, not like
 plain HTML.
 
+*Found while building phase 11, 2026-09-08:* the code is built and everything a
+placeholder Google client allows is verified; the round trip through Google is
+not. Three facts changed how it is built. **`apps/api` cannot import the
+`@hearthscale/ui` barrel**: the barrel reaches `Terminal`, whose `@xterm/*`
+dependencies are CommonJS bundles with no ESM named exports, so a plain Node
+process fails on the import — the desktop only survives it because Vite bundles.
+And **the renderer must come from the design system's own React**: pnpm gives
+`packages/ui` its own copy of the peer, so a `react-dom/server` resolved from
+`apps/api` renders `ThemeRoot`'s hooks against a second React and every hook
+call fails. So `packages/ui` gains one entry point, `@hearthscale/ui/server`,
+exporting `ThemeRoot`, `Mark`, `PageTitle`, `Card`, `Button` and
+`renderToStaticMarkup`; `apps/api` gains `@hearthscale/ui` and `react`, and no
+`react-dom`. Third, **the page's one script also resolves the colour scheme**:
+`ThemeRoot` reads `prefers-color-scheme` in an effect, which a static render
+never runs, so the script sets `data-theme` on the root — without it every
+branch of the page paints light on a dark machine. `link.ts` is `link.tsx` and
+`apps/api`'s two tsconfigs carry `jsx: react-jsx`.
+
 **Slice 3 — The platform's account routes and the CLI. [agent]**
 *Goal:* `hearthp` can link, list, cancel and unlink, with no client involved.
 *What changes:* a new `packages/platform/src/account.ts` (the link client of
@@ -1218,6 +1252,24 @@ launch check — it is **one step in 10-12**, the Linux slice in phase 12, run o
 the same Ubuntu 24.04 desktop with its Secret Service daemon stopped. This slice
 stays an agent's, end to end, on Windows.
 
+*Found while building phase 11, 2026-09-08:* built and verified against the
+local api, with the approval made by posting slice 2a's seeded session cookie to
+`/api/link/:id/approve` — slice 2b's Google blocker still stands. The
+verification platform ran on a scratch data root with the real keychain store,
+because `KeychainSecretStore` names its service by data root: `core:device-token`
+was a real Credential Manager item throughout, and no scratch api's token was
+ever written beside the real install's. Three answers the route table does not
+name were needed, and each is ordinary error handling rather than a new state:
+`POST /account/link` answers 503 `no-api-base` where the environment names no
+api — until slice 7 lands the constant, an install with no `HEARTHSCALE_API` has
+no account service to link to — and 502 with the reason when
+`POST /api/link/start` does not answer, because the flow cannot start;
+`POST /account/unlink` answers 409 when the keychain holds no record.
+`ServerOptions` gained the account client as its one new member, `close` cancels
+a flow in flight, and the daemon's local log carries one line per ended flow —
+linked, cancelled, refused, expired — because `{ linked, linking }` carries no
+error and the CLI points at it.
+
 **Slice 4 — `hearthd` links as an inference device. [agent]**
 *Goal:* a GPU box, or this machine's engine, appears in the directory.
 *Depends on:* plan 01's slice 3, which locks `hearthd`'s local plane with a
@@ -1237,6 +1289,27 @@ programs); `apps/inference/hearthd/src/main.rs` (the
 `kind: 'inference'` in `hearthscale account` on the platform side. Then the
 headless path: from a terminal with no dashboard running, `hearthd link`, open
 the printed URL in a browser, approve, and see the same row.
+
+*Found while building phase 11, 2026-09-08:* both paths run, against the local
+api of slice 2b. Four notes. **The slice lands no origin constant, on either
+side.** `link.rs:13-15` defaulted to `https://app.hearthscale.com`, the deleted
+web app, so the default is deleted rather than corrected: `HEARTHSCALE_API` is
+the input, and an unset one is a named error. Slice 7 puts the apex constant
+where that default was, which is the file and the lines it already names.
+**The three verbs run beside the daemon, not through it**, which is what makes a
+headless box the case they serve: each reads `device.key` and the token file
+directly, so `hearthd link` needs no `run` beside it. `link::directory` answers a
+typed shape rather than raw JSON, because `hearthd account` prints each row's
+`kind`. **The dashboard's Account card polls while a link is in flight**, D3's
+rule applied to this surface: `POST /local/link` raises no local event, so
+without it the card sat on "Sign in & link" through an approval that had already
+happened. Its Unlink and the button now refresh the card the same way.
+*Two things this slice did not settle.* The Google client is a placeholder, so
+both approvals were made with a seeded session cookie on `POST /api/link/:id`,
+never through Google — the round trip is slice 7's. And `hearthd`'s `unlink`
+swallows a failed revoke and deletes the token anyway, which is not F's rule for
+the platform's; nothing in this slice's list touches it, and the surface that
+would report the failure is the dashboard plan 01 rewrites.
 
 **Slice 5 — The profile mark and the account menu. [agent]**
 *Goal:* the ask, end to end, through the real UI.
@@ -1263,6 +1336,30 @@ tab is open**; re-open it and confirm the unlinked card, and that pressing
 linked profile, turn the network off and confirm the calm "not available right
 now" line with no name and no error card. Then press Unlink and see the unlinked
 card return.
+
+*Found while building phase 11, 2026-09-08:* built and verified against the
+local api, with every approval made by posting slice 2a's seeded session cookie
+to `/api/link/:id/approve` — slice 2b's Google blocker still stands, so the
+sign-in itself is unverified and everything around it is not. Five notes. **The
+account menu is a desktop file**,
+`apps/desktop/src/renderer/src/shell/AccountMenu.tsx`, composed of
+`MenuSurface`, `MItem`, `MSection` and `MDivider`: this slice's list names no
+`packages/ui` change, the menu is bound to the renderer's own client for the
+five routes, and the vocabulary it draws with is already the design system's, so
+canon rule 13 is kept by composition rather than by a second, presentational
+component nothing else could use. Its only new drawing is one wrapping line of
+prose in a menu, which `Shell.tsx`'s context menu already draws the same way.
+**Four calls were added, not five**: `getAccountDirectory` was already in
+`api.ts`, put there by slice 6's Add a computer list, and both surfaces read the
+one call. **`UtilityButton`'s `onClick` takes the mouse event**, because
+`anchorFrom` measures the element that was clicked. **A press that cannot start
+a link says why**, in the fact line's place and never beside it: "The account
+service did not answer" for the 502, and one sentence each for the two 503s
+(`secret-store-unavailable`, `no-api-base`) — the route table names no failure
+state, and a press that does nothing and says nothing is worse than one
+sentence. **The menu dismisses when the browser takes the pointer**, because
+`MenuSurface` dismisses on mouse-leave and the opened tab comes to the front;
+the card is read again on the next open, which D3 already makes the rule.
 
 **Slice 6 — A second computer serves models. [agent]**
 *Goal:* add one of your computers as a source of compute, with no address typed
@@ -1315,6 +1412,59 @@ reads is a branch nothing calls, and a development-only path that is meant to be
 deleted later is exactly the stopgap `AGENTS.md` refuses.
 *Still deferred:* NAT traversal and relay behaviour, which one machine cannot
 exercise (`hs-verify/slice6/DEFERRED.md`).
+
+*Found while building phase 11, 2026-09-08:* **the desktop's dial wiring was
+already there**, landed by plan 02's phase-10 repair, by a different route than
+the three changes above name and with one path serving both builds:
+`apps/desktop/src/main/index.ts` passes `irohWorkerPath: hostEntry('iroh-endpoint.cjs')`,
+`hostEntry` resolves the link, and `IrohDialer` derives the worker's module root
+from that path — so a development run requires `@number0/iroh` out of
+`packages/platform`'s own tree and the packaged build out of
+`resources/node_modules/@number0`, which `apps/desktop/package.json` already
+copies with `packages/platform/host`. `@number0/iroh` in the client's own
+dependencies and a rollup external for it would both be configuration nothing
+reads: the main bundle never imports the package, only the worker's own
+`createRequire` does. Item 3 of `hs-verify/slice6/DEFERRED.md` is closed either
+way.
+
+*Found while building phase 11, 2026-09-08:* **the local engine's endpoint id is
+read on the derived record's probe, not once in `boot.ts`.** The client starts
+the platform before it starts Hearthscale Server
+(`apps/desktop/src/main/index.ts`), so a read at boot answers nothing on every
+cold start and the page would offer this computer to itself for ever. The read
+is the same one in every other respect — `GET /control/endpoint` on the record's
+own base URL, which is loopback and the engine's own bearer token, never through
+the plane — and it runs when the engine's catalogue first answers, so a client
+that starts before its engine still learns the id. It is read once: the probe
+asks only while the state carries none.
+
+*Found while building phase 11, 2026-09-08:* **the close reason is one string,
+not a code and a reason.** `@number0/iroh` exposes
+`Connection.closeReason(): string | null` and no separate code, so `dial-failed`
+and the new `pfail` carry that string, and `not_approved` is read out of it. A
+stream that dies now ends the proxied socket rather than leaving the request to
+wait out its own deadline, which is what makes the refusal reach the row at all.
+
+*Found while building phase 11, 2026-09-08:* **a dropped catalogue stream is
+worded about the machine too.** Plan 02's `onLost` puts the transport's own words
+on the row, and "other side closed" is not something to tell a person about a
+computer, so a `hearthd` record with a `remote` field takes E4's two sentences on
+that path as well as on the probe's.
+
+*Found while building phase 11, 2026-09-08:* **a declined knock is never asked
+again from this side.** `hearthd` clears an *approved* knock on a new dial but
+keeps a refused one (`knocks.rs:53-55`), and the Server app skips any knock that
+carries an answer (`shell/src/main.rs:179`), so after a decline **Check again**
+dials, is refused with `not_approved`, and raises no second dialog: the way back
+is `hearthd grant <id>` on that computer. E4's "**Check again** asks the question
+there again" holds for a knock nobody answered and not for one that was
+declined. The behaviour is plan 01's; this slice's row says "has not approved"
+for both, which stays true.
+
+*Found while building phase 11, 2026-09-08:* **a record's reason is now a whole
+sentence, so the refusal that quotes it adds no second full stop.**
+`resolveChat` and `picked` composed `…: ${reason}.`, which reads "…this computer
+can reach.. Pick another model." once a paired machine's row states a sentence.
 
 **Slice 7 — The live origin. [blocked: a Google OAuth client whose external
 consent screen Google has verified]**

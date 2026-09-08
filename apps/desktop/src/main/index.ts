@@ -105,6 +105,7 @@ async function connectPlatform(): Promise<PlatformConnection> {
     // with read permission on its own entry alone, and the worker's own
     // require resolves `@number0/iroh` from the tree beside it.
     appHostPath: hostEntry('app-host.cjs'),
+    codexBridgePath: hostEntry('codex-bridge.cjs'),
     irohWorkerPath: hostEntry('iroh-endpoint.cjs'),
     bundledDir: join(RESOURCES, 'bundled'),
     uiDir: join(RESOURCES, 'ui'),

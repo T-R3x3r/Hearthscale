@@ -19,6 +19,10 @@ pub struct Settings {
     /// The `role: "vision"` model that describes images for a text-only
     /// chat model, or null.
     pub vision_model: Option<String>,
+    /// Whether a generation request loads the model it names. With it off,
+    /// a request for a model that is not resident is refused and the models
+    /// this host serves are the ones a person loaded.
+    pub jit: bool,
 }
 
 impl Default for Settings {
@@ -29,6 +33,7 @@ impl Default for Settings {
             cache_ram_mib: 8192,
             render_gate_seconds: 120,
             vision_model: None,
+            jit: true,
         }
     }
 }

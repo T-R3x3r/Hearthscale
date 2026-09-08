@@ -6,14 +6,18 @@
  * missed, so the transcript completes itself after a network drop.
  */
 import type {
+  AccountDirectory,
+  AccountState,
   AppCatalogEntry,
   AppLeftover,
   Ask,
   AskAnswer,
+  CatalogModel,
   ConnectorConfig,
   ConnectorInfo,
   Grant,
   InferenceCatalog,
+  InferenceError,
   LevelState,
   MarketEntry,
   PermissionLevel,
@@ -121,6 +125,55 @@ export interface ProviderDraft {
 export const createProvider = (draft: ProviderDraft) =>
   provider<ProviderStatus>('/provider', { method: 'POST', body: JSON.stringify(draft) });
 
+/** The link state this computer holds, and nothing the api answers: the
+ *  call reaches no network and an unlinked computer answers it at once. */
+export const getAccount = () => api<AccountState>('/account');
+
+/** Starts a link and answers the approval URL. A second call while one is
+ *  in flight answers the same URL and starts no second flow. */
+export const startAccountLink = async (): Promise<
+  { linking: string } | { status: number; error: string }
+> => {
+  const res = await request('/account/link', { method: 'POST' });
+  const body = (await res.json()) as { linking: string; error: string };
+  return res.ok ? { linking: body.linking } : { status: res.status, error: body.error };
+};
+
+/** Ends a link in flight. The link id at the api is left to expire on its
+ *  own clock: an unapproved id grants nothing. */
+export const cancelAccountLink = async () => {
+  await request('/account/link', { method: 'DELETE' });
+};
+
+/** Revokes this computer's row, then forgets the token. A failure keeps
+ *  the record, because a device can only revoke itself. */
+export const unlinkAccount = async (): Promise<{ unlinked: true } | { error: string }> => {
+  const res = await request('/account/unlink', { method: 'POST' });
+  return (await res.json()) as { unlinked: true } | { error: string };
+};
+
+/** The account's computers, or which of the two reasons the list is not
+ *  there: no account is linked on this computer, or the account service
+ *  did not answer. Nothing caches it — the listing lives for as long as
+ *  the surface that read it is open. */
+export const getAccountDirectory = async (): Promise<
+  AccountDirectory | 'unlinked' | 'unavailable'
+> => {
+  const res = await request('/account/directory');
+  if (res.status === 401) return 'unlinked';
+  if (!res.ok) return 'unavailable';
+  return (await res.json()) as AccountDirectory;
+};
+
+/** One of the account's computers as a source of compute. No address is
+ *  typed and none is stored: the endpoint id is dialled on its own, and
+ *  the name is the one the directory showed. */
+export const addComputer = (endpointId: string, name: string) =>
+  provider<ProviderStatus>('/provider', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'hearthd', label: name, remote: { endpointId, name } }),
+  });
+
 /** One field of a record the user created, or an override on one the
  *  registry derives. An empty `key` deletes the stored one. */
 export const patchProvider = (
@@ -149,6 +202,26 @@ export const setInferenceRole = (role: 'chat' | 'utility', model: string | null)
     method: 'PUT',
     body: JSON.stringify({ model }),
   });
+
+/** One app's own model, or null to return it to the automatic pick. */
+export const setAppModel = (app: string, model: string | null) =>
+  provider<{ model: string | null }>(`/inference/app/${app}/model`, {
+    method: 'PUT',
+    body: JSON.stringify({ model }),
+  });
+
+/** Starts a download of one catalogue row on this computer's engine and
+ *  answers the row it started. Progress arrives as `model/residency`
+ *  frames on the event stream, under the engine's own id. */
+export async function pullModel(model: string): Promise<CatalogModel> {
+  const res = await request('/inference/models/pull', {
+    method: 'POST',
+    body: JSON.stringify({ model }),
+  });
+  const body = (await res.json()) as CatalogModel & Partial<InferenceError>;
+  if (!res.ok) throw new Error(body.error?.message ?? `HTTP ${res.status}`);
+  return body;
+}
 
 export const enableApp = (id: string) =>
   api<AppCatalogEntry>(`/app/${id}/enable`, { method: 'POST' });
