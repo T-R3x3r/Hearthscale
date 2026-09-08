@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "module": "NodeNext",
+    "jsx": "react-jsx",
     "moduleResolution": "NodeNext",
     "verbatimModuleSyntax": false,
     "types": ["node"],
@@ -17,5 +18,5 @@
       "@hearthscale/protocol": ["../../packages/protocol/src/index.ts"]
     }
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts"]
 }

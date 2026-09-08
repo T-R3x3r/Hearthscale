@@ -1,27 +1,34 @@
 import { createHash } from 'node:crypto';
 import { Router } from 'express';
 import { eq, and, isNull } from 'drizzle-orm';
-import { linkedDevice } from '@hearthscale/db';
+import { linkedDevice, user } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 
 /**
- * The directory, read with a device token (`docs/PLATFORM.md` §11).
+ * The directory, read with a device token (`docs/archive/PLATFORM.md` §11).
  * Discovery only: the listing carries public keys and names, never authority
  * — connecting to a listed device still passes its grant check and consent.
  */
 export const directoryRouter: Router = Router();
 
-type DeviceRow = typeof linkedDevice.$inferSelect;
+interface Caller {
+  id: string;
+  userId: string;
+  /** The name on the account the token's row belongs to. It travels with the
+   *  caller because the listing carries it and no device stores it. */
+  accountName: string;
+}
 
-async function resolveDevice(authorization: string | undefined): Promise<DeviceRow | null> {
+async function resolveDevice(authorization: string | undefined): Promise<Caller | null> {
   const db = getDb();
   if (!db) return null;
   const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : '';
   if (!token) return null;
   const tokenHash = createHash('sha256').update(token).digest('hex');
   const rows = await db
-    .select()
+    .select({ id: linkedDevice.id, userId: linkedDevice.userId, accountName: user.name })
     .from(linkedDevice)
+    .innerJoin(user, eq(user.id, linkedDevice.userId))
     .where(and(eq(linkedDevice.tokenHash, tokenHash), isNull(linkedDevice.revokedAt)));
   return rows[0] ?? null;
 }
@@ -40,8 +47,10 @@ directoryRouter.get('/directory/devices', async (req, res) => {
 
   return res.json({
     ok: true,
+    account: { name: self.accountName },
     devices: rows.map((row) => ({
       endpointId: row.endpointId,
+      kind: row.kind,
       name: row.name,
       self: row.id === self.id,
     })),

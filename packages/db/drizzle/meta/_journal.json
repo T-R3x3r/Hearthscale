@@ -78,6 +78,13 @@
       "when": 1788292072524,
       "tag": "0010_relay_era_pruned",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1788869281676,
+      "tag": "0011_linked_device_kind",
+      "breakpoints": true
     }
   ]
 }

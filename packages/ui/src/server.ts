@@ -1,0 +1,19 @@
+/**
+ * The entry point a server render imports: the components that are pure
+ * markup, and the renderer that draws them.
+ *
+ * Two constraints make this a separate entry rather than the package barrel.
+ * The barrel reaches `Terminal`, whose `@xterm/*` dependencies are CommonJS
+ * bundles that only a bundler resolves, so a plain Node process cannot load
+ * it. And a component's hooks only work in the React copy its own renderer
+ * was resolved against, so the renderer ships from here — a caller that
+ * brought its own would hold a second copy and every hook would fail.
+ */
+
+export { renderToStaticMarkup } from 'react-dom/server';
+
+export { ThemeRoot, type ThemePreference, type ThemeRootProps } from './ThemeRoot.js';
+export { Mark, type MarkProps } from './Logo.js';
+export { Button, type ButtonProps } from './Button.js';
+export { Card, type CardProps } from './Card.js';
+export { PageTitle, type PageTitleProps } from './Typography.js';

@@ -87,9 +87,13 @@ export const verification = hs.table('verification', {
 
 // ---------- Product ----------
 
+/** Which of a machine's two identities a row names: the platform daemon, or
+ *  the inference daemon that serves models. */
+export type LinkedDeviceKind = 'platform' | 'inference';
+
 /**
  * The directory service: one row per iroh device linked to an account
- * (`docs/PLATFORM.md` §11). Discovery only — a listing here grants
+ * (`docs/archive/PLATFORM.md` §11). Discovery only — a listing here grants
  * nothing; the device-side grant check and consent card still gate every
  * connection. No `last_seen_at`: a timestamp that leaves the machine is
  * telemetry.
@@ -103,6 +107,9 @@ export const linkedDevice = hs.table(
       .references(() => user.id, { onDelete: 'cascade' }),
     /** The device's iroh public key (hex) — its identity everywhere. */
     endpointId: text('endpoint_id').notNull(),
+    /** A machine holds one of each, under two different keys, so the picker
+     *  can offer only the devices that serve models. */
+    kind: text('kind').notNull().$type<LinkedDeviceKind>(),
     name: text('name').notNull(),
     /** SHA-256 of the device token; the plaintext exists only on the device.
      *  Re-linking the same endpoint rotates it. */

@@ -5,6 +5,7 @@
  */
 import path from 'node:path';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import express, { type Express } from 'express';
 import { toNodeHandler } from 'better-auth/node';
 import { auth } from './auth/auth.js';
@@ -59,6 +60,14 @@ export function createApp(): Express {
 
   // Unknown /api routes → JSON 404 (must come before the SPA fallback).
   app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'Not found' }));
+
+  // The design system's stylesheet, and the font files it names relatively.
+  // The whole folder is served because `@hearthscale/ui` exports no subpath
+  // that would reach `dist/fonts/` on its own.
+  app.use(
+    '/ui',
+    express.static(path.dirname(createRequire(import.meta.url).resolve('@hearthscale/ui/ui.css'))),
+  );
 
   // The built site, and for every path it has no file for, the site's own
   // 404 page under a 404 status.

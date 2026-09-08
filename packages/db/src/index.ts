@@ -7,6 +7,7 @@ export {
   user,
   verification,
   waitlist,
+  type LinkedDeviceKind,
   type UserRole,
 } from './schema.js';
 export {

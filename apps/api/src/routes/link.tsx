@@ -5,14 +5,23 @@ import {
   verify as edVerify,
   createPublicKey,
 } from 'node:crypto';
+import type { ReactNode } from 'react';
 import { Router } from 'express';
 import { eq } from 'drizzle-orm';
-import { linkedDevice } from '@hearthscale/db';
+import {
+  Button,
+  Card,
+  Mark,
+  PageTitle,
+  ThemeRoot,
+  renderToStaticMarkup,
+} from '@hearthscale/ui/server';
+import { linkedDevice, type LinkedDeviceKind } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import { resolveUserId } from '../auth/session.js';
 
 /**
- * Device linking (`docs/PLATFORM.md` §11): binds an iroh device key
+ * Device linking (`docs/archive/PLATFORM.md` §11): binds an iroh device key
  * to the signed-in account and hands the device a directory token. The link
  * id in the URL proves nothing — completion needs the code verifier and an
  * ed25519 signature by the device key, so a leaked URL binds nothing.
@@ -21,9 +30,11 @@ export const linkRouter: Router = Router();
 
 const LINK_TTL_MS = 10 * 60 * 1000;
 const ENDPOINT_ID = /^[0-9a-f]{64}$/;
+const KINDS: readonly LinkedDeviceKind[] = ['platform', 'inference'];
 
 interface PendingLink {
   endpointId: string;
+  kind: LinkedDeviceKind;
   name: string;
   codeChallenge: string;
   nonce: string;
@@ -76,11 +87,13 @@ linkRouter.post('/link/start', (req, res) => {
     return res.status(429).json({ ok: false, error: 'Too many attempts; wait a minute' });
   }
   const body = req.body as
-    { endpointId?: unknown; name?: unknown; codeChallenge?: unknown } | undefined;
+    | { endpointId?: unknown; kind?: unknown; name?: unknown; codeChallenge?: unknown }
+    | undefined;
   const endpointId = typeof body?.endpointId === 'string' ? body.endpointId.toLowerCase() : '';
+  const kind = KINDS.find((candidate) => candidate === body?.kind);
   const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 64) : '';
   const codeChallenge = typeof body?.codeChallenge === 'string' ? body.codeChallenge : '';
-  if (!ENDPOINT_ID.test(endpointId) || !name || !/^[0-9a-f]{64}$/.test(codeChallenge)) {
+  if (!ENDPOINT_ID.test(endpointId) || !kind || !name || !/^[0-9a-f]{64}$/.test(codeChallenge)) {
     return res.status(400).json({ ok: false, error: 'Malformed link request' });
   }
 
@@ -88,6 +101,7 @@ linkRouter.post('/link/start', (req, res) => {
   const nonce = randomBytes(32).toString('base64url');
   pending.set(linkId, {
     endpointId,
+    kind,
     name,
     codeChallenge,
     nonce,
@@ -97,8 +111,7 @@ linkRouter.post('/link/start', (req, res) => {
   return res.json({ ok: true, linkId, nonce, expiresInSeconds: LINK_TTL_MS / 1000 });
 });
 
-/** The approval page: api-served HTML in brand colors, the one Hearthscale
- *  page that renders outside the design system. */
+/** The approval page, rendered from `@hearthscale/ui`. */
 linkRouter.get('/link/:id', async (req, res) => {
   sweep();
   const link = pending.get(req.params.id);
@@ -116,9 +129,11 @@ linkRouter.get('/link/:id', async (req, res) => {
   if (!userId) {
     return res.send(
       page(
-        'Sign in first',
-        'Sign in to your Hearthscale account in this browser, then open this link again from the app.',
-        `<a class="btn" href="/">Open Hearthscale</a>`,
+        'Sign in to link this computer',
+        'Hearthscale lists your computers so they can find each other. Everything on this computer works without an account.',
+        <Button id="signin" variant="gold" size="lg">
+          Continue with Google
+        </Button>,
       ),
     );
   }
@@ -126,8 +141,16 @@ linkRouter.get('/link/:id', async (req, res) => {
   return res.send(
     page(
       'Link this device?',
-      `<strong>${escapeHtml(link.name)}</strong> asks to join your account's device list. Its key fingerprint is <code>${fingerprint}</code>. Linking only makes it visible to your devices — connecting still asks for approval on the device itself.`,
-      `<form method="post" action="/api/link/${encodeURIComponent(req.params.id)}/approve"><button class="btn" type="submit">Link device</button></form>`,
+      <>
+        <strong>{link.name}</strong> asks to join your account&apos;s device list. Its key
+        fingerprint is <code>{fingerprint}</code>. Linking only makes it visible to your devices —
+        connecting still asks for approval on the device itself.
+      </>,
+      <form method="post" action={`/api/link/${encodeURIComponent(req.params.id)}/approve`}>
+        <Button variant="gold" size="lg" type="submit">
+          Link device
+        </Button>
+      </form>,
     ),
   );
 });
@@ -187,6 +210,7 @@ linkRouter.post('/link/complete', async (req, res) => {
       .update(linkedDevice)
       .set({
         userId: link.approvedBy,
+        kind: link.kind,
         name: link.name,
         tokenHash: sha256(deviceToken),
         revokedAt: null,
@@ -197,6 +221,7 @@ linkRouter.post('/link/complete', async (req, res) => {
       id: randomBytes(12).toString('base64url'),
       userId: link.approvedBy,
       endpointId: link.endpointId,
+      kind: link.kind,
       name: link.name,
       tokenHash: sha256(deviceToken),
     });
@@ -204,34 +229,62 @@ linkRouter.post('/link/complete', async (req, res) => {
   return res.json({ ok: true, status: 'linked', deviceToken });
 });
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+/**
+ * The page's only script. It resolves the colour scheme, which a static render
+ * cannot, and starts the social sign-in, which has no GET form: Better Auth
+ * answers `POST /api/auth/sign-in/social` with the authorization URL as JSON,
+ * so a link or a plain form would render that JSON instead of following it.
+ */
+const SCRIPT = `
+const root = document.querySelector('.hs-app');
+const dark = window.matchMedia('(prefers-color-scheme: dark)');
+const scheme = () => { root.dataset.theme = dark.matches ? 'dark' : 'light'; };
+scheme();
+dark.addEventListener('change', scheme);
+const signin = document.getElementById('signin');
+if (signin) {
+  signin.addEventListener('click', async () => {
+    signin.disabled = true;
+    const r = await fetch('/api/auth/sign-in/social', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'google', callbackURL: location.pathname }),
+    });
+    location.href = (await r.json()).url;
+  });
 }
+`;
 
-function page(title: string, body: string, action = ''): string {
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} — Hearthscale</title>
-<style>
-  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
-    background:#f8f7f4;color:#0c162b;font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif}
-  @media(prefers-color-scheme:dark){body{background:#010409;color:#eaeff7}
-    .card{background:#04080f!important;border-color:#0d1522!important}}
-  .card{max-width:420px;margin:16px;padding:32px 28px;background:#fff;border:1px solid #e4e0d8;
-    border-radius:12px;text-align:center}
-  h1{font-size:18px;margin:0 0 10px}
-  p{font-size:13.5px;line-height:1.6;margin:0 0 18px;opacity:.8}
-  code{font-family:ui-monospace,Consolas,monospace;font-size:12px}
-  .btn{display:inline-block;padding:9px 22px;border:0;border-radius:8px;cursor:pointer;
-    background:linear-gradient(180deg,#ffd074,#ff9d2e);color:#08101f;font-weight:600;
-    font-size:13.5px;text-decoration:none}
-  .mark{margin-bottom:18px}
-</style></head><body><div class="card">
-<svg class="mark" width="40" height="31" viewBox="9 14 46 36" fill="none"><g stroke="url(#g)" stroke-width="6" stroke-linecap="round"><path d="M14 46V31"/><path d="M23 46V24"/><path d="M32 46V19"/><path d="M41 46V24"/><path d="M50 46V31"/></g><defs><linearGradient id="g" x1="32" y1="19" x2="32" y2="46" gradientUnits="userSpaceOnUse"><stop stop-color="#ffd074"/><stop offset="1" stop-color="#ff9d2e"/></linearGradient></defs></svg>
-<h1>${title}</h1><p>${body}</p>${action}
-</div></body></html>`;
+function page(title: string, body: ReactNode, action?: ReactNode): string {
+  return `<!doctype html>${renderToStaticMarkup(
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>{`${title} — Hearthscale`}</title>
+        <link rel="stylesheet" href="/ui/ui.css" />
+      </head>
+      <body style={{ margin: 0 }}>
+        <ThemeRoot
+          style={{
+            minHeight: '100dvh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Card style={{ maxWidth: 420, margin: 16, padding: '32px 28px', textAlign: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
+              <Mark width={40} height={31} />
+            </div>
+            <PageTitle hero lead={body}>
+              {title}
+            </PageTitle>
+            {action}
+          </Card>
+        </ThemeRoot>
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT }} />
+      </body>
+    </html>,
+  )}`;
 }
