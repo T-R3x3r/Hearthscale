@@ -123,8 +123,6 @@ export function MItem({
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: 9,
-        padding: '7px 10px',
         fontSize: 'var(--fs-sm)',
         cursor: disabled ? 'default' : 'pointer',
         userSelect: 'none',

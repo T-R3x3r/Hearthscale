@@ -1595,6 +1595,16 @@ appears exactly once in each list. Hover another theme tile: the shell changes u
 pointer and returns when the pointer leaves. Drop a second folder in, remove it from its
 tile, and confirm a bundled theme has no remove control.
 
+*Found while building phase 10, 2026-09-08:* a tile draws outside the sheet's own
+cascade, so a token written as `calc(12px * var(--radius-modifier))` — Cupertino's idiom
+— names nothing where the tile reads it; the page resolves a sheet's references to its
+own tokens before it draws them. The icon and font pickers take a theme's set from
+`listThemes`, because `listIconSets`/`listFontSets` walk the drop-in folders only. And
+two readers still take a byte-order mark for content: `theme.ts`'s `readText`, so a
+`theme.css` an outside editor saved as UTF-8 with a BOM loses its first selector in
+silence, and `interface.ts`'s `manifestName`, so an icon set or font whose manifest
+carries one is invisible to every picker — `theme.ts`'s `readJson` already strips one.
+
 ### 10. Cupertino, the ported theme — [agent]
 
 **Goal.** Prove the vocabulary against a look that is not ours, by carrying a real one
@@ -1619,6 +1629,33 @@ confirm dialog. Nothing looks half-restyled; no surface keeps a Hearthscale corn
 shadow, blur or mark by accident. Then wear `ocean` over it and confirm the colourway
 still wins on colour while Cupertino still wins on shape — the sharpest demonstration
 that the two pickers are independent.
+
+*Found while building phase 10, 2026-09-08 — the first reading:* **320ms does not read as
+slow, because the surface that opens every turn is not on that clock.** The set this ports
+gives a menu no entry motion at all (`elements/cupertino-dialog.scss:32` switches `menuIn`
+off), so the port drops the shell's `hsPop` from `.hs-menu` and a menu appears in place;
+`--dur-slow` is then worn only by the right panel's width and the sheet's scale entry,
+which travel far enough for the long settle to read as deliberate. Had the menu kept a
+320ms fade the answer would have been the other one, so the number is not the finding —
+which surfaces wear it is.
+
+*Found while building phase 10, 2026-09-08 — the second reading:* **the `hs-*` API could
+not supply six things, and one class hook was added.** (1) `corner-shape` has no token and
+most of the shell's radii are set at the call site, so no list of class names reaches them;
+the port writes it on `.hs-shell *` and names the round marks back out. (2) `.hs-mitem`
+still carried its resting `padding` and `gap` in the `style` prop, so §11's decided
+`4px 12px` rule was inert — §5's inline-to-class move was done for it in this slice, in
+`theme.css` and `ShellMenu.tsx`. (3) `.hs-glassbtn`'s `padding` and `height` are still
+inline at every call site, so a button cannot take the port's `4px 12px` or its 24px
+height; the same holds for `.hs-tip`'s `8px 16px` and every `.hs-setrow`, so the 20px side
+padding lands on the diff panel's classes alone. (4) A drop-in set's mark is a masked
+`span`, not an `svg`, so `theme.css`'s press rule reached nothing once the port wore its
+own icons: the span gains **`hs-mask`**, the press rule reads `:is(svg, .hs-mask)`, and
+`CLASSES.md` carries the row. (5) The toggle is pinned by `hs.guard` and the confirm box
+cannot be named at all, so Cupertino's 36px toggle with its held squish is not portable
+and a dialog's corner follows `--r-card`, which keeps §6.1's 20px sheet radius out of
+reach — a limit of the approval-surface rule, not a defect. (6) No token was needed: the
+42 plus the class API carried everything else.
 
 ### 11. Regenerate the bundled colourways — [agent]
 

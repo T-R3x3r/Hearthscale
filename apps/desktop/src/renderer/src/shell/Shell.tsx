@@ -1061,15 +1061,6 @@ export function Shell() {
     return s.id;
   };
 
-  const removeSession = async (id: string) => {
-    await deleteSession(id);
-    const list = await refreshSessions();
-    if (selSession === id) {
-      const remaining = list.filter((s) => s.app === selAppId);
-      setSelSession(remaining.length ? remaining[0].id : null);
-    }
-  };
-
   return (
     <div
       className="hs-shell"
@@ -1671,9 +1662,15 @@ export function Shell() {
 
       {deleting && (
         <ShellConfirm
-          title={`Delete ${deleting.length} sessions?`}
-          body="They are gone for good, with everything they did."
-          action={`Delete ${deleting.length} sessions`}
+          title={
+            deleting.length === 1 ? 'Delete this session?' : `Delete ${deleting.length} sessions?`
+          }
+          body={
+            deleting.length === 1
+              ? 'It is gone for good, with everything it did.'
+              : 'They are gone for good, with everything they did.'
+          }
+          action={deleting.length === 1 ? 'Delete session' : `Delete ${deleting.length} sessions`}
           onConfirm={() => {
             const ids = deleting;
             setDeleting(null);
@@ -1734,7 +1731,7 @@ export function Shell() {
             onClick={() => {
               const id = menuSession;
               closeMenus();
-              void removeSession(id);
+              setDeleting([id]);
             }}
           />
         </MenuSurface>

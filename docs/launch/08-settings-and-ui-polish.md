@@ -1308,6 +1308,12 @@ no confirm, unlike the sidebar's multi-select delete, which raises
 `ShellConfirm`; one press deleted an app's 65 sessions. The slice that reshapes
 this page gives both a confirm dialog before anything else.
 
+*Found while building phase 10, 2026-09-08:* the sidebar's row menu deleted a
+session on one press with no confirm, while the multi-select delete raised
+`ShellConfirm`; an agent's verification pass deleted two of the user's sessions
+that way. The row's Delete opens the same confirm as the selection, worded for
+one session.
+
 ### 1. Anchor the app page header, and draw the app's own icon — [agent]
 
 **Goal.** The app name and its logo sit in the same place for every app and every
@@ -1463,6 +1469,17 @@ chip, no bubble, no Copy action. Hover its rail mark: the preview must read the
 picture's file name. Press Edit on it, type a word, submit: it must send. Press
 Regenerate on it: it must re-send with the picture. Send a picture and confirm
 the sent chip draws the same thumbnail the composer drew.
+
+*Found while building phase 10, 2026-09-08:* the picture sentences of this
+paragraph are about a picture the engine's own decoder does **not** read.
+`vision.ts`'s `IMAGE_TYPES` — `png jpg jpeg gif bmp` — decides which attachment
+becomes an `image` part, and an `image` part is drawn by `PromptPicture` as the
+picture itself, never as a chip. A `tif`, `tiff`, `webp` or `heic` picture is a
+`file` part, so it is the one that draws a chip with the shell's thumbnail, falls
+to its base name on the rail, and satisfies the edit guard; the pass used
+`wide.tif`. The tool rows name each attachment by its handle (`Read
+file:83d65eb9`), which is what the read tool is given; the reply names the files
+themselves.
 
 ### 5. The breadcrumb learns two-level pages — [agent]
 

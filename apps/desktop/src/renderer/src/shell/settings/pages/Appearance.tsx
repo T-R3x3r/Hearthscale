@@ -56,12 +56,24 @@ interface Shape {
   grain: string;
 }
 
+/** A token's value with the references to the sheet's own tokens resolved.
+ *  A preview is drawn outside the sheet's cascade, where a `var()` in it
+ *  would name nothing. */
+function tokenValue(css: string, token: string, depth = 0): string | undefined {
+  const value = themeValue(css, token);
+  if (value === undefined || depth === 4) return value;
+  return value.replace(
+    /var\(\s*--([\w-]+)\s*\)/g,
+    (reference, name: string) => tokenValue(css, name, depth + 1) ?? reference,
+  );
+}
+
 /** The preview shape of a shape sheet: its own declarations where it makes
  *  them, and the built-in look's — `packages/ui/src/theme.css` — where it
  *  does not. */
 function shapeOf(css: string | null): Shape {
   const value = (token: string, builtIn: string) =>
-    (css ? themeValue(css, token) : undefined) ?? builtIn;
+    (css ? tokenValue(css, token) : undefined) ?? builtIn;
   return {
     radius: value('r-card', '12px'),
     shadow: value('shadow-modal', '0 18px 48px rgba(0, 0, 0, 0.25)'),

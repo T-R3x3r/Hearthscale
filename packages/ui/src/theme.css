@@ -501,8 +501,8 @@
     color: var(--text);
   }
   /* A hover lifts the control, a press moves and fades the mark inside it
-   * rather than the plate under it. Every icon in the shell is an inline
-   * `svg`, so the mark is that element. */
+   * rather than the plate under it. A built-in mark is an inline `svg` and
+   * a drop-in set's is `.hs-mask`, so the press names both. */
   .hs-shell .hs-glassbtn:hover,
   .hs-shell .hs-utilbtn:hover,
   .hs-shell .hs-hovbox:hover,
@@ -518,14 +518,14 @@
   .hs-shell .hs-grantrow:hover {
     transform: var(--hov-lift);
   }
-  .hs-shell .hs-glassbtn:active svg,
-  .hs-shell .hs-utilbtn:active svg,
-  .hs-shell .hs-hovbox:active svg,
-  .hs-shell .hs-hovbox-ink:active svg,
-  .hs-shell .hs-hovmut:active svg,
-  .hs-shell .hs-work:active svg,
-  .hs-shell .hs-chip:active svg,
-  .hs-shell .hs-tog:active svg {
+  .hs-shell .hs-glassbtn:active :is(svg, .hs-mask),
+  .hs-shell .hs-utilbtn:active :is(svg, .hs-mask),
+  .hs-shell .hs-hovbox:active :is(svg, .hs-mask),
+  .hs-shell .hs-hovbox-ink:active :is(svg, .hs-mask),
+  .hs-shell .hs-hovmut:active :is(svg, .hs-mask),
+  .hs-shell .hs-work:active :is(svg, .hs-mask),
+  .hs-shell .hs-chip:active :is(svg, .hs-mask),
+  .hs-shell .hs-tog:active :is(svg, .hs-mask) {
     transform: var(--press);
     opacity: var(--press-fade);
   }
@@ -793,6 +793,8 @@
     transform: translateY(-5px);
   }
   .hs-mitem {
+    gap: 9px;
+    padding: 7px 10px;
     border-radius: var(--r-ctl);
   }
   .hs-mitem[data-sel='true'] {

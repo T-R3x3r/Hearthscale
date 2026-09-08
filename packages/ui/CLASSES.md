@@ -45,6 +45,7 @@ Scopes:
 | `hs-grantrow`                                      | one grant in the permissions lists; its actions show on hover    |
 | `hs-range`, `hs-tile`                              | a settings slider; a scheme or colourway tile                    |
 | `hs-flash`                                         | the row a settings search hit landed on                          |
+| `hs-mask`                                          | a drop-in icon set's mark, drawn as a mask in the text colour    |
 
 ## Shell interaction states
 

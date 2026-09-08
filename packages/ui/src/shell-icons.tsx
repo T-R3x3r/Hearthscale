@@ -55,7 +55,8 @@ const shell = iconStore();
 export const setIconSet = shell.set;
 
 /** A drop-in set's SVG in the text colour: the file is the mask, the
- *  ink is currentColor, so any monochrome SVG fits. */
+ *  ink is currentColor, so any monochrome SVG fits. It carries `hs-mask`
+ *  so the rules that reach a built-in mark's `svg` reach this one too. */
 function Masked({
   svg,
   size,
@@ -69,6 +70,7 @@ function Masked({
   return (
     <span
       aria-hidden
+      className="hs-mask"
       style={{
         display: 'inline-block',
         width: size,

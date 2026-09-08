@@ -1,0 +1,180 @@
+/*
+ * Cupertino: shape, depth, material and motion. The colours are in
+ * `light.css` and `dark.css`, so any colourway composes over this sheet.
+ *
+ * The values are obsidian-cupertino 3.2.12's macOS element set, read from
+ * `src/app/root.scss`, `src/elements/baseline.scss`,
+ * `src/elements/cupertino.scss`, `src/elements/cupertino-dialog.scss` and
+ * `src/layouts/macos.scss`. See LICENSE.txt.
+ */
+
+.hs-shell {
+  /* The one number every corner is derived from, which is how the upstream
+     set is tuned along its shape axis without re-authoring its radii. */
+  --radius-modifier: 1;
+  --r-ctl: calc(8px * var(--radius-modifier));
+  --r-row: calc(8px * var(--radius-modifier));
+  --r-card: calc(12px * var(--radius-modifier));
+  /* Icon buttons are pills. */
+  --r-mark: 100vh;
+  --bw: 1px;
+  /* An input carries a fill and no outline at all. */
+  --ring: none;
+
+  /* Vibrancy: a small blur radius under a constant saturation-and-lift
+     pair, with the fill's own opacity doing the covering. */
+  --blur-tip: blur(2px) saturate(1.5) brightness(1.025);
+  --blur-surface: blur(4px) saturate(1.5) brightness(1.025);
+  --blur-overlay: blur(8px) saturate(1.5) brightness(1.025);
+  --blur-sheet: blur(8px) saturate(1.5) brightness(1.025);
+  --grain: 0;
+
+  /* A press shrinks and fades the mark inside the control; the plate does
+     not move, and a hover raises it instead of tinting it. */
+  --press: scale(0.75);
+  --press-fade: 0.75;
+  --hov-lift: none;
+
+  --dur-fast: 80ms;
+  --dur: 160ms;
+  --dur-slow: 320ms;
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Depth is two constructions, not one at two opacities: in light a white
+   inner bevel over a soft drop, in dark a white hairline over a black one.
+   Both live here rather than in a scheme sheet, so a colourway worn over
+   this theme replaces the colours and leaves the depth. */
+.hs-shell[data-theme='light'],
+[data-theme='light'] .hs-shell {
+  --shadow-raise:
+    inset 1px 1px 2px rgba(255, 255, 255, 0.5), inset -1px -1px 2px rgba(255, 255, 255, 0.5),
+    0 0 8px rgba(0, 0, 0, 0.025), 0 4px 24px rgba(0, 0, 0, 0.075);
+  --shadow-pop:
+    0 0 1px rgba(0, 0, 0, 0.4), inset 0 0 1px 1px #ffffff, 0 8px 16px rgba(0, 0, 0, 0.2);
+  --shadow-float:
+    0 0 1px rgba(0, 0, 0, 0.4), inset 0 0 1px 1px rgba(255, 255, 255, 0.8),
+    0 4px 24px rgba(0, 0, 0, 0.075);
+  --shadow-modal:
+    0 0 1px rgba(0, 0, 0, 0.4), inset 0 0 1px 1px #ffffff, 0 16px 64px rgba(0, 0, 0, 0.15);
+  --shadow-drag:
+    0 0 1px rgba(0, 0, 0, 0.4), inset 0 0 1px 1px #ffffff, 0 16px 64px rgba(0, 0, 0, 0.15);
+  --wshadow:
+    0 0 1px rgba(0, 0, 0, 0.4), inset 0 0 1px 1px rgba(255, 255, 255, 0.8),
+    0 4px 24px rgba(0, 0, 0, 0.075);
+  --gloss: none;
+  --glossline: rgba(255, 255, 255, 0.5);
+}
+
+.hs-shell[data-theme='dark'],
+[data-theme='dark'] .hs-shell {
+  --shadow-raise:
+    inset 1px 1.5px 1px -1px rgba(255, 255, 255, 0.2),
+    inset -1px -1.5px 1px -1px rgba(255, 255, 255, 0.15), 0 4px 8px rgba(0, 0, 0, 0.1);
+  --shadow-pop:
+    0 0 1px rgba(255, 255, 255, 0.3), 0 0 1px rgba(255, 255, 255, 0.5),
+    0 0 1px rgba(0, 0, 0, 0.4), 0 8px 16px rgba(0, 0, 0, 0.2);
+  --shadow-float:
+    0 0 1px rgba(255, 255, 255, 0.5), 0 0 1px rgba(0, 0, 0, 0.4), 0 8px 16px rgba(0, 0, 0, 0.2);
+  --shadow-modal:
+    0 0 1px rgba(255, 255, 255, 0.3), 0 0 1px rgba(255, 255, 255, 0.5),
+    0 0 1px rgba(0, 0, 0, 0.7), 0 16px 64px rgba(0, 0, 0, 0.3);
+  --shadow-drag:
+    0 0 1px rgba(255, 255, 255, 0.3), 0 0 1px rgba(255, 255, 255, 0.5),
+    0 0 1px rgba(0, 0, 0, 0.7), 0 16px 64px rgba(0, 0, 0, 0.3);
+  --wshadow:
+    0 0 1px rgba(255, 255, 255, 0.5), 0 0 1px rgba(0, 0, 0, 0.4), 0 8px 16px rgba(0, 0, 0, 0.2);
+  --gloss: none;
+  --glossline: rgba(255, 255, 255, 0.2);
+}
+
+/* The continuous corner. It has no token, and most of the shell's radii are
+   set at the call site rather than in a class rule, so the whole subtree
+   takes it and the marks that are meant to be round opt back out. */
+.hs-shell,
+.hs-shell * {
+  corner-shape: superellipse(1.1);
+}
+.hs-shell .hs-glassbtn,
+.hs-shell .hs-utilbtn,
+.hs-shell .hs-jump,
+.hs-shell .hs-orb {
+  corner-shape: round;
+}
+.hs-shell .hs-glassbtn,
+.hs-shell .hs-utilbtn {
+  border-radius: var(--r-mark);
+}
+
+/* A control rests flat and rises under the pointer, which is where its
+   hover feedback comes from: the fill does not change. */
+.hs-shell .hs-glassbtn {
+  box-shadow: none;
+}
+.hs-shell .hs-utilbtn:hover {
+  background: var(--hov);
+}
+.hs-shell .hs-glassbtn:hover,
+.hs-shell .hs-utilbtn:hover,
+.hs-shell .hs-hovbox:hover,
+.hs-shell .hs-hovbox-ink:hover,
+.hs-shell .hs-boxsel {
+  box-shadow: var(--shadow-raise);
+}
+
+/* A floating surface carries its bevel inside its own shadow, so the
+   separate gloss line goes. */
+.hs-shell .hs-menu,
+.hs-shell .hs-tip {
+  box-shadow: var(--shadow-pop);
+}
+
+/* A menu arrives in place; a sheet grows the last hundredth of its size as
+   it lands. */
+.hs-shell .hs-menu {
+  animation: none;
+}
+.hs-shell .hs-menu[data-closing='true'] {
+  transform: none;
+}
+@keyframes cupertinoSheetIn {
+  from {
+    transform: scale(0.99);
+  }
+}
+.hs-shell .hs-sheet-shell {
+  animation: cupertinoSheetIn var(--dur-slow) var(--ease);
+}
+
+/* Density: a 24px control, a menu row of 4px by 12px, a nav row inset 16px
+   and a panel inset 20px. */
+.hs-shell .hs-mitem,
+.hs-shell .hs-chip {
+  padding: 4px 12px;
+}
+.hs-shell .hs-sessrow,
+.hs-shell .hs-projrow,
+.hs-shell .hs-plugrow {
+  height: 24px;
+}
+.hs-shell .hs-plugrow {
+  padding: 0 16px;
+}
+.hs-shell .hs-diff-bar,
+.hs-shell .hs-diff-file {
+  padding: 0 20px;
+}
+.hs-shell .hs-diff-raw {
+  padding: 10px 20px;
+}
+
+/* A thin track under a capsule thumb wider than it is tall. */
+.hs-shell .hs-range {
+  height: 6px;
+}
+.hs-shell .hs-range::-webkit-slider-thumb {
+  width: 20px;
+  height: 16px;
+  border-radius: var(--r-mark);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.075), 0 1px 16px rgba(0, 0, 0, 0.1);
+}

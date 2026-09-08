@@ -14,9 +14,15 @@
  * file and the line: the folder is still listed, so the reason can be read,
  * and nothing that carries a problem is worn.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { readFontSet, readIconSet, type FontSetData, type IconSetData } from './interface.ts';
+import {
+  readFontSet,
+  readIconSet,
+  readUtf8,
+  type FontSetData,
+  type IconSetData,
+} from './interface.ts';
 import { themeColor, themeValue } from './palette.ts';
 
 export interface ThemeData {
@@ -130,10 +136,7 @@ function frameProblems(file: string, css: string): string[] {
 
 function readJson(path: string): Record<string, unknown> {
   try {
-    const text = readFileSync(path, 'utf8');
-    // A byte-order mark (an outside editor's, typically) is not content.
-    const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-    const parsed: unknown = JSON.parse(clean);
+    const parsed: unknown = JSON.parse(readUtf8(path));
     return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
   } catch {
     return {};
@@ -142,7 +145,7 @@ function readJson(path: string): Record<string, unknown> {
 
 function readText(dir: string, file: string): string | null {
   try {
-    return readFileSync(join(dir, file), 'utf8');
+    return readUtf8(join(dir, file));
   } catch {
     return null;
   }

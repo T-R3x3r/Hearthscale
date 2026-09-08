@@ -1523,6 +1523,16 @@ Manager and starting it again leaves no stray `llama-server.exe` and no stray
 `sd-cli`; `hearthscale doctor` prints the engine version and the log path; the
 log rotates at its cap.
 
+*Found while building phase 10, 2026-09-08:* the runner's death is not
+observed. `llama-server` exited at about 10:00 while `hearthd` kept both
+models recorded as loaded on its port; the sweeper then failed to unload the
+idle one every 15 s for over two hours, `/v1/models` still listed every card,
+and every turn failed with "error sending request for url" until the Server app
+was restarted by hand. This slice's supervision must watch the runner child as
+well as the daemon: a runner that exits, or refuses a connection, drops every
+model recorded on it and is spawned again on the next load, and the log says
+so once rather than at every sweep.
+
 **12. Cloud upstreams re-homed, and the app-facing model surface settled —
 [agent]**
 Goal: an app that declares what it needs instead of what it brings.

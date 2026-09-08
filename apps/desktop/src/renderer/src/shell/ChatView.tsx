@@ -543,6 +543,8 @@ interface ShellMsg {
   /** The tree parent; null at the root and for the rows a turn draws live. */
   parentId: string | null;
   text: string;
+  /** The file parts of a user entry, in log order. */
+  files: { handle: string; name: string; path?: string }[];
   images: TurnImage[];
   tools: ToolItem[];
   running: boolean;
@@ -697,7 +699,6 @@ function turnsFromEntries(entries: SessionEntry[], log: SessionEntry[]): ShellMs
   for (const e of entries) {
     if (e.type === 'user') {
       const lines: string[] = [];
-      for (const p of e.parts) if (p.kind === 'file') lines.push(`Attached: ${p.name}`);
       for (const p of e.parts) if (p.kind === 'text') lines.push(p.text);
       const end = workEnd.get(e.id);
       workedMs = end ? Math.max(0, Date.parse(end) - Date.parse(e.at)) : undefined;
@@ -706,6 +707,9 @@ function turnsFromEntries(entries: SessionEntry[], log: SessionEntry[]): ShellMs
         role: 'user',
         parentId: e.parentId,
         text: lines.join('\n'),
+        files: e.parts
+          .filter((p) => p.kind === 'file')
+          .map((p) => ({ handle: p.handle, name: p.name, ...(p.path && { path: p.path }) })),
         images: e.parts
           .filter((p) => p.kind === 'image')
           .map((p) => {
@@ -728,6 +732,7 @@ function turnsFromEntries(entries: SessionEntry[], log: SessionEntry[]): ShellMs
         role: 'assistant',
         parentId: e.parentId,
         text,
+        files: [],
         images: [],
         running: false,
         ...(workedMs !== undefined && { workedMs }),
@@ -748,6 +753,7 @@ function turnsFromEntries(entries: SessionEntry[], log: SessionEntry[]): ShellMs
         role: 'assistant',
         parentId: e.parentId,
         text: '',
+        files: [],
         images: [],
         tools: [],
         running: false,
@@ -758,17 +764,29 @@ function turnsFromEntries(entries: SessionEntry[], log: SessionEntry[]): ShellMs
   return turns;
 }
 
+/** The paths a prompt's attachments can be sent again under. A part with
+ *  no path is a session artifact, whose handle is its base name and which
+ *  the shell cannot name to the platform. */
+function attachedPaths(turn: ShellMsg): string[] {
+  return turn.files.flatMap((f) => (f.path ? [f.path] : []));
+}
+
 export function ChatView(props: ChatViewProps) {
   const [entries, setEntries] = useState<SessionEntry[]>([]);
   /** The whole log, for the branch pager. */
   const [tree, setTree] = useState<SessionEntry[]>([]);
-  const [confirm, setConfirm] = useState<{ userId: string; text: string; hidden: number } | null>(
-    null,
-  );
+  const [confirm, setConfirm] = useState<{
+    userId: string;
+    text: string;
+    files: string[];
+    hidden: number;
+  } | null>(null);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [running, setRunning] = useState(false);
   const [turnStart, setTurnStart] = useState<number | null>(null);
-  const [pendingUsers, setPendingUsers] = useState<string[]>([]);
+  const [pendingUsers, setPendingUsers] = useState<
+    { text: string; files: { name: string; path: string }[] }[]
+  >([]);
   const [streamText, setStreamText] = useState('');
   const [liveTools, setLiveTools] = useState<ToolItem[]>([]);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -1021,10 +1039,10 @@ export function ChatView(props: ChatViewProps) {
   };
 
   const post = async (id: string, text: string, attach: string[], expectedLeaf: string) => {
-    const shown = [...attach.map((p) => `Attached: ${baseName(p)}`), text]
-      .filter(Boolean)
-      .join('\n');
-    setPendingUsers((list) => [...list, shown]);
+    setPendingUsers((list) => [
+      ...list,
+      { text, files: attach.map((p) => ({ name: baseName(p), path: p })) },
+    ]);
     setRunning(true);
     setTurnStart(Date.now());
     setTurnError(null);
@@ -1077,7 +1095,7 @@ export function ChatView(props: ChatViewProps) {
   /** Rewinds the branch to the prompt's parent and posts `text` there. The
    *  prompt's own reply is always replaced; anything the branch held after
    *  that reply needs the confirmation once. */
-  const rewindTo = async (userId: string, text: string, force: boolean) => {
+  const rewindTo = async (userId: string, text: string, files: string[], force: boolean) => {
     const id = props.sessionId;
     const idx = entries.findIndex((e) => e.id === userId);
     const target = entries[idx];
@@ -1087,7 +1105,7 @@ export function ChatView(props: ChatViewProps) {
     const hidden =
       nextPrompt < 0 ? 0 : rest.slice(nextPrompt).filter((e) => e.type === 'user').length;
     if (hidden > 0 && !force) {
-      setConfirm({ userId, text, hidden });
+      setConfirm({ userId, text, files, hidden });
       return;
     }
     setConfirm(null);
@@ -1100,7 +1118,7 @@ export function ChatView(props: ChatViewProps) {
       return;
     }
     setEntries((current) => current.slice(0, idx));
-    await post(id, text, [], parent);
+    await post(id, text, files, parent);
   };
 
   const fork = async (entryId: string) => {
@@ -1150,12 +1168,13 @@ export function ChatView(props: ChatViewProps) {
   const historyTurns = useMemo(() => turnsFromEntries(entries, tree), [entries, tree]);
   const turns = useMemo(() => {
     const list = [...historyTurns];
-    pendingUsers.forEach((text, i) =>
+    pendingUsers.forEach((pending, i) =>
       list.push({
         id: `p${i}`,
         role: 'user',
         parentId: null,
-        text,
+        text: pending.text,
+        files: pending.files.map((f) => ({ handle: f.path, name: f.name, path: f.path })),
         images: [],
         tools: [],
         running: false,
@@ -1167,6 +1186,7 @@ export function ChatView(props: ChatViewProps) {
         role: 'assistant',
         parentId: null,
         text: streamText,
+        files: [],
         images: [],
         tools: liveTools,
         running: true,
@@ -1194,7 +1214,7 @@ export function ChatView(props: ChatViewProps) {
       const reply = turns.slice(i + 1).find((t) => t.role === 'assistant');
       list.push({
         id: turn.id,
-        prompt: previewText(turn.text),
+        prompt: previewText(turn.text) || (turn.files[0]?.name ?? ''),
         reply: previewText(reply?.text ?? ''),
       });
     });
@@ -1326,17 +1346,19 @@ export function ChatView(props: ChatViewProps) {
         <UserBubble
           id={turn.id}
           text={turn.text}
+          files={turn.files}
           images={turn.images}
           sessionId={props.sessionId ?? ''}
           locked={locked}
           editing={editing?.id === turn.id ? editing.text : null}
           onEditChange={(text) => setEditing({ id: turn.id, text })}
           onEditSubmit={() => {
-            if (editing?.text.trim()) void rewindTo(turn.id, editing.text, false);
+            if (editing && (editing.text.trim() || turn.files.length))
+              void rewindTo(turn.id, editing.text, attachedPaths(turn), false);
           }}
           onEditCancel={() => setEditing(null)}
           onEdit={() => setEditing({ id: turn.id, text: turn.text })}
-          onRegenerate={() => void rewindTo(turn.id, turn.text, false)}
+          onRegenerate={() => void rewindTo(turn.id, turn.text, attachedPaths(turn), false)}
           pager={
             siblings.length > 1 && at >= 0
               ? {
@@ -1462,7 +1484,7 @@ export function ChatView(props: ChatViewProps) {
             title="Regenerate from here?"
             body={`A new reply replaces the old one. The ${confirm.hidden} exchange${confirm.hidden === 1 ? '' : 's'} after it will no longer show in this conversation; the branch pager above the prompt brings them back.`}
             action="Regenerate"
-            onConfirm={() => void rewindTo(confirm.userId, confirm.text, true)}
+            onConfirm={() => void rewindTo(confirm.userId, confirm.text, confirm.files, true)}
             onCancel={() => setConfirm(null)}
           />
         )}
@@ -1934,6 +1956,7 @@ function PromptPicture({ image, sessionId }: { image: TurnImage; sessionId: stri
 const UserBubble = memo(function UserBubble({
   id,
   text,
+  files,
   images,
   sessionId,
   locked,
@@ -1947,6 +1970,8 @@ const UserBubble = memo(function UserBubble({
 }: {
   id: string;
   text: string;
+  /** The files the prompt carried, drawn as chips above the bubble. */
+  files: ShellMsg['files'];
   /** The pictures the prompt carried, each with what the model read. */
   images: TurnImage[];
   sessionId: string;
@@ -1992,6 +2017,38 @@ const UserBubble = memo(function UserBubble({
       {images.map((image) => (
         <PromptPicture key={image.handle} image={image} sessionId={sessionId} />
       ))}
+      {files.length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'flex-end',
+            gap: 5,
+            maxWidth: '62%',
+          }}
+        >
+          {files.map((file) => (
+            <FileChip
+              key={file.handle}
+              mark={
+                file.path ? (
+                  <SystemIcon
+                    path={file.path}
+                    isDir={false}
+                    size={14}
+                    thumbnail
+                    fallback={<DocGlyph size={13} />}
+                  />
+                ) : (
+                  <DocGlyph size={13} />
+                )
+              }
+              name={file.name}
+              {...(file.path && { title: file.path })}
+            />
+          ))}
+        </div>
+      )}
       {editing !== null ? (
         <textarea
           className="hs-ta"
@@ -2024,20 +2081,22 @@ const UserBubble = memo(function UserBubble({
           }}
         />
       ) : (
-        <span
-          style={{
-            maxWidth: '62%',
-            padding: '9px 14px',
-            fontSize: 'var(--chat-size)',
-            lineHeight: 1.5,
-            borderRadius: 'var(--r-mark) var(--r-mark) var(--r-xs) var(--r-mark)',
-            background: 'var(--bubu)',
-            color: 'var(--bubut)',
-            whiteSpace: 'pre-wrap',
-          }}
-        >
-          {text}
-        </span>
+        text && (
+          <span
+            style={{
+              maxWidth: '62%',
+              padding: '9px 14px',
+              fontSize: 'var(--chat-size)',
+              lineHeight: 1.5,
+              borderRadius: 'var(--r-mark) var(--r-mark) var(--r-xs) var(--r-mark)',
+              background: 'var(--bubu)',
+              color: 'var(--bubut)',
+              whiteSpace: 'pre-wrap',
+            }}
+          >
+            {text}
+          </span>
+        )
       )}
       <div
         className="hs-abar"
@@ -2082,7 +2141,7 @@ const UserBubble = memo(function UserBubble({
             </span>
           </span>
         )}
-        {action('Copy', <CopyGlyph />, () => void navigator.clipboard.writeText(text))}
+        {text && action('Copy', <CopyGlyph />, () => void navigator.clipboard.writeText(text))}
         {!locked && editing === null && action('Edit', <EditGlyph size={13} />, onEdit)}
         {!locked &&
           editing === null &&

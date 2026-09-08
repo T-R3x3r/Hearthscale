@@ -41,9 +41,16 @@ export interface FontSetData {
   faces: FontFace[];
 }
 
+/** A UTF-8 file's text without a leading byte-order mark, which an outside
+ *  editor writes and which is not content. */
+export function readUtf8(path: string): string {
+  const text = readFileSync(path, 'utf8');
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
 function manifestName(dir: string): string | null {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+    const parsed: unknown = JSON.parse(readUtf8(join(dir, 'manifest.json')));
     const name = (parsed as { name?: unknown }).name;
     return typeof name === 'string' && name ? name : null;
   } catch {
@@ -139,7 +146,7 @@ export function readFontSet(
     faces?: { family?: unknown; file?: unknown; weight?: unknown; style?: unknown }[];
   };
   try {
-    manifest = JSON.parse(readFileSync(join(base, 'manifest.json'), 'utf8'));
+    manifest = JSON.parse(readUtf8(join(base, 'manifest.json')));
   } catch {
     return null;
   }
