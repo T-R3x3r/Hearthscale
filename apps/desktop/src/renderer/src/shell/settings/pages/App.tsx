@@ -4,7 +4,7 @@
  * it, its schedules and its sessions.
  * The About list is the enable card: the exact facts the user consents to.
  */
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { isPlugin, modelRequirementWords } from '@hearthscale/contract';
 import type {
   AppCatalogEntry,
@@ -19,6 +19,7 @@ import {
   InfoRow,
   LockClosedGlyph,
   SettingsButton,
+  SettingsHeader,
   SettingsSection,
   SettingsSelect,
   ShellConfirm,
@@ -49,6 +50,7 @@ import {
   type ScheduleRow,
 } from '../../../api.ts';
 import { useLevels } from '../../../levels.ts';
+import { PlatformEvents } from '../../../events.ts';
 import { AppIcon } from '../../../appIcons.tsx';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { GrantGroups } from '../GrantGroups.tsx';
@@ -89,7 +91,7 @@ export function AppPage({
   const [placements, setPlacements] = useState<Grant[]>([]);
   const [doomed, setDoomed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const { levels, enforced, set } = useLevels();
+  const { levels, enforced, set } = useLevels(useContext(PlatformEvents));
   const [grantsKey, setGrantsKey] = useState(0);
 
   const refresh = () => {
@@ -167,43 +169,29 @@ export function AppPage({
 
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 6 }}>
-        <span
-          style={{
-            display: 'grid',
-            placeItems: 'center',
-            width: 52,
-            height: 52,
-            borderRadius: 'var(--r-card)',
-            background: 'var(--hov)',
-            boxShadow: 'inset 0 1px 0 var(--glossline), var(--ring)',
-            color: 'var(--text)',
-            flex: 'none',
-          }}
-        >
-          <AppIcon
-            manifest={app.manifest}
-            size={34}
-            mark={<UiIcon name={plugin ? 'plugin' : 'app'} size={34} />}
-          />
-        </span>
-        <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+      <SettingsHeader
+        plate={
           <span
             style={{
-              fontSize: 'var(--fs-title)',
-              fontWeight: 'var(--fw-strong)',
+              display: 'grid',
+              placeItems: 'center',
+              width: 52,
+              height: 52,
+              borderRadius: 'var(--r-card)',
+              background: 'var(--hov)',
+              boxShadow: 'inset 0 1px 0 var(--glossline), var(--ring)',
               color: 'var(--text)',
             }}
           >
-            {app.manifest.name}
+            <AppIcon
+              manifest={app.manifest}
+              size={34}
+              mark={<UiIcon name={plugin ? 'plugin' : 'app'} size={34} />}
+            />
           </span>
-          {app.manifest.description && (
-            <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)' }}>
-              {app.manifest.description}
-            </span>
-          )}
-        </span>
-      </div>
+        }
+        name={app.manifest.name}
+      />
       {app.state === 'needs-review' && (
         <div
           style={{
@@ -246,6 +234,7 @@ export function AppPage({
       )}
 
       <SettingsSection>Information</SettingsSection>
+      {app.manifest.description && <FactRow label="Description" value={app.manifest.description} />}
       <FactRow label="Kind" value={plugin ? 'Plugin' : 'App'} />
       <FactRow label="Version" value={app.manifest.version} />
       {update && (

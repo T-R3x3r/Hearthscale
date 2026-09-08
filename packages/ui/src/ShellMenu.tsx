@@ -41,6 +41,7 @@ export function MenuSurface({
   align = 'left',
   dir = 'down',
   minWidth = 180,
+  maxWidth,
   onDismiss,
   children,
 }: {
@@ -48,6 +49,9 @@ export function MenuSurface({
   align?: 'left' | 'right';
   dir?: 'down' | 'up';
   minWidth?: number;
+  /** Caps a menu whose rows carry prose, which would otherwise stretch to
+   *  the width of the longest sentence. */
+  maxWidth?: number;
   onDismiss: () => void;
   children: ReactNode;
 }) {
@@ -66,6 +70,7 @@ export function MenuSurface({
         data-closing={anchor.closing ? 'true' : 'false'}
         style={{
           minWidth,
+          maxWidth,
           display: 'flex',
           flexDirection: 'column',
           gap: 2,

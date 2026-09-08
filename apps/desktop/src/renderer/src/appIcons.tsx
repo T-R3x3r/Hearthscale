@@ -62,10 +62,14 @@ export function AppIcon({
     <img
       src={src}
       alt=""
-      width={size}
-      height={size}
       style={{
         flex: 'none',
+        // The box is square in the style rather than in the attributes,
+        // which the reset's `img { height: auto }` overrides, so `contain`
+        // letterboxes a non-square icon inside the size asked for.
+        width: size,
+        height: size,
+        objectFit: 'contain',
         borderRadius: 'var(--r-xs)',
         filter: 'drop-shadow(0 0 1px var(--glimmer))',
       }}

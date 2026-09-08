@@ -17,6 +17,11 @@ declare namespace React {
 /** The update flow's whole state, as the main process holds it. */
 type UpdateState = import('../../main/updates.ts').UpdateState;
 
+/** A theme folder as the loader read it, its lint failures included. */
+type ThemeData = import('../../shared/theme.ts').ThemeData;
+type IconSetData = import('../../shared/interface.ts').IconSetData;
+type FontSetData = import('../../shared/interface.ts').FontSetData;
+
 /** Exposed by the preload script; the renderer's only Electron-provided
  *  facts. Everything else arrives over the session API. */
 interface Window {
@@ -25,6 +30,7 @@ interface Window {
     token: string;
     appearance: {
       scheme: 'system' | 'light' | 'dark';
+      theme: string | null;
       light: string | null;
       dark: string | null;
       glass: number;
@@ -33,9 +39,13 @@ interface Window {
       icons: string | null;
       font: string | null;
     };
-    colourways: {
-      light: { folder: string; name: string; light: string; dark: string } | null;
-      dark: { folder: string; name: string; light: string; dark: string } | null;
+    /** What a preference wears on each of its five axes, read from disk. */
+    theme(prefs: Window['hearthscale']['appearance']): {
+      theme: ThemeData | null;
+      light: string | null;
+      dark: string | null;
+      icons: IconSetData | null;
+      font: FontSetData | null;
     };
     platform: string;
     home: string;
@@ -78,31 +88,19 @@ interface Window {
     onPanelStep(fn: (direction: 'back' | 'forward') => void): () => void;
     onCaptionHover(fn: (index: number) => void): void;
     onMaximized(fn: (maximized: boolean) => void): void;
-    loadColourway(
-      folder: string,
-    ): { folder: string; name: string; light: string; dark: string } | null;
-    listColourways(): string[];
-    userColourways(): string[];
+    readTheme(folder: string): ThemeData | null;
+    listThemes(): ThemeData[];
+    userThemes(): string[];
+    deleteTheme(folder: string): void;
+    onThemesChanged(fn: () => void): () => void;
     themesDir: string;
     iconsDir: string;
     fontsDir: string;
     listIconSets(): string[];
-    loadIconSet(folder: string): {
-      folder: string;
-      name: string;
-      icons: Record<string, string>;
-      chat: Record<string, string>;
-    } | null;
+    loadIconSet(folder: string): IconSetData | null;
     listFontSets(): string[];
-    loadFontSet(folder: string): {
-      folder: string;
-      name: string;
-      app: string;
-      mono: string | null;
-      faces: { family: string; weight: number; style: string; url: string }[];
-    } | null;
+    loadFontSet(folder: string): FontSetData | null;
     saveColourway(name: string, lightAccent: string, darkAccent: string): string;
-    deleteColourway(folder: string): void;
     previewColourwayCss(
       name: string,
       lightAccent: string,
@@ -110,6 +108,7 @@ interface Window {
     ): { folder: string; name: string; light: string; dark: string };
     setAppearance(next: {
       scheme: 'system' | 'light' | 'dark';
+      theme: string | null;
       light: string | null;
       dark: string | null;
       glass: number;

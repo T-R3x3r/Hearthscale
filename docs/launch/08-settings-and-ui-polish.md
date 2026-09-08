@@ -1341,6 +1341,16 @@ plugin, and the logo is the app's own where it ships one.
 Both pages are edited by 07-7 and 09-6a before this slice, so the blocks are
 found by their shape rather than by their line numbers.
 
+*Found while building phase 10, 2026-09-08:* the helper is
+`apps/desktop/src/renderer/src/appIcons.tsx`, and it exports an `AppIcon`
+component rather than a `useAppIcon` hook; the three wordmark tests were already
+deleted with it, and the Permissions group head already draws the icon, so this
+slice's work there is the `app`/`plugin` role mark in place of the one
+`PackageGlyph`. The reset's `img { height: auto }` beats a `height` attribute, so
+`objectFit: 'contain'` letterboxes inside the size a surface asks for only when
+that size is set in the style — a non-square icon otherwise draws taller than the
+34 px, 16 px or 14 px its surface asked for.
+
 **Verified on Simon's machine.** Open Settings ▸ Apps ▸ the installed app, then
 Plugins ▸ **Browser**, then back, several times. The logo plate and the name must
 not move by a pixel, and the "Information" rule must stay at the same height.
@@ -1473,6 +1483,13 @@ Every single-level page must read `Settings / <page>`. A search must still read
 **Goal.** The settings menu is General, Integrations, Apps, Plugins, in the
 expanded column and in the rail.
 
+*Found while building phase 10, 2026-09-08:* the Marketplace page's id is
+`market`, and 07-7's row keeps it. The `integrations` and `skills` roles, their
+`puzzle-fill` and `receipt-fill` glyphs and the `appIcon` helper were already
+built, so this slice's only `packages/ui` change was `NavHeader`'s mark;
+`NavHeader` has no `.design-sync/previews` entry to keep in step. A group's
+words lowercased name its mark's role, which is how the run rule reaches one.
+
 **Changes.**
 - `apps/desktop/.../settings/corePages.tsx`: one `group` field on every
   `CORE_PAGES` entry, holding the header's own words. **No `NavGroup` union and
@@ -1509,6 +1526,14 @@ Press Escape once to clear the search, once more to leave settings.
 ### 7. Skills joins Integrations — [agent]
 
 **Goal.** Skills is the second row of Integrations.
+
+*Found while building phase 10, 2026-09-08:* `packages/ui`'s `SettingRow` is the
+pre-greenfield Tailwind row no settings page draws; the labelled row the
+settings pages use is `InfoRow`, and this page is drawn with it. `GET /skill`
+without a session reaches every enabled app through `AppSupervisor.agent()`,
+which answers null for an app that declares no agent, so a plugin's own
+`skills/` folder is never read and the data root's own skills reach the page
+only while at least one app with an agent is enabled.
 
 **What this slice reads, built in 04-5.** Plan 04 slice 5 builds one `GET /skill`
 route whose `session` query is optional. **A settings page has no session**, so

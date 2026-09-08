@@ -16,19 +16,59 @@ const row: React.CSSProperties = {
 export function Levels() {
   return (
     <div className="hs-shell" style={row}>
-      <PermissionLevelControl scope="global" level="manual" onChange={() => {}} sandboxEnforced />
-      <PermissionLevelControl scope="global" level="auto" onChange={() => {}} sandboxEnforced />
-      <PermissionLevelControl scope="global" level="skip" onChange={() => {}} sandboxEnforced />
+      <PermissionLevelControl
+        scope="global"
+        level="manual"
+        inForce="manual"
+        onChange={() => {}}
+        sandboxEnforced
+      />
+      <PermissionLevelControl
+        scope="global"
+        level="auto"
+        inForce="auto"
+        onChange={() => {}}
+        sandboxEnforced
+      />
+      <PermissionLevelControl
+        scope="global"
+        level="skip"
+        inForce="skip"
+        onChange={() => {}}
+        sandboxEnforced
+      />
     </div>
   );
 }
 
-/** An app with no level of its own follows the global one, and says so in
- *  place of a mark. */
+/** An app with no level of its own follows the global one, and its mark is
+ *  the mark of the level it follows. */
 export function FollowingTheGlobalLevel() {
   return (
     <div className="hs-shell" style={row}>
-      <PermissionLevelControl scope="app" level={null} onChange={() => {}} sandboxEnforced />
+      <PermissionLevelControl
+        scope="app"
+        level={null}
+        inForce="auto"
+        onChange={() => {}}
+        sandboxEnforced
+      />
+    </div>
+  );
+}
+
+/** In a composer, at the foot of the window, the menu rises instead. */
+export function InTheComposer() {
+  return (
+    <div className="hs-shell" style={row}>
+      <PermissionLevelControl
+        scope="app"
+        level="auto"
+        inForce="auto"
+        onChange={() => {}}
+        sandboxEnforced={false}
+        dir="up"
+      />
     </div>
   );
 }

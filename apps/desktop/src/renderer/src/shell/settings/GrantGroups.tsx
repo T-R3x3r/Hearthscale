@@ -9,7 +9,7 @@
  * render with headers, a filter and collapse; with it, one app's
  * sub-lists render bare.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { isPlugin } from '@hearthscale/contract';
 import type { AppCatalogEntry, Grant } from '@hearthscale/contract';
 import {
@@ -17,15 +17,16 @@ import {
   ChevronRightGlyph,
   FolderGlyph,
   GlobeGlyph,
-  PackageGlyph,
   PanelOpenGlyph,
   PlugGlyph,
   SettingsButton,
   SettingsSearch,
+  UiIcon,
 } from '@hearthscale/ui';
 import { AppIcon } from '../../appIcons.tsx';
 import { listApps, listGrants, revokeGrant } from '../../api.ts';
 import { useLevels } from '../../levels.ts';
+import { PlatformEvents } from '../../events.ts';
 import { LevelRow } from './LevelRow.tsx';
 import { baseName, SystemIcon } from '../../fileIcons.tsx';
 import { grantRowId } from './search.ts';
@@ -59,7 +60,7 @@ export function GrantGroups({
   /** A control on the filter's line, at its end. */
   action?: ReactNode;
 }) {
-  const { levels, enforced, set } = useLevels();
+  const { levels, enforced, set } = useLevels(useContext(PlatformEvents));
   const [grants, setGrants] = useState<Grant[]>([]);
   const [apps, setApps] = useState<AppCatalogEntry[]>([]);
   const [filter, setFilter] = useState('');
@@ -283,7 +284,12 @@ export function GrantGroups({
                 <AppIcon
                   manifest={g.entry?.manifest ?? { id: g.id }}
                   size={16}
-                  mark={<PackageGlyph size={16} />}
+                  mark={
+                    <UiIcon
+                      name={g.entry && isPlugin(g.entry.manifest) ? 'plugin' : 'app'}
+                      size={16}
+                    />
+                  }
                 />
               </span>
               <span

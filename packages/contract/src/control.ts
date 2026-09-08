@@ -161,6 +161,13 @@ export interface ProviderStatus {
   account?: { email: string; plan: string };
   /** Whether a key is stored. Never the key. */
   hasKey: boolean;
+  /** The fields the Providers page edits through `PATCH /provider/:id`,
+   *  as they stand. Absent where the record states none. */
+  baseUrl?: string;
+  contextTokens?: number;
+  tools?: boolean;
+  vision?: boolean;
+  binPath?: string;
 }
 
 /** What one installed app's next turn runs on: the card it resolves to

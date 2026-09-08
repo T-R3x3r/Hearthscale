@@ -6,6 +6,9 @@ export interface ThemeRootProps {
   children?: ReactNode;
   /** `system` follows the OS setting; `light`/`dark` pin the palette. */
   theme?: ThemePreference;
+  /** The worn theme's shape sheet, injected into the `hs.theme` layer: it
+   *  beats the base whatever the selectors say, and a colourway beats it. */
+  themeCss?: string;
   /** A token stylesheet per scheme, from whichever colourway each scheme
    *  wears. The one for the resolved scheme is injected into the
    *  `hs.colourway` layer, which beats the base and a theme whatever the
@@ -37,6 +40,7 @@ function systemTheme(): 'light' | 'dark' {
 export function ThemeRoot({
   children,
   theme = 'system',
+  themeCss,
   palettes,
   className,
   style,
@@ -63,6 +67,7 @@ export function ThemeRoot({
       data-theme={resolved}
       style={style}
     >
+      {themeCss ? <style>{`@layer hs.theme { ${themeCss} }`}</style> : null}
       {palettes?.[resolved] ? (
         <style>{`@layer hs.colourway { ${palettes[resolved]} }`}</style>
       ) : null}

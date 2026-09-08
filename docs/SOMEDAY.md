@@ -162,7 +162,9 @@ roadmap: revenue share on paid apps and a "Hearthscale One" bundle
 subscription. _Trigger:_ the platform ambition leaving the internal list.
 
 **The landing site's outstanding work.** Real marketing copy (the mockup text
-is placeholder), self-hosted fonts, the `www` redirect, and the removal of the
+is placeholder), the `index.html` Google Fonts link for JetBrains Mono — the
+interface face is vendored and the site bundles it, so only the mono link is
+still remote — the `www` redirect, and the removal of the
 link to the deleted web app. Frontend work, when the landing gets its pass.
 
 **A native phone client.** A remote surface for the platform over iroh, with

@@ -43,7 +43,7 @@ The full vocabulary — use these names exactly:
 | Accent | `--gold` `#ff9d2e`, `--gold2` `#ffd074`, `--grad` (the gradient fill), `--goldink` (text **on** gold) |
 | Danger | `--danger`, `--danger-soft` (its hover tint) |
 | Shape | `--r-sm` 6px, `--r` 8px, `--r-lg` 12px, `--shadow` |
-| Type | `--font-app` (native UI stack), `--font-mono` (JetBrains Mono) |
+| Type | `--font-app` (Inter Variable), `--font-mono` (JetBrains Mono) |
 | Chat type | `--chat-size` (the conversation body size, set by the desktop) |
 | Glass | `--gs` (the glass factor, -1..1), `--glassrgb`, `--glassa`, `--glass`, `--wino`, `--panergb`, `--pane`, `--gloss`, `--glossline`, `--grain`, `--glimmer` |
 | Shell surfaces | `--win`, `--winb`, `--card`, `--cardb`, `--sline`, `--barbg`, `--wshadow` |

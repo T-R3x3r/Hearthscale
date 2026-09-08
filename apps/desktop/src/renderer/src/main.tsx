@@ -17,7 +17,7 @@ function fontFaces(font: NonNullable<LiveAppearance['font']>): string {
 }
 
 function App() {
-  const { prefs, light, dark, icons, font } = useAppearance();
+  const { prefs, theme, light, dark, icons, font } = useAppearance();
   useEffect(() => {
     window.hearthscale.setZoom(prefs.uiSize / 100);
   }, [prefs.uiSize]);
@@ -31,7 +31,8 @@ function App() {
   return (
     <ThemeRoot
       theme={prefs.scheme}
-      palettes={{ ...(light && { light: light.light }), ...(dark && { dark: dark.dark }) }}
+      themeCss={theme?.css ?? undefined}
+      palettes={{ ...(light && { light }), ...(dark && { dark }) }}
       style={
         {
           height: '100vh',

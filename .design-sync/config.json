@@ -155,6 +155,7 @@
     "SessionStatusGlyph": "src/shell-icons.tsx",
     "SettingRow": "src/SettingRow.tsx",
     "SettingsButton": "src/settings.tsx",
+    "SettingsHeader": "src/settings.tsx",
     "SettingsSearch": "src/settings.tsx",
     "SettingsSection": "src/settings.tsx",
     "SettingsSelect": "src/settings.tsx",

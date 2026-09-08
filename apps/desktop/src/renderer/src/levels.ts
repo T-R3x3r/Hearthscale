@@ -8,13 +8,26 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { LevelState, PermissionLevel, SandboxCapabilities } from '@hearthscale/contract';
 import { getHello, getLevel, setLevel } from './api.ts';
-import { usePlatformEvent } from './events.ts';
+import type { EventFanout } from './events.ts';
 
 /** Whether the machine holds a shell command's writes and network. */
 export const sandboxEnforced = (sandbox: SandboxCapabilities | null | undefined): boolean =>
   sandbox?.fsWrite === 'enforced' && sandbox.net === 'enforced';
 
-export function useLevels(): {
+/** What a control sets and what its mark draws: the level of its own, `null`
+ *  for an app that follows the global one, and the level actually in force.
+ *  Without an `app` this is the global level, which owns itself. */
+export const levelOf = (
+  levels: LevelState,
+  app?: string,
+): { own: PermissionLevel | null; inForce: PermissionLevel } => {
+  const own = app ? (levels.apps[app] ?? null) : levels.global;
+  return { own, inForce: own ?? levels.global };
+};
+
+/** `subscribe` is the shell's event fan-out. The shell holds it directly;
+ *  a view under the shell takes it from `PlatformEvents`. */
+export function useLevels(subscribe: EventFanout): {
   levels: LevelState | null;
   enforced: boolean;
   /** The global level without an `app`; `null` returns an app to it. */
@@ -32,7 +45,13 @@ export function useLevels(): {
       .then((hello) => setSandbox(hello.sandbox ?? null))
       .catch(() => {});
   }, []);
-  usePlatformEvent('level/changed', refresh);
+  useEffect(
+    () =>
+      subscribe((event) => {
+        if (event.type === 'level/changed') refresh();
+      }),
+    [subscribe, refresh],
+  );
 
   return {
     levels,

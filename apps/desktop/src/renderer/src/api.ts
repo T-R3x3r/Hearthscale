@@ -20,6 +20,7 @@ import type {
   PlatformEvent,
   PlatformHello,
   ProjectRecord,
+  ProviderStatus,
   SessionEntry,
   SessionHarness,
   SessionSummary,
@@ -93,6 +94,62 @@ export const listApps = () => api<AppCatalogEntry[]>('/app');
  *  renderer never opens its own connection to an engine. */
 export const getInferenceModels = () => api<InferenceCatalog>('/inference/models');
 
+/** A provider write, answering the daemon's own sentence when it refuses
+ *  — a derived record that cannot be removed says so in words. */
+async function provider<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await request(path, init);
+  const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!res.ok || !body) throw new Error(body?.error ?? `${path}: HTTP ${res.status}`);
+  return body;
+}
+
+/** Every provider record, without the models it serves. */
+export const listProviders = () => api<ProviderStatus[]>('/provider');
+
+/** The record the Add provider form creates. The key goes to the OS
+ *  keychain and is never answered back. */
+export interface ProviderDraft {
+  kind: 'openai-compatible';
+  label: string;
+  baseUrl: string;
+  key?: string;
+  contextTokens?: number;
+  tools?: boolean;
+  vision?: boolean;
+}
+
+export const createProvider = (draft: ProviderDraft) =>
+  provider<ProviderStatus>('/provider', { method: 'POST', body: JSON.stringify(draft) });
+
+/** One field of a record the user created, or an override on one the
+ *  registry derives. An empty `key` deletes the stored one. */
+export const patchProvider = (
+  id: string,
+  patch: {
+    label?: string;
+    baseUrl?: string;
+    key?: string;
+    contextTokens?: number;
+    tools?: boolean;
+    vision?: boolean;
+    binPath?: string;
+  },
+) => provider<ProviderStatus>(`/provider/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+
+export const deleteProvider = (id: string) =>
+  provider<{ removed: string }>(`/provider/${id}`, { method: 'DELETE' });
+
+export const checkProvider = (id: string) =>
+  provider<ProviderStatus>(`/provider/${id}/check`, { method: 'POST' });
+
+/** A role default across every app, or null to clear the `chat`
+ *  preference and return each app to the automatic pick. */
+export const setInferenceRole = (role: 'chat' | 'utility', model: string | null) =>
+  provider<{ model: string | null }>(`/inference/role/${role}`, {
+    method: 'PUT',
+    body: JSON.stringify({ model }),
+  });
+
 export const enableApp = (id: string) =>
   api<AppCatalogEntry>(`/app/${id}/enable`, { method: 'POST' });
 
@@ -151,11 +208,26 @@ export interface SkillRow {
   app?: string;
 }
 
+/** One name two folders claim: the owner whose copy discovery kept, and
+ *  the owners whose copies it dropped. An owner is an app id, or `user`
+ *  for the data root's own skills folder. */
+export interface SkillClash {
+  name: string;
+  kept: string;
+  dropped: string[];
+}
+
+export interface SkillIndex {
+  skills: SkillRow[];
+  collisions: SkillClash[];
+}
+
 export const listSkills = (session: string) =>
-  api<{
-    skills: SkillRow[];
-    collisions: { name: string; kept: string; dropped: string[] }[];
-  }>(`/skill?session=${encodeURIComponent(session)}`);
+  api<SkillIndex>(`/skill?session=${encodeURIComponent(session)}`);
+
+/** Every skill on this machine, for a surface that belongs to no session:
+ *  the data root's own and each enabled app's, a displaced copy included. */
+export const listAllSkills = () => api<SkillIndex>('/skill');
 
 /** One declared or created trigger, as the settings list shows it. */
 export interface ScheduleRow {

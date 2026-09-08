@@ -1,33 +1,44 @@
-/* Ember, light: warm paper with the same ember accent. Token values only. */
-.hs-app[data-theme] .hs-shell {
-  --bg: #f4ece4;
+/* Ember, light: generated from one accent. Token values only. */
+.hs-shell {
+  --bg: #f5edea;
   --fadeL:
     radial-gradient(
       460px 360px at 2% 0%,
-      rgba(255, 150, 90, 0.55) 0%,
-      rgba(255, 150, 90, 0.35) 35%,
-      rgba(255, 150, 90, 0.16) 60%,
-      rgba(255, 150, 90, 0) 85%
+      rgba(249, 136, 98, 0.55) 0%,
+      rgba(249, 136, 98, 0.3) 40%,
+      rgba(249, 136, 98, 0) 85%
     ),
     radial-gradient(
       480px 600px at 9% 50%,
-      rgba(230, 110, 70, 0.3) 0%,
-      rgba(230, 110, 70, 0.16) 40%,
-      rgba(230, 110, 70, 0) 85%
+      rgba(232, 92, 74, 0.3) 0%,
+      rgba(232, 92, 74, 0.16) 40%,
+      rgba(232, 92, 74, 0) 85%
     ),
     radial-gradient(
       560px 200px at 62% 0%,
-      rgba(255, 170, 100, 0.4) 0%,
-      rgba(255, 170, 100, 0.2) 45%,
-      rgba(255, 170, 100, 0) 85%
+      rgba(239, 174, 129, 0.4) 0%,
+      rgba(239, 174, 129, 0.2) 40%,
+      rgba(239, 174, 129, 0) 85%
     ),
     radial-gradient(
       420px 460px at 2% 102%,
-      rgba(255, 130, 70, 0.3) 0%,
-      rgba(255, 130, 70, 0.14) 45%,
-      rgba(255, 130, 70, 0) 85%
+      rgba(249, 136, 98, 0.3) 0%,
+      rgba(249, 136, 98, 0.14) 40%,
+      rgba(249, 136, 98, 0) 85%
+    ),
+    radial-gradient(
+      600px 230px at 45% -8%,
+      rgba(232, 92, 74, 0.32) 0%,
+      rgba(232, 92, 74, 0.16) 40%,
+      rgba(232, 92, 74, 0) 85%
+    ),
+    radial-gradient(
+      520px 210px at 88% -6%,
+      rgba(249, 136, 98, 0.34) 0%,
+      rgba(249, 136, 98, 0.18) 40%,
+      rgba(249, 136, 98, 0) 85%
     );
-  --glassrgb: 253 246 240;
+  --glassrgb: 250 244 243;
   --glassa: 0.42;
   --gloss: linear-gradient(
     180deg,
@@ -36,50 +47,56 @@
     rgba(255, 255, 255, 0) 45%
   );
   --glossline: rgba(255, 255, 255, 0.75);
-  --text: #24160f;
-  --mut: #6b5044;
-  --dim: #9a7f72;
-  --capt: #c7b3a8;
-  --win: #fffaf5;
-  --winb: #e8d6c8;
-  --line: #f1e6dc;
-  --card: #fbf5ef;
-  --cardb: #e8d6c8;
-  --sline: rgba(60, 30, 20, 0.11);
-  --hov: rgba(200, 110, 60, 0.12);
+  --text: #231510;
+  --mut: #6b5047;
+  --dim: #9a7e75;
+  --capt: #c8b3ac;
+  --win: #fcfbfa;
+  --winb: #ead8d2;
+  --line: #f2e7e3;
+  --card: #fbf5f3;
+  --cardb: #ead8d2;
+  --sline: rgba(57, 33, 25, 0.11);
+  --hov: rgba(217, 75, 28, 0.12);
   --act: rgba(255, 255, 255, 0.55);
-  --btnhov: rgba(200, 110, 60, 0.2);
-  --scroll: rgba(60, 30, 20, 0.18);
-  --scrollhov: rgba(60, 30, 20, 0.34);
+  --btnhov: rgba(217, 75, 28, 0.2);
+  --ok: #2f9d43;
+  --warn: #b77a1f;
+  --bad: #c2442e;
+  --scroll: rgba(57, 33, 25, 0.18);
+  --scrollhov: rgba(57, 33, 25, 0.34);
   --accent: #d94b1c;
   --accent-grad: radial-gradient(
     95% 130% at 50% 96%,
-    #ffe3c4 0%,
-    #ffb27e 22%,
-    #ff7a38 48%,
-    #ef4f14 72%,
-    #c73a08 100%
+    #f0dcd6 0%,
+    #eea891 22%,
+    #f27045 48%,
+    #f4450b 72%,
+    #bd3a0f 100%
   );
   --accent-grad-off: radial-gradient(
     95% 130% at 50% 96%,
-    #e9cbb4 0%,
-    #d49c7e 22%,
-    #bb6d4a 48%,
-    #9c5232 72%,
-    #7f421f 100%
+    #eadfdc 0%,
+    #d9b2a6 22%,
+    #cb846c 48%,
+    #bf5f40 72%,
+    #964e36 100%
   );
   --accent-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
-    0 2px 8px rgba(239, 95, 30, 0.35);
-  --bad: #c2452e;
-  --bubu: #2a1810;
-  --bubut: #fbf3ee;
-  --buba: #f3e8df;
-  --bubat: #24160f;
-  --tiprgb: 253 250 247;
+    0 2px 8px rgba(217, 75, 28, 0.35);
+  --accent-ink: #1f0f09;
+  --mark-hi: #eea891;
+  --mark-lo: #f4450b;
+  --bubu: #261712;
+  --bubut: #faf6f5;
+  --buba: #f3eae7;
+  --bubat: #231510;
+  --tiprgb: 251 249 248;
   --tipa: 0.86;
-  --tipline: rgba(60, 30, 20, 0.12);
+  --tipline: rgba(57, 33, 25, 0.12);
+  --grain: 0.01;
   --glimmer: rgba(255, 255, 255, 0.95);
-  --barbg: rgba(220, 205, 192, 0.3);
-  --wshadow: 0 2px 8px rgba(120, 60, 30, 0.08), -8px 10px 48px rgba(120, 60, 30, 0.12);
+  --barbg: rgba(200, 179, 172, 0.3);
+  --wshadow: 0 2px 8px rgba(57, 33, 25, 0.08), -8px 10px 48px rgba(57, 33, 25, 0.12);
 }

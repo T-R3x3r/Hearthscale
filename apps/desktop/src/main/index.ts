@@ -6,7 +6,7 @@
  * command line, never in the bundle.
  */
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { realpathSync, watchFile } from 'node:fs';
+import { existsSync, realpathSync, watch, watchFile, type FSWatcher } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -24,8 +24,10 @@ import {
   shell,
   webContents,
 } from 'electron';
-import { BUILT_IN, loadColourway, readAppearance, themeColor } from '../shared/appearance.ts';
 import { isImagePath } from '../shared/imageKinds.ts';
+import { BUILT_IN, themeColor } from '../shared/palette.ts';
+import { readAppearance } from '../shared/preference.ts';
+import { readTheme } from '../shared/theme.ts';
 import { PLATFORM_API, type PlatformHello } from '@hearthscale/contract';
 import {
   KeychainSecretStore,
@@ -134,6 +136,25 @@ async function workingSets(pids: Set<number>): Promise<Map<number, number>> {
   return out;
 }
 
+/**
+ * A shallow watch on one directory, or null when there is none to watch.
+ * The watcher closes itself once the directory is gone: Windows repeats the
+ * removal event without end, and a watcher left open would report the same
+ * removal forever.
+ */
+function watchFolder(dir: string, changed: () => void): FSWatcher | null {
+  let watcher: FSWatcher;
+  try {
+    watcher = watch(dir, () => {
+      if (!existsSync(dir)) watcher.close();
+      changed();
+    });
+  } catch {
+    return null;
+  }
+  return watcher;
+}
+
 /** No plate under the system's buttons, so the grab bar's glass carries
  *  straight through them. */
 const TRANSPARENT = '#00000000';
@@ -161,8 +182,11 @@ async function start(): Promise<void> {
   // The client's own files (appearance, community themes) stay under the
   // client data directory; the platform owns its own data root.
   const sharedDir = join(dataDir, '..', 'shared');
+  // The themes folder exists before anything watches it or offers to open
+  // it, on a profile where nobody has yet made a theme.
+  const themesDir = join(sharedDir, 'themes');
   await mkdir(dataDir, { recursive: true });
-  await mkdir(join(sharedDir, 'themes'), { recursive: true });
+  await mkdir(themesDir, { recursive: true });
 
   let conn: PlatformConnection;
   try {
@@ -210,7 +234,7 @@ async function start(): Promise<void> {
   // the wrong scheme. The selected colourway's palette for the scheme in
   // effect colours the frame and the caption-button overlay.
   const frameColors = () => {
-    const appearance = readAppearance(sharedDir, dataDir);
+    const appearance = readAppearance(sharedDir);
     const scheme: 'dark' | 'light' =
       appearance.scheme === 'system'
         ? nativeTheme.shouldUseDarkColors
@@ -218,10 +242,8 @@ async function start(): Promise<void> {
           : 'light'
         : appearance.scheme;
     const folder = appearance[scheme];
-    const colourway = folder
-      ? loadColourway([join(sharedDir, 'themes'), bundledThemes], folder)
-      : null;
-    const css = colourway?.[scheme];
+    const colourway = folder ? readTheme([themesDir, bundledThemes], folder) : null;
+    const css = colourway && colourway.problems.length === 0 ? colourway[scheme] : null;
     return {
       bg: (css && themeColor(css, 'bg')) ?? BUILT_IN[scheme].bg,
       symbol: (css && themeColor(css, 'capt')) ?? BUILT_IN[scheme].capt,
@@ -611,12 +633,40 @@ async function start(): Promise<void> {
     realms.applyTheme();
   };
   nativeTheme.on('updated', recolorFrame);
-  // The settings surface says so the moment it writes; the watchers still
-  // cover a change made by another app on the machine.
-  ipcMain.on('hs:appearance', recolorFrame);
-  for (const file of [join(sharedDir, 'appearance.json'), join(dataDir, 'appearance.json')]) {
-    watchFile(file, { interval: 500 }, recolorFrame);
+
+  // Two shallow watchers: the themes folder sees a theme arrive or leave,
+  // and the worn theme's own folder sees its files edited, which is theme
+  // hot reload for whoever is writing one. Neither is recursive: a change
+  // inside a theme's icons/ or fonts/ is read when it is next selected.
+  let wornWatcher: FSWatcher | null = null;
+  const watchWorn = () => {
+    const folder = readAppearance(sharedDir).theme;
+    wornWatcher?.close();
+    wornWatcher = folder ? watchFolder(join(themesDir, folder), themesChanged) : null;
+  };
+  // One report per 100 ms of change, and the next report is never pushed
+  // further away by the change after it.
+  let bounce: NodeJS.Timeout | undefined;
+  function themesChanged(): void {
+    if (bounce) return;
+    bounce = setTimeout(() => {
+      bounce = undefined;
+      recolorFrame();
+      watchWorn();
+      win.webContents.send('hs:themes');
+    }, 100);
   }
+  watchFolder(themesDir, themesChanged);
+  watchWorn();
+
+  // The settings surface says so the moment it writes; the watcher still
+  // covers a change made by another surface on the machine.
+  const appearanceChanged = () => {
+    recolorFrame();
+    watchWorn();
+  };
+  ipcMain.on('hs:appearance', appearanceChanged);
+  watchFile(join(sharedDir, 'appearance.json'), { interval: 500 }, appearanceChanged);
 
   // The one shutdown path, and the only one: the platform drains first, so
   // a running turn finishes and persists, and the engine is asked to stop

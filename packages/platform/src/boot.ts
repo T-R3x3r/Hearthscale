@@ -191,6 +191,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     const engineDialers: IrohDialer[] = [];
     const inference = new ProviderRegistry({
       dataRoot,
+      secrets: options.secrets,
       emit: (event) => bus.emit(event),
       dial: async (endpointId) => {
         const dialer = new IrohDialer({

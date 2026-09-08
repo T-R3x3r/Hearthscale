@@ -1380,6 +1380,23 @@ global level* from the settings page — the mark follows. Check the outline shi
 in both the light and the dark colourway, and check in a greyscale capture that
 the tick and the empty shield are still told apart without the accent.
 
+*Found while building phase 10, 2026-09-08:* `PermissionCard` was written in the
+marketing vocabulary — `--panel`, `--line2`, `--gold`, Tailwind type sizes —
+which `.hs-shell` does not recolour, so the ask card carries the shell tokens
+instead, draws the `lock-closed` mark itself rather than taking an `icon`, and
+gained an `extra` slot for *Always allow in this folder*. Its two buttons keep
+the component's own words, so the transcript says **Not now** where `ChatView`
+said *Deny*. `PermissionLevelControl` gained an `inForce` prop: an app-scope
+control with no level of its own printed the word "Global" in place of a mark,
+and the composer's mark has to show the level in force. Its menu is drawn at the
+shell root through a portal, and `MenuSurface` gained `maxWidth`: the composer
+frosts its own panel, a backdrop filter nested inside another one has no
+backdrop left to frost, and a menu of prose rows stretches to its longest
+sentence once it is no longer boxed by the control it hangs from. `useLevels`
+takes the shell's event fan-out as an argument, because the shell calls it
+outside its own `PlatformEvents.Provider`, where the context is the no-op
+default and the mark would never have followed `level/changed`.
+
 ## Open questions for Simon
 
 None.

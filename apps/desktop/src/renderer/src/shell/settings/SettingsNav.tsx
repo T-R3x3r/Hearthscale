@@ -1,11 +1,14 @@
 /**
- * The sidebar in settings mode: a search field, the fixed pages, the apps
- * and the plugins, and Back at the foot. Wide 236px ↔ rail 60px, the same
- * two widths as the session sidebar it stands in for.
+ * The sidebar in settings mode: a search field, the fixed pages under the
+ * group each one names, then the apps and the plugins, and Back at the
+ * foot. Where the expanded column draws a group's header, the rail draws
+ * a hairline. Wide 236px ↔ rail 60px, the same two widths as the session
+ * sidebar it stands in for.
  */
 import { isPlugin } from '@hearthscale/contract';
 import type { AppCatalogEntry } from '@hearthscale/contract';
 import { BackGlyph, NavHeader, NavRow, SettingsSearch, UiIcon } from '@hearthscale/ui';
+import type { UiIconName } from '@hearthscale/ui';
 import { AppIcon } from '../../appIcons.tsx';
 import { CORE_PAGES } from './corePages.tsx';
 
@@ -33,6 +36,9 @@ export function SettingsNav(props: {
   const appRows = props.apps.filter((a) => !isPlugin(a.manifest) && show(`p-${a.manifest.id}`));
   const pluginRows = props.apps.filter((a) => isPlugin(a.manifest) && show(`p-${a.manifest.id}`));
   const coreRows = CORE_PAGES.filter((p) => show(p.id));
+  /** True where a core row starts a group: the expanded column draws the
+   *  header here, and the rail its hairline. */
+  const opensGroup = (i: number) => i === 0 || coreRows[i - 1].group !== coreRows[i].group;
 
   if (props.collapsed) {
     const rail = (key: string, title: string, icon: JSX.Element, selected: boolean) => (
@@ -54,6 +60,13 @@ export function SettingsNav(props: {
       >
         {icon}
       </span>
+    );
+    /** What a group header says in a column too narrow for its words. */
+    const hairline = (key: string) => (
+      <span
+        key={key}
+        style={{ width: 24, height: 1, margin: '4px 0', background: 'var(--cardb)', flex: 'none' }}
+      />
     );
     return (
       <div
@@ -81,8 +94,23 @@ export function SettingsNav(props: {
             gap: 4,
           }}
         >
-          {coreRows.map((p) => rail(p.id, p.name, <>{p.icon}</>, root === p.id))}
-          {[...appRows, ...pluginRows].map((a) =>
+          {coreRows.flatMap((p, i) => [
+            ...(i > 0 && opensGroup(i) ? [hairline(`rule-${p.group}`)] : []),
+            rail(p.id, p.name, <>{p.icon}</>, root === p.id),
+          ])}
+          {coreRows.length > 0 && appRows.length > 0 && hairline('rule-apps')}
+          {appRows.map((a) =>
+            rail(
+              `p-${a.manifest.id}`,
+              a.manifest.name,
+              appIcon(a, 16),
+              props.page === `p-${a.manifest.id}`,
+            ),
+          )}
+          {coreRows.length + appRows.length > 0 &&
+            pluginRows.length > 0 &&
+            hairline('rule-plugins')}
+          {pluginRows.map((a) =>
             rail(
               `p-${a.manifest.id}`,
               a.manifest.name,
@@ -140,17 +168,26 @@ export function SettingsNav(props: {
           paddingRight: 4,
         }}
       >
-        {coreRows.length > 0 && <NavHeader>Settings</NavHeader>}
-        {coreRows.map((p) => (
+        {coreRows.flatMap((p, i) => [
+          ...(opensGroup(i)
+            ? [
+                <NavHeader
+                  key={`head-${p.group}`}
+                  icon={<UiIcon name={p.group.toLowerCase() as UiIconName} />}
+                >
+                  {p.group}
+                </NavHeader>,
+              ]
+            : []),
           <NavRow
             key={p.id}
             icon={p.icon}
             name={p.name}
             selected={root === p.id}
             onClick={() => props.onPage(p.id)}
-          />
-        ))}
-        {appRows.length > 0 && <NavHeader>Apps</NavHeader>}
+          />,
+        ])}
+        {appRows.length > 0 && <NavHeader icon={<UiIcon name="app" />}>Apps</NavHeader>}
         {appRows.map((a) => (
           <NavRow
             key={a.manifest.id}
@@ -160,7 +197,7 @@ export function SettingsNav(props: {
             onClick={() => props.onPage(`p-${a.manifest.id}`)}
           />
         ))}
-        {pluginRows.length > 0 && <NavHeader>Plugins</NavHeader>}
+        {pluginRows.length > 0 && <NavHeader icon={<UiIcon name="plugin" />}>Plugins</NavHeader>}
         {pluginRows.map((a) => (
           <NavRow
             key={a.manifest.id}

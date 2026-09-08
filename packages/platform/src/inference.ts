@@ -42,6 +42,7 @@ import {
 } from '@hearthscale/contract';
 import type { ImageProvider, InferenceProvider, ResolvedCard } from '@hearthscale/agent';
 import { inferenceDataRoot } from './paths.ts';
+import type { SecretStore } from './secrets.ts';
 
 /** No chunk for this long aborts a model stream (§10): a provider that
  *  slept on another machine ends the turn instead of hanging it. */
@@ -78,15 +79,42 @@ export interface ProviderRecord {
   derived: boolean;
   label?: string;
   baseUrl?: string;
+  /** The window every card from this provider takes when the provider
+   *  itself reports none. Stated by the user; never invented. */
+  contextTokens?: number;
+  /** Whether this provider's models take request-side tool definitions,
+   *  and whether they take image content parts. An endpoint that only
+   *  lists its models cannot say, so the user does. */
+  tools?: boolean;
+  vision?: boolean;
   /** Only a `hearthd` record for another machine: the endpoint id the
    *  core dials over iroh, and the machine name the user was shown when
    *  they paired it. This machine's own engine record has none. */
   remote?: { endpointId: string; name: string };
+  /** An absolute path to a subscription binary, for a daemon that did not
+   *  inherit the login shell's PATH. */
+  binPath?: string;
 }
 
 /** A record as `<data>/providers.json` holds it. A record in the file is
  *  one the user created, so it states no `derived`. */
 export type StoredProvider = Omit<ProviderRecord, 'derived'>;
+
+/** What a user may state on a record the registry derives. The endpoint's
+ *  identity is not among them: a paired machine is detached and added
+ *  again rather than re-pointed. */
+export type ProviderOverride = Pick<
+  ProviderRecord,
+  'label' | 'baseUrl' | 'contextTokens' | 'tools' | 'vision' | 'binPath'
+>;
+
+/** The body `POST /provider` carries. */
+export interface NewProvider extends ProviderOverride {
+  kind: ProviderKind;
+  label: string;
+  key?: string;
+  remote?: { endpointId: string; name: string };
+}
 
 /** `<data>/providers.json`: only what a user authored. Everything else is
  *  derived again at every daemon start. */
@@ -94,7 +122,7 @@ interface ProvidersFile {
   providers: StoredProvider[];
   /** Overrides on derived records, keyed by the derived id, kept as the
    *  user wrote them. */
-  overrides: Record<string, Record<string, unknown>>;
+  overrides: Record<string, ProviderOverride>;
   roles: { chat?: string; utility?: string };
   /** One entry per app whose user picked a model instead of leaving it
    *  automatic. */
@@ -126,6 +154,9 @@ interface ProviderState {
   status: ProviderStatus['status'];
   message?: string;
   checkedAt: number;
+  /** Whether the keychain holds `provider:<id>`. The key itself is read
+   *  only where a request needs it. */
+  hasKey: boolean;
   /** The catalogue subscription, on a `hearthd` record. */
   link?: EngineLink;
 }
@@ -137,11 +168,18 @@ export function bareModel(card: ModelCard): string {
 
 export interface ProviderRegistryOptions {
   dataRoot: string;
+  /** Where `provider:<id>` keys live. A key is written here and never
+   *  into `<data>/providers.json`. */
+  secrets: SecretStore;
   /** Dials a paired engine over iroh and answers the loopback URL its
    *  proxy listens on. */
   dial(endpointId: string): Promise<string>;
   emit(event: PlatformEvent): void;
 }
+
+/** How long a provider with no event stream has to answer its model list
+ *  before the row reads as unreachable. */
+const REACH_DEADLINE_MS = 5_000;
 
 export class ProviderRegistry {
   private readonly states = new Map<string, ProviderState>();
@@ -162,24 +200,37 @@ export class ProviderRegistry {
       baseUrl: LOOPBACK_ENGINE,
     });
     for (const stored of this.file.providers) {
-      const record: ProviderRecord = { ...stored, derived: false };
-      if (record.kind !== 'hearthd') {
-        this.add(record, `no adapter for kind ${record.kind}`);
-        continue;
-      }
-      if (!record.remote) {
-        this.add(record, 'a second engine record states no paired machine');
-        continue;
-      }
-      try {
-        record.baseUrl = await this.options.dial(record.remote.endpointId);
-        this.add(record);
-      } catch (e) {
-        this.add(record, e instanceof Error ? e.message : String(e));
-      }
+      await this.attach({ ...stored, derived: false });
+    }
+    for (const state of this.states.values()) {
+      state.hasKey = (await this.options.secrets.get(keyAccount(state.record.id))) !== null;
     }
     await Promise.all([...this.states.values()].map((state) => this.probe(state)));
     await this.seedUtility();
+  }
+
+  /** Puts one record the user created into the registry, dialling a
+   *  paired machine first. A record that cannot be built becomes an
+   *  `error` row rather than throwing. */
+  private async attach(record: ProviderRecord): Promise<void> {
+    if (record.kind === 'openai-compatible') {
+      this.add(record);
+      return;
+    }
+    if (record.kind !== 'hearthd') {
+      this.add(record, `no adapter for kind ${record.kind}`);
+      return;
+    }
+    if (!record.remote) {
+      this.add(record, 'a second engine record states no paired machine');
+      return;
+    }
+    try {
+      record.baseUrl = await this.options.dial(record.remote.endpointId);
+      this.add(record);
+    } catch (e) {
+      this.add(record, e instanceof Error ? e.message : String(e));
+    }
   }
 
   close(): void {
@@ -188,18 +239,28 @@ export class ProviderRegistry {
 
   /** Every provider as a surface reads it. */
   statuses(): ProviderStatus[] {
-    return [...this.states.values()].map((state) => ({
-      id: state.record.id,
-      kind: state.record.kind,
-      label: label(state.record),
-      location: location(state.record),
+    return [...this.states.values()].map((state) => this.wire(state));
+  }
+
+  private wire(state: ProviderState): ProviderStatus {
+    const record = state.record;
+    return {
+      id: record.id,
+      kind: record.kind,
+      label: label(record),
+      location: location(record),
       status: state.status,
       ...(state.message && { message: state.message }),
       checkedAt: state.checkedAt,
       modelCount: state.models.length,
-      removable: !state.record.derived,
-      hasKey: false,
-    }));
+      removable: !record.derived,
+      hasKey: state.hasKey,
+      ...(record.baseUrl && { baseUrl: record.baseUrl }),
+      ...(record.contextTokens !== undefined && { contextTokens: record.contextTokens }),
+      ...(record.tools !== undefined && { tools: record.tools }),
+      ...(record.vision !== undefined && { vision: record.vision }),
+      ...(record.binPath && { binPath: record.binPath }),
+    };
   }
 
   /** The merged catalogue, plus what every installed app's next turn
@@ -324,8 +385,10 @@ export class ProviderRegistry {
   async setRole(role: 'chat' | 'utility', model: string | null): Promise<string | null> {
     if (model === null) {
       if (role !== 'chat') return 'the utility role names the card that folds a session';
+      const cleared = this.file.roles.chat;
       delete this.file.roles.chat;
       await this.write();
+      if (cleared) this.options.emit({ type: 'provider/changed', provider: providerOf(cleared) });
       return null;
     }
     const card = this.card(model);
@@ -336,6 +399,9 @@ export class ProviderRegistry {
     if (card.contextTokens === undefined) return `"${model}" states no context window`;
     this.file.roles[role] = model;
     await this.write();
+    // Every surface that draws a resolved model holds the catalogue this
+    // write changes, and refetches on this event.
+    this.options.emit({ type: 'provider/changed', provider: card.provider });
     return null;
   }
 
@@ -359,6 +425,150 @@ export class ProviderRegistry {
     return null;
   }
 
+  /** Creates a record the user brought and probes it once. The id is
+   *  minted here — a slug of the label, or the paired endpoint's first
+   *  eight characters — because it names the keychain entry and every
+   *  card the record serves. Answers the new row, or the refusal in
+   *  words. */
+  async create(body: NewProvider): Promise<ProviderStatus | string> {
+    if (body.kind !== 'openai-compatible' && body.kind !== 'hearthd') {
+      return `a provider record is created as openai-compatible or hearthd, not "${body.kind}"`;
+    }
+    if (typeof body.label !== 'string') return 'a label is required';
+    const label = body.label.trim();
+    if (!label) return 'a label is required';
+    if (body.kind === 'hearthd' && !body.remote?.endpointId) {
+      return 'a paired machine states its endpoint id';
+    }
+    if (body.kind === 'openai-compatible' && !body.baseUrl) return 'a base URL is required';
+    const id = body.remote ? `hearthd-${body.remote.endpointId.slice(0, 8)}` : slug(label);
+    if (!id || id === LOCAL_ENGINE_ID) return `"${label}" does not name a provider`;
+    if (this.states.has(id)) return `a provider called "${id}" is already on this computer`;
+    const refusal = shape(body);
+    if (refusal) return refusal;
+
+    const stored: StoredProvider = {
+      id,
+      kind: body.kind,
+      label,
+      ...(body.baseUrl && { baseUrl: body.baseUrl.replace(/\/$/, '') }),
+      ...(body.contextTokens !== undefined && { contextTokens: body.contextTokens }),
+      ...(body.tools !== undefined && { tools: body.tools }),
+      ...(body.vision !== undefined && { vision: body.vision }),
+      ...(body.remote && { remote: body.remote }),
+    };
+    this.file.providers.push(stored);
+    await this.write();
+    if (body.key) await this.options.secrets.set(keyAccount(id), body.key);
+    await this.attach({ ...stored, derived: false });
+    const state = this.states.get(id);
+    if (!state) return `"${id}" could not be built`;
+    state.hasKey = Boolean(body.key);
+    await this.probe(state);
+    this.options.emit({ type: 'provider/changed', provider: id });
+    return this.wire(state);
+  }
+
+  /** Edits a record the user created, or writes `overrides.<id>` on one
+   *  the registry derives, then probes with what it now says. A key that
+   *  arrives is written to the keychain and never to the file; an empty
+   *  key deletes the stored one. */
+  async update(
+    id: string,
+    patch: ProviderOverride & { key?: string },
+  ): Promise<ProviderStatus | string> {
+    const state = this.states.get(id);
+    if (!state) return `no provider "${id}" on this computer`;
+    const refusal = shape(patch);
+    if (refusal) return refusal;
+
+    if (patch.key !== undefined) {
+      if (patch.key) await this.options.secrets.set(keyAccount(id), patch.key);
+      else await this.options.secrets.delete(keyAccount(id));
+      state.hasKey = Boolean(patch.key);
+    }
+    const fields: ProviderOverride = {
+      ...(patch.label !== undefined && { label: patch.label.trim() }),
+      ...(patch.baseUrl !== undefined && { baseUrl: patch.baseUrl.replace(/\/$/, '') }),
+      ...(patch.contextTokens !== undefined && { contextTokens: patch.contextTokens }),
+      ...(patch.tools !== undefined && { tools: patch.tools }),
+      ...(patch.vision !== undefined && { vision: patch.vision }),
+      ...(patch.binPath !== undefined && { binPath: patch.binPath }),
+    };
+    if (state.record.derived) {
+      this.file.overrides[id] = { ...this.file.overrides[id], ...fields };
+    } else {
+      const stored = this.file.providers.find((p) => p.id === id);
+      if (!stored) return `no provider "${id}" in the file`;
+      Object.assign(stored, fields);
+    }
+    Object.assign(state.record, fields);
+    await this.write();
+    await this.recheck(state);
+    return this.wire(state);
+  }
+
+  /** Removes a record the user created and the key that went with it. A
+   *  derived record is refused: the next start would derive it again. */
+  async remove(id: string): Promise<string | null> {
+    const state = this.states.get(id);
+    if (!state) return `no provider "${id}" on this computer`;
+    if (state.record.derived) {
+      return `"${label(state.record)}" is found again at every start, so it cannot be removed`;
+    }
+    state.link?.close();
+    this.states.delete(id);
+    this.file.providers = this.file.providers.filter((p) => p.id !== id);
+    delete this.file.overrides[id];
+    await this.write();
+    await this.options.secrets.delete(keyAccount(id));
+    this.options.emit({ type: 'provider/changed', provider: id });
+    return null;
+  }
+
+  /** Probes one record now and answers what it found. */
+  async check(id: string): Promise<ProviderStatus | null> {
+    const state = this.states.get(id);
+    if (!state) return null;
+    await this.recheck(state);
+    return this.wire(state);
+  }
+
+  /** Builds the record's client from what it now says and probes again.
+   *  The cards of the previous probe are dropped: a base URL that moved
+   *  points at another library. */
+  private async recheck(state: ProviderState): Promise<void> {
+    state.link?.close();
+    delete state.link;
+    const provider =
+      state.record.kind === 'hearthd' && state.record.baseUrl
+        ? new HttpProvider(
+            state.record.id,
+            state.record.baseUrl,
+            state.record.id === LOCAL_ENGINE_ID,
+          )
+        : null;
+    state.provider = provider;
+    if (provider) state.image = provider;
+    else delete state.image;
+    state.models = [];
+    state.unusable.clear();
+    state.absent.clear();
+    state.utilityRow = null;
+    state.visionRows.clear();
+    state.visionModel = null;
+    state.checkedAt = Date.now();
+    if (provider || state.record.kind === 'openai-compatible') {
+      state.status = 'unreachable';
+      delete state.message;
+    } else {
+      state.status = 'error';
+      state.message = `no adapter for kind ${state.record.kind}`;
+    }
+    await this.probe(state);
+    this.options.emit({ type: 'provider/changed', provider: state.record.id });
+  }
+
   /** The status a turn's own failure leaves on the record it ran against,
    *  so the Providers page and the picker agree with what just happened. */
   private notice(error: unknown): void {
@@ -378,7 +588,10 @@ export class ProviderRegistry {
     this.options.emit({ type: 'provider/changed', provider: state.record.id });
   }
 
-  private add(record: ProviderRecord, error?: string): void {
+  private add(base: ProviderRecord, error?: string): void {
+    // What the user stated about a record they did not create sits in
+    // `overrides` and is applied wherever that record came from.
+    const record = base.derived ? { ...base, ...this.file.overrides[base.id] } : base;
     const provider =
       record.kind === 'hearthd' && record.baseUrl
         ? new HttpProvider(record.id, record.baseUrl, record.id === LOCAL_ENGINE_ID)
@@ -396,13 +609,19 @@ export class ProviderRegistry {
       status: error ? 'error' : 'unreachable',
       ...(error && { message: error }),
       checkedAt: 0,
+      hasKey: false,
     };
     this.states.set(record.id, state);
   }
 
   /** Opens a `hearthd` record's catalogue subscription and holds it open:
-   *  every later change arrives on the engine's own stream. */
+   *  every later change arrives on the engine's own stream. A provider
+   *  with no such stream is asked for its model list instead. */
   private async probe(state: ProviderState): Promise<void> {
+    if (state.record.kind === 'openai-compatible') {
+      await this.reach(state);
+      return;
+    }
     if (!state.provider) return;
     state.link = new EngineLink(state.provider, {
       onCatalog: (catalog) => {
@@ -430,6 +649,41 @@ export class ProviderRegistry {
     await state.link.start();
   }
 
+  /** One request for a record's model list, whose outcome is the row's
+   *  status and whose words are the row's message. */
+  private async reach(state: ProviderState): Promise<void> {
+    state.checkedAt = Date.now();
+    const baseUrl = state.record.baseUrl;
+    if (!baseUrl) {
+      state.status = 'error';
+      state.message = 'the record states no base URL';
+      return;
+    }
+    const key = state.hasKey ? await this.options.secrets.get(keyAccount(state.record.id)) : null;
+    try {
+      const res = await fetch(`${baseUrl}/models`, {
+        ...(key && { headers: { authorization: `Bearer ${key}` } }),
+        signal: AbortSignal.timeout(REACH_DEADLINE_MS),
+      });
+      const text = await res.text().catch(() => '');
+      if (res.status === 401 || res.status === 403) {
+        state.status = 'unauthenticated';
+        state.message = parseError(text)?.message ?? (text.trim() || `HTTP ${res.status}`);
+        return;
+      }
+      if (!res.ok) {
+        state.status = 'error';
+        state.message = parseError(text)?.message ?? (text.trim() || `HTTP ${res.status}`);
+        return;
+      }
+      state.status = 'ready';
+      delete state.message;
+    } catch (e) {
+      state.status = 'unreachable';
+      state.message = reason(e);
+    }
+  }
+
   /** Builds this record's cards from an engine catalogue. A `vision` row
    *  raises no card: it is the core's described-image helper, never a
    *  model a session runs on. */
@@ -449,7 +703,8 @@ export class ProviderRegistry {
       if (!kind) continue;
       const id = `${state.record.id}/${row.id}`;
       if (row.role === 'utility' && !state.utilityRow) state.utilityRow = id;
-      const window = row.instance?.contextLength ?? row.plannedContextLength;
+      const window =
+        row.instance?.contextLength ?? row.plannedContextLength ?? state.record.contextTokens;
       state.models.push({
         id,
         provider: state.record.id,
@@ -622,6 +877,57 @@ function cardKind(role: CatalogModel['role']): ModelCard['kind'] | null {
 
 function label(record: ProviderRecord): string {
   return record.label ?? record.remote?.name ?? record.id;
+}
+
+/** `fetch` reports every transport failure as "fetch failed"; what
+ *  actually happened is on the cause. */
+function reason(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  const cause = (e as { cause?: unknown }).cause;
+  return cause instanceof Error ? cause.message : e.message;
+}
+
+/** The record a card id names. */
+function providerOf(cardId: string): string {
+  return cardId.slice(0, cardId.indexOf('/'));
+}
+
+/** The keychain account one record's key lives under. */
+function keyAccount(providerId: string): string {
+  return `provider:${providerId}`;
+}
+
+/** A label as an id: the same characters a card id and a keychain account
+ *  can carry, and nothing else. */
+function slug(label: string): string {
+  return label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+/** The refusal a malformed field earns, or null when every field the body
+ *  states is the type the record holds. */
+function shape(body: ProviderOverride & { key?: string }): string | null {
+  if (body.contextTokens !== undefined) {
+    if (!Number.isInteger(body.contextTokens) || body.contextTokens <= 0) {
+      return 'a context window is a whole number of tokens above zero';
+    }
+  }
+  for (const field of ['label', 'baseUrl', 'binPath', 'key'] as const) {
+    if (body[field] !== undefined && typeof body[field] !== 'string') {
+      return `${field} is text`;
+    }
+  }
+  for (const field of ['tools', 'vision'] as const) {
+    if (body[field] !== undefined && typeof body[field] !== 'boolean') {
+      return `${field} is true or false`;
+    }
+  }
+  if (body.baseUrl !== undefined && !/^https?:\/\/\S+$/.test(body.baseUrl)) {
+    return 'a base URL starts with http:// or https://';
+  }
+  return null;
 }
 
 /** Where a record's bytes go: this machine for the engine it derives, and

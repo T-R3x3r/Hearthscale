@@ -6,8 +6,9 @@
  * unfenced-shell consequence are stated wherever the level is set.
  */
 import { useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { LevelAutoGlyph, LevelManualGlyph, LevelSkipGlyph } from './shell-icons.js';
-import { MenuSurface, MItem, MSection, type MenuAnchor } from './ShellMenu.js';
+import { anchorFrom, MenuSurface, MItem, MSection, type MenuAnchor } from './ShellMenu.js';
 
 export type PermissionLevel = 'manual' | 'auto' | 'skip';
 
@@ -19,21 +20,24 @@ export const PERMISSION_LEVEL_LABELS: Record<PermissionLevel, string> = {
   skip: 'Skip all',
 };
 
-const ROWS: { level: PermissionLevel; sub: string; mark: ReactNode }[] = [
+const MARKS: Record<PermissionLevel, ReactNode> = {
+  manual: <LevelManualGlyph size={14} style={{ color: 'var(--dim)' }} />,
+  auto: <LevelAutoGlyph size={14} style={{ color: 'var(--text)' }} />,
+  skip: <LevelSkipGlyph size={14} style={{ color: 'var(--accent)' }} />,
+};
+
+const ROWS: { level: PermissionLevel; sub: string }[] = [
   {
     level: 'manual',
     sub: 'Asks before it changes anything on this computer, and before it reaches anything off it.',
-    mark: <LevelManualGlyph size={14} style={{ color: 'var(--dim)' }} />,
   },
   {
     level: 'auto',
     sub: 'Reviews every command and runs the safe ones. Changes files without asking. Still asks the first time it reaches a website or a connector.',
-    mark: <LevelAutoGlyph size={14} style={{ color: 'var(--text)' }} />,
   },
   {
     level: 'skip',
     sub: 'Nothing asks that can be answered inside a conversation.',
-    mark: <LevelSkipGlyph size={14} style={{ color: 'var(--accent)' }} />,
   },
 ];
 
@@ -43,36 +47,51 @@ const FLOOR =
 const UNFENCED =
   "Shell commands are not fenced on this computer — protected folders and Hearthscale's own files are held for file tools, not for a command, and at Auto the review is the only thing that reads a command before it runs.";
 
-/** Directly under the mark, whose wrapper is the positioned ancestor. */
-const UNDER: MenuAnchor = { key: 'level', left: 0, top: 30, right: 0, bottom: 0, closing: false };
-
 export interface PermissionLevelControlProps {
   scope: 'global' | 'app';
   /** `null` is an app with no level of its own; it follows the global one. */
   level: PermissionLevel | null;
+  /** The level the mark draws: an app's own, or the global one it follows. */
+  inForce: PermissionLevel;
   onChange: (level: PermissionLevel | null) => void;
   /** Whether the machine fences a shell command's writes and network. */
   sandboxEnforced: boolean;
+  /**
+   * Which way the menu opens, and with it which edge it lines up on: a
+   * control at the right of a scrolling page drops down, and one at the
+   * left of a window's foot rises.
+   */
+  dir?: 'down' | 'up';
 }
 
 /** The level's mark and the menu that sets it. @category Settings */
 export function PermissionLevelControl({
   scope,
   level,
+  inForce,
   onChange,
   sandboxEnforced,
+  dir = 'down',
 }: PermissionLevelControlProps) {
-  const [open, setOpen] = useState(false);
-  const current = ROWS.find((row) => row.level === level);
+  // The menu is drawn at the shell root, not beside the mark: a composer
+  // frosts its own panel, and a backdrop filter inside another one has
+  // nothing behind it to frost.
+  const [menu, setMenu] = useState<{ anchor: MenuAnchor; root: Element } | null>(null);
   const pick = (next: PermissionLevel | null) => {
-    setOpen(false);
+    setMenu(null);
     onChange(next);
   };
   return (
-    <span style={{ position: 'relative', flex: 'none' }}>
+    <span style={{ flex: 'none' }}>
       <span
-        className="hs-glassbtn hs-hovink hs-inkdim"
-        onClick={() => setOpen((shown) => !shown)}
+        className="hs-glassbtn"
+        onClick={(e) =>
+          setMenu(
+            menu
+              ? null
+              : { anchor: anchorFrom('level', e), root: e.currentTarget.closest('.hs-shell')! },
+          )
+        }
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -80,37 +99,45 @@ export function PermissionLevelControl({
           minWidth: 30,
           height: 26,
           padding: '0 8px',
-          fontSize: 'var(--fs-cap)',
           cursor: 'pointer',
           userSelect: 'none',
         }}
       >
-        {current ? current.mark : 'Global'}
+        {MARKS[inForce]}
       </span>
-      {open && (
-        <MenuSurface anchor={UNDER} align="right" minWidth={288} onDismiss={() => setOpen(false)}>
-          {scope === 'app' && (
-            <MItem
-              label="Follow the global level"
-              sub="Uses whatever is set above for every app."
-              checked={level === null}
-              onClick={() => pick(null)}
-            />
-          )}
-          {ROWS.map((row) => (
-            <MItem
-              key={row.level}
-              icon={row.mark}
-              label={PERMISSION_LEVEL_LABELS[row.level]}
-              sub={row.sub}
-              checked={row.level === level}
-              onClick={() => pick(row.level)}
-            />
-          ))}
-          <MSection note={FLOOR}>Always</MSection>
-          {!sandboxEnforced && <MSection note={UNFENCED}>This computer</MSection>}
-        </MenuSurface>
-      )}
+      {menu &&
+        createPortal(
+          <MenuSurface
+            anchor={menu.anchor}
+            align={dir === 'down' ? 'right' : 'left'}
+            dir={dir}
+            minWidth={288}
+            maxWidth={288}
+            onDismiss={() => setMenu(null)}
+          >
+            {scope === 'app' && (
+              <MItem
+                label="Follow the global level"
+                sub="Uses whatever is set above for every app."
+                checked={level === null}
+                onClick={() => pick(null)}
+              />
+            )}
+            {ROWS.map((row) => (
+              <MItem
+                key={row.level}
+                icon={MARKS[row.level]}
+                label={PERMISSION_LEVEL_LABELS[row.level]}
+                sub={row.sub}
+                checked={row.level === level}
+                onClick={() => pick(row.level)}
+              />
+            ))}
+            <MSection note={FLOOR}>Always</MSection>
+            {!sandboxEnforced && <MSection note={UNFENCED}>This computer</MSection>}
+          </MenuSurface>,
+          menu.root,
+        )}
     </span>
   );
 }

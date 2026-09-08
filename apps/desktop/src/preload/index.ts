@@ -1,9 +1,9 @@
 /**
  * The renderer's one bridge: where the session server listens, the token to
- * speak to it, the machine's appearance preference with the selected
- * community theme already read from disk, the keybinding overrides, and the
- * appearance and keybinding controls the settings surface needs. Everything else the renderer does goes over that
- * HTTP API, exactly like every other surface.
+ * speak to it, the machine's appearance preference with the theme folders it
+ * names already read from disk, the keybinding overrides, and the appearance
+ * and keybinding controls the settings surface needs. Everything else the
+ * renderer does goes over that HTTP API, exactly like every other surface.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -11,15 +11,18 @@ import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type { ServerAppStatus } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
-import {
-  listColourways,
-  loadColourway,
-  readAppearance,
-  type Appearance,
-} from '../shared/appearance.ts';
 import { generateColourway } from '../shared/colourway.ts';
-import { listSets, loadFontSet, loadIconSet } from '../shared/interface.ts';
+import {
+  listSets,
+  readFontSet,
+  readIconSet,
+  type FontSetData,
+  type IconSetData,
+} from '../shared/interface.ts';
 import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
+import type { Appearance } from '../shared/palette.ts';
+import { readAppearance } from '../shared/preference.ts';
+import { listThemes, readTheme, type ThemeData } from '../shared/theme.ts';
 
 // Where the session server listens and the keychain token that speaks to
 // it, from the main process — never from the command line, which any code
@@ -27,8 +30,7 @@ import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
 const conn = ipcRenderer.sendSync('hs:conn') as { url: string; token: string };
 
 const sharedDir = process.env.HEARTHSCALE_SHARED_DIR ?? '';
-const dataDir = process.env.HEARTHSCALE_DATA_DIR ?? '';
-const appearance = readAppearance(sharedDir, dataDir);
+const appearance = readAppearance(sharedDir);
 const themesDir = join(sharedDir, 'themes');
 const themeDirs = [themesDir, process.env.HEARTHSCALE_BUNDLED_THEMES_DIR ?? ''];
 // The drop-in folders exist from the first run, so the buttons that open
@@ -37,6 +39,31 @@ const iconsDir = join(sharedDir, 'icons');
 const fontsDir = join(sharedDir, 'fonts');
 if (sharedDir) for (const dir of [iconsDir, fontsDir]) mkdirSync(dir, { recursive: true });
 const fontDirs = [fontsDir, process.env.HEARTHSCALE_BUNDLED_FONTS_DIR ?? ''];
+
+/** What a preference wears on each axis, each read on its own: the theme,
+ *  the sheet each scheme takes its colours from, the icon set and the font.
+ *  Null on an axis is the built-in look, and so is a folder that is gone or
+ *  carries a problem — the surface says which. */
+interface WornAppearance {
+  theme: ThemeData | null;
+  light: string | null;
+  dark: string | null;
+  icons: IconSetData | null;
+  font: FontSetData | null;
+}
+
+const sound = (folder: string): ThemeData | null => {
+  const theme = readTheme(themeDirs, folder);
+  return theme && theme.problems.length === 0 ? theme : null;
+};
+
+const worn = (prefs: Appearance): WornAppearance => ({
+  theme: prefs.theme ? sound(prefs.theme) : null,
+  light: prefs.light ? (sound(prefs.light)?.light ?? null) : null,
+  dark: prefs.dark ? (sound(prefs.dark)?.dark ?? null) : null,
+  icons: prefs.icons ? readIconSet([iconsDir], themeDirs, prefs.icons) : null,
+  font: prefs.font ? readFontSet(fontDirs, themeDirs, prefs.font) : null,
+});
 
 interface OverlayGeometry {
   getTitlebarAreaRect: () => DOMRect;
@@ -174,29 +201,40 @@ contextBridge.exposeInMainWorld('hearthscale', {
     ipcRenderer.on('hs:maximized-changed', (_event, maximized: boolean) => fn(maximized));
     void ipcRenderer.invoke('hs:maximized').then(fn);
   },
-  /** The appearance preference as the files hold it at boot. */
+  /** The appearance preference as the file holds it at boot. */
   appearance,
-  /** The colourway each scheme wears, read from disk. */
-  colourways: {
-    light: appearance.light ? loadColourway(themeDirs, appearance.light) : null,
-    dark: appearance.dark ? loadColourway(themeDirs, appearance.dark) : null,
-  },
-  /** A colourway by folder name, for switching in place. */
-  loadColourway: (folder: string) => loadColourway(themeDirs, folder),
-  /** Every loadable colourway folder, the user's first, then the bundled. */
-  listColourways: () => listColourways(themeDirs),
+  /** What a preference wears, read from disk: the five axes at once. */
+  theme: (prefs: Appearance): WornAppearance => worn(prefs),
+  /** One theme folder, problems and all, for a tile that names them. */
+  readTheme: (folder: string) => readTheme(themeDirs, folder),
+  /** Every theme folder, the user's first, then the bundled. */
+  listThemes: () => listThemes(themeDirs),
   /** Only the folders in the user's themes folder, which may be removed. */
-  userColourways: () => listColourways([themesDir]),
-  /** The user's colourway folder, where a new one is dropped. */
+  userThemes: () => listThemes([themesDir]).map((theme) => theme.folder),
+  /** Removes a theme folder. Only the user's own folder is reachable. */
+  deleteTheme: (folder: string): void => {
+    rmSync(join(themesDir, folder), { recursive: true, force: true });
+  },
+  /** Every change under the themes folder or inside the worn theme: the
+   *  main process watches, the renderer re-reads. Returns the way to stop
+   *  listening. */
+  onThemesChanged: (fn: () => void): (() => void) => {
+    const listener = () => fn();
+    ipcRenderer.on('hs:themes', listener);
+    return () => {
+      ipcRenderer.off('hs:themes', listener);
+    };
+  },
+  /** The user's themes folder, where a new one is dropped. */
   themesDir,
   /** The drop-in folders for icon sets and fonts. */
   iconsDir,
   fontsDir,
   listIconSets: () => listSets([iconsDir]),
-  loadIconSet: (folder: string) => loadIconSet([iconsDir], folder),
+  loadIconSet: (folder: string) => readIconSet([iconsDir], themeDirs, folder),
   /** The user's fonts first, then the ones that ship with the app. */
   listFontSets: () => listSets(fontDirs),
-  loadFontSet: (folder: string) => loadFontSet(fontDirs, folder),
+  loadFontSet: (folder: string) => readFontSet(fontDirs, themeDirs, folder),
   /** Writes a colourway folder from one accent per scheme — the same three
    *  files a hand-authored one holds. Returns the folder name. */
   saveColourway: (name: string, lightAccent: string, darkAccent: string): string => {
@@ -208,10 +246,6 @@ contextBridge.exposeInMainWorld('hearthscale', {
     writeFileSync(join(dir, 'light.css'), made.light);
     writeFileSync(join(dir, 'dark.css'), made.dark);
     return folder;
-  },
-  /** Removes a colourway folder. Only the user's own folder is reachable. */
-  deleteColourway: (folder: string): void => {
-    rmSync(join(themesDir, folder), { recursive: true, force: true });
   },
   /** The two sheets a colourway would hold, without writing anything. */
   previewColourwayCss: (name: string, lightAccent: string, darkAccent: string) => {

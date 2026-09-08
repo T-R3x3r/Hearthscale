@@ -8,18 +8,25 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { HelpGlyph, ChevronDownGlyph, SearchGlyph } from './shell-icons.js';
 import { MenuSurface, MItem, Tip, type MenuAnchor } from './ShellMenu.js';
 
-/** A section label in the settings nav. @category Settings */
-export function NavHeader({ children }: { children: ReactNode }) {
+/** A section label in the settings nav: the group's own mark, then its
+ *  words. @category Settings */
+export function NavHeader({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
     <span
       className="hs-navhead"
       style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
         padding: '10px 10px 5px',
         fontSize: 'var(--fs-sm)',
         fontWeight: 'var(--fw-strong)',
         color: 'var(--text)',
       }}
     >
+      <span style={{ display: 'grid', placeItems: 'center', width: 14, height: 14, flex: 'none' }}>
+        {icon}
+      </span>
       {children}
     </span>
   );
@@ -75,6 +82,51 @@ export function SettingsTitle({ title }: { title: string }) {
     >
       {title}
     </span>
+  );
+}
+
+/** A detail page's lockup: the page's mark beside its name, and a second
+ *  line under the name where the page has one. Both lines are clamped to
+ *  one line, so the header's height is `max(plate, 22)` without a `sub`
+ *  and `max(plate, 41)` with one, whatever the strings are, and every page
+ *  in a list starts its first row at the same height. @category Settings */
+export function SettingsHeader({
+  plate,
+  name,
+  sub,
+}: {
+  plate: ReactNode;
+  name: string;
+  sub?: ReactNode;
+}) {
+  const line: CSSProperties = {
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  };
+  return (
+    <div
+      className="hs-sethead"
+      style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 6 }}
+    >
+      <span style={{ flex: 'none', display: 'flex' }}>{plate}</span>
+      <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+        <span
+          style={{
+            ...line,
+            fontSize: 'var(--fs-title)',
+            fontWeight: 'var(--fw-strong)',
+            lineHeight: '22px',
+            color: 'var(--text)',
+          }}
+        >
+          {name}
+        </span>
+        {sub !== undefined && (
+          <span style={{ ...line, fontSize: 'var(--fs-body)', lineHeight: '16px' }}>{sub}</span>
+        )}
+      </span>
+    </div>
   );
 }
 
@@ -191,7 +243,9 @@ export function SettingsSelect<T extends string>({
   minWidth = 180,
 }: {
   value: T;
-  options: { value: T; label: string; sub?: string }[];
+  /** `disabled` keeps an entry visible and inert, so the reason it cannot
+   *  be picked is readable where the pick is made. */
+  options: { value: T; label: string; sub?: string; disabled?: boolean }[];
   onPick: (value: T) => void;
   minWidth?: number;
 }) {
@@ -224,6 +278,7 @@ export function SettingsSelect<T extends string>({
               key={option.value}
               label={option.label}
               {...(option.sub && { sub: option.sub })}
+              {...(option.disabled && { disabled: true })}
               checked={option.value === value}
               onClick={() => {
                 setOpen(false);

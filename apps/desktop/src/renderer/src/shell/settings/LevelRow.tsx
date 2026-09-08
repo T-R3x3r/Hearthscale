@@ -5,6 +5,7 @@
  */
 import type { LevelState, PermissionLevel } from '@hearthscale/contract';
 import { PermissionLevelControl, PERMISSION_LEVEL_LABELS } from '@hearthscale/ui';
+import { levelOf } from '../../levels.ts';
 
 export function LevelRow({
   app,
@@ -18,8 +19,7 @@ export function LevelRow({
   enforced: boolean;
   onChange: (level: PermissionLevel | null) => void;
 }) {
-  const own = app ? (levels.apps[app] ?? null) : levels.global;
-  const inForce = own ?? levels.global;
+  const { own, inForce } = levelOf(levels, app);
   return (
     <div
       className="hs-setrow"
@@ -37,6 +37,7 @@ export function LevelRow({
       <PermissionLevelControl
         scope={app ? 'app' : 'global'}
         level={own}
+        inForce={inForce}
         onChange={onChange}
         sandboxEnforced={enforced}
       />

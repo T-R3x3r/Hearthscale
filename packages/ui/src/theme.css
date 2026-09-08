@@ -20,9 +20,16 @@
  * theme and a colourway compose without either one knowing about the other. */
 @layer hs.base, hs.theme, hs.colourway, hs.guard;
 
-/* The mono family is vendored — the client never fetches chrome from a
- * third party. The UI face is the native system stack, so these four files
- * are the only fonts the product ships. */
+/* Both families are vendored — the client never fetches chrome from a third
+ * party. Inter is one variable file carrying the whole 100–900 weight range;
+ * italic text is slanted from it. */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fonts/InterVariable.woff2') format('woff2');
+}
 @font-face {
   font-family: 'JetBrains Mono';
   font-style: normal;
@@ -59,8 +66,12 @@
 @source './**/*.tsx';
 
 @theme {
-  /* The product's stack: native UI font, not the marketing serif/grotesk. */
-  --font-app: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  /* The product's stack: the vendored interface face, so the product reads
+     the same on every machine; the native stack behind it covers the moment
+     before the file loads. */
+  --font-app:
+    'Inter Variable', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial,
+    sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
   /* The wordmark's face: the product's own, whatever the interface is set in. */
   --font-brand: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;

@@ -21,6 +21,7 @@ import { MarketplacePage } from './pages/Marketplace.tsx';
 import { PermissionsPage } from './pages/Permissions.tsx';
 import { ProvidersPage } from './pages/Providers.tsx';
 import { SchedulesPage } from './pages/Schedules.tsx';
+import { SkillsPage } from './pages/Skills.tsx';
 
 export function SettingsView(props: {
   page: string;
@@ -161,6 +162,11 @@ export function SettingsView(props: {
       apps={props.apps}
       openId={detail ?? null}
       onOpen={(id) => props.onPage(id ? `connectors/${id}` : 'connectors')}
+    />
+  ) : root === 'skills' ? (
+    <SkillsPage
+      openName={detail ?? null}
+      onOpen={(name) => props.onPage(name ? `skills/${name}` : 'skills')}
     />
   ) : props.page === 'permissions' ? (
     <PermissionsPage reveal={flash} />

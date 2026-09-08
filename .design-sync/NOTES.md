@@ -56,10 +56,11 @@ folder is the source of truth for the design vocabulary the package implements.
 
 ## Fonts
 
-JetBrains Mono is vendored: its woff2 faces sit in `packages/ui/src/fonts/`
-and `theme.css` declares them with `@font-face`, so mono captions render the
-same with no network. `--font-app` is the native UI stack, and the desktop's
-font picker can replace it with a drop-in folder under `<shared>/fonts/`.
+Inter Variable and JetBrains Mono are vendored: their woff2 files sit in
+`packages/ui/src/fonts/` and `theme.css` declares them with `@font-face`, so
+the interface and the mono captions render the same with no network.
+`--font-app` leads with Inter, and the desktop's font picker can replace it
+with a drop-in folder under `<shared>/fonts/`.
 `--font-brand` is the wordmark's face and follows neither. A sync that prints
 `[FONT_MISSING]` means the `@font-face` block was dropped.
 

@@ -8,6 +8,9 @@ export type Scheme = 'system' | 'light' | 'dark';
 
 export interface Appearance {
   scheme: Scheme;
+  /** The theme folder whose `theme.css` the shell wears, or null for the
+   *  built-in shape. */
+  theme: string | null;
   /** The colourway folder whose light palette the light scheme wears, or
    *  null for the built-in look. */
   light: string | null;
@@ -25,14 +28,6 @@ export interface Appearance {
   /** The drop-in font's folder under `<shared>/fonts`, or null for the
    *  built-in stack. */
   font: string | null;
-}
-
-/** One colourway: a display name and a token stylesheet per scheme. */
-export interface Colourway {
-  folder: string;
-  name: string;
-  light: string;
-  dark: string;
 }
 
 export const GLASS = { min: 40, max: 100, default: 70 };
@@ -62,14 +57,21 @@ export const BUILT_IN = {
   },
 };
 
-/** The literal value a colourway stylesheet assigns to a token, for
- *  consumers outside the CSS cascade (window background, caption-button
- *  overlay, preview tiles). Only plain colour literals are found; a token
- *  built from var() chains yields undefined. The last assignment wins,
- *  matching the cascade within one stylesheet. */
+/** The declaration text a stylesheet assigns to a token, for consumers
+ *  outside the CSS cascade (window background, caption-button overlay,
+ *  preview tiles). The last assignment wins, matching the cascade within
+ *  one stylesheet; undefined when the sheet never sets the token. */
+export function themeValue(css: string, token: string): string | undefined {
+  const matches = [...css.matchAll(new RegExp(`--${token}:\\s*([^;}]+)`, 'g'))];
+  return matches.at(-1)?.[1].trim();
+}
+
+const COLOUR = /^(#[0-9a-fA-F]{3,8}|rgba?\([^)]*\))$/;
+
+/** The same value when it is a plain colour literal. A token built from
+ *  `var()` chains or `color-mix()` yields undefined: the frame paints
+ *  before any cascade exists and can read nothing else. */
 export function themeColor(css: string, token: string): string | undefined {
-  const matches = [
-    ...css.matchAll(new RegExp(`--${token}:\\s*(#[0-9a-fA-F]{3,8}|rgba?\\([^)]*\\))`, 'g')),
-  ];
-  return matches.at(-1)?.[1];
+  const value = themeValue(css, token);
+  return value !== undefined && COLOUR.test(value) ? value : undefined;
 }

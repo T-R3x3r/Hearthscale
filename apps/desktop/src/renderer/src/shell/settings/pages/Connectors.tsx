@@ -10,6 +10,7 @@ import type { AppCatalogEntry, ConnectorInfo } from '@hearthscale/contract';
 import {
   ChevronRightGlyph,
   SettingsButton,
+  SettingsHeader,
   SettingsSection,
   SettingsSelect,
   SettingsTitle,
@@ -148,25 +149,15 @@ export function ConnectorsPage({
     const used = usedBy(c);
     return (
       <>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <ConnectorMark connector={c} />
-          <span style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <span
-              style={{
-                fontSize: 'var(--fs-title)',
-                fontWeight: 'var(--fw-strong)',
-                color: 'var(--text)',
-              }}
-            >
-              {c.config.id}
-            </span>
-            <span
-              style={{ fontSize: 'var(--fs-body)', color: stateColor[c.state] ?? 'var(--mut)' }}
-            >
+        <SettingsHeader
+          plate={<ConnectorMark connector={c} />}
+          name={c.config.id}
+          sub={
+            <span style={{ color: stateColor[c.state] ?? 'var(--mut)' }}>
               {c.state.replace(/_/g, ' ')}
             </span>
-          </span>
-        </span>
+          }
+        />
         {notice && (
           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)' }}>{notice}</span>
         )}

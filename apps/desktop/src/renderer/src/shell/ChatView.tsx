@@ -26,7 +26,13 @@ import {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { IMAGE_MARKER, isTreeEntry } from '@hearthscale/contract';
-import type { Ask, ChatMessage, PlatformEvent, SessionEntry } from '@hearthscale/contract';
+import type {
+  Ask,
+  ChatMessage,
+  PermissionLevel,
+  PlatformEvent,
+  SessionEntry,
+} from '@hearthscale/contract';
 import {
   ArtifactCard,
   AttachPlusGlyph,
@@ -41,7 +47,8 @@ import {
   EditGlyph,
   ForkGlyph,
   LiveStatus,
-  LockClosedGlyph,
+  PermissionCard,
+  PermissionLevelControl,
   RetryGlyph,
   SendGlyph,
   SessionStatusGlyph,
@@ -637,6 +644,16 @@ export interface ChatViewProps {
   /** The composer's `+`: attachments and the app's connectors. */
   onPlusClick: (e: ReactMouseEvent<HTMLElement>) => void;
   onContextPct: (pct: number) => void;
+  /** The permission level of the app that owns this session, which the
+   *  composer's picker draws and sets. Null until the level is loaded. */
+  level: {
+    /** The app's own level; `null` while it follows the global one. */
+    own: PermissionLevel | null;
+    inForce: PermissionLevel;
+    /** Whether the machine fences a shell command's writes and network. */
+    sandboxEnforced: boolean;
+    onChange: (level: PermissionLevel | null) => void;
+  } | null;
   /** A server-scope ask with no session of its own — a deny-read a file
    *  panel raised — rendered inline in the session on screen rather than a
    *  floating overlay. */
@@ -1551,6 +1568,7 @@ export function ChatView(props: ChatViewProps) {
                   onCtxClick={props.onCtxClick}
                   onPlusClick={props.onPlusClick}
                   contextPct={contextPct}
+                  level={props.level}
                 />
               </div>
               {!empty && <div style={{ height: 10, flex: 'none' }} />}
@@ -1589,6 +1607,7 @@ function Composer({
   onCtxClick,
   onPlusClick,
   contextPct,
+  level,
 }: {
   /** The session the typing menus search in; both are session-scoped, so
    *  a screen that holds no session yet opens neither. */
@@ -1609,6 +1628,7 @@ function Composer({
   onPlusClick: (e: ReactMouseEvent<HTMLElement>) => void;
   /** How full the window is, or null where there is no window to fill. */
   contextPct: number | null;
+  level: ChatViewProps['level'];
 }) {
   const taRef = useRef<HTMLTextAreaElement>(null);
   const [caret, setCaret] = useState(0);
@@ -1650,7 +1670,6 @@ function Composer({
           WebkitBackdropFilter: 'var(--blur-surface)',
           border: 'var(--bw) solid var(--tipline)',
           boxShadow: 'inset 0 1px 0 var(--glossline), var(--shadow-float)',
-          overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
         }}
@@ -1760,6 +1779,16 @@ function Composer({
           >
             <AttachPlusGlyph size={16} />
           </span>
+          {level && (
+            <PermissionLevelControl
+              scope="app"
+              level={level.own}
+              inForce={level.inForce}
+              onChange={level.onChange}
+              sandboxEnforced={level.sandboxEnforced}
+              dir="up"
+            />
+          )}
           <span style={{ flex: 1 }} />
           {contextPct !== null && (
             <span
@@ -2629,11 +2658,10 @@ function sessionCardKind(kind: string): boolean {
   );
 }
 
-/** The permission ask: dashed border, no fill — nothing has happened yet.
- *  The card states what will happen from core-computed facts: the resolved
- *  path, the command, the tool name, and the reason a command review sent
- *  the call here. A grant is never offered on a deny-read path, whose
- *  ladder step outranks every grant. */
+/** The permission ask. The card states what will happen from core-computed
+ *  facts: the resolved path, the command, the tool name, and the reason a
+ *  command review sent the call here. A grant is never offered on a
+ *  deny-read path, whose ladder step outranks every grant. */
 function PermissionAsk({
   ask,
   onAllow,
@@ -2692,88 +2720,18 @@ function PermissionAsk({
                       : 'PERMISSION · RUN COMMAND'
                     : `PERMISSION · ${tool.toUpperCase()}`;
   return (
-    <div
-      style={{
-        margin: '8px 0 2px',
-        padding: '13px 15px',
-        borderRadius: 'var(--r-card)',
-        border: 'var(--bw) dashed var(--cardb)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <LockClosedGlyph size={13} style={{ color: 'var(--mut)' }} />
-        <span
-          style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 'var(--fs-pip)',
-            letterSpacing: '0.12em',
-            color: 'var(--mut)',
-          }}
-        >
-          {label}
-        </span>
-      </div>
-      <span style={{ fontSize: 'var(--fs-row)', color: 'var(--text)', lineHeight: 1.6 }}>
-        {origin !== null && (
+    <PermissionCard
+      label={label}
+      detail={
+        review && (
           <>
-            {who} wants to read websites through your browser profile. Your cookies go with the
-            request, so it reads what your account can see — on <span style={chip}>{origin}</span>{' '}
-            now, and on any other site from here on.
+            The review sent this to you: {review.reason}
+            {review.correctness && <> It also found a likely mistake: {review.correctness}</>}
           </>
-        )}
-        {connector !== null && (
-          <>
-            {who} wants to use <span style={chip}>{tool}</span> from the{' '}
-            <span style={chip}>{connector}</span> connector. Allowing covers every tool of that
-            connector from now on.
-          </>
-        )}
-        {spawnApp !== null && (
-          <>
-            {who} wants to run part of this work in the <span style={chip}>{spawnApp}</span> app.
-            The session it starts runs under that app, with that app's own permissions. Allowing
-            covers every session it starts there from now on.
-          </>
-        )}
-        {appAsk && <>{ask.facts.argumentsText ?? 'The app asks for your go-ahead.'}</>}
-        {plain && <>The agent wants to {tool === 'bash' ? 'run' : tool} </>}
-        {plain && detail && <span style={chip}>{detail}</span>}
-        {plain && <>{!detail && tool}.</>}
-        {ask.facts.denyRead && (
-          <> This path holds credentials or another program's secrets, so even a read asks.</>
-        )}
-        {violation && ask.facts.notPreChecked && (
-          <> It ran too long to pre-check, so nothing about it is known.</>
-        )}
-        {violation && denied.length > 0 && (
-          <>
-            {' '}
-            The quiet sandbox denied{' '}
-            {denied.map((item, i) => (
-              <span key={item}>
-                {i > 0 && ', '}
-                <span style={chip}>{item}</span>
-              </span>
-            ))}
-            . Allowing runs it again with that access.
-          </>
-        )}
-        {ask.facts.unsandboxed && !violation && (
-          <> This machine has no sandbox enforcement, so nothing fences what it does.</>
-        )}
-        {ask.facts.sandbox && <> It runs under the app's own sandbox ({ask.facts.sandbox}).</>}
-      </span>
-      {review && (
-        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)', lineHeight: 1.6 }}>
-          The review sent this to you: {review.reason}
-          {review.correctness && <> It also found a likely mistake: {review.correctness}</>}
-        </span>
-      )}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {grantable ? (
+        )
+      }
+      extra={
+        grantable && (
           <span
             className="hs-glassbtn hs-hovink hs-inkmut"
             onClick={() => onAlways(folderOf(path as string))}
@@ -2786,41 +2744,60 @@ function PermissionAsk({
           >
             Always allow in this folder
           </span>
-        ) : (
-          <span />
-        )}
-        <span style={{ flex: 1 }} />
-        <span
-          className="hs-glassbtn"
-          onClick={onDeny}
-          style={{
-            padding: '5px 14px',
-            fontSize: 'var(--fs-body)',
-            color: 'var(--text)',
-            cursor: 'pointer',
-            userSelect: 'none',
-          }}
-        >
-          Deny
-        </span>
-        <span
-          onClick={onAllow}
-          style={{
-            padding: '5px 16px',
-            borderRadius: 'var(--r-row)',
-            fontSize: 'var(--fs-body)',
-            fontWeight: 'var(--fw-semi)',
-            color: 'var(--accent-ink)',
-            cursor: 'pointer',
-            userSelect: 'none',
-            background: 'var(--accent-grad)',
-            boxShadow: 'var(--accent-shadow)',
-          }}
-        >
-          Allow
-        </span>
-      </div>
-    </div>
+        )
+      }
+      onAccept={onAllow}
+      onDecline={onDeny}
+    >
+      {origin !== null && (
+        <>
+          {who} wants to read websites through your browser profile. Your cookies go with the
+          request, so it reads what your account can see — on <span style={chip}>{origin}</span>{' '}
+          now, and on any other site from here on.
+        </>
+      )}
+      {connector !== null && (
+        <>
+          {who} wants to use <span style={chip}>{tool}</span> from the{' '}
+          <span style={chip}>{connector}</span> connector. Allowing covers every tool of that
+          connector from now on.
+        </>
+      )}
+      {spawnApp !== null && (
+        <>
+          {who} wants to run part of this work in the <span style={chip}>{spawnApp}</span> app. The
+          session it starts runs under that app, with that app's own permissions. Allowing covers
+          every session it starts there from now on.
+        </>
+      )}
+      {appAsk && <>{ask.facts.argumentsText ?? 'The app asks for your go-ahead.'}</>}
+      {plain && <>The agent wants to {tool === 'bash' ? 'run' : tool} </>}
+      {plain && detail && <span style={chip}>{detail}</span>}
+      {plain && <>{!detail && tool}.</>}
+      {ask.facts.denyRead && (
+        <> This path holds credentials or another program's secrets, so even a read asks.</>
+      )}
+      {violation && ask.facts.notPreChecked && (
+        <> It ran too long to pre-check, so nothing about it is known.</>
+      )}
+      {violation && denied.length > 0 && (
+        <>
+          {' '}
+          The quiet sandbox denied{' '}
+          {denied.map((item, i) => (
+            <span key={item}>
+              {i > 0 && ', '}
+              <span style={chip}>{item}</span>
+            </span>
+          ))}
+          . Allowing runs it again with that access.
+        </>
+      )}
+      {ask.facts.unsandboxed && !violation && (
+        <> This machine has no sandbox enforcement, so nothing fences what it does.</>
+      )}
+      {ask.facts.sandbox && <> It runs under the app's own sandbox ({ask.facts.sandbox}).</>}
+    </PermissionCard>
   );
 }
 

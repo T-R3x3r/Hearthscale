@@ -64,12 +64,7 @@ export {
 export { SidebarItem, type SidebarItemProps } from './SidebarItem.js';
 export { ConversationRow, type ConversationRowProps } from './ConversationRow.js';
 
-export {
-  Composer,
-  type ComposerProps,
-  type ComposerPermissionControl,
-  type AgentPermissionMode,
-} from './Composer.js';
+export { Composer, type ComposerProps } from './Composer.js';
 
 /* The agent surface: the timeline of what the agent did, the cards it puts in
    the user's way, and the task panel's rows. */
@@ -257,6 +252,7 @@ export {
   NavHeader,
   NavRow,
   SettingsTitle,
+  SettingsHeader,
   SettingsSection,
   HelpTip,
   SettingsSearch,

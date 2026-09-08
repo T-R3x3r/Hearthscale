@@ -1,12 +1,19 @@
 /**
  * The settings search index: one hit per page and per named row, the fixed
  * rows written here and the rest generated from the apps, themes,
- * connectors, grants and schedules already loaded. A hit names the row it
- * lands on through `data-row`.
+ * connectors, grants, schedules and skills already loaded. A hit names the
+ * row it lands on through `data-row`.
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { AppCatalogEntry, ConnectorInfo, Grant } from '@hearthscale/contract';
-import { listConnectors, listGrants, listSchedules, type ScheduleRow } from '../../api.ts';
+import {
+  listAllSkills,
+  listConnectors,
+  listGrants,
+  listSchedules,
+  type ScheduleRow,
+  type SkillRow,
+} from '../../api.ts';
 import { CORE_PAGES } from './corePages.tsx';
 import { COMMANDS, displayCombo } from '../keybindings.ts';
 
@@ -52,6 +59,13 @@ const FIXED: SettingsHit[] = [
     title: 'Colour scheme',
     sub: 'System, light or dark',
     keywords: 'mode theme color',
+  },
+  {
+    id: 'theme',
+    page: 'appearance',
+    title: 'Theme',
+    sub: 'The built-in look or a folder that reshapes it',
+    keywords: 'theme shape corners icons font skin',
   },
   {
     id: 'colourway',
@@ -100,6 +114,27 @@ const FIXED: SettingsHit[] = [
     page: 'providers',
     title: 'This device',
     sub: 'Local runtime — models run on your hardware',
+  },
+  {
+    id: 'add',
+    page: 'providers',
+    title: 'Add provider',
+    sub: 'An OpenAI-compatible endpoint and its key',
+    keywords: 'provider cloud api key base url openai compatible endpoint',
+  },
+  {
+    id: 'role-chat',
+    page: 'providers',
+    title: 'Chat model',
+    sub: 'What every app runs on unless it names another',
+    keywords: 'default role model provider',
+  },
+  {
+    id: 'role-utility',
+    page: 'providers',
+    title: 'Utility model',
+    sub: 'What folds a long session and names it',
+    keywords: 'default role compaction title provider',
   },
   {
     id: 'install',
@@ -153,8 +188,12 @@ export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): Settin
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [grants, setGrants] = useState<Grant[]>([]);
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
+  const [skills, setSkills] = useState<SkillRow[]>([]);
   useEffect(() => {
     if (!open) return;
+    void listAllSkills()
+      .then((index) => setSkills(index.skills))
+      .catch(() => {});
     void listConnectors()
       .then(setConnectors)
       .catch(() => {});
@@ -167,7 +206,11 @@ export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): Settin
   }, [open]);
 
   return useMemo(() => {
-    const themes = open ? window.hearthscale.listColourways() : [];
+    // A theme folder is found once for every kind its files make it, and a
+    // folder whose sheets failed the lint is found as none of them.
+    const themes = open
+      ? window.hearthscale.listThemes().filter((t) => t.problems.length === 0)
+      : [];
     return [
       ...CORE_PAGES.map((p) => ({ id: 'page', page: p.id, title: p.name })),
       ...apps.map((a) => ({
@@ -177,12 +220,18 @@ export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): Settin
         sub: a.manifest.description,
       })),
       ...FIXED,
-      ...themes.map((t) => ({
-        id: 'colourway',
-        page: 'appearance',
-        title: window.hearthscale.loadColourway(t)?.name ?? t,
-        sub: 'Colourway',
-      })),
+      ...themes.flatMap((t) =>
+        (
+          [
+            [t.css !== null, 'theme', 'Theme'],
+            [t.light !== null && t.dark !== null, 'colourway', 'Colourway'],
+            [t.icons !== null, 'icons', 'Icon set'],
+            [t.font !== null, 'font', 'Font'],
+          ] as const
+        )
+          .filter(([holds]) => holds)
+          .map(([, id, sub]) => ({ id, page: 'appearance', title: t.name, sub })),
+      ),
       ...connectors.map((c) => ({
         id: `c-${c.config.id}`,
         page: 'connectors',
@@ -204,8 +253,17 @@ export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): Settin
         sub: s.prompt,
         keywords: 'schedule heartbeat',
       })),
+      // Two folders can claim one name, and both copies are listed; the
+      // row a hit lands on is one, so the hit is one.
+      ...[...new Map(skills.map((s) => [s.name, s])).values()].map((s) => ({
+        id: `sk-${s.name}`,
+        page: 'skills',
+        title: s.name,
+        sub: s.description,
+        keywords: `skill ${s.app ?? 'user'}`,
+      })),
     ];
-  }, [apps, connectors, grants, schedules, open]);
+  }, [apps, connectors, grants, schedules, skills, open]);
 }
 
 export function grantRowId(g: Grant): string {

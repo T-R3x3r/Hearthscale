@@ -9,8 +9,9 @@
  * stack, an optional `mono` stack, and `faces` naming the font files beside
  * it with their family, weight and style. Folders are looked up in each
  * directory given, in order: the user's own first, then what ships with the
- * app. Only the built-in set and stack live in the code; everything else
- * arrives as a folder, dropped in by hand or by a theme on install.
+ * app; then, under the same name, inside a theme folder's own `icons/` or
+ * `fonts/`, which is how a theme brings a set with it. Only the built-in
+ * set and stack live in the code.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -71,10 +72,19 @@ export function listSets(dirs: string[]): string[] {
   return [...seen];
 }
 
-/** The first directory holding a folder of that name with a manifest. */
-function dirOf(dirs: string[], folder: string): string | null {
+/** The directory a named set sits in: a drop-in folder of its own first,
+ *  then the subfolder of the theme folder of that name. */
+function setDir(
+  dirs: string[],
+  themeDirs: string[],
+  folder: string,
+  kind: 'icons' | 'fonts',
+): string | null {
   for (const dir of dirs) {
     if (dir && manifestName(join(dir, folder))) return join(dir, folder);
+  }
+  for (const dir of themeDirs) {
+    if (dir && manifestName(join(dir, folder, kind))) return join(dir, folder, kind);
   }
   return null;
 }
@@ -104,15 +114,23 @@ function svgsIn(dir: string): Record<string, string> {
   return icons;
 }
 
-export function loadIconSet(dirs: string[], folder: string): IconSetData | null {
-  const base = dirOf(dirs, folder);
+export function readIconSet(
+  iconDirs: string[],
+  themeDirs: string[],
+  folder: string,
+): IconSetData | null {
+  const base = setDir(iconDirs, themeDirs, folder, 'icons');
   const name = base && manifestName(base);
   if (!base || !name) return null;
   return { folder, name, icons: svgsIn(base), chat: svgsIn(join(base, 'chat')) };
 }
 
-export function loadFontSet(dirs: string[], folder: string): FontSetData | null {
-  const base = dirOf(dirs, folder);
+export function readFontSet(
+  fontDirs: string[],
+  themeDirs: string[],
+  folder: string,
+): FontSetData | null {
+  const base = setDir(fontDirs, themeDirs, folder, 'fonts');
   if (!base) return null;
   let manifest: {
     name?: unknown;

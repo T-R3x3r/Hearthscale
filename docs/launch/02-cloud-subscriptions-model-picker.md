@@ -1926,6 +1926,26 @@ chat role default to the small utility model, open a new session and confirm the
 chip shows it before the first token, and confirm the Defaults selects list no
 embedding model.
 
+*Found while building phase 10, 2026-09-08:* five facts the routes table and the
+page design left open. **`POST /provider` mints the id and its body carries
+none** — a slug of the label for `openai-compatible`, `hearthd-<endpointId8>`
+for a paired machine — because the id names the keychain account and every card
+the record serves, so a client cannot be the one to choose it. **`ProviderStatus`
+carries the fields `PATCH` edits** (`baseUrl`, `contextTokens`, `tools`,
+`vision`, `binPath`); without them the page cannot draw a field's current value,
+and a row would show an empty box over a record that states something.
+**An `openai-compatible` record is probed by one `GET <baseUrl>/models`**, which
+is what gives `POST /provider/:id/check` something to check; that probe raises no
+cards, so a ready row of that kind reads "0 models" until slice 6 builds the
+adapter that turns the list into cards. **`PUT /inference/role/:role` emits
+`provider/changed` too**, naming the record whose card the role now points at:
+the model chip draws from the catalogue that write changes, and the event is the
+only thing that refetches it. **`TextField` is an `hs-app` control** — its
+`--panel2`, `--line2` and `--fg` tokens are not on `.hs-shell` — so the shell's
+settings pages state an input's style themselves, as `Connectors.tsx` and
+`Appearance.tsx` already do; every other element on the page comes from
+`packages/ui`.
+
 **6. Cloud providers by API key.** `[blocked: a working API key for one
 OpenAI-compatible endpoint]`
 

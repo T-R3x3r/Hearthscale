@@ -5,7 +5,7 @@
  * The picker browses the platform machine's filesystem through `/fs/list`,
  * so it works unchanged against a remote platform.
  */
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import type { AppLeftover, GrantCapability, SandboxCapabilities } from '@hearthscale/contract';
 import {
   PlusGlyph,
@@ -30,12 +30,12 @@ import {
   type ReaderClaim,
 } from '../../../api.ts';
 import { sandboxEnforced, useLevels } from '../../../levels.ts';
-import { usePlatformEvent } from '../../../events.ts';
+import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { GrantGroups } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
 
 export function PermissionsPage({ reveal }: { reveal: string | null }) {
-  const { levels, set } = useLevels();
+  const { levels, set } = useLevels(useContext(PlatformEvents));
   const [apps, setApps] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
   const [granted, setGranted] = useState(0);

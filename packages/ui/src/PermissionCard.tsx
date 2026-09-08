@@ -1,16 +1,15 @@
 import { useEffect, type ReactNode } from 'react';
-import { Button } from './Button.js';
-import { MonoLabel } from './Typography.js';
+import { LockClosedGlyph } from './shell-icons.js';
 
 export interface PermissionCardProps {
-  /** A 20px icon from this library, saying what kind of reach is being asked for. */
-  icon?: ReactNode;
-  /** The mono header, e.g. "Permission · read + write". */
+  /** The mono header, e.g. "PERMISSION · FILE WRITE". */
   label: string;
-  /** The scope, in a sentence. Put the path or server in `<code>`-weight mono. */
+  /** What will happen, in a sentence. Put a path or a host in a mono chip. */
   children: ReactNode;
-  /** Extra body the agent supplied — its reason for asking. */
-  detail?: string | undefined;
+  /** A second paragraph: the reason the ask reached the user. */
+  detail?: ReactNode;
+  /** A third answer, drawn left of the two — a durable allowance. */
+  extra?: ReactNode;
   acceptLabel?: string;
   declineLabel?: string;
   onAccept: () => void;
@@ -21,6 +20,7 @@ export interface PermissionCardProps {
  * The gate: nothing the agent asked for has happened yet, and the dashed
  * border is the whole point — every other card in the transcript is solid,
  * because every other card describes something that already exists.
+ * Inline-style on the shell token set; renders inside `.hs-shell`.
  *
  * Enter grants and Escape declines while the card is mounted. The keys are
  * bound on `window`, not the card, so the answer costs nothing even when the
@@ -28,10 +28,10 @@ export interface PermissionCardProps {
  * @category Chat
  */
 export function PermissionCard({
-  icon,
   label,
   children,
   detail,
+  extra,
   acceptLabel = 'Allow',
   declineLabel = 'Not now',
   onAccept,
@@ -56,48 +56,92 @@ export function PermissionCard({
     <div
       role="group"
       aria-label="Permission needed"
-      className="hs-permission-card rounded-(--r-lg) border border-dashed px-4 pt-[15px] pb-3.5"
-      style={{ borderColor: 'var(--line2)', background: 'var(--panel)' }}
+      className="hs-permission-card"
+      style={{
+        margin: '8px 0 2px',
+        padding: '13px 15px',
+        borderRadius: 'var(--r-card)',
+        border: 'var(--bw) dashed var(--cardb)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+      }}
     >
-      <div className="flex items-center gap-[9px]">
-        {icon}
-        <MonoLabel>{label}</MonoLabel>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <LockClosedGlyph size={13} style={{ color: 'var(--mut)' }} />
+        <span
+          style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 'var(--fs-pip)',
+            letterSpacing: '0.12em',
+            color: 'var(--mut)',
+          }}
+        >
+          {label}
+        </span>
       </div>
-      <p className="mt-[11px] mb-0 text-[14.5px] leading-[1.55]">{children}</p>
+      <span style={{ fontSize: 'var(--fs-row)', color: 'var(--text)', lineHeight: 1.6 }}>
+        {children}
+      </span>
       {detail && (
-        <p className="mt-2 mb-0 text-[13.5px] leading-[1.5]" style={{ color: 'var(--fg2)' }}>
+        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)', lineHeight: 1.6 }}>
           {detail}
-        </p>
+        </span>
       )}
-      <div
-        className="mt-[15px] flex items-center gap-2 border-t border-dashed pt-[13px]"
-        style={{ borderColor: 'var(--line)' }}
-      >
-        <div className="flex-1" />
-        <Button variant="ghost" size="sm" onClick={onDecline}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {extra}
+        <span style={{ flex: 1 }} />
+        <span
+          className="hs-glassbtn"
+          onClick={onDecline}
+          style={{
+            padding: '5px 14px',
+            fontSize: 'var(--fs-body)',
+            color: 'var(--text)',
+            cursor: 'pointer',
+            userSelect: 'none',
+          }}
+        >
           {declineLabel}
           <KeyChip>Esc</KeyChip>
-        </Button>
-        <Button variant="gold" size="sm" onClick={onAccept}>
+        </span>
+        <span
+          onClick={onAccept}
+          style={{
+            padding: '5px 16px',
+            borderRadius: 'var(--r-row)',
+            fontSize: 'var(--fs-body)',
+            fontWeight: 'var(--fw-semi)',
+            color: 'var(--accent-ink)',
+            cursor: 'pointer',
+            userSelect: 'none',
+            background: 'var(--accent-grad)',
+            boxShadow: 'var(--accent-shadow)',
+          }}
+        >
           {acceptLabel}
-          <KeyChip on="gold">Enter</KeyChip>
-        </Button>
+          <KeyChip on="accent">Enter</KeyChip>
+        </span>
       </div>
     </div>
   );
 }
 
-/** The keyboard hint inside a gate's buttons. `gold` drops the border and
- *  darkens the fill instead, because a `--line2` border is invisible on gold. */
-function KeyChip({ children, on = 'ghost' }: { children: string; on?: 'ghost' | 'gold' }) {
+/** The keyboard hint inside a gate's button. On the accent the border would
+ *  be invisible, so that chip darkens the fill instead. */
+function KeyChip({ children, on = 'glass' }: { children: string; on?: 'glass' | 'accent' }) {
   return (
     <span
-      className="ml-[9px] rounded-[4px] px-[5px] py-px font-mono text-[10px]"
-      style={
-        on === 'gold'
-          ? { background: 'rgba(0,0,0,.16)', color: 'var(--goldink)' }
-          : { border: '1px solid var(--line2)', color: 'var(--fg3)' }
-      }
+      style={{
+        marginLeft: 9,
+        padding: '1px 5px',
+        borderRadius: 'var(--r-ctl)',
+        fontFamily: 'var(--font-mono)',
+        fontSize: 'var(--fs-pip)',
+        ...(on === 'accent'
+          ? { background: 'rgba(0,0,0,.16)' }
+          : { border: 'var(--bw) solid var(--cardb)', color: 'var(--dim)' }),
+      }}
     >
       {children}
     </span>

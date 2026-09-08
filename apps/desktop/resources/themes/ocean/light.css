@@ -1,34 +1,45 @@
-/* Ocean, light: cool paper with a clear blue accent. Token values only. */
-.hs-app[data-theme] .hs-shell {
-  --bg: #edf2f7;
+/* Ocean, light: generated from one accent. Token values only. */
+.hs-shell {
+  --bg: #eaeff5;
   --fadeL:
     radial-gradient(
       460px 360px at 2% 0%,
-      rgba(120, 180, 240, 0.6) 0%,
-      rgba(120, 180, 240, 0.4) 35%,
-      rgba(120, 180, 240, 0.2) 60%,
-      rgba(120, 180, 240, 0) 85%
+      rgba(101, 166, 246, 0.55) 0%,
+      rgba(101, 166, 246, 0.3) 40%,
+      rgba(101, 166, 246, 0) 85%
     ),
     radial-gradient(
       480px 600px at 9% 50%,
-      rgba(90, 190, 210, 0.35) 0%,
-      rgba(90, 190, 210, 0.18) 40%,
-      rgba(90, 190, 210, 0) 85%
+      rgba(77, 166, 229, 0.3) 0%,
+      rgba(77, 166, 229, 0.16) 40%,
+      rgba(77, 166, 229, 0) 85%
     ),
     radial-gradient(
       560px 200px at 62% 0%,
-      rgba(130, 170, 250, 0.45) 0%,
-      rgba(130, 170, 250, 0.22) 45%,
-      rgba(130, 170, 250, 0) 85%
+      rgba(131, 161, 237, 0.4) 0%,
+      rgba(131, 161, 237, 0.2) 40%,
+      rgba(131, 161, 237, 0) 85%
     ),
     radial-gradient(
       420px 460px at 2% 102%,
-      rgba(110, 150, 240, 0.3) 0%,
-      rgba(110, 150, 240, 0.14) 45%,
-      rgba(110, 150, 240, 0) 85%
+      rgba(101, 166, 246, 0.3) 0%,
+      rgba(101, 166, 246, 0.14) 40%,
+      rgba(101, 166, 246, 0) 85%
+    ),
+    radial-gradient(
+      600px 230px at 45% -8%,
+      rgba(77, 166, 229, 0.32) 0%,
+      rgba(77, 166, 229, 0.16) 40%,
+      rgba(77, 166, 229, 0) 85%
+    ),
+    radial-gradient(
+      520px 210px at 88% -6%,
+      rgba(101, 166, 246, 0.34) 0%,
+      rgba(101, 166, 246, 0.18) 40%,
+      rgba(101, 166, 246, 0) 85%
     );
-  --glassrgb: 248 251 254;
-  --glassa: 0.4;
+  --glassrgb: 243 246 249;
+  --glassa: 0.42;
   --gloss: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.55),
@@ -36,50 +47,56 @@
     rgba(255, 255, 255, 0) 45%
   );
   --glossline: rgba(255, 255, 255, 0.75);
-  --text: #121a26;
-  --mut: #4a5a70;
-  --dim: #7a8aa0;
-  --capt: #aebbcc;
-  --win: #ffffff;
-  --winb: #d9e3ee;
-  --line: #e9eff5;
-  --card: #f7fafd;
-  --cardb: #d9e3ee;
-  --sline: rgba(20, 40, 70, 0.11);
-  --hov: rgba(90, 140, 200, 0.12);
+  --text: #101923;
+  --mut: #48586a;
+  --dim: #758599;
+  --capt: #acb9c8;
+  --win: #fafbfc;
+  --winb: #d3dde9;
+  --line: #e3eaf2;
+  --card: #f3f7fb;
+  --cardb: #d3dde9;
+  --sline: rgba(26, 39, 56, 0.11);
+  --hov: rgba(31, 111, 209, 0.12);
   --act: rgba(255, 255, 255, 0.55);
-  --btnhov: rgba(90, 140, 200, 0.2);
-  --scroll: rgba(20, 40, 70, 0.18);
-  --scrollhov: rgba(20, 40, 70, 0.34);
+  --btnhov: rgba(31, 111, 209, 0.2);
+  --ok: #2f9d43;
+  --warn: #b77a1f;
+  --bad: #c2442e;
+  --scroll: rgba(26, 39, 56, 0.18);
+  --scrollhov: rgba(26, 39, 56, 0.34);
   --accent: #1f6fd1;
   --accent-grad: radial-gradient(
     95% 130% at 50% 96%,
-    #e2f0ff 0%,
-    #a6d1ff 22%,
-    #5eaaff 48%,
-    #2a7fe6 72%,
-    #1c62b8 100%
+    #d6e2ef 0%,
+    #92bbec 22%,
+    #4893ef 48%,
+    #0f74f0 72%,
+    #125eba 100%
   );
   --accent-grad-off: radial-gradient(
     95% 130% at 50% 96%,
-    #c3d3e6 0%,
-    #9db2cc 22%,
-    #6f8fb3 48%,
-    #557596 72%,
-    #435f7c 100%
+    #dce2ea 0%,
+    #a7bdd8 22%,
+    #6e97ca 48%,
+    #4279bd 72%,
+    #386194 100%
   );
   --accent-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
-    0 2px 8px rgba(60, 140, 240, 0.35);
-  --accent-ink: #061527;
-  --bubu: #1b2635;
-  --bubut: #f4f8fc;
-  --buba: #eaf0f7;
-  --bubat: #121a26;
-  --tiprgb: 250 252 254;
+    0 2px 8px rgba(31, 111, 209, 0.35);
+  --accent-ink: #0a131f;
+  --mark-hi: #92bbec;
+  --mark-lo: #0f74f0;
+  --bubu: #131b25;
+  --bubut: #f5f7fa;
+  --buba: #e7edf3;
+  --bubat: #101923;
+  --tiprgb: 248 250 251;
   --tipa: 0.86;
-  --tipline: rgba(20, 40, 70, 0.12);
+  --tipline: rgba(26, 39, 56, 0.12);
+  --grain: 0.01;
   --glimmer: rgba(255, 255, 255, 0.95);
-  --barbg: rgba(205, 215, 228, 0.3);
-  --wshadow: 0 2px 8px rgba(30, 60, 100, 0.08), -8px 10px 48px rgba(30, 60, 100, 0.12);
+  --barbg: rgba(172, 185, 200, 0.3);
+  --wshadow: 0 2px 8px rgba(26, 39, 56, 0.08), -8px 10px 48px rgba(26, 39, 56, 0.12);
 }

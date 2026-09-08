@@ -1,41 +1,30 @@
 /**
  * The renderer's live appearance: the preference the preload read at boot,
- * with the colourway each scheme wears loaded. A change writes the shared
- * file — the main process watches it to recolour the window frame — and
- * re-renders the theme root, so switching anything never reloads the window.
+ * with the theme, the colourway of each scheme, the icon set and the font
+ * it wears already read from disk. A change writes the shared file — the
+ * main process watches it to recolour the window frame — and re-renders the
+ * theme root, so switching anything never reloads the window. A change
+ * under the themes folder arrives from the main process and is re-read the
+ * same way; a folder that has gone clears the preference that named it.
  */
 import { useSyncExternalStore } from 'react';
 
 type Prefs = Window['hearthscale']['appearance'];
-type Colourway = NonNullable<Window['hearthscale']['colourways']['light']>;
-type IconSetData = NonNullable<ReturnType<Window['hearthscale']['loadIconSet']>>;
-type FontSetData = NonNullable<ReturnType<Window['hearthscale']['loadFontSet']>>;
+type Worn = ReturnType<Window['hearthscale']['theme']>;
 
-export interface LiveAppearance {
+export interface LiveAppearance extends Worn {
   prefs: Prefs;
-  /** The colourway the light scheme wears; null for the built-in look. */
-  light: Colourway | null;
-  /** The colourway the dark scheme wears; null for the built-in look. */
-  dark: Colourway | null;
-  /** The drop-in icon set in front of the built-in marks; null for none. */
-  icons: IconSetData | null;
-  /** The drop-in font the interface is set in; null for the built-in stack. */
-  font: FontSetData | null;
 }
-
-const loadIcons = (folder: string | null) =>
-  folder ? window.hearthscale.loadIconSet(folder) : null;
-const loadFont = (folder: string | null) =>
-  folder ? window.hearthscale.loadFontSet(folder) : null;
 
 let current: LiveAppearance = {
   prefs: window.hearthscale.appearance,
-  light: window.hearthscale.colourways.light,
-  dark: window.hearthscale.colourways.dark,
-  icons: loadIcons(window.hearthscale.appearance.icons),
-  font: loadFont(window.hearthscale.appearance.font),
+  ...window.hearthscale.theme(window.hearthscale.appearance),
 };
 const listeners = new Set<() => void>();
+
+function announce(): void {
+  for (const listener of listeners) listener();
+}
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
@@ -46,31 +35,38 @@ export function useAppearance(): LiveAppearance {
   return useSyncExternalStore(subscribe, () => current);
 }
 
-const load = (folder: string | null) => (folder ? window.hearthscale.loadColourway(folder) : null);
-
-/** Applies a draft colourway to the schemes it names, in place and without
- *  writing anything, so a pick can be seen before it is kept. A scheme the
- *  draft leaves null shows the saved preference. */
-export function previewColourway(draft: { light: Colourway | null; dark: Colourway | null }): void {
-  current = {
-    ...current,
-    light: draft.light ?? load(current.prefs.light),
-    dark: draft.dark ?? load(current.prefs.dark),
-  };
-  for (const listener of listeners) listener();
+/** Applies a draft appearance in place and without writing anything, so a
+ *  pick can be seen before it is kept. An axis the draft leaves out shows
+ *  the saved preference. */
+export function previewAppearance(draft: Partial<Worn>): void {
+  current = { prefs: current.prefs, ...window.hearthscale.theme(current.prefs), ...draft };
+  announce();
 }
 
 /** Persists the changed fields and applies them in place. A null folder is
- *  the built-in look for that scheme. */
+ *  the built-in look on that axis. */
 export function applyAppearance(patch: Partial<Prefs>): void {
   const prefs = { ...current.prefs, ...patch };
   window.hearthscale.setAppearance(prefs);
-  current = {
-    prefs,
-    light: load(prefs.light),
-    dark: load(prefs.dark),
-    icons: loadIcons(prefs.icons),
-    font: loadFont(prefs.font),
-  };
-  for (const listener of listeners) listener();
+  current = { prefs, ...window.hearthscale.theme(prefs) };
+  announce();
 }
+
+// A theme folder that arrived, changed or went away: everything is read
+// again. A preference naming a folder that is gone has nothing left to
+// wear, so it clears; one whose folder failed keeps its name, and the
+// Appearance page says what is wrong with it.
+window.hearthscale.onThemesChanged(() => {
+  const { theme, light, dark } = current.prefs;
+  const gone = (folder: string | null) => folder !== null && !window.hearthscale.readTheme(folder);
+  if (gone(theme) || gone(light) || gone(dark)) {
+    applyAppearance({
+      ...(gone(theme) && { theme: null }),
+      ...(gone(light) && { light: null }),
+      ...(gone(dark) && { dark: null }),
+    });
+    return;
+  }
+  current = { prefs: current.prefs, ...window.hearthscale.theme(current.prefs) };
+  announce();
+});

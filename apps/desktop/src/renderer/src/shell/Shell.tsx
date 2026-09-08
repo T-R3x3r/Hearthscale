@@ -24,6 +24,7 @@ import type {
   Grant,
   InferenceCatalog,
   ModelCard,
+  PermissionLevel,
   PlatformEvent,
   ProjectRecord,
   SessionHarness,
@@ -86,6 +87,7 @@ import {
 import { AppIcon } from '../appIcons.tsx';
 import { previewKind } from '../artifacts.ts';
 import { baseName } from '../fileIcons.tsx';
+import { levelOf, useLevels } from '../levels.ts';
 import { AppMainView } from './AppMainView.tsx';
 import { useBrowserDriver } from '../browserDriver.tsx';
 import { ChatView, type TerminalQuote } from './ChatView.tsx';
@@ -407,6 +409,8 @@ export function Shell() {
     listeners.current.add(fn);
     return () => listeners.current.delete(fn);
   }, []);
+
+  const { levels, enforced: levelsEnforced, set: setAppLevel } = useLevels(subscribeTurn);
 
   // The agent-driven browser (§7.11): commands from the browser app run
   // against the selected session's visible tab, or an offscreen one on
@@ -817,6 +821,16 @@ export function Shell() {
   const contextTokens = modelRow?.contextTokens ?? null;
 
   const selApp = apps.find((a) => a.manifest.id === selAppId) ?? null;
+  // The composer's picker sets the level of the app that owns the session,
+  // so it draws nothing until both the app and the level are known.
+  const composerLevel =
+    levels && selApp
+      ? {
+          ...levelOf(levels, selApp.manifest.id),
+          sandboxEnforced: levelsEnforced,
+          onChange: (level: PermissionLevel | null) => setAppLevel(selApp.manifest.id, level),
+        }
+      : null;
   const mainKind = selApp?.manifest.contributes?.main?.kind ?? 'core-session';
   const showChat = selApp !== null && mainKind === 'core-session';
   const shellApp = shellApps.find((p) => p.id === selAppId);
@@ -1459,6 +1473,7 @@ export function Shell() {
                           subagents={subagents}
                           toolIcons={toolIcons}
                           onContextPct={setCtxPct}
+                          level={composerLevel}
                           serverAsk={
                             globalAsk ? (
                               <GlobalAskBody

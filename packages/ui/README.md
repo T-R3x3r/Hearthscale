@@ -81,6 +81,63 @@ Boolean styling flags are deliberately not mirrored; where they matter to a
 theme, ARIA states (`aria-checked`, `aria-disabled`, `disabled`) already
 carry them.
 
+## The theme API
+
+A theme is a folder. Dropped into `<shared>/themes`, it is worn from the
+desktop client's Appearance page:
+
+```text
+<shared>/themes/<folder>/
+  manifest.json     { "name": "Cupertino", "author": "Alexis C" }   required
+  theme.css         the shape sheet                optional
+  light.css         the light colours              optional
+  dark.css          the dark colours               optional
+  icons/            manifest.json + <role>.svg     optional
+  fonts/            manifest.json + face files     optional
+```
+
+The files present decide what the folder is offered as — `theme.css` makes
+it a theme, `light.css` with `dark.css` a colourway, `icons/` an icon set,
+`fonts/` a font — and one folder may be all four. The four are independent
+preferences, so any theme's shape composes with any colourway's colours.
+
+**Write tokens first.** Every token in the table above is settable from a
+theme, and a colourway sets nothing else: a token is inherited, so a rule
+that resolves through one follows whatever the wearer picked. The class
+names in [`CLASSES.md`](CLASSES.md) are the second surface — versioned API,
+selectable from `theme.css` for shape, density and motion.
+
+**Four cascade layers**, declared at the top of `theme.css` and applied in
+this order:
+
+```css
+@layer hs.base, hs.theme, hs.colourway, hs.guard;
+```
+
+`hs.base` holds this package's own rules; `<ThemeRoot themeCss>` injects a
+theme's sheet into `hs.theme` and each palette into `hs.colourway`. A later
+layer wins whatever the selectors say, which is why a theme beats the base
+and a colourway recolours a theme without either knowing about the other.
+`hs.guard` is last and pins the approval surfaces.
+
+**The lint.** A sheet is read before it is worn, and rejected — listed with
+the file and the line, and unwearable — when it contains:
+
+| Rejected                                           | Why                                                                                         |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `@import`, `url(http…)`, `url(https…)`, `url(//…)` | the client reads nothing off the network                                                    |
+| `!important`                                       | it would outrank the colourway layer above it                                               |
+| `.hs-confirm`, `.hs-grantrow`, `.hs-tog`           | the approval surfaces stay legible                                                          |
+| unbalanced braces                                  | a stray `}` would close the layer wrapper and leave the rest of the sheet above every layer |
+
+A scheme sheet also names `--bg` or `--capt` written as anything but a plain
+colour: the window frame paints before any cascade exists and reads those
+two as literals.
+
+Inline React styles beat every stylesheet, in every layer, so a property a
+theme is meant to reach lives in the class rule rather than the `style`
+prop.
+
 ## The avatar rig
 
 `src/hearth-face.js` is vendored byte-for-byte from the design tool and is

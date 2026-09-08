@@ -18,7 +18,10 @@ export function FactRow({ label, value }: { label: string; value: ReactNode }) {
           flex: 1,
           fontSize: 'var(--fs-body)',
           color: 'var(--text)',
-          wordBreak: 'break-all',
+          // `anywhere` counts in the span's min-content width, so a long
+          // path or URL breaks inside the column instead of widening it,
+          // and prose still breaks between words.
+          overflowWrap: 'anywhere',
         }}
       >
         {value}

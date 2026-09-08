@@ -1563,6 +1563,17 @@ message rather than guessed at. Delete the folder while it is worn: the shell re
 the preference clears. Search the settings for the folder's name and confirm it is found
 once per kind its files make it.
 
+*Found while building phase 10, 2026-09-08:* on Windows, `fs.watch` on a directory
+that is then removed repeats its removal event without end — 143,054 events in under
+three seconds in an isolated run — so the two watchers each close themselves once the
+directory they watch is gone, and the 100 ms debounce reports once per window rather
+than restarting its timer on each event. A `clearTimeout` debounce is starved by that
+storm: the deleted theme is never reported, and the preference never clears.
+`<shared>/themes` is already created at startup, by the `mkdir` beside the data
+directory in `main/index.ts`, so neither the `mkdirSync` this slice asks of the main
+process nor the one it asks of the preload adds anything the folder does not already
+have.
+
 ### 9. The Appearance page's Theme section — [agent]
 
 **Goal.** The four pickers compose on screen.
@@ -1622,6 +1633,15 @@ kept alive.
 **Verified.** Wear each colourway in both schemes side by side with a screenshot of
 the previous build, and keep the pairs with the slice.
 
+*Found while building phase 10, 2026-09-08:* the generator's token set is a strict
+superset of what the hand sheets held, so nothing is dropped and each sheet gains
+five to seven properties: `--ok`, `--warn`, `--bad`, `--mark-hi`, `--mark-lo`,
+`--grain`, `--accent-ink`, and `--wshadow` in `moss`/`ocean` dark. Through the
+`hs.colourway` layer those beat `theme.css`, so a bundled colourway now recolours the
+status marks — and, with them, the diff tints §4 mixes from `--ok` and `--bad` — where
+before it left them at the built-in amber-and-green. Only `moss` dark moves its accent
+(`#5fbf6b` → `#66c271`), from the generator's floor of 58% lightness in dark.
+
 ### 12. The default interface font — [agent]
 
 **Goal.** The product has a face of its own, on every machine.
@@ -1641,6 +1661,20 @@ before, Inter after. Confirm the interface, the settings pages and the transcrip
 wear it; that the title-bar lockup wears `--font-brand` and does not move; that the mono
 captions and code blocks still wear JetBrains Mono; and that picking the System font set
 returns Segoe UI while the lockup stays where it is.
+
+*Found while building phase 10, 2026-09-08:* four facts from the build.
+`scripts/vendor-fonts.mjs` copies `src/fonts` whole, so it gained the file by itself and
+only its doc comment moved — it carries the release pin and the sha256 instead. On this
+Windows machine `CSS.getPlatformFontsForNode` names the pre-change face **Helvetica**,
+not Arial: the native stack asks for Helvetica and Windows serves Arial's outlines under
+that name, so the reading is "Helvetica" before and "Inter Variable" after, and the
+lockup keeps reading "Helvetica". Only the upright variable file is vendored, as "What
+we copy, and from whom" says, so markdown emphasis in the transcript is a slant Chrome
+synthesises from it; `InterVariable-Italic.woff2` sits in the same rsms/inter release if
+that ever reads wrong. And the landing self-hosts Inter with no work of its own — its
+`app.css` imports `theme.css`, so vite bundles the woff2 — while
+`apps/landing/index.html` still links Google Fonts for JetBrains Mono, which the
+vendored faces already supply; that link is the half of `SOMEDAY.md`'s item that stands.
 
 ### 13. The design-sync pass — [agent]
 

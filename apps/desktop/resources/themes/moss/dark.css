@@ -1,90 +1,102 @@
-/* Moss, dark: forest black with a soft green accent. Token values only. */
-.hs-app[data-theme] .hs-shell {
-  --bg: #080c09;
+/* Moss, dark: generated from one accent. Token values only. */
+.hs-shell {
+  --bg: #070b07;
   --fadeL:
     radial-gradient(
       460px 360px at 2% 0%,
-      rgba(90, 190, 120, 0.16) 0%,
-      rgba(90, 190, 120, 0.1) 35%,
-      rgba(90, 190, 120, 0.04) 60%,
-      rgba(90, 190, 120, 0) 85%
+      rgba(94, 212, 109, 0.176) 0%,
+      rgba(94, 212, 109, 0.096) 40%,
+      rgba(94, 212, 109, 0) 85%
     ),
     radial-gradient(
       480px 600px at 9% 50%,
-      rgba(60, 160, 140, 0.11) 0%,
-      rgba(60, 160, 140, 0.06) 40%,
-      rgba(60, 160, 140, 0) 85%
+      rgba(88, 188, 87, 0.096) 0%,
+      rgba(88, 188, 87, 0.051) 40%,
+      rgba(88, 188, 87, 0) 85%
     ),
     radial-gradient(
       560px 200px at 62% 0%,
-      rgba(150, 200, 90, 0.11) 0%,
-      rgba(150, 200, 90, 0.06) 45%,
-      rgba(150, 200, 90, 0) 85%
+      rgba(117, 200, 141, 0.128) 0%,
+      rgba(117, 200, 141, 0.064) 40%,
+      rgba(117, 200, 141, 0) 85%
     ),
     radial-gradient(
       420px 460px at 2% 102%,
-      rgba(100, 180, 110, 0.1) 0%,
-      rgba(100, 180, 110, 0.05) 45%,
-      rgba(100, 180, 110, 0) 85%
+      rgba(94, 212, 109, 0.096) 0%,
+      rgba(94, 212, 109, 0.045) 40%,
+      rgba(94, 212, 109, 0) 85%
     ),
     radial-gradient(
       600px 230px at 45% -8%,
-      rgba(200, 190, 110, 0.08) 0%,
-      rgba(200, 190, 110, 0.04) 45%,
-      rgba(200, 190, 110, 0) 85%
+      rgba(88, 188, 87, 0.102) 0%,
+      rgba(88, 188, 87, 0.051) 40%,
+      rgba(88, 188, 87, 0) 85%
+    ),
+    radial-gradient(
+      520px 210px at 88% -6%,
+      rgba(94, 212, 109, 0.109) 0%,
+      rgba(94, 212, 109, 0.058) 40%,
+      rgba(94, 212, 109, 0) 85%
     );
-  --glassrgb: 14 20 15;
-  --glassa: 0.42;
+  --glassrgb: 14 21 15;
+  --glassa: 0.44;
   --gloss: linear-gradient(
     180deg,
-    rgba(210, 240, 215, 0.07),
-    rgba(210, 240, 215, 0.02) 140px,
-    rgba(210, 240, 215, 0) 45%
+    rgba(191, 212, 194, 0.08),
+    rgba(191, 212, 194, 0.02) 140px,
+    rgba(191, 212, 194, 0) 45%
   );
-  --glossline: rgba(210, 240, 215, 0.1);
-  --text: #e8efe9;
-  --mut: #97a89b;
-  --dim: #616f64;
-  --capt: #3e4a41;
-  --win: #101612;
-  --winb: #232e26;
-  --line: #1a231d;
-  --card: #141c17;
-  --cardb: #283430;
-  --sline: #232e26;
-  --hov: rgba(130, 200, 150, 0.13);
-  --act: rgba(130, 200, 150, 0.2);
-  --btnhov: rgba(130, 200, 150, 0.2);
-  --scroll: rgba(210, 240, 215, 0.14);
-  --scrollhov: rgba(210, 240, 215, 0.3);
-  --accent: #5fbf6b;
+  --glossline: rgba(191, 212, 194, 0.12);
+  --text: #eaf1eb;
+  --mut: #98aa9a;
+  --dim: #647266;
+  --capt: #3e4c40;
+  --win: #0e130e;
+  --winb: #222f24;
+  --line: #19241b;
+  --card: #121913;
+  --cardb: #222f24;
+  --sline: #222f24;
+  --hov: rgba(102, 194, 113, 0.13);
+  --act: rgba(102, 194, 113, 0.2);
+  --btnhov: rgba(102, 194, 113, 0.2);
+  --ok: #40ba50;
+  --warn: #d39b22;
+  --bad: #d5583f;
+  --scroll: rgba(191, 212, 194, 0.16);
+  --scrollhov: rgba(191, 212, 194, 0.34);
+  --accent: #66c271;
   --accent-grad: radial-gradient(
     95% 130% at 50% 96%,
-    #e6f7e4 0%,
-    #b4e6b0 22%,
-    #74c97a 48%,
-    #3f9e4c 72%,
-    #2d7a3a 100%
+    #dceade 0%,
+    #a5d9ac 22%,
+    #67d074 48%,
+    #37c849 72%,
+    #329a3f 100%
   );
   --accent-grad-off: radial-gradient(
     95% 130% at 50% 96%,
-    #cfdccd 0%,
-    #a9bfa8 22%,
-    #7f9a80 48%,
-    #627c64 72%,
-    #4f6551 100%
+    #dfe7e0 0%,
+    #b1ceb5 22%,
+    #7fb886 48%,
+    #58a762 72%,
+    #498351 100%
   );
   --accent-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
-    0 2px 8px rgba(70, 170, 90, 0.35);
-  --accent-ink: #072010;
-  --bubu: #eef4ef;
-  --bubut: #0c130e;
-  --buba: #182219;
-  --bubat: #e8efe9;
-  --tiprgb: 18 26 20;
-  --tipa: 0.3;
-  --tipline: rgba(210, 240, 215, 0.14);
-  --glimmer: rgba(210, 240, 215, 0.45);
-  --barbg: rgba(9, 14, 10, 0.3);
+    0 2px 8px rgba(102, 194, 113, 0.35);
+  --accent-ink: #0e1b10;
+  --mark-hi: #a5d9ac;
+  --mark-lo: #37c849;
+  --bubu: #f3f7f3;
+  --bubut: #0f1510;
+  --buba: #151e16;
+  --bubat: #eaf1eb;
+  --tiprgb: 20 31 21;
+  --tipa: 0.32;
+  --tipline: rgba(191, 212, 194, 0.16);
+  --grain: 0.02;
+  --glimmer: rgba(191, 212, 194, 0.5);
+  --barbg: rgba(7, 11, 7, 0.32);
+  --wshadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.45);
 }

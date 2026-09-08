@@ -1,6 +1,32 @@
-import { useEffect, useState } from 'react';
-import type { InferenceCatalog, ProviderStatus } from '@hearthscale/contract';
-import { InfoRow, SettingsButton, SettingsTitle } from '@hearthscale/ui';
+/**
+ * Providers: every place tokens can come from, the keys that reach them,
+ * and the two role defaults. Read-write for what the user brought — a
+ * cloud endpoint, a runtime they installed, a subscription they signed
+ * into — and read-only about this machine's engine, whose models, loads
+ * and quantisations belong to the engine's own dashboard.
+ */
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import type { InferenceCatalog, ModelCard, ProviderStatus } from '@hearthscale/contract';
+import {
+  HelpTip,
+  InfoRow,
+  SettingsButton,
+  SettingsSection,
+  SettingsSelect,
+  SettingsTitle,
+  ToggleRow,
+  TrashGlyph,
+} from '@hearthscale/ui';
+import {
+  checkProvider,
+  createProvider,
+  deleteProvider,
+  listProviders,
+  patchProvider,
+  setInferenceRole,
+  type ProviderDraft,
+} from '../../../api.ts';
+import { usePlatformEvent } from '../../../events.ts';
 
 const STATUS_WORDS: Record<ProviderStatus['status'], string> = {
   ready: 'Ready',
@@ -9,6 +35,19 @@ const STATUS_WORDS: Record<ProviderStatus['status'], string> = {
   'not-installed': 'Not installed',
   error: 'Not usable',
 };
+
+const field: CSSProperties = {
+  padding: '6px 10px',
+  borderRadius: 'var(--r-row)',
+  border: 'var(--bw) solid var(--cardb)',
+  background: 'var(--hov)',
+  color: 'var(--text)',
+  fontSize: 'var(--fs-body)',
+  outline: 'none',
+};
+
+const KEY_HELP =
+  'The key goes to this computer’s keychain, never to a file, and is never read back out.';
 
 type ServerStatus = Awaited<ReturnType<typeof window.hearthscale.serverStatus>>;
 
@@ -23,11 +62,97 @@ function value(provider: ProviderStatus): string {
   return `${STATUS_WORDS[provider.status]} · ${models}`;
 }
 
+/** A row whose value is an editable field. The draft commits on Enter and
+ *  on leaving the field, so a half-typed URL never reaches the daemon. */
+function FieldRow({
+  id,
+  title,
+  help,
+  text,
+  placeholder,
+  password,
+  onCommit,
+}: {
+  id: string;
+  title: string;
+  help?: string;
+  text: string;
+  placeholder: string;
+  password?: boolean;
+  onCommit: (text: string) => void;
+}) {
+  const [draft, setDraft] = useState(text);
+  useEffect(() => setDraft(text), [text]);
+  const commit = () => {
+    if (draft !== text) onCommit(draft);
+  };
+  return (
+    <div
+      className="hs-setrow"
+      data-row={id}
+      style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '9px 2px' }}
+    >
+      <span style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>{title}</span>
+        {help && <HelpTip text={help} />}
+      </span>
+      <input
+        style={{ ...field, width: 280 }}
+        {...(password && { type: 'password' })}
+        placeholder={placeholder}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit();
+        }}
+      />
+    </div>
+  );
+}
+
+/** The buttons under one record's fields. */
+function RowActions({ children }: { children: ReactNode }) {
+  return <div style={{ display: 'flex', gap: 8, padding: '4px 2px 16px' }}>{children}</div>;
+}
+
 export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null }) {
+  const [providers, setProviders] = useState<ProviderStatus[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState<ProviderDraft>({
+    kind: 'openai-compatible',
+    label: '',
+    baseUrl: '',
+    key: '',
+    tools: true,
+    vision: false,
+  });
+
+  const load = () =>
+    void listProviders()
+      .then(setProviders)
+      .catch(() => {});
+  useEffect(load, []);
+  usePlatformEvent('provider/changed', load);
+
+  /** One write, whose refusal is the daemon's own sentence. */
+  const act = (run: () => Promise<unknown>) => {
+    setFailure(null);
+    void run()
+      .then(load)
+      .catch((e: unknown) => setFailure(e instanceof Error ? e.message : String(e)));
+  };
+  const patch = (id: string, body: Parameters<typeof patchProvider>[1]) =>
+    act(() => patchProvider(id, body));
+
   // This machine's own engine: the one `hearthd` record whose models run
   // here. Every other row is a provider reached across a boundary.
-  const device = catalog?.providers.find((p) => p.kind === 'hearthd' && p.location === 'local');
-  const others = (catalog?.providers ?? []).filter((p) => p.id !== device?.id);
+  const device = providers.find((p) => p.kind === 'hearthd' && !p.removable);
+  const computers = providers.filter((p) => p.kind === 'hearthd' && p.removable);
+  const runtimes = providers.filter((p) => p.kind === 'ollama' || p.kind === 'lmstudio');
+  const subscriptions = providers.filter((p) => p.kind === 'codex');
+  const cloud = providers.filter((p) => p.kind === 'openai-compatible');
 
   // Why the client is not supervising an engine, which the engine's own
   // record cannot say: the port is held by another program, or the restart
@@ -52,9 +177,54 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
       : null;
   const sub = supervision ?? (device?.message ? quoted(device.message) : null);
 
+  const providerLabel = (id: string) => providers.find((p) => p.id === id)?.label ?? id;
+  const chatCards = (catalog?.models ?? []).filter((m) => m.kind === 'chat');
+  const cardOption = (card: ModelCard) => ({
+    value: card.id,
+    label: card.name,
+    sub: card.contextTokens
+      ? providerLabel(card.provider)
+      : `${providerLabel(card.provider)} · no context window`,
+    ...(card.contextTokens === undefined && { disabled: true }),
+  });
+
+  const checkButton = (p: ProviderStatus) => (
+    <SettingsButton label="Check again" onClick={() => act(() => checkProvider(p.id))} />
+  );
+
+  const keyRow = (p: ProviderStatus) => (
+    <FieldRow
+      id={`${p.id}-key`}
+      title="Key"
+      help={KEY_HELP}
+      text=""
+      password
+      placeholder={p.hasKey ? 'Stored — type to replace, Enter to save' : 'Not set'}
+      onCommit={(text) => patch(p.id, { key: text })}
+    />
+  );
+
+  const windowRow = (p: ProviderStatus) => (
+    <FieldRow
+      id={`${p.id}-window`}
+      title="Context window"
+      help="Used only for models this provider does not report a window for."
+      text={p.contextTokens ? String(p.contextTokens) : ''}
+      placeholder="Not set"
+      onCommit={(text) => patch(p.id, { contextTokens: Number(text) })}
+    />
+  );
+
   return (
     <>
       <SettingsTitle title="Providers" />
+      {failure && (
+        <div style={{ padding: '0 2px 10px', fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>
+          {failure}
+        </div>
+      )}
+
+      <SettingsSection first>This device</SettingsSection>
       <InfoRow
         id="device"
         title="This device"
@@ -69,15 +239,260 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
           />
         </div>
       )}
-      {others.map((provider) => (
-        <InfoRow
-          key={provider.id}
-          id={provider.id}
-          title={provider.label}
-          value={value(provider)}
-          {...(provider.message && { sub: quoted(provider.message) })}
-        />
-      ))}
+
+      {computers.length > 0 && (
+        <>
+          <SettingsSection>Other computers</SettingsSection>
+          {computers.map((p) => (
+            <div key={p.id}>
+              <InfoRow
+                id={p.id}
+                title={p.label}
+                value={value(p)}
+                {...(p.message && { sub: quoted(p.message) })}
+              />
+              <RowActions>
+                {checkButton(p)}
+                <SettingsButton
+                  danger
+                  icon={<TrashGlyph size={13} />}
+                  label="Detach"
+                  onClick={() => act(() => deleteProvider(p.id))}
+                />
+              </RowActions>
+            </div>
+          ))}
+        </>
+      )}
+
+      {runtimes.length > 0 && (
+        <>
+          <SettingsSection>Runtimes on this device or network</SettingsSection>
+          <div style={{ padding: '0 2px 6px', fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+            Hearthscale lists and uses another runtime’s models. It never installs, starts, stops or
+            loads anything inside it.
+          </div>
+          {runtimes.map((p) => (
+            <div key={p.id}>
+              <InfoRow
+                id={p.id}
+                title={p.label}
+                value={value(p)}
+                {...(p.message && { sub: quoted(p.message) })}
+              />
+              <FieldRow
+                id={`${p.id}-url`}
+                title="Base URL"
+                text={p.baseUrl ?? ''}
+                placeholder="http://127.0.0.1:11434"
+                onCommit={(text) => patch(p.id, { baseUrl: text })}
+              />
+              {keyRow(p)}
+              {windowRow(p)}
+              <RowActions>{checkButton(p)}</RowActions>
+            </div>
+          ))}
+        </>
+      )}
+
+      {subscriptions.length > 0 && (
+        <>
+          <SettingsSection>Subscriptions</SettingsSection>
+          {subscriptions.map((p) => (
+            <div key={p.id}>
+              <InfoRow
+                id={p.id}
+                title={p.label}
+                value={
+                  p.account ? `${p.account.email} · ${p.account.plan}` : STATUS_WORDS[p.status]
+                }
+                {...(p.message && { sub: quoted(p.message) })}
+              />
+              {p.status === 'not-installed' && (
+                <FieldRow
+                  id={`${p.id}-bin`}
+                  title="Choose binary"
+                  help="An absolute path, for a daemon that did not inherit the login shell’s PATH."
+                  text={p.binPath ?? ''}
+                  placeholder="/opt/homebrew/bin/codex"
+                  onCommit={(text) => patch(p.id, { binPath: text })}
+                />
+              )}
+              <RowActions>{checkButton(p)}</RowActions>
+            </div>
+          ))}
+        </>
+      )}
+
+      {cloud.length > 0 && (
+        <>
+          <SettingsSection>Cloud</SettingsSection>
+          {cloud.map((p) => (
+            <div key={p.id}>
+              <InfoRow
+                id={p.id}
+                title={p.label}
+                value={value(p)}
+                {...(p.message && { sub: quoted(p.message) })}
+              />
+              <FieldRow
+                id={`${p.id}-url`}
+                title="Base URL"
+                text={p.baseUrl ?? ''}
+                placeholder="https://api.example.com/v1"
+                onCommit={(text) => patch(p.id, { baseUrl: text })}
+              />
+              {keyRow(p)}
+              {windowRow(p)}
+              <ToggleRow
+                id={`${p.id}-tools`}
+                title="Takes tool definitions"
+                on={p.tools ?? false}
+                onFlip={() => patch(p.id, { tools: !p.tools })}
+              />
+              <ToggleRow
+                id={`${p.id}-vision`}
+                title="Takes images"
+                on={p.vision ?? false}
+                onFlip={() => patch(p.id, { vision: !p.vision })}
+              />
+              <RowActions>
+                {checkButton(p)}
+                <SettingsButton
+                  danger
+                  icon={<TrashGlyph size={13} />}
+                  label="Remove"
+                  onClick={() => act(() => deleteProvider(p.id))}
+                />
+              </RowActions>
+            </div>
+          ))}
+        </>
+      )}
+
+      <SettingsSection
+        action={
+          <SettingsButton
+            label={adding ? 'Cancel' : 'Add provider'}
+            onClick={() => setAdding(!adding)}
+          />
+        }
+      >
+        Add provider
+      </SettingsSection>
+      {adding && (
+        <div
+          data-row="add"
+          style={{
+            padding: '12px 14px',
+            borderRadius: 'var(--r-mark)',
+            border: 'var(--bw) dashed var(--cardb)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input
+              style={{ ...field, width: 160 }}
+              placeholder="label (e.g. OpenRouter)"
+              value={draft.label}
+              onChange={(e) => setDraft({ ...draft, label: e.target.value })}
+            />
+            <input
+              style={{ ...field, flex: 1 }}
+              placeholder="https://openrouter.ai/api/v1"
+              value={draft.baseUrl}
+              onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
+            />
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input
+              type="password"
+              style={{ ...field, flex: 1 }}
+              placeholder="key — goes to the OS keychain, never a file"
+              value={draft.key ?? ''}
+              onChange={(e) => setDraft({ ...draft, key: e.target.value })}
+            />
+            <input
+              style={{ ...field, width: 160 }}
+              placeholder="context window"
+              value={draft.contextTokens ?? ''}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  ...(e.target.value
+                    ? { contextTokens: Number(e.target.value) }
+                    : { contextTokens: undefined }),
+                })
+              }
+            />
+          </div>
+          <ToggleRow
+            id="add-tools"
+            title="Takes tool definitions"
+            on={draft.tools ?? false}
+            onFlip={() => setDraft({ ...draft, tools: !draft.tools })}
+          />
+          <ToggleRow
+            id="add-vision"
+            title="Takes images"
+            on={draft.vision ?? false}
+            onFlip={() => setDraft({ ...draft, vision: !draft.vision })}
+          />
+          <SettingsButton
+            strong
+            label="Add"
+            onClick={() => {
+              if (!draft.label.trim() || !draft.baseUrl.trim()) return;
+              act(() =>
+                createProvider(draft).then(() => {
+                  setAdding(false);
+                  setDraft({
+                    kind: 'openai-compatible',
+                    label: '',
+                    baseUrl: '',
+                    key: '',
+                    tools: true,
+                    vision: false,
+                  });
+                }),
+              );
+            }}
+          />
+        </div>
+      )}
+
+      <SettingsSection>Defaults</SettingsSection>
+      <InfoRow
+        id="role-chat"
+        title="Chat model"
+        help="What every app runs on unless its own settings page names another model."
+        value={
+          <SettingsSelect
+            value={catalog?.roles.chat ?? ''}
+            options={[{ value: '', label: 'Automatic' }, ...chatCards.map(cardOption)]}
+            onPick={(model) => act(() => setInferenceRole('chat', model || null))}
+            minWidth={240}
+          />
+        }
+      />
+      <InfoRow
+        id="role-utility"
+        title="Utility model"
+        help="What folds a long session and names it."
+        value={
+          <SettingsSelect
+            value={catalog?.roles.utility ?? ''}
+            options={[
+              { value: '', label: 'Not set', disabled: true },
+              ...chatCards.map(cardOption),
+            ]}
+            onPick={(model) => act(() => setInferenceRole('utility', model))}
+            minWidth={240}
+          />
+        }
+      />
     </>
   );
 }

@@ -53,6 +53,11 @@
  *   GET  /terminal/:id/stream      SSE: one snapshot frame, then output and exited
  *   POST /terminal/:id/write · /terminal/:id/resize   keystrokes; a new grid
  *   DELETE /terminal/:id           kill the tree and forget the history
+ *   GET  /provider                 every provider record, without its models
+ *   POST /provider                 { kind, label, baseUrl?, key?, … } — a record the user brings
+ *   PATCH /provider/:id            { label?, baseUrl?, key?, contextTokens?, tools?, vision?, binPath? }
+ *   DELETE /provider/:id           removes a record the user created; refused for a derived one
+ *   POST /provider/:id/check       re-probes now
  *   GET  /inference/models         the merged catalogue: providers, cards, roles, apps
  *   POST /inference/models/pull    { model } — starts a download on this machine
  *   PUT  /inference/role/:role     { model } — a role default; null clears `chat`
@@ -106,7 +111,12 @@ import type { Market } from './market.ts';
 import type { Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
 import { admitTools } from './harness.ts';
-import { bareModel, type ProviderRegistry } from './inference.ts';
+import {
+  bareModel,
+  type NewProvider,
+  type ProviderOverride,
+  type ProviderRegistry,
+} from './inference.ts';
 import { describeImages, imageMediaType } from './vision.ts';
 import { isInside, isInsideAny } from './paths.ts';
 import type { AppSupervisor } from './apps.ts';
@@ -456,6 +466,50 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     ),
   );
 
+  // The provider records themselves, without the cards they serve: the
+  // rows the Providers page draws, and the four writes it makes. A key
+  // goes in through POST or PATCH and never comes back out.
+  app.get('/provider', (c) => c.json(options.inference.statuses()));
+
+  app.post('/provider', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as NewProvider;
+    const made = await options.inference.create(body);
+    if (typeof made === 'string') return c.json({ error: made }, 400);
+    bumpCatalog();
+    return c.json(made);
+  });
+
+  app.patch('/provider/:id', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as ProviderOverride & {
+      key?: string;
+      remote?: unknown;
+    };
+    if (body.remote !== undefined) {
+      return c.json(
+        { error: 'a paired machine is detached and added again, never re-pointed' },
+        400,
+      );
+    }
+    const edited = await options.inference.update(c.req.param('id'), body);
+    if (typeof edited === 'string') return c.json({ error: edited }, 400);
+    bumpCatalog();
+    return c.json(edited);
+  });
+
+  app.delete('/provider/:id', async (c) => {
+    const refusal = await options.inference.remove(c.req.param('id'));
+    if (refusal) return c.json({ error: refusal }, 400);
+    bumpCatalog();
+    return c.json({ removed: c.req.param('id') });
+  });
+
+  app.post('/provider/:id/check', async (c) => {
+    const found = await options.inference.check(c.req.param('id'));
+    if (!found) return c.json({ error: `no provider "${c.req.param('id')}"` }, 404);
+    bumpCatalog();
+    return c.json(found);
+  });
+
   // The two picks a person makes outside a session. Both are validated
   // against the merged catalogue, so a hand-written file meets the same
   // refusal as a bad request.
@@ -468,6 +522,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }
     const refusal = await options.inference.setRole(role, body.model);
     if (refusal) return c.json({ error: refusal }, 400);
+    bumpCatalog();
     return c.json({ model: body.model });
   });
 
