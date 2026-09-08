@@ -12,7 +12,7 @@
  * turn that is abandoned ends the thread alone, so the child is still
  * there for the next one.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { accessSync, constants, mkdtempSync, rmSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -285,8 +285,6 @@ export class CodexProvider implements InferenceProvider {
     for (const live of new Set(this.live.values())) this.end(live);
     this.bridge.close();
     this.configured = null;
-    if (this.workspace) rmSync(this.workspace, { recursive: true, force: true });
-    this.workspace = null;
     for (const resolve of this.pending.values()) {
       resolve({ error: { code: 0, message: 'the Codex CLI stopped' } });
     }
@@ -294,15 +292,20 @@ export class CodexProvider implements InferenceProvider {
     const child = this.child;
     this.child = null;
     this.handshake = null;
-    if (!child?.pid) return;
-    // The Windows install is a chain — the command interpreter, the shim's
-    // Node, then the binary — and killing its head leaves the binary
-    // running, so the whole tree goes at once.
-    if (process.platform === 'win32') {
-      spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' });
-      return;
+    if (child?.pid) {
+      // The Windows install is a chain — the command interpreter, the shim's
+      // Node, then the binary — and killing its head leaves the binary
+      // running, so the whole tree goes at once.
+      if (process.platform === 'win32') {
+        spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' });
+      } else child.kill();
     }
-    child.kill();
+    // The child held the workspace as its threads' directory; the handle
+    // goes with the process, which the synchronous kill has ended.
+    if (this.workspace) {
+      rmSync(this.workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+    this.workspace = null;
   }
 
   /** Reads one turn's stream until it ends or the model proposes a call.

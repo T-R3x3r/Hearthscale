@@ -681,18 +681,24 @@ async function start(): Promise<void> {
   }): Promise<void> => {
     if (quitting) return;
     quitting = true;
-    const { drained, stillRunning } = await conn.close({
-      drainMs: 30_000,
-      onDraining: (running) => {
-        console.log(`shutdown: draining, ${running} turn(s) running`);
-        options.onDraining?.(running);
-      },
-    });
-    console.log(
-      drained
-        ? 'shutdown: every running turn finished'
-        : `shutdown: the drain bound cut ${stillRunning} running turn(s)`,
-    );
+    // A failure inside the platform's close is logged and the process still
+    // ends: a quit that stops half-way leaves a window nothing can reopen.
+    try {
+      const { drained, stillRunning } = await conn.close({
+        drainMs: 30_000,
+        onDraining: (running) => {
+          console.log(`shutdown: draining, ${running} turn(s) running`);
+          options.onDraining?.(running);
+        },
+      });
+      console.log(
+        drained
+          ? 'shutdown: every running turn finished'
+          : `shutdown: the drain bound cut ${stillRunning} running turn(s)`,
+      );
+    } catch (e) {
+      console.error('shutdown: the platform did not close cleanly', e);
+    }
     await serverApp.stop();
     realms.closeAll();
     for (const sessionId of [...headlessWindows.keys()]) destroyHeadless(sessionId);
