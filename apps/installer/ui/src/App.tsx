@@ -1,12 +1,13 @@
 /**
- * The installer's window: the client's glass frame around the walkthrough
- * every host of this flow draws. The crate runs the install and emits a
- * `step` for every stage it enters; the last one it can emit is a failure
- * the first card names. The run is the crate's, so a window that opens —
- * or reopens, after WebView2 has reclaimed it — reads the step it has
- * reached and follows from there, and the run, not a press, decides which
- * card is on screen. The product's name and the cards after the first come
- * from the crate too: one renderer serves both downloads.
+ * The installer's window: the walkthrough every host of this flow draws,
+ * as the whole of the window under the grab bar — the window is the card.
+ * The crate runs the install and emits a `step` for every stage it enters;
+ * the last one it can emit is a failure the first card names. The run is
+ * the crate's, so a window that opens — or reopens, after WebView2 has
+ * reclaimed it — reads the step it has reached and follows from there, and
+ * the run, not a press, decides which card is on screen. The product's name
+ * and the cards after the first come from the crate too: one renderer
+ * serves both downloads.
  */
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
@@ -170,15 +171,14 @@ export function App() {
         }}
       />
 
-      {/* Above the walkthrough: WebView2 draws no caption of its own, so
-          the bar the page draws is the only way to move or close this
-          window. */}
-      <div style={{ position: 'relative', zIndex: 95 }}>
-        <TitleBar />
-      </div>
+      {/* WebView2 draws no caption of its own, so the bar the page draws is
+          the only way to move or close this window, and it is the card's
+          way out. */}
+      <TitleBar />
 
       {cards.length > 0 && (
         <Walkthrough
+          host="window"
           cards={cards}
           index={index}
           onIndex={setIndex}

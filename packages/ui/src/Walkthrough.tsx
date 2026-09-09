@@ -1,13 +1,16 @@
 /**
- * A walkthrough: a short sequence of cards over the surface it introduces.
- * One card is an optional picture band, a large title, a line under it and
- * then either a hairline-separated list of rows or a bordered plate holding
- * a live card. The foot carries Back, the page dots and the forward press,
- * which reads Done on the last card.
+ * A walkthrough: a short sequence of cards. One card is an optional picture
+ * band, a large title, a line under it and then either a
+ * hairline-separated list of rows or a bordered plate holding a live card.
+ * The foot carries Back, the page dots and the forward press, which reads
+ * Done on the last card.
  *
- * The plate and the frost are the shell's dialog recipe; it renders inside
- * `.hs-shell`. Escape and a click on the backdrop close it, and what
- * closing means belongs to the sequence, not to this component.
+ * Two hosts draw it. As a `dialog` it is a plate over the surface it
+ * introduces, in the shell's dialog recipe, and Escape, the close mark and
+ * a click on the backdrop close it; what closing means belongs to the
+ * sequence, not to this component. As a `window` the card is the whole of
+ * its container, with no backdrop and no plate of its own, and the window's
+ * own caption is the way out. It renders inside `.hs-shell`.
  */
 import { useEffect, type ReactNode } from 'react';
 import { CloseGlyph } from './shell-icons.js';
@@ -45,8 +48,12 @@ export interface WalkthroughProps {
   /** That press's words; "Done" where none is given. */
   doneLabel?: string;
   /** The plate, in pixels; the portrait default where none is given. It is
-   *  one size for the whole sequence, and it is clamped to the window. */
+   *  one size for the whole sequence, and it is clamped to the window.
+   *  Ignored under `host: 'window'`, where the container is the size. */
   size?: { width: number; height: number };
+  /** Where the cards are drawn: over a surface, or as the whole of a
+   *  window that holds nothing else. */
+  host?: 'dialog' | 'window';
 }
 
 /** The portrait plate the reference draws. */
@@ -61,8 +68,11 @@ export function Walkthrough({
   onDone,
   doneLabel = 'Done',
   size = SIZE,
+  host = 'dialog',
 }: WalkthroughProps) {
+  const framed = host === 'window';
   useEffect(() => {
+    if (framed) return;
     const onKey = (e: KeyboardEvent) => {
       // The dialog owns Escape while it is open: the surface underneath
       // listens on the same window and must not close with it.
@@ -73,7 +83,7 @@ export function Walkthrough({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
+  }, [framed, onClose]);
 
   const shown = Math.min(Math.max(index, 0), cards.length - 1);
   const card = cards[shown];
@@ -83,15 +93,19 @@ export function Walkthrough({
   return (
     <div
       className="hs-walk"
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 80,
-        display: 'grid',
-        placeItems: 'center',
-        background: 'rgba(4, 9, 18, 0.45)',
-      }}
+      {...(!framed && { onClick: onClose })}
+      style={
+        framed
+          ? { position: 'relative', flex: 1, minHeight: 0, display: 'flex' }
+          : {
+              position: 'fixed',
+              inset: 0,
+              zIndex: 80,
+              display: 'grid',
+              placeItems: 'center',
+              background: 'rgba(4, 9, 18, 0.45)',
+            }
+      }
     >
       <div
         className="hs-walk-card"
@@ -100,53 +114,60 @@ export function Walkthrough({
         onClick={(e) => e.stopPropagation()}
         style={{
           position: 'relative',
-          // One plate for the whole sequence: the height is the size asked
-          // for and never the card's content, so a press changes what is
-          // inside the plate and never the plate. A window too small for it
-          // clamps it, and the middle region is what gives way.
-          width: size.width,
-          height: size.height,
-          maxWidth: 'calc(100% - 48px)',
-          maxHeight: 'calc(100% - 48px)',
-          borderRadius: 'var(--r-card)',
-          background: 'var(--tipbg)',
-          backdropFilter: 'var(--blur-overlay)',
-          WebkitBackdropFilter: 'var(--blur-overlay)',
-          border: 'var(--bw) solid var(--tipline)',
-          boxShadow: 'inset 0 1px 0 var(--glossline), var(--shadow-modal)',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
+          // One plate for the whole sequence: the height is the size asked
+          // for and never the card's content, so a press changes what is
+          // inside the plate and never the plate. A window too small for it
+          // clamps it, and the middle region is what gives way. A window
+          // host is the card, and takes all of what holds it.
+          ...(framed
+            ? { flex: 1, minWidth: 0 }
+            : {
+                width: size.width,
+                height: size.height,
+                maxWidth: 'calc(100% - 48px)',
+                maxHeight: 'calc(100% - 48px)',
+                borderRadius: 'var(--r-card)',
+                background: 'var(--tipbg)',
+                backdropFilter: 'var(--blur-overlay)',
+                WebkitBackdropFilter: 'var(--blur-overlay)',
+                border: 'var(--bw) solid var(--tipline)',
+                boxShadow: 'inset 0 1px 0 var(--glossline), var(--shadow-modal)',
+              }),
         }}
       >
-        <span
-          className="hs-walk-close hs-hovbox-ink"
-          aria-label="Close"
-          onClick={onClose}
-          style={{
-            position: 'absolute',
-            top: 10,
-            right: 10,
-            zIndex: 1,
-            display: 'grid',
-            placeItems: 'center',
-            width: 26,
-            height: 26,
-            borderRadius: 'var(--r-round)',
-            background: 'var(--tipbg)',
-            color: 'var(--dim)',
-            cursor: 'pointer',
-          }}
-        >
-          <CloseGlyph size={12} />
-        </span>
+        {!framed && (
+          <span
+            className="hs-walk-close hs-hovbox-ink"
+            aria-label="Close"
+            onClick={onClose}
+            style={{
+              position: 'absolute',
+              top: 10,
+              right: 10,
+              zIndex: 1,
+              display: 'grid',
+              placeItems: 'center',
+              width: 26,
+              height: 26,
+              borderRadius: 'var(--r-round)',
+              background: 'var(--tipbg)',
+              color: 'var(--dim)',
+              cursor: 'pointer',
+            }}
+          >
+            <CloseGlyph size={12} />
+          </span>
+        )}
 
         {card.image && (
           <div
             className="hs-walk-image"
             style={{
               flex: 'none',
-              height: Math.round(size.height / 3),
+              height: framed ? '33%' : Math.round(size.height / 3),
               display: 'grid',
               placeItems: 'center',
               overflow: 'hidden',
