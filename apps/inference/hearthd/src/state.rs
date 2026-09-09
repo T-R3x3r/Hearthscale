@@ -324,12 +324,18 @@ impl AppState {
     }
 
     /// Starts the router on the selected text engine, or records why it
-    /// cannot. Called at boot and again by the first load after a
-    /// selection or an install changed what can run.
+    /// cannot. Called at boot and again by every load, so a router whose
+    /// process has ended is replaced by the next load rather than served.
     pub async fn router_start(&self) -> Result<()> {
         let mut slot = self.router.lock().await;
-        if slot.is_some() {
-            return Ok(());
+        if let Some(router) = slot.as_mut() {
+            match router.exited() {
+                None => return Ok(()),
+                Some(status) => {
+                    tracing::warn!("llama-server ended with {status}; starting it again");
+                    *slot = None;
+                }
+            }
         }
         let started: Result<Router> = async {
             let exe = self.engines.lock().unwrap().selected_binary("llama.cpp")?;

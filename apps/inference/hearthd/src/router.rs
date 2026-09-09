@@ -390,6 +390,11 @@ impl Router {
         });
     }
 
+    /// The child's exit status once it has ended, or none while it runs.
+    pub fn exited(&mut self) -> Option<std::process::ExitStatus> {
+        self.child.try_wait().ok().flatten()
+    }
+
     pub fn kill(&mut self) {
         crate::supervise::kill(self.child.id());
         let _ = self.child.wait();
