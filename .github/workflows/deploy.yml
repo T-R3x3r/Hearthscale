@@ -1,0 +1,222 @@
+name: Deploy (AWS Lightsail)
+
+# A push to main ships hearthscale.com and the api. This workflow runs no
+# tests: verification in this repository is by hand.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Service, region and public origins are literals. Credentials and connection
+# strings are GitHub environment secrets.
+env:
+  AWS_REGION: eu-west-2
+  SERVICE_NAME: hearthscale
+
+jobs:
+  # Can this commit change either container image? A deployment replaces the
+  # ENTIRE Lightsail service, so shipping a byte-identical image costs a real
+  # outage for nothing.
+  #
+  # The list is an allow-list of what the images are built from. A path missing
+  # from it only costs a needless skip if it turns out to matter; a path listed
+  # here that no image contains only costs a needless deploy. Both are cheaper
+  # than the third case, a changed image that never ships.
+  shippable:
+    runs-on: ubuntu-latest
+    outputs:
+      ship: ${{ steps.decide.outputs.ship }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: decide
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          # A manual dispatch means "deploy now" — there is no diff to consult.
+          # A first push, a force-push, or a `before` this clone does not
+          # contain leaves the range unknowable; ship rather than silently skip,
+          # because a missed deploy is the failure nobody notices.
+          if [ "${{ github.event_name }}" != 'push' ] \
+            || [ -z "${BEFORE:-}" ] \
+            || [ "$BEFORE" = '0000000000000000000000000000000000000000' ] \
+            || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo 'ship=true' >> "$GITHUB_OUTPUT"
+            echo 'No usable diff range — deploying.'
+            exit 0
+          fi
+
+          changed=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
+          echo "Changed files:"; echo "$changed" | sed 's/^/  /'
+
+          relevant=$(printf '%s\n' "$changed" | grep -E \
+            -e '^apps/api/' \
+            -e '^apps/landing/' \
+            -e '^packages/db/' \
+            -e '^packages/ui/' \
+            -e '^infra/caddy/' \
+            -e '^Dockerfile$' \
+            -e '^pnpm-lock\.yaml$' \
+            || true)
+
+          if [ -z "$relevant" ]; then
+            echo 'ship=false' >> "$GITHUB_OUTPUT"
+            echo 'Nothing here can change an image.'
+          else
+            echo 'ship=true' >> "$GITHUB_OUTPUT"
+            echo "Image-affecting changes:"; echo "$relevant" | sed 's/^/  /'
+          fi
+
+  deploy:
+    needs: shippable
+    if: needs.shippable.outputs.ship == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    # Job-scoped: serialising Lightsail deployments is the point.
+    concurrency:
+      group: deploy-lightsail
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Install Lightsail control plugin
+        run: |
+          sudo curl -sL "https://s3.us-west-2.amazonaws.com/lightsailctl/latest/linux-amd64/lightsailctl" -o /usr/local/bin/lightsailctl
+          sudo chmod +x /usr/local/bin/lightsailctl
+
+      - name: Ensure container service exists (Nano, scale 1)
+        run: |
+          set -euo pipefail
+          if ! aws lightsail get-container-services --service-name "$SERVICE_NAME" >/dev/null 2>&1; then
+            echo "Creating container service $SERVICE_NAME (nano, scale 1)…"
+            aws lightsail create-container-service \
+              --service-name "$SERVICE_NAME" --power nano --scale 1
+            for _ in $(seq 1 40); do
+              state=$(aws lightsail get-container-services --service-name "$SERVICE_NAME" \
+                --query 'containerServices[0].state' --output text)
+              echo "service state: $state"
+              [ "$state" = "READY" ] && break
+              sleep 15
+            done
+          fi
+
+      - name: Report service capacity
+        run: |
+          set -euo pipefail
+          aws lightsail get-container-services --service-name "$SERVICE_NAME" \
+            --query 'containerServices[0].{power:power,scale:scale,state:state,ram:powerId}' \
+            --output table
+          echo "Containers in this deployment: caddy, app, cloudflared."
+
+      - name: Build images
+        run: |
+          set -euo pipefail
+          docker build -t app:latest .
+          docker build -t caddy:latest infra/caddy
+
+      - name: Prune old Lightsail images (keep latest 4)
+        run: |
+          set -euo pipefail
+          images=$(aws lightsail get-container-images --service-name "$SERVICE_NAME" \
+            --query 'containerImages[*].image' --output text || true)
+          count=$(echo "$images" | wc -w)
+          # Two images per deploy, so four is the live set plus the previous
+          # one, which is what a rollback needs.
+          if [ "$count" -gt 4 ]; then
+            for img in $(echo "$images" | tr '\t' '\n' | tail -n +5); do
+              aws lightsail delete-container-image --service-name "$SERVICE_NAME" --image "$img" || true
+            done
+          fi
+
+      - name: Push images to Lightsail
+        id: push
+        run: |
+          set -euo pipefail
+          parse_ref() { grep -oP '(?<=Refer to this image as ")[^"]+(?=" in deployments)' "$1"; }
+          aws lightsail push-container-image --service-name "$SERVICE_NAME" \
+            --label app --image app:latest 2>&1 | tee /tmp/app.txt
+          aws lightsail push-container-image --service-name "$SERVICE_NAME" \
+            --label caddy --image caddy:latest 2>&1 | tee /tmp/caddy.txt
+          app_ref=$(parse_ref /tmp/app.txt); caddy_ref=$(parse_ref /tmp/caddy.txt)
+          if [ -z "$app_ref" ] || [ -z "$caddy_ref" ]; then
+            echo "Could not parse image refs"; exit 1
+          fi
+          echo "app_ref=$app_ref"     >> "$GITHUB_OUTPUT"
+          echo "caddy_ref=$caddy_ref" >> "$GITHUB_OUTPUT"
+
+      - name: Create deployment
+        env:
+          APP_IMAGE: ${{ steps.push.outputs.app_ref }}
+          CADDY_IMAGE: ${{ steps.push.outputs.caddy_ref }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          # Comma-separated addresses the api treats as administrators whatever
+          # their `user.role` says, so the first administrator does not need a
+          # psql session against production.
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Build the container set with jq so values are treated as data
+          # (safe against quotes/newlines and shell/expression injection).
+          containers=$(jq -n \
+            --arg caddy_image "$CADDY_IMAGE" \
+            --arg app_image "$APP_IMAGE" \
+            --arg database_url "$DATABASE_URL" \
+            --arg auth_secret "$BETTER_AUTH_SECRET" \
+            --arg google_client_id "$GOOGLE_CLIENT_ID" \
+            --arg google_client_secret "$GOOGLE_CLIENT_SECRET" \
+            --arg admin_emails "$ADMIN_EMAILS" \
+            --arg tunnel_token "$CLOUDFLARE_TUNNEL_TOKEN" \
+            '{
+              caddy: {
+                image: $caddy_image,
+                ports: { "80": "HTTP" },
+                environment: { SITE_UPSTREAM: "localhost:3001" }
+              },
+              app: {
+                image: $app_image,
+                ports: { "3001": "HTTP" },
+                environment: {
+                  NODE_ENV: "production",
+                  PORT: "3001",
+                  PUBLIC_URL: "https://app.hearthscale.com",
+                  SITE_DOMAIN: "hearthscale.com",
+                  DATABASE_URL: $database_url,
+                  BETTER_AUTH_SECRET: $auth_secret,
+                  GOOGLE_CLIENT_ID: $google_client_id,
+                  GOOGLE_CLIENT_SECRET: $google_client_secret,
+                  ADMIN_EMAILS: $admin_emails
+                }
+              },
+              cloudflared: {
+                image: "cloudflare/cloudflared:latest",
+                command: ["tunnel", "--no-autoupdate", "run"],
+                environment: { TUNNEL_TOKEN: $tunnel_token }
+              }
+            }')
+
+          endpoint=$(jq -n '{ containerName: "caddy", containerPort: 80,
+                              healthCheck: { path: "/api/health", successCodes: "200" } }')
+          aws lightsail create-container-service-deployment \
+            --service-name "$SERVICE_NAME" \
+            --containers "$containers" \
+            --public-endpoint "$endpoint"
+          echo "Deployment triggered. Service URL:"
+          aws lightsail get-container-services --service-name "$SERVICE_NAME" \
+            --query 'containerServices[0].url' --output text

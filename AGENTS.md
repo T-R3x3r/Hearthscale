@@ -9,8 +9,10 @@ Branch **`feat/greenfield`** — a solo rebuild of the product, running since
 and not before.** `main` still carries the pre-greenfield product; none of it exists
 here.
 
-There are **no CI workflows**. Nothing is checked automatically — run the
-commands below yourself.
+There are **two workflows**: `.github/workflows/deploy.yml`, which a push to
+`main` runs to ship the site and the api, and `.github/workflows/release.yml`,
+which a `v*.*.*` tag runs to build, sign and publish a release. **Both run no
+tests.** Nothing is checked automatically — run the commands below yourself.
 
 **The plan of record is [`docs/launch/`](docs/launch/).** Its `README.md` is the
 build order, `01-…` to `12-…` are the category plans, and `OPEN-QUESTIONS.md`
@@ -105,6 +107,10 @@ apps/
   inference/   The Rust inference client — its own Cargo workspace.
     hearthd/     The daemon: engine supervision, models, iroh, the contract.
     shell/       The Tauri shell (tray, dashboard); shell/ui is the one pnpm member inside.
+  installer/   The Windows bootstrapper — its own Cargo workspace. The Tauri
+               window a user downloads: it reads the release manifest,
+               downloads the package behind it, runs it silently and hands
+               over to what it installed. `ui` is the one pnpm member inside.
   api/         Express — the §11 accounts and device-directory cloud service.
                It deploys from `main` (Lightsail); this branch reaches it by merging once the launch plan is built, so the
                platform's `/account/*` routes and the Account card are unbuilt
@@ -138,15 +144,22 @@ examples/
 tools/
   create-hearthscale-app/
                The scaffolder: the smallest app that runs.
+  release/     Packaging and release: the version stamp, the engine downloader,
+               the resources staging, the Windows package, the mock update
+               server.
 docs/          launch/ (the plan of record and its research), SOMEDAY.md, and archive/ (PLATFORM.md and DESKTOP.md, replaced 2026-09-06). Nothing else.
 web/brand/     Brand assets: the mark, the icon set, and the scripts that regenerate them.
 infra/caddy/   The public router container for the site and the api.
+.github/workflows/
+               deploy.yml — a push to `main` ships the site and the api;
+               release.yml — a `v*.*.*` tag publishes a signed release.
 .design-sync/  The design system's vocabulary and conventions — the source of truth.
 ```
 
-**Two workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
-`packages/*` and `tools/*`. `apps/inference` is a **separate Cargo workspace**
-that no pnpm command builds or tests.
+**Three workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
+`apps/installer/ui`, `packages/*` and `tools/*`. `apps/inference` and
+`apps/installer` are **separate Cargo workspaces** that no pnpm command builds
+or tests.
 
 ```
 pnpm install
@@ -162,6 +175,8 @@ lives in Dropbox, and Dropbox's file locks break builds in place:
 ```
 cd apps/inference
 CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
+cd apps/installer
+CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo check
 ```
 
 ### What is currently red

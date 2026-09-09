@@ -215,7 +215,7 @@ export function DiscoverPage({
           label="Save the token"
           onClick={() =>
             void post('/local/hf-token', { token }).then((r) => {
-              if (!r.ok) return setFailure('The token could not be written to the keychain.');
+              if (!r.ok) return setFailure('The token could not be stored.');
               setToken('');
               setTokenSaved(true);
             })

@@ -12,9 +12,12 @@
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-const ICONS = join(ROOT, 'node_modules/remixicon/icons');
+// Resolved rather than joined: a hoisted install puts the package in the
+// workspace root's node_modules, not this one's.
+const ICONS = join(fileURLToPath(import.meta.resolve('remixicon/package.json')), '..', 'icons');
 const OUT = join(ROOT, '../../apps/desktop/resources/themes/cupertino/icons');
 
 /** Interface role → the Remix line mark the port draws it with. Four roles

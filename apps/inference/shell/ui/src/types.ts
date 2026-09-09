@@ -16,6 +16,8 @@ export interface Host {
   devices: { id: string; name: string; totalMib: number; freeMib: number }[];
   /** Where the library sits: `<model id>` under it is a model's folder. */
   modelsDir: string;
+  /** The platform daemon's discovery file, which names its own port. */
+  platformDiscoveryFile: string;
 }
 
 export interface Account {

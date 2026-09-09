@@ -21,10 +21,17 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const inference = fileURLToPath(new URL('../../apps/inference/', import.meta.url));
-// The system's own tar reads zip and tar.gz alike; a tar earlier on PATH
-// (Git's) reads only tar.
+// One extractor for both archive shapes: bsdtar reads zip and tar.gz
+// alike. Windows ships it as `tar` in System32, where a tar earlier on
+// PATH (Git's) cannot shadow it; macOS ships it as `tar`; Linux ships GNU
+// tar instead, which reads no zip, so a Linux release machine takes
+// `bsdtar` from libarchive-tools.
 const tar =
-  process.platform === 'win32' ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+  process.platform === 'win32'
+    ? join(process.env.SystemRoot, 'System32', 'tar.exe')
+    : process.platform === 'linux'
+      ? 'bsdtar'
+      : 'tar';
 
 async function download(url, sha256) {
   const res = await fetch(url);

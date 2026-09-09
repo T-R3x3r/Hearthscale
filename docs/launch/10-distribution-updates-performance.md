@@ -2224,6 +2224,81 @@ no WebView2 runtime and confirm the runtime installs silently and the window
 then opens; run the same installer again over the installed product and confirm
 the package's own reinstall path is what happens.
 
+_2026-09-09:_ **The `+crt-static` experiment passes, so the second choice is not
+built.** `apps/installer/.cargo/config.toml` carries
+`rustflags = ["-C", "target-feature=+crt-static"]` for
+`x86_64-pc-windows-msvc`, and the whole Tauri dependency set links with it.
+There is no second Windows machine here and no Windows 10 image without the
+Visual C++ redistributable, so the import table stands in for that machine: the
+bootstrapper's PE imports are advapi32, bcrypt, bcryptprimitives, comctl32,
+dwmapi, gdi32, kernel32, ntdll, ole32, oleaut32, shell32, shlwapi, user32,
+ws2_32 and one synch API set — **no `vcruntime140.dll`, no `msvcp140.dll` and no
+`api-ms-win-crt-*`** — while `hearthscale-server.exe`, built from the same
+toolchain without the flag, imports `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll` and
+seven `api-ms-win-crt-*` sets. The file opens and runs every verification below.
+
+_2026-09-09:_ The bootstrapper is 8.0 MB with the release profile linked for
+size (`lto`, one codegen unit, `opt-level = "s"`); the renderer's Inter and
+JetBrains Mono faces and the design system's bundle are 1.3 MB of it.
+
+_2026-09-09:_ **No `/D=<path>` is passed.** The step list that would let a user
+choose a directory is plan 12's, so there is no chosen path, and a `/D` carrying
+an invented default would be exactly the fact about the user this boundary
+forbids. The package runs with `/S` alone and installs to its own per-user
+default.
+
+_2026-09-09:_ **The run belongs to the crate, not to the page.** WebView2
+reclaims the renderer of a window nobody is looking at and reloads the page when
+that window is raised again; a page that starts the run when it mounts therefore
+starts a second download and a second silent install, which is what a first
+build did. The crate starts the run in `setup`, keeps the step it has reached,
+and the window reads that step when it opens and follows the events after it.
+
+_2026-09-09:_ The manifest is read as electron-builder writes it: the name, the
+size and the base64 `sha512` come from the first entry of the `files` list, and
+the flat `path` and `sha512` below it name the same payload. The `server.yml`
+slice 13's release job writes carries that list too, or the parse changes with
+it.
+
+_2026-09-09:_ **The runtime-absent path is written and read, not run.** WebView2
+is installed on this machine: the probe finds
+`HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}`
+with `pv` `152.0.4191.66`, and the `HKCU` counterpart absent, which is the probe
+answering yes on the first key. Microsoft's `/silent /install` of
+`MicrosoftEdgeWebview2Setup.exe` is therefore built and unexercised, and the
+Windows 10 image the verification names does not exist here.
+
+_2026-09-09:_ Verification item 1 renames no checkout, for slice 4's reason: the
+build ran from it, and it is in Dropbox. Nothing of Hearthscale was installed
+when the run started, and the installer reached the mock feed with
+`HEARTHSCALE_MOCK_UPDATES=1`, the same switch the client's updater reads. What
+the runs showed: the window opened in our design 1.0 s after the launch with the
+download already under way and 168.5 of 173.7 MB in; the payload's `sha512`
+matched and the package ran silently in 35 s; the installed tree is slice 4's,
+`bin\hearthscale.cmd`, `resources\app.asar`, `app.asar.unpacked`,
+`host\{app-host.cjs,iroh-endpoint.cjs}`, `ui`, `bundled`, `themes`, `fonts`,
+`THIRD-PARTY-NOTICES.md` and
+`inference\{Hearthscale Server.exe,hearthd.exe,catalog.json,engines}`; the
+client started 35 s in and its first visible window came up 6 s after that, with
+the installer's window still on screen until the sample that saw it. The
+corrupted copy was refused by name — "Hearthscale-0.1.1-x64.exe is damaged: it
+does not match the checksum the release publishes. Nothing was installed." —
+with no Retry, the damaged file deleted and no install tree. The feed killed
+700 ms into the download named itself, "The download stopped. An existing
+connection was forcibly closed by the remote host. (os error 10054)", and
+offered Retry; with the feed restarted, Retry read the manifest again,
+downloaded again and finished the install. The second run over the installed
+product ran the package's own reinstall path — the whole tree replaced, one HKCU
+uninstall entry before and after — and the silent uninstall afterwards left
+`%LOCALAPPDATA%\Hearthscale` at exactly the entry count it had before it.
+
+_2026-09-09:_ The first window the installed 0.1.1 client draws on this machine
+is an error box: "The Hearthscale platform could not start. this.created is not
+iterable". It is the packaged build of 2026-09-07 against a data root this
+branch's platform has written since, and the cause was not traced here. The hand
+over is what this slice verifies and it holds either way: what the installer
+waits for is the first visible top-level window of the process it started.
+
 **Slice 7 — Windows signing. [blocked: an Azure Trusted Signing account]**
 *Goal:* a signed installer, and a verified signature check on update.
 *Changes:* `win.azureSignOptions`, `win.publisherName`, the `afterPack` signing
@@ -2278,6 +2353,38 @@ with no sign-in and it installs 0.1.1 from the real feed; an installed 0.1.0
 offers 0.1.1 and updates itself; the landing's Download button reaches the same
 file signed out.
 
+_2026-09-09:_ `.github/workflows/release.yml`, `tools/release/stamp-version.mjs`
+and the `AGENTS.md` amendment are written; the repository, the PAT and the first
+run wait on the block. The PAT secret is **`RELEASES_TOKEN`**, and the macOS leg
+maps the Apple secrets that already exist: `APPLE_CERTIFICATE_P12` to `CSC_LINK`,
+`APPLE_CERTIFICATE_PASSWORD` to `CSC_KEY_PASSWORD`, `APPLE_NOTARY_KEY_P8` to the
+file `APPLE_API_KEY` names, `APPLE_NOTARY_KEY_ID` to `APPLE_API_KEY_ID` and
+`APPLE_NOTARY_ISSUER_ID` to `APPLE_API_ISSUER`. There is no `APPLE_TEAM_ID`
+secret and electron-builder's API-key notarisation does not need one.
+
+_2026-09-09:_ The build leg's order differs from the listing above in one place:
+`pnpm --filter @hearthscale/inference-ui build` runs **before** the cargo build
+rather than after the staging, because the Tauri shell embeds `ui/dist` at
+compile time and `cargo build -p hearthscale-server` fails outright without it.
+The pnpm filter for the CLI is `hearthp`, which is that package's name.
+
+_2026-09-09:_ Each matrix leg runs `stamp-version.mjs` itself, after its install
+and before its cargo build: a leg checks the tree out again, so `preflight`'s
+write reaches nothing. `preflight`'s run is what stops a release whose manifests
+cannot be stamped before three legs spend an hour.
+
+_2026-09-09:_ The two installer surfaces are one Windows step:
+`pnpm --filter @hearthscale/installer-ui build`, then `cargo build --release` and
+`cargo build --release --features server` in `apps/installer`, each followed by a
+copy, because both write the same
+`$CARGO_TARGET_DIR/release/hearthscale-installer.exe`.
+
+_2026-09-09:_ Two of the Windows leg's steps wait on slice 13. The collection
+step reads the Tauri bundler's output directory, which exists only once
+`bundle.active` is `true`; and `cargo build --release --features server` does not
+compile while the server's manifest, program and name are unwritten. Slice 13 is
+what supplies both.
+
 **Slice 9 — the web deploy pipeline, restored for the merge. [agent]**
 *Goal:* the day the branch reaches `main`, `hearthscale.com` and the api
 deploy from the merged tree instead of silently freezing.
@@ -2296,6 +2403,42 @@ the waitlist export and the rehearsal against a copy, the drop and recreate of
 the `hearthscale` schema alone, the push to `main`, the Cloudflare hostnames,
 and a deploy polled on a URL only the new image serves. After it, one query
 confirms the co-tenant's tables are where they were.
+
+_2026-09-09:_ The four files are written and the mirror passes: the site answers
+200, `/docs/keyboard/` answers 5 330 bytes of rendered HTML with no JavaScript,
+`/api/health` answers 200 with `db: configured`, an unknown `/api` path answers
+the JSON 404, and the api's start applies every migration into the empty
+disposable database — seven relations in the `hearthscale` schema and nothing
+outside it. The deployed copy carries `@hearthscale/ui/dist`, `react` and
+`react-dom`, and `/ui/ui.css` serves. **`/app.schema.json` answers 404**: nothing
+in the landing build copies that file today, and plan 11 slice 8 is the slice
+that adds the copy and owns the check.
+
+_2026-09-09:_ The image copies the whole context and then installs once, rather
+than installing over the four manifests first. pnpm reinstalls before it runs a
+script whose set of workspace projects has changed, so an install over a partial
+tree is an install that happens again, once per filtered build. The install is
+`--ignore-scripts`, because `nodeLinker: hoisted` materialises one flat
+`node_modules` for the whole lockfile whatever `--filter` selects, and `node-pty`
+then wants a C++ toolchain the Alpine image does not carry.
+
+_2026-09-09:_ `packages/ui`'s two icon generators resolved `remixicon` at
+`packages/ui/node_modules/`, which a clean hoisted install does not create — the
+folder exists on this machine only as a leftover of the isolated linker. Both now
+resolve the package through Node, which is what let the image build the design
+system at all.
+
+_2026-09-09:_ The deploy workflow carries `PUBLIC_URL: https://app.hearthscale.com`.
+Plan 03 slice 7 moves the api's origin to the apex, and that slice changes this
+value. `ADMIN_EMAILS` stays in the app container because `apps/api`'s
+`auth/admin.ts` reads it; `INTERNAL_API_SECRET` and `ALLOWED_ORIGINS` are gone
+with the broker, and `.gitignore`'s `/.release/` stanza went with the staging
+step.
+
+_2026-09-09:_ The mirror's Postgres could not take host port 5433 in this run:
+another project's container on this machine already held it. The stack came up
+with an override that drops the mapping, which changes nothing the verification
+reads — the app reaches Postgres over the compose network either way.
 
 **Slice 10 — macOS packaging. [agent]**
 *Goal:* the second platform, built on the same one version, ready for a Mac to

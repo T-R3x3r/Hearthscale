@@ -634,6 +634,7 @@ async fn host(State(state): State<SharedState>) -> Response {
         "engines": engines,
         "devices": devices,
         "modelsDir": crate::paths::models_dir(),
+        "platformDiscoveryFile": crate::paths::platform_discovery_file(),
     }))
     .into_response()
 }

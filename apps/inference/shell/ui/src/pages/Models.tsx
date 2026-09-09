@@ -31,7 +31,8 @@ function facts(m: CatalogModel, modelsDir: string): string {
   if (m.maxContextLength) parts.push(`${tokens(m.maxContextLength)} tokens`);
   if (m.capabilities.tools) parts.push('tools');
   if (m.capabilities.vision) parts.push('sees images');
-  parts.push(`${modelsDir}\\${m.id.split('/').join('\\')}`);
+  const sep = modelsDir.includes('\\') ? '\\' : '/';
+  parts.push([modelsDir, ...m.id.split('/')].join(sep));
   return parts.join(' · ');
 }
 

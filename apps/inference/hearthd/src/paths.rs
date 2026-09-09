@@ -1,14 +1,48 @@
-//! All persistent state lives under %LOCALAPPDATA%\Hearthscale\inference.
-//! The Hearthscale root is shared across the product family; each app owns
-//! exactly one subfolder of it. The bundle root — the engines the release
-//! ships — sits beside the running executable and is never written.
+//! All persistent state lives under the one Hearthscale root this platform
+//! gives the product family: `%LOCALAPPDATA%\Hearthscale` on Windows,
+//! `~/Library/Application Support/Hearthscale` on macOS and
+//! `$XDG_DATA_HOME/hearthscale`, or `~/.local/share/hearthscale`, on Linux.
+//! Each program of the family owns exactly one subfolder of it. The bundle
+//! root — the engines the release ships — sits beside the running
+//! executable and is never written.
 
 use std::path::PathBuf;
 
-pub fn data_dir() -> PathBuf {
-    PathBuf::from(std::env::var("LOCALAPPDATA").expect("LOCALAPPDATA is set"))
+#[cfg(unix)]
+fn home() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").expect("HOME is set"))
+}
+
+/// The root every program of the family shares on this machine.
+#[cfg(windows)]
+fn root_dir() -> PathBuf {
+    PathBuf::from(std::env::var("LOCALAPPDATA").expect("LOCALAPPDATA is set")).join("Hearthscale")
+}
+
+#[cfg(target_os = "macos")]
+fn root_dir() -> PathBuf {
+    home()
+        .join("Library")
+        .join("Application Support")
         .join("Hearthscale")
-        .join("inference")
+}
+
+#[cfg(target_os = "linux")]
+fn root_dir() -> PathBuf {
+    std::env::var("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| home().join(".local").join("share"))
+        .join("hearthscale")
+}
+
+pub fn data_dir() -> PathBuf {
+    root_dir().join("inference")
+}
+
+/// The platform daemon's discovery file, which names the port its own
+/// OpenAI endpoint listens on.
+pub fn platform_discovery_file() -> PathBuf {
+    root_dir().join("platform").join("hearthp.json")
 }
 
 pub fn models_dir() -> PathBuf {
@@ -37,9 +71,7 @@ pub fn preset_file() -> PathBuf {
 /// The machine-shared root: themes and plugins install once for the whole
 /// product family, beside each app's own folder.
 pub fn shared_dir() -> PathBuf {
-    PathBuf::from(std::env::var("LOCALAPPDATA").expect("LOCALAPPDATA is set"))
-        .join("Hearthscale")
-        .join("shared")
+    root_dir().join("shared")
 }
 
 pub fn plugins_dir() -> PathBuf {
@@ -57,7 +89,9 @@ pub fn engines_file() -> PathBuf {
 
 /// The daemon's own directory, which carries the release's engines and its
 /// catalogue: the Cargo profile directory in a checkout, and
-/// `resources\inference` in an installed tree.
+/// `resources/inference` in an installed tree — inside
+/// `Hearthscale.app/Contents/Resources` on macOS and inside the AppImage's
+/// mount on Linux.
 pub fn bundle_root() -> PathBuf {
     std::env::current_exe()
         .ok()

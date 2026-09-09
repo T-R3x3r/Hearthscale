@@ -113,7 +113,9 @@ impl Router {
     ) -> Result<Router> {
         let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
         let api_key = hex::encode(rand::random::<[u8; 16]>());
-        let child = Command::new(exe)
+        let mut command = Command::new(exe);
+        crate::supervise::group(&mut command);
+        let child = command
             .current_dir(exe.parent().unwrap_or(Path::new(".")))
             .args([
                 "--models-preset",
@@ -389,7 +391,7 @@ impl Router {
     }
 
     pub fn kill(&mut self) {
-        let _ = self.child.kill();
+        crate::supervise::kill(self.child.id());
         let _ = self.child.wait();
         crate::supervise::release(self.child.id());
     }

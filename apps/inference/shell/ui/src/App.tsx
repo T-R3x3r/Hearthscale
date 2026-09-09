@@ -113,7 +113,7 @@ export function App() {
       case 'runtime':
         return <RuntimePage host={host} engines={engines} />;
       case 'api':
-        return <LocalApiPage settings={settings} onChanged={() => void refresh()} />;
+        return <LocalApiPage host={host} settings={settings} onChanged={() => void refresh()} />;
       case 'surfaces':
         return <SurfacesPage host={host} surfaces={surfaces} onChanged={() => void refresh()} />;
       default:

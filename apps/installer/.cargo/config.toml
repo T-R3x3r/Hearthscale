@@ -1,0 +1,5 @@
+# The bootstrapper is one downloaded file and runs before anything of ours
+# is installed, so it links the C runtime into itself rather than expecting
+# a Visual C++ redistributable on the machine.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

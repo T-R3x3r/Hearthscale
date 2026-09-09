@@ -113,8 +113,23 @@ pub struct Device {
 /// The device memory a tier is measured against: the largest single
 /// device the selected text engine lists, in MiB. A machine whose engine
 /// lists no device has none, and takes the smallest tier.
+#[cfg(not(target_os = "macos"))]
 pub fn usable_device_mib(devices: &[Device]) -> u64 {
     devices.iter().map(|d| d.total_mib).max().unwrap_or(0)
+}
+
+/// Apple silicon shares one pool between the CPU and the GPU, so the
+/// memory a tier is measured against is the machine's own total, in MiB.
+#[cfg(target_os = "macos")]
+pub fn usable_device_mib(_devices: &[Device]) -> u64 {
+    std::process::Command::new("sysctl")
+        .args(["-n", "hw.memsize"])
+        .output()
+        .ok()
+        .and_then(|out| String::from_utf8(out.stdout).ok())
+        .and_then(|text| text.trim().parse::<u64>().ok())
+        .unwrap_or(0)
+        / (1024 * 1024)
 }
 
 /// The tier that much device memory earns: `small` under 8 GiB, `mid` from

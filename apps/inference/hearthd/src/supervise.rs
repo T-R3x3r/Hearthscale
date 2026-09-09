@@ -1,9 +1,11 @@
 //! Children die with the daemon. On Windows every engine child joins one
 //! job object that kills its members when the daemon's handle closes; on
-//! every platform each child's pid is recorded in `children.json` and, at
-//! the next start, a recorded pid that still runs an engine binary is
-//! killed before anything else is spawned, so a daemon killed hard leaves
-//! no `llama-server` holding the device.
+//! Unix every engine child leads a process group of its own, so ending it
+//! ends the per-model processes the router spawns under it. On every
+//! platform each child's pid is recorded in `children.json` and, at the
+//! next start, a recorded pid that still runs an engine binary is killed
+//! before anything else is spawned, so a daemon killed hard leaves no
+//! `llama-server` holding the device.
 
 use std::path::PathBuf;
 use std::process::Child;
@@ -48,15 +50,33 @@ fn image_of(pid: u32) -> Option<String> {
     }
 }
 
-fn kill(pid: u32) {
-    #[cfg(windows)]
+/// Ends a spawned engine child.
+#[cfg(windows)]
+pub fn kill(pid: u32) {
     let _ = std::process::Command::new("taskkill")
         .args(["/F", "/PID", &pid.to_string()])
         .output();
-    #[cfg(not(windows))]
+}
+
+/// Ends a spawned engine child and the process group it leads.
+#[cfg(unix)]
+pub fn kill(pid: u32) {
     let _ = std::process::Command::new("kill")
-        .args(["-9", &pid.to_string()])
+        .args(["-9", &format!("-{pid}")])
         .output();
+}
+
+/// Prepares an engine spawn. Windows binds the child to the job object
+/// once it exists, so the spawn itself needs nothing.
+#[cfg(windows)]
+pub fn group(_command: &mut std::process::Command) {}
+
+/// Prepares an engine spawn: the child leads a process group of its own,
+/// so one signal reaches the processes it spawns in turn.
+#[cfg(unix)]
+pub fn group(command: &mut std::process::Command) {
+    use std::os::unix::process::CommandExt;
+    command.process_group(0);
 }
 
 /// Kills every recorded child that still runs an engine binary, then

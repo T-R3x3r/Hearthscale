@@ -1,0 +1,50 @@
+# A local mirror of the deployed service: caddy → app, at http://localhost:8080.
+# Each compose container has its own network namespace, so Caddy reaches the app
+# by service name where the deployment reaches it on localhost.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: '3001'
+      PUBLIC_URL: http://localhost:8080
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/hearthscale
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  caddy:
+    build:
+      context: ./infra/caddy
+    environment:
+      SITE_UPSTREAM: app:3001
+    ports:
+      - '8080:80'
+    depends_on:
+      - app
+
+  # Port 5433 on the host, deliberately: 5432 is often already taken by another
+  # project's Postgres, and silently talking to the wrong database is worse than
+  # failing to connect.
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: hearthscale
+    ports:
+      - '5433:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d hearthscale']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    # No volume: this database is disposable, and a stale one is a worse
+    # failure than losing local scratch data.
+    tmpfs:
+      - /var/lib/postgresql/data

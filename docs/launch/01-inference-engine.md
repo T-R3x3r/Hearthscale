@@ -1754,6 +1754,53 @@ chat turn and render on hardware a hypervisor did not shape. Nothing on a runner
 substitutes for those, and category 10 owns the signing that must be in place
 before that Mac sees a build.
 
+_2026-09-09:_ There is no Hyper-V guest on this machine. Hyper-V is not
+installed, and installing it needs an administrator and a reboot, so the Linux
+half of this slice was verified under the WSL2 Ubuntu 24.04 distro with WSLg
+instead, which is the fallback this slice's own text already names. The
+dashboard ran there as a window, not headless: the Local API and Runtime pages
+render under WSLg and the shell's Copy answered the same token the file holds.
+Only the AppImage is left for a desktop guest, and category 10 slice 12 owns it.
+
+_2026-09-09:_ WSL2 offers no Vulkan device, so the chat turn and the survey's
+`compatible` verdict cannot be shown here. The only Vulkan driver the distro
+has is Mesa's lavapipe, whose device reports itself as a CPU and which ggml
+therefore skips, so `llama-server --list-devices` answers
+`Available devices: (none)`, the survey answers
+`noSupportedGpus — no Vulkan device answers`, and D4's rule that an incompatible
+selection fails loudly stops the router: `POST /v1/chat/completions` answers
+`engine_failed` naming the reason, and the Runtime page states it beside the
+ROCm row. The Linux asset is sound — run by hand, that same `llama-server`
+loads Qwen3 4B and answers a turn on its CPU backends — so what is unproven is
+`hearthd` driving it, not the table. The image half did run whole:
+`POST /v1/images/generations` queued a job, `sd-cli` rendered 256×256 on the
+CPU, and the job answered `done` with its PNG. The Linux chat turn belongs to
+the by-hand pass this slice already asks for, on a machine whose GPU answers
+Vulkan; and because the Linux table carries no CPU row, a Linux machine without
+a Vulkan device has no text engine at all.
+
+_2026-09-09:_ The Linux data root is `~/.local/share/hearthscale`, lowercase,
+not the `Hearthscale` this slice's text writes. `packages/platform/src/paths.ts`
+and `apps/desktop/src/main/platform/linux/index.ts` both already write the
+lowercase name, and one root per platform for the whole family is worth more
+than the capital, so `paths.rs` follows them. macOS and Windows keep
+`Hearthscale`.
+
+_2026-09-09:_ Staging the release bundle on Linux needed a second extractor.
+`tools/release/engines.mjs` unpacked every asset with the system `tar`, which
+is bsdtar on Windows and macOS and reads zip as well as tar.gz; Linux ships GNU
+tar, which reads no zip, and the Linux `sd-cli` asset is a zip. The script takes
+`bsdtar` on Linux, which a release machine installs with `libarchive-tools`.
+
+_2026-09-09:_ `cargo check --target aarch64-apple-darwin` needs a C
+cross-compiler, not only the target's standard library: `ring` and `zstd-sys`
+compile C, and `rustup target add` alone leaves cc-rs hunting a `cc` that
+Windows does not have. The check passes with Zig standing in as that compiler —
+`CC_aarch64_apple_darwin` pointing at a `zig cc` wrapper, `AR_…` at `zig ar`,
+`CRATE_CC_NO_DEFAULTS=1` and `CFLAGS_aarch64_apple_darwin='-target aarch64-macos'`,
+since cc-rs otherwise writes a triple Zig rejects. That is the best macOS proof
+this machine can give and it is green for `hearthd`.
+
 ---
 
 ## Open questions for Simon

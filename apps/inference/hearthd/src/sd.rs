@@ -32,7 +32,9 @@ pub fn generate(
         "hearthscale-render-{}.png",
         hex::encode(rand::random::<[u8; 6]>())
     ));
-    let mut child = std::process::Command::new(&args.exe)
+    let mut command = std::process::Command::new(&args.exe);
+    crate::supervise::group(&mut command);
+    let mut child = command
         .current_dir(args.exe.parent().unwrap_or(Path::new(".")))
         .args([
             "-m",

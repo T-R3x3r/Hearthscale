@@ -1,0 +1,33 @@
+[workspace]
+
+[package]
+name = "hearthscale-installer"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+# The Hearthscale Server download: the same program over the server's
+# manifest, payload and step list.
+server = []
+
+[dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+tauri = "2"
+ureq = "2"
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+] }
+winreg = "0.52"
+
+[build-dependencies]
+tauri-build = "2"
+
+[profile.release]
+strip = true
+# The whole download is this one file, so it is linked for size.
+lto = true
+codegen-units = 1
+opt-level = "s"

@@ -1,17 +1,20 @@
 # Hearthscale monorepo. apps/* are the programs (desktop = the Electron
 # client, hearthp = the `hearthscale` CLI, inference = the Rust inference
-# client, api = the device directory, landing = the site); packages/* are the
-# shared libraries (ui = the design system, contract = the shared contracts,
-# agent = the engine, platform = identity/consent/the session API, app-sdk =
-# the app contract, db = the Postgres layer); tools/* are the developer
-# scaffolds. The plan is docs/PLATFORM.md.
+# client, installer = the Windows bootstrapper, api = the device directory,
+# landing = the site); packages/* are the shared libraries (ui = the design
+# system, contract = the shared contracts, agent = the engine, platform =
+# identity/consent/the session API, app-sdk = the app contract, db = the
+# Postgres layer); tools/* are the developer scaffolds. The plan is
+# docs/launch/.
 #
-# `apps/inference` is a separate Cargo workspace; pnpm's only business inside
-# it is `shell/ui`, the Tauri shell's webview frontend, which consumes the
-# design system and builds with Vite like every other UI.
+# `apps/inference` and `apps/installer` are separate Cargo workspaces; pnpm's
+# only business inside them is `shell/ui` and `ui`, the two Tauri programs'
+# webview frontends, which consume the design system and build with Vite like
+# every other UI.
 packages:
   - apps/*
   - apps/inference/shell/ui
+  - apps/installer/ui
   - packages/*
   - tools/*
 # One flat node_modules, which is the layout electron-builder packages into

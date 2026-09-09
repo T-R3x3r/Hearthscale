@@ -1,0 +1,17 @@
+**/node_modules
+**/dist
+.git
+.github
+docs
+.env
+.env.*
+
+# Nothing here reaches the app image, and each of these trees would add
+# hundreds of megabytes to the build context on every web deploy.
+apps/desktop
+apps/inference
+bundled
+examples
+tools
+.design-sync
+web/brand

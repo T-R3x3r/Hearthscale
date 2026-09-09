@@ -1,0 +1,46 @@
+// One version across three toolchains. `apps/desktop/package.json` is the
+// source of truth; the two Rust manifests and the Tauri configuration are
+// written from it, and every one of the four is read back afterwards.
+//
+//   node tools/release/stamp-version.mjs
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const repo = new URL('../../', import.meta.url);
+const read = (path) => readFileSync(fileURLToPath(new URL(path, repo)), 'utf8');
+const write = (path, text) => writeFileSync(fileURLToPath(new URL(path, repo)), text);
+
+const SOURCE = 'apps/desktop/package.json';
+const CARGO = ['apps/inference/hearthd/Cargo.toml', 'apps/inference/shell/Cargo.toml'];
+const TAURI = 'apps/inference/shell/tauri.conf.json';
+
+const version = JSON.parse(read(SOURCE)).version;
+if (!/^\d+\.\d+\.\d+$/.test(version)) {
+  throw new Error(`${SOURCE}: "${version}" is not an x.y.z version`);
+}
+
+// The `version` key of the `[package]` table, which both manifests open with.
+const CARGO_VERSION = /(\[package\][^[]*?\nversion = ")([^"]*)(")/;
+const TAURI_VERSION = /("version": ")([^"]*)(")/;
+
+for (const path of CARGO) {
+  const text = read(path);
+  if (!CARGO_VERSION.test(text)) throw new Error(`${path}: no [package] version`);
+  write(path, text.replace(CARGO_VERSION, `$1${version}$3`));
+}
+
+const tauri = read(TAURI);
+if (!TAURI_VERSION.test(tauri)) throw new Error(`${TAURI}: no version`);
+write(TAURI, tauri.replace(TAURI_VERSION, `$1${version}$3`));
+
+const stamped = [
+  [SOURCE, JSON.parse(read(SOURCE)).version],
+  ...CARGO.map((path) => [path, read(path).match(CARGO_VERSION)?.[2]]),
+  [TAURI, JSON.parse(read(TAURI)).version],
+];
+const disagree = stamped.filter(([, found]) => found !== version);
+if (disagree.length > 0) {
+  for (const [path, found] of disagree) console.error(`${path}: ${found}`);
+  throw new Error(`version ${version} did not reach every manifest`);
+}
+console.log(`version ${version}\n${stamped.map(([path]) => `  ${path}`).join('\n')}`);

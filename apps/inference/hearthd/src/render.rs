@@ -144,7 +144,7 @@ impl Renders {
         drop(jobs);
         if running {
             if let Some(pid) = *self.child.lock().unwrap() {
-                kill(pid);
+                crate::supervise::kill(pid);
             }
         } else {
             self.queue.lock().unwrap().retain(|q| q != id);
@@ -158,17 +158,6 @@ impl Renders {
             job.state = state;
         }
     }
-}
-
-fn kill(pid: u32) {
-    #[cfg(windows)]
-    let _ = std::process::Command::new("taskkill")
-        .args(["/F", "/PID", &pid.to_string()])
-        .output();
-    #[cfg(not(windows))]
-    let _ = std::process::Command::new("kill")
-        .args(["-9", &pid.to_string()])
-        .output();
 }
 
 fn announce(state: &SharedState, id: &str) {

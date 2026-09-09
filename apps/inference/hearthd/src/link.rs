@@ -172,8 +172,18 @@ pub async fn unlink(http: &reqwest::Client) {
     forget_token();
 }
 
+#[cfg(windows)]
 fn hostname() -> String {
-    std::env::var("COMPUTERNAME")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "This device".into())
+    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This device".into())
+}
+
+#[cfg(unix)]
+fn hostname() -> String {
+    std::process::Command::new("hostname")
+        .output()
+        .ok()
+        .and_then(|out| String::from_utf8(out.stdout).ok())
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "This device".into())
 }

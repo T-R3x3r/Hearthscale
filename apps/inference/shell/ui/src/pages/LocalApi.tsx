@@ -13,7 +13,7 @@ import {
   ToggleRow,
 } from '@hearthscale/ui';
 import { BASE, patch, token } from '../daemon.ts';
-import type { DaemonSettings } from '../types.ts';
+import type { DaemonSettings, Host } from '../types.ts';
 
 const KEEP_ALIVE = [
   { value: '60', label: '1 minute' },
@@ -24,9 +24,11 @@ const KEEP_ALIVE = [
 ];
 
 export function LocalApiPage({
+  host,
   settings,
   onChanged,
 }: {
+  host: Host;
   settings: DaemonSettings;
   onChanged: () => void;
 }) {
@@ -67,7 +69,7 @@ export function LocalApiPage({
       <InfoRow
         id="platform"
         title="The Hearthscale app serves the same models"
-        sub="On its own OpenAI endpoint, with its own token, at the port its discovery file names — %LOCALAPPDATA%\Hearthscale\platform\hearthp.json."
+        sub={`On its own OpenAI endpoint, with its own token, at the port its discovery file names — ${host.platformDiscoveryFile}.`}
         value={null}
       />
 
