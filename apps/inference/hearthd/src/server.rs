@@ -805,13 +805,14 @@ async fn local_models_estimate(
         Ok(args) => args,
         Err(e) => return error(StatusCode::CONFLICT, e),
     };
-    let output = tokio::process::Command::new(&exe)
+    let mut command = tokio::process::Command::new(&exe);
+    command
         .current_dir(exe.parent().unwrap_or(std::path::Path::new(".")))
         .args(["-m", weights.to_str().unwrap_or("")])
         .args(settings)
-        .args(["--fit-target", "1536", "--verbose"])
-        .output()
-        .await;
+        .args(["--fit-target", "1536", "--verbose"]);
+    crate::supervise::hidden(&mut command);
+    let output = command.output().await;
     let output = match output {
         Ok(output) => output,
         Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),

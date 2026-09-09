@@ -748,9 +748,10 @@ function launch(bin: string): ChildProcess {
       {
         stdio: ['pipe', 'pipe', 'ignore'],
         windowsVerbatimArguments: true,
+        windowsHide: true,
         cwd: tmpdir(),
       },
     );
   }
-  return spawn(bin, args, { stdio: ['pipe', 'pipe', 'ignore'], cwd: tmpdir() });
+  return spawn(bin, args, { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, cwd: tmpdir() });
 }

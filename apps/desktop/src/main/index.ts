@@ -733,6 +733,10 @@ async function start(): Promise<void> {
       { label: 'Quit Hearthscale', click: () => void quit() },
     ]),
   );
+  app.on('second-instance', () => {
+    win.show();
+    win.focus();
+  });
 
   // Closing the window never stops serving: the platform, the app hosts and
   // the schedules keep running, and the tray is how the window comes back.
@@ -844,4 +848,7 @@ async function start(): Promise<void> {
   }
 }
 
-app.whenReady().then(start);
+// One client per user: a second start hands off to the running one, which
+// brings its window forward.
+if (app.requestSingleInstanceLock()) app.whenReady().then(start);
+else app.quit();

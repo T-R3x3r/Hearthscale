@@ -10,6 +10,12 @@
 use std::path::PathBuf;
 use std::process::Child;
 
+/// Windows gives a console child of a windowed process a console window of
+/// its own unless the spawn forbids one; the daemon runs inside the
+/// windowed Server, so every child it starts is spawned with this flag.
+#[cfg(windows)]
+const NO_WINDOW: u32 = windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+
 fn file() -> PathBuf {
     crate::paths::data_dir().join("children.json")
 }
@@ -31,8 +37,10 @@ fn write(pids: &[u32]) {
 fn image_of(pid: u32) -> Option<String> {
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         let out = std::process::Command::new("tasklist")
             .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+            .creation_flags(NO_WINDOW)
             .output()
             .ok()?;
         let text = String::from_utf8_lossy(&out.stdout);
@@ -53,8 +61,10 @@ fn image_of(pid: u32) -> Option<String> {
 /// Ends a spawned engine child.
 #[cfg(windows)]
 pub fn kill(pid: u32) {
+    use std::os::windows::process::CommandExt;
     let _ = std::process::Command::new("taskkill")
         .args(["/F", "/PID", &pid.to_string()])
+        .creation_flags(NO_WINDOW)
         .output();
 }
 
@@ -67,9 +77,22 @@ pub fn kill(pid: u32) {
 }
 
 /// Prepares an engine spawn. Windows binds the child to the job object
-/// once it exists, so the spawn itself needs nothing.
+/// once it exists, so the spawn itself only keeps the console window away.
 #[cfg(windows)]
-pub fn group(_command: &mut std::process::Command) {}
+pub fn group(command: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    command.creation_flags(NO_WINDOW);
+}
+
+/// Prepares a one-shot engine run whose output is read back.
+#[cfg(windows)]
+pub fn hidden(command: &mut tokio::process::Command) {
+    command.creation_flags(NO_WINDOW);
+}
+
+/// Prepares a one-shot engine run whose output is read back.
+#[cfg(unix)]
+pub fn hidden(_command: &mut tokio::process::Command) {}
 
 /// Prepares an engine spawn: the child leads a process group of its own,
 /// so one signal reaches the processes it spawns in turn.

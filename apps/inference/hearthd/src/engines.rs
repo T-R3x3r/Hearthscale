@@ -375,14 +375,10 @@ pub async fn survey(spec: &EngineSpec) -> (Status, Vec<Device>) {
         );
     }
     let arg = if spec.engine == "llama.cpp" { "--list-devices" } else { "--version" };
-    let run = tokio::time::timeout(
-        Duration::from_secs(60),
-        tokio::process::Command::new(&exe)
-            .arg(arg)
-            .current_dir(dir(spec))
-            .output(),
-    )
-    .await;
+    let mut command = tokio::process::Command::new(&exe);
+    command.arg(arg).current_dir(dir(spec));
+    crate::supervise::hidden(&mut command);
+    let run = tokio::time::timeout(Duration::from_secs(60), command.output()).await;
     let output = match run {
         Ok(Ok(output)) => output,
         Ok(Err(e)) => {
