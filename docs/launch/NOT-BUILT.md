@@ -1,0 +1,188 @@
+# What the launch plan did not build (2026-09-09)
+
+This is the register of everything across the thirteen build phases that was
+not built, was not built as its plan wrote it, or was built and not verified on
+this machine. It is kept beside the plan, one row per item, and a row is deleted
+when the thing it names is fixed.
+
+Every row cites the plan and the slice that owns it — `10 · slice 12` is
+[`10-distribution-updates-performance.md`](10-distribution-updates-performance.md),
+slice 12 — where the dated note carrying the whole finding is written. The
+build phases are the ones in [`README.md`](README.md).
+
+## 1. Blocked slices, never built
+
+| Item | Plan / slice | Why | What fixing it takes |
+| --- | --- | --- | --- |
+| Windows signing | 10 · slice 7 | There is no Azure Trusted Signing account, so nothing signs the two installer binaries, the client's package or the Server bundle | Simon buys the account ($9.99/month); then `win.azureSignOptions`, `win.publisherName`, the `afterPack` pass over `resources\bin\` and `resources\inference\engines\`, Tauri's signing of both bundles, and the TrustedSigning step in `release.yml` |
+| The elevated Windows sandbox step, and the quiet tier with it | 10 · slice 7 (README, "What is blocked on the outside world") | An unsigned installer cannot elevate, so the quiet permission tier is struck from launch in writing | Slice 7 |
+| The release pipeline's first run | 10 · slice 8 | `release.yml` and `stamp-version.mjs` are in the tree; the public `T-R3x3r/hearthscale-releases` repository does not exist and `RELEASES_TOKEN` is unset, so no release has ever been produced | Simon creates the repository and a fine-grained PAT with contents:write on it alone, then dispatches `release.yml` |
+| The landing's three download rows, and the api's old download routes | 10 · slice 8 | `apps/landing/src/download.ts` still names no released asset; the slice rewrites it with the first real release | The first release run |
+| macOS signing and notarisation | 10 · slice 11 | The `mac` block, the `afterPack` pass and the six `APPLE_*` secret mappings are written; the Apple Developer ID is not enrolled and no runner has run the leg | Simon enrols; the first `workflow_dispatch` of `release.yml` is the check, including whether the certificate's private key still signs |
+| The device authorization grant | 07 · slice 5 | No connector GitHub App exists, so `startLogin` stops with "the device authorization grant is not built" | Simon registers the App with the device flow enabled and the repository, issue and pull-request permissions; then `startDeviceLogin`, the poller, `POST /connector/:id/login/device`, the code card and the CLI's copy |
+| GitHub as the first registry connector | 07 · slice 12 | It needs slice 5's App; the seed's GitHub row carries `"<the Hearthscale GitHub App client id>"` as its `clientId` | Slice 5, then the real client id and scope in `bundled/registry.json` and the Marketplace's connector install |
+| The registry repository, the crawler and the compiled catalogue | 07 · slice 8 | There is no `hearthscale/registry` repository, no registry GitHub App and no `apps.hearthscale.com` record; `REGISTRY_URL` in `packages/platform/src/market.ts` names a scratch Pages host | Simon creates the repository, the App with its private key in that repository's secrets, and the CNAME; then the crawler, the compile step and one string in `market.ts` |
+| The publishing page and the developer policies | 07 · slice 13 | Every artefact it writes lives in the repository slice 8 creates | Slice 8 |
+| Four sentences of `docs/marketplace.md` | 11 · slice 9 | They name the registry repository, the address the catalogue is served from, open publishing and its three author steps, and the developer policies — none of which exist | Slices 07-8 and 07-13 |
+| The Google round trip | 03 · slice 2b | The approval page and the flow are built and verified with a seeded session cookie; the Google credentials are placeholders, so no sign-in has ever gone through Google | Simon registers a Google OAuth client with the local redirect URI |
+| The live origin | 03 · slice 7 | No Google consent screen is verified, and no api base constant exists — `HEARTHSCALE_API` is the only input and `hearthd`'s old default was deleted | Simon publishes `/legal/privacy/` and `/legal/terms/` on the apex and gets Google's verification; then the constant in `account.ts` and `link.rs`, `PUBLIC_URL`, and the redirect URI move to `https://hearthscale.com` with the merge and the deploy |
+| Publish, and verify on the real host | 11 · slice 12 | The merge to `main` and the deploy have not happened, so every Help URL and every `?` the client ships lands on the marketing page | The merge, plan 10 slice 9's deploy, then the walk over the deployed container |
+| The design pass, both step lists | 12 · slice 1 | Tagged `[needs Simon]`; a placeholder step list stands in its place | Simon's design pass over the client's steps and the Server download's two |
+| The onboarding flow's real content | 12 · slice 2 | It is built against that placeholder list and nothing else | Slice 1, then the step list and one edit to `/docs/install/`'s four bullets |
+
+## 2. Built differently from the plan
+
+| Item | Plan / slice | Why | What fixing it takes |
+| --- | --- | --- | --- |
+| The onboarding step list is a placeholder, not a design | 12 · slice 1 | The flow had to exist as something to redraw over | Simon's pass (section 1) |
+| `nodeLinker: hoisted` is in `pnpm-workspace.yaml`, not a root `.npmrc` | 10 · slice 4 | pnpm 11 reads the setting from the workspace file and ignores a root `.npmrc` | Nothing; the plan's file would have changed nothing |
+| The macOS signing pass runs on `afterPack`, not `afterSign` | 10 · slice 11 | electron-builder 26 notarises inside its signing step, so a binary signed from `afterSign` lands after the ticket is issued and breaks the bundle's seal | Nothing |
+| The signing hook is `apps/desktop/scripts/after-pack.mjs` | 10 · slice 11 | electron-builder refuses a hook path outside the root it resolves, which is `apps/desktop`, so it cannot sit beside the release tools | Nothing |
+| Hearthscale Server installs to `%LOCALAPPDATA%\Hearthscale Server\` | 10 · slice 13 | Tauri's NSIS `installMode: currentUser` writes `$LOCALAPPDATA\<productName>`, not the `%LOCALAPPDATA%\Programs\…` electron-builder uses; the executable keeps the crate name `hearthscale-server.exe` | Nothing, unless one install root for both downloads is wanted |
+| The Linux data root is `~/.local/share/hearthscale`, lowercase | 01 · slice 14 | `paths.ts` and the desktop's Linux platform already wrote the lowercase name, and one root per platform beats the capital | Nothing |
+| `/docs/install/` carries no `ln -s` line for Linux | 10 · slice 12 | An AppImage mounts at a fresh `/tmp/.mount_Hearth<random>` per run, readable only by the user who started it, so a link into it dies with the process | A decision on what puts `hearthscale` on a Linux PATH, and the wrapper or package that does it |
+| `secret-store-unavailable` is written and unreachable on Linux | 03 · slice 3, 10 · slice 12 | `@napi-rs/keyring` falls back to the kernel keyutils store when no Secret Service answers, so stopping that daemon produces no such answer | Simon's by-hand pass on a desktop that runs gnome-keyring, where stopping it is a real state |
+| `electron` is pinned to `43.4.0`, not `^43.4.0` | 10 · slice 12 | electron-builder reads the version from `apps/desktop/node_modules/electron`, which the hoisted linker does not create, and stops on a range; no matrix leg builds without the pin | Nothing |
+| The daemon still pulls the tier by itself on an empty library | 12 · slice 2 (note Seven), 01 · slice 13 | Two plans disagreed; the decided text won, and the models step shows the daemon's progress and offers **Download** for an absent row | Simon's design pass may change it |
+| The tier's membership is not on the wire | 12 · slice 2 (note Six) | `GET /control/models` carries the tier's name and byte total only, so the models step lists every curated row this machine's engines can pull — one row more than the tier here | A field on the engine's catalogue document, which plan 01 owns |
+| A connector on Windows runs unfenced, as an ordinary child process | 05 · slice 6, 07 (`canFenceConnectors`) | The sandbox account cannot execute a command binary outside its working tree, so `canFenceConnectors()` is false on Windows and true on macOS and Linux | A Windows fence that can execute an arbitrary command binary |
+| `docs/models.md` is written from the shipped Providers page | 11 · slice 9 | Plan 02 gives the row ids `device`, `computers`, `runtimes`, `subscriptions`, `cloud`, `add`, `defaults`; the page carries `device`, `add`, `role-chat`, `role-utility` and an "Add a computer" section the list never names | Nothing; the page is the source |
+| `docs/themes.md` prints 42 tokens and no total | 11 · slice 9 | Plan 09 states the vocabulary as 42 in one place and as 113 and 114 in two others | One number in plan 09 |
+| The General row reads **Show onboarding** with **Show** | 11 · slice 9, 08 decision 19 | Plan 08 wrote **Onboarding** with **Re-open**; 12-2 shipped the other words and `docs/settings.md` follows the surface | Nothing, or the design pass |
+| The Marketplace page's id is `market`, its path `marketplace` | 08 · slice 6, 11 · slice 4 | `corePages.tsx` carries `market` and every reader keys on it | Nothing |
+| The shared onboarding cards are extractions | 12 · slice 2 (note Four) | `SandboxCard` and `EnableCard` are lifted out of the Permissions page and the app page, and `Marketplace.tsx` exports `OFFLINE_LINE`, rather than the flow drawing copies | Nothing |
+| `catalog.json` carries `tiers`, a map, in place of `tier` | 01 · slice 13 | The tier is a fact about the machine, surveyed at every start; a constant in the release file would be a second answer | Nothing |
+| `GET` joined `PUT` on `/local/models/{publisher}/{model}/defaults`, and a refused setting answers `invalid_config` 400 | 01 · slice 6 | D7's table names neither, and a gear cannot start from what is set without reading it | Nothing |
+| `instance` gained `gpuOffload`, and `flashAttention` became optional beside it | 01 · slice 6 | The constant `false` the row used to print was an invented default | Nothing |
+| The dashboard needed five things no table names | 01 · slice 7 | A pin route, `GET /local/host`'s `modelsDir`, `instance.idleSeconds`, `/local/settings.jit` alone, and the shell's first Tauri capability file, `capabilities/dashboard.json`; `packages/ui` also gained `ShellToggle` | Nothing |
+| The Subscriptions row carries a **Context window** field | 02 · slice 7 | The page design left it out, and without it every Codex card states no window and is never offered | Nothing |
+| A Codex card states `vision: false` outright | 02 · slice 7 | The adapter maps a model view onto text input items only, so a card claiming to read images would be handed parts it cannot send | Nothing |
+| The Codex system prompt is the thread's `baseInstructions` | 02 · slice 8 | As `developerInstructions` it sat under the vendor's own coding-agent prompt and the model answered out of that prompt instead of using its tools; this corrects the note beside slice 7 | Nothing |
+| `POST /provider` mints the id, and the body carries none | 02 · slice 5 | The id names the keychain account and every card the record serves, so a client cannot choose it | Nothing |
+| The approval page renders through a new `@hearthscale/ui/server` entry | 03 · slice 2b | The barrel reaches `Terminal`, whose `@xterm/*` bundles publish no ESM named exports, and the render must use the design system's own React | Nothing |
+| The account menu is a desktop file, not a `packages/ui` component | 03 · slice 5 | Its vocabulary is already the design system's, so canon rule 13 is kept by composition | Nothing |
+| The quiet tier denies only the working tree and the other apps' data | 05 · slice 2 | On Windows a per-exec write deny stamps an inheritable ACE over every file beneath an approved folder's parent, which pushed every quiet run past the 10 s wall | Nothing; the widening is what the Deferred sandbox-approval entry describes |
+| `withheld` reached `GET /session/:id/harness` in 04-8, not 04-6 | 04 · slice 6 | Nothing declared `minParams` until slice 8, and an always-empty list is a stub | Nothing |
+| The seed catalogue shipped two rows, then three | 07 · slice 3, 07 · slice 11, 04 · slice 9 | Ash's artifacts plugin had no release when the catalogue landed | Nothing |
+| `THIRD-PARTY-NOTICES.md` moved to the repository root | 06 · slice 1, 10 · slice 4 | Slice 4 wrote the table under `apps/desktop/resources`; slice 1 moved it and added the verbatim notices, with `extraResources.from` pointing at `../../` | Nothing |
+| The AppImage carries its own `artifactName`, against slice 10's note | 10 · slice 12 | The AppImage target's default name holds no architecture | Nothing |
+| The Server bundle's resources are staged inside the crate | 10 · slice 13 | Tauri resolves `bundle.resources` against the folder holding `tauri.conf.json`, and the Cargo target directory is outside the checkout; `apps/inference/shell/bundle/` is 207 MB, gitignored and Dropbox-ignored | Nothing |
+| Cupertino could not be ported through the `hs-*` API alone | 09 · slice 10 | Six things the API could not supply; `hs-mask` was added, and the toggle and the confirm box are pinned by `hs.guard` and out of a theme's reach | A decision on how far a theme may reach into the approval surfaces |
+| 04-6's 6,000- and 1,000-token windows were not produced as written | 04 · slice 6 | 01-6 exposes the per-model window and is a later phase, so the same three cases ran on the cards this machine carries | Nothing |
+| `TurnMark`'s colour fix is visible only in `.design-sync` | 09 · slice 3 | Nothing in the desktop renders the component; the transcript's rail draws its own marks | Nothing until a surface adopts it |
+
+## 3. Built but not verified on this machine
+
+| Item | Plan / slice | Why | What fixing it takes |
+| --- | --- | --- | --- |
+| Google sign-in, end to end | 03 · slices 2b, 4, 5 | Every approval was made by posting a seeded session cookie to `/api/link/:id/approve` | Needs an account: a Google OAuth client |
+| Ollama | 02 · slice 4 | Ollama is not installed; `/api/version`, `/api/tags`, `/api/ps` and `/api/show` never ran against it, so the kind is built from the plan and the research alone | Simon installs Ollama with a model |
+| A real cloud key | 02 · slice 6 | No cloud account exists here; this machine's own engine behind a bearer token stood in, so one vendor's dialect of error body is all that is untested | Needs an account: one working API key |
+| LM Studio's Require Authentication | 02 · slice 4 | 0.4.21 exposes the switch in neither `lms server start` nor its config file, so a scratch proxy demanding a bearer stood in | Simon turns the switch on in LM Studio's window |
+| The composer ring's measured-window rule | 02 · slice 2, slice 4's note | The rule is unbuilt: the ring draws from `ModelCard.contextTokens` alone and no turn's `usage.promptTokens` is written back onto the card | Build the rule and the card correction in plan 02 |
+| The Linux chat turn and the survey's `compatible` verdict | 01 · slice 14 | WSL2 offers no Vulkan device, so the router refuses `engine_failed` and the table cannot be read | Simon on a real Linux box with a GPU that answers Vulkan |
+| The AppArmor trap | 10 · slice 12, 05 · slice 4 | The WSL2 kernel enables no AppArmor and carries no `kernel.apparmor_restrict_unprivileged_userns` sysctl; `apparmor_parser -Q` accepting the profile stood in | Simon on a real Linux box |
+| The gated Hugging Face pull | 01 · slice 5 | No gated repository was pulled; the token rides every request either way | Simon pulls a gated model with a token |
+| The DesignSync upload | 09 · slice 13 | The tool needs `/design-login` from an interactive session, so the bundle stands at `C:/Users/Bebob/hearthscale-ds-bundle` and the design project still shows the previous sync | An interactive session that can sign in |
+| The WebView2-absent installer path | 10 · slice 6 | WebView2 is installed here, so Microsoft's `/silent /install` of the bootstrapper is built and unexercised | A Windows 10 image without WebView2 |
+| A Windows machine without the VC++ redistributable | 10 · slice 6 | The `+crt-static` proof is the bootstrapper's import table, not a machine | A second Windows machine |
+| The fenced `bash` call and the terminal, in an installed build | 10 · slices 4 and 12 | An installed build has no chat app: a dev link is ignored by a non-dev daemon, so there is no session and no panel column | An app installed from the Marketplace on an installed build |
+| The Marketplace's offline line on screen | 12 · slice 2 (C6) | No elevated shell was available to cut the network, and the registry URL has no override | An elevated shell, or a URL override |
+| The decline-sandbox-in-installer case | 12 · slice 2 | The sandbox account already exists on this machine | A machine with no sandbox account |
+| Everything macOS at runtime | 01 · slice 14, 10 · slices 10 and 11 | No Mac is in the room: Gatekeeper, Metal, the data root under `~/Library/Application Support`, the keychain token, `codesign`, `spctl`, the DMG's tree and `spawn-helper`'s mode are all unread | Simon on the Mac, after the release run |
+| Which engine copy the macOS daemon reads | 10 · slice 13, 01 · slice 14 | `bundle_root()`'s `Contents/Resources` branch decides whether the Server bundle's nested copy is 61 MB of duplication or the one that works, and it is unrun on either side | Simon on the Mac |
+| Every runner-side check of the release | 10 · slices 8, 10, 11 | No leg of the matrix has ever run | Needs the release run |
+| The iroh dialer's crash | 02 · slice 2, 01 · slice 5 | The desktop died with an access violation twice when a remote engine went away — once on a refused dial, once on a killed engine — and a controlled redial did not reproduce it; the dialer hosts `@number0/iroh` in a worker thread, so a crash there is the whole process's | Move the dialer into a child process, or prove the native module survives a dropped connection |
+| The Windows Firewall dialog | 10 · slice 5 | Every rebuilt `Hearthscale.exe` raises it; it runs elevated, so an unelevated session cannot answer it, and it blocks nothing | Simon answers it once on a signed build |
+| `409 terminal.bound` | 06 · slice 6 | It needs a second surface attached to one terminal | A second paired surface |
+| A packaged build with `node-pty` unpacked, on macOS | 06 · slice 6 | The macOS prebuild was read, not run | Simon on the Mac |
+| The `403 insufficient_scope` path | 07 · slice 2 | No server this slice can reach issues a token, so no call can be refused for scope | A connector that signs in |
+| Dynamic client registration against a real server | 07 · slice 2 and its Deferred table | No public MCP server advertising `registration_endpoint` has been identified; the path ships unexercised and is not claimed to work | A server that advertises one |
+| The device grant, a sign-in carrying an entry's scope, the `storage.full` and decompression-bomb arms, the EBUSY retry, a `session: 'new'` deferral, and "kept row installs first" for Ash itself | 07 · slices 4, 6, 10, 11 | Each needs an artefact or a state this machine did not reach during phase 8 | Slice 5's App for the first; the rest are one pass each |
+| The hosted-row and runtime-row arms of `minParams` | 04 · slice 8 | No card here carries `location: 'cloud'`, and the one local card with no `params` is the image model, refused for its kind before the harness sees it | A cloud card, or a runtime row with no count |
+| The picker's search over more than twelve rows | 02 · slice 3 | Two cards exist on this machine | More cards |
+| `app/disabled` pruning of a `new:<app>` panel record, and the empty "No repository here yet" state | 06 · slices 8 and 4 | The user's own repository grant always offers a repository | One pass on a root with no repository grant |
+| The 10 % update throttle over a real network | 10 · slice 5 | A loopback feed delivers 173 MB in a second; a rate-capped copy stood in | The first release, over the internet |
+| The macOS and Linux token file paths | phase 2 | Not read on either platform | Simon on the Mac and on a real Linux box |
+| iroh peer administration refused by observation | phase 2 | The iroh router simply carries no `/local/*` routes, so the refusal was read from the code | A second machine |
+| Cross-machine verification of the remote engine | 03 · slice 6 and its Deferred table | Slice 6 verifies the whole path by dialling this machine's own `hearthd`; NAT traversal and relay behaviour are not exercised | A second machine or a GPU box (`hs-verify/slice6/DEFERRED.md`) |
+| The Tauri tray's own labels on screen | 10 · slice 4 | The labels were read from the source, not from the tray | One pass on an installed build |
+| The Linux tier | 01 · slice 13 | The tier a real Linux machine's memory earns was not measured | Simon on a real Linux box |
+
+## 4. Known defects left in the tree
+
+| Item | Plan / slice | Why | What fixing it takes |
+| --- | --- | --- | --- |
+| An empty update feed prints GitHub's whole 404 in the Updates row | 10 · slice 5, noted beside 10 · slice 12 | `reason(e)` in `apps/desktop/src/main/updates.ts:151` returns the error's whole message — the body, every response header and the cookies — and the row draws it | One classification of the 404 in `updates.ts` |
+| A relative `FRONTEND_DIST` answers 500 on the SPA fallback | 10 · slice 9, noted beside 11 · slice 10 | `resolveFrontendDist()` returns the environment's value as given, and `app.ts:77`'s `sendFile` needs an absolute path; the deployed image sets one, so nothing shipped is wrong | `path.resolve` in `apps/api/src/app.ts` |
+| The runner's death is not observed | 01 · slice 11 | `router.rs` calls `try_wait` only during startup, so a `llama-server` that exits later leaves every model recorded as loaded, the sweeper failing every 15 s and every turn erring until the Server app is restarted | Supervision of the runner child: drop its models, spawn again on the next load, and say so once |
+| The engine client's first request has no deadline | 10 · slice 4, owned by plan 02's client | `EngineCatalogue.connect()` opens `/control/events` with an abort controller that carries no timeout, so a program holding 7283 without speaking HTTP hangs the platform's boot before the port probe is reached | A deadline on the first request |
+| No per-turn cap on tool rounds | 04 · slice 8 | `packages/agent/src/loop.ts:106` is `for (;;)`; on a depth-refused `delegate` the 4B card repeated the same refused call about 430 times until the turn erred | A round cap, and the words the turn ends with |
+| `hearthd`'s `unlink` swallows a failed revoke | 03 · slice 4 | `link.rs:164` discards the result of the `DELETE` and forgets the token anyway, which is not rule F for the platform's own unlink | The failure reported on the dashboard's Account card |
+| The app page's two destructive buttons act with no confirm | 08 (build-order preamble) | "Delete every session of this app" and "Revoke every permission of this app" call straight through in `settings/pages/App.tsx:287,548`; one press once deleted 65 sessions | The confirm the preamble asks the page's reshaping slice for |
+| `MenuSurface` has no Escape handler | phase 10 | `ShellMenu.tsx` binds no key, so Escape over an open menu closes settings instead of the menu | One key handler |
+| The Artifact panel does not know which window it draws in | 04 · slice 9 | The plugin holds one record per providing app, so a panel placed into two windows shows the same last artifact in both | A per-window record, or a panel that names its host |
+| A downloading model resolves as an app's pick | 08 · slice 8, owned by plan 02 | A row the engine reports as `downloading` is in neither the registry's `absent` nor its `unusable` set, so the offer row leaves the page before the bytes are on disk | One set in `inference.ts`'s `take` |
+| The first turn after a platform start can be refused | phase 8, owned by plan 02's resolver | The turn is refused "Nothing on this machine does" before the `hearthd` provider probe finishes; the retry works | The resolver waits for the first probe |
+| The Panels section's switch is a bare `Toggle` | 06 · slice 9 | The Connectors rows use `ToggleRow`, and the two look different when off | One component |
+| The landing still points at `app.hearthscale.com`, the deleted web app | plan 11's Deferred table, `SOMEDAY.md` | `apps/landing/src/surface.ts:1` and three places in `App.tsx` name the origin and describe it as a product surface | The landing's copy pass |
+| `deploy.yml` still sets `PUBLIC_URL: https://app.hearthscale.com` | 10 · slice 9 | Better Auth's `baseURL` comes from it, and plan 03 slice 7 is the slice that moves it to the apex | Slice 03-7 |
+| `apps/landing/index.html` still links Google Fonts for JetBrains Mono | 09 · slice 12, `SOMEDAY.md` | The vendored faces already supply the mono stack, so the remote link buys nothing | Delete the link |
+| A Linux machine with no Vulkan device has no text engine at all | 01 · slice 14 | The Linux engine table carries no CPU row | A CPU row in the table, or a stated requirement |
+| On Linux without a Secret Service the token is session-scoped | 03 · slice 3, 10 · slice 12 | The keyutils store lives in the login session, so an account linked in one login is unlinked at the next and no second shell can read the token — `hearthscale doctor` from another terminal answers "no running daemon was found" | A desktop that runs gnome-keyring, or a store that outlives the session |
+| A packaged Linux client run from an extracted tree cannot update itself | 10 · slice 12 | `AppImageUpdater.isUpdaterActive()` answers false and `checkForUpdates()` resolves to null; the null is now named on screen, and the copy still cannot update | Nothing; the sentence is the answer |
+| The registry the product reads is a scratch Pages host | 07 · slice 3 | `REGISTRY_URL` in `market.ts` names `t-r3x3r.github.io/hearthscale-scratch-registry`, and the seed's GitHub row carries a placeholder `clientId` | Slices 07-8 and 07-5 |
+| `cargo tauri build` rewrites `apps/inference/shell/Cargo.toml` | 10 · slice 13 | The bundler pins the `tauri-build` line in place, so the file must be reverted before a commit | Nothing in the tree; it is a step in the release run |
+| A packaged 0.1.1 client over a newer data root drew an error box | 10 · slice 6 | "The Hearthscale platform could not start. this.created is not iterable", from the 2026-09-07 package against a data root this branch has written since; the cause was not traced | One reproduction on a current package |
+
+## 5. Deliberately deferred
+
+These are not defects. Each plan's `## Deferred` table holds its own rows with
+their triggers, and [`../SOMEDAY.md`](../SOMEDAY.md) holds the rest; both are the
+source, and this section is the index into them.
+
+| Plan | What it defers | Where the trigger is |
+| --- | --- | --- |
+| 01 inference engine | Voice dictation and its engine; MLX on Apple silicon; macOS x64 and Linux arm64; speculative decoding and RoPE overrides; video generation; speech output and hands-free conversation; several loaded instances of one model; embeddings and `POST /v1/embeddings`; a Hearthscale cloud row on the enable card; a datacenter engine; `model.yaml` adoption; per-app load settings; Parakeet; a global voice keyboard; serving the engine on the local network (never) | [`01-inference-engine.md`](01-inference-engine.md) `## Deferred` |
+| 02 cloud and the picker | The Claude subscription as a provider; a first-party cloud endpoint; per-model options; refreshing the model table from a URL; several accounts per subscription provider; non-chat model kinds beyond image; Anthropic as a plain API key; load settings for another vendor's runtime; the router as an app | [`02-cloud-subscriptions-model-picker.md`](02-cloud-subscriptions-model-picker.md) `## Deferred` |
+| 03 account and pairing | Apple and email sign-in; paid plans and billing; signed directory reads; linked-device expiry and pruning; `hearthd`'s secrets in the OS keychain; our own iroh relays and DNS origin; pairing a second desktop as a remote surface; the directory offering a ticket; `GET /surface/pair` and the surface list; an operator console; cross-machine verification of the remote engine; persisting a link in flight across a restart; an account avatar or page | [`03-account-and-pairing.md`](03-account-and-pairing.md) `## Deferred` |
+| 04 Ash and the harness | An artifact calling the model; `render_chart` as a validated tool; a named harness-level enum; a smaller tool set for a cloud model; `@` outside the workspace and on folders; built-in slash commands; permanent nesting of child sessions; a control over the artifact budget; `ctx.files.read`; removing the `packages/harness` and `packages/protocol` leftovers | [`04-ash-agent-harness.md`](04-ash-agent-harness.md) `## Deferred` |
+| 05 permissions | A per-session permission level; durable grants for sandbox path approvals; a wider judge rule table; a per-tool "always allow"; a better browser-profile measurement than `httpOnly`; thumbnails in a listing; a level shown per turn | [`05-permissions-and-approvals.md`](05-permissions-and-approvals.md) `## Deferred` |
+| 06 workspace surfaces | Syntax highlighting in the diff; split view and word-level highlighting; a code editor in the panel; diffing outside git and inline per-call diffs; any pull-request surface; terminal splits and labels; a terminal surviving a platform restart; a workspace file index; an app feeding the core diff panel; `contributes.settings`; sandboxing the terminal; two surfaces on one terminal; a surface listing running terminals | [`06-coding-and-workspace-surfaces.md`](06-coding-and-workspace-surfaces.md) `## Deferred` |
+| 07 plugins and the marketplace | Slack as a shipped default; a hosted model row on the enable card; the Client ID Metadata Document; a bundled stdio MCP server; extra registry URLs; signing the registry file; download counts; ratings; paid apps; a remote kill switch; `hearthscale publish`; `find_tools` deferred loading; a connector directory from the MCP registry; non-time triggers; authoring a schedule in settings (never); per-entry version history; a progress bar in `packages/ui`; dynamic client registration verified; a code scan and an OSV check; a review queue; namespacing an app id; a crawler over a GitHub topic (never) | [`07-plugins-connectors-marketplace.md`](07-plugins-connectors-marketplace.md) `## Deferred` |
+| 08 settings and polish | Chip metrics in `em`; `@file` tagging inside the prompt text; dragging a file onto the composer; pasting a picture; a draft surviving a restart; the duplicated sidebar widths; lifting the 2 s connector poll; the General page's two `comingSoon` rows; group labels in the collapsed rail; a picture for an attachment on Linux; splitting the `plugin` and `app` role marks; an account surface in the client; offering a hosted model where the machine can run none | [`08-settings-and-ui-polish.md`](08-settings-and-ui-polish.md) `## Deferred` |
+| 09 design system and themes | Theme-declared settings; a snippets folder and its layer; a theme gallery; a theme's CSS reaching an app realm; an app supplying a transcript mark as a drawing; `preview.png` gallery images; merging the `.hs-app` and `.hs-shell` vocabularies; icon size and stroke tokens; contrast and density controls; interface size as a token scale; an in-app theme editor (never); restyling the landing through a theme | [`09-design-system-themes-appearance.md`](09-design-system-themes-appearance.md) `## Deferred` |
+| 10 distribution and updates | A Nightly channel; the headless install and `hearthscale update`; splitting `hearthp` into its own process; the iroh accept listener and paired remote surfaces; macOS x64 and Linux arm64; `deb`, `rpm`, `flatpak` and `snap`; evicting an idle app-host fork; an in-app updater for Hearthscale Server; release notes in the app; staged rollouts; the installer as a repair path; a resource panel; React Compiler, transcript virtualisation and `content-visibility`; realms at `sandbox: true`; the browser panel on `WebContentsView`; discarding idle browser tabs; a crash reporter (never) | [`10-distribution-updates-performance.md`](10-distribution-updates-performance.md) `## Deferred` |
+| 11 documentation | The site's copy pass; documentation search and its index; a help popover and `help.open`; a "Copy Markdown" button; an offline copy; an in-app markdown viewer; markdown twins outside `/docs/`; a `?` on `connectors`/`install`; a `?` on a section heading; documentation versioning; a second language; developer documentation; a public documentation repository; screenshots and recordings; a "Report a problem" route; legal copy under `/legal/`; a roadmap page; analytics (never) | [`11-documentation.md`](11-documentation.md) `## Deferred` |
+| 12 onboarding | A product tour; a downloader `.app` on macOS; importing non-credential data from another AI app; restoring a profile from another machine; any measurement of the flow (never); a per-app first-run flow | [`12-onboarding.md`](12-onboarding.md) `## Deferred` |
+
+And the ideas kept in [`../SOMEDAY.md`](../SOMEDAY.md), one line each:
+
+| Item | Trigger |
+| --- | --- |
+| A shared secrets vault, and `fill(field, secretRef)` in the browser | The second app that asks for a key another app already holds |
+| An automatic approval classifier | A local model small enough to run beside the chat model and good enough to trust |
+| Cookie import from other browsers | A supported, documented export from the user's main browser |
+| Deep links (`hearthscale://`) | A second emitter outside the client |
+| File watchers and webhooks as trigger types | An app that needs one |
+| Deferred tool loading (`find_tools`) | A curated local model that searches tools well |
+| Storage reclamation | A measured corpus of one year |
+| Backup, export and delete-everything | The first install by someone outside the project |
+| Sandbox memory and CPU limits | An app that misbehaves |
+| Office document readers, OCR, a script runtime for documents, programmatic tool calling | Measured out of earlier plans; no trigger named |
+| The inward MCP tier | The first app whose author cannot write TypeScript |
+| Apps callable over MCP — the inbound server | The store, and a stability decision |
+| Feedback through the agent | The server, the public list, the deep link and a moderation answer |
+| WebMCP in the in-app browser | The standard leaving the flag stage in stable Chromium |
+| Obsidian-level themes | The app contract shipping; largely delivered by plan 09 |
+| Avatar presets and colourways as theme content | No trigger named |
+| Compute sharing across people | A disclosure answer, which is not chosen |
+| Enterprise and a multi-user edition | A redesign, not a feature |
+| Further first-party apps | Examples, not commitments |
+| A first-party cloud model offering | Pricing, and an account that can mint a key |
+| Importing non-credential data from other AI apps | Legal and unplanned; credentials are never imported |
+| The store | The platform ambition leaving the internal list |
+| The landing site's outstanding work | The landing's design pass |
+| A native phone client | The platform having something worth controlling from a phone |
+| Datacenter engines, MLX, a 1–4B thin-laptop tier, tunnelling existing runtimes | The inference project resuming |
+| CI for build, packaging and signing; the family installer's design pass; payload hosting | Release engineering, when the purchases land |

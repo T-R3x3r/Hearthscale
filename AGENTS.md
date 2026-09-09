@@ -15,8 +15,10 @@ which a `v*.*.*` tag runs to build, sign and publish a release. **Both run no
 tests.** Nothing is checked automatically — run the commands below yourself.
 
 **The plan of record is [`docs/launch/`](docs/launch/).** Its `README.md` is the
-build order, `01-…` to `12-…` are the category plans, and `OPEN-QUESTIONS.md`
-records every decision with its date. [`docs/SOMEDAY.md`](docs/SOMEDAY.md) holds
+build order, `01-…` to `12-…` are the category plans, `OPEN-QUESTIONS.md`
+records every decision with its date, and `NOT-BUILT.md` is the register of what
+was not built, not built as the plan wrote it, or not verified.
+[`docs/SOMEDAY.md`](docs/SOMEDAY.md) holds
 deferred ideas with the trigger that would move each into a plan.
 [`docs/archive/`](docs/archive/) holds `PLATFORM.md` and `DESKTOP.md`, the plans
 this one replaced on 2026-09-06; each launch plan ends with the list of their

@@ -3,7 +3,9 @@
 ## How to read this
 
 This folder holds twelve category plans, numbered `01` to `12`, plus this master
-plan and [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md). Each category plan states
+plan and [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md).
+[`NOT-BUILT.md`](NOT-BUILT.md) is the register of what the build did not build,
+did not build as its plan wrote it, or did not verify. Each category plan states
 where the code stands today, what it copies and from whom, the design decisions
 it makes, a build order of slices, a section for open questions that now reads
 None, the statements in the archived documents that it supersedes, and what it
