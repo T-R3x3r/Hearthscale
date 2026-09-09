@@ -40,6 +40,13 @@ const FIXED: SettingsHit[] = [
     sub: 'Open in the tray without a window',
   },
   {
+    id: 'onboarding',
+    page: 'general',
+    title: 'Show onboarding',
+    sub: 'The first-run steps again',
+    keywords: 'welcome first run setup steps',
+  },
+  {
     id: 'updates',
     page: 'general',
     title: 'Check for updates automatically',

@@ -12,16 +12,22 @@ and `⌃B` on macOS.
 
 ## The shortcuts {#shortcuts}
 
-| Command           | Windows and Linux | macOS |
-| ----------------- | ----------------- | ----- |
-| Toggle sidebar    | `Ctrl+B`          | `⌃B`  |
-| Toggle panel      | `Ctrl+.`          | `⌃.`  |
-| New browser tab   | `Ctrl+T`          | `⌃T`  |
-| Open files panel  | `Ctrl+P`          | `⌃P`  |
-| Open settings     | `Ctrl+,`          | `⌃,`  |
+| Command          | Windows and Linux | macOS    |
+| ---------------- | ----------------- | -------- |
+| Toggle sidebar   | `Ctrl+B`          | `⌃B`     |
+| Toggle panel     | `Ctrl+.`          | `⌃.`     |
+| New browser tab  | `Ctrl+T`          | `⌃T`     |
+| Open files panel | `Ctrl+P`          | `⌃P`     |
+| Open terminal    | `` Ctrl+` ``      | `` ⌃` `` |
+| Open settings    | `Ctrl+,`          | `⌃,`     |
 
 A combination names the physical key, not the character it types, so a
 shortcut keeps working when the keyboard layout changes.
+
+Three of these open a [panel](/docs/panels/), and a panel exists only where
+the app you are in offers it: in an app with no terminal, `` Ctrl+` `` does
+nothing. Where the app already has a terminal open, the shortcut returns to
+that tab rather than starting a second shell.
 
 ## Changing a shortcut {#change}
 

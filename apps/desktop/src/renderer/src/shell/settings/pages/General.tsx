@@ -36,7 +36,7 @@ function ReleaseLink({ version }: { version: string }) {
 /** The desktop client's own behaviour: the two autostart rows are designed
  *  and not yet built, and the Updates section carries what the title bar's
  *  mark cannot say. */
-export function GeneralPage() {
+export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void }) {
   const updates = useUpdates();
   const state = updates.state;
   const draining = state?.draining ?? 0;
@@ -51,6 +51,12 @@ export function GeneralPage() {
       <SettingsTitle title="General" />
       <ToggleRow id="launch" title="Launch at startup" on={false} comingSoon />
       <ToggleRow id="minimized" title="Start minimized" on={false} comingSoon />
+      <InfoRow
+        id="onboarding"
+        title="Show onboarding"
+        sub="The first-run steps again. Each one reads what this computer already has."
+        value={<SettingsButton label="Show" onClick={onShowOnboarding} />}
+      />
 
       <SettingsSection>Updates</SettingsSection>
       {state && (

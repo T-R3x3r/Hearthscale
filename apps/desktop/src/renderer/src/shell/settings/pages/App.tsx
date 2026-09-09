@@ -57,16 +57,10 @@ import { useLevels } from '../../../levels.ts';
 import { PlatformEvents } from '../../../events.ts';
 import { AppIcon } from '../../../appIcons.tsx';
 import { ArchiveSection } from '../ArchiveSection.tsx';
+import { EnableCard } from '../EnableCard.tsx';
 import { GrantGroups } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
 import { ScheduleRowView } from './Schedules.tsx';
-
-const STATE: Record<AppCatalogEntry['state'], [string, string]> = {
-  enabled: ['Enabled', 'var(--ok)'],
-  found: ['Not enabled', 'var(--mut)'],
-  'needs-review': ['Needs review', 'var(--warn)'],
-  quarantined: ['Quarantined', 'var(--bad)'],
-};
 
 export function AppPage({
   app,
@@ -161,7 +155,6 @@ export function AppPage({
     ? (connectors.find((c) => c.config.transport.kind === 'app' && c.config.transport.app === id) ??
       null)
     : null;
-  const [stateLabel, stateColor] = STATE[app.state];
   const bytes = sessions.reduce((n, s) => n + s.bytes, 0);
   /** Beside Disable where there is one, and on its own where the app was
    *  never enabled. A bundled or dev-linked folder offers none. */
@@ -244,57 +237,37 @@ export function AppPage({
         <ModelSection appId={id} agent={app.manifest.agent} catalog={catalog} />
       )}
 
-      <SettingsSection>Information</SettingsSection>
-      {app.manifest.description && <FactRow label="Description" value={app.manifest.description} />}
-      <FactRow label="Kind" value={plugin ? 'Plugin' : 'App'} />
-      <FactRow label="Version" value={app.manifest.version} />
-      {update && (
-        <FactRow
-          label="Update"
-          value={
-            <span style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <span>
-                The Marketplace offers {update}; this machine runs {app.manifest.version}.
-              </span>
-              <SettingsButton
-                strong
-                icon={<DownloadGlyph size={13} />}
-                label={`Update to ${update}`}
-                onClick={() => {
-                  setNotice(null);
-                  void installMarketEntry(id)
-                    .then(onAppsChanged)
-                    .catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
-                }}
-              />
-            </span>
-          }
-        />
-      )}
-      <FactRow label="State" value={<span style={{ color: stateColor }}>{stateLabel}</span>} />
-      <FactRow
-        label="Sandbox"
-        value={app.manifest.sandbox === 'own' ? 'Its own' : 'The core sandbox'}
-      />
-      <FactRow
-        label={app.state === 'enabled' ? 'Agreed to' : 'Would allow'}
-        value={
-          <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {disclosureLines(app).map((line) => (
-              <span key={line}>{line}</span>
-            ))}
-          </span>
+      <EnableCard
+        app={app}
+        onEnabled={onAppsChanged}
+        update={
+          update && (
+            <FactRow
+              label="Update"
+              value={
+                <span style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <span>
+                    The Marketplace offers {update}; this machine runs {app.manifest.version}.
+                  </span>
+                  <SettingsButton
+                    strong
+                    icon={<DownloadGlyph size={13} />}
+                    label={`Update to ${update}`}
+                    onClick={() => {
+                      setNotice(null);
+                      void installMarketEntry(id)
+                        .then(onAppsChanged)
+                        .catch((e: unknown) =>
+                          setNotice(e instanceof Error ? e.message : String(e)),
+                        );
+                    }}
+                  />
+                </span>
+              }
+            />
+          )
         }
       />
-      {app.state === 'found' && (
-        <div style={{ padding: '12px 2px 0' }}>
-          <SettingsButton
-            strong
-            label={`Enable ${app.manifest.name}`}
-            onClick={() => void enableApp(id).then(onAppsChanged)}
-          />
-        </div>
-      )}
 
       {app.state === 'enabled' && levels && (
         <>
@@ -741,48 +714,4 @@ function ModelSection({
       {notice && <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)' }}>{notice}</span>}
     </>
   );
-}
-
-/** The consented facts in words: every disclosure, capability, mutating or
- *  outbound tool and schedule the manifest declares, and what the agent
- *  asks of a model. */
-function disclosureLines(entry: AppCatalogEntry): string[] {
-  const m = entry.manifest;
-  const capability: Record<string, string> = {
-    exec: 'Runs programs on this computer',
-    addons: 'Loads native code',
-    worker: 'Runs worker threads',
-    secrets: 'Keeps its own secrets in the system keychain',
-    sessions: 'Reads and continues its own sessions',
-    'sessions.spawn': 'Starts sessions in another app',
-    scheduler: 'Runs on a schedule',
-    heartbeat: 'Checks in on idle sessions',
-    notifications: 'Sends notifications',
-    readers: 'Reads file formats for other apps',
-  };
-  return [
-    ...(m.disclosures.network ?? []).map((n) => `Talks to the network: ${n}`),
-    ...(m.disclosures.pathsOutsideDataRoot ?? []).map((f) => `Reads files under: ${f}`),
-    ...(m.uses ?? []).flatMap((u) => (capability[u] ? [capability[u]] : [])),
-    ...(m.recommends ?? []).map((c) => `Attaches the ${c} connector when it is installed`),
-    ...(m.agent
-      ? [
-          `Runs on ${modelRequirementWords(m.agent.model)}${
-            m.agent.model.vision ? ', and sends it the images you attach' : ''
-          }`,
-        ]
-      : []),
-    ...(m.tools ?? [])
-      .filter((t) => t.mutating || t.outbound)
-      .map(
-        (t) =>
-          `Tool "${t.name}" ${[t.mutating && 'changes things', t.outbound && 'sends data out']
-            .filter(Boolean)
-            .join(' and ')}`,
-      ),
-    ...(m.contributes?.schedules ?? []).map((s) => `Runs on a schedule: ${s.spec}`),
-    ...(entry.ui
-      ? ['Runs code in the app window', "Can draw windows that look like Hearthscale's"]
-      : []),
-  ];
 }

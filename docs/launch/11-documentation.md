@@ -1385,6 +1385,26 @@ beside the running client with the settings mode open and check each statement
 against the real UI. Open each page's `#anchor` cold, and fetch each page's
 `index.md`.
 
+_2026-09-09:_ the global `order` sequence is `index` 0, `install` 10,
+`account` 20, `conversations` 30, `panels` 40, `apps` 50, `schedules` 60,
+`marketplace` 70, `connectors` 80, `skills` 90, `models` 100, `themes` 110,
+`server` 120, `settings` 130, `appearance` 135, `keyboard` 140, `permissions`
+150, leaving 160 and 170 for `privacy` and `troubleshooting`. Nineteen pages
+at a step of ten do not put `keyboard` on 140 and `permissions` on 150, which
+are the two numbers already written — one in `docs/keyboard.md`, one in this
+plan's front-matter example — so `appearance` takes 135 and every other page
+keeps its ten. The index's page list names the seventeen pages that exist
+after slice 9; slice 10 adds its own two lines to it when it writes them.
+
+_2026-09-09:_ this slice's pages describe surfaces in the conversation as well
+as in settings, and the settings-mode walk its verification names covers only
+the second half. The composer's `+` menu, the level mark beside it and the
+permission cards were read from `Shell.tsx`, `ChatView.tsx` and
+`packages/ui/src/PermissionCard.tsx` rather than from the window, because the
+onboarding flow of 12-2 landed in the dev instance mid-pass and its first-run
+overlay held the chat. The panel launcher, its four rows and their key chips
+were seen in the window before that.
+
 **4. The URL map, and the type that closes one direction.** `[agent]`
 Goal: a settings page cannot exist without a documentation page, and one module
 owns every URL the client can produce.
@@ -1399,6 +1419,11 @@ id to `CORE_PAGES` and confirm the typecheck fails on the `satisfies` clause in
 confirm the same; put it back. The build-time check on the other direction is
 slice 11, because until slices 9 and 10 land there are pages the map names that
 nothing has written.
+
+_2026-09-09:_ the settings page the nav calls Marketplace carries the id
+`market`, not `marketplace` (`corePages.tsx`), so the `pages` key is `market`
+and its `path` stays `marketplace`. The union is the nine ids the nav draws, so
+the staleness check is confirmed by adding a tenth rather than an eighth.
 
 **5. Wire the Help button.** `[agent]`
 Goal: the Help button opens the documentation for what is on screen.
@@ -1436,6 +1461,15 @@ click each and compare the opened URL with the row table; confirm every other
 click; confirm no `?` appears on a section heading, and none on the Connectors
 page's install card; confirm the settings search still finds the level row under
 its own id.
+
+_2026-09-09:_ plan 05 built the level control in two parts —
+`PermissionLevelControl` in `packages/ui`, which draws the mark and its menu and
+carries no label of its own, and `LevelRow` in `apps/desktop`, which draws the
+words *Permission level* above the groups, on each app group and on each app
+page. The `?` hangs on `LevelRow`'s label, so `LevelRow` takes the `helpOpen`
+and `Permissions.tsx` passes it; `PermissionLevelControl`'s props are unchanged,
+and the two app-scoped mountings draw no mark, which keeps the budget at three.
+`ToggleRow` gains no `helpOpen`, because none of the three call sites is one.
 
 **7. The machine-readable surface: the sitemap, `robots.txt` and the two
 `llms` files.** `[agent]`
@@ -1492,6 +1526,46 @@ deletes. Each row lands as its plan lands, so this is twelve small changes, not 
 Verify: `pnpm --filter @hearthscale/landing docs`, then serve; walk each page
 beside the running client; open every contract anchor cold.
 
+_2026-09-09:_ every row of the table is written, because plans 02, 03, 05, 06,
+07, 08, 09, 10 and 12 are built. Four sentences of `docs/marketplace.md` wait
+on 07-8 and 07-13 and are absent from it: that the public `hearthscale/registry`
+repository holds the catalogue and that a crawler fills it; the address the
+catalogue is served from, which today is a scratch Pages host; that publishing
+is open to everyone, and its three author steps — install the registry App,
+`hearthscale pack`, publish a release tagged with the manifest version; and the
+developer policies, the `Contents: read` disclosure and the "a private
+repository is not a private app" paragraph. What the page says instead is what
+exists: the catalogue that ships inside the build and its three rows, the
+conditional fetch and what it carries, the install path and its four phases,
+the two things a listing asserts and the review it does not claim, and
+`hearthscale pack` as the packaging step. No registry hostname is printed
+anywhere. The `docs/connectors.md` sentence 07-13 also names — that a server
+accepting only a client secret cannot be added, with Slack named — **is**
+written, because the refusal it describes shipped in 07-2 and is true today;
+only its formal handover was 07-13's.
+
+_2026-09-09:_ three places where the plans and the shipped surface disagree,
+each resolved in favour of the surface. Plan 02 gives 11-9 the Providers row
+ids `device`, `computers`, `runtimes`, `subscriptions`, `cloud`, `add`,
+`defaults`; the shipped page carries `device`, `add`, `role-chat` and
+`role-utility`, and an "Add a computer" section the list never names — so
+`docs/models.md` is written from the page, which is what plan 02 itself
+directs. Plan 09 states the theme vocabulary as 42 new tokens in one place and
+as 113 and 114 in two others; `docs/themes.md` prints 42 and no total, which is
+the number 09's own handover and this plan's page table give it. And plan 08
+decision 19 writes the General row as **Onboarding** with a **Re-open** button;
+12-2 shipped it as **Show onboarding** with **Show**, and `docs/settings.md`
+carries the shipped words.
+
+_2026-09-09:_ `docs/server.md` states that a computer you approved may list and
+run models and may not change the host, and says nothing about a paired remote
+surface. Plan 10 writes that the launch build binds no iroh accept listener and
+that a second machine cannot reach a Server until the accept half ships, while
+plan 01 D7 and plan 03 slice 6 build and verify the knock, the popup and a
+remote engine record. The two are reconcilable — `hearthd` accepts on its own
+contract ALPN, `hearthp` accepts nothing — and the page is written to the half
+both agree on. A paired remote **surface** is described nowhere.
+
 **10. The pages that make claims.** `[blocked: the installer and the onboarding
 flow]`
 Goal: the pages that describe the product rather than the UI.
@@ -1526,6 +1600,89 @@ answers the question the Permissions page raises. Later, Simon: install on the
 real Mac and the real Linux box, follow each section end to end, and report the
 lines that are wrong; each correction is one markdown edit and one rebuild.
 
+_2026-09-09:_ both blocks are gone and the three pages are written. The
+installer is 10-6 and 10-13, and the first-run flow is 12-2, built today
+against 12-1's **placeholder** step list — so `/docs/install/`'s first-run
+section is one line per step, in the order the flow draws them: the
+installer's two install lines on Windows, then Command sandbox (Windows only),
+Account, Models and Install Ash, with **Welcome to Hearthscale**, the step
+counter, Back, Skip and Finish named as the controls. Simon's design pass
+replaces that list, and replacing it here is one edit to four bullets.
+`privacy` is 160 and `troubleshooting` 170, the numbers slice 9's note
+reserved, and both are in the index's page list.
+
+_2026-09-09:_ **the Windows section was walked on the installed product**, on
+12-2's scratch profile against the mock feed, and it corrected four lines. The
+bootstrapper's window opened in our design with no NSIS or MUI2 panel at any
+moment, installed in about 37 s and handed over to the client. **The two
+install lines are drawn under every stage**, not only under the download — the
+section said "while the payload comes down" and now says "under whichever step
+it is at". The flow read **Step 1 of 4** and its four steps were Command
+sandbox, Account, Models and Install Ash, in that order and with the wording
+the section lists; the foot button reads **Next** on a step this computer has
+answered and **Skip** on one it has not, which the section had as Skip alone.
+The Command sandbox step on a machine whose fence is already provisioned draws
+the status line and no **Set up (administrator)**, so the bullet now says it
+states what the sandbox enforces and offers the step where it has not been set
+up. And the uninstaller is `Uninstall Hearthscale.exe`, whose first page is the
+quoted one with **Next >** and **Cancel** — Cancel left the tree whole, and the
+silent run then removed the program folder and the `Path` entry and nothing
+else.
+
+_2026-09-09:_ what the walk confirmed unchanged: `hearthscale` resolved to
+`…\Programs\Hearthscale\bin\hearthscale.cmd` from a PATH rebuilt out of the
+registry, and `hearthscale doctor` printed the daemon, the providers, the
+engine line with its log path, the apps and the connectors — the five things
+`/docs/troubleshooting/` says it prints. The platform's log landed at
+`…\Hearthscale\platform\logs\2026-09\2026-09-09.log` and the engine's at
+`…\Hearthscale\inference\logs\hearthd.log`, both as printed. The market line in
+that log — "nothing here came from the catalogue; the periodic fetch stays off"
+— is `/docs/privacy/`'s catalogue paragraph, observed. `%LOCALAPPDATA%\Hearthscale`
+stood at 612 entries before the run and 612 after it.
+
+_2026-09-09:_ **Help on the Permissions page opened
+`https://hearthscale.com/docs/permissions/`**, read from the system browser's
+own history because `window.hearthscale` is a frozen `contextBridge` object and
+cannot be instrumented from the renderer. On the live host that URL still lands
+on the marketing hero, which is slice 12's block and not a fault. Against the
+locally served `dist` it answers 200, its sidebar lists Privacy, and Privacy is
+its `rel="next"` — so the page the Permissions page raises a question on is one
+click from the page the client opens.
+
+_2026-09-09:_ the Linux section ran under WSL2 Ubuntu 24.04 as far as a
+machine with no desktop session allows. `apt install bubblewrap socat ripgrep`
+resolves all three (they were already the newest versions, and `bwrap`,
+`socat` and `rg` are on the PATH); `apparmor_parser -Q` accepts
+`apps/desktop/linux/hearthscale.apparmor` with exit 0, warning only that the
+WSL2 kernel keeps no cache; `--appimage-mount` put the 0.1.0 AppImage at
+`/tmp/.mount_HearthzrUaC2`, which is the fresh-path-per-run the section's "no
+`ln -s` line" paragraph rests on; and `hearthscale doctor`, run through
+`resources/bin/hearthscale` inside that mount and inside `keyctl session`,
+started and answered "no running daemon was found", which is 10-12's own
+finding about a second shell rather than a fault in the shim. The data root is
+`~/.local/share/hearthscale` with `inference/logs/hearthd.log` in it, exactly
+as `/docs/troubleshooting/` prints it. Nothing was left running or mounted.
+Every macOS string is read from the source that produces it —
+`packages/platform/src/paths.ts`, `apps/desktop/src/main/platform/macos`,
+`apps/inference/hearthd/src/paths.rs`, and 10-10's note for the shim's path
+inside the bundle.
+
+_2026-09-09:_ `/docs/privacy/` carries one paragraph no page had: the engine
+binds an iroh endpoint at every start, and `iroh::endpoint::presets::N0`
+(`hearthd/src/iroh_srv.rs`) is a `PkarrPublisher` and the default relay mode,
+so this computer's endpoint key and addresses are published to a public
+discovery service whether or not anyone approved anything. The platform binds
+none (`apps/desktop/src/main/index.ts` passes `iroh: false`). Saying so is what
+lets the page list every route off the machine instead of claiming there are
+seven.
+
+_2026-09-09:_ found while serving `dist` through `apps/api` and belonging to
+plan 10 slice 9 rather than here: a **relative** `FRONTEND_DIST` serves every
+file but answers 500 on the SPA fallback, because `app.ts:77`'s `sendFile` is
+given a relative path. With an absolute one, `/docs/nonsense/` and
+`/docs/nonsense/index.md` both answer 404 as slice 12 requires. The deployed
+image sets an absolute path, so nothing shipped is wrong.
+
 **11. The build-time link check.** `[agent]`
 Goal: a link the client will ship cannot point at a page or an anchor that does
 not exist, and a page cannot ship without its twin.
@@ -1544,6 +1701,35 @@ Verify: build — green. Rename one anchor in `permissions.md`, build again, and
 confirm the build fails naming the missing anchor; put it back. Delete
 `docs/apps.md` and confirm the build fails naming `concepts.app`; put it back.
 Put a relative link in one source and confirm the build names the file.
+
+_2026-09-09:_ the check is the last block of `scripts/build-docs.mjs`, after
+the schema copy, and it collects every failure into one `broken` list so a
+build reports all of them rather than the first. The map is read at the
+literal path this slice names, through `new URL(…, import.meta.url)`, so the
+script's own location is what resolves it. The three negative runs, each
+undone:
+
+```
+pages.permissions names /docs/permissions/#sandbox, which that page does not carry
+concepts.app names /docs/apps/, which the documentation does not emit
+docs/troubleshooting.md carries the relative path ../permissions/#sandbox
+```
+
+_2026-09-09:_ three things the assertions do that the design does not spell
+out. The relative-path pass reads each page's `body`, which `prerender.js`
+already carries, rather than re-reading `docs/` — every source becomes exactly
+one page, so the two sets are the same set. The `llms.txt` pass resolves a
+link by stripping the site origin and asking the filesystem, and a link that
+is not on that origin fails as loudly as one that is and was not emitted. And
+the anchor test is `id="<row>"` in the emitted HTML, which a heading whose id
+`rehype-slug` derived satisfies as readily as an explicit `{#id}` — the check
+is that a shipped link lands, not how the id was written.
+
+_2026-09-09:_ the deleted-page run must be the whole `build` and not the
+`docs` script alone. `vite build` is what empties `dist`; `build-docs.mjs`
+only writes into it, so a page deleted from `docs/` leaves its directory of
+the previous run behind and the check passes over a tree the next real build
+would not produce.
 
 **12. Publish, and verify on the real host.** `[blocked: the merge to main and
 plan 10's deploy slice]`

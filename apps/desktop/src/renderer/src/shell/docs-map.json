@@ -1,0 +1,16 @@
+{
+  "pages": {
+    "general": { "path": "settings", "rows": [] },
+    "appearance": { "path": "appearance", "rows": [] },
+    "keys": { "path": "keyboard", "rows": [] },
+    "providers": { "path": "models", "rows": ["device"] },
+    "connectors": { "path": "connectors", "rows": ["plugins"] },
+    "permissions": { "path": "permissions", "rows": ["sandbox", "level"] },
+    "schedules": { "path": "schedules", "rows": [] },
+    "market": { "path": "marketplace", "rows": [] },
+    "skills": { "path": "skills", "rows": [] }
+  },
+  "concepts": {
+    "app": { "path": "apps", "rows": [] }
+  }
+}

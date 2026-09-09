@@ -101,8 +101,10 @@ import {
   type PanelState,
 } from './RightPanel.tsx';
 import type { ReviewComment } from '../review.ts';
+import { Onboarding } from './onboarding/Onboarding.tsx';
 import { Sidebar, type DropTarget, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
+import { helpUrl } from './docs.ts';
 import {
   bindingOf,
   comboFromEvent,
@@ -262,6 +264,9 @@ export function Shell() {
     query: string;
     reveal: string | null;
   } | null>(null);
+  /** The first-run flow opens over the shell until this install has seen
+   *  it once; the General page opens it again on demand. */
+  const [onboarding, setOnboarding] = useState(!window.hearthscale.firstRunSeen);
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [harness, setHarness] = useState<SessionHarness | null>(null);
   const lastSettingsPage = useRef('general');
@@ -1120,6 +1125,7 @@ export function Shell() {
       <TitleBar
         accountOpen={menu?.key === 'account' && !menu.closing}
         onAccount={(e) => openMenu('account', e)}
+        onHelp={() => void window.hearthscale.openExternal(helpUrl(settings?.page ?? null, apps))}
         settingsOpen={settings !== null}
         onSettings={() => (settings ? closeSettings() : openSettings())}
       />
@@ -1227,7 +1233,10 @@ export function Shell() {
               flexDirection: 'column',
             }}
           >
-            {settings ? (
+            {/* An app's realm is an operating-system view over this
+                window, so the first-run flow owns the body alone while it
+                is open: what it covers is unmounted rather than hidden. */}
+            {onboarding ? null : settings ? (
               <PlatformEvents.Provider value={subscribeTurn}>
                 <SettingsView
                   page={settings.page}
@@ -1244,6 +1253,10 @@ export function Shell() {
                   onClose={closeSettings}
                   onAppsChanged={() => void listApps().then(setApps)}
                   onConnectorsChanged={refreshConnectors}
+                  onShowOnboarding={() => {
+                    closeSettings();
+                    setOnboarding(true);
+                  }}
                 />
               </PlatformEvents.Provider>
             ) : (
@@ -1522,6 +1535,15 @@ export function Shell() {
             )}
           </div>
         </div>
+
+        {onboarding && (
+          <PlatformEvents.Provider value={subscribeTurn}>
+            <Onboarding
+              onClose={() => setOnboarding(false)}
+              onAppsChanged={() => void listApps().then(setApps)}
+            />
+          </PlatformEvents.Provider>
+        )}
       </div>
 
       {menu?.key === 'app-row' && menuApp && (

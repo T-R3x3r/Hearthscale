@@ -34,7 +34,7 @@ const PHASE_WORDS: Record<string, string> = {
 
 /** The line an install with no connection shows, in place of the reason the
  *  daemon gives for a host it could not reach. */
-const OFFLINE_LINE = 'Hearthscale needs a connection to install this';
+export const OFFLINE_LINE = 'Hearthscale needs a connection to install this';
 
 export function MarketplacePage({
   apps,

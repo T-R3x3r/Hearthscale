@@ -27,7 +27,10 @@ mod product {
     /// Where electron-builder's package installs per user, under
     /// `%LOCALAPPDATA%`.
     pub const PROGRAM: &str = r"Programs\Hearthscale\Hearthscale.exe";
-    pub const STEPS: &[&str] = &[];
+    pub const STEPS: &[&str] = &[
+        r"Hearthscale installs to %LOCALAPPDATA%\Programs\Hearthscale.",
+        r"Its models, conversations and settings stay in %LOCALAPPDATA%\Hearthscale.",
+    ];
 }
 
 #[cfg(feature = "server")]
@@ -39,6 +42,7 @@ mod product {
     pub const PROGRAM: &str = r"Hearthscale Server\hearthscale-server.exe";
     pub const STEPS: &[&str] = &[
         r"Hearthscale Server installs to %LOCALAPPDATA%\Hearthscale Server.",
+        r"Its models and settings stay in %LOCALAPPDATA%\Hearthscale\inference.",
         "This computer lends its models and its compute, reachable only by a device approved in the window this download installs.",
     ];
 }

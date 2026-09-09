@@ -168,25 +168,38 @@ export function SettingsSection({
 }
 
 /** A question mark whose tip carries an explanation a label cannot. Used
- *  where the row's name genuinely does not say enough. @category Settings */
-export function HelpTip({ text }: { text: string }) {
-  return (
-    <span
-      className="hs-tipwrap"
-      style={{
-        position: 'relative',
-        display: 'inline-grid',
-        placeItems: 'center',
-        color: 'var(--dim)',
-        cursor: 'help',
-        verticalAlign: 'middle',
-      }}
-    >
+ *  where the row's name genuinely does not say enough. `onOpen` makes the
+ *  mark a button that takes the reader to the depth behind the tip; the
+ *  package never opens a URL itself. @category Settings */
+export function HelpTip({ text, onOpen }: { text: string; onOpen?: () => void }) {
+  const mark = (
+    <>
       <HelpGlyph size={13} />
       <Tip
         style={{ top: 20, left: -8, whiteSpace: 'normal', width: 'max-content', maxWidth: 340 }}
         title={text}
       />
+    </>
+  );
+  const shape: CSSProperties = {
+    position: 'relative',
+    display: 'inline-grid',
+    placeItems: 'center',
+    color: 'var(--dim)',
+    verticalAlign: 'middle',
+  };
+  return onOpen ? (
+    <button
+      type="button"
+      className="hs-tipwrap"
+      onClick={onOpen}
+      style={{ ...shape, padding: 0, border: 0, background: 'none', cursor: 'pointer' }}
+    >
+      {mark}
+    </button>
+  ) : (
+    <span className="hs-tipwrap" style={{ ...shape, cursor: 'help' }}>
+      {mark}
     </span>
   );
 }
@@ -372,6 +385,7 @@ export function InfoRow({
   title,
   sub,
   help,
+  helpOpen,
   value,
 }: {
   id?: string;
@@ -382,6 +396,8 @@ export function InfoRow({
   sub?: string;
   /** An explanation behind a question mark, for the same case. */
   help?: string;
+  /** The depth behind the question mark, which then takes a click. */
+  helpOpen?: () => void;
   value: ReactNode;
 }) {
   return (
@@ -398,7 +414,7 @@ export function InfoRow({
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>{title}</span>
-          {help && <HelpTip text={help} />}
+          {help && <HelpTip text={help} {...(helpOpen && { onOpen: helpOpen })} />}
         </span>
         {sub && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>{sub}</span>}
       </span>

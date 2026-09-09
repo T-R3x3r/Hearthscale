@@ -8,7 +8,18 @@ import type { ReactNode } from 'react';
 import type { AppCatalogEntry } from '@hearthscale/contract';
 import { UiIcon } from '@hearthscale/ui';
 
-export const CORE_PAGES: { id: string; name: string; icon: ReactNode; group: string }[] = [
+export type CorePageId =
+  | 'general'
+  | 'appearance'
+  | 'keys'
+  | 'providers'
+  | 'permissions'
+  | 'schedules'
+  | 'market'
+  | 'connectors'
+  | 'skills';
+
+export const CORE_PAGES: { id: CorePageId; name: string; icon: ReactNode; group: string }[] = [
   { id: 'general', name: 'General', icon: <UiIcon name="general" />, group: 'General' },
   { id: 'appearance', name: 'Appearance', icon: <UiIcon name="appearance" />, group: 'General' },
   { id: 'keys', name: 'Keybindings', icon: <UiIcon name="keybindings" />, group: 'General' },

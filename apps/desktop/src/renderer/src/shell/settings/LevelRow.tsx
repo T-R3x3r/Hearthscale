@@ -4,20 +4,25 @@
  * words the level actually in force.
  */
 import type { LevelState, PermissionLevel } from '@hearthscale/contract';
-import { PermissionLevelControl, PERMISSION_LEVEL_LABELS } from '@hearthscale/ui';
+import { HelpTip, PermissionLevelControl, PERMISSION_LEVEL_LABELS } from '@hearthscale/ui';
 import { levelOf } from '../../levels.ts';
+
+const HELP = 'How much runs without asking. This covers every app; an app can set its own.';
 
 export function LevelRow({
   app,
   levels,
   enforced,
   onChange,
+  helpOpen,
 }: {
   /** Absent for the global level. */
   app?: string;
   levels: LevelState;
   enforced: boolean;
   onChange: (level: PermissionLevel | null) => void;
+  /** The documentation behind the row, on the one row that offers it. */
+  helpOpen?: () => void;
 }) {
   const { own, inForce } = levelOf(levels, app);
   return (
@@ -27,7 +32,10 @@ export function LevelRow({
       style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 2px' }}
     >
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>Permission level</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>Permission level</span>
+          {helpOpen && <HelpTip text={HELP} onOpen={helpOpen} />}
+        </span>
         <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
           {own === null
             ? `Follows the global level (${PERMISSION_LEVEL_LABELS[inForce]})`

@@ -20,6 +20,7 @@ import type {
   InferenceError,
   LevelState,
   MarketEntry,
+  ModelCatalog,
   PermissionLevel,
   PlatformEvent,
   PlatformHello,
@@ -97,6 +98,11 @@ export const listApps = () => api<AppCatalogEntry[]>('/app');
  *  id scheme, the role defaults and what each app resolves to. The
  *  renderer never opens its own connection to an engine. */
 export const getInferenceModels = () => api<InferenceCatalog>('/inference/models');
+
+/** This computer's engine library: every curated row in every state, and
+ *  the tier this machine's memory earns. The merged catalogue holds only
+ *  what can be run now, so a row still to be downloaded is read here. */
+export const getDeviceModels = () => api<ModelCatalog>('/inference/device');
 
 /** A provider write, answering the daemon's own sentence when it refuses
  *  — a derived record that cannot be removed says so in words. */

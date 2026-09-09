@@ -559,6 +559,18 @@ lands on a page that does not exist.
 
 **Questions first.** None.
 
+*Found while building phase 13, 2026-09-09:* every slice but 11-12 is built.
+12-1 is a **placeholder** step list written beside slice 1 of plan 12 for Simon
+to replace, and 12-2 is built against it and verified on a scratch profile from
+the bootstrapper to a first reply through Ash installed from the Marketplace.
+11-9 and 11-10 lost their blocks when their sibling plans landed, so all nineteen
+pages exist, the link check is on, and the four sentences that still wait on
+07-8 and 07-13 are listed beside 11-9. 11-12 stays blocked on the merge to
+`main`; until it runs, every Help URL and every `?` lands on the marketing
+page. One conflict between plans was resolved in favour of the decided text:
+the daemon's own tier pull on an empty library (01-13) stands and the models
+step shows its progress (note Seven beside 12-2).
+
 ---
 
 ## Within each category

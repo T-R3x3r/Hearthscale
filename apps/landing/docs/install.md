@@ -1,9 +1,14 @@
 ---
 title: Install
-description: How Hearthscale installs, and the versioned Windows package for a machine that cannot run the installer.
+description: Installing Hearthscale on Windows, macOS and Linux, the first run and its steps, where everything is written, and how to uninstall.
 section: Start here
 order: 10
 ---
+
+One download per platform, and it carries everything: the client, the
+platform, the engine that runs the models, and the dashboard that manages
+them. Nothing is fetched from a second place, and nothing else has to be
+installed first except the three Linux programs named below.
 
 ## Windows {#windows}
 
@@ -12,15 +17,59 @@ version:
 
 [https://github.com/T-R3x3r/hearthscale-releases/releases/latest/download/Hearthscale-Setup-x64.exe](https://github.com/T-R3x3r/hearthscale-releases/releases/latest/download/Hearthscale-Setup-x64.exe)
 
-It downloads the release it installs. On a machine that cannot reach the
-release — behind a proxy that blocks it, or offline with the file carried in
-by hand — install the package itself, which carries everything:
+It downloads the release it installs. About a second after you start it a
+Hearthscale window opens with the download already running; it reads the
+release, fetches the package, checks it against the checksum the release
+publishes, installs it behind that window with nobody else's design on screen,
+and closes once the client it installed has a window of its own. A damaged
+download is refused by name and nothing is installed. A download that is cut
+off names what happened and offers **Retry**.
+
+Under whichever step it is at, the window carries the two lines that say where
+everything goes:
+
+```
+Hearthscale installs to %LOCALAPPDATA%\Programs\Hearthscale.
+Its models, conversations and settings stay in %LOCALAPPDATA%\Hearthscale.
+```
+
+There is no folder chooser. Both paths are per-user: nothing is written under
+`Program Files`, and the install asks for no administrator rights.
+
+On a machine that cannot reach the release — behind a proxy that blocks it, or
+offline with the file carried in by hand — install the package itself, which
+carries everything:
 
 ```
 https://github.com/T-R3x3r/hearthscale-releases/releases/download/v<version>/Hearthscale-<version>-x64.exe
 ```
 
 Replace `<version>` with the version you want, for example `0.1.1`.
+
+The installer puts the `hearthscale` command on your account's `Path` and
+broadcasts the change, so the next shell you open resolves it. A shell that was
+already open when you installed does not — that is how Windows hands an
+environment to a process, and opening a new shell is the whole of the fix.
+
+A new version is not installed by hand: the client checks for one, downloads it
+and installs it when you press the buttons. See
+[Updates](/docs/settings/#updates).
+
+### Uninstalling {#windows-uninstall}
+
+Uninstall from Windows Settings, under Installed apps, or run
+`Uninstall Hearthscale.exe` in the program folder. Its first page is headed
+**Your data stays on this computer.** and says:
+
+> Uninstalling removes Hearthscale's program files. It does not touch your
+> sessions, apps, grants, models or settings, which stay in:
+>
+> `%LOCALAPPDATA%\Hearthscale`
+>
+> Delete that folder by hand if you want them gone.
+
+**Cancel** on that page stops the uninstall and leaves everything where it is.
+What **Next** removes is the program folder and the `Path` entry it added.
 
 ## macOS {#macos}
 
@@ -36,12 +85,28 @@ own name in the release that published it:
 https://github.com/T-R3x3r/hearthscale-releases/releases/download/v<version>/Hearthscale-<version>-arm64.dmg
 ```
 
+There is no installer window on macOS, so the whole of the first run happens
+inside the client.
+
 The `hearthscale` command lives inside the application, and nothing puts it on
 your PATH for you. Link it once, from a terminal:
 
 ```
 ln -s "/Applications/Hearthscale.app/Contents/Resources/bin/hearthscale" /usr/local/bin/hearthscale
 ```
+
+### Uninstalling {#macos-uninstall}
+
+Drag Hearthscale from Applications to the bin, and remove the link if you made
+one:
+
+```
+rm /usr/local/bin/hearthscale
+```
+
+Your sessions, apps, grants, models and settings stay in
+`~/Library/Application Support/Hearthscale`. Delete that folder by hand if you
+want them gone.
 
 ## Linux {#linux}
 
@@ -102,6 +167,85 @@ Hearthscale writes no menu entry and no icon: that is `appimaged`'s work, or
 AppImageLauncher's, and either one picks the file up once it is in a folder it
 watches.
 
+**No line here puts `hearthscale` on your PATH.** The command lives inside the
+AppImage, which mounts itself under a fresh path for the length of one run and
+is readable only by the user who started it, so there is nothing stable to link
+to. See [Troubleshooting](/docs/troubleshooting/#command).
+
+### Uninstalling {#linux-uninstall}
+
+Delete the AppImage. That is the program gone.
+
+Two things you put there yourself stay until you remove them: the AppArmor
+profile at `/etc/apparmor.d/hearthscale`, and your sessions, apps, grants,
+models and settings in `~/.local/share/hearthscale`.
+
+## The first run {#first-run}
+
+The first window is the same flow on all three platforms, headed **Welcome to
+Hearthscale** and counting its steps in the corner. **Back** returns to a step,
+and **Finish** at the last one is what records that you have seen it. Close it
+earlier and it opens again next time.
+
+Every step reads what this computer already has, so a step you have done shows
+as done and the button on to the next one reads **Next** instead of **Skip**.
+That is also why every one of them can be done later, in the place it normally
+lives, instead of here.
+
+On Windows the first two lines are the installer's, before the client exists:
+where the program goes, and where your data goes. Then the client opens on:
+
+- **Command sandbox** — Windows only. States what the
+  [sandbox](/docs/permissions/#sandbox) is enforcing and offers the one
+  elevated step where it has not been set up, and says that what runs without
+  asking starts at Manual and is changed in the composer's picker.
+- **Account** — **Create an account**, under one sentence: an account makes it
+  easy to set up remote compute on another computer. Skipping is silent, and
+  nothing local needs one. See [Account](/docs/account/).
+- **Models** — the set of curated models this computer takes and what it comes
+  to, with what is already here marked **On this computer** and **Download**
+  beside what is not.
+- **Install Ash** — one press installs Ash from the
+  [Marketplace](/docs/marketplace/), with whatever comes with it listed under
+  **Installs with it**, and the step ends on Ash's own
+  [enable card](/docs/apps/#enable).
+
+macOS and Linux have no installer window and no sandbox step: there is nothing
+to set up on those platforms, so the step is absent rather than present and
+refusing.
+
+**Show onboarding** on the General settings page runs the whole flow again; see
+[Settings](/docs/settings/#onboarding).
+
+## Where everything is written {#data}
+
+Two places on every platform: the program, and one data folder the program
+never lives inside.
+
+|         | The program                           | Your data                                   |
+| ------- | ------------------------------------- | ------------------------------------------- |
+| Windows | `%LOCALAPPDATA%\Programs\Hearthscale` | `%LOCALAPPDATA%\Hearthscale`                |
+| macOS   | `/Applications/Hearthscale.app`       | `~/Library/Application Support/Hearthscale` |
+| Linux   | the AppImage, wherever you keep it    | `~/.local/share/hearthscale`                |
+
+On Linux the data folder follows `XDG_DATA_HOME` where you have set one, and
+falls back to `~/.local/share`.
+
+One Hearthscale folder is shared by every program of the family, and it has
+four children:
+
+- `platform` — your conversations, the apps you installed and their data, your
+  grants and permission levels, your projects, your schedules, and the log.
+- `inference` — the model library, the engine settings and the engine's own
+  log.
+- `desktop` — the client's own window state.
+- `shared` — what the client and the Hearthscale Server window both read:
+  appearance, themes and plugins.
+
+**No key is in any of them.** The install's own token, the credentials you
+signed connectors in with, and the key of any cloud provider you added go to
+your operating system's keychain, never to a file.
+
 ## Hearthscale Server {#server}
 
 Hearthscale Server is the download for a computer that lends its models and its
@@ -110,11 +254,25 @@ compute and runs no client of its own. The Windows download is
 
 [https://github.com/T-R3x3r/hearthscale-releases/releases/latest/download/Hearthscale-Server-Setup-x64.exe](https://github.com/T-R3x3r/hearthscale-releases/releases/latest/download/Hearthscale-Server-Setup-x64.exe)
 
-It downloads the release it installs. The package behind it, for a machine that
-cannot reach the release, is:
+It downloads the release it installs, in the same window the client's installer
+draws, over three lines instead of two:
+
+```
+Hearthscale Server installs to %LOCALAPPDATA%\Hearthscale Server.
+Its models and settings stay in %LOCALAPPDATA%\Hearthscale\inference.
+This computer lends its models and its compute, reachable only by a device
+approved in the window this download installs.
+```
+
+The package behind it, for a machine that cannot reach the release, is:
 
 ```
 https://github.com/T-R3x3r/hearthscale-releases/releases/download/v<version>/Hearthscale-Server-<version>-x64.exe
 ```
 
 A new version is installed by running the current installer over the old one.
+Hearthscale Server carries no updater of its own.
+
+On macOS it is a disk image and on Linux an AppImage, neither of which has an
+installer window. See [Server](/docs/server/) for what the machine lends, the
+dashboard, and how another computer is approved.

@@ -391,6 +391,49 @@ account step's benefit sentence and its Skip are on the page; the same words rea
 correctly on macOS and Linux, where the client draws every step; the Server list
 is two steps and names neither an account, an app nor a permission level.
 
+_2026-09-09:_ **A placeholder list, so slice 2 could be built. Simon replaces
+it.** This is not the design pass. The order, the copy and the host of each step
+below are a stand-in, written so that the flow exists as something to redraw
+over; the Design section above is untouched and every constraint it states binds
+this list unchanged.
+
+*The client's list — one list, two entry points.*
+
+**1. Where it installs.** The installer host, Windows only. Two lines over plan
+10's install layout, the program folder `%LOCALAPPDATA%\Programs\Hearthscale`
+and the data root `%LOCALAPPDATA%\Hearthscale`, shown while the payload
+downloads, and no chooser: 10-6's note that the `/D=` chooser waits on this
+design pass keeps waiting. macOS and Linux have no such step.
+
+**2. Command sandbox.** The client, Windows only — absent elsewhere, not
+disabled. The Permissions page's own status line and its **Set up
+(administrator)** control, worded as an offer, with one sentence beside them
+saying that the permission level starts at Manual and is changed in the
+composer's picker (Q119). The sentence sets nothing.
+
+**3. Account.** The client. "Create an account" and **Skip**, under the benefit
+sentence "An account makes it easy to set up remote compute on another
+computer." The Skip is silent: no warning, no badge, no second ask. The act is
+the one behind the profile mark (03-5).
+
+**4. Models.** The client. The surveyed tier from `catalog.json` (01-13), each
+row taken by the same **Download** the dashboard and the app's Model row draw,
+through `POST /inference/models/pull` with progress on the `model/residency`
+frame. Nothing is picked silently. With no network, C6's line and **Try again**.
+
+**5. Install Ash.** The client. One press installs the catalogue's first app
+entry and what it `recommends` (07-11) through the Marketplace's own install
+path — with C6's line and **Try again** where there is no connection — and the
+step ends on that app's enable card, drawn exactly as it is drawn outside the
+flow (Q120). Nothing auto-enables.
+
+*The Hearthscale Server download's two steps,* both already drawn by the
+bootstrapper (10-13). **1. Where it installs:** the same two lines as the
+client's step 1, over `%LOCALAPPDATA%\Hearthscale Server` and
+`%LOCALAPPDATA%\Hearthscale\inference`. **2. What the machine lends:** "This
+computer lends its models and its compute, reachable only by a device approved
+in the window this download installs."
+
 **2. The flow, built in both hosts. — [blocked: 12-1, Simon's design pass]**
 *Goal:* a Windows download opens our own window in about a second and never shows
 chrome we did not draw, and the installed client's first window continues the
@@ -431,6 +474,55 @@ Simon's, from the DMG on his own machine, and he reports what differs; nothing
 here waits for it. Then the Server download on the same Windows machine: its two steps in
 the same window as the client's, the dashboard on screen when the bootstrapper
 exits, and no bundler panel at any moment.
+
+_2026-09-09:_ **Built against the placeholder list above, and against nothing
+else.** What the flow is made of, and the seven things this slice settled.
+
+**One,** the two hosts share the step surface the crate already owns: the
+installer's steps are `product::STEPS` in `apps/installer/src/main.rs`, one
+renderer draws them for both builds, and the client's step 1 is the two install
+lines added there. The installer's mechanics are untouched.
+
+**Two,** the client's flow is `shell/onboarding/Onboarding.tsx`, one component
+tree drawn over the shell's body in the window plate the settings mode draws in,
+opened and closed from `Shell.tsx` exactly as that mode is. Its steps are built
+from live state at every render, so a step answered anywhere else in the product
+reads as done here.
+
+**Three,** the one fact is `onboarding.json` in the machine-shared client
+directory, `{ "seen": true }`, read by the preload at boot and written only by
+**Finish**. Closing the flow before its end writes nothing, so a quit halfway
+reopens it; the General page's **Show onboarding** row (Q118) opens it again and
+writes nothing of its own.
+
+**Four,** C3 is met by extraction rather than by copying: `SandboxCard` and
+`EnableCard` are lifted out of the Permissions page and the app's page, and the
+flow renders those same components. The Marketplace's offline line is exported
+from that page and used unchanged in both steps that need it.
+
+**Five,** the client could not read what a download would add, so the platform
+relays the engine's own library at `GET /inference/device`. The merged catalogue
+`GET /inference/models` answers only what can be run now; the engine's document
+carries every curated row in every state, and the download the step presses is
+the same `POST /inference/models/pull`.
+
+**Six,** the tier's *membership* is not on the wire. `GET /control/models`
+carries the tier's name and its byte total, and the ids the tier holds stay
+inside the daemon (`state.rs`'s `tier_rows`). The models step therefore names the
+tier and its total and lists every curated row this machine's engines can pull —
+on a mid-tier machine with an image engine, one row more than the tier. Making
+it exact is a field on the engine's catalogue document, which plan 01 owns.
+
+**Seven.** The daemon downloads the tier by itself when the library is empty
+(`hearthd/src/daemon.rs`), which 01-13 decided and its Verify line states — "a
+scratch profile first run reaches a first reply without a manual step". The
+groundwork sentence above, "a fresh install downloads nothing until a person
+presses (slice 5)", reads slice 5 as more than it says: what slice 5 deleted was
+the unconditional download, "until slice 13's tiers exist". **Resolved
+2026-09-09: the daemon's pull stands, and the models step shows it** — the step
+reads live state, draws the tier's progress where the daemon has already started
+it and offers **Download** for a row that is absent, and the design pass may
+change either.
 
 ---
 

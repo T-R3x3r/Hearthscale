@@ -172,11 +172,13 @@ function UpdateMark({ updates }: { updates: ReturnType<typeof useUpdates> }) {
 export function TitleBar({
   accountOpen,
   onAccount,
+  onHelp,
   settingsOpen,
   onSettings,
 }: {
   accountOpen: boolean;
   onAccount: (e: ReactMouseEvent<HTMLElement>) => void;
+  onHelp: () => void;
   settingsOpen: boolean;
   onSettings: () => void;
 }) {
@@ -224,7 +226,7 @@ export function TitleBar({
           path is a unit shorter than the hexagon's, so its box is a unit
           larger and drops by half that unit, putting its ink on the same top
           and bottom as the settings mark. */}
-      <UtilityButton label="Help">
+      <UtilityButton label="Help" onClick={onHelp}>
         <HelpGlyph size={20} />
       </UtilityButton>
       <UtilityButton label="Profile" active={accountOpen} onClick={onAccount}>

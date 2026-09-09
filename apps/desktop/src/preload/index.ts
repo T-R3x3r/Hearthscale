@@ -5,7 +5,7 @@
  * and keybinding controls the settings surface needs. Everything else the
  * renderer does goes over that HTTP API, exactly like every other surface.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
@@ -64,6 +64,20 @@ const worn = (prefs: Appearance): WornAppearance => ({
   icons: prefs.icons ? readIconSet([iconsDir], themeDirs, prefs.icons) : null,
   font: prefs.font ? readFontSet(fontDirs, themeDirs, prefs.font) : null,
 });
+
+/** The one thing the first-run flow writes. Every step of it asks the
+ *  product what is true, so this file holds no step and no refusal — only
+ *  that the flow has been walked through once on this machine. */
+const firstRunFile = join(sharedDir, 'onboarding.json');
+
+function firstRunSeen(): boolean {
+  try {
+    const held = JSON.parse(readFileSync(firstRunFile, 'utf8')) as { seen?: unknown };
+    return held.seen === true;
+  } catch {
+    return false;
+  }
+}
 
 interface OverlayGeometry {
   getTitlebarAreaRect: () => DOMRect;
@@ -261,6 +275,13 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** The interface size: Chromium's page zoom. */
   setZoom: (factor: number): void => webFrame.setZoomFactor(factor),
   zoomFactor: (): number => webFrame.getZoomFactor(),
+  /** Whether the first-run flow has reached its end on this machine, as
+   *  the file holds it at boot. */
+  firstRunSeen: firstRunSeen(),
+  /** Written when the flow ends, and never anywhere else. */
+  markFirstRunSeen: (): void => {
+    writeFileSync(firstRunFile, JSON.stringify({ seen: true }, null, 2));
+  },
   /** The keybinding overrides as the file holds them at boot. */
   keybindings: readKeybindings(sharedDir),
   /** Writes the whole override map; the renderer applies it in place. */

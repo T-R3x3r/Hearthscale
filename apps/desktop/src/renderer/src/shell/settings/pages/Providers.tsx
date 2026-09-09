@@ -34,6 +34,7 @@ import {
   type ProviderDraft,
 } from '../../../api.ts';
 import { usePlatformEvent } from '../../../events.ts';
+import { docsUrl } from '../../docs.ts';
 
 const STATUS_WORDS: Record<ProviderStatus['status'], string> = {
   ready: 'Ready',
@@ -256,6 +257,8 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
       <InfoRow
         id="device"
         title="This device"
+        help="The models this computer runs itself, and what a turn uses when an app asks for a kind of model instead of naming one."
+        helpOpen={() => void window.hearthscale.openExternal(docsUrl('providers', 'device'))}
         value={device ? value(device) : 'Not reachable'}
         {...(sub && { sub })}
       />

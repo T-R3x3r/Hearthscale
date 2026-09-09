@@ -64,6 +64,7 @@
  *   DELETE /provider/:id           removes a record the user created; refused for a derived one
  *   POST /provider/:id/check       re-probes now
  *   GET  /inference/models         the merged catalogue: providers, cards, roles, apps
+ *   GET  /inference/device         this computer's engine library: every row, downloaded or not
  *   POST /inference/models/pull    { model } — starts a download on this machine
  *   PUT  /inference/role/:role     { model } — a role default; null clears `chat`
  *   PUT  /inference/app/:appId/model  { model } — one app's own card; null is automatic
@@ -477,6 +478,12 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       ),
     ),
   );
+
+  // This computer's engine library as the engine itself holds it: every
+  // curated row in every state, and the tier this machine's memory earns.
+  // The merged catalogue above answers only what can be run now, so a row
+  // a download would add is read here.
+  app.get('/inference/device', () => relay('/control/models'));
 
   // The provider records themselves, without the cards they serve: the
   // rows the Providers page draws, and the four writes it makes. A key

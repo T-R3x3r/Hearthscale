@@ -40,6 +40,7 @@ export function SettingsView(props: {
   onClose: () => void;
   onAppsChanged: () => void;
   onConnectorsChanged: () => void;
+  onShowOnboarding: () => void;
 }) {
   const keyOverrides = useKeybindingOverrides();
   const sidebarCombo = bindingOf('sidebar.toggle', keyOverrides);
@@ -150,7 +151,7 @@ export function SettingsView(props: {
       ))}
     </>
   ) : props.page === 'general' ? (
-    <GeneralPage />
+    <GeneralPage onShowOnboarding={props.onShowOnboarding} />
   ) : props.page === 'appearance' ? (
     <AppearancePage />
   ) : props.page === 'keys' ? (

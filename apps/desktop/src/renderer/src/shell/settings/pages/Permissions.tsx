@@ -17,6 +17,7 @@ import {
   ShellConfirm,
   TrashGlyph,
 } from '@hearthscale/ui';
+import { docsUrl } from '../../docs.ts';
 import { formatBytes } from '../format.ts';
 import {
   createGrant,
@@ -33,6 +34,7 @@ import { sandboxEnforced, useLevels } from '../../../levels.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { GrantGroups } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
+import { SandboxCard } from '../SandboxCard.tsx';
 
 export function PermissionsPage({ reveal }: { reveal: string | null }) {
   const { levels, set } = useLevels(useContext(PlatformEvents));
@@ -40,8 +42,6 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
   const [picking, setPicking] = useState(false);
   const [granted, setGranted] = useState(0);
   const [sandbox, setSandbox] = useState<SandboxCapabilities | null>(null);
-  const [setupBusy, setSetupBusy] = useState(false);
-  const [setupNote, setSetupNote] = useState<string | null>(null);
 
   const refresh = () => {
     void listApps().then((catalog) =>
@@ -54,53 +54,26 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
   useEffect(refresh, []);
 
   const enforced = sandboxEnforced(sandbox);
-  const runSetup = async () => {
-    setSetupBusy(true);
-    const outcome = await window.hearthscale.sandboxSetup();
-    setSetupNote(outcome.status);
-    setSetupBusy(false);
-    refresh();
-  };
 
   return (
     <>
       <SettingsTitle title="Permissions" />
       <SettingsSection first>The sandbox</SettingsSection>
       {sandbox && (
-        <div
-          className="hs-setrow"
-          data-row="sandbox"
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6,
-            padding: '10px 2px 14px',
-          }}
-        >
-          <span style={{ fontSize: 'var(--fs-row)', color: 'var(--text)' }}>{sandbox.status}</span>
-          {/* The elevated step provisions the Windows sandbox account and
-              its network fence; no other platform has one, so elsewhere the
-              status sentence — which names the missing program — is the
-              whole row. */}
-          {!enforced && window.hearthscale.platform === 'win32' && (
-            <SettingsButton
-              strong
-              label={setupBusy ? 'Waiting for the administrator prompt…' : 'Set up (administrator)'}
-              onClick={() => {
-                if (!setupBusy) void runSetup();
-              }}
-            />
-          )}
-          {setupNote && (
-            <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)' }}>
-              {setupNote} A restart of Hearthscale applies it.
-            </span>
-          )}
-        </div>
+        <SandboxCard
+          sandbox={sandbox}
+          onSetUp={refresh}
+          helpOpen={() => void window.hearthscale.openExternal(docsUrl('permissions', 'sandbox'))}
+        />
       )}
 
       {levels && (
-        <LevelRow levels={levels} enforced={enforced} onChange={(l) => set(undefined, l)} />
+        <LevelRow
+          levels={levels}
+          enforced={enforced}
+          onChange={(l) => set(undefined, l)}
+          helpOpen={() => void window.hearthscale.openExternal(docsUrl('permissions', 'level'))}
+        />
       )}
 
       <SettingsSection>
