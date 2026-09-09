@@ -524,6 +524,51 @@ reads live state, draws the tier's progress where the daemon has already started
 it and offers **Download** for a row that is absent, and the design pass may
 change either.
 
+_2026-09-09, later:_ **Simon looked at the built flow and directed a change.**
+His decision, and what it changed.
+
+**One, onboarding is a popup, not a takeover.** The flow no longer replaces the
+shell body. It is a centred card of roughly 800 px over a dimmed backdrop, drawn
+over the shell: an optional picture band at the top — full width, a dark plate
+with the image inside — a close mark at the top right, a large centred title, a
+one-line subtitle under it, the card's content, and a foot with **Back** at the
+left (absent on the first card), the page dots in the middle and **Next** at the
+right, which reads **Done** on the last card. Escape and a click on the backdrop
+close it. The shell's body stays mounted underneath; only an app's realm comes
+down while a card is open, because a realm is an operating-system view above the
+page.
+
+**Two, it is one general mechanism and not a first-run special case.** A
+*sequence* is a list of cards. The client's first run is one sequence. **An app
+declares its own sequence in its manifest** — for a newly installed app, a new
+version or a new feature. It is shown once after the app is first enabled, again
+whenever the sequence's `version` rises, and on demand from the app's own
+settings page. Every card can carry a picture, text, rows, and a live act such as
+a download button.
+
+**Three, the installer keeps drawing its steps and takes the same component**, so
+both hosts and every app draw one shape (C4).
+
+*What changed.* `Walkthrough` in `packages/ui` is that one shape, with the
+`hs-walk*` class family, in `CLASSES.md` and `.design-sync/config.json` beside
+the other components. `packages/contract`'s app manifest gains
+`onboarding: { version, cards }`, where a card's `image` is a file inside the
+app's own folder served by the route that already serves its icon, a row's `icon`
+is a name from the mark list a tool declaration already draws from, and
+`download` is a catalogue row pulled through `POST /inference/models/pull` and
+drawn with the same row and progress a settings offer draws;
+`packages/app-sdk/app.schema.json` follows it, and `examples/coding-app` carries a
+two-card sequence with a picture of its own, so the capability has a real
+consumer. `<shared>/onboarding.json` becomes one record keyed by sequence —
+`{ "client": true, "<appId>": <version> }` — written only when a sequence is
+finished with **Done**; the preload's `firstRunSeen` and `markFirstRunSeen` are
+deleted. `shell/onboarding/Onboarding.tsx` is the host of both sequences, the
+General page's row and a **Show introduction** row on an app's own page re-open
+them, and the installer's `product::STEPS` becomes a list of cards its renderer
+feeds to the same component while the mechanics, untouched, advance the index.
+C2 is unchanged: every card still reads live state, and closing a sequence early
+writes nothing.
+
 ---
 
 ## Open questions for Simon

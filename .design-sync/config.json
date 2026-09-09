@@ -199,6 +199,7 @@
     "UnknownPart": "src/UnknownPart.tsx",
     "UnpairIcon": "src/icons.tsx",
     "UpdateGlyph": "src/shell-icons.tsx",
+    "Walkthrough": "src/Walkthrough.tsx",
     "WebSearchCard": "src/WebSearchCard.tsx",
     "WinCloseGlyph": "src/shell-icons.tsx",
     "WinMaxGlyph": "src/shell-icons.tsx",
@@ -319,6 +320,11 @@
       "cardMode": "single",
       "primaryStory": "Settings",
       "viewport": "420x680"
+    },
+    "Walkthrough": {
+      "cardMode": "single",
+      "primaryStory": "Rows",
+      "viewport": "640x700"
     }
   },
   "readmeHeader": ".design-sync/conventions.md"

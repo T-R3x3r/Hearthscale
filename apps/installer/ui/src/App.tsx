@@ -1,16 +1,25 @@
 /**
- * The installer's one screen: the client's glass frame around the payload's
- * progress. The crate runs the install and emits a `step` for every stage
- * it enters; the last one it can emit is a failure the window names. The
- * run is the crate's, so a window that opens — or reopens, after WebView2
- * has reclaimed it — reads the step it has reached and follows from there.
- * The product's name and the list it walks through come from the crate too:
- * one renderer serves both downloads.
+ * The installer's window: the client's glass frame around the walkthrough
+ * every host of this flow draws. The crate runs the install and emits a
+ * `step` for every stage it enters; the last one it can emit is a failure
+ * the first card names. The run is the crate's, so a window that opens —
+ * or reopens, after WebView2 has reclaimed it — reads the step it has
+ * reached and follows from there, and the run, not a press, decides which
+ * card is on screen. The product's name and the cards after the first come
+ * from the crate too: one renderer serves both downloads.
  */
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
-import { HearthPulse, ProgressGlyph, RetryGlyph, SettingsButton } from '@hearthscale/ui';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import {
+  HearthPulse,
+  ProgressGlyph,
+  RetryGlyph,
+  SettingsButton,
+  Walkthrough,
+  type WalkthroughCard,
+} from '@hearthscale/ui';
 import { TitleBar } from './TitleBar.tsx';
 
 type Step =
@@ -21,10 +30,11 @@ type Step =
   | { stage: 'starting' }
   | { stage: 'failed'; message: string; retry: boolean };
 
-/** The name on screen, and the steps this download walks through. */
+/** The name on screen, and the cards this download walks through after the
+ *  one the run itself draws. */
 interface Product {
   name: string;
-  steps: string[];
+  steps: { title: string; text: string }[];
 }
 
 const labels = (name: string): Record<Exclude<Step['stage'], 'failed'>, string> => ({
@@ -40,6 +50,7 @@ const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
 export function App() {
   const [step, setStep] = useState<Step>({ stage: 'resolving' });
   const [product, setProduct] = useState<Product | null>(null);
+  const [index, setIndex] = useState(0);
 
   useEffect(() => {
     void invoke<Product>('product').then(setProduct);
@@ -58,6 +69,56 @@ export function App() {
       });
     return () => void stop.then((unlisten) => unlisten());
   }, []);
+
+  // The payload comes down while the list is read: the window turns to the
+  // list once the download is running, and back to the run's own card for
+  // every stage that is not it.
+  useEffect(() => setIndex(step.stage === 'downloading' ? 1 : 0), [step.stage]);
+
+  const close = () => void getCurrentWindow().close();
+
+  const cards: WalkthroughCard[] = product
+    ? [
+        {
+          image:
+            step.stage === 'downloading' ? (
+              <ProgressGlyph
+                eighth={Math.max(1, Math.ceil((step.received / step.total) * 8))}
+                size={64}
+                style={{ color: 'var(--accent)' }}
+              />
+            ) : (
+              <HearthPulse state="thinking" size={64} />
+            ),
+          title: step.stage === 'failed' ? 'The install stopped' : labels(product.name)[step.stage],
+          ...(step.stage === 'failed' && { text: step.message }),
+          ...(step.stage === 'downloading' && {
+            text: `${megabytes(step.received)} of ${megabytes(step.total)} MB`,
+          }),
+          ...(step.stage === 'failed' &&
+            step.retry && {
+              body: (
+                <div style={{ padding: '14px 2px 0' }}>
+                  <SettingsButton
+                    label="Retry"
+                    strong
+                    icon={<RetryGlyph size={14} />}
+                    onClick={() => void invoke('begin')}
+                  />
+                </div>
+              ),
+            }),
+        },
+        ...product.steps.map((card, n) => ({
+          title: card.title,
+          text: card.text,
+          // The last card ends the window, and only once the run has
+          // handed over: until then there is nothing to end.
+          ...(n === product.steps.length - 1 &&
+            step.stage !== 'starting' && { nextDisabled: true }),
+        })),
+      ]
+    : [];
 
   return (
     <div
@@ -109,82 +170,23 @@ export function App() {
         }}
       />
 
-      <TitleBar />
-
-      <div
-        style={{
-          position: 'relative',
-          flex: 1,
-          minHeight: 0,
-          display: 'grid',
-          placeItems: 'center',
-          padding: '0 44px 42px',
-          textAlign: 'center',
-        }}
-      >
-        {!product ? null : step.stage === 'failed' ? (
-          <div style={{ display: 'grid', justifyItems: 'center', gap: 14 }}>
-            <span style={{ fontSize: 'var(--fs-lead)', color: 'var(--bad)' }}>{step.message}</span>
-            {step.retry && (
-              <SettingsButton
-                label="Retry"
-                strong
-                icon={<RetryGlyph size={14} />}
-                onClick={() => void invoke('begin')}
-              />
-            )}
-          </div>
-        ) : (
-          <div style={{ display: 'grid', justifyItems: 'center', gap: 12 }}>
-            {step.stage === 'downloading' ? (
-              <ProgressGlyph
-                eighth={Math.max(1, Math.ceil((step.received / step.total) * 8))}
-                size={30}
-                style={{ color: 'var(--accent)' }}
-              />
-            ) : (
-              <HearthPulse state="thinking" size={30} />
-            )}
-            <span
-              style={{
-                fontSize: 'var(--fs-lead)',
-                fontWeight: 'var(--fw-strong)',
-                color: 'var(--text)',
-              }}
-            >
-              {labels(product.name)[step.stage]}
-            </span>
-            {step.stage === 'downloading' && (
-              <span
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: 'var(--fs-mono-xs)',
-                  color: 'var(--dim)',
-                }}
-              >
-                {megabytes(step.received)} of {megabytes(step.total)} MB
-              </span>
-            )}
-            {product.steps.length > 0 && (
-              <div
-                style={{
-                  display: 'grid',
-                  gap: 8,
-                  marginTop: 6,
-                  textAlign: 'left',
-                  fontSize: 'var(--fs-sm)',
-                  lineHeight: 1.45,
-                  color: 'var(--dim)',
-                }}
-              >
-                {product.steps.map((line) => (
-                  <span key={line}>{line}</span>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+      {/* Above the walkthrough: WebView2 draws no caption of its own, so
+          the bar the page draws is the only way to move or close this
+          window. */}
+      <div style={{ position: 'relative', zIndex: 95 }}>
+        <TitleBar />
       </div>
+
+      {cards.length > 0 && (
+        <Walkthrough
+          cards={cards}
+          index={index}
+          onIndex={setIndex}
+          onClose={close}
+          onDone={close}
+          doneLabel="Close"
+        />
+      )}
     </div>
   );
 }

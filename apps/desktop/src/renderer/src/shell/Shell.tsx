@@ -89,7 +89,7 @@ import { previewKind } from '../artifacts.ts';
 import { baseName } from '../fileIcons.tsx';
 import { levelOf, useLevels } from '../levels.ts';
 import { AccountMenu } from './AccountMenu.tsx';
-import { AppMainView } from './AppMainView.tsx';
+import { AppMainView, RealmsShown } from './AppMainView.tsx';
 import { useBrowserDriver } from '../browserDriver.tsx';
 import { ChatView, type TerminalQuote } from './ChatView.tsx';
 import {
@@ -101,7 +101,7 @@ import {
   type PanelState,
 } from './RightPanel.tsx';
 import type { ReviewComment } from '../review.ts';
-import { Onboarding } from './onboarding/Onboarding.tsx';
+import { AppOnboarding, ClientOnboarding } from './onboarding/Onboarding.tsx';
 import { Sidebar, type DropTarget, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
 import { helpUrl } from './docs.ts';
@@ -264,9 +264,15 @@ export function Shell() {
     query: string;
     reveal: string | null;
   } | null>(null);
-  /** The first-run flow opens over the shell until this install has seen
-   *  it once; the General page opens it again on demand. */
-  const [onboarding, setOnboarding] = useState(!window.hearthscale.firstRunSeen);
+  /** The walkthrough on screen, and nothing else while one is: the
+   *  client's own first run until this install has finished it, an app's
+   *  introduction, and either one again on demand from settings. */
+  const [walk, setWalk] = useState<{ app: string | null } | null>(
+    window.hearthscale.onboardingSeen().client === true ? null : { app: null },
+  );
+  /** An app whose introduction was closed before its end: it is offered
+   *  again at the next start, not again in this one. */
+  const introDismissed = useRef(new Set<string>());
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [harness, setHarness] = useState<SessionHarness | null>(null);
   const lastSettingsPage = useRef('general');
@@ -1067,354 +1073,237 @@ export function Shell() {
     return s.id;
   };
 
+  // An enabled app's introduction, from the catalogue as it stands: the
+  // first press after its enable card shows it, and a version the manifest
+  // raises shows the new one. The client's own first run comes first, and
+  // one walkthrough is on screen at a time.
+  useEffect(() => {
+    if (walk) return;
+    const seen = window.hearthscale.onboardingSeen();
+    if (seen.client !== true) return;
+    const app = apps.find(
+      (a) =>
+        a.state === 'enabled' &&
+        a.manifest.onboarding !== undefined &&
+        !introDismissed.current.has(a.manifest.id) &&
+        Number(seen[a.manifest.id] ?? -1) < a.manifest.onboarding.version,
+    );
+    if (app) setWalk({ app: app.manifest.id });
+  }, [apps, walk]);
+
+  const closeWalk = () => {
+    if (walk?.app) introDismissed.current.add(walk.app);
+    setWalk(null);
+  };
+  const walkApp = walk?.app ? (apps.find((a) => a.manifest.id === walk.app) ?? null) : null;
+
   return (
-    <div
-      className="hs-shell"
-      data-collapsed={collapsed ? 'true' : 'false'}
-      data-rdrag={rdrag ? 'true' : 'false'}
-      data-sdrag={sdrag ? 'true' : 'false'}
-      data-vswitch={vswitch ? 'true' : 'false'}
-      onClick={closeMenus}
-      style={{
-        position: 'relative',
-        height: '100vh',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-      }}
-    >
+    <RealmsShown.Provider value={walk === null}>
       <div
+        className="hs-shell"
+        data-collapsed={collapsed ? 'true' : 'false'}
+        data-rdrag={rdrag ? 'true' : 'false'}
+        data-sdrag={sdrag ? 'true' : 'false'}
+        data-vswitch={vswitch ? 'true' : 'false'}
+        onClick={closeMenus}
         style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          background: 'var(--fadeL)',
+          position: 'relative',
+          height: '100vh',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
         }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          background: 'var(--glass)',
-          backdropFilter: 'var(--blur-sheet)',
-          WebkitBackdropFilter: 'var(--blur-sheet)',
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          background: 'var(--gloss)',
-          boxShadow: 'inset 0 1px 0 var(--glossline)',
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          zIndex: 90,
-          opacity: 'var(--grain)' as unknown as number,
-          backgroundImage: 'var(--grain-image)',
-          backgroundSize: '140px 140px',
-        }}
-      />
-
-      <TitleBar
-        accountOpen={menu?.key === 'account' && !menu.closing}
-        onAccount={(e) => openMenu('account', e)}
-        onHelp={() => void window.hearthscale.openExternal(helpUrl(settings?.page ?? null, apps))}
-        settingsOpen={settings !== null}
-        onSettings={() => (settings ? closeSettings() : openSettings())}
-      />
-
-      <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
+      >
         <div
-          className="hs-side"
-          style={{ flex: 'none', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
-        >
-          {settings ? (
-            <SettingsNav
-              collapsed={collapsed}
-              apps={apps}
-              page={settings.page}
-              query={settings.query}
-              visiblePages={settingsPages}
-              onPage={setSettingsPage}
-              onQuery={setSettingsQuery}
-              onBack={closeSettings}
-            />
-          ) : (
-            <Sidebar
-              collapsed={collapsed}
-              apps={shellApps}
-              sessions={sessions}
-              markOf={markOf}
-              selectedSession={selSession}
-              selected={selected}
-              onSessionClick={clickSession}
-              onSelectRow={selectOnly}
-              onDragging={setSdrag}
-              onDrop={(ids, target) => void dropSessions(ids, target)}
-              onSelectionMove={(appId, e) => {
-                setMenuMoveApp(appId);
-                openMenu('move', e);
-              }}
-              onSelectionArchive={archiveSelection}
-              onSelectionDelete={() => setDeleting(selectedIds())}
-              running={running}
-              unread={unread}
-              renaming={renaming}
-              onRename={(id, title) => {
-                setRenaming(null);
-                if (title.trim()) void patchSession(id, { title: title.trim() });
-              }}
-              onRenameCancel={() => setRenaming(null)}
-              onPin={(id, pinned) => void patchSession(id, { pinned })}
-              selectedApp={selAppId}
-              openLists={openLists}
-              projects={projects}
-              openProjects={openProjects}
-              menuProject={menuProject}
-              onToggleProject={(id) => setOpenProjects((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
-              onAppPlus={(id, e) => {
-                setMenuApp(id);
-                openMenu('app-plus', e);
-              }}
-              onProjectMenu={(id, e) => {
-                setMenuProject(id);
-                openMenu('project', e);
-              }}
-              renamingProject={renamingProject}
-              onRenameProject={(id, name) => {
-                setRenamingProject(null);
-                void patchProject(id, { name });
-              }}
-              onRenameProjectCancel={() => setRenamingProject(null)}
-              creatingProject={creatingProject}
-              onCreateProject={(app, name) => {
-                setCreatingProject(null);
-                void createProject(app, name).then((p) =>
-                  setOpenProjects((m) => ({ ...m, [p.id]: true })),
-                );
-              }}
-              onCreateProjectCancel={() => setCreatingProject(null)}
-              onMarketplace={() => openSettings('market')}
-              menuApp={menuApp}
-              menuSession={menuSession}
-              onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
-              onOpenApp={openApp}
-              onNewSession={newSession}
-              onAppMenu={(id, e) => {
-                setMenuApp(id);
-                openMenu('app-row', e);
-              }}
-              onSessionMenu={(id, e) => {
-                setMenuSession(id);
-                openMenu('session', e);
-              }}
-            />
-          )}
-        </div>
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            background: 'var(--fadeL)',
+          }}
+        />
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            background: 'var(--glass)',
+            backdropFilter: 'var(--blur-sheet)',
+            WebkitBackdropFilter: 'var(--blur-sheet)',
+          }}
+        />
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            background: 'var(--gloss)',
+            boxShadow: 'inset 0 1px 0 var(--glossline)',
+          }}
+        />
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            zIndex: 90,
+            opacity: 'var(--grain)' as unknown as number,
+            backgroundImage: 'var(--grain-image)',
+            backgroundSize: '140px 140px',
+          }}
+        />
 
-        <div style={{ position: 'relative', flex: 1, minWidth: 0, padding: '0 6px 6px 4px' }}>
+        <TitleBar
+          accountOpen={menu?.key === 'account' && !menu.closing}
+          onAccount={(e) => openMenu('account', e)}
+          onHelp={() => void window.hearthscale.openExternal(helpUrl(settings?.page ?? null, apps))}
+          settingsOpen={settings !== null}
+          onSettings={() => (settings ? closeSettings() : openSettings())}
+        />
+
+        <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
           <div
-            style={{
-              position: 'relative',
-              height: '100%',
-              borderRadius: 'var(--r-card)',
-              background: 'color-mix(in srgb, var(--win) calc(var(--wino) * 100%), transparent)',
-              border: 'var(--bw) solid var(--winb)',
-              boxShadow: 'var(--wshadow)',
-              overflow: 'hidden',
-              display: 'flex',
-              flexDirection: 'column',
-            }}
+            className="hs-side"
+            style={{ flex: 'none', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
           >
-            {/* An app's realm is an operating-system view over this
-                window, so the first-run flow owns the body alone while it
-                is open: what it covers is unmounted rather than hidden. */}
-            {onboarding ? null : settings ? (
-              <PlatformEvents.Provider value={subscribeTurn}>
-                <SettingsView
-                  page={settings.page}
-                  query={settings.query}
-                  reveal={settings.reveal}
-                  hits={settingsHits}
-                  apps={apps}
-                  connectors={connectors}
-                  catalog={catalog}
-                  collapsed={collapsed}
-                  onToggleCollapsed={() => setCollapsed((c) => !c)}
-                  onPage={setSettingsPage}
-                  onQuery={setSettingsQuery}
-                  onClose={closeSettings}
-                  onAppsChanged={() => void listApps().then(setApps)}
-                  onConnectorsChanged={refreshConnectors}
-                  onShowOnboarding={() => {
-                    closeSettings();
-                    setOnboarding(true);
-                  }}
-                />
-              </PlatformEvents.Provider>
+            {settings ? (
+              <SettingsNav
+                collapsed={collapsed}
+                apps={apps}
+                page={settings.page}
+                query={settings.query}
+                visiblePages={settingsPages}
+                onPage={setSettingsPage}
+                onQuery={setSettingsQuery}
+                onBack={closeSettings}
+              />
             ) : (
-              <>
-                <div
-                  style={{
-                    position: 'relative',
-                    zIndex: 20,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    height: 46,
-                    flex: 'none',
-                    padding: '0 12px 0 8px',
-                    borderBottom: 'var(--bw) solid var(--line)',
-                  }}
-                >
-                  <span
-                    className="hs-tipwrap hs-hovmut"
-                    onClick={() => setCollapsed((c) => !c)}
-                    style={{
-                      position: 'relative',
-                      display: 'grid',
-                      placeItems: 'center',
-                      width: 30,
-                      height: 30,
-                      borderRadius: 'var(--r-ctl)',
-                      color: 'var(--dim)',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
-                    <Tip
-                      style={{ top: 34, left: 0 }}
-                      title="Toggle sidebar"
-                      chip={keyChip('sidebar.toggle')}
-                    />
-                  </span>
+              <Sidebar
+                collapsed={collapsed}
+                apps={shellApps}
+                sessions={sessions}
+                markOf={markOf}
+                selectedSession={selSession}
+                selected={selected}
+                onSessionClick={clickSession}
+                onSelectRow={selectOnly}
+                onDragging={setSdrag}
+                onDrop={(ids, target) => void dropSessions(ids, target)}
+                onSelectionMove={(appId, e) => {
+                  setMenuMoveApp(appId);
+                  openMenu('move', e);
+                }}
+                onSelectionArchive={archiveSelection}
+                onSelectionDelete={() => setDeleting(selectedIds())}
+                running={running}
+                unread={unread}
+                renaming={renaming}
+                onRename={(id, title) => {
+                  setRenaming(null);
+                  if (title.trim()) void patchSession(id, { title: title.trim() });
+                }}
+                onRenameCancel={() => setRenaming(null)}
+                onPin={(id, pinned) => void patchSession(id, { pinned })}
+                selectedApp={selAppId}
+                openLists={openLists}
+                projects={projects}
+                openProjects={openProjects}
+                menuProject={menuProject}
+                onToggleProject={(id) =>
+                  setOpenProjects((m) => ({ ...m, [id]: !(m[id] ?? false) }))
+                }
+                onAppPlus={(id, e) => {
+                  setMenuApp(id);
+                  openMenu('app-plus', e);
+                }}
+                onProjectMenu={(id, e) => {
+                  setMenuProject(id);
+                  openMenu('project', e);
+                }}
+                renamingProject={renamingProject}
+                onRenameProject={(id, name) => {
+                  setRenamingProject(null);
+                  void patchProject(id, { name });
+                }}
+                onRenameProjectCancel={() => setRenamingProject(null)}
+                creatingProject={creatingProject}
+                onCreateProject={(app, name) => {
+                  setCreatingProject(null);
+                  void createProject(app, name).then((p) =>
+                    setOpenProjects((m) => ({ ...m, [p.id]: true })),
+                  );
+                }}
+                onCreateProjectCancel={() => setCreatingProject(null)}
+                onMarketplace={() => openSettings('market')}
+                menuApp={menuApp}
+                menuSession={menuSession}
+                onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
+                onOpenApp={openApp}
+                onNewSession={newSession}
+                onAppMenu={(id, e) => {
+                  setMenuApp(id);
+                  openMenu('app-row', e);
+                }}
+                onSessionMenu={(id, e) => {
+                  setMenuSession(id);
+                  openMenu('session', e);
+                }}
+              />
+            )}
+          </div>
 
-                  <span
-                    className={appHasSessions ? 'hs-tipwrap hs-hovbox' : undefined}
-                    onClick={selAppId && appHasSessions ? () => newSession(selAppId) : undefined}
+          <div style={{ position: 'relative', flex: 1, minWidth: 0, padding: '0 6px 6px 4px' }}>
+            <div
+              style={{
+                position: 'relative',
+                height: '100%',
+                borderRadius: 'var(--r-card)',
+                background: 'color-mix(in srgb, var(--win) calc(var(--wino) * 100%), transparent)',
+                border: 'var(--bw) solid var(--winb)',
+                boxShadow: 'var(--wshadow)',
+                overflow: 'hidden',
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
+              {settings ? (
+                <PlatformEvents.Provider value={subscribeTurn}>
+                  <SettingsView
+                    page={settings.page}
+                    query={settings.query}
+                    reveal={settings.reveal}
+                    hits={settingsHits}
+                    apps={apps}
+                    connectors={connectors}
+                    catalog={catalog}
+                    collapsed={collapsed}
+                    onToggleCollapsed={() => setCollapsed((c) => !c)}
+                    onPage={setSettingsPage}
+                    onQuery={setSettingsQuery}
+                    onClose={closeSettings}
+                    onAppsChanged={() => void listApps().then(setApps)}
+                    onConnectorsChanged={refreshConnectors}
+                    onWalkthrough={(app) => setWalk({ app })}
+                  />
+                </PlatformEvents.Provider>
+              ) : (
+                <>
+                  <div
                     style={{
                       position: 'relative',
+                      zIndex: 20,
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 6,
-                      height: 30,
-                      margin: '0 -6px',
-                      padding: '0 6px',
-                      borderRadius: 'var(--r-ctl)',
-                      cursor: appHasSessions ? 'pointer' : undefined,
-                      userSelect: 'none',
+                      gap: 10,
+                      height: 46,
+                      flex: 'none',
+                      padding: '0 12px 0 8px',
+                      borderBottom: 'var(--bw) solid var(--line)',
                     }}
                   >
                     <span
-                      style={{
-                        display: 'grid',
-                        placeItems: 'center',
-                        width: 22,
-                        height: 22,
-                        transform: 'translateY(-1px)',
-                        color: 'var(--text)',
-                      }}
-                    >
-                      {appLogo}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: 'var(--fs-lead)',
-                        fontWeight: 'var(--fw-strong)',
-                        color: 'var(--mut)',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {appName}
-                    </span>
-                    {appHasSessions && <Tip style={{ top: 34, left: 0 }} title="New session" />}
-                  </span>
-                  {session && (
-                    <>
-                      <span
-                        style={{
-                          fontSize: 'var(--fs-title)',
-                          fontWeight: 'var(--fw-strong)',
-                          color: 'var(--dim)',
-                          transform: 'scaleY(1.12)',
-                        }}
-                      >
-                        /
-                      </span>
-                      <span
-                        style={{
-                          fontSize: 'var(--fs-lead)',
-                          fontWeight: 'var(--fw-strong)',
-                          color: 'var(--text)',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          minWidth: 0,
-                        }}
-                      >
-                        {session.title}
-                      </span>
-                    </>
-                  )}
-
-                  <span style={{ flex: 1 }} />
-                  {showChat && (
-                    <span
-                      className={`hs-tipwrap hs-hovbox${menu?.key === 'model' ? ' hs-boxsel' : ''}`}
-                      onClick={
-                        modelRow
-                          ? (e) => {
-                              setModelQuery('');
-                              refreshHarness(selSession);
-                              openMenu('model', e);
-                            }
-                          : undefined
-                      }
-                      style={{
-                        position: 'relative',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        height: 26,
-                        padding: '0 8px',
-                        borderRadius: 'var(--r-ctl)',
-                        cursor: modelRow ? 'pointer' : 'default',
-                        userSelect: 'none',
-                      }}
-                    >
-                      <PlaceGlyph place={modelRow?.location} />
-                      <span
-                        style={{
-                          fontFamily: 'var(--font-mono)',
-                          fontSize: 'var(--fs-mono)',
-                          letterSpacing: '0.1em',
-                          color: 'var(--mut)',
-                          textTransform: 'uppercase',
-                        }}
-                      >
-                        {modelRow?.name ?? 'No model'}
-                      </span>
-                      {modelRow && <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />}
-                      {menu?.key !== 'model' && (
-                        <Tip
-                          style={{ top: 32, right: 0 }}
-                          title={modelRow ? PLACE_TITLE[modelRow.location] : 'No model'}
-                          sub={modelProvider?.label ?? 'no provider on this computer serves one'}
-                        />
-                      )}
-                    </span>
-                  )}
-                  {showChat && (
-                    <span
                       className="hs-tipwrap hs-hovmut"
-                      onClick={togglePanel}
+                      onClick={() => setCollapsed((c) => !c)}
                       style={{
                         position: 'relative',
                         display: 'grid',
@@ -1426,497 +1315,640 @@ export function Shell() {
                         cursor: 'pointer',
                       }}
                     >
-                      {panel.open ? <PanelOpenGlyph size={16} /> : <PanelClosedGlyph size={16} />}
+                      {collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
                       <Tip
-                        style={{ top: 34, right: 0 }}
-                        title="Toggle panel"
-                        chip={keyChip('panel.toggle')}
+                        style={{ top: 34, left: 0 }}
+                        title="Toggle sidebar"
+                        chip={keyChip('sidebar.toggle')}
                       />
                     </span>
-                  )}
-                </div>
 
-                <div
-                  className="hs-crow"
-                  style={{
-                    position: 'relative',
-                    flex: 1,
-                    minHeight: 0,
-                    overflow: 'hidden',
-                    display: 'flex',
-                  }}
-                >
-                  <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-                    {showChat ? (
-                      // The transcript reads the stream for the state
-                      // another surface can change: a folder attached
-                      // outside this view is a repository its turn
-                      // summaries can open.
-                      <PlatformEvents.Provider value={subscribeTurn}>
-                        <ChatView
-                          sessionId={selSession}
-                          draft={mem.draft ?? ''}
-                          onDraftChange={(text) => patchMem({ draft: text })}
-                          attached={mem.attached ?? []}
-                          onAttachedChange={(paths) => patchMem({ attached: paths })}
-                          quotes={mem.quotes ?? []}
-                          onQuotesChange={(quotes) => patchMem({ quotes })}
-                          comments={mem.comments ?? []}
-                          onCommentsChange={(comments) => patchMem({ comments })}
-                          onOpenDiff={openDiff}
-                          ensureSession={ensureSession}
-                          subscribeTurn={subscribeTurn}
-                          model={mem.model ?? session?.model}
-                          contextTokens={contextTokens}
-                          onCtxClick={(e) => openMenu('ctx', e)}
-                          onPlusClick={(e) => {
-                            refreshConnectors();
-                            refreshHarness(selSession);
-                            openMenu('plus', e);
-                          }}
-                          onOpenSession={(id) => void openCreated(id)}
-                          onOpenArtifact={openArtifact}
-                          forkedFrom={forkedFrom}
-                          subagents={subagents}
-                          toolIcons={toolIcons}
-                          onContextPct={setCtxPct}
-                          level={composerLevel}
-                          serverAsk={
-                            globalAsk ? (
-                              <GlobalAskBody
-                                ask={globalAsk}
-                                onAnswer={(answer) => void answerAsk(globalAsk.id, answer)}
-                              />
-                            ) : null
-                          }
-                        />
-                      </PlatformEvents.Provider>
-                    ) : selAppId ? (
-                      <AppMainView app={selAppId} kind={mainKind} />
-                    ) : (
-                      <div
+                    <span
+                      className={appHasSessions ? 'hs-tipwrap hs-hovbox' : undefined}
+                      onClick={selAppId && appHasSessions ? () => newSession(selAppId) : undefined}
+                      style={{
+                        position: 'relative',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        height: 30,
+                        margin: '0 -6px',
+                        padding: '0 6px',
+                        borderRadius: 'var(--r-ctl)',
+                        cursor: appHasSessions ? 'pointer' : undefined,
+                        userSelect: 'none',
+                      }}
+                    >
+                      <span
                         style={{
-                          height: '100%',
                           display: 'grid',
                           placeItems: 'center',
-                          fontSize: 'var(--fs-lead)',
-                          color: 'var(--dim)',
+                          width: 22,
+                          height: 22,
+                          transform: 'translateY(-1px)',
+                          color: 'var(--text)',
                         }}
                       >
-                        No app is installed.
-                      </div>
+                        {appLogo}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 'var(--fs-lead)',
+                          fontWeight: 'var(--fw-strong)',
+                          color: 'var(--mut)',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {appName}
+                      </span>
+                      {appHasSessions && <Tip style={{ top: 34, left: 0 }} title="New session" />}
+                    </span>
+                    {session && (
+                      <>
+                        <span
+                          style={{
+                            fontSize: 'var(--fs-title)',
+                            fontWeight: 'var(--fw-strong)',
+                            color: 'var(--dim)',
+                            transform: 'scaleY(1.12)',
+                          }}
+                        >
+                          /
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 'var(--fs-lead)',
+                            fontWeight: 'var(--fw-strong)',
+                            color: 'var(--text)',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            minWidth: 0,
+                          }}
+                        >
+                          {session.title}
+                        </span>
+                      </>
+                    )}
+
+                    <span style={{ flex: 1 }} />
+                    {showChat && (
+                      <span
+                        className={`hs-tipwrap hs-hovbox${menu?.key === 'model' ? ' hs-boxsel' : ''}`}
+                        onClick={
+                          modelRow
+                            ? (e) => {
+                                setModelQuery('');
+                                refreshHarness(selSession);
+                                openMenu('model', e);
+                              }
+                            : undefined
+                        }
+                        style={{
+                          position: 'relative',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          height: 26,
+                          padding: '0 8px',
+                          borderRadius: 'var(--r-ctl)',
+                          cursor: modelRow ? 'pointer' : 'default',
+                          userSelect: 'none',
+                        }}
+                      >
+                        <PlaceGlyph place={modelRow?.location} />
+                        <span
+                          style={{
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: 'var(--fs-mono)',
+                            letterSpacing: '0.1em',
+                            color: 'var(--mut)',
+                            textTransform: 'uppercase',
+                          }}
+                        >
+                          {modelRow?.name ?? 'No model'}
+                        </span>
+                        {modelRow && <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />}
+                        {menu?.key !== 'model' && (
+                          <Tip
+                            style={{ top: 32, right: 0 }}
+                            title={modelRow ? PLACE_TITLE[modelRow.location] : 'No model'}
+                            sub={modelProvider?.label ?? 'no provider on this computer serves one'}
+                          />
+                        )}
+                      </span>
+                    )}
+                    {showChat && (
+                      <span
+                        className="hs-tipwrap hs-hovmut"
+                        onClick={togglePanel}
+                        style={{
+                          position: 'relative',
+                          display: 'grid',
+                          placeItems: 'center',
+                          width: 30,
+                          height: 30,
+                          borderRadius: 'var(--r-ctl)',
+                          color: 'var(--dim)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {panel.open ? <PanelOpenGlyph size={16} /> : <PanelClosedGlyph size={16} />}
+                        <Tip
+                          style={{ top: 34, right: 0 }}
+                          title="Toggle panel"
+                          chip={keyChip('panel.toggle')}
+                        />
+                      </span>
                     )}
                   </div>
-                  {showChat && (
-                    // The panel reads the stream for the state another
-                    // surface can change: a terminal's grant is minted on
-                    // a card that is answered outside this panel.
-                    <PlatformEvents.Provider value={subscribeTurn}>
-                      <RightPanel
-                        state={panel}
-                        appId={selApp!.manifest.id}
-                        corePanels={selApp?.manifest.contributes?.corePanels ?? []}
-                        appPanels={appPanels}
-                        onChange={patchPanel}
-                        onResizing={setRdrag}
-                        onAttach={attachFile}
-                        onQuote={quoteSelection}
-                        comments={mem.comments ?? []}
-                        onComments={(comments) => patchMem({ comments })}
-                        onFileMenu={(path, e) => {
-                          setMenuFile(path);
-                          openMenu('file', e);
-                        }}
-                      />
-                    </PlatformEvents.Provider>
-                  )}
-                </div>
-              </>
-            )}
+
+                  <div
+                    className="hs-crow"
+                    style={{
+                      position: 'relative',
+                      flex: 1,
+                      minHeight: 0,
+                      overflow: 'hidden',
+                      display: 'flex',
+                    }}
+                  >
+                    <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+                      {showChat ? (
+                        // The transcript reads the stream for the state
+                        // another surface can change: a folder attached
+                        // outside this view is a repository its turn
+                        // summaries can open.
+                        <PlatformEvents.Provider value={subscribeTurn}>
+                          <ChatView
+                            sessionId={selSession}
+                            draft={mem.draft ?? ''}
+                            onDraftChange={(text) => patchMem({ draft: text })}
+                            attached={mem.attached ?? []}
+                            onAttachedChange={(paths) => patchMem({ attached: paths })}
+                            quotes={mem.quotes ?? []}
+                            onQuotesChange={(quotes) => patchMem({ quotes })}
+                            comments={mem.comments ?? []}
+                            onCommentsChange={(comments) => patchMem({ comments })}
+                            onOpenDiff={openDiff}
+                            ensureSession={ensureSession}
+                            subscribeTurn={subscribeTurn}
+                            model={mem.model ?? session?.model}
+                            contextTokens={contextTokens}
+                            onCtxClick={(e) => openMenu('ctx', e)}
+                            onPlusClick={(e) => {
+                              refreshConnectors();
+                              refreshHarness(selSession);
+                              openMenu('plus', e);
+                            }}
+                            onOpenSession={(id) => void openCreated(id)}
+                            onOpenArtifact={openArtifact}
+                            forkedFrom={forkedFrom}
+                            subagents={subagents}
+                            toolIcons={toolIcons}
+                            onContextPct={setCtxPct}
+                            level={composerLevel}
+                            serverAsk={
+                              globalAsk ? (
+                                <GlobalAskBody
+                                  ask={globalAsk}
+                                  onAnswer={(answer) => void answerAsk(globalAsk.id, answer)}
+                                />
+                              ) : null
+                            }
+                          />
+                        </PlatformEvents.Provider>
+                      ) : selAppId ? (
+                        <AppMainView app={selAppId} kind={mainKind} />
+                      ) : (
+                        <div
+                          style={{
+                            height: '100%',
+                            display: 'grid',
+                            placeItems: 'center',
+                            fontSize: 'var(--fs-lead)',
+                            color: 'var(--dim)',
+                          }}
+                        >
+                          No app is installed.
+                        </div>
+                      )}
+                    </div>
+                    {showChat && (
+                      // The panel reads the stream for the state another
+                      // surface can change: a terminal's grant is minted on
+                      // a card that is answered outside this panel.
+                      <PlatformEvents.Provider value={subscribeTurn}>
+                        <RightPanel
+                          state={panel}
+                          appId={selApp!.manifest.id}
+                          corePanels={selApp?.manifest.contributes?.corePanels ?? []}
+                          appPanels={appPanels}
+                          onChange={patchPanel}
+                          onResizing={setRdrag}
+                          onAttach={attachFile}
+                          onQuote={quoteSelection}
+                          comments={mem.comments ?? []}
+                          onComments={(comments) => patchMem({ comments })}
+                          onFileMenu={(path, e) => {
+                            setMenuFile(path);
+                            openMenu('file', e);
+                          }}
+                        />
+                      </PlatformEvents.Provider>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
-        {onboarding && (
+        {walk && (
           <PlatformEvents.Provider value={subscribeTurn}>
-            <Onboarding
-              onClose={() => setOnboarding(false)}
-              onAppsChanged={() => void listApps().then(setApps)}
-            />
+            {walk.app === null ? (
+              <ClientOnboarding
+                onClose={closeWalk}
+                onAppsChanged={() => void listApps().then(setApps)}
+              />
+            ) : walkApp ? (
+              <AppOnboarding app={walkApp} onClose={closeWalk} />
+            ) : null}
           </PlatformEvents.Provider>
         )}
-      </div>
 
-      {menu?.key === 'app-row' && menuApp && (
-        <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
-          <MItem
-            icon={<GearGlyph size={14} />}
-            label="App settings"
-            onClick={() => {
-              openSettings(`p-${menuApp}`);
-              closeMenus();
-            }}
-          />
-          <MDivider />
-          <MItem
-            danger
-            icon={<TrashGlyph size={14} />}
-            label="Revoke permissions"
-            onClick={() => {
-              const id = menuApp;
-              closeMenus();
-              void revokeApp(id);
-            }}
-          />
-        </MenuSurface>
-      )}
-
-      {menu?.key === 'app-plus' && menuApp && (
-        <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
-          <MItem
-            icon={<PlusGlyph size={14} />}
-            label="New session"
-            onClick={() => {
-              const id = menuApp;
-              closeMenus();
-              newSession(id);
-            }}
-          />
-          <MItem
-            icon={<FolderGlyph size={14} />}
-            label="New project"
-            onClick={() => {
-              const id = menuApp;
-              closeMenus();
-              setOpenLists((m) => ({ ...m, [id]: true }));
-              setCreatingProject(id);
-            }}
-          />
-        </MenuSurface>
-      )}
-
-      {menu?.key === 'project' && menuProject && (
-        <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
-          <MItem
-            icon={<PencilGlyph size={14} />}
-            label="Rename"
-            onClick={() => {
-              const id = menuProject;
-              closeMenus();
-              setRenamingProject(id);
-            }}
-          />
-          <MItem
-            icon={<DocGlyph size={14} />}
-            label="Instructions"
-            onClick={() => {
-              const id = menuProject;
-              closeMenus();
-              setInstructionsFor(id);
-            }}
-          />
-          <MItem
-            icon={<FolderGlyph size={14} />}
-            label="Open folder"
-            onClick={() => {
-              const folder = projects.find((p) => p.id === menuProject)?.folder;
-              closeMenus();
-              if (folder) void window.hearthscale.openPath(folder);
-            }}
-          />
-          <MDivider />
-          <MItem
-            danger
-            icon={<TrashGlyph size={14} />}
-            label="Delete project"
-            onClick={() => {
-              const id = menuProject;
-              closeMenus();
-              void deleteProject(id);
-            }}
-          />
-        </MenuSurface>
-      )}
-
-      {instructionsFor &&
-        (() => {
-          const project = projects.find((p) => p.id === instructionsFor);
-          return project ? (
-            <ShellTextSheet
-              title={`Instructions for ${project.name}`}
-              hint="Every conversation in this project reads this before it starts."
-              placeholder="What the assistant should know or do in this project…"
-              initial={project.instructions}
-              onSave={(text) => {
-                setInstructionsFor(null);
-                void patchProject(project.id, { instructions: text });
+        {menu?.key === 'app-row' && menuApp && (
+          <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
+            <MItem
+              icon={<GearGlyph size={14} />}
+              label="App settings"
+              onClick={() => {
+                openSettings(`p-${menuApp}`);
+                closeMenus();
               }}
-              onCancel={() => setInstructionsFor(null)}
             />
-          ) : null;
-        })()}
-
-      {menu?.key === 'move' && menuMoveApp && (
-        <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
-          {projects
-            .filter((p) => p.app === menuMoveApp)
-            .map((p) => (
-              <MItem
-                key={p.id}
-                icon={<FolderGlyph size={14} />}
-                label={p.name}
-                onClick={() => {
-                  const ids = selectedIds();
-                  closeMenus();
-                  selectOnly(selSession);
-                  for (const id of ids) void patchSession(id, { project: p.id });
-                }}
-              />
-            ))}
-          <MDivider />
-          <MItem
-            label="No project"
-            onClick={() => {
-              const ids = selectedIds();
-              closeMenus();
-              selectOnly(selSession);
-              for (const id of ids) void patchSession(id, { project: null });
-            }}
-          />
-        </MenuSurface>
-      )}
-
-      {deleting && (
-        <ShellConfirm
-          title={
-            deleting.length === 1 ? 'Delete this session?' : `Delete ${deleting.length} sessions?`
-          }
-          body={
-            deleting.length === 1
-              ? 'It is gone for good, with everything it did.'
-              : 'They are gone for good, with everything they did.'
-          }
-          action={deleting.length === 1 ? 'Delete session' : `Delete ${deleting.length} sessions`}
-          onConfirm={() => {
-            const ids = deleting;
-            setDeleting(null);
-            void deleteSelection(ids);
-          }}
-          onCancel={() => setDeleting(null)}
-        />
-      )}
-
-      {menu?.key === 'file' && menuFile && (
-        <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
-          <MItem
-            icon={<AttachPlusGlyph size={14} />}
-            label="Add to chat"
-            onClick={() => {
-              attachFile(menuFile);
-              closeMenus();
-            }}
-          />
-        </MenuSurface>
-      )}
-
-      {menu?.key === 'session' && menuSession && (
-        <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
-          <MItem
-            icon={<PencilGlyph size={14} />}
-            label="Rename"
-            onClick={() => {
-              const id = menuSession;
-              closeMenus();
-              setRenaming(id);
-            }}
-          />
-          <MItem
-            icon={<ArchiveGlyph size={14} />}
-            label="Archive"
-            onClick={() => {
-              const id = menuSession;
-              closeMenus();
-              void patchSession(id, { archived: true });
-            }}
-          />
-          <MItem
-            icon={<PinGlyph size={14} />}
-            label={sessions.find((s) => s.id === menuSession)?.pinned ? 'Unpin' : 'Pin'}
-            onClick={() => {
-              const id = menuSession;
-              const pinned = sessions.find((s) => s.id === id)?.pinned ?? false;
-              closeMenus();
-              void patchSession(id, { pinned: !pinned });
-            }}
-          />
-          <MDivider />
-          <MItem
-            danger
-            icon={<TrashGlyph size={14} />}
-            label="Delete"
-            onClick={() => {
-              const id = menuSession;
-              closeMenus();
-              setDeleting([id]);
-            }}
-          />
-        </MenuSurface>
-      )}
-
-      {menu?.key === 'model' && (
-        <MenuSurface anchor={menu} align="right" onDismiss={closeMenus} minWidth={238}>
-          {offeredCount > 12 && (
-            <div style={{ padding: '4px 6px 8px' }}>
-              <TextField
-                label="Search"
-                autoFocus
-                value={modelQuery}
-                onChange={(e) => setModelQuery(e.target.value)}
-              />
-            </div>
-          )}
-          {harness && (
-            <>
-              <MItem
-                disabled
-                label={`${harness.budgetTokens.toLocaleString()} tokens for tools`}
-                sub={
-                  harness.connectors.length > 0
-                    ? `${harness.connectors.filter((c) => c.admitted).length} of ${harness.connectors.length} connectors fit`
-                    : `${harness.mandatoryTokens.toLocaleString()} taken by the core and app tools`
-                }
-              />
-              {harness.withheld.map((tool) => (
-                <MItem
-                  key={tool.name}
-                  disabled
-                  label={`${tool.name} is not offered here`}
-                  sub={`it asks for a model of ${formatParams(tool.minParams)} parameters`}
-                />
-              ))}
-              <MDivider />
-            </>
-          )}
-          {searched.map(({ provider, models }) => (
-            <Fragment key={provider.id}>
-              <MSection {...(provider.message && { note: provider.message })}>
-                {provider.label.toUpperCase()}
-              </MSection>
-              {models.map((m) => (
-                <MItem
-                  key={m.id}
-                  icon={<PlaceGlyph place={m.location} size={14} />}
-                  label={m.name}
-                  disabled={provider.status !== 'ready'}
-                  selected={m.id === modelId}
-                  checked={m.id === modelId}
-                  onClick={() => {
-                    patchMem({ model: m.id });
-                    closeMenus();
-                  }}
-                />
-              ))}
-            </Fragment>
-          ))}
-        </MenuSurface>
-      )}
-
-      {menu?.key === 'plus' && (
-        <MenuSurface anchor={menu} dir="up" onDismiss={closeMenus} minWidth={210}>
-          <MItem
-            icon={<DocGlyph size={14} />}
-            label="Attach files"
-            onClick={() => {
-              closeMenus();
-              void pickFiles();
-            }}
-          />
-          <MItem
-            icon={<FolderGlyph size={14} />}
-            label="Attach external folder"
-            onClick={() => {
-              closeMenus();
-              void pickFolder();
-            }}
-          />
-          <MDivider />
-          <MSub icon={<PlugGlyph size={14} />} label="Connectors">
-            {attachedConnectors.map((c) => {
-              const off = c.bindings.find((b) => b.app === selAppId)?.disabled === true;
-              const pinned = c.tools.filter((t) => t.pinned).length;
-              const measured = harness?.connectors.find((m) => m.id === c.config.id);
-              const dropped = measured && !measured.admitted;
-              return (
-                <MItem
-                  key={c.config.id}
-                  label={c.config.id}
-                  sub={
-                    dropped
-                      ? `${pinned} tool${pinned === 1 ? '' : 's'}, ~${measured.tokens.toLocaleString()} tokens — no room on this model`
-                      : `${pinned} tool${pinned === 1 ? '' : 's'}`
-                  }
-                  onClick={() => {
-                    if (selAppId) {
-                      void setConnectorDisabled(selAppId, c.config.id, !off).then(
-                        refreshConnectors,
-                      );
-                    }
-                  }}
-                  trailing={
-                    <span className="hs-tog" data-on={off ? 'false' : 'true'}>
-                      <i />
-                    </span>
-                  }
-                />
-              );
-            })}
-            {attachedConnectors.length === 0 && (
-              <MItem label="Nothing attached" sub="Attach one in settings" />
-            )}
             <MDivider />
             <MItem
-              label="Manage connectors"
+              danger
+              icon={<TrashGlyph size={14} />}
+              label="Revoke permissions"
               onClick={() => {
-                const app = selAppId;
-                const first = attachedConnectors[0]?.config.id;
+                const id = menuApp;
                 closeMenus();
-                openSettings(`p-${app}`, first ? `connector-${first}` : null);
+                void revokeApp(id);
               }}
             />
-          </MSub>
-        </MenuSurface>
-      )}
+          </MenuSurface>
+        )}
 
-      {menu?.key === 'ctx' && (
-        <MenuSurface anchor={menu} align="right" dir="up" onDismiss={closeMenus} minWidth={0}>
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 2,
-              padding: '3px 6px',
-              whiteSpace: 'nowrap',
+        {menu?.key === 'app-plus' && menuApp && (
+          <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
+            <MItem
+              icon={<PlusGlyph size={14} />}
+              label="New session"
+              onClick={() => {
+                const id = menuApp;
+                closeMenus();
+                newSession(id);
+              }}
+            />
+            <MItem
+              icon={<FolderGlyph size={14} />}
+              label="New project"
+              onClick={() => {
+                const id = menuApp;
+                closeMenus();
+                setOpenLists((m) => ({ ...m, [id]: true }));
+                setCreatingProject(id);
+              }}
+            />
+          </MenuSurface>
+        )}
+
+        {menu?.key === 'project' && menuProject && (
+          <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
+            <MItem
+              icon={<PencilGlyph size={14} />}
+              label="Rename"
+              onClick={() => {
+                const id = menuProject;
+                closeMenus();
+                setRenamingProject(id);
+              }}
+            />
+            <MItem
+              icon={<DocGlyph size={14} />}
+              label="Instructions"
+              onClick={() => {
+                const id = menuProject;
+                closeMenus();
+                setInstructionsFor(id);
+              }}
+            />
+            <MItem
+              icon={<FolderGlyph size={14} />}
+              label="Open folder"
+              onClick={() => {
+                const folder = projects.find((p) => p.id === menuProject)?.folder;
+                closeMenus();
+                if (folder) void window.hearthscale.openPath(folder);
+              }}
+            />
+            <MDivider />
+            <MItem
+              danger
+              icon={<TrashGlyph size={14} />}
+              label="Delete project"
+              onClick={() => {
+                const id = menuProject;
+                closeMenus();
+                void deleteProject(id);
+              }}
+            />
+          </MenuSurface>
+        )}
+
+        {instructionsFor &&
+          (() => {
+            const project = projects.find((p) => p.id === instructionsFor);
+            return project ? (
+              <ShellTextSheet
+                title={`Instructions for ${project.name}`}
+                hint="Every conversation in this project reads this before it starts."
+                placeholder="What the assistant should know or do in this project…"
+                initial={project.instructions}
+                onSave={(text) => {
+                  setInstructionsFor(null);
+                  void patchProject(project.id, { instructions: text });
+                }}
+                onCancel={() => setInstructionsFor(null)}
+              />
+            ) : null;
+          })()}
+
+        {menu?.key === 'move' && menuMoveApp && (
+          <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
+            {projects
+              .filter((p) => p.app === menuMoveApp)
+              .map((p) => (
+                <MItem
+                  key={p.id}
+                  icon={<FolderGlyph size={14} />}
+                  label={p.name}
+                  onClick={() => {
+                    const ids = selectedIds();
+                    closeMenus();
+                    selectOnly(selSession);
+                    for (const id of ids) void patchSession(id, { project: p.id });
+                  }}
+                />
+              ))}
+            <MDivider />
+            <MItem
+              label="No project"
+              onClick={() => {
+                const ids = selectedIds();
+                closeMenus();
+                selectOnly(selSession);
+                for (const id of ids) void patchSession(id, { project: null });
+              }}
+            />
+          </MenuSurface>
+        )}
+
+        {deleting && (
+          <ShellConfirm
+            title={
+              deleting.length === 1 ? 'Delete this session?' : `Delete ${deleting.length} sessions?`
+            }
+            body={
+              deleting.length === 1
+                ? 'It is gone for good, with everything it did.'
+                : 'They are gone for good, with everything they did.'
+            }
+            action={deleting.length === 1 ? 'Delete session' : `Delete ${deleting.length} sessions`}
+            onConfirm={() => {
+              const ids = deleting;
+              setDeleting(null);
+              void deleteSelection(ids);
             }}
-          >
-            <span
+            onCancel={() => setDeleting(null)}
+          />
+        )}
+
+        {menu?.key === 'file' && menuFile && (
+          <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
+            <MItem
+              icon={<AttachPlusGlyph size={14} />}
+              label="Add to chat"
+              onClick={() => {
+                attachFile(menuFile);
+                closeMenus();
+              }}
+            />
+          </MenuSurface>
+        )}
+
+        {menu?.key === 'session' && menuSession && (
+          <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
+            <MItem
+              icon={<PencilGlyph size={14} />}
+              label="Rename"
+              onClick={() => {
+                const id = menuSession;
+                closeMenus();
+                setRenaming(id);
+              }}
+            />
+            <MItem
+              icon={<ArchiveGlyph size={14} />}
+              label="Archive"
+              onClick={() => {
+                const id = menuSession;
+                closeMenus();
+                void patchSession(id, { archived: true });
+              }}
+            />
+            <MItem
+              icon={<PinGlyph size={14} />}
+              label={sessions.find((s) => s.id === menuSession)?.pinned ? 'Unpin' : 'Pin'}
+              onClick={() => {
+                const id = menuSession;
+                const pinned = sessions.find((s) => s.id === id)?.pinned ?? false;
+                closeMenus();
+                void patchSession(id, { pinned: !pinned });
+              }}
+            />
+            <MDivider />
+            <MItem
+              danger
+              icon={<TrashGlyph size={14} />}
+              label="Delete"
+              onClick={() => {
+                const id = menuSession;
+                closeMenus();
+                setDeleting([id]);
+              }}
+            />
+          </MenuSurface>
+        )}
+
+        {menu?.key === 'model' && (
+          <MenuSurface anchor={menu} align="right" onDismiss={closeMenus} minWidth={238}>
+            {offeredCount > 12 && (
+              <div style={{ padding: '4px 6px 8px' }}>
+                <TextField
+                  label="Search"
+                  autoFocus
+                  value={modelQuery}
+                  onChange={(e) => setModelQuery(e.target.value)}
+                />
+              </div>
+            )}
+            {harness && (
+              <>
+                <MItem
+                  disabled
+                  label={`${harness.budgetTokens.toLocaleString()} tokens for tools`}
+                  sub={
+                    harness.connectors.length > 0
+                      ? `${harness.connectors.filter((c) => c.admitted).length} of ${harness.connectors.length} connectors fit`
+                      : `${harness.mandatoryTokens.toLocaleString()} taken by the core and app tools`
+                  }
+                />
+                {harness.withheld.map((tool) => (
+                  <MItem
+                    key={tool.name}
+                    disabled
+                    label={`${tool.name} is not offered here`}
+                    sub={`it asks for a model of ${formatParams(tool.minParams)} parameters`}
+                  />
+                ))}
+                <MDivider />
+              </>
+            )}
+            {searched.map(({ provider, models }) => (
+              <Fragment key={provider.id}>
+                <MSection {...(provider.message && { note: provider.message })}>
+                  {provider.label.toUpperCase()}
+                </MSection>
+                {models.map((m) => (
+                  <MItem
+                    key={m.id}
+                    icon={<PlaceGlyph place={m.location} size={14} />}
+                    label={m.name}
+                    disabled={provider.status !== 'ready'}
+                    selected={m.id === modelId}
+                    checked={m.id === modelId}
+                    onClick={() => {
+                      patchMem({ model: m.id });
+                      closeMenus();
+                    }}
+                  />
+                ))}
+              </Fragment>
+            ))}
+          </MenuSurface>
+        )}
+
+        {menu?.key === 'plus' && (
+          <MenuSurface anchor={menu} dir="up" onDismiss={closeMenus} minWidth={210}>
+            <MItem
+              icon={<DocGlyph size={14} />}
+              label="Attach files"
+              onClick={() => {
+                closeMenus();
+                void pickFiles();
+              }}
+            />
+            <MItem
+              icon={<FolderGlyph size={14} />}
+              label="Attach external folder"
+              onClick={() => {
+                closeMenus();
+                void pickFolder();
+              }}
+            />
+            <MDivider />
+            <MSub icon={<PlugGlyph size={14} />} label="Connectors">
+              {attachedConnectors.map((c) => {
+                const off = c.bindings.find((b) => b.app === selAppId)?.disabled === true;
+                const pinned = c.tools.filter((t) => t.pinned).length;
+                const measured = harness?.connectors.find((m) => m.id === c.config.id);
+                const dropped = measured && !measured.admitted;
+                return (
+                  <MItem
+                    key={c.config.id}
+                    label={c.config.id}
+                    sub={
+                      dropped
+                        ? `${pinned} tool${pinned === 1 ? '' : 's'}, ~${measured.tokens.toLocaleString()} tokens — no room on this model`
+                        : `${pinned} tool${pinned === 1 ? '' : 's'}`
+                    }
+                    onClick={() => {
+                      if (selAppId) {
+                        void setConnectorDisabled(selAppId, c.config.id, !off).then(
+                          refreshConnectors,
+                        );
+                      }
+                    }}
+                    trailing={
+                      <span className="hs-tog" data-on={off ? 'false' : 'true'}>
+                        <i />
+                      </span>
+                    }
+                  />
+                );
+              })}
+              {attachedConnectors.length === 0 && (
+                <MItem label="Nothing attached" sub="Attach one in settings" />
+              )}
+              <MDivider />
+              <MItem
+                label="Manage connectors"
+                onClick={() => {
+                  const app = selAppId;
+                  const first = attachedConnectors[0]?.config.id;
+                  closeMenus();
+                  openSettings(`p-${app}`, first ? `connector-${first}` : null);
+                }}
+              />
+            </MSub>
+          </MenuSurface>
+        )}
+
+        {menu?.key === 'ctx' && (
+          <MenuSurface anchor={menu} align="right" dir="up" onDismiss={closeMenus} minWidth={0}>
+            <div
               style={{
-                fontSize: 'var(--fs-cap)',
-                fontWeight: 'var(--fw-semi)',
-                color: 'var(--text)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 2,
+                padding: '3px 6px',
+                whiteSpace: 'nowrap',
               }}
             >
-              Context {ctxPct}% full
-            </span>
-            <span style={{ fontSize: 'var(--fs-mono-xs)', color: 'var(--mut)' }}>
-              {100 - ctxPct}% remaining before compaction
-            </span>
-          </div>
-        </MenuSurface>
-      )}
+              <span
+                style={{
+                  fontSize: 'var(--fs-cap)',
+                  fontWeight: 'var(--fw-semi)',
+                  color: 'var(--text)',
+                }}
+              >
+                Context {ctxPct}% full
+              </span>
+              <span style={{ fontSize: 'var(--fs-mono-xs)', color: 'var(--mut)' }}>
+                {100 - ctxPct}% remaining before compaction
+              </span>
+            </div>
+          </MenuSurface>
+        )}
 
-      {menu?.key === 'account' && <AccountMenu anchor={menu} onDismiss={closeMenus} />}
+        {menu?.key === 'account' && <AccountMenu anchor={menu} onDismiss={closeMenus} />}
 
-      {drivenPool}
-    </div>
+        {drivenPool}
+      </div>
+    </RealmsShown.Provider>
   );
 }
 

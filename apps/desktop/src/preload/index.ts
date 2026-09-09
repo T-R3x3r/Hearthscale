@@ -65,17 +65,18 @@ const worn = (prefs: Appearance): WornAppearance => ({
   font: prefs.font ? readFontSet(fontDirs, themeDirs, prefs.font) : null,
 });
 
-/** The one thing the first-run flow writes. Every step of it asks the
- *  product what is true, so this file holds no step and no refusal — only
- *  that the flow has been walked through once on this machine. */
-const firstRunFile = join(sharedDir, 'onboarding.json');
+/** The one thing a walkthrough writes: which sequences have been finished
+ *  on this machine. `client` is the client's own first run; every other
+ *  key is an app id against the version of the sequence its manifest
+ *  declares. Each card asks the product what is true, so no step and no
+ *  refusal is held here. */
+const seenFile = join(sharedDir, 'onboarding.json');
 
-function firstRunSeen(): boolean {
+function onboardingSeen(): Record<string, number | boolean> {
   try {
-    const held = JSON.parse(readFileSync(firstRunFile, 'utf8')) as { seen?: unknown };
-    return held.seen === true;
+    return JSON.parse(readFileSync(seenFile, 'utf8')) as Record<string, number | boolean>;
   } catch {
-    return false;
+    return {};
   }
 }
 
@@ -275,12 +276,11 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** The interface size: Chromium's page zoom. */
   setZoom: (factor: number): void => webFrame.setZoomFactor(factor),
   zoomFactor: (): number => webFrame.getZoomFactor(),
-  /** Whether the first-run flow has reached its end on this machine, as
-   *  the file holds it at boot. */
-  firstRunSeen: firstRunSeen(),
-  /** Written when the flow ends, and never anywhere else. */
-  markFirstRunSeen: (): void => {
-    writeFileSync(firstRunFile, JSON.stringify({ seen: true }, null, 2));
+  /** Which walkthrough sequences this machine has finished. */
+  onboardingSeen,
+  /** Written when a sequence reaches its end, and never anywhere else. */
+  markOnboardingSeen: (key: string, value: number | boolean): void => {
+    writeFileSync(seenFile, JSON.stringify({ ...onboardingSeen(), [key]: value }, null, 2));
   },
   /** The keybinding overrides as the file holds them at boot. */
   keybindings: readKeybindings(sharedDir),

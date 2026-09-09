@@ -1,24 +1,29 @@
 /**
- * The first run, as a short list of real acts: the sandbox, an account, a
- * model and the app that talks to it. Every step draws the control its own
- * surface draws and asks the product whether it is already done, so the
- * flow holds no step of its own and can be left at any point. The one
- * thing it writes is that it has been walked through.
+ * The sequences the client draws in the walkthrough: its own first run —
+ * the sandbox, an account, a model and the app that talks to it — and an
+ * app's introduction, whose cards its manifest declares.
+ *
+ * Every card draws the control its own surface draws and asks the product
+ * whether it is already done, so a sequence holds no step of its own and
+ * can be left at any point. The one thing it writes is that it reached its
+ * end.
  */
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
   AccountState,
   AppCatalogEntry,
+  CatalogModel,
   MarketEntry,
   ModelCatalog,
   SandboxCapabilities,
 } from '@hearthscale/contract';
 import {
-  CloseGlyph,
+  ChatIcon,
   InfoRow,
   SettingsButton,
   SettingsSection,
-  SettingsTitle,
+  Walkthrough,
+  type WalkthroughCard,
 } from '@hearthscale/ui';
 import {
   getAccount,
@@ -30,6 +35,7 @@ import {
   pullModel,
   startAccountLink,
 } from '../../api.ts';
+import { fetchAppAsset } from '../../appIcons.tsx';
 import { PlatformEvents } from '../../events.ts';
 import { sandboxEnforced } from '../../levels.ts';
 import { EnableCard } from '../settings/EnableCard.tsx';
@@ -59,7 +65,7 @@ function Prose({ children }: { children: ReactNode }) {
         fontSize: 'var(--fs-row)',
         color: 'var(--mut)',
         lineHeight: 1.5,
-        padding: '2px 2px 10px',
+        padding: '10px 2px 2px',
       }}
     >
       {children}
@@ -87,14 +93,166 @@ function Retry({ message, onRetry }: { message: string; onRetry: () => void }) {
   );
 }
 
-interface Step {
-  title: string;
-  /** True when the product already holds what the step offers. */
-  done: boolean;
-  body: ReactNode;
+/** One curated row and the press that pulls it, as the dashboard and an
+ *  app's Model row draw it. */
+function ModelRow({
+  model,
+  fraction,
+  onDownload,
+}: {
+  model: CatalogModel;
+  /** The share of the file this computer has, while it is coming down. */
+  fraction: number | undefined;
+  onDownload: () => void;
+}) {
+  const held = model.state === 'present' || model.state === 'resident';
+  const running = model.state === 'downloading' || fraction !== undefined;
+  return (
+    <InfoRow
+      title={model.name}
+      sub={`${model.role} · ${formatGigabytes(model.sizeBytes)}${
+        model.reason ? ` · ${model.reason}` : ''
+      }`}
+      value={
+        held ? (
+          'On this computer'
+        ) : running ? (
+          `Downloading · ${Math.round((fraction ?? 0) * 100)}%`
+        ) : model.state === 'unavailable' ? null : (
+          <SettingsButton strong label="Download" onClick={onDownload} />
+        )
+      }
+    />
+  );
 }
 
-export function Onboarding({
+/** The share of each file a download has, kept from the residency frames. */
+function usePulls(): Record<string, number> {
+  const subscribe = useContext(PlatformEvents);
+  const [pulling, setPulling] = useState<Record<string, number>>({});
+  useEffect(
+    () =>
+      subscribe((event) => {
+        if (event.type !== 'model/residency') return;
+        setPulling((held) => {
+          const next = { ...held };
+          if (event.state === 'downloading' && event.progress?.totalBytes) {
+            next[event.modelId] = event.progress.receivedBytes / event.progress.totalBytes;
+          } else delete next[event.modelId];
+          return next;
+        });
+      }),
+    [subscribe],
+  );
+  return pulling;
+}
+
+/** A picture out of an app's own folder, in the card's picture band. */
+function AppPicture({ app, name }: { app: string; name: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void fetchAppAsset(app, name).then((answer) => {
+      if (live) setSrc(answer);
+    });
+    return () => {
+      live = false;
+    };
+  }, [app, name]);
+  return src ? (
+    <img
+      src={src}
+      alt=""
+      style={{ maxWidth: '100%', maxHeight: '100%', width: 'auto', objectFit: 'contain' }}
+    />
+  ) : null;
+}
+
+/** An app's own introduction: the cards its manifest declares, drawn once
+ *  after it is enabled and again whenever the sequence's version rises. */
+export function AppOnboarding({ app, onClose }: { app: AppCatalogEntry; onClose: () => void }) {
+  const intro = app.manifest.onboarding;
+  const id = app.manifest.id;
+  const [index, setIndex] = useState(0);
+  const [library, setLibrary] = useState<ModelCatalog | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const pulling = usePulls();
+  const wanted = (intro?.cards ?? []).some((card) => card.download);
+
+  const readLibrary = useCallback(() => {
+    setProblem(null);
+    void getDeviceModels()
+      .then(setLibrary)
+      .catch((e: unknown) => setProblem(e instanceof Error ? e.message : String(e)));
+  }, []);
+  useEffect(() => {
+    if (wanted) readLibrary();
+  }, [wanted, readLibrary]);
+
+  if (!intro) return null;
+
+  const download = (model: CatalogModel) => {
+    setProblem(null);
+    void pullModel(`${model.provider}/${model.id}`).catch((e: unknown) => {
+      const message = e instanceof Error ? e.message : String(e);
+      setProblem(unreachable(message) ? OFFLINE_LINE : message);
+    });
+  };
+
+  const cards: WalkthroughCard[] = intro.cards.map((card) => {
+    const model = card.download
+      ? (library?.models.find((m) => m.id === card.download) ?? null)
+      : null;
+    return {
+      ...(card.image && { image: <AppPicture app={id} name={card.image} /> }),
+      title: card.title,
+      ...(card.text && { text: card.text }),
+      ...(card.rows && {
+        rows: card.rows.map((row) => ({
+          icon: <ChatIcon name={row.icon} size={22} />,
+          title: row.title,
+          text: row.text,
+        })),
+      }),
+      ...(card.download && {
+        body: (
+          <>
+            {model ? (
+              <ModelRow
+                model={model}
+                fraction={pulling[model.id]}
+                onDownload={() => download(model)}
+              />
+            ) : (
+              <InfoRow
+                title={card.download}
+                sub="This computer's engine does not offer this model."
+                value={null}
+              />
+            )}
+            {problem && <Retry message={problem} onRetry={readLibrary} />}
+          </>
+        ),
+      }),
+    };
+  });
+
+  return (
+    <Walkthrough
+      cards={cards}
+      index={index}
+      onIndex={setIndex}
+      onClose={onClose}
+      onDone={() => {
+        window.hearthscale.markOnboardingSeen(id, intro.version);
+        onClose();
+      }}
+    />
+  );
+}
+
+/** The client's own first run. */
+export function ClientOnboarding({
   onClose,
   onAppsChanged,
 }: {
@@ -102,7 +260,6 @@ export function Onboarding({
   /** An app installed or enabled here belongs in the rail at once. */
   onAppsChanged: () => void;
 }) {
-  const subscribe = useContext(PlatformEvents);
   // Undefined until `hello` has answered; null where the machine reports
   // no sandbox at all.
   const [sandbox, setSandbox] = useState<SandboxCapabilities | null | undefined>(undefined);
@@ -111,12 +268,12 @@ export function Onboarding({
   const [libraryProblem, setLibraryProblem] = useState<string | null>(null);
   const [entries, setEntries] = useState<MarketEntry[] | null>(null);
   const [apps, setApps] = useState<AppCatalogEntry[] | null>(null);
-  const [pulling, setPulling] = useState<Record<string, number>>({});
   const [modelProblem, setModelProblem] = useState<string | null>(null);
   const [appProblem, setAppProblem] = useState<string | null>(null);
   const [accountProblem, setAccountProblem] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
   const [at, setAt] = useState<number | null>(null);
+  const pulling = usePulls();
 
   const readSandbox = useCallback(() => {
     void getHello()
@@ -153,25 +310,26 @@ export function Onboarding({
     readMarket();
   }, [readSandbox, readAccount, readLibrary, readApps, readMarket]);
 
-  // A download's progress and its finish both arrive on the residency
-  // frame; the row is re-read when one lands.
+  // A download's finish arrives on the residency frame, and an install
+  // reaches the catalogue after the call that started it has answered: both
+  // are read again when the frame that carries them lands.
+  const subscribe = useContext(PlatformEvents);
   useEffect(
     () =>
       subscribe((event) => {
-        if (event.type !== 'model/residency') return;
-        setPulling((held) => {
-          const next = { ...held };
-          if (event.state === 'downloading' && event.progress?.totalBytes) {
-            next[event.modelId] = event.progress.receivedBytes / event.progress.totalBytes;
-          } else delete next[event.modelId];
-          return next;
-        });
-        if (event.state !== 'downloading') readLibrary();
+        if (event.type === 'model/residency' && event.state !== 'downloading') readLibrary();
+        if (
+          event.type === 'app/enabled' ||
+          event.type === 'app/disabled' ||
+          event.type === 'app/changed'
+        ) {
+          readApps();
+        }
       }),
-    [subscribe, readLibrary],
+    [subscribe, readLibrary, readApps],
   );
 
-  // The approval happens in a browser and raises nothing here, so the step
+  // The approval happens in a browser and raises nothing here, so the card
   // asks again while a link is in flight and at no other time.
   const linking = account?.linking ?? null;
   useEffect(() => {
@@ -226,7 +384,7 @@ export function Onboarding({
     setAppProblem(null);
     setInstalling(true);
     // What the app recommends goes first, so the app's own enable is the
-    // last answer the step asks for.
+    // last answer the card asks for.
     for (const entry of [...recommended, offer]) {
       try {
         await installMarketEntry(entry.id);
@@ -241,21 +399,19 @@ export function Onboarding({
     onAppsChanged();
   };
 
-  const steps: Step[] = [];
+  /** Each card, and whether the product already holds what it offers. */
+  const steps: (WalkthroughCard & { done: boolean })[] = [];
 
-  // The elevated step exists only where there is a sandbox to provision:
-  // no macOS or Linux install has one, and there the step is absent rather
+  // The elevated card exists only where there is a sandbox to provision:
+  // no macOS or Linux install has one, and there the card is absent rather
   // than present and refusing.
   if (sandbox && window.hearthscale.platform === 'win32') {
     steps.push({
       title: 'Command sandbox',
+      text: 'Hearthscale can hold what a command writes and what it reaches. Setting that up asks for administrator rights once.',
       done: sandboxEnforced(sandbox),
       body: (
         <>
-          <Prose>
-            Hearthscale can hold what a command writes and what it reaches. Setting that up asks for
-            administrator rights once.
-          </Prose>
           <SandboxCard sandbox={sandbox} onSetUp={readSandbox} />
           <Prose>
             What runs without asking starts at Manual. The composer&apos;s picker is where you
@@ -268,10 +424,10 @@ export function Onboarding({
 
   steps.push({
     title: 'Account',
+    text: 'An account makes it easy to set up remote compute on another computer.',
     done: account?.linked === true,
     body: (
       <>
-        <Prose>An account makes it easy to set up remote compute on another computer.</Prose>
         {account?.linked ? (
           <InfoRow title="This computer is linked" value={null} />
         ) : linking ? (
@@ -285,7 +441,7 @@ export function Onboarding({
             }
           />
         ) : (
-          <div style={{ padding: '6px 2px 0' }}>
+          <div style={{ padding: '14px 2px 0' }}>
             <SettingsButton strong label="Create an account" onClick={() => void link()} />
           </div>
         )}
@@ -297,6 +453,9 @@ export function Onboarding({
   const rows = (library?.models ?? []).filter((m) => m.curated);
   steps.push({
     title: 'Models',
+    ...(library && {
+      text: `This computer takes the ${library.tier} set: ${formatGigabytes(library.tierBytes)}.`,
+    }),
     done: rows.some((m) => m.role === 'chat' && (m.state === 'present' || m.state === 'resident')),
     body: (
       <>
@@ -306,49 +465,25 @@ export function Onboarding({
         {libraryProblem !== null && (
           <Retry message={libraryLine(libraryProblem)} onRetry={readLibrary} />
         )}
-        {library && (
-          <>
-            <Prose>
-              This computer takes the {library.tier} set: {formatGigabytes(library.tierBytes)}.
-            </Prose>
-            {rows.length === 0 && (
-              <InfoRow title="This computer's engine offers no model." value={null} />
-            )}
-            {rows.map((m) => {
-              const fraction = pulling[m.id];
-              const held = m.state === 'present' || m.state === 'resident';
-              const running = m.state === 'downloading' || fraction !== undefined;
-              return (
-                <InfoRow
-                  key={m.id}
-                  title={m.name}
-                  sub={`${m.role} · ${formatGigabytes(m.sizeBytes)}${m.reason ? ` · ${m.reason}` : ''}`}
-                  value={
-                    held ? (
-                      'On this computer'
-                    ) : running ? (
-                      `Downloading · ${Math.round((fraction ?? 0) * 100)}%`
-                    ) : m.state === 'unavailable' ? null : (
-                      <SettingsButton
-                        strong
-                        label="Download"
-                        onClick={() => download(m.id, m.provider)}
-                      />
-                    )
-                  }
-                />
-              );
-            })}
-            {modelProblem && (
-              <Retry
-                message={modelProblem}
-                onRetry={() => {
-                  const again = lastPull.current;
-                  if (again) download(again.row, again.provider);
-                }}
-              />
-            )}
-          </>
+        {library && rows.length === 0 && (
+          <InfoRow title="This computer's engine offers no model." value={null} />
+        )}
+        {rows.map((m) => (
+          <ModelRow
+            key={m.id}
+            model={m}
+            fraction={pulling[m.id]}
+            onDownload={() => download(m.id, m.provider)}
+          />
+        ))}
+        {modelProblem && (
+          <Retry
+            message={modelProblem}
+            onRetry={() => {
+              const again = lastPull.current;
+              if (again) download(again.row, again.provider);
+            }}
+          />
         )}
       </>
     ),
@@ -356,16 +491,15 @@ export function Onboarding({
 
   steps.push({
     title: offer ? `Install ${offer.name}` : 'Install an app',
+    ...(offer && {
+      text: `${offer.description} It is an app like any other, and the Marketplace is where an app comes from.`,
+    }),
     done: installed?.state === 'enabled',
     body:
       offer === null ? (
         <Retry message={OFFLINE_LINE} onRetry={readMarket} />
       ) : (
         <>
-          <Prose>
-            {offer.description} It is an app like any other, and the Marketplace is where an app
-            comes from.
-          </Prose>
           {installed ? (
             <EnableCard
               app={installed}
@@ -389,7 +523,7 @@ export function Onboarding({
                   ))}
                 </>
               )}
-              <div style={{ padding: '12px 2px 0' }}>
+              <div style={{ padding: '14px 2px 0' }}>
                 <SettingsButton
                   strong
                   label={installing ? 'Installing…' : `Install ${offer.name}`}
@@ -405,10 +539,10 @@ export function Onboarding({
       ),
   });
 
-  // The flow opens at the first step this computer has not answered, and
-  // at the last one when it has answered them all. Where it opens is
-  // decided once: a step answered while it is on screen does not move the
-  // window out from under the press that answered it.
+  // The sequence opens at the first card this computer has not answered,
+  // and at the last one when it has answered them all. Where it opens is
+  // decided once: a card answered while it is on screen does not move the
+  // dialog out from under the press that answered it.
   const latest = useRef(steps);
   latest.current = steps;
   const allRead =
@@ -423,115 +557,17 @@ export function Onboarding({
     setAt(first === -1 ? latest.current.length - 1 : first);
   }, [at, allRead]);
 
-  const finish = () => {
-    window.hearthscale.markFirstRunSeen();
-    onClose();
-  };
-
   if (at === null) return null;
-  const shown = Math.min(at, steps.length - 1);
-  const step = steps[shown]!;
-  const last = shown >= steps.length - 1;
-
   return (
-    <div
-      style={{ position: 'absolute', inset: 0, zIndex: 60, display: 'flex', padding: '0 6px 6px' }}
-    >
-      <div
-        style={{
-          flex: 1,
-          minWidth: 0,
-          borderRadius: 'var(--r-card)',
-          background: 'color-mix(in srgb, var(--win) calc(var(--wino) * 100%), transparent)',
-          border: 'var(--bw) solid var(--winb)',
-          boxShadow: 'var(--wshadow)',
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            height: 46,
-            flex: 'none',
-            padding: '0 12px 0 16px',
-            borderBottom: 'var(--bw) solid var(--line)',
-          }}
-        >
-          <span
-            style={{
-              fontSize: 'var(--fs-lead)',
-              fontWeight: 'var(--fw-strong)',
-              color: 'var(--text)',
-            }}
-          >
-            Welcome to Hearthscale
-          </span>
-          <span style={{ flex: 1 }} />
-          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)' }}>
-            Step {shown + 1} of {steps.length}
-          </span>
-          <span
-            className="hs-hovmut"
-            onClick={onClose}
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 30,
-              height: 30,
-              borderRadius: 'var(--r-ctl)',
-              color: 'var(--dim)',
-              cursor: 'pointer',
-            }}
-          >
-            <CloseGlyph size={13} />
-          </span>
-        </div>
-
-        <div
-          className="hs-scroll"
-          style={{ flex: 1, minHeight: 0, overflow: 'hidden auto', padding: '30px 40px 36px' }}
-        >
-          <div
-            style={{
-              maxWidth: 720,
-              margin: '0 auto',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 2,
-            }}
-          >
-            <SettingsTitle title={step.title} />
-            {step.body}
-          </div>
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            flex: 'none',
-            padding: '12px 40px 16px',
-            borderTop: 'var(--bw) solid var(--line)',
-          }}
-        >
-          {shown > 0 && <SettingsButton label="Back" onClick={() => setAt(shown - 1)} />}
-          <span style={{ flex: 1 }} />
-          {last ? (
-            <SettingsButton strong label="Finish" onClick={finish} />
-          ) : (
-            <SettingsButton
-              label={step.done ? 'Next' : 'Skip'}
-              onClick={() => setAt(shown + 1)}
-              {...(step.done && { strong: true })}
-            />
-          )}
-        </div>
-      </div>
-    </div>
+    <Walkthrough
+      cards={steps.map(({ done, ...card }) => ({ ...card, nextLabel: done ? 'Next' : 'Skip' }))}
+      index={at}
+      onIndex={setAt}
+      onClose={onClose}
+      onDone={() => {
+        window.hearthscale.markOnboardingSeen('client', true);
+        onClose();
+      }}
+    />
   );
 }

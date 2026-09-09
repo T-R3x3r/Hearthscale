@@ -3,7 +3,7 @@
  * surface. `markdown` draws text the backend returns; `own` reserves the
  * region and the main process docks the app's realm over it.
  */
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { callApp } from '../api.ts';
@@ -52,6 +52,11 @@ function MarkdownMain({ app }: { app: string }) {
   );
 }
 
+/** Whether an app's realm views are docked. A realm is an operating-system
+ *  view above this page, so anything the shell draws over its region — a
+ *  dialog — takes the realms down while it is open. */
+export const RealmsShown = createContext(true);
+
 /** Reserves a region for the app's realm: the shell reports the bounds,
  *  the main process docks the `WebContentsView`, and unmounting hides it. */
 export function RealmSlot({
@@ -62,9 +67,10 @@ export function RealmSlot({
   slot: { kind: 'main' | 'panel'; id?: string };
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const shown = useContext(RealmsShown);
   useEffect(() => {
     const element = ref.current;
-    if (!element) return;
+    if (!element || !shown) return;
     const report = () => {
       const rect = element.getBoundingClientRect();
       const zoom = window.hearthscale.zoomFactor();
@@ -84,6 +90,6 @@ export function RealmSlot({
       window.removeEventListener('resize', report);
       window.hearthscale.realmHide(app);
     };
-  }, [app, slot.kind, slot.id]);
+  }, [app, slot.kind, slot.id, shown]);
   return <div ref={ref} style={{ position: 'absolute', inset: 0 }} />;
 }

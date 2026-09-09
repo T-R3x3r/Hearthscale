@@ -56,6 +56,21 @@ If a later version of the app asks for more than you agreed to, the app stops
 and says so — "This app asks for more than you approved:" — with the new lines
 listed and one button to accept them. It does not run in the meantime.
 
+## Its introduction {#introduction}
+
+An app may carry an introduction: a few cards that say what it is for, each
+with a picture, a title, a line under it, and either a short list or something
+to press — a model to download, for instance. They open once, on their own,
+after you first enable the app, and again when a new version of the app brings
+a new introduction. Closing the cards before the last one records nothing, so
+they are offered again next time.
+
+They are never in the way of anything: the cards are a window over the product,
+**Back** and the dots walk through them, and the mark at the top right, Escape
+and a click outside all close them. **Show introduction** on the app's own
+settings page opens them again whenever you want, and that row is drawn only
+for an app that has one.
+
 ## The app's settings page {#page}
 
 Every installed app has a page of its own in settings, under **Apps** or
@@ -66,6 +81,8 @@ Every installed app has a page of its own in settings, under **Apps** or
   for; see [Models](/docs/models/#requirement).
 - **Information** — the description, the kind, the version, the state, which
   sandbox it runs in, and the disclosure list above.
+- **Show introduction** — the app's own cards again, for an app that has
+  them.
 - **Permissions** — this app's [permission level](/docs/permissions/#level)
   and every folder, website, connector, terminal and panel it holds, each with
   **Revoke**.

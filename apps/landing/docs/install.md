@@ -182,18 +182,21 @@ models and settings in `~/.local/share/hearthscale`.
 
 ## The first run {#first-run}
 
-The first window is the same flow on all three platforms, headed **Welcome to
-Hearthscale** and counting its steps in the corner. **Back** returns to a step,
-and **Finish** at the last one is what records that you have seen it. Close it
-earlier and it opens again next time.
+The first window opens a card in the middle of the screen, over the product
+rather than instead of it: a title, one line under it, the control that step is
+about, and a foot carrying **Back**, a dot per card, and **Next** — **Done** on
+the last one. The mark at the top right closes it, and so do Escape and a click
+outside the card. **Done** on the last card is what records that you have seen
+it; close it earlier and it opens again next time.
 
-Every step reads what this computer already has, so a step you have done shows
+Every card reads what this computer already has, so a step you have done shows
 as done and the button on to the next one reads **Next** instead of **Skip**.
 That is also why every one of them can be done later, in the place it normally
 lives, instead of here.
 
-On Windows the first two lines are the installer's, before the client exists:
-where the program goes, and where your data goes. Then the client opens on:
+On Windows the installer draws the first cards, before the client exists: where
+the program goes and where your data goes, read while the payload comes down.
+Then the client opens on:
 
 - **Command sandbox** — Windows only. States what the
   [sandbox](/docs/permissions/#sandbox) is enforcing and offers the one
@@ -215,7 +218,8 @@ to set up on those platforms, so the step is absent rather than present and
 refusing.
 
 **Show onboarding** on the General settings page runs the whole flow again; see
-[Settings](/docs/settings/#onboarding).
+[Settings](/docs/settings/#onboarding). An app can carry cards of its own, drawn
+in the same window; see [Apps](/docs/apps/#introduction).
 
 ## Where everything is written {#data}
 

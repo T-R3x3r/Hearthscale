@@ -40,7 +40,9 @@ export function SettingsView(props: {
   onClose: () => void;
   onAppsChanged: () => void;
   onConnectorsChanged: () => void;
-  onShowOnboarding: () => void;
+  /** Opens a walkthrough: the client's own first run for null, and an
+   *  app's introduction for its id. */
+  onWalkthrough: (app: string | null) => void;
 }) {
   const keyOverrides = useKeybindingOverrides();
   const sidebarCombo = bindingOf('sidebar.toggle', keyOverrides);
@@ -151,7 +153,7 @@ export function SettingsView(props: {
       ))}
     </>
   ) : props.page === 'general' ? (
-    <GeneralPage onShowOnboarding={props.onShowOnboarding} />
+    <GeneralPage onShowOnboarding={() => props.onWalkthrough(null)} />
   ) : props.page === 'appearance' ? (
     <AppearancePage />
   ) : props.page === 'keys' ? (
@@ -189,6 +191,7 @@ export function SettingsView(props: {
       onAppsChanged={props.onAppsChanged}
       onConnectorsChanged={props.onConnectorsChanged}
       onOpenMarket={(id) => props.onPage(`market/${id}`)}
+      onShowIntroduction={() => props.onWalkthrough(app.manifest.id)}
       onRemoved={(id) => {
         // The app's own page cannot outlive the app: what is left of it
         // is a leftover, and the offer to clear that is the row the

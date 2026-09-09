@@ -17,9 +17,16 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
 
+/// One card of a download's own list: its title and the line under it.
+#[derive(serde::Serialize, Clone, Copy)]
+pub struct Card {
+    pub title: &'static str,
+    pub text: &'static str,
+}
+
 /// The manifest read, the program installed, the name on screen and the
-/// steps the window lists: the one difference between the two downloads
-/// this crate builds.
+/// cards the window walks through: the one difference between the two
+/// downloads this crate builds.
 #[cfg(not(feature = "server"))]
 mod product {
     pub const MANIFEST: &str = "latest.yml";
@@ -27,10 +34,10 @@ mod product {
     /// Where electron-builder's package installs per user, under
     /// `%LOCALAPPDATA%`.
     pub const PROGRAM: &str = r"Programs\Hearthscale\Hearthscale.exe";
-    pub const STEPS: &[&str] = &[
-        r"Hearthscale installs to %LOCALAPPDATA%\Programs\Hearthscale.",
-        r"Its models, conversations and settings stay in %LOCALAPPDATA%\Hearthscale.",
-    ];
+    pub const STEPS: &[crate::Card] = &[crate::Card {
+        title: "Where it installs",
+        text: r"Hearthscale installs to %LOCALAPPDATA%\Programs\Hearthscale. Its models, conversations and settings stay in %LOCALAPPDATA%\Hearthscale.",
+    }];
 }
 
 #[cfg(feature = "server")]
@@ -40,10 +47,15 @@ mod product {
     /// Where Tauri's NSIS package installs per user, under `%LOCALAPPDATA%`:
     /// the product name is the folder, the crate's name is the executable.
     pub const PROGRAM: &str = r"Hearthscale Server\hearthscale-server.exe";
-    pub const STEPS: &[&str] = &[
-        r"Hearthscale Server installs to %LOCALAPPDATA%\Hearthscale Server.",
-        r"Its models and settings stay in %LOCALAPPDATA%\Hearthscale\inference.",
-        "This computer lends its models and its compute, reachable only by a device approved in the window this download installs.",
+    pub const STEPS: &[crate::Card] = &[
+        crate::Card {
+            title: "Where it installs",
+            text: r"Hearthscale Server installs to %LOCALAPPDATA%\Hearthscale Server. Its models and settings stay in %LOCALAPPDATA%\Hearthscale\inference.",
+        },
+        crate::Card {
+            title: "What the machine lends",
+            text: "This computer lends its models and its compute, reachable only by a device approved in the window this download installs.",
+        },
     ];
 }
 
@@ -99,7 +111,7 @@ fn step() -> Step {
 #[derive(serde::Serialize)]
 struct Product {
     name: &'static str,
-    steps: &'static [&'static str],
+    steps: &'static [Card],
 }
 
 #[tauri::command]

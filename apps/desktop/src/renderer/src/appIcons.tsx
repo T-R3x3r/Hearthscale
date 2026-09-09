@@ -10,7 +10,9 @@ import { request } from './api.ts';
 
 const cache = new Map<string, Promise<string | null>>();
 
-function fetchIcon(id: string, icon: string): Promise<string | null> {
+/** One file out of an app's own folder, as a data URL: the fixed names the
+ *  platform lets out — the manifest's icon, and what is under `assets/`. */
+export function fetchAppAsset(id: string, icon: string): Promise<string | null> {
   const key = `${id}/${icon}`;
   let pending = cache.get(key);
   if (!pending) {
@@ -49,7 +51,7 @@ export function AppIcon({
       return;
     }
     let live = true;
-    void fetchIcon(id, icon).then((answer) => {
+    void fetchAppAsset(id, icon).then((answer) => {
       if (live) setSrc(answer);
     });
     return () => {

@@ -69,6 +69,7 @@ export function AppPage({
   onAppsChanged,
   onConnectorsChanged,
   onOpenMarket,
+  onShowIntroduction,
   onRemoved,
 }: {
   app: AppCatalogEntry;
@@ -79,6 +80,8 @@ export function AppPage({
   onConnectorsChanged: () => void;
   /** Opens one catalogue entry's page in the Marketplace. */
   onOpenMarket: (id: string) => void;
+  /** Draws the app's own introduction again. */
+  onShowIntroduction: () => void;
   /** The folder is gone; what the app left behind is a leftover, and
    *  clearing that is the second step of the removal. */
   onRemoved: (id: string) => void;
@@ -268,6 +271,15 @@ export function AppPage({
           )
         }
       />
+
+      {app.manifest.onboarding && (
+        <InfoRow
+          id="introduction"
+          title="Show introduction"
+          sub="The cards this app draws when it is first enabled."
+          value={<SettingsButton label="Show" onClick={onShowIntroduction} />}
+        />
+      )}
 
       {app.state === 'enabled' && levels && (
         <>

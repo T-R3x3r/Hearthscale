@@ -270,6 +270,12 @@ export { DescribedImage, type DescribedImageProps } from './DescribedImage.js';
 export { UiIcon, type UiIconName } from './ui-icons.js';
 export { ChatIcon, CHAT_ICON_NAMES, setChatIconSet, type ChatIconName } from './chat-icons.js';
 export { ShellConfirm, type ShellConfirmProps } from './ShellConfirm.js';
+export {
+  Walkthrough,
+  type WalkthroughProps,
+  type WalkthroughCard,
+  type WalkthroughRow,
+} from './Walkthrough.js';
 export { ShellTextSheet, type ShellTextSheetProps } from './ShellTextSheet.js';
 export {
   MenuSurface,

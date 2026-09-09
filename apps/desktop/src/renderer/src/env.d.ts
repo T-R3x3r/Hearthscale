@@ -119,8 +119,8 @@ interface Window {
     }): void;
     setZoom(factor: number): void;
     zoomFactor(): number;
-    firstRunSeen: boolean;
-    markFirstRunSeen(): void;
+    onboardingSeen(): Record<string, number | boolean>;
+    markOnboardingSeen(key: string, value: number | boolean): void;
     keybindings: Record<string, string | null>;
     setKeybindings(next: Record<string, string | null>): void;
   };

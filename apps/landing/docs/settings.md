@@ -53,10 +53,14 @@ what the page will hold is honest about what it holds today.
 
 ### Show onboarding {#onboarding}
 
-**Show** runs the first-run steps again — "The first-run steps again. Each one
-reads what this computer already has." Every step reads live state, so a step
-you have already done shows as done and a step you skipped is offered again.
-Nothing is undone by opening it.
+**Show** runs the first-run cards again — "The first-run steps again. Each one
+reads what this computer already has." They open as a card over whatever is on
+screen, settings included. Every card reads live state, so a step you have
+already done shows as done and a step you skipped is offered again. Nothing is
+undone by opening it, and closing it before the last card records nothing.
+
+An app with an introduction of its own carries its own **Show introduction**
+row on its page; see [Apps](/docs/apps/#introduction).
 
 ## Updates {#updates}
 

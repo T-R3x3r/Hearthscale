@@ -178,6 +178,29 @@ export function modelRequirementWords(block: AgentModelRequirement): string {
   return block.tools ? `${noun} that takes tool definitions` : noun;
 }
 
+/** One card of an app's introduction. */
+export interface AppOnboardingCard {
+  title: string;
+  /** The line under the title. */
+  text?: string;
+  /** A picture inside the app's own folder, served the way `icon` is:
+   *  `icon.svg`, `icon.png`, or a path under `assets/`. */
+  image?: string;
+  /** A list under the title, one mark and two lines each. */
+  rows?: { icon: ChatIconRole; title: string; text: string }[];
+  /** A model this computer's engine can pull, by the id
+   *  `GET /inference/device` gives its row. The card draws the download
+   *  row and the progress a settings offer draws. */
+  download?: string;
+}
+
+/** The cards an app shows once after it is first enabled, and again
+ *  whenever `version` rises. Re-openable from the app's settings page. */
+export interface AppOnboarding {
+  version: number;
+  cards: AppOnboardingCard[];
+}
+
 export interface AppManifest {
   /** Immutable; equals the folder name; namespaces every contributed id. */
   id: string;
@@ -212,6 +235,8 @@ export interface AppManifest {
    *  `tools` become the connector's tool list, other apps attach it like any
    *  connector, and its lifecycle is the app's enablement. */
   publishes?: { connector: string };
+  /** The app's own introduction, shown once after it is enabled. */
+  onboarding?: AppOnboarding;
   /** `'own'` implies `uses: 'exec'` and makes every tool that runs in it
    *  ask. */
   sandbox?: 'core' | 'own';
@@ -343,6 +368,40 @@ export function parseAppManifest(value: unknown): AppManifest {
   for (const id of (m.recommends as unknown[] | undefined) ?? []) {
     if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id)) {
       throw new Error(`"recommends" holds an invalid connector id: ${String(id)}`);
+    }
+  }
+  if (m.onboarding !== undefined) {
+    const intro = m.onboarding as AppOnboarding;
+    if (typeof intro.version !== 'number' || !Number.isInteger(intro.version)) {
+      throw new Error('"onboarding.version" must be an integer');
+    }
+    if (!Array.isArray(intro.cards) || intro.cards.length === 0) {
+      throw new Error('"onboarding.cards" must hold at least one card');
+    }
+    for (const card of intro.cards) {
+      if (typeof card.title !== 'string' || !card.title) {
+        throw new Error('every "onboarding" card must carry a "title"');
+      }
+      // The picture leaves the folder through the route that serves the
+      // manifest's icon, which lets out those names and nothing else.
+      if (card.image !== undefined) {
+        const served =
+          card.image === 'icon.svg' ||
+          card.image === 'icon.png' ||
+          card.image.startsWith('assets/');
+        if (!served || card.image.includes('..')) {
+          throw new Error(
+            `onboarding card "${card.title}" names an image outside the app's served files: an image is "icon.svg", "icon.png" or a path under "assets/"`,
+          );
+        }
+      }
+      for (const row of card.rows ?? []) {
+        if (!CHAT_ICON_NAMES.includes(row.icon)) {
+          throw new Error(
+            `onboarding card "${card.title}" names an unknown mark "${String(row.icon)}"`,
+          );
+        }
+      }
     }
   }
   if (m.sandbox !== undefined && m.sandbox !== 'core' && m.sandbox !== 'own') {

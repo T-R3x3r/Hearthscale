@@ -233,6 +233,50 @@
       }
     },
     "formats": { "type": "array" },
+    "onboarding": {
+      "type": "object",
+      "description": "The app's own introduction: cards shown once after the app is first enabled, again whenever \"version\" rises, and on demand from the app's settings page.",
+      "required": ["version", "cards"],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "description": "Raise this to show the sequence again after an update."
+        },
+        "cards": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["title"],
+            "properties": {
+              "title": { "type": "string" },
+              "text": { "type": "string", "description": "The line under the title." },
+              "image": {
+                "type": "string",
+                "description": "A picture inside the app's own folder, served the way \"icon\" is: \"icon.svg\", \"icon.png\", or a path under \"assets/\".",
+                "pattern": "^(icon\\.svg|icon\\.png|assets/)"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["icon", "title", "text"],
+                  "properties": {
+                    "icon": { "$ref": "#/$defs/chatIcon" },
+                    "title": { "type": "string" },
+                    "text": { "type": "string" }
+                  }
+                }
+              },
+              "download": {
+                "type": "string",
+                "description": "A model this computer's engine can pull, by the id its catalogue row carries. The card draws the same download row and progress a settings offer draws."
+              }
+            }
+          }
+        }
+      }
+    },
     "sandbox": { "enum": ["core", "own"] },
     "dev": {
       "type": "object",
