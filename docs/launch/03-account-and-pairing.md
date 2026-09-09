@@ -1270,6 +1270,35 @@ a flow in flight, and the daemon's local log carries one line per ended flow —
 linked, cancelled, refused, expired — because `{ linked, linking }` carries no
 error and the CLI points at it.
 
+_2026-09-09:_ **The `secret-store-unavailable` answer cannot be provoked by
+stopping the Secret Service.** 10-12 ran the check on Linux, in the WSL2 Ubuntu
+24.04 distro, where no `org.freedesktop.secrets` answers the session bus at all.
+`@napi-rs/keyring` carries two backends: with no Secret Service it takes the
+kernel's keyutils store, which needs no daemon, so `KeychainSecretStore.set`
+succeeds and `ensureIrohSecret()` passes. `POST /account/link` therefore answers
+503 `no-api-base` with no api base in the environment, and 502 `fetch failed`
+with one that answers nothing — the link's first write to the store having
+succeeded in both. The wording section C decides is not what a machine with its
+Secret Service stopped says, because such a machine still has a store.
+
+_2026-09-09:_ The one Linux state where the store does refuse is a session with
+no kernel keyring — `set` answers `KeyRevoked` — and it is reached before any
+link can be asked: `boot.ts` mints the platform's own token through the same
+call, so the platform stops at boot and the client shows "The Hearthscale
+platform could not start. Couldn't access platform storage: KeyRevoked". That is
+this plan's rule working (nothing carries on with an invented store), and it
+leaves the 503 reachable only for a store that takes the boot write and refuses
+the link's. No machine seen so far is that one, so the answer stays written and
+unread, and the by-hand pass on a real Linux desktop — where gnome-keyring
+serves the bus and stopping it is a real state — is where it is next tried.
+
+_2026-09-09:_ A consequence worth naming here, since this plan owns the device
+token: on a Linux machine with no Secret Service the keyutils store is
+**session-scoped**. A token written in one login is gone at the next, and no
+second shell can read it, so an account linked on such a machine is unlinked
+again after a logout and `hearthscale account` from another terminal cannot see
+the daemon at all. A desktop that runs gnome-keyring has neither problem.
+
 **Slice 4 — `hearthd` links as an inference device. [agent]**
 *Goal:* a GPU box, or this machine's engine, appears in the directory.
 *Depends on:* plan 01's slice 3, which locks `hearthd`'s local plane with a

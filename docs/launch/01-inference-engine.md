@@ -1801,6 +1801,17 @@ Windows does not have. The check passes with Zig standing in as that compiler �
 since cc-rs otherwise writes a triple Zig rejects. That is the best macOS proof
 this machine can give and it is green for `hearthd`.
 
+_2026-09-09:_ `bundle_root()` is the daemon's own directory on every platform
+but one. A program packaged as a macOS application bundle runs from
+`Contents/MacOS`, while the engines and `catalog.json` that bundle carries sit
+in `Contents/Resources`, so `paths.rs` resolves that pair and leaves every other
+tree alone. The bare `hearthd` inside
+`Hearthscale.app/Contents/Resources/inference` never needed it — its own
+directory is the staged tree — and neither do Windows and Linux, which stage the
+Server as a bare executable beside `hearthd`. It is the Server, which category 10
+packages as an application bundle of its own inside that directory, that reads
+nothing without this branch.
+
 ---
 
 ## Open questions for Simon

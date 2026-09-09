@@ -14,19 +14,13 @@
   "build": {
     "appId": "com.hearthscale.client",
     "productName": "Hearthscale",
-    "artifactName": "Hearthscale-${version}-x64.${ext}",
+    "afterPack": "./scripts/after-pack.mjs",
     "directories": {
       "buildResources": "nsis"
     },
     "files": [
       "out/**",
       "package.json"
-    ],
-    "extraFiles": [
-      {
-        "from": "../hearthp/hearthscale.cmd",
-        "to": "bin/hearthscale.cmd"
-      }
     ],
     "extraResources": [
       {
@@ -75,6 +69,7 @@
       }
     ],
     "asarUnpack": [
+      "**/*.node",
       "**/node_modules/@napi-rs/keyring*/**",
       "**/node_modules/@anthropic-ai/sandbox-runtime/**",
       "**/node_modules/node-pty/**",
@@ -85,7 +80,61 @@
       "target": [
         "nsis"
       ],
-      "icon": "resources/icon.ico"
+      "artifactName": "Hearthscale-${version}-x64.${ext}",
+      "icon": "resources/icon.ico",
+      "extraFiles": [
+        {
+          "from": "../hearthp/hearthscale.cmd",
+          "to": "bin/hearthscale.cmd"
+        }
+      ]
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "resources/icon.icns",
+      "hardenedRuntime": true,
+      "entitlements": "nsis/entitlements.mac.plist",
+      "entitlementsInherit": "nsis/entitlements.mac.plist",
+      "notarize": true,
+      "extraResources": [
+        {
+          "from": "../hearthp/hearthscale",
+          "to": "bin/hearthscale"
+        }
+      ]
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "executableName": "hearthscale",
+      "artifactName": "Hearthscale-${version}-x86_64.${ext}",
+      "icon": "resources/icons",
+      "category": "Development",
+      "extraResources": [
+        {
+          "from": "../hearthp/hearthscale",
+          "to": "bin/hearthscale"
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -107,7 +156,7 @@
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^4.7.0",
-    "electron": "^43.4.0",
+    "electron": "43.4.0",
     "electron-builder": "^26.0.12",
     "electron-vite": "^5.0.0",
     "react": "^18.3.1",

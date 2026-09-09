@@ -91,12 +91,24 @@ pub fn engines_file() -> PathBuf {
 /// catalogue: the Cargo profile directory in a checkout, and
 /// `resources/inference` in an installed tree — inside
 /// `Hearthscale.app/Contents/Resources` on macOS and inside the AppImage's
-/// mount on Linux.
+/// mount on Linux. A program packaged as a macOS application bundle is the
+/// exception: it runs from `Contents/MacOS`, and everything the bundle
+/// carries beside it sits in `Contents/Resources`.
 pub fn bundle_root() -> PathBuf {
-    std::env::current_exe()
+    let dir = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    #[cfg(target_os = "macos")]
+    if dir.file_name().is_some_and(|name| name == "MacOS")
+        && dir
+            .parent()
+            .and_then(|up| up.file_name())
+            .is_some_and(|name| name == "Contents")
+    {
+        return dir.with_file_name("Resources");
+    }
+    dir
 }
 
 pub fn bundle_engines_dir() -> PathBuf {

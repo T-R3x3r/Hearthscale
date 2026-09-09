@@ -1811,6 +1811,41 @@ once more outside the guest, where a compositor rather than a software renderer 
 the glass and the shadows. Anything that reads wrong is a fix in the slice that owns it,
 not a re-run of this one.
 
+_2026-09-09:_ The Linux reading ran under WSL2's Ubuntu 24.04 with WSLg, not in
+a Hyper-V guest — Hyper-V is not installed on this machine and enabling it needs
+an administrator and a reboot — through the AppImage plan 10 slice 12 builds,
+driven over the client's own devtools port. The filesystem is `ext4` and neither
+NTFS nor Dropbox, which is what this reading needed a guest for; what WSLg cannot
+give is a compositor, since its GPU process does not start and everything is
+drawn in software.
+
+_2026-09-09:_ `CSS.supports('corner-shape', 'superellipse(1.1)')` is **true**, and
+so is `CSS.supports('corner-shape: squircle')`, on Chromium 150 inside
+`electron` 43.4.0. The corners are the same property on Linux as on Windows.
+
+_2026-09-09:_ The computed `--font-app` is Inter: the stack's first family is
+`'Inter Variable'` and `document.fonts.check('16px "Inter Variable"')` answers
+true, off the vendored file in the packaged `resources/fonts`. The computed
+`--font-brand` is the stack this plan keeps, and **no member of it is a Linux
+face**: `-apple-system` and `BlinkMacSystemFont` are macOS names, and what
+answers is fontconfig's substitution for Helvetica and Arial — DejaVu Sans on a
+bare rootfs, Liberation Sans on a desktop that carries `fonts-liberation`, which
+is metric-compatible with the Arial the lockup already wears on Windows. That is
+this plan's own decision read on a third platform, so nothing is fixed.
+
+_2026-09-09:_ Both watchers behave. A folder copied into `<shared>/themes`
+reached the renderer 257 ms later and listed with no problems and no restart; an
+edit to the worn theme's `theme.css` reached it 98 ms after the write. The
+second watcher follows the **worn** theme alone — `watchWorn` watches
+`join(themesDir, folder)` — so an edit inside a folder nobody wears is silent,
+which is the design and not a miss.
+
+_2026-09-09:_ Cupertino worn for the session reads as it does on Windows: the
+same pill selection rings, the same tile shadows and section rules, the same
+glass over the sidebar, and the press plate under **Themes folder**. The Linux
+captures sit beside phase 10's Windows ones under
+`hs-verify/slices/p12/10-12/`.
+
 ---
 
 ## Open questions for Simon

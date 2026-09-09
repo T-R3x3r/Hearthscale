@@ -10,7 +10,6 @@
     "windows": [
       {
         "label": "main",
-        "title": "Install Hearthscale",
         "width": 520,
         "height": 320,
         "resizable": false,

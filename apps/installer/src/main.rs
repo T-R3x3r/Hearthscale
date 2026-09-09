@@ -14,17 +14,33 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
 
-/// The manifest read, the program installed and the name on screen: the one
-/// difference between the two downloads this crate builds.
+/// The manifest read, the program installed, the name on screen and the
+/// steps the window lists: the one difference between the two downloads
+/// this crate builds.
 #[cfg(not(feature = "server"))]
 mod product {
     pub const MANIFEST: &str = "latest.yml";
     pub const NAME: &str = "Hearthscale";
-    /// Under `%LOCALAPPDATA%\Programs`, where the payload installs per user.
-    pub const PROGRAM: &str = r"Hearthscale\Hearthscale.exe";
+    /// Where electron-builder's package installs per user, under
+    /// `%LOCALAPPDATA%`.
+    pub const PROGRAM: &str = r"Programs\Hearthscale\Hearthscale.exe";
+    pub const STEPS: &[&str] = &[];
+}
+
+#[cfg(feature = "server")]
+mod product {
+    pub const MANIFEST: &str = "server.yml";
+    pub const NAME: &str = "Hearthscale Server";
+    /// Where Tauri's NSIS package installs per user, under `%LOCALAPPDATA%`:
+    /// the product name is the folder, the crate's name is the executable.
+    pub const PROGRAM: &str = r"Hearthscale Server\hearthscale-server.exe";
+    pub const STEPS: &[&str] = &[
+        r"Hearthscale Server installs to %LOCALAPPDATA%\Hearthscale Server.",
+        "This computer lends its models and its compute, reachable only by a device approved in the window this download installs.",
+    ];
 }
 
 /// The release origin, and the loopback origin
@@ -73,6 +89,21 @@ fn show(app: &AppHandle, step: Step) {
 #[tauri::command]
 fn step() -> Step {
     STEP.lock().expect("the step is readable").clone()
+}
+
+/// What this build installs, in the words the window shows.
+#[derive(serde::Serialize)]
+struct Product {
+    name: &'static str,
+    steps: &'static [&'static str],
+}
+
+#[tauri::command]
+fn product() -> Product {
+    Product {
+        name: product::NAME,
+        steps: product::STEPS,
+    }
 }
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -157,7 +188,6 @@ fn run(app: &AppHandle) -> Result<(), Fail> {
         message: format!("This account has no local application data folder. {e}"),
         retry: false,
     })?)
-    .join("Programs")
     .join(product::PROGRAM);
     handover::hand_over(&program).map_err(|e| Fail {
         message: format!("{} was installed but did not start. {e}", product::NAME),
@@ -180,8 +210,11 @@ fn main() {
     }
 
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![begin, step])
+        .invoke_handler(tauri::generate_handler![begin, step, product])
         .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_title(&format!("Install {}", product::NAME))?;
+            }
             begin(app.handle().clone());
             Ok(())
         })

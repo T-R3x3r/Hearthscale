@@ -4,3 +4,4 @@
 # Binary assets — never touch.
 *.png binary
 *.ico binary
+*.icns binary

@@ -516,6 +516,22 @@ three platforms and two downloads.
 
 **Questions first.** None.
 
+*Found while building phase 12, 2026-09-09:* the seven `[agent]` slices are
+built (01-14, 09-14, 10-6, 10-9, 10-10, 10-12, 10-13), and the authoring halves
+of two blocked ones are in the tree — 10-8's `release.yml` and
+`stamp-version.mjs`, and 10-11's `mac` signing configuration against the six
+`APPLE_*` secrets the private repository already holds. What each slice found is
+noted beside it in its plan. Blocked and untouched: 10-7 (no Azure Trusted
+Signing account), 07-5, 07-12 (no connector GitHub App), 07-8, 07-13 (no
+`hearthscale/registry` repository, no registry App, no DNS record), 03-7 (no
+verified Google consent screen). Before 10-8 can run: the public
+`T-R3x3r/hearthscale-releases` repository does not exist yet, and the
+fine-grained PAT is stored as `RELEASES_TOKEN`; the first `workflow_dispatch`
+of `release.yml` is also the first run of every runner-side check of 10-10 and
+10-11. There is no Hyper-V guest on this machine, so every Linux check ran under
+WSL2 with WSLg, which has no Vulkan device and no AppArmor; Simon's by-hand Linux
+pass is where those two are first seen.
+
 ### Phase 13 — Onboarding, the documentation, and the live tree
 
 **Slices.** 12-1 The design pass, both lists `[needs Simon]` · 12-2 The flow,

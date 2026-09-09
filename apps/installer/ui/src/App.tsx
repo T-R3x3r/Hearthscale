@@ -4,6 +4,8 @@
  * it enters; the last one it can emit is a failure the window names. The
  * run is the crate's, so a window that opens — or reopens, after WebView2
  * has reclaimed it — reads the step it has reached and follows from there.
+ * The product's name and the list it walks through come from the crate too:
+ * one renderer serves both downloads.
  */
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
@@ -19,18 +21,29 @@ type Step =
   | { stage: 'starting' }
   | { stage: 'failed'; message: string; retry: boolean };
 
-const LABELS: Record<Exclude<Step['stage'], 'failed'>, string> = {
+/** The name on screen, and the steps this download walks through. */
+interface Product {
+  name: string;
+  steps: string[];
+}
+
+const labels = (name: string): Record<Exclude<Step['stage'], 'failed'>, string> => ({
   resolving: 'Finding the latest version…',
-  downloading: 'Downloading Hearthscale',
+  downloading: `Downloading ${name}`,
   verifying: 'Checking the download…',
-  installing: 'Installing Hearthscale…',
-  starting: 'Starting Hearthscale…',
-};
+  installing: `Installing ${name}…`,
+  starting: `Starting ${name}…`,
+});
 
 const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
 
 export function App() {
   const [step, setStep] = useState<Step>({ stage: 'resolving' });
+  const [product, setProduct] = useState<Product | null>(null);
+
+  useEffect(() => {
+    void invoke<Product>('product').then(setProduct);
+  }, []);
 
   useEffect(() => {
     let heard = false;
@@ -109,7 +122,7 @@ export function App() {
           textAlign: 'center',
         }}
       >
-        {step.stage === 'failed' ? (
+        {!product ? null : step.stage === 'failed' ? (
           <div style={{ display: 'grid', justifyItems: 'center', gap: 14 }}>
             <span style={{ fontSize: 'var(--fs-lead)', color: 'var(--bad)' }}>{step.message}</span>
             {step.retry && (
@@ -139,7 +152,7 @@ export function App() {
                 color: 'var(--text)',
               }}
             >
-              {LABELS[step.stage]}
+              {labels(product.name)[step.stage]}
             </span>
             {step.stage === 'downloading' && (
               <span
@@ -151,6 +164,23 @@ export function App() {
               >
                 {megabytes(step.received)} of {megabytes(step.total)} MB
               </span>
+            )}
+            {product.steps.length > 0 && (
+              <div
+                style={{
+                  display: 'grid',
+                  gap: 8,
+                  marginTop: 6,
+                  textAlign: 'left',
+                  fontSize: 'var(--fs-sm)',
+                  lineHeight: 1.45,
+                  color: 'var(--dim)',
+                }}
+              >
+                {product.steps.map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
+              </div>
             )}
           </div>
         )}

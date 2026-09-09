@@ -10,11 +10,21 @@
 // bundled apps and the two host entries are linked instead of copied: a
 // development run must read what the last build wrote, and electron-builder
 // packs those three from their own directories.
-import { copyFileSync, lstatSync, mkdirSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  lstatSync,
+  mkdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stageInferenceBundle } from './engines.mjs';
 
+const EXE = process.platform === 'win32' ? '.exe' : '';
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const resources = join(repo, 'apps', 'desktop', 'resources');
 const target =
@@ -37,9 +47,28 @@ linkDir(join(repo, 'packages', 'ui', 'dist'), join(resources, 'ui'));
 linkDir(join(repo, 'bundled'), join(resources, 'bundled'));
 linkDir(join(repo, 'packages', 'platform', 'host'), join(resources, 'host'));
 
+/** The Server program, under the name this platform's install layout gives
+ *  it. macOS takes Tauri's application bundle whole, because a bundle is
+ *  sealed over its own contents and the executable alone is not the
+ *  program; Windows and Linux take the bare executable. */
+function stageServer(into) {
+  if (process.platform === 'darwin') {
+    const bundle = join(into, 'Hearthscale Server.app');
+    rmSync(bundle, { recursive: true, force: true });
+    cpSync(join(release, 'bundle', 'macos', 'Hearthscale Server.app'), bundle, {
+      recursive: true,
+    });
+    return;
+  }
+  copyFileSync(
+    join(release, `hearthscale-server${EXE}`),
+    join(into, process.platform === 'win32' ? 'Hearthscale Server.exe' : 'hearthscale-server'),
+  );
+}
+
 const inference = join(resources, 'inference');
 mkdirSync(inference, { recursive: true });
-copyFileSync(join(release, 'hearthd.exe'), join(inference, 'hearthd.exe'));
-copyFileSync(join(release, 'hearthscale-server.exe'), join(inference, 'Hearthscale Server.exe'));
+copyFileSync(join(release, `hearthd${EXE}`), join(inference, `hearthd${EXE}`));
+stageServer(inference);
 await stageInferenceBundle(inference);
 console.log(`resources: ${resources}`);

@@ -213,8 +213,17 @@ async function start(): Promise<void> {
   // listens; the tray's Quit is what stops this one.
   app.on('window-all-closed', () => {});
 
-  // The engine is the Server app's to hold, on every machine.
-  const serverApp = new ServerApp(join(RESOURCES, 'inference', 'Hearthscale Server.exe'));
+  // The engine is the Server app's to hold, on every machine. Tauri's
+  // bundler names its output per platform: an executable on Windows and
+  // Linux, and on macOS an application bundle whose executable inside keeps
+  // the crate's name.
+  const serverProgram =
+    process.platform === 'win32'
+      ? 'Hearthscale Server.exe'
+      : process.platform === 'darwin'
+        ? join('Hearthscale Server.app', 'Contents', 'MacOS', 'hearthscale-server')
+        : 'hearthscale-server';
+  const serverApp = new ServerApp(join(RESOURCES, 'inference', serverProgram));
   await serverApp.start();
   ipcMain.handle('hs:server:status', () => serverApp.status());
   ipcMain.handle('hs:server:retry', () => serverApp.retry());

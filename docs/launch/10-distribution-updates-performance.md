@@ -2463,6 +2463,83 @@ one update that relaunches by itself. **Plan 06's terminal pass runs in that
 sitting**, because it is the machine that can show `$SHELL` selection, the
 `spawn-helper` executable bit and the signed `.node`.
 
+_2026-09-09:_ The `mac` block is written, the leg is written, and **no runner
+has run it**: a dispatch of `release.yml` is Simon's to make, and it needs
+`RELEASES_TOKEN` and the Azure secrets to exist as well, because the Windows
+leg fails by design without them. What this machine could check, it checked:
+the whole `build` block validates against electron-builder's own
+`app-builder-lib/scheme.json`, and the Windows package rebuilds clean over the
+shared changes, with `win-unpacked\resources` still holding the install layout
+this plan prints.
+
+_2026-09-09:_ The version in the asset name is electron-builder's own default
+and not a written pattern. The root `artifactName` moved into `win`, because
+one pattern cannot spell three platforms; with none set, the DMG is
+`${productName}-${version}-${arch}.${ext}` and the ZIP
+`${productName}-${version}-${arch}-mac.${ext}`, which are exactly
+`Hearthscale-<version>-arm64.dmg` and `Hearthscale-<version>-arm64-mac.zip`.
+The AppImage's default is the same shape, so the Linux slice adds a target and
+no name.
+
+_2026-09-09:_ The Server program's staged shape is per platform, and so is the
+path the client launches. Tauri's bundler writes
+`Hearthscale Server.app` on macOS, whose executable inside keeps the crate's
+name — `mainBinaryName` is unset, and Tauri then uses cargo's own output name —
+so `stage-resources.mjs` copies the bundle whole into
+`resources/inference/Hearthscale Server.app` and `main/index.ts` launches
+`Contents/MacOS/hearthscale-server` under it. A bundle is sealed over its own
+contents, so copying the executable alone would ship an unsigned program.
+Linux stages the bare `hearthscale-server`. `server-app.ts` needed nothing: it
+spawns, probes over HTTP and kills by signal, with no Windows-only call in it.
+
+_2026-09-09:_ The build leg stages **after** `cargo tauri build` rather than
+before it. The Server bundle is an output of that step and the client packages
+it, so the older order staged a directory that did not exist yet. Nothing about
+the Windows leg changes: both Rust programs still precede the staging.
+
+_2026-09-09:_ The shim is `apps/hearthp/hearthscale`, committed executable
+(mode `100755`), and it is one script for both POSIX platforms. It walks its
+own symlink chain first, because `/docs/install/`'s `ln -s` line is what a user
+runs and `$0` is then the link; from `Contents/Resources/bin` on macOS and
+`resources/bin` inside the AppImage's mount, the client is two levels above,
+under the name each platform's packager gives it — `MacOS/Hearthscale` and
+`hearthscale`. The Linux slice's `linux` block therefore sets
+`executableName: hearthscale`, and carries the same
+`extraResources` entry the `mac` block does; `hearthscale.cmd` moved into
+`win.extraFiles`, since on macOS a root `extraFiles` entry lands in `Contents`.
+
+_2026-09-09:_ **The macOS client's Server child finds no engine set yet, and
+`paths.rs` is what fixes it.** `hearthd`'s `bundle_root()` is the directory
+beside the running executable. On Windows the Server program sits directly in
+`resources\inference`, beside `hearthd.exe`, `catalog.json` and `engines\`, so
+that expression is right. Inside an application bundle it resolves
+`Hearthscale Server.app/Contents/MacOS`, which holds neither the client's
+`resources/inference/engines` two levels above the bundle nor the copy the
+Server bundle carries in its own `Contents/Resources`, so the catalogue and
+every bundled engine are invisible to the daemon the client starts. The
+standalone Server download reads the same way. `bundle_root()` climbing to
+`Contents/Resources` when the executable is inside a `.app` is plan 01 slice
+14's change, made the same day; without it a first run has no engine and no
+curated model set. Which of the two engine copies the macOS daemon reads is
+settled by that branch: the Server bundle's own, and not the client's
+`resources/inference/engines`. The resolution is unrun on either side, because
+no Mac is in the room.
+
+_2026-09-09:_ `spawn-helper` is at
+`node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper`, beside the
+`pty.node` it belongs to, and `unixTerminal.js` resolves it from the loaded
+module's own directory — there is no `build/Release` in a published node-pty.
+The leg checks the bit there rather than assuming electron-builder carried it:
+this machine can only read a mode NTFS does not keep. The
+`**/*.node` glob does its half already — the Windows package carries the
+darwin-arm64 `pty.node` unpacked with the rest, and `app.asar` holds no
+`.node` at all.
+
+_2026-09-09:_ `apps/desktop/resources/icon.icns` is the ICNS
+`apps/inference/shell/icons/` already carries, copied the way the `icon.ico`
+and `icon.png` beside it were: each of those two is byte for byte a file of
+that same directory. It holds `icp4` through `ic14`, 16 px to 1024 px.
+
 **Slice 11 — macOS signing and notarisation. [blocked: the Apple Developer ID]**
 *Goal:* a Mac trusts the build on its first launch, and the updater can swap it.
 *Changes:* `identity` and `notarize: true`; the Developer ID `.p12` and the App
@@ -2479,6 +2556,61 @@ enumerated inside the bundle and every Mach-O is signed by the same identity.
 *Verified later, by Simon on the Mac:* Gatekeeper names him and no right-click
 is needed, and one update from a signed build to a signed build relaunches by
 itself — which on macOS is a signature check, not a convenience.
+
+_2026-09-09:_ The configuration half is written; everything this slice verifies
+needs the runner, and **no run was dispatched** — a `workflow_dispatch` of
+`release.yml` with the version is Simon's to make. The Apple membership's
+currency and the survival of the certificate's private key were not checked
+from here either: the secrets exist under the names slice 8's note lists, and
+whether the key behind `APPLE_CERTIFICATE_P12` still signs is what the first
+run answers.
+
+_2026-09-09:_ **The pass is `afterPack`, not `afterSign`.** electron-builder 26
+notarises inside its signing step — `macPackager.sign` calls
+`notarizeIfProvided` and only then does `doSignAfterPack` emit `afterSign` — so
+a binary signed from an `afterSign` hook would land after the ticket was issued
+and would break the app bundle's own seal as well.
+`apps/desktop/scripts/after-pack.mjs` runs after `extraResources` are copied and
+before the packager signs, which is the order this plan's text asks for. It sits
+inside the client and not beside the release tools because electron-builder
+refuses a hook path outside the root it resolves, and the root it resolves for
+this tree is `apps/desktop`. It signs every Mach-O under
+`Contents/Resources`, reading the magic rather than trusting an extension, and
+treats a nested `.app` or `.framework` as one item, because signing a file
+inside a bundle breaks that bundle's seal.
+
+_2026-09-09:_ `identity` is **not** set. electron-builder's own documentation
+for the key says that unset means it searches the keychain for a valid signing
+certificate, which is the one `CSC_LINK` imported; naming it as well would be a
+second source of truth for the same string.
+`APPLE_SIGNING_IDENTITY` is what the `afterPack` pass and Tauri's bundler pass
+to `codesign` directly, and both fail loudly when it is empty.
+
+_2026-09-09:_ There is no `APPLE_TEAM_ID` secret and neither tool needs one:
+both notarise with the App Store Connect key. They disagree over one variable
+name, so the leg sets it per step — `APPLE_API_KEY` is the key **file's path**
+to electron-builder and the key's **id** to Tauri, which takes the path as
+`APPLE_API_KEY_PATH`. The credentials step writes the file once and exports
+both path names; the Tauri step overrides `APPLE_API_KEY` with the id and adds
+`APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD`, which are that bundler's
+names for the certificate `CSC_LINK` already carries.
+
+_2026-09-09:_ The entitlements file is `apps/desktop/nsis/entitlements.mac.plist`
+— `directories.buildResources` is `nsis`, for slice 4's reason — and it carries
+the two entitlements this plan names and **not**
+`com.apple.security.cs.disable-library-validation`. The runner run decides
+whether the third one is needed: it is added only if the re-signed third-party
+`.node` files refuse to load.
+
+_2026-09-09:_ The enumeration this slice and slice 10 describe is written as
+four steps of the macOS leg, each failing the leg loudly: every
+`extraResources` entry present inside `Contents/Resources`; `bin/hearthscale`,
+`hearthd`, the Server bundle's executable and node-pty's `spawn-helper` all
+still executable; no `.node` left inside `app.asar`, read out of the archive's
+own header; `codesign --verify --deep --strict --verbose=2` and
+`spctl -a -t exec -vvv` over the bundle, `codesign --verify --strict` over every
+Mach-O under `Contents/Resources`; and the DMG mounted, its tree listed and its
+application and `Applications` link named.
 
 **Slice 12 — Linux. [agent]**
 *Goal:* the third platform, and a first run that survives its two traps.
@@ -2500,6 +2632,145 @@ Secret Service check — stop the daemon, run `hearthscale account link`, confir
 `secret-store-unavailable` — and plan 06's terminal pass run in the same guest.
 *Verified later, by Simon on a real Linux desktop:* the same first run on his
 own hardware, and an engine loading on a real GPU, which a guest cannot show.
+
+_2026-09-09:_ There is no Hyper-V guest on this machine — Hyper-V is not
+installed and enabling it needs an administrator and a reboot — so every check
+below ran in the WSL2 Ubuntu 24.04 distro under WSLg, as an ordinary user with a
+desktop session's kernel keyring, which is the substitution plan 01 slice 14's
+note already made. Two things that guest cannot give: AppArmor, which the WSL2
+kernel does not enable, so the second trap cannot be provoked and the profile is
+read by `apparmor_parser -Q` instead (it accepts it, warning only that the
+kernel keeps no cache); and a compositor, since WSLg's GPU process does not
+start and everything is drawn in software.
+
+_2026-09-09:_ The `linux` block carries an `artifactName` after all, against
+slice 10's note: the AppImage target's default is `Hearthscale-<version>.AppImage`
+with no architecture in it, so the pattern is written out —
+`Hearthscale-${version}-x86_64.${ext}` — and the built file is
+`Hearthscale-0.1.0-x86_64.AppImage`, which is the name the download table prints
+and the one the release job's unversioned copy is cut from. The rest of the
+block is `AppImage` for `x64` alone, `executableName: hearthscale`,
+`category: Development`, the shim under `extraResources` at `bin/hearthscale`,
+and `icon: resources/icons` — a freedesktop set of seven `<size>x<size>.png`
+copied from `web/brand/`, because `resources/icon.png` is 256 px and
+electron-builder wants 512.
+
+_2026-09-09:_ **`apps/desktop` pins `electron` to `43.4.0` rather than
+`^43.4.0`, and without that no leg of the matrix builds.** electron-builder
+reads the installed version from `<projectDir>/node_modules/electron`; the
+hoisted linker puts the package at the workspace root instead, so it falls back
+to the range in `package.json` and stops with "Electron version … is a range".
+The Windows package builds today only because `apps/desktop/node_modules` still
+holds an older install of its own; a runner checks out a clean tree and has
+none. `electron` 43.4.0 also publishes no install script — the runtime is
+electron-builder's own download, and `node_modules/electron/dist` is never
+needed for a package.
+
+_2026-09-09:_ The first trap reads exactly as designed. A bare start on a distro
+without the library ends in `dlopen(): error loading libfuse.so.2` followed by
+the AppImage runtime's own three lines about FUSE, and
+`apt install libfuse2t64` clears it. A rootfs with no desktop needs Chromium's
+own libraries as well — the next start stopped at `libnspr4.so: cannot open
+shared object file` — which is the guest's furnishing rather than a step a
+desktop user takes, and `/docs/install/` says nothing about it.
+
+_2026-09-09:_ **The `ln -s` line cannot be written for Linux, so
+`/docs/install/`'s Linux section carries none.** An AppImage mounts itself at
+`/tmp/.mount_Hearth<random>` for the life of one run — a dozen starts here gave
+a dozen paths — and the mount is readable only by the user who started it, so a
+link into `resources/bin` dies with the process that made it and works for
+nobody else meanwhile. The shim itself is right: linked while the program ran,
+`hearthscale` resolved through it, walked its symlink chain and reached
+`cli.mjs` under the client's own Node. What is missing is a stable path to link,
+and this slice writes no wrapper to invent one; what puts `hearthscale` on a
+Linux PATH is a decision this plan has not made.
+
+_2026-09-09:_ **The packaged CLI did not start at all, on any platform.** This is
+the first slice to run it from a package since plan 06 added the terminal, and
+two faults had accumulated in `apps/hearthp/build.mjs`: the banner declared
+`createRequire`, a name a bundled dependency imports itself, so `cli.mjs` failed
+to parse with "Identifier 'createRequire' has already been declared"; and
+`node-pty` was bundled rather than external, so it looked for `pty.node` beside
+the bundle and threw on load. The banner now binds the name privately and
+`node-pty` is the fourth external, resolved from the unpacked `node_modules`
+above the bundle exactly as the keychain and the sandbox helper are.
+
+_2026-09-09:_ **The packaged Linux sandbox was not enforced, and now is.**
+`@anthropic-ai/sandbox-runtime` runs its vendored `apply-seccomp` by path inside
+the namespace, and the path it computed was inside `app.asar` — a name only
+Node's own file reads resolve — so every fenced command died with
+`apply-seccomp: Not a directory`, the Permissions page read "Not enforced, so
+every shell command asks", and `hearthscale sandbox status` hung with its proxy
+up and no `bwrap` child ever spawned. `packages/platform/src/sandbox.ts` now
+passes `seccomp.applyPath`, the library's own option, pointing at the unpacked
+copy beside the archive. The Permissions page then reads "Enforced through
+bubblewrap and seccomp", and the CLI answers "read enforced · write enforced ·
+net enforced · process tree". `asarUnpack` was never the problem: the file was
+unpacked all along and only the name was wrong.
+
+_2026-09-09:_ **The fenced `bash` call and plan 06's terminal pass were not
+run.** An installed build has no chat app, which is slice 4's note of
+2026-09-07, and the dev link that would supply one belongs to the CLI, which
+cannot reach a running platform from a second shell on Linux (see the keyring
+note below). With no app there is no session and no panel column, so the
+terminal has nowhere to open. What stands in their place is the sandbox reading
+above, taken from the installed client's own platform and through the packaged
+CLI. Both wait on the first installed chat app, exactly as slice 4's note says.
+
+_2026-09-09:_ **The platform's secret store on Linux is not the Secret
+Service.** `@napi-rs/keyring` falls back to the kernel's keyutils store when no
+`org.freedesktop.secrets` answers the bus, so `SecretStore.set` never fails for
+a missing daemon; what it fails on is a session with no kernel keyring, which is
+what `su` and a bare WSL2 login give, and the client then stops at boot with
+"Couldn't access platform storage: KeyRevoked". Every check here therefore ran
+inside `keyctl session`. Two consequences follow, and neither belongs to a
+desktop that runs gnome-keyring: the token lives in the session keyring and is
+gone at the next login, and no other shell can read it — which is why
+`hearthscale doctor` from a fresh shell answers "no running daemon was found"
+here and is Simon's check, not this one. Plan 03 slice 3 carries the same
+finding for its own answer.
+
+_2026-09-09:_ The update run is 0.1.0 to 0.1.1, since the checkout stands at
+0.1.0 and no slice bumps it. The 0.1.1 AppImage, its `latest-linux.yml` and
+nothing else went into the feed — an AppImage carries its block map inside
+itself and electron-builder writes no `.blockmap` file for the target. With
+`HEARTHSCALE_MOCK_UPDATES=1` the client found 0.1.1, read the embedded map with
+a range request and then the whole file, and `quitAndInstall` replaced
+`Hearthscale-0.1.0-x86_64.AppImage` with `Hearthscale-0.1.1-x86_64.AppImage`
+under the new name and started it. The relaunched process reported
+`currentVersion: 0.1.1`. It is started with **no arguments**: whatever the old
+process was given is not passed on.
+
+_2026-09-09:_ **An extracted copy did pretend nothing was wrong, and was
+fixed.** `AppImageUpdater.isUpdaterActive()` logs "APPIMAGE env is not defined,
+current application is not an AppImage" and answers false, and
+`checkForUpdates()` then resolves to **null** with no error and no event, so the
+General page sat at "Checking…" for ever. `updates.ts` now reads that null as
+the failure it is and names it — "This copy cannot update itself. Run the file
+as it was downloaded." — which is what the Updates section shows on a tree
+unpacked with `--appimage-extract` and run with `APPIMAGE` unset.
+
+_2026-09-09:_ Found while reading that section, and belonging to slice 6 rather
+than here: with no mock feed, a check against the real releases repository fails
+with GitHub's 404 and the Updates row prints `reason(e)` verbatim — the message,
+every response header and the cookies, a wall of JSON in Settings. It is not a
+Linux fault and no slice has read it before, because no earlier check ran the
+updater against a repository with no releases in it.
+
+_2026-09-09:_ `download.ts` gains no third arm here. Slice 8's own change list
+rewrites that file to the public release URLs and `landingOs()` when the first
+release runs, and that slice is blocked on the releases repository, so the Linux
+arm lands with it; nothing in `apps/landing/src` was touched.
+
+_2026-09-09:_ The profile is `apps/desktop/linux/hearthscale.apparmor`, outside
+the `resources` tree the client reads at run time, and the Linux leg uploads it
+beside the AppImage under that name. Its attachment is
+`/**/Hearthscale-*.AppImage`, because the file's owner chooses where it lives
+and a profile must name a path; it grants `userns` and nothing else. The leg
+also installs `libarchive-tools`, since the staging script takes `bsdtar` on
+Linux and one Linux engine asset is a zip. No `libfuse2` is installed on the
+runner: nothing there runs an AppImage, and Tauri's own bundler extracts
+`linuxdeploy` rather than mounting it.
 
 **Slice 13 — the Hearthscale Server download. [agent]**
 *Goal:* a machine can lend compute without installing the client, and its
@@ -2548,6 +2819,114 @@ sittings, where the WebKit webview's text and scrollbars are read against the
 client's Chromium. Reaching a server from a second machine needs pairing, which
 the launch build does not carry, so the approval question this window owns has
 no knock to answer until the accept half ships.
+
+_2026-09-09:_ **The bundle's resources are staged inside the crate.** Tauri
+resolves `bundle.resources` against the directory that holds `tauri.conf.json`
+and the Cargo target directory is outside the checkout, so
+`apps/inference/scripts/stage.mjs` fills a second root,
+`apps/inference/shell/bundle/`, and the map `"resources": { "bundle": "" }`
+copies it to the package's resource root, structure preserved. It is 207 MB of
+engine files inside the checkout, which `.gitignore` excludes and which on this
+machine carries Dropbox's `com.dropbox.ignored` attribute so it never syncs. The
+release job gained one step for it, `node scripts/stage.mjs --release`, before
+`cargo tauri build`; the Linux leg's `libarchive-tools` is what that step needs
+there.
+
+_2026-09-09:_ `bundle.targets` is one list — `nsis`, `app`, `dmg`, `appimage` —
+because the bundler keeps only what the host platform can write, so no leg needs
+a `--bundles` argument and the Windows run produced the NSIS package alone.
+`app` stands beside `dmg` because the client's macOS staging copies
+`Hearthscale Server.app` out of the bundle directory.
+
+_2026-09-09:_ **Where Tauri's NSIS package installs, which is not where
+electron-builder's does.** `installMode: currentUser` writes
+`$LOCALAPPDATA\<productName>`, so the tree is `%LOCALAPPDATA%\Hearthscale
+Server\` and not `%LOCALAPPDATA%\Programs\…`, and the executable keeps the
+crate's name, `hearthscale-server.exe`, because `mainBinaryName` is unset. The
+resources land beside it — `engines\<engine>\` and `catalog.json` — which is
+exactly where `paths.rs`'s bundle root reads them, so the installed tree is
+`hearthscale-server.exe`, `uninstall.exe`, `catalog.json` and `engines\`, and
+nothing else. The installer's `PROGRAM` for the server build is that path, and
+the two step sentences name it.
+
+_2026-09-09:_ **A macOS `.app` puts those resources in `Contents/Resources`
+while its executable is in `Contents/MacOS`**, so `hearthd`'s `bundle_root()`,
+which is the directory beside the executable, finds no engines inside a `.app` —
+neither the standalone Server's own copy nor the client's
+`Contents/Resources/inference/engines`, since the client's macOS staging carries
+the Server bundle whole. Plan 01 slice 14 owns that resolution, slice 10's note
+records it, and the Windows bundle needs no change. Which of the two copies the
+macOS daemon reads is what decides whether the nested one is 61 MB of
+duplication or the one that works.
+
+_2026-09-09:_ **The uninstaller's first page is Tauri's own confirm page**, and
+it carries Tauri's "Delete the application data" checkbox — which removes
+`%APPDATA%\com.hearthscale.server` and `%LOCALAPPDATA%\com.hearthscale.server`,
+the webview's own folders, and never the inference data root. The sentence this
+slice owns is the `NSIS_HOOK_PREUNINSTALL` message box in
+`apps/inference/shell/nsis/hooks.nsh`, shown after that page and before anything
+is removed; Cancel there aborts the uninstall and leaves the tree whole. It
+carries `/SD IDOK`, without which NSIS skips a message box in a silent run and
+falls straight into the `Abort` beside it, and a silent uninstall then removes
+nothing.
+
+_2026-09-09:_ `server.yml` is written in the shape electron-builder writes
+`latest.yml` in — `version`, a `files` list carrying `url`, `sha512` and `size`,
+then the flat `path` and `sha512` — because one parser in `apps/installer` reads
+both manifests and what it reads is the list. The four keys this plan names are
+all in it, and the two manifests are one shape rather than two.
+
+_2026-09-09:_ **The two-step list belongs to the crate, not to the page.**
+`product::STEPS` is two sentences for the server build and empty for the
+client's, the window asks for the product's name and its steps as it opens, and
+one renderer therefore serves both downloads with no second design vocabulary
+and no branch in the page. The client's list stays plan 12's to write.
+
+_2026-09-09:_ **The three rows on the download page wait where slice 8 leaves
+them.** `apps/landing/src/download.ts` is rewritten with the first real release,
+so the rows land in that change rather than pointing at assets no release has;
+`/docs/install/` carries the server's Windows lines now — the stable installer
+URL, the versioned package behind it, and that a new version is installed by
+running the current installer over the old one.
+
+_2026-09-09:_ **What the client's Quit does and does not stop.** With both
+downloads installed and the standalone Server started first, the client's boot
+probe found `hearthd` on the loopback port and attached: one
+`hearthscale-server` process for both, and no second Server app. Quit on the
+client's tray then stopped every Electron process and left that Server and its
+`llama-server` serving, because `server-app.ts`'s `stop()` only ends a child it
+owns — plan 01 slice 11's "attached to and owned by nobody". A Server the user
+installed by itself is not the client's to stop, and its own tray's "Quit
+Hearthscale Server" is what stops it; the slice text above reads "the Server it
+attached to or started", and only the started half is the client's.
+
+_2026-09-09:_ Verified on this machine, with nothing of Hearthscale installed at
+the start. `Hearthscale-Server-Setup-x64.exe` against the mock feed
+(`HEARTHSCALE_MOCK_UPDATES=1`): the window opened in the client's design about a
+second after the launch, drew its two steps under the progress, checked the
+package's `sha512`, ran it silently and handed over to the Server's own window
+about nine seconds in — the whole run is
+`hs-verify/slices/p12/10-13/shots/clean-*.png`, the served requests are
+`feed.log`, and the installed tree is the one the note above prints. The
+download stage itself is under one loopback second and no sample caught it; the
+client's run in slice 6 is where that frame was read. Then the client's own
+installer from the same feed: `%LOCALAPPDATA%\Programs\Hearthscale`, one
+`hearthscale-server` process still, one tray each (`tray-two.png`), and the two
+windows side by side in one design — title bar, lockup, caption buttons, glass
+and colourway (`side-by-side.png`). The Purple colourway chosen on the client's
+Appearance page reached the Server's window within its five-second read of
+`/local/appearance` (`side-by-side-purple3-small.png`), and the appearance was
+put back as it was. With the Server uninstalled, the client alone started its
+Server child hidden and showed one tray icon, and Quit on it stopped the client,
+the platform, that child and its engine. The uninstaller's page was read and
+cancelled (`uninstall-page.png`, `unin-cancelled.png`), then run silently: the
+program files and the HKCU entry went, `%LOCALAPPDATA%\Hearthscale` kept every
+one of its entries. Both downloads were uninstalled at the end and no
+Hearthscale process remains.
+
+_2026-09-09:_ The version in the scratch feed is 0.1.0 for both downloads, which
+is what `apps/desktop/package.json` carries; `stamp-version.mjs` is what makes
+the Rust manifests agree at release time and it was not run for this sitting.
 
 **There is no slice for `content-visibility`, transcript virtualisation or
 realm `sandbox: true.`** They are in the Deferred table and in `SOMEDAY.md`

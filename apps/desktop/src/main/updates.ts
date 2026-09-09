@@ -53,6 +53,12 @@ export interface UpdateState {
  *  packaged has no installer to replace. */
 const DISABLED_REASON = 'Updates run in an installed build.';
 
+/** `checkForUpdates` answers null when the updater refuses the copy it is
+ *  running from and raises no error of its own. An AppImage unpacked with
+ *  `--appimage-extract` is that copy: the updater replaces the file named
+ *  by `APPIMAGE`, and an extracted tree carries none. */
+const NO_UPDATER_REASON = 'This copy cannot update itself. Run the file as it was downloaded.';
+
 const CHECK_DELAY_MS = 15_000;
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 
@@ -198,7 +204,7 @@ export async function startUpdates(host: UpdateHost): Promise<void> {
     busy = 'check';
     push(onCheckStart(state, new Date().toISOString()));
     try {
-      await autoUpdater.checkForUpdates();
+      if (!(await autoUpdater.checkForUpdates())) push(onCheckFailure(state, NO_UPDATER_REASON));
     } catch (e) {
       push(onCheckFailure(state, reason(e)));
     } finally {

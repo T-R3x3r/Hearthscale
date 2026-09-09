@@ -126,11 +126,14 @@ jobs:
       - name: Tauri's bundler
         run: cargo install tauri-cli --version '^2' --locked
 
+      # `libarchive-tools` is bsdtar, which the engine staging needs: GNU tar
+      # reads no zip, and one of the Linux engine assets is a zip.
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
+                                  libarchive-tools
 
       - name: Windows signing credentials
         if: runner.os == 'Windows'
@@ -153,6 +156,7 @@ jobs:
           key="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY_ID.p8"
           printf '%s' "$APPLE_NOTARY_KEY_P8" > "$key"
           echo "APPLE_API_KEY=$key" >> "$GITHUB_ENV"
+          echo "APPLE_API_KEY_PATH=$key" >> "$GITHUB_ENV"
 
       - name: Cargo target directory outside the checkout
         run: echo "CARGO_TARGET_DIR=$RUNNER_TEMP/cargo-target" >> "$GITHUB_ENV"
@@ -176,16 +180,99 @@ jobs:
         working-directory: apps/inference
         run: cargo build --release -p hearthd -p hearthscale-server
 
-      - name: Stage the client's resources
-        run: node tools/release/stage-resources.mjs
+      # The bundler copies its resources from a path relative to the shell
+      # crate, so the engine set and `catalog.json` are staged inside the
+      # checkout as well as beside the daemon in the target directory.
+      - name: Stage the Server bundle's resources
+        working-directory: apps/inference
+        run: node scripts/stage.mjs --release
 
       - name: The Hearthscale Server bundle
         working-directory: apps/inference
+        env:
+          # The two toolchains disagree over one name: `APPLE_API_KEY` is the
+          # key's id to Tauri's bundler and the key file's path to
+          # electron-builder, which reads it from the job environment.
+          APPLE_API_KEY: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         run: cargo tauri build
+
+      # The client carries the Server bundle, so the staging that copies it
+      # out of the Cargo target directory follows the build that writes it.
+      - name: Stage the client's resources
+        run: node tools/release/stage-resources.mjs
 
       - name: The client
         working-directory: apps/desktop
         run: pnpm exec electron-builder ${{ matrix.target }} --publish never --config.directories.output=../../build-output
+
+      - name: The macOS bundle holds the install layout
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          res="build-output/mac-arm64/Hearthscale.app/Contents/Resources"
+          for entry in icon.icns icon.ico icon.png THIRD-PARTY-NOTICES.md themes fonts ui bundled \
+                       host/app-host.cjs host/iroh-endpoint.cjs node_modules/@number0 \
+                       bin/hearthscale app.asar.unpacked/hearthp/cli.mjs \
+                       inference/hearthd inference/catalog.json inference/engines \
+                       'inference/Hearthscale Server.app'; do
+            [ -e "$res/$entry" ] || { echo "::error::$res/$entry is missing"; exit 1; }
+          done
+          for program in bin/hearthscale inference/hearthd \
+                         'inference/Hearthscale Server.app/Contents/MacOS/hearthscale-server' \
+                         app.asar.unpacked/node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper; do
+            [ -x "$res/$program" ] || { echo "::error::$res/$program is not executable"; exit 1; }
+          done
+
+      - name: Every native module is outside the archive
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          res="build-output/mac-arm64/Hearthscale.app/Contents/Resources"
+          node -e '
+            const { getRawHeader } = require("@electron/asar");
+            const packed = [];
+            (function walk(node, at) {
+              for (const [name, entry] of Object.entries(node.files)) {
+                if (entry.files) walk(entry, at + "/" + name);
+                else if (name.endsWith(".node") && !entry.unpacked) packed.push(at + "/" + name);
+              }
+            })(JSON.parse(getRawHeader(process.argv[1]).headerString), "");
+            if (packed.length > 0) {
+              console.log("::error::still inside app.asar: " + packed.join(" "));
+              process.exit(1);
+            }
+          ' "$res/app.asar"
+          find "$res/app.asar.unpacked" -name '*.node' -print | grep -q . \
+            || { echo "::error::not one native module was unpacked"; exit 1; }
+
+      - name: Every binary in the macOS bundle is signed
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          app="build-output/mac-arm64/Hearthscale.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl -a -t exec -vvv "$app"
+          codesign --verify --deep --strict --verbose=2 \
+            "$app/Contents/Resources/inference/Hearthscale Server.app"
+          find "$app/Contents/Resources" -name '*.app' -prune -o -type f -print | while read -r binary; do
+            file -b "$binary" | grep -q '^Mach-O' || continue
+            codesign --verify --strict "$binary" || { echo "::error::$binary is unsigned"; exit 1; }
+          done
+
+      - name: The DMG mounts and carries the application
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          mount=$(mktemp -d)
+          hdiutil attach build-output/Hearthscale-*-arm64.dmg -nobrowse -readonly -mountpoint "$mount"
+          find "$mount" -maxdepth 4
+          [ -d "$mount/Hearthscale.app" ] || { echo "::error::the DMG carries no application"; exit 1; }
+          [ -L "$mount/Applications" ] || { echo "::error::the DMG has no Applications link"; exit 1; }
+          hdiutil detach "$mount"
+          ls -l build-output/Hearthscale-*-arm64-mac.zip build-output/*.blockmap \
+                build-output/latest-mac.yml
 
       - name: The two installer surfaces
         if: runner.os == 'Windows'
@@ -208,6 +295,12 @@ jobs:
           find "$CARGO_TARGET_DIR/release/bundle" -type f \
             \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) \
             -exec cp {} upload/server/ \;
+
+      # An AppImage installs nothing, so the profile that grants it a user
+      # namespace is a release asset the user installs with one root command.
+      - name: The AppArmor profile ships beside the AppImage
+        if: runner.os == 'Linux'
+        run: cp apps/desktop/linux/hearthscale.apparmor upload/client/
 
       - uses: actions/upload-artifact@v4
         with:
@@ -263,12 +356,15 @@ jobs:
           cp "$server_appimage" release/Hearthscale-Server-x86_64.AppImage
 
           # The server carries no updater, so nothing writes it a manifest: its
-          # installer reads these four keys once, at install time.
+          # installer reads these four keys once, at install time. One reader
+          # takes both manifests, so this one is written in the shape
+          # electron-builder writes latest.yml in.
           server="release/Hearthscale-Server-$VERSION-x64.exe"
-          printf 'version: %s\npath: %s\nsha512: %s\nsize: %s\n' \
-            "$VERSION" "$(basename "$server")" \
-            "$(openssl dgst -sha512 -binary "$server" | base64 -w0)" \
-            "$(stat -c%s "$server")" > release/server.yml
+          name=$(basename "$server")
+          sha512=$(openssl dgst -sha512 -binary "$server" | base64 -w0)
+          printf 'version: %s\nfiles:\n  - url: %s\n    sha512: %s\n    size: %s\npath: %s\nsha512: %s\n' \
+            "$VERSION" "$name" "$sha512" "$(stat -c%s "$server")" \
+            "$name" "$sha512" > release/server.yml
 
           ls -l release
 

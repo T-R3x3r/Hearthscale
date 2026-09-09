@@ -18,9 +18,10 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, stat } from 'node:fs/promises';
 import { statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
-import { dirname, extname, join, posix, resolve } from 'node:path';
+import { dirname, extname, join, posix, resolve, sep } from 'node:path';
 import {
   SandboxManager,
   VENDORED_SRT_WIN_EXE,
@@ -45,6 +46,24 @@ const execFileAsync = promisify(execFile);
 
 /** The quiet tier's wall deadline; a longer command goes to the card. */
 const QUIET_WALL_MS = 10_000;
+
+/**
+ * The vendored `apply-seccomp`, which the Linux fence execs by path from
+ * inside the namespace. A packaged client requires the library from
+ * `app.asar`, a path only Node's own file reads resolve, so the library's
+ * own lookup lands on an archive entry no `exec` can run and the fence
+ * fails with "Not a directory". The unpacked copy beside it is the file.
+ */
+const APPLY_SECCOMP =
+  process.platform === 'linux'
+    ? join(
+        dirname(dirname(createRequire(import.meta.url).resolve('@anthropic-ai/sandbox-runtime'))),
+        'vendor',
+        'seccomp',
+        process.arch === 'arm64' ? 'arm64' : 'x64',
+        'apply-seccomp',
+      ).replace(`${sep}app.asar${sep}`, `${sep}app.asar.unpacked${sep}`)
+    : null;
 
 /**
  * The broker binary must be readable by the sandbox account before any
@@ -330,6 +349,7 @@ export class CoreSandbox {
       ...(this.srtWinPath && {
         windows: { srtWin: { path: this.srtWinPath } },
       }),
+      ...(APPLY_SECCOMP && { seccomp: { applyPath: APPLY_SECCOMP } }),
     };
   }
 

@@ -74,7 +74,7 @@ fn inference_token() -> Result<String, String> {
 fn main() {
     if let Err(e) = hearthd::paths::ensure_dirs().and_then(|_| hearthd::log::init(false)) {
         rfd::MessageDialog::new()
-            .set_title("Hearthscale Inference")
+            .set_title("Hearthscale Server")
             .set_description(format!("The data folder cannot be used:\n{e}"))
             .set_level(rfd::MessageLevel::Error)
             .show();
@@ -113,7 +113,7 @@ fn main() {
                     }
                     Err(e) => {
                         rfd::MessageDialog::new()
-                            .set_title("Hearthscale Inference")
+                            .set_title("Hearthscale Server")
                             .set_description(format!("The inference daemon failed to start:\n{e}"))
                             .set_level(rfd::MessageLevel::Error)
                             .show();
@@ -135,7 +135,7 @@ fn main() {
                     .icon(tauri::image::Image::from_bytes(include_bytes!(
                         "../icons/tray.png"
                     ))?)
-                    .tooltip("Hearthscale Inference")
+                    .tooltip("Hearthscale Server")
                     .menu(&menu)
                     .on_menu_event(on_menu_event)
                     .on_tray_icon_event(|_, _| *TRAY_TOUCHED.lock().unwrap() = Some(Instant::now()))
@@ -196,7 +196,7 @@ async fn answer_knocks(mut rx: tokio::sync::broadcast::Receiver<LocalEvent>) {
         let peer = knock.endpoint_id.clone();
         let approved = tokio::task::spawn_blocking(move || {
             rfd::MessageDialog::new()
-                .set_title("Hearthscale Inference")
+                .set_title("Hearthscale Server")
                 .set_description(format!(
                     "A device asks to use this computer's models.\n\nDevice key:\n{peer}\n\nAllow it? This creates a standing grant you can revoke."
                 ))
@@ -341,7 +341,7 @@ async fn refresh_tray(handle: AppHandle) {
                 Ok(menu) => {
                     let _ = tray.set_menu(Some(menu));
                     let _ = tray.set_tooltip(Some(format!(
-                        "Hearthscale Inference — {resident} model(s) running"
+                        "Hearthscale Server — {resident} model(s) running"
                     )));
                 }
                 Err(e) => tracing::error!("tray menu rebuild failed: {e}"),
