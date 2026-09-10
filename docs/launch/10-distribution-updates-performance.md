@@ -2540,6 +2540,12 @@ _2026-09-09:_ `apps/desktop/resources/icon.icns` is the ICNS
 and `icon.png` beside it were: each of those two is byte for byte a file of
 that same directory. It holds `icp4` through `ic14`, 16 px to 1024 px.
 
+_2026-09-10:_ **`web/brand/generate-icons.py` writes the Windows icons too**: the
+bare mark scaled to the full width of the square, gold for the client (`icon.ico`,
+`icon.png`, the installer's `icon.ico`, the tray's own `tray.ico`) and white for
+the Server, whose dashboard title bar wears `<Lockup server>`.
+
+
 **Slice 11 — macOS signing and notarisation. [blocked: the Apple Developer ID]**
 *Goal:* a Mac trusts the build on its first launch, and the updater can swap it.
 *Changes:* `identity` and `notarize: true`; the Developer ID `.p12` and the App

@@ -3,6 +3,8 @@ import { useId } from 'react';
 export interface MarkProps {
   width?: number;
   height?: number;
+  /** Bars in the text colour instead of Molten Gold. */
+  mono?: boolean;
 }
 
 /**
@@ -14,7 +16,7 @@ export interface MarkProps {
  * the spacing between the two is fixed brand geometry, not a layout choice.
  * @category Brand
  */
-export function Mark({ width = 27, height = 21 }: MarkProps) {
+export function Mark({ width = 27, height = 21, mono = false }: MarkProps) {
   const id = useId();
   return (
     <svg
@@ -26,7 +28,7 @@ export function Mark({ width = 27, height = 21 }: MarkProps) {
       aria-hidden="true"
       style={{ display: 'block', flexShrink: 0 }}
     >
-      <g stroke={`url(#${id})`} strokeWidth="6" strokeLinecap="round">
+      <g stroke={mono ? 'currentColor' : `url(#${id})`} strokeWidth="6" strokeLinecap="round">
         <path d="M14 46V31" />
         <path d="M23 46V24" />
         <path d="M32 46V19" />
@@ -46,6 +48,8 @@ export function Mark({ width = 27, height = 21 }: MarkProps) {
 export interface LockupProps {
   /** Hide the wordmark and keep only the mark box (the collapsed rail). */
   markOnly?: boolean;
+  /** Hearthscale Server: a mono mark and the wordmark "Hearthscale Server". */
+  server?: boolean;
 }
 
 export interface StackedLockupProps {
@@ -96,7 +100,7 @@ export function StackedLockup({ scale = 1 }: StackedLockupProps) {
  * never set the wordmark as plain text next to a bare `<Mark>`.
  * @category Brand
  */
-export function Lockup({ markOnly = false }: LockupProps) {
+export function Lockup({ markOnly = false, server = false }: LockupProps) {
   return (
     <div className="hs-lockup" style={{ display: 'flex', alignItems: 'center', height: 38 }}>
       <div style={{ position: 'relative', marginLeft: 10, width: 38, height: 38, flexShrink: 0 }}>
@@ -110,7 +114,7 @@ export function Lockup({ markOnly = false }: LockupProps) {
             paddingBottom: 10,
           }}
         >
-          <Mark />
+          <Mark mono={server} />
         </span>
       </div>
       {!markOnly && (
@@ -125,7 +129,7 @@ export function Lockup({ markOnly = false }: LockupProps) {
             fontFamily: 'var(--font-brand)',
           }}
         >
-          Hearthscale
+          {server ? 'Hearthscale Server' : 'Hearthscale'}
         </span>
       )}
     </div>
