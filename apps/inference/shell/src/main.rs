@@ -147,7 +147,7 @@ fn main() {
 
             // The taskbar reads the live window icon. icon-win-256.png is
             // the bare white mark on transparency — the Windows identity;
-            // the mac tile PNGs paint a white squircle and stay macOS-only.
+            // the tile PNGs paint a white squircle and serve macOS and Linux.
             if let Some(window) = app.get_webview_window("main") {
                 window.set_icon(tauri::image::Image::from_bytes(include_bytes!(
                     "../icons/icon-win-256.png"
