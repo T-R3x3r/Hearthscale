@@ -46,54 +46,19 @@ export function SettingsNav(props: {
         key={key}
         title={title}
         onClick={() => props.onPage(key)}
-        className={selected ? 'hs-boxact' : 'hs-hovbox'}
-        style={{
-          display: 'grid',
-          placeItems: 'center',
-          width: 38,
-          height: 34,
-          borderRadius: 'var(--r-row)',
-          color: 'var(--text)',
-          cursor: selected ? undefined : 'pointer',
-          flex: 'none',
-        }}
+        className={[selected ? 'hs-boxact' : 'hs-hovbox', 'hs-nav-rail-item']
+          .filter(Boolean)
+          .join(' ')}
+        style={{ cursor: selected ? undefined : 'pointer' }}
       >
         {icon}
       </span>
     );
     /** What a group header says in a column too narrow for its words. */
-    const hairline = (key: string) => (
-      <span
-        key={key}
-        style={{ width: 24, height: 1, margin: '4px 0', background: 'var(--cardb)', flex: 'none' }}
-      />
-    );
+    const hairline = (key: string) => <span className="hs-nav-divider" key={key} />;
     return (
-      <div
-        style={{
-          width: 60,
-          flex: 1,
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          padding: '6px 0 12px',
-        }}
-      >
-        <div
-          className="hs-scroll"
-          style={{
-            flex: 1,
-            minHeight: 0,
-            alignSelf: 'stretch',
-            overflow: 'hidden auto',
-            scrollbarGutter: 'stable both-edges',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 4,
-          }}
-        >
+      <div className="hs-nav-rail">
+        <div className="hs-scroll hs-nav-rail-scroll">
           {coreRows.flatMap((p, i) => [
             ...(i > 0 && opensGroup(i) ? [hairline(`rule-${p.group}`)] : []),
             rail(p.id, p.name, <>{p.icon}</>, root === p.id),
@@ -121,17 +86,8 @@ export function SettingsNav(props: {
         </div>
         <span
           title="Back"
-          className="hs-glassbtn hs-hovink hs-inktext"
+          className="hs-glassbtn hs-hovink hs-inktext hs-nav-rail-back"
           onClick={props.onBack}
-          style={{
-            display: 'grid',
-            placeItems: 'center',
-            width: 44,
-            height: 40,
-            marginTop: 4,
-            flex: 'none',
-            cursor: 'pointer',
-          }}
         >
           <BackGlyph size={16} />
         </span>
@@ -140,34 +96,14 @@ export function SettingsNav(props: {
   }
 
   return (
-    <div
-      style={{
-        width: 236,
-        flex: 1,
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        padding: '6px 0 12px 10px',
-      }}
-    >
+    <div className="hs-nav-column">
       <SettingsSearch
         value={props.query}
         placeholder="Search settings"
         onChange={props.onQuery}
         style={{ margin: '0 4px 8px 0', flex: 'none' }}
       />
-      <div
-        className="hs-scroll"
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflow: 'hidden auto',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 2,
-          paddingRight: 4,
-        }}
-      >
+      <div className="hs-scroll hs-nav-scroll">
         {coreRows.flatMap((p, i) => [
           ...(opensGroup(i)
             ? [
@@ -208,23 +144,8 @@ export function SettingsNav(props: {
           />
         ))}
       </div>
-      <div style={{ flex: 'none', paddingRight: 4 }}>
-        <div
-          className="hs-glassbtn hs-hovink hs-inktext"
-          onClick={props.onBack}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            height: 40,
-            padding: '0 12px',
-            fontSize: 'var(--fs-body)',
-            fontWeight: 'var(--fw-semi)',
-            cursor: 'pointer',
-            userSelect: 'none',
-            marginTop: 2,
-          }}
-        >
+      <div className="hs-nav-footer">
+        <div className="hs-glassbtn hs-hovink hs-inktext hs-nav-back" onClick={props.onBack}>
           <BackGlyph size={16} />
           Back
         </div>

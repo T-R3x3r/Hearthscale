@@ -50,17 +50,8 @@ function UtilityButton({
   return (
     <span
       onClick={onClick}
-      className="hs-utilbtn hs-tipwrap"
-      style={{
-        position: 'relative',
-        display: 'grid',
-        placeItems: 'center',
-        width: 34,
-        height: 34,
-        cursor: 'pointer',
-        color: active ? 'var(--text)' : undefined,
-        ...noDrag,
-      }}
+      className="hs-utilbtn hs-tipwrap hs-utility-button"
+      style={{ color: active ? 'var(--text)' : undefined, ...noDrag }}
     >
       {children}
       {/* Centered under the icon, below the bar and over the inner
@@ -187,32 +178,18 @@ export function TitleBar({
   const updates = useUpdates();
   return (
     <div
+      className="hs-titlebar"
       style={{
-        position: 'relative',
-        display: 'flex',
-        alignItems: 'center',
-        height: 42,
-        flex: 'none',
-        // The system's caption buttons occupy the right of the bar; the
-        // environment reports the strip left over for us.
         paddingRight: isMac ? undefined : 'calc(100% - env(titlebar-area-width, 100%))',
-        boxSizing: 'border-box',
         ...drag,
       }}
     >
       {isMac ? (
-        <div
-          style={{
-            position: 'absolute',
-            left: '50%',
-            top: '50%',
-            transform: 'translate(-50%,-50%)',
-          }}
-        >
+        <div className="hs-titlebar-center">
           <Lockup />
         </div>
       ) : (
-        <div style={{ display: 'flex', alignItems: 'center', paddingLeft: 1 }}>
+        <div className="hs-titlebar-brand">
           <Lockup />
         </div>
       )}
@@ -235,20 +212,7 @@ export function TitleBar({
       <UtilityButton label="Settings" active={settingsOpen} onClick={onSettings}>
         <GearGlyph size={18} />
       </UtilityButton>
-      {isMac ? (
-        <span style={{ width: 10 }} />
-      ) : (
-        <span
-          style={{
-            width: 1,
-            height: 34,
-            background: 'var(--tipline)',
-            opacity: 0.22,
-            margin: '0 8px 0 6px',
-            alignSelf: 'center',
-          }}
-        />
-      )}
+      {isMac ? <span style={{ width: 10 }} /> : <span className="hs-titlebar-divider" />}
       {isWindows && <CaptionSymbols />}
       {updates.confirm}
     </div>

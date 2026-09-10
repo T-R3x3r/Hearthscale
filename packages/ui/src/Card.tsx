@@ -32,11 +32,7 @@ export function Card({ children, tone = 'panel', flush = false, className, style
       ]
         .filter(Boolean)
         .join(' ')}
-      style={{
-        borderColor: 'var(--line)',
-        background: tone === 'panel' ? 'var(--panel)' : 'var(--panel2)',
-        ...style,
-      }}
+      style={style}
     >
       {children}
     </div>
@@ -67,7 +63,7 @@ export function ListRow({ children, divided = false, onClick }: ListRowProps) {
       ]
         .filter(Boolean)
         .join(' ')}
-      style={divided ? { borderTop: '1px solid var(--line)' } : undefined}
+      data-divided={divided}
     >
       {children}
     </div>

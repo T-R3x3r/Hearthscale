@@ -25,9 +25,10 @@ import {
   webContents,
 } from 'electron';
 import { isImagePath } from '../shared/imageKinds.ts';
-import { BUILT_IN, themeColor } from '../shared/palette.ts';
+import { BUILT_IN, GLASS, themeColor } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import { readTheme } from '../shared/theme.ts';
+import { readWornAppearance } from '../shared/worn-appearance.ts';
 import { PLATFORM_API, type PlatformHello } from '@hearthscale/contract';
 import {
   KeychainSecretStore,
@@ -302,11 +303,25 @@ async function start(): Promise<void> {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
-  const realms = new RealmManager(
-    win,
-    { url: conn.url, token: conn.token },
-    () => frameColors().scheme,
-  );
+  const realms = new RealmManager(win, { url: conn.url, token: conn.token }, () => {
+    const prefs = readAppearance(sharedDir);
+    const worn = readWornAppearance(
+      prefs,
+      [themesDir, bundledThemes],
+      [join(sharedDir, 'icons')],
+      [join(sharedDir, 'fonts'), join(RESOURCES, 'fonts')],
+    );
+    const scheme = frameColors().scheme;
+    return {
+      scheme,
+      css: worn.theme?.css ?? '',
+      colourway: worn[scheme] ?? '',
+      font: worn.font,
+      glass: (prefs.glass - GLASS.default) / (GLASS.max - GLASS.default),
+      chatSize: prefs.chatSize,
+      zoom: prefs.uiSize / 100,
+    };
+  });
 
   // The default application menu was invisible under the hidden title bar
   // but still alive — accelerators registered, structures resident. The

@@ -3,18 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { setChatIconSet, setIconSet, ThemeRoot } from '@hearthscale/ui';
 import '@hearthscale/ui/ui.css';
 import { GLASS } from '../../shared/palette.ts';
-import { useAppearance, type LiveAppearance } from './appearance.tsx';
+import { useAppearance } from './appearance.tsx';
+import { fontFaces } from '../../shared/realm-appearance.ts';
 import { Shell } from './shell/Shell.tsx';
-
-/** The @font-face rules a drop-in font's files need before its stack applies. */
-function fontFaces(font: NonNullable<LiveAppearance['font']>): string {
-  return font.faces
-    .map(
-      (face) =>
-        `@font-face{font-family:${JSON.stringify(face.family)};font-weight:${face.weight};font-style:${face.style};src:url(${JSON.stringify(face.url)})}`,
-    )
-    .join('\n');
-}
 
 function App() {
   const { prefs, theme, light, dark, icons, font } = useAppearance();

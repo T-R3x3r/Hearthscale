@@ -13,7 +13,6 @@ import {
   useRef,
   useState,
   type ComponentType,
-  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
@@ -173,33 +172,6 @@ const ZOOM_STEPS = [
   0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5,
 ];
 
-/** The frosted plate both of the panel's popovers float on, and the column
- *  they stack their rows in. The surface is set here because packages/ui
- *  gives the shared .hs-menu class a different one for the shell's own
- *  menus. */
-const PANEL_MENU: CSSProperties = {
-  minWidth: 224,
-  display: 'flex',
-  flexDirection: 'column',
-  background: 'var(--tipbg)',
-  backdropFilter: 'var(--blur-surface)',
-  WebkitBackdropFilter: 'var(--blur-surface)',
-};
-
-/** The bordered text field the panel types into: the browser's find bar
- *  and the tree's path bar, which differ only in height and inset. */
-const PANEL_FIELD: CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-  borderRadius: 'var(--r-ctl)',
-  border: 'var(--bw) solid var(--tipline)',
-  background: 'var(--hov)',
-  outline: 'none',
-  fontFamily: 'var(--font-app)',
-  fontSize: 'var(--fs-sm)',
-  color: 'var(--text)',
-};
-
 function StripButton({
   onClick,
   children,
@@ -212,17 +184,12 @@ function StripButton({
   return (
     <span
       onClick={onClick}
-      className={`hs-hovbox-ink hs-tipwrap hs-inkdim${boxed ? ' hs-boxsel' : ''}`}
-      style={{
-        position: 'relative',
-        display: 'grid',
-        placeItems: 'center',
-        width: 28,
-        height: 28,
-        borderRadius: 'var(--r-ctl)',
-        cursor: 'pointer',
-        flex: 'none',
-      }}
+      className={[
+        `hs-hovbox-ink hs-tipwrap hs-inkdim${boxed ? ' hs-boxsel' : ''}`,
+        'hs-panel-button',
+      ]
+        .filter(Boolean)
+        .join(' ')}
     >
       {children}
     </span>
@@ -391,11 +358,12 @@ export function RightPanel({
         // Plenty of pages name an icon they do not serve; the glyph takes
         // the place of one that fails rather than a broken image.
         <img
+          className="hs-panel-favicon"
           src={tab.icon}
           alt=""
           width={13}
           height={13}
-          style={{ flex: 'none', borderRadius: 'var(--r-xs)' }}
+
           onError={() => setDeadIcons((dead) => new Set(dead).add(tab.icon!))}
         />
       ) : (
@@ -426,128 +394,39 @@ export function RightPanel({
 
   return (
     <>
-      <div className="hs-rpanel" style={{ width: `${state.open ? state.w : 0}%`, flex: 'none' }} />
       <div
-        ref={panelRef}
-        className="hs-rpanel"
-        style={{
-          position: 'absolute',
-          right: 0,
-          top: 0,
-          bottom: 0,
-          width: `${width}%`,
-          overflow: 'hidden',
-          display: 'flex',
-          zIndex: 15,
-        }}
-      >
-        <div
-          style={{
-            position: 'relative',
-            flex: 1,
-            minWidth: 300,
-            background: 'var(--pane)',
-            backdropFilter: 'var(--blur-surface)',
-            WebkitBackdropFilter: 'var(--blur-surface)',
-            borderLeft: 'var(--bw) solid var(--tipline)',
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-          }}
-        >
-          <span
-            onMouseDown={startResize}
-            style={{
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: 7,
-              cursor: 'ew-resize',
-              zIndex: 5,
-            }}
-          />
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 5,
-              height: 44,
-              flex: 'none',
-              padding: '0 13px 0 8px',
-              borderBottom: 'var(--bw) solid var(--tipline)',
-            }}
-          >
+        className="hs-rpanel hs-panel-spacer"
+        style={{ width: `${state.open ? state.w : 0}%` }}
+      />
+      <div ref={panelRef} className="hs-rpanel hs-panel-position" style={{ width: `${width}%` }}>
+        <div className="hs-panel-surface">
+          <span className="hs-panel-resize" onMouseDown={startResize} />
+          <div className="hs-panel-toolbar">
             <div
               ref={stripRef}
-              className="hs-tabscroll"
+              className="hs-tabscroll hs-panel-tabs"
               data-fade={tabFade}
               onScroll={syncFade}
               onWheel={(e) => {
                 if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
               }}
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: 5,
-                minWidth: 0,
-                flex: '0 1 auto',
-                overflowX: 'auto',
-                overflowY: 'hidden',
-                alignSelf: 'stretch',
-                paddingTop: 6,
-                boxSizing: 'border-box',
-              }}
             >
               {state.tabs.map((tab) => (
                 <div
                   key={tab.id}
-                  className="hs-mitem hs-ptab hs-hovbox-ink hs-inkmut"
+                  className="hs-mitem hs-ptab hs-hovbox-ink hs-inkmut hs-panel-tab"
                   data-sel={tab.id === state.active ? 'true' : 'false'}
                   onClick={() => onChange({ active: tab.id })}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    height: 30,
-                    padding: '0 5px 0 10px',
-                    fontSize: 'var(--fs-sm)',
-                    cursor: 'pointer',
-                    maxWidth: 260,
-                    userSelect: 'none',
-                    flex: 'none',
-                  }}
                 >
                   {tabIcon(tab)}
-                  {tab.driven && (
-                    <span
-                      title="Agent-driven"
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: 'var(--r-xs)',
-                        background: 'var(--accent)',
-                        flex: 'none',
-                      }}
-                    />
-                  )}
-                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}>{tab.title}</span>
+                  {tab.driven && <span className="hs-tab-dot" title="Agent-driven" />}
+                  <span className="hs-tab-label">{tab.title}</span>
                   <span
                     onClick={(e) => {
                       e.stopPropagation();
                       closeTab(tab.id);
                     }}
-                    className="hs-hovbox-ink"
-                    style={{
-                      display: 'grid',
-                      placeItems: 'center',
-                      width: 20,
-                      height: 20,
-                      borderRadius: 'var(--r-ctl)',
-                      color: 'var(--dim)',
-                      cursor: 'pointer',
-                      flex: 'none',
-                    }}
+                    className="hs-hovbox-ink hs-tab-close"
                   >
                     <CloseGlyph size={9} />
                   </span>
@@ -557,30 +436,16 @@ export function RightPanel({
             <StripButton onClick={() => onChange({ active: null })}>
               <PlusGlyph size={15} />
             </StripButton>
-            <span style={{ flex: 1 }} />
+            <span className="hs-flex-spacer" />
             <StripButton onClick={() => onChange({ full: !state.full })}>
               <ExpandGlyph size={14} />
             </StripButton>
           </div>
 
           {!active && (
-            <div
-              className="hs-rview"
-              style={{
-                flex: 1,
-                minHeight: 0,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-                padding: '0 16px 40px',
-              }}
-            >
+            <div className="hs-rview hs-panel-start">
               {corePanels.length === 0 && appPanels.length === 0 && (
-                <span style={{ fontSize: 'var(--fs-lead)', color: 'var(--dim)' }}>
-                  This app offers no panels.
-                </span>
+                <span className="hs-panel-empty-caption">This app offers no panels.</span>
               )}
               {corePanels.map((kind) => {
                 const core = CORE_PANELS[kind];
@@ -589,7 +454,7 @@ export function RightPanel({
                 return (
                   <LauncherRow
                     key={kind}
-                    icon={<Mark size={16} style={{ color: 'var(--mut)' }} />}
+                    icon={<Mark className="hs-panel-muted-icon" size={16} />}
                     label={core.label}
                     {...(combo && { chip: displayCombo(combo) })}
                     onClick={() => openTab({ id: newTabId(), kind, title: core.tab })}
@@ -603,7 +468,7 @@ export function RightPanel({
                     <AppIcon
                       manifest={{ id: panel.app, ...(panel.icon && { icon: panel.icon }) }}
                       size={15}
-                      mark={<DocGlyph size={15} style={{ color: 'var(--mut)' }} />}
+                      mark={<DocGlyph className="hs-panel-muted-icon" size={15} />}
                     />
                   }
                   label={panel.title}
@@ -621,13 +486,9 @@ export function RightPanel({
 
           {state.tabs.map((tab) => (
             <div
+              className="hs-panel-view-slot"
               key={tab.id}
-              style={{
-                flex: 1,
-                minHeight: 0,
-                display: tab.id === state.active ? 'flex' : 'none',
-                flexDirection: 'column',
-              }}
+              style={{ display: tab.id === state.active ? 'flex' : 'none' }}
             >
               <RegisterHistory.Provider value={registrarFor(tab.id)}>
                 {tab.kind === 'browser' ? (
@@ -667,25 +528,12 @@ export function RightPanel({
                     const panel = appPanels.find((p) => tab.kind === `app:${p.app}/${p.id}`);
                     if (!panel)
                       return (
-                        <div
-                          className="hs-rview"
-                          style={{
-                            flex: 1,
-                            minHeight: 0,
-                            display: 'grid',
-                            placeItems: 'center',
-                            fontSize: 'var(--fs-lead)',
-                            color: 'var(--dim)',
-                          }}
-                        >
+                        <div className="hs-rview hs-panel-unavailable">
                           This panel is no longer placed here.
                         </div>
                       );
                     return (
-                      <div
-                        className="hs-rview"
-                        style={{ flex: 1, minHeight: 0, position: 'relative' }}
-                      >
+                      <div className="hs-rview hs-panel-realm">
                         <RealmSlot app={panel.app} slot={{ kind: 'panel', id: panel.id }} />
                       </div>
                     );
@@ -702,21 +550,7 @@ export function RightPanel({
 
 function ZoomStep({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <span
-      className="hs-hovbox-ink"
-      onClick={onClick}
-      style={{
-        display: 'grid',
-        placeItems: 'center',
-        width: 22,
-        height: 22,
-        borderRadius: 'var(--r-ctl)',
-        fontSize: 'var(--fs-row)',
-        color: 'var(--text)',
-        cursor: 'pointer',
-        userSelect: 'none',
-      }}
-    >
+    <span className="hs-hovbox-ink hs-panel-small-button" onClick={onClick}>
       {label}
     </span>
   );
@@ -734,41 +568,11 @@ function LauncherRow({
   onClick: () => void;
 }) {
   return (
-    <div
-      className="hs-glassbtn"
-      onClick={onClick}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 11,
-        height: 46,
-        width: '100%',
-        maxWidth: 400,
-        boxSizing: 'border-box',
-        padding: '0 14px',
-        fontSize: 'var(--fs-row)',
-        color: 'var(--text)',
-        cursor: 'pointer',
-        userSelect: 'none',
-      }}
-    >
+    <div className="hs-glassbtn hs-panel-open" onClick={onClick}>
       {icon}
       <span>{label}</span>
-      <span style={{ flex: 1 }} />
-      {chip && (
-        <span
-          style={{
-            padding: '2px 7px',
-            borderRadius: 'var(--r-ctl)',
-            background: 'var(--hov)',
-            fontSize: 'var(--fs-mono-xs)',
-            color: 'var(--mut)',
-            flex: 'none',
-          }}
-        >
-          {chip}
-        </span>
-      )}
+      <span className="hs-flex-spacer" />
+      {chip && <span className="hs-panel-shortcut">{chip}</span>}
     </div>
   );
 }
@@ -918,16 +722,7 @@ function BrowserTab({
 
   return (
     <>
-      <div
-        style={{
-          flex: 'none',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 4,
-          padding: '7px 10px',
-          borderBottom: 'var(--bw) solid var(--tipline)',
-        }}
-      >
+      <div className="hs-browser-toolbar">
         <StripButton onClick={() => webviewRef.current?.goBack()}>
           <BackGlyph size={17} style={{ opacity: canBack ? 1 : 0.5 }} />
         </StripButton>
@@ -943,65 +738,34 @@ function BrowserTab({
         <span
           onMouseEnter={() => setReaching(true)}
           onMouseLeave={() => setReaching(false)}
-          className={bare ? undefined : 'hs-url'}
-          style={{
-            position: 'relative',
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            height: 30,
-            borderRadius: 'var(--r-row)',
-            border: `var(--bw) solid ${bare ? 'transparent' : 'var(--tipline)'}`,
-            padding: loaded ? '0 4px' : '0 5px 0 12px',
-            margin: '0 2px',
-          }}
+          className={[bare ? undefined : 'hs-url', 'hs-browser-address'].filter(Boolean).join(' ')}
+          data-bare={bare}
+          data-loaded={loaded}
         >
           {loaded && !bare && (
             <span
-              style={{ position: 'relative', flex: 'none', display: 'grid' }}
+              className="hs-browser-site-anchor"
+
               onMouseLeave={() => setSiteInfo(false)}
             >
               <span
-                className={`hs-hovbox-ink hs-inkmut${siteInfo ? ' hs-boxsel' : ''}`}
+                className={[
+                  `hs-hovbox-ink hs-inkmut${siteInfo ? ' hs-boxsel' : ''}`,
+                  'hs-site-button',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
                 onClick={() => setSiteInfo((open) => !open)}
-                style={{
-                  display: 'grid',
-                  placeItems: 'center',
-                  width: 24,
-                  height: 24,
-                  borderRadius: 'var(--r-ctl)',
-                  cursor: 'pointer',
-                }}
               >
                 <TuneGlyph size={15} />
               </span>
               {siteInfo && (
                 // The padding bridges the gap to the button, so crossing
                 // into the panel does not read as leaving it.
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  style={{ position: 'absolute', left: -4, top: 24, zIndex: 40, paddingTop: 10 }}
-                >
-                  <div className="hs-menu" style={{ ...PANEL_MENU, padding: '11px 13px', gap: 8 }}>
-                    <span
-                      style={{
-                        fontSize: 'var(--fs-row)',
-                        fontWeight: 'var(--fw-strong)',
-                        color: 'var(--text)',
-                      }}
-                    >
-                      {hostOf(tab.url ?? '')}
-                    </span>
-                    <span
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 7,
-                        fontSize: 'var(--fs-sm)',
-                        color: 'var(--mut)',
-                      }}
-                    >
+                <div className="hs-browser-site-popover" onClick={(e) => e.stopPropagation()}>
+                  <div className="hs-menu hs-panel-menu hs-browser-site-menu">
+                    <span className="hs-browser-site-title">{hostOf(tab.url ?? '')}</span>
+                    <span className="hs-browser-site-detail">
                       {secure ? <LockClosedGlyph size={13} /> : <LockOpenGlyph size={13} />}
                       {secure ? 'The connection is encrypted' : 'The connection is not encrypted'}
                     </span>
@@ -1030,77 +794,33 @@ function BrowserTab({
               }}
             />
           ) : (
-            <span
-              onClick={() => setEditing(true)}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                textAlign: 'center',
-                fontSize: 'var(--fs-sm)',
-                color: 'var(--mut)',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                cursor: 'text',
-              }}
-            >
+            <span className="hs-browser-page-title" onClick={() => setEditing(true)}>
               {hostOf(tab.url ?? '')}
             </span>
           )}
           {!loaded && <span className="hs-urlph">Enter a URL</span>}
           {!loaded && (
-            <span
-              className="hs-urlgo"
-              style={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 24,
-                height: 24,
-                color: 'var(--dim)',
-                flex: 'none',
-              }}
-            >
+            <span className="hs-urlgo hs-address-go">
               <GoGlyph size={12} />
             </span>
           )}
           {loaded && !bare && (
             <span
-              className="hs-hovbox-ink hs-tipwrap"
+              className="hs-hovbox-ink hs-tipwrap hs-browser-menu-button"
               onClick={() => void window.hearthscale.openExternal(tab.url ?? '')}
-              style={{
-                position: 'relative',
-                display: 'grid',
-                placeItems: 'center',
-                width: 24,
-                height: 24,
-                borderRadius: 'var(--r-ctl)',
-                color: 'var(--mut)',
-                cursor: 'pointer',
-                flex: 'none',
-              }}
             >
               <GoGlyph size={13} />
               <Tip style={{ top: 30, right: 0 }} title="Open in your browser" />
             </span>
           )}
         </span>
-        <span style={{ position: 'relative', flex: 'none' }}>
+        <span className="hs-browser-menu-anchor">
           <StripButton onClick={() => setMenu((open) => !open)} boxed={menu}>
             <KebabGlyph size={14} />
           </StripButton>
           {menu && (
-            <div
-              onMouseLeave={() => setMenu(false)}
-              style={{
-                position: 'absolute',
-                right: 0,
-                top: 32,
-                zIndex: 40,
-                padding: 10,
-                margin: -10,
-              }}
-            >
-              <div className="hs-menu" style={{ ...PANEL_MENU, padding: 6, gap: 2 }}>
+            <div className="hs-browser-menu-popover" onMouseLeave={() => setMenu(false)}>
+              <div className="hs-menu hs-panel-menu hs-panel-action-menu">
                 <MItem
                   label="Find in page"
                   onClick={() => {
@@ -1116,41 +836,14 @@ function BrowserTab({
                   }}
                 />
                 <MDivider />
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '5px 10px',
-                    fontSize: 'var(--fs-sm)',
-                    color: 'var(--mut)',
-                  }}
-                >
-                  <span style={{ flex: 1 }}>Zoom</span>
+                <div className="hs-browser-zoom-row">
+                  <span className="hs-flex-spacer">Zoom</span>
                   <ZoomStep label="−" onClick={() => stepZoom(-1)} />
-                  <span
-                    style={{
-                      minWidth: 40,
-                      textAlign: 'center',
-                      fontVariantNumeric: 'tabular-nums',
-                      color: 'var(--text)',
-                    }}
-                  >
-                    {Math.round(zoom * 100)}%
-                  </span>
+                  <span className="hs-browser-zoom-value">{Math.round(zoom * 100)}%</span>
                   <ZoomStep label="+" onClick={() => stepZoom(1)} />
                   <span
-                    className="hs-hovbox-ink"
+                    className="hs-hovbox-ink hs-browser-zoom-reset"
                     onClick={() => applyZoom(1)}
-                    style={{
-                      display: 'grid',
-                      placeItems: 'center',
-                      width: 22,
-                      height: 22,
-                      borderRadius: 'var(--r-ctl)',
-                      cursor: 'pointer',
-                      color: 'var(--dim)',
-                    }}
                   >
                     <ReloadGlyph size={12} />
                   </span>
@@ -1177,18 +870,9 @@ function BrowserTab({
         </span>
       </div>
       {finding && (
-        <div
-          style={{
-            flex: 'none',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '6px 10px',
-            borderBottom: 'var(--bw) solid var(--tipline)',
-          }}
-        >
+        <div className="hs-find-bar">
           <input
-            className="hs-in"
+            className="hs-in hs-panel-field hs-panel-find"
             autoFocus
             placeholder="Find in page"
             value={findText}
@@ -1197,19 +881,8 @@ function BrowserTab({
               if (e.key === 'Enter') step(!e.shiftKey);
               else if (e.key === 'Escape') closeFind();
             }}
-            style={{ ...PANEL_FIELD, height: 26, padding: '0 9px' }}
           />
-          <span
-            style={{
-              fontSize: 'var(--fs-cap)',
-              color: 'var(--dim)',
-              minWidth: 46,
-              textAlign: 'right',
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            {findText ? `${found.active}/${found.total}` : ''}
-          </span>
+          <span className="hs-find-count">{findText ? `${found.active}/${found.total}` : ''}</span>
           <StripButton onClick={() => step(false)}>
             <ChevronDownGlyph size={12} style={{ transform: 'rotate(180deg)' }} />
           </StripButton>
@@ -1222,39 +895,13 @@ function BrowserTab({
         </div>
       )}
       {srcRef.current ? (
-        <webview
-          ref={webviewRef as never}
-          src={srcRef.current}
-          style={{ flex: 1, minHeight: 0, background: '#fff' } as CSSProperties}
-        />
+        <webview className="hs-browser-webview" ref={webviewRef as never} src={srcRef.current} />
       ) : (
-        <div
-          className="hs-rview"
-          style={{ flex: 1, minHeight: 0, display: 'grid', placeItems: 'center' }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: 8,
-              transform: 'translateY(-24px)',
-            }}
-          >
-            <GlobeGlyph size={40} style={{ color: 'var(--dim)' }} />
-            <span
-              style={{
-                fontSize: 'var(--fs-lead)',
-                fontWeight: 'var(--fw-strong)',
-                color: 'var(--text)',
-                marginTop: 4,
-              }}
-            >
-              Start browsing
-            </span>
-            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-              Enter a URL to open a page
-            </span>
+        <div className="hs-rview hs-panel-empty-view">
+          <div className="hs-panel-empty-content">
+            <GlobeGlyph className="hs-panel-dim-icon" size={40} />
+            <span className="hs-panel-empty-title">Start browsing</span>
+            <span className="hs-panel-empty-sub">Enter a URL to open a page</span>
           </div>
         </div>
       )}
@@ -1312,7 +959,7 @@ function EntryRow({
           size={15}
           fallback={
             dir ? (
-              <FolderGlyph size={13} style={{ color: 'var(--dim)' }} />
+              <FolderGlyph className="hs-panel-dim-icon" size={13} />
             ) : (
               <DocGlyph size={13} style={{ color: fileColor(name) }} />
             )
@@ -1477,10 +1124,6 @@ function fileUrl(path: string): string {
   );
 }
 
-/** Every row is this tall, which is what lets the tree show only the slice
- *  on screen. A folder can hold thousands of entries and mounting one
- *  component per entry is by far the slowest thing the panel does. */
-const ROW_H = 27;
 const ROW_MARGIN = 12;
 
 /** The span of rows worth mounting, with a margin either side so a scroll
@@ -1488,29 +1131,36 @@ const ROW_MARGIN = 12;
 function useRowWindow(at: string) {
   const box = useRef<HTMLDivElement>(null);
   const [span, setSpan] = useState({ from: 0, to: 60 });
+  const metric = useRef<HTMLDivElement>(null);
+  const [rowHeight, setRowHeight] = useState(0);
 
   useEffect(() => {
     const el = box.current;
-    if (!el) return;
+    const sample = metric.current;
+    if (!el || !sample) return;
     el.scrollTop = 0;
     // A scroll fires far faster than the window moves, so an unchanged span
     // hands back the same object and React drops the render.
     const measure = () => {
-      const from = Math.max(0, Math.floor(el.scrollTop / ROW_H) - ROW_MARGIN);
-      const to = from + Math.ceil(el.clientHeight / ROW_H) + ROW_MARGIN * 2;
+      const height = sample.getBoundingClientRect().height;
+      if (height <= 0) return;
+      setRowHeight(height);
+      const from = Math.max(0, Math.floor(el.scrollTop / height) - ROW_MARGIN);
+      const to = from + Math.ceil(el.clientHeight / height) + ROW_MARGIN * 2;
       setSpan((span) => (span.from === from && span.to === to ? span : { from, to }));
     };
     measure();
     el.addEventListener('scroll', measure, { passive: true });
     const sizes = new ResizeObserver(measure);
     sizes.observe(el);
+    sizes.observe(sample);
     return () => {
       el.removeEventListener('scroll', measure);
       sizes.disconnect();
     };
   }, [at]);
 
-  return [box, span] as const;
+  return [box, span, metric, rowHeight] as const;
 }
 
 /** Why `GET /fs/read` refused, in the words the panel shows. Both refusals
@@ -1539,24 +1189,10 @@ function scopeLabel(source: DiffSource): string {
  *  nothing to read. */
 function DiffNote({ text }: { text: string }) {
   return (
-    <div
-      className="hs-rview"
-      style={{ flex: 1, minHeight: 0, display: 'grid', placeItems: 'center', padding: '0 24px' }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 8,
-          maxWidth: 320,
-          textAlign: 'center',
-        }}
-      >
-        <BranchGlyph size={20} style={{ color: 'var(--mut)' }} />
-        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)', lineHeight: 1.5 }}>
-          {text}
-        </span>
+    <div className="hs-rview hs-panel-refusal">
+      <div className="hs-panel-refusal-content">
+        <BranchGlyph className="hs-panel-muted-icon" size={20} />
+        <span className="hs-panel-refusal-text">{text}</span>
       </div>
     </div>
   );
@@ -1576,25 +1212,12 @@ function BarChoice({
   return (
     <span
       onClick={onClick}
-      className={`hs-hovbox-ink hs-inkmut${open ? ' hs-boxsel' : ''}`}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6,
-        maxWidth: 220,
-        height: 26,
-        padding: '0 8px',
-        borderRadius: 'var(--r-ctl)',
-        fontSize: 'var(--fs-sm)',
-        cursor: 'pointer',
-        userSelect: 'none',
-        flex: 'none',
-      }}
+      className={[`hs-hovbox-ink hs-inkmut${open ? ' hs-boxsel' : ''}`, 'hs-panel-picker']
+        .filter(Boolean)
+        .join(' ')}
     >
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {label}
-      </span>
-      <ChevronDownGlyph size={10} style={{ flex: 'none' }} />
+      <span className="hs-panel-branch-name">{label}</span>
+      <ChevronDownGlyph className="hs-panel-fixed-icon" size={10} />
     </span>
   );
 }
@@ -1693,41 +1316,18 @@ function DiffTab({
   const shown = parsed?.kind === 'files' ? parsed.files.length : 0;
 
   return (
-    <div
-      className="hs-rview"
-      style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
-    >
+    <div className="hs-rview hs-changes-view">
       {source && (
-        <div
-          style={{
-            flex: 'none',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            height: 38,
-            padding: '0 8px 0 10px',
-            borderBottom: 'var(--bw) solid var(--tipline)',
-          }}
-        >
-          <span style={{ position: 'relative', flex: 'none' }}>
+        <div className="hs-changes-toolbar">
+          <span className="hs-browser-menu-anchor">
             <BarChoice
               label={baseName(source.root)}
               open={menu === 'repo'}
               onClick={() => setMenu(menu === 'repo' ? null : 'repo')}
             />
             {menu === 'repo' && (
-              <div
-                onMouseLeave={() => setMenu(null)}
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  top: 30,
-                  zIndex: 40,
-                  padding: 10,
-                  margin: -10,
-                }}
-              >
-                <div className="hs-menu" style={{ ...PANEL_MENU, padding: 6, gap: 2 }}>
+              <div className="hs-panel-picker-popover" onMouseLeave={() => setMenu(null)}>
+                <div className="hs-menu hs-panel-menu hs-panel-action-menu">
                   {repos.map((repo) => (
                     <MItem
                       key={repo.root}
@@ -1744,25 +1344,15 @@ function DiffTab({
               </div>
             )}
           </span>
-          <span style={{ position: 'relative', flex: 'none' }}>
+          <span className="hs-browser-menu-anchor">
             <BarChoice
               label={scopeLabel(source)}
               open={menu === 'scope'}
               onClick={() => setMenu(menu === 'scope' ? null : 'scope')}
             />
             {menu === 'scope' && (
-              <div
-                onMouseLeave={() => setMenu(null)}
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  top: 30,
-                  zIndex: 40,
-                  padding: 10,
-                  margin: -10,
-                }}
-              >
-                <div className="hs-menu" style={{ ...PANEL_MENU, padding: 6, gap: 2 }}>
+              <div className="hs-panel-picker-popover" onMouseLeave={() => setMenu(null)}>
+                <div className="hs-menu hs-panel-menu hs-panel-action-menu">
                   <MItem
                     label={SCOPE_LABEL.working}
                     selected={source.scope === 'working'}
@@ -1798,27 +1388,15 @@ function DiffTab({
           </span>
           {source.paths && source.paths.length > 0 && (
             <span
-              className="hs-hovbox-ink hs-inkdim"
+              className="hs-hovbox-ink hs-inkdim hs-panel-action"
               onClick={() => onPatch({ source: { root: source.root, scope: source.scope } })}
               title={source.paths.join('\n')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                height: 26,
-                padding: '0 8px',
-                borderRadius: 'var(--r-ctl)',
-                fontSize: 'var(--fs-sm)',
-                cursor: 'pointer',
-                userSelect: 'none',
-                flex: 'none',
-              }}
             >
               {source.paths.length} {source.paths.length === 1 ? 'file' : 'files'}
               <CloseGlyph size={9} />
             </span>
           )}
-          <span style={{ flex: 1 }} />
+          <span className="hs-flex-spacer" />
           <StripButton
             onClick={() => {
               refresh();
@@ -1843,15 +1421,7 @@ function DiffTab({
       ) : (
         <>
           {read.truncated && (
-            <span
-              style={{
-                flex: 'none',
-                padding: '7px 14px',
-                borderBottom: 'var(--bw) solid var(--tipline)',
-                fontSize: 'var(--fs-sm)',
-                color: 'var(--warn)',
-              }}
-            >
+            <span className="hs-panel-warning">
               This patch is larger than the viewer reads. Showing the first {shown}{' '}
               {shown === 1 ? 'file' : 'files'}.
             </span>
@@ -1872,19 +1442,11 @@ function DiffTab({
 /** A file the harness would not read, and the way to open it. */
 function RefusedRead({ path, reason }: { path: string; reason: string }) {
   return (
-    <div style={{ flex: 1, display: 'grid', placeItems: 'center', padding: '0 24px' }}>
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 8,
-          textAlign: 'center',
-        }}
-      >
-        <LockClosedGlyph size={20} style={{ color: 'var(--mut)' }} />
-        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--text)' }}>{baseName(path)}</span>
-        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)', lineHeight: 1.5 }}>
+    <div className="hs-document-refusal">
+      <div className="hs-document-refusal-content">
+        <LockClosedGlyph className="hs-panel-muted-icon" size={20} />
+        <span className="hs-document-refusal-title">{baseName(path)}</span>
+        <span className="hs-panel-refusal-text">
           {reason} Approve the card in the chat to open it.
         </span>
       </div>
@@ -1928,18 +1490,12 @@ function CsvTable({ text }: { text: string }) {
   const rows = csvRows(text);
   const [head, ...body] = rows;
   if (!head) return null;
-  const cell: CSSProperties = {
-    padding: '5px 10px',
-    borderBottom: 'var(--bw) solid var(--line)',
-    textAlign: 'left',
-    whiteSpace: 'nowrap',
-  };
   return (
-    <table style={{ borderCollapse: 'collapse', fontSize: 'var(--fs-row)', color: 'var(--text)' }}>
+    <table className="hs-document-table">
       <thead>
         <tr>
           {head.map((name, i) => (
-            <th key={i} style={{ ...cell, color: 'var(--mut)', fontWeight: 'var(--fw-med)' }}>
+            <th className="hs-document-table-heading" key={i}>
               {name}
             </th>
           ))}
@@ -1949,9 +1505,7 @@ function CsvTable({ text }: { text: string }) {
         {body.map((row, r) => (
           <tr key={r}>
             {head.map((_, c) => (
-              <td key={c} style={cell}>
-                {row[c] ?? ''}
-              </td>
+              <td key={c}>{row[c] ?? ''}</td>
             ))}
           </tr>
         ))}
@@ -1991,19 +1545,9 @@ function PreviewTab({ tab }: { tab: PanelTab }) {
   const kind = previewKind(path);
   const text = read?.text;
   return (
-    <div
-      className="hs-rview hs-scroll"
-      style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '14px 18px' }}
-    >
+    <div className="hs-rview hs-scroll hs-document-view">
       {text === undefined ? null : kind === 'doc' ? (
-        <div
-          className="hs-md"
-          style={{
-            fontSize: 'var(--chat-size)',
-            lineHeight: 'var(--chat-lh)',
-            color: 'var(--text)',
-          }}
-        >
+        <div className="hs-md hs-document-text">
           <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
             {text}
           </ReactMarkdown>
@@ -2131,24 +1675,14 @@ function FilesTab({
       ...listing.files.filter(match).map((name) => ({ name, dir: false })),
     ];
   }, [listing, filter]);
-  const [treeBox, span] = useRowWindow(`${listing?.path ?? ''}\0${filter}`);
+  const [treeBox, span, rowMetric, rowHeight] = useRowWindow(`${listing?.path ?? ''}\0${filter}`);
 
   return (
     <>
-      <div
-        style={{
-          flex: 'none',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          height: 38,
-          padding: '0 13px 0 14px',
-          borderBottom: 'var(--bw) solid var(--tipline)',
-        }}
-      >
+      <div className="hs-files-toolbar">
         {typing !== null ? (
           <input
-            className="hs-in"
+            className="hs-in hs-panel-field hs-panel-path"
             autoFocus
             value={typing}
             onChange={(e) => setTyping(e.target.value)}
@@ -2159,55 +1693,29 @@ function FilesTab({
                 setTyping(null);
               } else if (e.key === 'Escape') setTyping(null);
             }}
-            style={{ ...PANEL_FIELD, height: 24, padding: '0 8px' }}
           />
         ) : (
           // Every segment walks back to itself; the gap after them opens
           // the path for typing or pasting.
           <div
-            className="hs-tabscroll"
+            className="hs-tabscroll hs-file-breadcrumbs"
             onClick={() => setTyping(listing?.path ?? '')}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              display: 'flex',
-              alignItems: 'center',
-              overflow: 'hidden auto',
-              cursor: 'text',
-            }}
           >
             {trail.map((crumb, i) => (
-              <span
-                key={crumb.path}
-                style={{ display: 'flex', alignItems: 'center', flex: 'none' }}
-              >
-                {i > 0 && (
-                  <span
-                    style={{ color: 'var(--dim)', fontSize: 'var(--fs-mono)', padding: '0 1px' }}
-                  >
-                    ›
-                  </span>
-                )}
+              <span className="hs-file-breadcrumb" key={crumb.path}>
+                {i > 0 && <span className="hs-file-path-separator">›</span>}
                 <span
-                  className="hs-hovbox-ink"
+                  className="hs-hovbox-ink hs-path-segment"
                   onClick={(e) => {
                     e.stopPropagation();
                     void load(crumb.path);
-                  }}
-                  style={{
-                    padding: '3px 6px',
-                    borderRadius: 'var(--r-ctl)',
-                    fontSize: 'var(--fs-sm)',
-                    color: 'var(--mut)',
-                    whiteSpace: 'nowrap',
-                    cursor: 'pointer',
                   }}
                 >
                   {crumb.label}
                 </span>
               </span>
             ))}
-            <span style={{ flex: 1, minWidth: 24, alignSelf: 'stretch' }} />
+            <span className="hs-file-path-tail" />
           </div>
         )}
         {preview && (
@@ -2225,15 +1733,8 @@ function FilesTab({
           </StripButton>
         )}
       </div>
-      <div className="hs-rview" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-        <div
-          style={{
-            flex: 1,
-            minWidth: 0,
-            display: 'flex',
-            borderRight: 'var(--bw) solid var(--tipline)',
-          }}
-        >
+      <div className="hs-rview hs-file-view">
+        <div className="hs-file-preview">
           {preview ? (
             preview.denied ? (
               <RefusedRead path={preview.path} reason={preview.denied} />
@@ -2241,38 +1742,20 @@ function FilesTab({
               // Keyed by path so a new file mounts a fresh guest; a changed
               // src on a live webview restarts navigation mid-load.
               <webview
+                className="hs-browser-webview"
                 key={preview.path}
                 src={fileUrl(preview.path)}
                 plugins=""
-                style={{ flex: 1, minHeight: 0, background: '#fff' } as CSSProperties}
               />
             ) : preview.binary ? (
-              <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 12,
-                  }}
-                >
-                  <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+              <div className="hs-file-preview-message">
+                <div className="hs-file-preview-content">
+                  <span className="hs-panel-empty-sub">
                     {fileKind(preview.path)}, {fileSize(preview.size)}
                   </span>
                   <button
-                    className="hs-glassbtn"
+                    className="hs-glassbtn hs-preview-open"
                     onClick={() => void window.hearthscale.openPath(preview.path)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      height: 30,
-                      padding: '0 13px 0 10px',
-                      fontSize: 'var(--fs-sm)',
-                      fontFamily: 'var(--font-app)',
-                      color: 'var(--text)',
-                      cursor: 'pointer',
-                    }}
                   >
                     <SystemIcon
                       path={preview.path}
@@ -2285,77 +1768,22 @@ function FilesTab({
                 </div>
               </div>
             ) : (
-              <pre
-                className="hs-scroll"
-                style={{
-                  flex: 1,
-                  margin: 0,
-                  padding: '12px 14px',
-                  overflow: 'auto',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: 'var(--fs-mono)',
-                  lineHeight: 1.6,
-                  color: 'var(--mut)',
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                }}
-              >
-                {preview.text}
-              </pre>
+              <pre className="hs-scroll hs-file-source">{preview.text}</pre>
             )
           ) : (
-            <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 8,
-                  transform: 'translateY(-24px)',
-                }}
-              >
-                <FolderGlyph size={36} style={{ color: 'var(--dim)' }} />
-                <span
-                  style={{
-                    fontSize: 'var(--fs-lead)',
-                    fontWeight: 'var(--fw-strong)',
-                    color: 'var(--text)',
-                    marginTop: 4,
-                  }}
-                >
-                  Open file
-                </span>
-                <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-                  Select a file from the workspace tree
-                </span>
+            <div className="hs-file-preview-message">
+              <div className="hs-panel-empty-content">
+                <FolderGlyph className="hs-panel-dim-icon" size={36} />
+                <span className="hs-panel-empty-title">Open file</span>
+                <span className="hs-panel-empty-sub">Select a file from the workspace tree</span>
               </div>
             </div>
           )}
         </div>
-        <div
-          style={{
-            width: '44%',
-            minWidth: 190,
-            maxWidth: 340,
-            flex: 'none',
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-        >
-          <div style={{ flex: 'none', padding: '10px 10px 6px' }}>
-            <span
-              className="hs-url"
-              style={{
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 7,
-                height: 30,
-                padding: '0 10px',
-                border: 'var(--bw) solid var(--tipline)',
-              }}
-            >
-              <SearchGlyph size={12} style={{ color: 'var(--dim)' }} />
+        <div className="hs-file-tree">
+          <div className="hs-file-search-wrap">
+            <span className="hs-url hs-file-search">
+              <SearchGlyph className="hs-panel-dim-icon" size={12} />
               <input
                 className="hs-in hs-urlin"
                 placeholder="Filter files…"
@@ -2365,31 +1793,16 @@ function FilesTab({
               <span className="hs-urlph hs-ph-icon">Filter files…</span>
             </span>
           </div>
-          <div
-            ref={treeBox}
-            className="hs-scroll"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              overflow: 'hidden auto',
-              padding: '2px 8px 10px',
-              display: 'flex',
-              flexDirection: 'column',
-            }}
-          >
+          <div ref={treeBox} className="hs-scroll hs-file-tree-scroll">
+            <div ref={rowMetric} className="hs-file-row hs-file-row-metric" aria-hidden="true" />
             {parent && (
               <TreeRow
-                icon={
-                  <TreeChevronGlyph
-                    size={11}
-                    style={{ color: 'var(--dim)', transform: 'rotate(180deg)' }}
-                  />
-                }
+                icon={<TreeChevronGlyph className="hs-file-parent-icon" size={11} />}
                 name={parent.label}
                 onClick={() => void load(parent.path)}
               />
             )}
-            <div style={{ height: span.from * ROW_H, flex: 'none' }} />
+            <div className="hs-file-list-spacer" style={{ height: span.from * rowHeight }} />
             {entries.slice(span.from, span.to).map((entry) => (
               <EntryRow
                 key={entry.name}
@@ -2411,7 +1824,10 @@ function FilesTab({
                 }
               />
             ))}
-            <div style={{ height: Math.max(0, entries.length - span.to) * ROW_H, flex: 'none' }} />
+            <div
+              className="hs-file-list-spacer"
+              style={{ height: Math.max(0, entries.length - span.to) * rowHeight }}
+            />
           </div>
         </div>
       </div>
@@ -2431,26 +1847,9 @@ function TreeRow({
   onMenu?: (e: ReactMouseEvent<HTMLElement>) => void;
 }) {
   return (
-    <div
-      className="hs-hovbox-ink"
-      onClick={onClick}
-      onContextMenu={onMenu}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 7,
-        height: 27,
-        padding: '0 8px',
-        borderRadius: 'var(--r-ctl)',
-        fontSize: 'var(--fs-sm)',
-        color: 'var(--mut)',
-        cursor: 'pointer',
-        userSelect: 'none',
-        flex: 'none',
-      }}
-    >
+    <div className="hs-hovbox-ink hs-file-row" onClick={onClick} onContextMenu={onMenu}>
       {icon}
-      <span style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}>{name}</span>
+      <span className="hs-file-entry-name">{name}</span>
     </div>
   );
 }
@@ -2608,8 +2007,8 @@ function TerminalTab({
 
   return (
     <div
-      className="hs-rview"
-      style={{ flex: 1, minHeight: 0, position: 'relative', background: 'var(--win)' }}
+      className="hs-rview hs-terminal-view"
+
       onContextMenu={(e) => {
         const box = e.currentTarget.getBoundingClientRect();
         e.preventDefault();
@@ -2620,7 +2019,7 @@ function TerminalTab({
         });
       }}
     >
-      <div style={{ position: 'absolute', inset: 8 }}>
+      <div className="hs-terminal-grid">
         <Terminal
           ref={grid}
           paint={`${prefs.scheme}/${prefs.light ?? ''}/${prefs.dark ?? ''}`}
@@ -2631,23 +2030,16 @@ function TerminalTab({
       </div>
       {menu && (
         <div
+          className="hs-terminal-menu-backdrop"
           onClick={() => setMenu(null)}
           onContextMenu={(e) => {
             e.preventDefault();
             setMenu(null);
           }}
-          style={{ position: 'absolute', inset: 0, zIndex: 40 }}
         >
           <div
-            className="hs-menu"
-            style={{
-              ...PANEL_MENU,
-              position: 'absolute',
-              left: menu.x,
-              top: menu.y,
-              padding: 6,
-              gap: 2,
-            }}
+            className="hs-menu hs-panel-menu hs-terminal-context-menu"
+            style={{ left: menu.x, top: menu.y }}
           >
             <MItem
               label="Copy"
@@ -2670,17 +2062,8 @@ function TerminalTab({
         </div>
       )}
       {exit && (
-        <div
-          style={{
-            position: 'absolute',
-            left: 8,
-            right: 8,
-            bottom: 8,
-            display: 'flex',
-            justifyContent: 'center',
-          }}
-        >
-          <div style={{ background: 'var(--win)', borderRadius: 'var(--r)' }}>
+        <div className="hs-terminal-status">
+          <div className="hs-terminal-paste">
             <Notice>
               {exitedTerminal(exit.code)}
               <GoldActionButton onClick={() => void restart()}>Restart</GoldActionButton>
@@ -2689,34 +2072,13 @@ function TerminalTab({
         </div>
       )}
       {refusal && (
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'grid',
-            placeItems: 'center',
-            padding: '0 24px',
-            background: 'var(--win)',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: 8,
-              maxWidth: 340,
-              textAlign: 'center',
-            }}
-          >
-            <TerminalGlyph size={20} style={{ color: 'var(--mut)' }} />
-            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)', lineHeight: 1.5 }}>
-              {refusedTerminal(refusal)}
-            </span>
+        <div className="hs-terminal-overlay">
+          <div className="hs-terminal-refusal">
+            <TerminalGlyph className="hs-panel-muted-icon" size={20} />
+            <span className="hs-panel-refusal-text">{refusedTerminal(refusal)}</span>
             <span
-              className="hs-hovink hs-inkmut"
+              className="hs-hovink hs-inkmut hs-terminal-retry"
               onClick={() => setAttempt((n) => n + 1)}
-              style={{ fontSize: 'var(--fs-sm)', cursor: 'pointer' }}
             >
               Try again
             </span>

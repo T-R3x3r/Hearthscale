@@ -30,12 +30,7 @@ export function SegmentedControl({ options, value, onChange }: SegmentedControlP
             type="button"
             onClick={() => onChange(option.value)}
             aria-pressed={selected}
-            className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-(--r-sm) border p-2.5 text-[13.5px] hover:border-(--gold)"
-            style={{
-              borderColor: selected ? 'var(--gold)' : 'var(--line2)',
-              background: selected ? 'var(--panel)' : 'var(--panel2)',
-              fontWeight: selected ? 500 : 400,
-            }}
+            className="hs-segment flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-(--r-sm) border p-2.5 text-[13.5px] hover:border-(--gold)"
           >
             {selected && <CheckIcon size={13} stroke="var(--gold)" />}
             {option.label}

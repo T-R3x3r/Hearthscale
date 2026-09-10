@@ -1,10 +1,9 @@
 /**
  * The settings surface's row vocabulary: section labels and nav rows for
  * the settings sidebar, and the title, toggle, info and chip rows of a
- * settings page. Inline-style on the shell token set; renders inside
- * `.hs-shell`.
+ * settings page. Presentation lives in the design system stylesheet.
  */
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { HelpGlyph, ChevronDownGlyph, SearchGlyph } from './shell-icons.js';
 import { MenuSurface, MItem, Tip, type MenuAnchor } from './ShellMenu.js';
 
@@ -12,21 +11,8 @@ import { MenuSurface, MItem, Tip, type MenuAnchor } from './ShellMenu.js';
  *  words. @category Settings */
 export function NavHeader({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <span
-      className="hs-navhead"
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '10px 10px 5px',
-        fontSize: 'var(--fs-sm)',
-        fontWeight: 'var(--fw-strong)',
-        color: 'var(--text)',
-      }}
-    >
-      <span style={{ display: 'grid', placeItems: 'center', width: 14, height: 14, flex: 'none' }}>
-        {icon}
-      </span>
+    <span className="hs-navhead">
+      <span className="hs-nav-icon">{icon}</span>
       {children}
     </span>
   );
@@ -46,24 +32,11 @@ export function NavRow({
 }) {
   return (
     <div
-      className="hs-mitem hs-hovbox-ink hs-inkmut"
+      className="hs-mitem hs-hovbox-ink hs-inkmut hs-navrow"
       data-sel={selected ? 'true' : 'false'}
       onClick={onClick}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        height: 31,
-        padding: '0 10px',
-        fontSize: 'var(--fs-md)',
-        cursor: 'pointer',
-        userSelect: 'none',
-        flex: 'none',
-      }}
     >
-      <span style={{ display: 'grid', placeItems: 'center', width: 14, height: 14, flex: 'none' }}>
-        {icon}
-      </span>
+      <span className="hs-nav-icon">{icon}</span>
       {name}
     </div>
   );
@@ -71,18 +44,7 @@ export function NavRow({
 
 /** A page's title. @category Settings */
 export function SettingsTitle({ title }: { title: string }) {
-  return (
-    <span
-      style={{
-        fontSize: 'var(--fs-title)',
-        fontWeight: 'var(--fw-strong)',
-        color: 'var(--text)',
-        marginBottom: 14,
-      }}
-    >
-      {title}
-    </span>
-  );
+  return <span className="hs-settings-title">{title}</span>;
 }
 
 /** A detail page's lockup: the page's mark beside its name, and a second
@@ -99,32 +61,12 @@ export function SettingsHeader({
   name: string;
   sub?: ReactNode;
 }) {
-  const line: CSSProperties = {
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-  };
   return (
-    <div
-      className="hs-sethead"
-      style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 6 }}
-    >
-      <span style={{ flex: 'none', display: 'flex' }}>{plate}</span>
-      <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-        <span
-          style={{
-            ...line,
-            fontSize: 'var(--fs-title)',
-            fontWeight: 'var(--fw-strong)',
-            lineHeight: '22px',
-            color: 'var(--text)',
-          }}
-        >
-          {name}
-        </span>
-        {sub !== undefined && (
-          <span style={{ ...line, fontSize: 'var(--fs-body)', lineHeight: '16px' }}>{sub}</span>
-        )}
+    <div className="hs-sethead">
+      <span className="hs-settings-mark">{plate}</span>
+      <span className="hs-settings-heading">
+        <span className="hs-settings-name">{name}</span>
+        {sub !== undefined && <span className="hs-settings-sub">{sub}</span>}
       </span>
     </div>
   );
@@ -143,26 +85,9 @@ export function SettingsSection({
   action?: ReactNode;
 }) {
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 12,
-        fontSize: 'var(--fs-lead)',
-        fontWeight: 'var(--fw-strong)',
-        color: 'var(--text)',
-        margin: first ? '4px 0 6px' : '40px 0 6px',
-        paddingTop: first ? undefined : 24,
-        borderTop: first ? undefined : 'var(--bw) solid var(--cardb)',
-      }}
-    >
+    <div className="hs-settings-section" data-first={first ? 'true' : 'false'}>
       <span>{children}</span>
-      {action && (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 400 }}>
-          {action}
-        </span>
-      )}
+      {action && <span className="hs-settings-section-action">{action}</span>}
     </div>
   );
 }
@@ -181,26 +106,12 @@ export function HelpTip({ text, onOpen }: { text: string; onOpen?: () => void })
       />
     </>
   );
-  const shape: CSSProperties = {
-    position: 'relative',
-    display: 'inline-grid',
-    placeItems: 'center',
-    color: 'var(--dim)',
-    verticalAlign: 'middle',
-  };
   return onOpen ? (
-    <button
-      type="button"
-      className="hs-tipwrap"
-      onClick={onOpen}
-      style={{ ...shape, padding: 0, border: 0, background: 'none', cursor: 'pointer' }}
-    >
+    <button type="button" className="hs-tipwrap hs-help-button" onClick={onOpen}>
       {mark}
     </button>
   ) : (
-    <span className="hs-tipwrap" style={{ ...shape, cursor: 'help' }}>
-      {mark}
-    </span>
+    <span className="hs-tipwrap hs-help-mark">{mark}</span>
   );
 }
 
@@ -218,20 +129,7 @@ export function SettingsSearch({
   style?: CSSProperties;
 }) {
   return (
-    <span
-      className="hs-url"
-      style={{
-        position: 'relative',
-        display: 'flex',
-        alignItems: 'center',
-        gap: 7,
-        height: 30,
-        padding: '0 10px',
-        border: 'var(--bw) solid var(--tipline)',
-        boxSizing: 'border-box',
-        ...style,
-      }}
-    >
+    <span className="hs-url hs-settings-search" style={style}>
       <SearchGlyph size={12} style={{ color: 'var(--dim)', flex: 'none' }} />
       <input
         className="hs-in hs-urlin"
@@ -243,9 +141,6 @@ export function SettingsSearch({
     </span>
   );
 }
-
-/** Directly under the control, whose wrapper is the positioned ancestor. */
-const UNDER: MenuAnchor = { key: 'select', left: 0, top: 34, right: 0, bottom: 0, closing: false };
 
 /** A picker on the shell's own menu, in place of a native select.
  *  @category Settings */
@@ -262,30 +157,35 @@ export function SettingsSelect<T extends string>({
   onPick: (value: T) => void;
   minWidth?: number;
 }) {
-  const [open, setOpen] = useState(false);
+  const control = useRef<HTMLSpanElement>(null);
+  const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
   const current = options.find((o) => o.value === value);
   return (
-    <span style={{ position: 'relative', flex: 'none' }}>
+    <span className="hs-select-wrap">
       <span
-        className="hs-glassbtn hs-hovink hs-inktext"
-        onClick={() => setOpen((shown) => !shown)}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          height: 30,
-          padding: '0 10px',
-          fontSize: 'var(--fs-body)',
-          cursor: 'pointer',
-          userSelect: 'none',
-          whiteSpace: 'nowrap',
-        }}
+        className="hs-glassbtn hs-hovink hs-inktext hs-select"
+        ref={control}
+        data-open={anchor ? 'true' : 'false'}
+        onClick={() =>
+          setAnchor((current) =>
+            current
+              ? null
+              : {
+                  key: 'select',
+                  left: 0,
+                  top: control.current!.getBoundingClientRect().height + 4,
+                  right: 0,
+                  bottom: 0,
+                  closing: false,
+                },
+          )
+        }
       >
         {current?.label ?? value}
         <ChevronDownGlyph size={11} style={{ color: 'var(--dim)', flex: 'none' }} />
       </span>
-      {open && (
-        <MenuSurface anchor={UNDER} onDismiss={() => setOpen(false)} minWidth={minWidth}>
+      {anchor && (
+        <MenuSurface anchor={anchor} onDismiss={() => setAnchor(null)} minWidth={minWidth}>
           {options.map((option) => (
             <MItem
               key={option.value}
@@ -294,7 +194,7 @@ export function SettingsSelect<T extends string>({
               {...(option.disabled && { disabled: true })}
               checked={option.value === value}
               onClick={() => {
-                setOpen(false);
+                setAnchor(null);
                 onPick(option.value);
               }}
             />
@@ -357,22 +257,16 @@ export function ToggleRow({
 }) {
   return (
     <div
-      className="hs-setrow"
+      className="hs-setrow hs-toggle-row"
       data-row={id}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 14,
-        padding: '13px 2px',
-        opacity: comingSoon ? 0.45 : undefined,
-      }}
+      style={{ opacity: comingSoon ? 0.45 : undefined }}
     >
-      <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>{title}</span>
+      <span className="hs-setting-label">
+        <span className="hs-setting-label-line">
+          <span className="hs-setting-title">{title}</span>
           {help && <HelpTip text={help} />}
         </span>
-        {sub && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>{sub}</span>}
+        {sub && <span className="hs-setting-sub">{sub}</span>}
       </span>
       <ShellToggle on={on} {...(comingSoon ? {} : { onFlip })} />
     </div>
@@ -401,24 +295,15 @@ export function InfoRow({
   value: ReactNode;
 }) {
   return (
-    <div
-      className="hs-setrow"
-      data-row={id}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 14,
-        padding: '13px 2px',
-      }}
-    >
-      <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>{title}</span>
+    <div className="hs-setrow hs-info-row" data-row={id}>
+      <span className="hs-setting-label">
+        <span className="hs-setting-label-line">
+          <span className="hs-setting-title">{title}</span>
           {help && <HelpTip text={help} {...(helpOpen && { onOpen: helpOpen })} />}
         </span>
-        {sub && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>{sub}</span>}
+        {sub && <span className="hs-setting-sub">{sub}</span>}
       </span>
-      <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)', flex: 'none' }}>{value}</span>
+      <span className="hs-setting-value">{value}</span>
     </div>
   );
 }
@@ -434,19 +319,7 @@ export function ModeChip({
   onClick: () => void;
 }) {
   return (
-    <span
-      className="hs-chip"
-      onClick={onClick}
-      style={{
-        background: selected ? 'var(--hov)' : undefined,
-        border: `var(--bw) solid ${selected ? 'var(--accent)' : 'var(--cardb)'}`,
-        fontSize: 'var(--fs-body)',
-        fontWeight: selected ? 'var(--fw-semi)' : undefined,
-        color: selected ? 'var(--text)' : 'var(--mut)',
-        cursor: 'pointer',
-        userSelect: 'none',
-      }}
-    >
+    <span className="hs-chip" onClick={onClick} data-sel={selected ? 'true' : 'false'}>
       {label}
     </span>
   );
@@ -470,20 +343,15 @@ export function SettingsButton({
 }) {
   return (
     <span
-      className={`hs-glassbtn ${danger ? 'hs-inkbad' : 'hs-inktext'}${strong ? ' hs-hovink' : ''}`}
+      className={[
+        `hs-glassbtn ${danger ? 'hs-inkbad' : 'hs-inktext'}${strong ? ' hs-hovink' : ''}`,
+        'hs-settings-button',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       onClick={onClick}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 7,
-        padding: '5px 14px',
-        fontSize: 'var(--fs-body)',
-        fontWeight: strong ? 'var(--fw-semi)' : undefined,
-        cursor: 'pointer',
-        userSelect: 'none',
-        flex: 'none',
-        width: 'fit-content',
-      }}
+      data-strong={strong ? 'true' : 'false'}
+      data-danger={danger ? 'true' : 'false'}
     >
       {icon}
       {label}

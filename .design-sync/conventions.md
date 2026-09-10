@@ -225,82 +225,47 @@ depth, material and motion; the colourway owns colour and beats the theme on
 it. Because a colourway assigns variables, and a variable is inherited rather
 than overridden per rule, a colourway still recolours the guarded surfaces.
 
-Four things a theme's sheet may not contain, each reported by name and line
-when it loads: `@import` or a remote `url(…)` (the client stays offline),
-`!important` (it would beat the colourway layer above it), the approval-surface
-class names, and unbalanced braces (one stray `}` would put every rule after it
-outside the layers and hand it the whole cascade).
+### Theme authoring contract ? 2026-09-10
 
-### A theme cannot hide a consent surface
+Sheets reject imports, remote URLs, `!important`, and unbalanced braces.
+Approval class names are ordinary styling hooks. The final guard layer pins
+presence and interaction (`display`, `visibility`, `opacity`, `pointer-events`,
+`position`); typography, colours, dimensions, corners and spacing live in base
+rules and can be themed. This is an operability convention, not a sandbox for
+untrusted CSS: themes must come from authors the wearer trusts.
 
-The shell is also the approval surface for tool grants and destructive actions.
-`hs.guard` is declared last and pins the presence, size and ink of
-`hs-confirm` and its title, body and two buttons, of `hs-grantrow`, and of the
-`hs-tog` inside one. A theme cannot unset them, and naming those classes
-directly is one of the four rejections above.
+### Presentation belongs in class rules
 
-### No inline declaration where a class rule can carry it
+Static presentation belongs in `packages/ui/src/shell.css` or `theme.css`,
+under named `hs-*` classes. Interaction variants use `data-*` or ARIA states.
+Inline styles carry measured positions, user-resized dimensions, content data,
+and explicit component overrides. Do not put a fixed presentation value inline
+where it prevents a theme from styling a component.
 
-Inline React styles beat any stylesheet, at any specificity, in any layer. So
-a class name is only a real restyling seam if the resting value lives in the
-class rule. The rule this system holds to:
+`--selection` and `--selection-ink` describe a selected row independently of
+hover. Switch tracks and thumbs have their own radius and colour tokens.
+Virtual sidebar slots use `--session-row-height`, `--subagent-row-height`,
+`--project-row-height` and `--selection-bar-height`; `SidebarRowMetrics` measures
+the styled slots so the virtual list and its painted rows agree. Theme authors
+must keep virtual slots a positive, uniform height per role.
 
-> **No inline `color`, `opacity`, `background`, `border-radius`, `border`,
-> `box-shadow`, `padding`, `gap`, `height` or `min-height` on an element that
-> carries an `hs-*` class a base rule also styles.**
-
-An element with no class keeps its token inline, and a theme reaches it through
-the token only. This is also the whole of how a theme reaches **density** —
-there is no spacing, row-height or density token, and there will not be one:
-the interface's spacing has no ladder to extract, and a token set over it would
-be invented rather than found.
+The shared product tokens (`--fg`, `--panel`, `--gold`, and related roles) map
+to the shell palette within a shell scope. Embedded app realms receive the
+same theme sheet, colourway, font faces, glass factor, text size and page zoom.
+App views use the supplied root and UI library so that these choices inherit.
 
 ### The house style binds us, not a theme
 
-The corner rule below — small, constant, named by role, never a pill — binds
-the built-in look and **every new surface the product adds**. It does not bind
-a theme. Departing from the house style is what a theme is *for*, which is why
-the bundled **Cupertino** theme sets `--r-mark: 100vh` and wears a pill. The
-same holds for every other rule in §4: they are how *we* build, not a fence
-around a stylesheet.
+The corner rule in ?4 binds the built-in look. Themes may give each component
+its own geometry: Cupertino uses modest rounded rectangles for text controls
+and cards, circular icon buttons, and pill switches. A global pill radius is
+not a substitute for styling those roles.
 
-### What the ported theme proved, and what it could not reach
-
-Cupertino is a port of an outside look, carried across into these names, and it
-is the completeness test for the vocabulary. Two readings came out of wearing
-it, and they are the shape of the seams as they stand.
-
-**A slow default is not slow if nothing frequent is on it.** Cupertino's
-`--dur-slow` is 320ms, and it does not read as sluggish, because the surface
-that opens every turn is not on that clock: the port gives a menu no entry
-motion at all, so `--dur-slow` is worn only by the right panel's width and a
-sheet's scale entry, which travel far enough for the long settle to read as
-deliberate. Had the menu kept a 320ms fade, the answer would have been the
-other one. **The number is not the finding — which surfaces wear it is.**
-
-**Six things the token set and the class API could not supply**, all named
-exceptions rather than defects:
-
-1. **`corner-shape` reaches no list of class names.** It has no token, and most
-   of the shell's radii are set at the call site, so a theme that wants a
-   superellipse writes it on `.hs-shell *` and names the round marks back out.
-2. **`.hs-mitem`'s resting `padding` and `gap`** were inline and are now in the
-   class rule, which is what lets a theme set a menu row's density at all.
-3. **`.hs-glassbtn`'s `padding` and `height` are still inline at every call
-   site**, and so are `.hs-tip`'s padding and every `.hs-setrow`'s. A theme
-   therefore cannot give a glass button its own height or a settings row its
-   own side padding; the diff panel's own classes are the one place that
-   density lands. These are the outstanding exceptions to the inline rule
-   above.
-4. **A drop-in icon set's mark is a masked `span`, not an `svg`.** It carries
-   `hs-mask` for exactly this reason, and every rule that reaches a built-in
-   mark reaches it too.
-5. **The pinned approval surfaces are not portable.** A toggle's size and a
-   confirm dialog's own corner cannot be themed — the toggle is pinned by
-   `hs.guard`, and the dialog's corner follows `--r-card` with the rest of the
-   card role. That is the cost of the rule in §3, and it is paid on purpose.
-6. **No token was missing.** The 42 above, plus the class API, carried
-   everything else the port needed.
+Cupertino's source is [a separate installable repository](https://github.com/T-R3x3r/hearthscale-cupertino).
+The desktop stages a checksum-pinned release through
+`tools/release/stage-themes.mjs`; it has no Cupertino-specific runtime branch.
+The folder is also the community authoring example. Interface marks remain
+Remix Icon glyphs, with their Apache licence in the icon folder.
 
 ### Sites that keep a literal, and why
 
@@ -315,8 +280,8 @@ Four places do not read a token, and none of them is an oversight:
 - **`MonoLabel`'s default size**, which is a prop default rather than a
   declaration, and `ConnectorMark`'s inner mark size, which is derived from its
   own box and is geometry rather than a type role.
-- **`hs-doc`'s heading and `strong` weight**, which stays at 640 because
-  `hs-doc` is `.hs-app` scope and the shell's weight roles do not reach it.
+- **Document typography** has its own `hs-doc` class rules and can be styled
+  independently of the surrounding shell.
 
 ## 4. House rules the components encode
 

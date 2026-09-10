@@ -18,6 +18,7 @@ import { REMIX } from './remix-paths.js';
 export interface GlyphProps {
   size?: number;
   style?: CSSProperties;
+  className?: string;
 }
 
 /** Role → data URL of the SVG a drop-in set draws for it. */
@@ -61,22 +62,21 @@ function Masked({
   svg,
   size,
   style,
+  className,
 }: {
   svg: string;
   size: number;
   style: CSSProperties | undefined;
+  className: string | undefined;
 }) {
   const mask = `url("${svg}") center / contain no-repeat`;
   return (
     <span
       aria-hidden
-      className="hs-mask"
+      className={['hs-mask', className].filter(Boolean).join(' ')}
       style={{
-        display: 'inline-block',
         width: size,
         height: size,
-        flex: 'none',
-        background: 'currentColor',
         WebkitMask: mask,
         mask,
         ...style,
@@ -86,20 +86,32 @@ function Masked({
 }
 
 /** The store's mark for a role, or null when its set has none. */
-function useMasked(store: IconStore, role: string, size: number, style: CSSProperties | undefined) {
+function useMasked(
+  store: IconStore,
+  role: string,
+  size: number,
+  style: CSSProperties | undefined,
+  className: string | undefined,
+) {
   const svg = store.use()?.[role];
-  return svg ? <Masked svg={svg} size={size} style={style} /> : null;
+  return svg ? <Masked svg={svg} size={size} style={style} className={className} /> : null;
 }
 
 /** A Remix Icon by its remixicon.com name, under a role in one store. */
 export function remixGlyph(store: IconStore, role: string, name: string, defaultSize = 16) {
   const d = REMIX[name];
   if (!d) throw new Error(`remix-paths.ts holds no "${name}"`);
-  return function Glyph({ size = defaultSize, style }: GlyphProps) {
-    const alt = useMasked(store, role, size, style);
+  return function Glyph({ size = defaultSize, style, className }: GlyphProps) {
+    const alt = useMasked(store, role, size, style, className);
     if (alt) return alt;
     return (
-      <svg width={size} height={size} viewBox="0 0 24 24" style={{ flex: 'none', ...style }}>
+      <svg
+        className={['hs-glyph', className].filter(Boolean).join(' ')}
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        style={style}
+      >
         <path d={d} fill="currentColor" />
       </svg>
     );
@@ -111,11 +123,17 @@ const remix = (role: string, name: string, defaultSize?: number) =>
 
 /** One of the shell's own marks: a solid evenodd path on the 20-unit viewBox. */
 function glyph(role: string, d: string) {
-  return function Glyph({ size = 16, style }: GlyphProps) {
-    const alt = useMasked(shell, role, size, style);
+  return function Glyph({ size = 16, style, className }: GlyphProps) {
+    const alt = useMasked(shell, role, size, style, className);
     if (alt) return alt;
     return (
-      <svg width={size} height={size} viewBox="0 0 20 20" style={{ flex: 'none', ...style }}>
+      <svg
+        className={['hs-glyph', className].filter(Boolean).join(' ')}
+        width={size}
+        height={size}
+        viewBox="0 0 20 20"
+        style={style}
+      >
         <path d={d} fill="currentColor" fillRule="evenodd" />
       </svg>
     );
@@ -270,9 +288,15 @@ const PROGRESS = [
   remix('progress-8', 'progress-8-fill'),
 ];
 /** A download under way, as a ring filled in eighths, 1 to 8. @category Icons */
-export function ProgressGlyph({ eighth, size, style }: GlyphProps & { eighth: number }) {
+export function ProgressGlyph({ eighth, size, style, className }: GlyphProps & { eighth: number }) {
   const Glyph = PROGRESS[Math.min(8, Math.max(1, Math.round(eighth))) - 1]!;
-  return <Glyph {...(size !== undefined && { size })} {...(style && { style })} />;
+  return (
+    <Glyph
+      {...(className && { className })}
+      {...(size !== undefined && { size })}
+      {...(style && { style })}
+    />
+  );
 }
 /** Restart to install a downloaded update. @category Icons */
 export const RestartGlyph = remix('restart', 'refresh-fill');
@@ -297,6 +321,7 @@ export function ProjectGlyph({
   empty,
   size = 16,
   style,
+  className,
 }: GlyphProps & { open: boolean; empty: boolean }) {
   const Glyph = empty
     ? open
@@ -305,7 +330,7 @@ export function ProjectGlyph({
     : open
       ? PROJECT.open
       : PROJECT.closed;
-  return <Glyph size={size} {...(style && { style })} />;
+  return <Glyph size={size} {...(className && { className })} {...(style && { style })} />;
 }
 
 /** The mark in front of a session row: an empty ring at rest, a turning
@@ -315,10 +340,17 @@ export function SessionStatusGlyph({
   state,
   size = 14,
   style,
+  className,
 }: GlyphProps & { state: 'rest' | 'working' | 'unread' }) {
   const fade = (on: boolean) => ({ opacity: on ? 1 : 0, transition: 'opacity var(--dur)' });
   return (
-    <svg width={size} height={size} viewBox="0 0 14 14" style={{ flex: 'none', ...style }}>
+    <svg
+      className={['hs-glyph', className].filter(Boolean).join(' ')}
+      width={size}
+      height={size}
+      viewBox="0 0 14 14"
+      style={style}
+    >
       <circle
         cx={7}
         cy={7}

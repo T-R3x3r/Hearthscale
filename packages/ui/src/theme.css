@@ -12,6 +12,7 @@
    rows and the caret. They ride in the base layer, so a theme's own rules
    still win. */
 @import '@xterm/xterm/css/xterm.css' layer(hs.base);
+@import './shell.css' layer(hs.base);
 
 /* Tailwind declares `theme, base, components, utilities` first, so these four
  * follow them: our rules sit in `hs.base`, a theme's sheet in `hs.theme`, a
@@ -147,6 +148,29 @@
    * frame by overriding this set at `.hs-shell[data-theme]` specificity.
    * ------------------------------------------------------------------------- */
 
+  .hs-shell,
+  .hs-shell[data-theme] {
+    --fg: var(--text);
+    --fg2: var(--mut);
+    --fg3: var(--dim);
+    --gold: var(--accent);
+    --gold2: var(--accent);
+    --goldink: var(--accent-ink);
+    --grad: var(--accent-grad);
+    --panel: var(--win);
+    --panel2: var(--card);
+    --side: var(--glass);
+    --hover: var(--hov);
+    --bubble: var(--bubu);
+    --danger: var(--bad);
+    --danger-soft: color-mix(in srgb, var(--bad) 9%, transparent);
+    --line2: var(--cardb);
+    --r: var(--r-row);
+    --r-lg: var(--r-card);
+    --r-sm: var(--r-ctl);
+    --shadow: var(--shadow-pop);
+  }
+
   .hs-shell {
     --bg: #0b0b0c;
     --fadeL:
@@ -226,6 +250,16 @@
     --hov: rgba(150, 158, 175, 0.13);
     --act: rgba(158, 166, 182, 0.19);
     --accent: #ff9d2e;
+    --selection: var(--hov);
+    --selection-ink: var(--text);
+    --switch-radius: var(--r-ctl);
+    --switch-thumb-radius: 4px;
+    --switch-thumb: var(--mut);
+    --switch-thumb-on: var(--accent-ink);
+    --session-row-height: 29px;
+    --subagent-row-height: 27px;
+    --project-row-height: 31px;
+    --selection-bar-height: 28px;
     --bad: #d5573f;
     --ok: #3fb950;
     --warn: #d29922;
@@ -476,8 +510,8 @@
     box-shadow: var(--shadow-raise);
   }
   .hs-boxsel {
-    background: var(--hov);
-    color: var(--text);
+    background: var(--selection);
+    color: var(--selection-ink);
     box-shadow: inset 0 1px 0 var(--glossline);
   }
   .hs-boxact {
@@ -798,8 +832,8 @@
     border-radius: var(--r-ctl);
   }
   .hs-mitem[data-sel='true'] {
-    background: var(--hov);
-    color: var(--text);
+    background: var(--selection);
+    color: var(--selection-ink);
     box-shadow: inset 0 1px 0 var(--glossline);
   }
   /* A settings row a search hit landed on. */
@@ -931,7 +965,7 @@
     height: 23px;
     padding: 2px;
     box-sizing: border-box;
-    border-radius: var(--r-ctl);
+    border-radius: var(--switch-radius);
     background: var(--hov);
     border: var(--bw) solid var(--tipline);
     box-shadow: inset 0 1px 0 var(--glossline);
@@ -956,8 +990,8 @@
   .hs-tog i {
     width: 19px;
     height: 19px;
-    border-radius: 4px;
-    background: var(--mut);
+    border-radius: var(--switch-thumb-radius);
+    background: var(--switch-thumb);
     box-shadow: inset 0 1px 0 var(--glossline);
     display: block;
     transition:
@@ -966,7 +1000,7 @@
   }
   .hs-tog[data-on='true'] i {
     transform: translateX(15px);
-    background: var(--accent-ink);
+    background: var(--switch-thumb-on);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
   }
 
@@ -1488,11 +1522,7 @@
 }
 
 @layer hs.guard {
-  /* The approval surfaces. A theme is arbitrary CSS in this renderer, layered
-   * above the base, and the shell is where tool grants and destructive actions
-   * are approved: the last layer therefore pins what a theme could otherwise
-   * use to hide, blank, shrink, move or disarm one. The sizes and inks pinned
-   * here are tokens, so a colourway still recolours these surfaces. */
+  /* Approval surfaces keep their presence and operability across themes. */
   .hs-confirm {
     display: grid;
     visibility: visible;
@@ -1512,16 +1542,12 @@
     visibility: visible;
     opacity: 1;
     position: static;
-    font-size: var(--fs-dialog);
-    color: var(--text);
   }
   .hs-confirm-body {
     display: block;
     visibility: visible;
     opacity: 1;
     position: static;
-    font-size: var(--fs-body);
-    color: var(--mut);
   }
   .hs-confirm-cancel {
     display: block;
@@ -1529,8 +1555,6 @@
     opacity: 1;
     pointer-events: auto;
     position: static;
-    font-size: var(--fs-body);
-    color: var(--text);
   }
   .hs-confirm-action {
     display: block;
@@ -1538,8 +1562,6 @@
     opacity: 1;
     pointer-events: auto;
     position: static;
-    font-size: var(--fs-body);
-    color: var(--bad);
   }
   /* The row's children carry their own ink and size, so the row pins only
    * its presence. */

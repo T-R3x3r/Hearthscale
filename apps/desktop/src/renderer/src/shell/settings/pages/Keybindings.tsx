@@ -117,41 +117,24 @@ export function KeybindingsPage() {
                 </span>
               )}
               {isRecording ? (
-                <span
-                  style={{
-                    padding: '3px 9px',
-                    borderRadius: 'var(--r-ctl)',
-                    background: 'var(--barbg)',
-                    outline: '1px solid var(--mut)',
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: 'var(--fs-mono)',
-                    color: 'var(--text)',
-                    minWidth: 92,
-                    textAlign: 'center',
-                  }}
-                >
+                <span className="hs-key-record">
                   {held.length ? `${displayCombo(held.join('+'))}…` : 'Press keys…'}
                 </span>
               ) : (
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span
+                    className="hs-key-binding"
                     onClick={() => {
                       setClash(null);
                       setRecording(c.id);
                     }}
                     title="Click to change"
                     style={{
-                      padding: '3px 9px',
-                      borderRadius: 'var(--r-ctl)',
                       background: combo ? 'var(--hov)' : undefined,
                       border: combo
                         ? 'var(--bw) solid transparent'
                         : 'var(--bw) dashed var(--cardb)',
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: 'var(--fs-mono)',
                       color: combo ? 'var(--mut)' : 'var(--dim)',
-                      cursor: 'pointer',
-                      userSelect: 'none',
                     }}
                   >
                     {combo ? displayCombo(combo) : 'Not set'}

@@ -1100,58 +1100,17 @@ export function Shell() {
   return (
     <RealmsShown.Provider value={walk === null}>
       <div
-        className="hs-shell"
+        className="hs-shell hs-shell-frame"
         data-collapsed={collapsed ? 'true' : 'false'}
         data-rdrag={rdrag ? 'true' : 'false'}
         data-sdrag={sdrag ? 'true' : 'false'}
         data-vswitch={vswitch ? 'true' : 'false'}
         onClick={closeMenus}
-        style={{
-          position: 'relative',
-          height: '100vh',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
       >
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            pointerEvents: 'none',
-            background: 'var(--fadeL)',
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            pointerEvents: 'none',
-            background: 'var(--glass)',
-            backdropFilter: 'var(--blur-sheet)',
-            WebkitBackdropFilter: 'var(--blur-sheet)',
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            pointerEvents: 'none',
-            background: 'var(--gloss)',
-            boxShadow: 'inset 0 1px 0 var(--glossline)',
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            pointerEvents: 'none',
-            zIndex: 90,
-            opacity: 'var(--grain)' as unknown as number,
-            backgroundImage: 'var(--grain-image)',
-            backgroundSize: '140px 140px',
-          }}
-        />
+        <div className="hs-frame-tint" />
+        <div className="hs-frame-glass" />
+        <div className="hs-frame-gloss" />
+        <div className="hs-frame-grain" />
 
         <TitleBar
           accountOpen={menu?.key === 'account' && !menu.closing}
@@ -1161,11 +1120,8 @@ export function Shell() {
           onSettings={() => (settings ? closeSettings() : openSettings())}
         />
 
-        <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
-          <div
-            className="hs-side"
-            style={{ flex: 'none', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
-          >
+        <div className="hs-frame-body">
+          <div className="hs-side">
             {settings ? (
               <SettingsNav
                 collapsed={collapsed}
@@ -1252,20 +1208,8 @@ export function Shell() {
             )}
           </div>
 
-          <div style={{ position: 'relative', flex: 1, minWidth: 0, padding: '0 6px 6px 4px' }}>
-            <div
-              style={{
-                position: 'relative',
-                height: '100%',
-                borderRadius: 'var(--r-card)',
-                background: 'color-mix(in srgb, var(--win) calc(var(--wino) * 100%), transparent)',
-                border: 'var(--bw) solid var(--winb)',
-                boxShadow: 'var(--wshadow)',
-                overflow: 'hidden',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
+          <div className="hs-window-wrap">
+            <div className="hs-window">
               {settings ? (
                 <PlatformEvents.Provider value={subscribeTurn}>
                   <SettingsView
@@ -1288,32 +1232,10 @@ export function Shell() {
                 </PlatformEvents.Provider>
               ) : (
                 <>
-                  <div
-                    style={{
-                      position: 'relative',
-                      zIndex: 20,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      height: 46,
-                      flex: 'none',
-                      padding: '0 12px 0 8px',
-                      borderBottom: 'var(--bw) solid var(--line)',
-                    }}
-                  >
+                  <div className="hs-toolbar">
                     <span
-                      className="hs-tipwrap hs-hovmut"
+                      className="hs-tipwrap hs-hovmut hs-toolbar-button"
                       onClick={() => setCollapsed((c) => !c)}
-                      style={{
-                        position: 'relative',
-                        display: 'grid',
-                        placeItems: 'center',
-                        width: 30,
-                        height: 30,
-                        borderRadius: 'var(--r-ctl)',
-                        color: 'var(--dim)',
-                        cursor: 'pointer',
-                      }}
                     >
                       {collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
                       <Tip
@@ -1324,77 +1246,35 @@ export function Shell() {
                     </span>
 
                     <span
-                      className={appHasSessions ? 'hs-tipwrap hs-hovbox' : undefined}
+                      className={[
+                        appHasSessions ? 'hs-tipwrap hs-hovbox' : undefined,
+                        'hs-app-picker',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
                       onClick={selAppId && appHasSessions ? () => newSession(selAppId) : undefined}
-                      style={{
-                        position: 'relative',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        height: 30,
-                        margin: '0 -6px',
-                        padding: '0 6px',
-                        borderRadius: 'var(--r-ctl)',
-                        cursor: appHasSessions ? 'pointer' : undefined,
-                        userSelect: 'none',
-                      }}
+                      style={{ cursor: appHasSessions ? 'pointer' : undefined }}
                     >
-                      <span
-                        style={{
-                          display: 'grid',
-                          placeItems: 'center',
-                          width: 22,
-                          height: 22,
-                          transform: 'translateY(-1px)',
-                          color: 'var(--text)',
-                        }}
-                      >
-                        {appLogo}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: 'var(--fs-lead)',
-                          fontWeight: 'var(--fw-strong)',
-                          color: 'var(--mut)',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {appName}
-                      </span>
+                      <span className="hs-toolbar-mark">{appLogo}</span>
+                      <span className="hs-toolbar-label">{appName}</span>
                       {appHasSessions && <Tip style={{ top: 34, left: 0 }} title="New session" />}
                     </span>
                     {session && (
                       <>
-                        <span
-                          style={{
-                            fontSize: 'var(--fs-title)',
-                            fontWeight: 'var(--fw-strong)',
-                            color: 'var(--dim)',
-                            transform: 'scaleY(1.12)',
-                          }}
-                        >
-                          /
-                        </span>
-                        <span
-                          style={{
-                            fontSize: 'var(--fs-lead)',
-                            fontWeight: 'var(--fw-strong)',
-                            color: 'var(--text)',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            minWidth: 0,
-                          }}
-                        >
-                          {session.title}
-                        </span>
+                        <span className="hs-breadcrumb-separator">/</span>
+                        <span className="hs-session-title">{session.title}</span>
                       </>
                     )}
 
                     <span style={{ flex: 1 }} />
                     {showChat && (
                       <span
-                        className={`hs-tipwrap hs-hovbox${menu?.key === 'model' ? ' hs-boxsel' : ''}`}
+                        className={[
+                          `hs-tipwrap hs-hovbox${menu?.key === 'model' ? ' hs-boxsel' : ''}`,
+                          'hs-model-picker',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
                         onClick={
                           modelRow
                             ? (e) => {
@@ -1404,30 +1284,10 @@ export function Shell() {
                               }
                             : undefined
                         }
-                        style={{
-                          position: 'relative',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          height: 26,
-                          padding: '0 8px',
-                          borderRadius: 'var(--r-ctl)',
-                          cursor: modelRow ? 'pointer' : 'default',
-                          userSelect: 'none',
-                        }}
+                        style={{ cursor: modelRow ? 'pointer' : 'default' }}
                       >
                         <PlaceGlyph place={modelRow?.location} />
-                        <span
-                          style={{
-                            fontFamily: 'var(--font-mono)',
-                            fontSize: 'var(--fs-mono)',
-                            letterSpacing: '0.1em',
-                            color: 'var(--mut)',
-                            textTransform: 'uppercase',
-                          }}
-                        >
-                          {modelRow?.name ?? 'No model'}
-                        </span>
+                        <span className="hs-model-label">{modelRow?.name ?? 'No model'}</span>
                         {modelRow && <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />}
                         {menu?.key !== 'model' && (
                           <Tip
@@ -1440,18 +1300,8 @@ export function Shell() {
                     )}
                     {showChat && (
                       <span
-                        className="hs-tipwrap hs-hovmut"
+                        className="hs-tipwrap hs-hovmut hs-toolbar-button"
                         onClick={togglePanel}
-                        style={{
-                          position: 'relative',
-                          display: 'grid',
-                          placeItems: 'center',
-                          width: 30,
-                          height: 30,
-                          borderRadius: 'var(--r-ctl)',
-                          color: 'var(--dim)',
-                          cursor: 'pointer',
-                        }}
                       >
                         {panel.open ? <PanelOpenGlyph size={16} /> : <PanelClosedGlyph size={16} />}
                         <Tip
@@ -1463,17 +1313,8 @@ export function Shell() {
                     )}
                   </div>
 
-                  <div
-                    className="hs-crow"
-                    style={{
-                      position: 'relative',
-                      flex: 1,
-                      minHeight: 0,
-                      overflow: 'hidden',
-                      display: 'flex',
-                    }}
-                  >
-                    <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+                  <div className="hs-crow">
+                    <div className="hs-main-view">
                       {showChat ? (
                         // The transcript reads the stream for the state
                         // another surface can change: a folder attached
@@ -1521,17 +1362,7 @@ export function Shell() {
                       ) : selAppId ? (
                         <AppMainView app={selAppId} kind={mainKind} />
                       ) : (
-                        <div
-                          style={{
-                            height: '100%',
-                            display: 'grid',
-                            placeItems: 'center',
-                            fontSize: 'var(--fs-lead)',
-                            color: 'var(--dim)',
-                          }}
-                        >
-                          No app is installed.
-                        </div>
+                        <div className="hs-empty-view">No app is installed.</div>
                       )}
                     </div>
                     {showChat && (
@@ -1964,15 +1795,11 @@ function AskButton({
 }) {
   return (
     <span
-      className={strong ? 'hs-glassbtn hs-hovink' : 'hs-glassbtn'}
+      className={[strong ? 'hs-glassbtn hs-hovink' : 'hs-glassbtn', 'hs-sheet-button']
+        .filter(Boolean)
+        .join(' ')}
       onClick={onClick}
-      style={{
-        padding: '5px 14px',
-        fontSize: 'var(--fs-body)',
-        fontWeight: strong ? 'var(--fw-semi)' : undefined,
-        cursor: 'pointer',
-        userSelect: 'none',
-      }}
+      data-strong={strong ? 'true' : 'false'}
     >
       {label}
     </span>

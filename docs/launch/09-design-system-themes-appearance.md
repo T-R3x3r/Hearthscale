@@ -57,10 +57,10 @@ are spec JSON only."
 
 `packages/ui/src/theme.css` (1110 lines) holds both:
 
-| Scope | Lines | Count | Who wears it |
-| --- | --- | ---: | --- |
-| `.hs-app` | 57-126 (light), 101-116 (dark) | 25 | `apps/landing` and the product components (Button, Card, Composer, Modal, Sheet, Menu) |
-| `.hs-shell` | 128-251 (dark), 253-347 (light) | 45 | the whole desktop client |
+| Scope       | Lines                           | Count | Who wears it                                                                           |
+| ----------- | ------------------------------- | ----: | -------------------------------------------------------------------------------------- |
+| `.hs-app`   | 57-126 (light), 101-116 (dark)  |    25 | `apps/landing` and the product components (Button, Card, Composer, Modal, Sheet, Menu) |
+| `.hs-shell` | 128-251 (dark), 253-347 (light) |    45 | the whole desktop client                                                               |
 
 I re-checked which of `packages/ui`'s exports the desktop imports: **77 names, and not
 one of Button, Card, Composer, Modal, Sheet or Menu.** The desktop wears `.hs-shell`
@@ -80,13 +80,13 @@ only two shadows.
 
 Counted over `apps/desktop/src/renderer/src/**` plus `packages/ui/src/**` today:
 
-| Property | Sites | Notes |
-| --- | ---: | --- |
-| `borderRadius` inline | 123 | 104 in the renderer, 19 in `packages/ui`; 121 in `.hs-shell` scope, 2 in `.hs-app` |
-| `fontSize` inline | 181 | 148 in the renderer, 33 in `packages/ui`; 178 in `.hs-shell` scope, 3 in `.hs-app`. Exactly one reads a variable (`ChatView.tsx:1869`, `var(--chat-size)`) |
-| `blur(...)` | 24 declarations in 12 sites, each written prefixed and unprefixed | `blur(14px) saturate(1.35)` ×8 sites, `blur(24px) saturate(1.4)` ×2, `blur(36px) saturate(1.45)` ×1, `blur(1px)` ×1 |
-| `boxShadow` inline | 32 | 27 in `.hs-shell` scope, 5 in `.hs-app`; mostly `inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)` — half token, half literal |
-| `transition` inline | 14 | plus ~40 literal durations in `theme.css` |
+| Property              |                                                             Sites | Notes                                                                                                                                                      |
+| --------------------- | ----------------------------------------------------------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `borderRadius` inline |                                                               123 | 104 in the renderer, 19 in `packages/ui`; 121 in `.hs-shell` scope, 2 in `.hs-app`                                                                         |
+| `fontSize` inline     |                                                               181 | 148 in the renderer, 33 in `packages/ui`; 178 in `.hs-shell` scope, 3 in `.hs-app`. Exactly one reads a variable (`ChatView.tsx:1869`, `var(--chat-size)`) |
+| `blur(...)`           | 24 declarations in 12 sites, each written prefixed and unprefixed | `blur(14px) saturate(1.35)` ×8 sites, `blur(24px) saturate(1.4)` ×2, `blur(36px) saturate(1.45)` ×1, `blur(1px)` ×1                                        |
+| `boxShadow` inline    |                                                                32 | 27 in `.hs-shell` scope, 5 in `.hs-app`; mostly `inset 0 1px 0 var(--glossline),0 5px 16px rgba(0,0,0,.07)` — half token, half literal                     |
+| `transition` inline   |                                                                14 | plus ~40 literal durations in `theme.css`                                                                                                                  |
 
 The radius distribution matches `.design-sync/conventions.md:113-115` almost exactly —
 6px ×35, 8px ×35, 10px ×5, 12px ×15, 50% ×11, 3px ×4 — so **the rule is real and simply
@@ -108,11 +108,13 @@ rules sit unlayered above all of them.
 ```ts
 interface Appearance {
   scheme: 'system' | 'light' | 'dark';
-  light: string | null;   // colourway folder for the light scheme
-  dark:  string | null;   // …and for the dark scheme, chosen independently
-  glass: number; uiSize: number; chatSize: number;
-  icons: string | null;   // folder under <shared>/icons
-  font:  string | null;   // folder under <shared>/fonts
+  light: string | null; // colourway folder for the light scheme
+  dark: string | null; // …and for the dark scheme, chosen independently
+  glass: number;
+  uiSize: number;
+  chatSize: number;
+  icons: string | null; // folder under <shared>/icons
+  font: string | null; // folder under <shared>/fonts
 }
 ```
 
@@ -148,7 +150,7 @@ faces are vendored under `packages/ui/src/fonts/` (400/500/600/700) and copied i
 UI, so it resolves to Arial.** (Inferred from the stack and stock Windows font
 availability; confirm by reading the computed font in the shell's devtools.) The one
 bundled drop-in font set, `apps/desktop/resources/fonts/System/manifest.json`, leads
-with `system-ui` — so choosing "System" in the font picker today actually *changes*
+with `system-ui` — so choosing "System" in the font picker today actually _changes_
 the face from Arial to Segoe UI. `packages/ui/src/Logo.tsx:80,125` set the wordmark
 "Hearthscale" as live text in `--font-brand`, so **the brand lockup is Arial too**,
 while `web/brand/wordmark.svg` sits unused.
@@ -180,24 +182,24 @@ the script reads a second file.
 
 ### Known defects this plan must close
 
-| Id | Defect | Evidence |
-| --- | --- | --- |
-| F1 | Every enabled toggle glows Hearthscale orange whatever the colourway; a user-made colourway puts brown ink on its primary button | `theme.css:741-747` hard-codes `rgba(240,138,18,0.28)`; `:761` hard-codes `#241505`; `colourway.ts` `sheet()` never emits `--accent-ink` |
-| F2 | The reference community theme is in the deleted format and cannot load | `examples/theme-example/manifest.json` is `{ name, version, author, base }` + one `theme.css`; `readColourway` demands `light.css` and `dark.css` |
-| F3 | `packages/ui/README.md:20-46` documents the deleted theme API as current | verified today |
-| F5 | `.design-sync` is 33 previews and seven commits stale | verified today: 169 mapped, 136 previews, the 33 named below |
-| F6 | `NOTES.md:58-63` and `docs/SOMEDAY.md:119-120` claim JetBrains Mono is fetched from Google Fonts | it is vendored |
-| F7 | Six live `hs-*` classes are absent from `CLASSES.md` | `hs-crow`, `hs-fold`, `hs-orb`, `hs-typing-dots`, `hs-unknown-part`, `hs-waytile` — five are promoted; `hs-typing-dots` leaves with the dead component that owns it (F17) |
-| F8 | The icon rule has one undocumented exception and one contradiction | Lucide in `chat-icons.tsx` |
-| F9 | `packages/ui/src/index.ts:2` describes a deleted product | "the components app.hearthscale.com is built from" |
-| F11 | `--grain` is never overridden in the light scheme | `theme.css:238` sets it once on the dark base |
-| F13 | Two parallel chat-type systems on the same scope, and "Chat text size" moves only the body | `--fs-chat`/`--lh-chat` styling a class nothing renders, against `--chat-size`, which `main.tsx:36` writes onto the token root and the shell inherits; `.hs-md` nested sizes are literals |
-| F14 | `.chat-markdown` (`theme.css:880-979` with its comment header) is rendered by nothing | verified today: `.design-sync/previews/ChatBubble.tsx:34`, `.design-sync/previews/StreamingIndicator.tsx:19`, a comment at `apps/landing/src/app/app.css:5`, a doc comment at `packages/ui/src/CodeBlock.tsx:15`, and `.design-sync/conventions.md:49` |
-| F15 | `preload/index.ts:196` documents a field that does not exist | "`theme: null` selects the built-in look" — `Appearance` has no `theme` |
-| F16 | The turn mark is Hearthscale orange under every colourway and every theme | `shell-icons.tsx:358-359` hard-codes the gradient stops `#ffd77e` and `#ef8409` |
-| F17 | Three exported components are rendered by nothing | `TypingDots`, `SystemMessage` and `StreamingIndicator` (`Message.tsx:27,48,53`, exported at `index.ts:95`) appear only in `.design-sync/previews/`; `ChatBubble` beside them is live (`apps/landing/src/App.tsx:672`) |
-| F18 | Nothing writes the per-app appearance override the reader merges | `shared/appearance.ts:43` merges `<dataDir>/appearance.json` and `main/index.ts:544` watches it; no code in the repository writes that file, and `docs/archive/DESKTOP.md`'s D15 decides client preferences are machine-wide |
-| F19 | A `.hs-shell` class carries no radius of its own, so no stylesheet can restyle its corners | `.hs-glassbtn` (`theme.css:377`) sets no `border-radius`; 13 of its 15 call sites set `borderRadius: 8` inline, one sets 7 and one is round. `.hs-utilbtn` (`:385`) sets no radius and neither does its one call site, so it is reachable already |
+| Id  | Defect                                                                                                                           | Evidence                                                                                                                                                                                                                                               |
+| --- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| F1  | Every enabled toggle glows Hearthscale orange whatever the colourway; a user-made colourway puts brown ink on its primary button | `theme.css:741-747` hard-codes `rgba(240,138,18,0.28)`; `:761` hard-codes `#241505`; `colourway.ts` `sheet()` never emits `--accent-ink`                                                                                                               |
+| F2  | The reference community theme is in the deleted format and cannot load                                                           | `examples/theme-example/manifest.json` is `{ name, version, author, base }` + one `theme.css`; `readColourway` demands `light.css` and `dark.css`                                                                                                      |
+| F3  | `packages/ui/README.md:20-46` documents the deleted theme API as current                                                         | verified today                                                                                                                                                                                                                                         |
+| F5  | `.design-sync` is 33 previews and seven commits stale                                                                            | verified today: 169 mapped, 136 previews, the 33 named below                                                                                                                                                                                           |
+| F6  | `NOTES.md:58-63` and `docs/SOMEDAY.md:119-120` claim JetBrains Mono is fetched from Google Fonts                                 | it is vendored                                                                                                                                                                                                                                         |
+| F7  | Six live `hs-*` classes are absent from `CLASSES.md`                                                                             | `hs-crow`, `hs-fold`, `hs-orb`, `hs-typing-dots`, `hs-unknown-part`, `hs-waytile` — five are promoted; `hs-typing-dots` leaves with the dead component that owns it (F17)                                                                              |
+| F8  | The icon rule has one undocumented exception and one contradiction                                                               | Lucide in `chat-icons.tsx`                                                                                                                                                                                                                             |
+| F9  | `packages/ui/src/index.ts:2` describes a deleted product                                                                         | "the components app.hearthscale.com is built from"                                                                                                                                                                                                     |
+| F11 | `--grain` is never overridden in the light scheme                                                                                | `theme.css:238` sets it once on the dark base                                                                                                                                                                                                          |
+| F13 | Two parallel chat-type systems on the same scope, and "Chat text size" moves only the body                                       | `--fs-chat`/`--lh-chat` styling a class nothing renders, against `--chat-size`, which `main.tsx:36` writes onto the token root and the shell inherits; `.hs-md` nested sizes are literals                                                              |
+| F14 | `.chat-markdown` (`theme.css:880-979` with its comment header) is rendered by nothing                                            | verified today: `.design-sync/previews/ChatBubble.tsx:34`, `.design-sync/previews/StreamingIndicator.tsx:19`, a comment at `apps/landing/src/app/app.css:5`, a doc comment at `packages/ui/src/CodeBlock.tsx:15`, and `.design-sync/conventions.md:49` |
+| F15 | `preload/index.ts:196` documents a field that does not exist                                                                     | "`theme: null` selects the built-in look" — `Appearance` has no `theme`                                                                                                                                                                                |
+| F16 | The turn mark is Hearthscale orange under every colourway and every theme                                                        | `shell-icons.tsx:358-359` hard-codes the gradient stops `#ffd77e` and `#ef8409`                                                                                                                                                                        |
+| F17 | Three exported components are rendered by nothing                                                                                | `TypingDots`, `SystemMessage` and `StreamingIndicator` (`Message.tsx:27,48,53`, exported at `index.ts:95`) appear only in `.design-sync/previews/`; `ChatBubble` beside them is live (`apps/landing/src/App.tsx:672`)                                  |
+| F18 | Nothing writes the per-app appearance override the reader merges                                                                 | `shared/appearance.ts:43` merges `<dataDir>/appearance.json` and `main/index.ts:544` watches it; no code in the repository writes that file, and `docs/archive/DESKTOP.md`'s D15 decides client preferences are machine-wide                           |
+| F19 | A `.hs-shell` class carries no radius of its own, so no stylesheet can restyle its corners                                       | `.hs-glassbtn` (`theme.css:377`) sets no `border-radius`; 13 of its 15 call sites set `borderRadius: 8` inline, one sets 7 and one is round. `.hs-utilbtn` (`:385`) sets no radius and neither does its one call site, so it is reachable already      |
 
 Three digest findings this plan does not carry as defects: **F4** (icons have no
 bundled directory) is answered by design in §7 — a theme's `icons/` folder is how an
@@ -216,14 +218,14 @@ StackedLockup, SunGlyph, TerminalGlyph, ToggleRow, UiIcon`.
 
 ## What we copy, and from whom
 
-| Source | Licence | What we copy | What we do not |
-| --- | --- | --- | --- |
-| `aaaaalexis/obsidian-cupertino` 3.2.12 | MIT | **Its values** — the radius ladder, `superellipse(1.1)`, the three-part shadow construction, the 2/4/8px blur trio with `saturate(1.5) brightness(1.025)`, the `cubic-bezier(0.32,0.72,0,1)` curve with 80/160/320/480ms, the press and hover behaviour, the four type sizes and the control geometry. Read file by file in `_research/ext-cupertino-values.md` and written into our own token names by the port (§11). | Its CSS as text, its 177 `!important`, its three other platform element sets, its mobile and opt-in feature branches, and its user-knob block (Style Settings is GPL-3.0). |
-| Obsidian's theme system (docs.obsidian.md) | docs | The shape of the format: a folder, a manifest, one stylesheet, tokens under a root selector, live application without a restart. Two of its rules become ours verbatim in spirit: **no remote content in a theme** (offline and privacy) and **no `!important` in a theme** (it stops later layers winning). | The 639-variable surface, the GitHub-release installer, the community registry, and Style Settings (`mgmeyers/obsidian-style-settings`, **GPL-3.0** — the idea only, and deferred anyway). |
-| VS Code colour themes | docs | One behaviour: the theme applies live while the pointer moves over the picker. | Its JSON key set and its `contributes.themes` extension shape. |
-| Zed | docs | The confirmation that `mode: system \| light \| dark` with a separate theme per mode is the right split — which Hearthscale already has as scheme plus two colourways. | Its 168 flat style keys. |
-| Remix Icon 4.9.1 | Apache-2.0 | The 20 line variants the transcript's marks become and the 15 new interface roles (§7), each picked by name on remixicon.com and written into a role table, exactly as canon already requires. | Nothing drawn by hand. |
-| Inter | SIL OFL 1.1 | One vendored variable woff2 as `--font-app`, plus its `OFL.txt`, beside the four JetBrains Mono faces. | Any commercial face. |
+| Source                                     | Licence     | What we copy                                                                                                                                                                                                                                                                                                                                                                                                            | What we do not                                                                                                                                                                             |
+| ------------------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `aaaaalexis/obsidian-cupertino` 3.2.12     | MIT         | **Its values** — the radius ladder, `superellipse(1.1)`, the three-part shadow construction, the 2/4/8px blur trio with `saturate(1.5) brightness(1.025)`, the `cubic-bezier(0.32,0.72,0,1)` curve with 80/160/320/480ms, the press and hover behaviour, the four type sizes and the control geometry. Read file by file in `_research/ext-cupertino-values.md` and written into our own token names by the port (§11). | Its CSS as text, its 177 `!important`, its three other platform element sets, its mobile and opt-in feature branches, and its user-knob block (Style Settings is GPL-3.0).                 |
+| Obsidian's theme system (docs.obsidian.md) | docs        | The shape of the format: a folder, a manifest, one stylesheet, tokens under a root selector, live application without a restart. Two of its rules become ours verbatim in spirit: **no remote content in a theme** (offline and privacy) and **no `!important` in a theme** (it stops later layers winning).                                                                                                            | The 639-variable surface, the GitHub-release installer, the community registry, and Style Settings (`mgmeyers/obsidian-style-settings`, **GPL-3.0** — the idea only, and deferred anyway). |
+| VS Code colour themes                      | docs        | One behaviour: the theme applies live while the pointer moves over the picker.                                                                                                                                                                                                                                                                                                                                          | Its JSON key set and its `contributes.themes` extension shape.                                                                                                                             |
+| Zed                                        | docs        | The confirmation that `mode: system \| light \| dark` with a separate theme per mode is the right split — which Hearthscale already has as scheme plus two colourways.                                                                                                                                                                                                                                                  | Its 168 flat style keys.                                                                                                                                                                   |
+| Remix Icon 4.9.1                           | Apache-2.0  | The 20 line variants the transcript's marks become and the 15 new interface roles (§7), each picked by name on remixicon.com and written into a role table, exactly as canon already requires.                                                                                                                                                                                                                          | Nothing drawn by hand.                                                                                                                                                                     |
+| Inter                                      | SIL OFL 1.1 | One vendored variable woff2 as `--font-app`, plus its `OFL.txt`, beside the four JetBrains Mono faces.                                                                                                                                                                                                                                                                                                                  | Any commercial face.                                                                                                                                                                       |
 
 **A notice travels beside the artefact it covers**, and nowhere else: `LICENSE.txt`
 inside the ported theme's folder, `OFL.txt` beside the vendored faces, and the Remix
@@ -250,6 +252,86 @@ slightly (the generator writes four blob layers and 35 declarations, the hand-au
 files six and 36).
 
 ---
+
+## Installable Cupertino and complete styling - decided 2026-09-10
+
+Cupertino is maintained in `T-R3x3r/hearthscale-cupertino`, a separate public
+repository containing the same folder format community authors use. Hearthscale
+ships a pinned, SHA-256-verified release of that repository, fetched when preparing
+the desktop build. The client loads it through the ordinary theme reader and never
+fetches theme assets at runtime. No Cupertino CSS, glyph generator or theme-name
+conditional belongs in the product source. A person can also copy the release folder
+into the user themes directory and select or remove it in Appearance.
+
+The visual reference is Obsidian Cupertino's macOS element set, with compact rounded
+text controls, softly rounded sidebar and content surfaces, blue selected navigation,
+subtle shadows, clear focus feedback and light/dark materials. Circular icon buttons
+and capsule switches have their own geometry; the mark radius must not turn text
+buttons, pickers or chat bubbles into pills. Colourways continue to control the accent,
+and the font and icon pickers remain independent.
+
+Themeable component presentation belongs in `packages/ui` styles under `hs.base`,
+with stable `hs-*` classes and state attributes. Inline styles are reserved for data
+and measured layout (for example a dragged position or virtual-list spacer), or token
+inputs; they must not block a theme from changing a component's appearance. Switch
+track/thumb geometry, focus rings, selected foreground/background and the frame's
+surfaces are explicit theme inputs. Virtual-list row measurements must follow the
+rendered themed rows, so a density change cannot break scrolling.
+
+Approval controls may be styled, including their switches, text, fill, corners and
+shadows. The guard layer keeps their presence and operability; it does not prescribe
+their cosmetic appearance. Native operating-system surfaces, embedded third-party
+websites and the avatar rig are outside the CSS theme boundary. This supersedes the
+blanket class-name ban and the pinned cosmetic declarations in section 5, and the bundled
+source location and global pill radius in section 11.
+
+App realms receive the validated theme stylesheet, selected colourway, font faces
+and font choices, chat size, glass factor and interface zoom over the local Electron
+handoff. The realm root carries the same `hs-shell` token scope. This supersedes section 12's
+scheme-only handoff; apps use the same published classes and layers as the shell.
+The generic product component tokens resolve from the shell palette when nested in
+that scope, so cards and buttons cannot retain a different accent. Embedded documents
+and websites keep their own styling.
+
+Marketplace currently installs apps/plugins and connectors only. Theme marketplace
+work is mapped in plan 07, **Theme catalogue and installation**; the integration is
+not part of this styling slice. No unused registry fields or installer stubs are added.
+
+### Implementation and verification - 2026-09-10
+
+The published example is `T-R3x3r/hearthscale-cupertino`, release `v1.0.1`.
+`tools/release/themes.json` pins its archive and SHA-256. Cold staging fetched
+and verified the public release; subsequent desktop builds used the verified cache.
+The product's vendored Cupertino folder and icon generator are deleted.
+
+The shell's component presentation lives in `packages/ui/src/shell.css`, with
+state hooks for selection, controls and dialogs. Shared buttons, switches, fields,
+segments, cards and menus expose their presentation through classes too. Interface
+glyphs accept class names in both the SVG and drop-in mask paths. The sidebar and
+file tree measure their styled row slots. App stylesheets enter `hs.base`; a realm
+wears the selected theme and colourway, and a separate preference sheet preserves
+font, glass and text settings when app code replaces its own inline layout.
+Realm view backgrounds are transparent; the CSS root paints its themed surface.
+
+Manual verification used the real Windows Electron client with an isolated data
+root. Installed the release archive through the user theme folder; inspected light
+and dark Appearance, General, search fields, selected navigation, switches, menus,
+chat composer, a user bubble and a confirmation dialog (cancelled). Selected the
+built-in shape and then Cupertino again; mixed Cupertino with Ember's dark colours.
+A live CSS edit changed session slots from 30px to 44px and visible rows from 28px
+to 42px, then restored them. Installed/enabled Ash and Artifacts in the scratch
+profile and opened the Artifact realm; inspected the theme sheet, selected accent,
+font stack and glass setting, including a live switch to light mode.
+
+`pnpm typecheck`, `pnpm lint`, and `pnpm build` passed. No programmatic tests were
+written or run. Repository-wide `pnpm format:check` reports pre-existing formatting
+issues outside this change (including launch research and the generated icon table).
+Touched source files pass formatting checks.
+
+macOS/Linux native rendering, a long-running conversation with live tool cards, and
+large-list scrolling under several densities are not verified by this Windows pass.
+The file-tree measurement is typechecked and built but still needs a large-folder
+UI pass. Theme marketplace integration remains mapped rather than implemented.
 
 ## Design
 
@@ -340,12 +422,14 @@ duplication, one function each.
 ```ts
 interface Appearance {
   scheme: 'system' | 'light' | 'dark';
-  theme:  string | null;   // NEW — the folder whose theme.css is worn
-  light:  string | null;
-  dark:   string | null;
-  glass: number; uiSize: number; chatSize: number;
-  icons:  string | null;
-  font:   string | null;
+  theme: string | null; // NEW — the folder whose theme.css is worn
+  light: string | null;
+  dark: string | null;
+  glass: number;
+  uiSize: number;
+  chatSize: number;
+  icons: string | null;
+  font: string | null;
 }
 ```
 
@@ -417,14 +501,14 @@ here because no other plan owns the landing.
 **inline React style**, and no selector, at any specificity, beats a non-important
 inline declaration. The sixth is simply redundant.
 
-| Rule | Beats the inline style at |
-| --- | --- |
-| `.hs-hovink:hover { color: var(--text) }` (`theme.css:362`) | `color: 'var(--dim)'` or `'var(--mut)'` in the `style` prop of all 27 `hs-hovink` sites — `ChatView.tsx:1171, 1466, 1611`, and the class appears at `ChatView.tsx:1169, 1457, 1603, 1701, 1709, 1883, 1898, 2280`, `Sidebar.tsx:141, 613, 633, 795`, `GrantGroups.tsx:151`, `Appearance.tsx:312, 508, 727`, `Keybindings.tsx:107, 157, 196, 207`, `SettingsNav.tsx:96, 178`, `Shell.tsx:1483`, `settings.tsx:194, 374`, `ShellConfirm.tsx:20`, `ShellTextSheet.tsx:31` |
-| `.hs-boxsel { color: var(--text) }` (`:370`) | `color: 'var(--dim)'` at `RightPanel.tsx:153` |
-| `.hs-glassbtn:hover { background: var(--btnhov) }` (`:383`) | **nothing** — no `hs-glassbtn` site sets `background` inline, and `.hs-glassbtn:hover` at 0-2-0 already beats `.hs-glassbtn` at 0-1-0. This one is deleted on its own. |
-| `.hs-work:hover span, .hs-work:hover svg { color: var(--text) }` (`:509`) | the inline `color: 'var(--dim)'` / `'var(--mut)'` on `.hs-work`'s children (`ChatView.tsx:1796, 1980`) |
-| `.hs-mitem[data-sel='true'] { color: var(--text) }` (`:609`) | `color: 'var(--mut)'` at `ShellMenu.tsx:123` and `settings.tsx:48` |
-| `.hs-tipwrap:hover > .hs-tip { opacity: 1 }` (`:626`) | `opacity: 0` at `ShellMenu.tsx:282` |
+| Rule                                                                      | Beats the inline style at                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.hs-hovink:hover { color: var(--text) }` (`theme.css:362`)               | `color: 'var(--dim)'` or `'var(--mut)'` in the `style` prop of all 27 `hs-hovink` sites — `ChatView.tsx:1171, 1466, 1611`, and the class appears at `ChatView.tsx:1169, 1457, 1603, 1701, 1709, 1883, 1898, 2280`, `Sidebar.tsx:141, 613, 633, 795`, `GrantGroups.tsx:151`, `Appearance.tsx:312, 508, 727`, `Keybindings.tsx:107, 157, 196, 207`, `SettingsNav.tsx:96, 178`, `Shell.tsx:1483`, `settings.tsx:194, 374`, `ShellConfirm.tsx:20`, `ShellTextSheet.tsx:31` |
+| `.hs-boxsel { color: var(--text) }` (`:370`)                              | `color: 'var(--dim)'` at `RightPanel.tsx:153`                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `.hs-glassbtn:hover { background: var(--btnhov) }` (`:383`)               | **nothing** — no `hs-glassbtn` site sets `background` inline, and `.hs-glassbtn:hover` at 0-2-0 already beats `.hs-glassbtn` at 0-1-0. This one is deleted on its own.                                                                                                                                                                                                                                                                                                 |
+| `.hs-work:hover span, .hs-work:hover svg { color: var(--text) }` (`:509`) | the inline `color: 'var(--dim)'` / `'var(--mut)'` on `.hs-work`'s children (`ChatView.tsx:1796, 1980`)                                                                                                                                                                                                                                                                                                                                                                 |
+| `.hs-mitem[data-sel='true'] { color: var(--text) }` (`:609`)              | `color: 'var(--mut)'` at `ShellMenu.tsx:123` and `settings.tsx:48`                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `.hs-tipwrap:hover > .hs-tip { opacity: 1 }` (`:626`)                     | `opacity: 0` at `ShellMenu.tsx:282`                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 So the same change that deletes the `!important` **moves the resting declaration off
 the `style` prop and onto the class rule**. `.hs-hovink` gains `color: var(--dim)`,
@@ -455,14 +539,14 @@ author reads the token and knows what moves. Site counts are today's literal cou
 across `apps/desktop/src/renderer/src/**` and the shell-scope files of
 `packages/ui/src/**`.
 
-| Token | Value | Replaces |
-| --- | --- | --- |
-| `--r-ctl` | 6px | 35 inline sites — buttons, chips, small controls |
-| `--r-row` | 8px | 35 sites — rows, list items, bubbles |
-| `--r-mark` | 10px | 5 sites — marks, openers, logo plates |
-| `--r-card` | 12px | 15 sites — cards, the inner window, popups |
-| `--r-round` | 50% | 11 sites — send button, orbs, status dots |
-| `--r-xs` | 3px | 4 sites — favicons, insertion pips |
+| Token       | Value | Replaces                                         |
+| ----------- | ----- | ------------------------------------------------ |
+| `--r-ctl`   | 6px   | 35 inline sites — buttons, chips, small controls |
+| `--r-row`   | 8px   | 35 sites — rows, list items, bubbles             |
+| `--r-mark`  | 10px  | 5 sites — marks, openers, logo plates            |
+| `--r-card`  | 12px  | 15 sites — cards, the inner window, popups       |
+| `--r-round` | 50%   | 11 sites — send button, orbs, status dots        |
+| `--r-xs`    | 3px   | 4 sites — favicons, insertion pips               |
 
 There is **no `--corner` token**. `corner-shape` is set nowhere in the codebase, so it
 is one of the few properties a theme can already reach with an ordinary `hs-*`
@@ -477,24 +561,24 @@ no hairlines sets it to 0.
 
 **Depth — 6 new beside `--wshadow` and `--glossline`.**
 
-| Token | Value | Where |
-| --- | --- | --- |
-| `--shadow-pop` | `0 5px 16px rgba(0,0,0,.07)` | menus, tips |
-| `--shadow-float` | `0 8px 28px rgba(0,0,0,.10)` | the composer film |
-| `--shadow-modal` | `0 18px 48px rgba(0,0,0,.25)` | confirm, sheet |
-| `--shadow-drag` | `0 8px 24px rgba(0,0,0,.3)` | the drag ghost (`Sidebar.tsx:1019`) |
-| `--ring` | `inset 0 0 0 1px var(--cardb)` | the inset ring idiom, 4 sites |
-| `--shadow-raise` | `none` | on `:hover` of shell buttons and rows, beside the background change: a look whose controls rise instead of tinting has no other hook |
+| Token            | Value                          | Where                                                                                                                                |
+| ---------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `--shadow-pop`   | `0 5px 16px rgba(0,0,0,.07)`   | menus, tips                                                                                                                          |
+| `--shadow-float` | `0 8px 28px rgba(0,0,0,.10)`   | the composer film                                                                                                                    |
+| `--shadow-modal` | `0 18px 48px rgba(0,0,0,.25)`  | confirm, sheet                                                                                                                       |
+| `--shadow-drag`  | `0 8px 24px rgba(0,0,0,.3)`    | the drag ghost (`Sidebar.tsx:1019`)                                                                                                  |
+| `--ring`         | `inset 0 0 0 1px var(--cardb)` | the inset ring idiom, 4 sites                                                                                                        |
+| `--shadow-raise` | `none`                         | on `:hover` of shell buttons and rows, beside the background change: a look whose controls rise instead of tinting has no other hook |
 
 **Material — 5.**
 
-| Token | Value | Where |
-| --- | --- | --- |
-| `--blur-surface` | `blur(14px) saturate(1.35)` | 8 sites |
-| `--blur-overlay` | `blur(24px) saturate(1.4)` | 2 sites |
-| `--blur-sheet` | `blur(36px) saturate(1.45)` | the frame |
-| `--blur-tip` | `blur(1px)` | the tooltip's veil (`ShellMenu.tsx:277-278`) — a theme that turns the glass off must reach every `backdrop-filter`, or one veil survives |
-| `--grain-image` | the `feTurbulence` data URL | moved out of `Shell.tsx:93-94` |
+| Token            | Value                       | Where                                                                                                                                    |
+| ---------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `--blur-surface` | `blur(14px) saturate(1.35)` | 8 sites                                                                                                                                  |
+| `--blur-overlay` | `blur(24px) saturate(1.4)`  | 2 sites                                                                                                                                  |
+| `--blur-sheet`   | `blur(36px) saturate(1.45)` | the frame                                                                                                                                |
+| `--blur-tip`     | `blur(1px)`                 | the tooltip's veil (`ShellMenu.tsx:277-278`) — a theme that turns the glass off must reach every `backdrop-filter`, or one veil survives |
+| `--grain-image`  | the `feTurbulence` data URL | moved out of `Shell.tsx:93-94`                                                                                                           |
 
 `--grain` (opacity) and `--fadeL` (six radial gradients) already exist and are the
 rest of the texture axis. There is no separate `--bg-image`: `--fadeL` is the
@@ -505,20 +589,20 @@ background image, and a second one would be a token nothing calls.
 fold into a neighbour (below), one becomes the chat size (§9); the other 12 each keep a
 token, so no other text resizes:
 
-| Token | px | Sites | Where |
-| --- | ---: | ---: | --- |
-| `--fs-pip` | 9.5 | 4 | the smallest badge captions |
-| `--fs-mono-xs` | 10.5 | 10 | mono captions |
-| `--fs-mono` | 11 | 9 | mono labels |
-| `--fs-cap` | 11.5 | 13 | captions |
-| `--fs-sm` | 12 | 46 | small interface text |
-| `--fs-body` | 12.5 | 32 | body |
-| `--fs-row` | 13 | 22 | list rows |
-| `--fs-md` | 13.5 | 19 | menu items, section text |
-| `--fs-lead` | 15.5 | 7 | leading text |
-| `--fs-dialog` | 14 | 3 | confirm and sheet titles |
-| `--fs-title` | 18 | 6 | page titles |
-| `--fs-hero` | 27 | 1 | the empty-transcript hero |
+| Token          |   px | Sites | Where                       |
+| -------------- | ---: | ----: | --------------------------- |
+| `--fs-pip`     |  9.5 |     4 | the smallest badge captions |
+| `--fs-mono-xs` | 10.5 |    10 | mono captions               |
+| `--fs-mono`    |   11 |     9 | mono labels                 |
+| `--fs-cap`     | 11.5 |    13 | captions                    |
+| `--fs-sm`      |   12 |    46 | small interface text        |
+| `--fs-body`    | 12.5 |    32 | body                        |
+| `--fs-row`     |   13 |    22 | list rows                   |
+| `--fs-md`      | 13.5 |    19 | menu items, section text    |
+| `--fs-lead`    | 15.5 |     7 | leading text                |
+| `--fs-dialog`  |   14 |     3 | confirm and sheet titles    |
+| `--fs-title`   |   18 |     6 | page titles                 |
+| `--fs-hero`    |   27 |     1 | the empty-transcript hero   |
 
 Weights `--fw-med` 500, `--fw-semi` 600, `--fw-strong` 620. `--chat-lh: 1.65` replaces
 the literal beside `var(--chat-size)` at `ChatView.tsx:1869`, and is declared beside
@@ -569,14 +653,10 @@ the turn mark's gradient (F16) — so beside the 70 that exist today the vocabul
 with the remainder being per-component surface colour, which is what the `hs-*` class
 API supplies.
 
-**There is no spacing, row-height or density token, and there will not be one.** The
-shell's inline spacing has no ladder to extract: counted today, the renderer's inline
-`gap` uses twelve distinct values (27 × 8, 20 × 2, 17 × 10, 14 × 6, 9 × 7, 8 × 12 and a
-tail) and its `padding` shorthand about thirty. A token set over that would be invented
-rather than found, and a theme would still have to know which surface wore which.
-Density is reached the other way — through the class rule (§5), which is how the port's
-24px controls and `4px 12px` menu rows land. `.hs-tog`'s 40 × 23 and `.hs-range`'s
-180 × 4 are already class rules in `theme.css` and are already reachable.
+**Density - revised 2026-09-10.** Component class rules own spacing. Virtual
+sidebar slots additionally expose positive role height tokens and are measured from
+the styled DOM. File-tree virtualization measures its styled row too. This keeps
+scroll offsets consistent with theme density instead of assuming fixed pixel rows.
 
 **Scope.** All of them land on `.hs-shell` except `--chat-lh`, which sits beside its
 partner. `.hs-app` keeps `--r/--r-sm/--r-lg` and
@@ -616,21 +696,21 @@ look tuned by hand, so they are collected into slice 6a and kept out of the two 
 that claim to move no pixel. All 26 go through: a rule with twenty-six exceptions is not
 a rule, and no change is larger than 2px.
 
-| Sites | Today | Becomes | Why |
-| --- | --- | --- | --- |
-| `ChatView.tsx:194, 1841, 2040` | `borderRadius: 1` | `--r-xs` (3px) | "corners are small and constant" names four roles; 1px is not one |
-| `RightPanel.tsx:303` | `borderRadius: 2` | `--r-xs` (3px) | as above |
-| `Appearance.tsx:130, 181` | `borderRadius: 4` | `--r-ctl` (6px) | as above |
-| `RightPanel.tsx:1531`, `Appearance.tsx:143` | `borderRadius: 5` | `--r-ctl` (6px) | as above |
-| `Appearance.tsx:515, 745`, `Sidebar.tsx:1016` | `borderRadius: 7` | `--r-row` (8px) | as above |
-| `App.tsx:114` | `borderRadius: 14` on a 52px logo plate | `--r-card` (12px) | "never a radius scaled to the element" is already the rule |
-| the three `fontWeight: 640` sites (`ChatView.tsx:1250`, `theme.css:1010`, `:1051`) | 640 | `--fw-strong` 620 | one strong weight, not two |
-| `ChatView.tsx:1651, 1668` | `'10px 10px 2px 10px'` | `var(--r-mark) var(--r-mark) var(--r-xs) var(--r-mark)` | the tail moves 2px to 3px; four roles, not five |
-| `ConnectorMark.tsx:23` | `Math.round(size * 0.3)` | `--r-row` (8px) | "never a radius scaled to the element" |
-| `ChatView.tsx` ×1 | `fontSize: 10` | `--fs-mono-xs` (10.5) | +0.5px, one site |
-| `RightPanel.tsx` ×2, `settings.tsx` ×1 | `fontSize: 15` | `--fs-lead` (15.5) | +0.5px |
-| `SettingsView.tsx` ×1, `Shell.tsx` ×1 | `fontSize: 18.5` | `--fs-title` (18) | −0.5px |
-| `ChatView.tsx` ×1, `ShellMenu.tsx` ×1 | `fontSize: 9` | `--fs-pip` (9.5) | +0.5px |
+| Sites                                                                              | Today                                   | Becomes                                                 | Why                                                               |
+| ---------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------- |
+| `ChatView.tsx:194, 1841, 2040`                                                     | `borderRadius: 1`                       | `--r-xs` (3px)                                          | "corners are small and constant" names four roles; 1px is not one |
+| `RightPanel.tsx:303`                                                               | `borderRadius: 2`                       | `--r-xs` (3px)                                          | as above                                                          |
+| `Appearance.tsx:130, 181`                                                          | `borderRadius: 4`                       | `--r-ctl` (6px)                                         | as above                                                          |
+| `RightPanel.tsx:1531`, `Appearance.tsx:143`                                        | `borderRadius: 5`                       | `--r-ctl` (6px)                                         | as above                                                          |
+| `Appearance.tsx:515, 745`, `Sidebar.tsx:1016`                                      | `borderRadius: 7`                       | `--r-row` (8px)                                         | as above                                                          |
+| `App.tsx:114`                                                                      | `borderRadius: 14` on a 52px logo plate | `--r-card` (12px)                                       | "never a radius scaled to the element" is already the rule        |
+| the three `fontWeight: 640` sites (`ChatView.tsx:1250`, `theme.css:1010`, `:1051`) | 640                                     | `--fw-strong` 620                                       | one strong weight, not two                                        |
+| `ChatView.tsx:1651, 1668`                                                          | `'10px 10px 2px 10px'`                  | `var(--r-mark) var(--r-mark) var(--r-xs) var(--r-mark)` | the tail moves 2px to 3px; four roles, not five                   |
+| `ConnectorMark.tsx:23`                                                             | `Math.round(size * 0.3)`                | `--r-row` (8px)                                         | "never a radius scaled to the element"                            |
+| `ChatView.tsx` ×1                                                                  | `fontSize: 10`                          | `--fs-mono-xs` (10.5)                                   | +0.5px, one site                                                  |
+| `RightPanel.tsx` ×2, `settings.tsx` ×1                                             | `fontSize: 15`                          | `--fs-lead` (15.5)                                      | +0.5px                                                            |
+| `SettingsView.tsx` ×1, `Shell.tsx` ×1                                              | `fontSize: 18.5`                        | `--fs-title` (18)                                       | −0.5px                                                            |
+| `ChatView.tsx` ×1, `ShellMenu.tsx` ×1                                              | `fontSize: 9`                           | `--fs-pip` (9.5)                                        | +0.5px                                                            |
 
 ### 5. Selector work beyond tokens, and its boundary
 
@@ -664,32 +744,18 @@ names are already versioned API. Three limits, each with its answer:
    `box-shadow`, `padding`, `gap`, `height` or `min-height` on an element that carries
    an `hs-*` class a base rule also styles.**
 
-2. **A theme must not be able to hide a consent surface.** Obsidian's "the file is the
-   user's, so let it hide what it likes" does not carry here: the Hearthscale shell is
-   also the approval surface for tool grants and destructive actions (`ShellConfirm`
-   from `ChatView.tsx:1214`, `Shell.tsx:1281` and `Permissions.tsx:207`;
-   `GrantGroups.tsx`), and a theme is arbitrary CSS in the same renderer, layered
-   above the base. A theme that hid a confirm dialog's body text, or shrank "Cancel" to
-   nothing while leaving the confirming action, would make a person approve something
-   they cannot read.
-
-   The answer is the fourth layer. `hs.guard` is declared last, after `hs.colourway`,
-   and holds one rule each for `.hs-confirm` and its title, body and both buttons, for
-   `.hs-grantrow`, and for the `.hs-tog` inside one — three classes, all already in
-   `packages/ui/CLASSES.md` — pinning `display`, `visibility`, `opacity`,
-   `pointer-events`, `position`, `font-size` and `color`. Those rules resolve through tokens, so a **colourway**
-   still recolours them — a colourway assigns variables, and a variable is inherited,
-   not overridden per rule. A **theme** cannot unset them, because `hs.guard` beats
-   `hs.theme`. The lint (limit 3) also rejects a theme sheet that names those classes
-   directly, so the common mistake is reported rather than merely overruled.
+2. **Approval presentation - revised 2026-09-10.** Themes may style confirmation
+   and permission surfaces directly. The guard pins `display`, `visibility`,
+   `opacity`, `pointer-events`, and `position`; base rules own colour, type, geometry
+   and spacing. Arbitrary CSS is trusted author code, not a security boundary. The
+   guard preserves the product's ordinary operability conventions, not protection
+   against every possible hostile selector or custom property.
 
 3. **A theme must stay offline and must not break out of its layer.** A load-time lint
    rejects a sheet and names the file and line when it contains:
    - `@import`, `url(http`, `url(https`, `url(//` — the client stays offline and
      private, which is `docs/archive/PLATFORM.md` §1's promise;
    - `!important` — it would beat the colourway layer above it;
-   - `.hs-confirm`, `.hs-grantrow` or `.hs-tog` named directly, which are the
-     approval-surface class names of limit 2;
    - **unbalanced braces.** The layer is applied by string concatenation
      (`@layer hs.theme { ${themeCss} }`), so one stray top-level `}` closes the wrapper
      early and every rule after it is parsed **unlayered** — and an unlayered rule beats
@@ -789,12 +855,12 @@ resolved against a table we ship.
 
 The sizes are the ones the role marks are drawn at today, verified in the renderer:
 
-| Surface | Size | Where the role mark is drawn today |
-| --- | ---: | --- |
-| a settings nav row | 14 | `appIcon(a, 14)` — `SettingsNav.tsx:159, 169` |
-| the collapsed nav rail | 16 | `appIcon(a, 16)` — `SettingsNav.tsx:89` |
-| a grant group's head | 16 | in an 18px box — `GrantGroups.tsx:256` |
-| the app page's plate | 34 | in the 52×52 plate — `settings/pages/App.tsx:121-125` |
+| Surface                | Size | Where the role mark is drawn today                    |
+| ---------------------- | ---: | ----------------------------------------------------- |
+| a settings nav row     |   14 | `appIcon(a, 14)` — `SettingsNav.tsx:159, 169`         |
+| the collapsed nav rail |   16 | `appIcon(a, 16)` — `SettingsNav.tsx:89`               |
+| a grant group's head   |   16 | in an 18px box — `GrantGroups.tsx:256`                |
+| the app page's plate   |   34 | in the 52×52 plate — `settings/pages/App.tsx:121-125` |
 
 **The rule, not the table, is what other plans read: an app's icon takes exactly the
 size the role mark that would otherwise stand there takes, in a square box.** A
@@ -808,17 +874,17 @@ a black icon stays visible on the dark scheme.
 `remixicon@4.9.1` on 2026-09-06, so this plan takes the drop-in role list from the
 **60** `docs/archive/DESKTOP.md` names to **76**:
 
-| Role | Remix name | Drawn by |
-| --- | --- | --- |
-| `level-manual` | `hand` | the composer's permission-level picker, Manual, in the dim ink (plan 05) |
-| `level-auto` | `shield-check-fill` | the same picker: Auto, in the text ink (plan 05) |
-| `level-skip` | `shield-line` | the same picker: Skip all, in the accent — an empty shield, because it stops nothing (plan 05) |
-| `integrations` | `puzzle-fill` | the settings nav (plan 08) |
-| `skills` | `receipt-fill` | the settings nav (plan 08) |
-| `update` | `download-2-fill` | the title bar when an update is ready, in the accent (plan 10) |
-| `progress-1` … `progress-8` | `progress-<n>-fill` | that same mark while the download runs — eight eighths, one role each, because a mask replaces one mark at a time and a set that names none keeps the built-in ring |
-| `restart` | `refresh-fill` | the mark once the download is in place (plan 10) — the fill variant, so the three marks of one control share it with `download-2-fill` and `progress-<n>-fill` |
-| `server` | `cpu-line` | the client's title bar, left of Help, opening the Hearthscale Server window (plan 08) — at the title bar's optical size beside Help 20, Profile 18.5 and Settings 18 |
+| Role                        | Remix name          | Drawn by                                                                                                                                                             |
+| --------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `level-manual`              | `hand`              | the composer's permission-level picker, Manual, in the dim ink (plan 05)                                                                                             |
+| `level-auto`                | `shield-check-fill` | the same picker: Auto, in the text ink (plan 05)                                                                                                                     |
+| `level-skip`                | `shield-line`       | the same picker: Skip all, in the accent — an empty shield, because it stops nothing (plan 05)                                                                       |
+| `integrations`              | `puzzle-fill`       | the settings nav (plan 08)                                                                                                                                           |
+| `skills`                    | `receipt-fill`      | the settings nav (plan 08)                                                                                                                                           |
+| `update`                    | `download-2-fill`   | the title bar when an update is ready, in the accent (plan 10)                                                                                                       |
+| `progress-1` … `progress-8` | `progress-<n>-fill` | that same mark while the download runs — eight eighths, one role each, because a mask replaces one mark at a time and a set that names none keeps the built-in ring  |
+| `restart`                   | `refresh-fill`      | the mark once the download is in place (plan 10) — the fill variant, so the three marks of one control share it with `download-2-fill` and `progress-<n>-fill`       |
+| `server`                    | `cpu-line`          | the client's title bar, left of Help, opening the Hearthscale Server window (plan 08) — at the title bar's optical size beside Help 20, Profile 18.5 and Settings 18 |
 
 Decided 2026-09-06: the title bar's mark is its own role rather than a second call site
 of `laptop`, because a drop-in icon set that replaced one would replace both. 05-9 draws
@@ -902,13 +968,13 @@ comment header — **`theme.css:880-979`**, not 885-967; the last three rules
 it and a shorter range would strand them — are **deleted**. Nothing renders the class.
 Its five references and what each becomes:
 
-| Reference | Becomes |
-| --- | --- |
-| `.design-sync/previews/ChatBubble.tsx:34` (`className="chat-markdown"`) | the `className` is dropped. This preview is `.hs-app` scope; `.hs-md` is a `.hs-shell` class and does not belong in it |
-| `.design-sync/previews/StreamingIndicator.tsx:19` | the whole preview goes, with its component (F17) |
-| `apps/landing/src/app/app.css:5` (a comment) | the phrase "and chat-markdown treatments" is struck |
-| `packages/ui/src/CodeBlock.tsx:15` (a doc comment naming "the `.chat-markdown` treatment") | the sentence keeps only what stays true: inline `code` spans are never a block |
-| `.design-sync/conventions.md:49` | the sentence lists the helper classes that exist; `chat-markdown` leaves it in the same edit that removes `hs-stream-tail` and `hs-caret` |
+| Reference                                                                                  | Becomes                                                                                                                                   |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `.design-sync/previews/ChatBubble.tsx:34` (`className="chat-markdown"`)                    | the `className` is dropped. This preview is `.hs-app` scope; `.hs-md` is a `.hs-shell` class and does not belong in it                    |
+| `.design-sync/previews/StreamingIndicator.tsx:19`                                          | the whole preview goes, with its component (F17)                                                                                          |
+| `apps/landing/src/app/app.css:5` (a comment)                                               | the phrase "and chat-markdown treatments" is struck                                                                                       |
+| `packages/ui/src/CodeBlock.tsx:15` (a doc comment naming "the `.chat-markdown` treatment") | the sentence keeps only what stays true: inline `code` spans are never a block                                                            |
+| `.design-sync/conventions.md:49`                                                           | the sentence lists the helper classes that exist; `chat-markdown` leaves it in the same edit that removes `hs-stream-tail` and `hs-caret` |
 
 `--chat-size` plus the new `--chat-lh` is the one chat-type pair, and it moves **the
 whole reply and the user's own prompt**. `.hs-md`'s nested sizes — **`theme.css:1014-1025`
@@ -929,6 +995,11 @@ control. This closes the question the design-system digest raises without buildi
 second mechanism.
 
 ### 11. Cupertino: the proof, and a port
+
+**Source and styling revised 2026-09-10.** The dated decision above replaces the
+initial port below: source and release tooling live in the external theme repository,
+the desktop pins its archive and checksum, and component-specific geometry replaces
+the global pill radius. The following values record the initial 2026-09-06 port.
 
 One bundled theme at `apps/desktop/resources/themes/cupertino/`, carrying
 `manifest.json`, `LICENSE.txt`, `theme.css`, `light.css`, `dark.css`, `icons/` and
@@ -954,27 +1025,47 @@ What it sets, in outline:
 ```css
 /* theme.css */
 .hs-shell {
-  --r-ctl: 8px; --r-row: 8px; --r-mark: 100vh; --r-card: 12px;
-  --bw: 1px; --ring: none;                    /* inputs carry no outline at all */
+  --r-ctl: 8px;
+  --r-row: 8px;
+  --r-mark: 100vh;
+  --r-card: 12px;
+  --bw: 1px;
+  --ring: none; /* inputs carry no outline at all */
   --blur-surface: blur(4px) saturate(1.5) brightness(1.025);
   --blur-overlay: blur(8px) saturate(1.5) brightness(1.025);
-  --blur-sheet:   blur(8px) saturate(1.5) brightness(1.025);
+  --blur-sheet: blur(8px) saturate(1.5) brightness(1.025);
   --grain: 0;
-  --press: scale(0.75); --press-fade: 0.75; --hov-lift: none;
-  --dur-fast: 80ms; --dur: 160ms; --dur-slow: 320ms;
+  --press: scale(0.75);
+  --press-fade: 0.75;
+  --hov-lift: none;
+  --dur-fast: 80ms;
+  --dur: 160ms;
+  --dur-slow: 320ms;
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
 .hs-shell[data-theme='light'] {
-  --shadow-raise: inset 1px 1px 2px rgba(255,255,255,.5),
-                  inset -1px -1px 2px rgba(255,255,255,.5),
-                  0 0 8px rgba(0,0,0,.025), 0 4px 24px rgba(0,0,0,.075);
-  --shadow-pop:   0 0 1px rgba(0,0,0,.4), inset 0 0 1px 1px #fff, 0 8px 16px rgba(0,0,0,.2);
-  --shadow-modal: 0 0 1px rgba(0,0,0,.4), inset 0 0 1px 1px #fff, 0 16px 64px rgba(0,0,0,.15);
+  --shadow-raise:
+    inset 1px 1px 2px rgba(255, 255, 255, 0.5), inset -1px -1px 2px rgba(255, 255, 255, 0.5),
+    0 0 8px rgba(0, 0, 0, 0.025), 0 4px 24px rgba(0, 0, 0, 0.075);
+  --shadow-pop: 0 0 1px rgba(0, 0, 0, 0.4), inset 0 0 1px 1px #fff, 0 8px 16px rgba(0, 0, 0, 0.2);
+  --shadow-modal:
+    0 0 1px rgba(0, 0, 0, 0.4), inset 0 0 1px 1px #fff, 0 16px 64px rgba(0, 0, 0, 0.15);
 }
 /* corner-shape has no token: the theme writes it on the classes. */
-.hs-shell, .hs-menu, .hs-tip, .hs-card { corner-shape: superellipse(1.1); }
-.hs-glassbtn, .hs-utilbtn { border-radius: var(--r-mark); corner-shape: round; }
-.hs-mitem { padding: 4px 12px; }
+.hs-shell,
+.hs-menu,
+.hs-tip,
+.hs-card {
+  corner-shape: superellipse(1.1);
+}
+.hs-glassbtn,
+.hs-utilbtn {
+  border-radius: var(--r-mark);
+  corner-shape: round;
+}
+.hs-mitem {
+  padding: 4px 12px;
+}
 ```
 
 **Those last three rules only work because slice 4 moved the resting radius and geometry
@@ -1020,14 +1111,12 @@ the Appearance page), `apps/desktop/src/main/index.ts` (the themes-folder creati
 two watchers, the frame reader) and — for the layer wrapping only —
 `apps/landing/src/app/app.css` and `apps/landing/src/site.css`.
 
-**A theme's CSS does not reach app realms at launch.** A realm receives `data-theme`
-only, as today. Reason: injecting an author's CSS into a third-party document is a
-security and stability surface that buys almost nothing at launch — Ash, the chat app a
-person installs from the marketplace, declares `contributes.main.kind: 'core-session'`,
-so the shell draws its transcript and no realm is on screen in the ordinary case. An
-app reaches the transcript's look by **naming** a chat role instead (§7), which is the
-seam that actually matters and the one the shell renderer can accept safely. The wider
-push is in Deferred with its trigger.
+**App realms - revised 2026-09-10.** The desktop sends the effective scheme,
+validated shape and colourway sheets, local font faces, glass factor, text size and
+zoom through realm IPC. The preload applies them to the supplied root and updates
+them without discarding the app DOM. The platform's realm CSP permits data font
+faces; app stylesheets are loaded in `hs.base` so theme rules can override them. No network CSS is introduced. Product component tokens map to shell palette
+roles in this scope so shared UI controls inherit the selected colours.
 
 ### 13. What this plan provides, and what it assumes
 
@@ -1223,7 +1312,7 @@ at the end of a reply is green, and the background blob field matches `moss`.
   `moss` and `ocean` until slice 11 regenerates them; F16 closes for a made colourway
   here and for the bundled three there.
 
-*Found while building, 2026-09-06:* `TurnMark` is rendered by nothing in the
+_Found while building, 2026-09-06:_ `TurnMark` is rendered by nothing in the
 desktop — the transcript's rail draws its own marks — and appears only in its
 `.design-sync` preview, so F16's fix is visible there and in any surface that
 adopts the component, not at the end of a reply today.
@@ -1311,7 +1400,7 @@ defaults; the 12 radius reconciliations are **not** in this slice.
   their radius, border and shadow stay inline as tokens, and §5's guard layer needs a
   class on the dialog itself before it can pin one.
 
-*Found while building, 2026-09-06:* A text control matches `:focus-visible`
+_Found while building, 2026-09-06:_ A text control matches `:focus-visible`
 however focus arrived, so the composer's textarea drew the accent ring on every
 click; the ring rule leaves `.hs-ta` out, since the caret already shows where
 typing goes, and keeps the small `.hs-in` fields, where a ring on click is the
@@ -1351,7 +1440,7 @@ motion" setting and confirm the sidebar, menus, sweep and spinner stop animating
 - No mark in the shell is a mask span — every icon is an inline `svg` — so the press rule
   names `svg`, and it names the buttons, while rows take the hover lift alone.
 
-*2026-09-06:* The sweep, the spinner and the search flash keep their own
+_2026-09-06:_ The sweep, the spinner and the search flash keep their own
 durations, so the reduced-motion block stops the three by name with
 `animation: none` beside the three duration tokens it shortens.
 
@@ -1410,7 +1499,7 @@ slice.
   `ShellConfirm.tsx:62` (1.55), `ShellTextSheet.tsx:73, 98` (1.5) and
   `LiveStatus.tsx:46` (`'24px'`), none of which sits beside `var(--chat-size)`.
 
-*2026-09-06:* The markdown app view (`AppMainView.tsx`) is `.hs-md`'s second
+_2026-09-06:_ The markdown app view (`AppMainView.tsx`) is `.hs-md`'s second
 call site and inherited the document's 16px, so it now reads `--chat-size` and
 `--chat-lh` like the transcript: one body size under the `em` ladder, and the
 chat size control moves an app's markdown page with the reply.
@@ -1433,13 +1522,13 @@ not to: splitting them out is what makes "pixel-identical" a checkable statement
 with the slice. Any site Simon later returns to its literal is recorded in
 `conventions.md` as a named exception with its reason, so slice 13 does not re-open it.
 
-*Found while building, 2026-09-06:* §4's table sends `Appearance.tsx:130, 181`
+_Found while building, 2026-09-06:_ §4's table sends `Appearance.tsx:130, 181`
 (`borderRadius: 4`) and `Appearance.tsx:143` (`borderRadius: 5`) to `--r-ctl`, but all
 three draw the preview tile's miniature window, which §4 itself keeps computed and
 literal because a tile draws a picture of a control and not a control, so they stay and
 `RightPanel.tsx:1546` is the one `borderRadius: 5` that moves.
 
-*Found while building, 2026-09-06:* `theme.css` carries four `font-weight: 640`, not the
+_Found while building, 2026-09-06:_ `theme.css` carries four `font-weight: 640`, not the
 two the table counts — `.hs-doc`'s heading and `strong` rules are the other pair, and
 they keep their literal, because `.hs-doc` is `.hs-app` scope.
 
@@ -1514,12 +1603,12 @@ confirm their chrome is unchanged.
   `site` — the order the plan asks for, and the one the script-less documentation
   pages get as well, because `app.css` carries the `site` block.
 
-*2026-09-06:* `ThemeRoot` gains no `themeCss` prop in this slice — nothing passes one
+_2026-09-06:_ `ThemeRoot` gains no `themeCss` prop in this slice — nothing passes one
 until the loader of slice 8, and an optional prop no caller sets is a stub — so only
 the colourway sheet is wrapped, in `@layer hs.colourway`, and the theme sheet's
 wrapper lands with the loader that fills it.
 
-*2026-09-07:* A destructive menu row (`ShellMenu.tsx`'s `danger`) takes `hs-hovbox`,
+_2026-09-07:_ A destructive menu row (`ShellMenu.tsx`'s `danger`) takes `hs-hovbox`,
 the plate without the ink change, so its mark and its word stay `--bad` under the
 pointer, where `hs-hovbox-ink` would have brightened the mark alone; the label drops
 the inline red it carried beside the row's, since it inherits the row's ink.
@@ -1563,7 +1652,7 @@ message rather than guessed at. Delete the folder while it is worn: the shell re
 the preference clears. Search the settings for the folder's name and confirm it is found
 once per kind its files make it.
 
-*Found while building phase 10, 2026-09-08:* on Windows, `fs.watch` on a directory
+_Found while building phase 10, 2026-09-08:_ on Windows, `fs.watch` on a directory
 that is then removed repeats its removal event without end — 143,054 events in under
 three seconds in an isolated run — so the two watchers each close themselves once the
 directory they watch is gone, and the 100 ms debounce reports once per window rather
@@ -1595,7 +1684,7 @@ appears exactly once in each list. Hover another theme tile: the shell changes u
 pointer and returns when the pointer leaves. Drop a second folder in, remove it from its
 tile, and confirm a bundled theme has no remove control.
 
-*Found while building phase 10, 2026-09-08:* a tile draws outside the sheet's own
+_Found while building phase 10, 2026-09-08:_ a tile draws outside the sheet's own
 cascade, so a token written as `calc(12px * var(--radius-modifier))` — Cupertino's idiom
 — names nothing where the tile reads it; the page resolves a sheet's references to its
 own tokens before it draws them. The icon and font pickers take a theme's set from
@@ -1630,7 +1719,7 @@ shadow, blur or mark by accident. Then wear `ocean` over it and confirm the colo
 still wins on colour while Cupertino still wins on shape — the sharpest demonstration
 that the two pickers are independent.
 
-*Found while building phase 10, 2026-09-08 — the first reading:* **320ms does not read as
+_Found while building phase 10, 2026-09-08 — the first reading:_ **320ms does not read as
 slow, because the surface that opens every turn is not on that clock.** The set this ports
 gives a menu no entry motion at all (`elements/cupertino-dialog.scss:32` switches `menuIn`
 off), so the port drops the shell's `hsPop` from `.hs-menu` and a menu appears in place;
@@ -1639,7 +1728,7 @@ which travel far enough for the long settle to read as deliberate. Had the menu 
 320ms fade the answer would have been the other one, so the number is not the finding —
 which surfaces wear it is.
 
-*Found while building phase 10, 2026-09-08 — the second reading:* **the `hs-*` API could
+_Found while building phase 10, 2026-09-08 — the second reading:_ **the `hs-*` API could
 not supply six things, and one class hook was added.** (1) `corner-shape` has no token and
 most of the shell's radii are set at the call site, so no list of class names reaches them;
 the port writes it on `.hs-shell *` and names the round marks back out. (2) `.hs-mitem`
@@ -1670,7 +1759,7 @@ kept alive.
 **Verified.** Wear each colourway in both schemes side by side with a screenshot of
 the previous build, and keep the pairs with the slice.
 
-*Found while building phase 10, 2026-09-08:* the generator's token set is a strict
+_Found while building phase 10, 2026-09-08:_ the generator's token set is a strict
 superset of what the hand sheets held, so nothing is dropped and each sheet gains
 five to seven properties: `--ok`, `--warn`, `--bad`, `--mark-hi`, `--mark-lo`,
 `--grain`, `--accent-ink`, and `--wshadow` in `moss`/`ocean` dark. Through the
@@ -1699,7 +1788,7 @@ wear it; that the title-bar lockup wears `--font-brand` and does not move; that 
 captions and code blocks still wear JetBrains Mono; and that picking the System font set
 returns Segoe UI while the lockup stays where it is.
 
-*Found while building phase 10, 2026-09-08:* four facts from the build.
+_Found while building phase 10, 2026-09-08:_ four facts from the build.
 `scripts/vendor-fonts.mjs` copies `src/fonts` whole, so it gained the file by itself and
 only its doc comment moved — it carries the release pin and the sha256 instead. On this
 Windows machine `CSS.getPlatformFontsForNode` names the pre-change face **Helvetica**,
@@ -1739,7 +1828,7 @@ gets a preview. Then run the pipeline exactly as
 2. Copy the previous bundle's `_ds_sync.json` aside from
    `C:/Users/Bebob/hearthscale-ds-bundle` and pass the copy as `--remote`.
 3. `node .ds-sync/resync.mjs --config .design-sync/config.json --node-modules
-   apps/desktop/node_modules --out C:/Users/Bebob/hearthscale-ds-bundle --remote <copy>`
+apps/desktop/node_modules --out C:/Users/Bebob/hearthscale-ds-bundle --remote <copy>`
    — never build inside the repository; Dropbox's locks break it with `EBUSY`.
 4. Check every `validate` warn line against the known list in `NOTES.md`; a warn that
    is not recorded there is new.
@@ -1754,7 +1843,7 @@ deleted in slice 1, plus one per new component — 06-1's `branch`, 07-7's
 `server` among them), and the design project shows the current marks, the current tokens
 and no floor cards.
 
-*Found while building phase 10, 2026-09-08:* four corrections to this slice.
+_Found while building phase 10, 2026-09-08:_ four corrections to this slice.
 **The counts are 191 and 43, not 169 and 33.** `componentSrcMap` held 191 entries when
 the slice opened — the three deleted in slice 1 were already gone — and 41 of them had no
 preview; two exported components, `DescribedImage` and `UnknownPart`, had never been
@@ -1941,17 +2030,17 @@ slice 1 and whose icon rule loses its undeclared exception in slice 2.
 
 ## Deferred
 
-| Left out | Trigger that brings it back |
-| --- | --- |
-| Theme-declared settings (the Style Settings idea) | a theme wants two variants and would otherwise ship twice |
-| A snippets folder and a cascade layer of its own between `hs.colourway` and `hs.guard` | a user asks to change one thing and a whole theme is the wrong unit |
-| A theme gallery, submission and in-app install | a theme written outside the project exists |
-| A theme's CSS reaching an app realm | the first app with its own main view ships |
-| An app supplying a transcript mark as a drawing rather than naming a role | the transcript is rendered in a document that does not hold the platform token |
-| `preview.png` gallery images | the gallery |
+| Left out                                                                                                     | Trigger that brings it back                                                                                       |
+| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Theme-declared settings (the Style Settings idea)                                                            | a theme wants two variants and would otherwise ship twice                                                         |
+| A snippets folder and a cascade layer of its own between `hs.colourway` and `hs.guard`                       | a user asks to change one thing and a whole theme is the wrong unit                                               |
+| A theme gallery, submission and in-app install                                                               | a theme written outside the project exists                                                                        |
+| A theme's CSS reaching an app realm                                                                          | the first app with its own main view ships                                                                        |
+| An app supplying a transcript mark as a drawing rather than naming a role                                    | the transcript is rendered in a document that does not hold the platform token                                    |
+| `preview.png` gallery images                                                                                 | the gallery                                                                                                       |
 | Merging the `.hs-app` and `.hs-shell` token vocabularies (`--bg` and `--line` mean different things in each) | a landing design pass, which no plan in this set owns; if the landing ships unchanged at launch, this never fires |
-| Icon size and stroke tokens | an icon set whose marks read wrong at 16px |
-| Contrast and density **controls** (the user-facing sliders) | the accessibility pass |
-| Interface size as a token scale instead of page zoom | a realm that must not scale with the shell |
-| An in-app theme editor | never — a theme is a folder a person writes |
-| Restyling the landing through a theme | a landing design pass, which no plan in this set owns; the theme tokens are shell-scoped |
+| Icon size and stroke tokens                                                                                  | an icon set whose marks read wrong at 16px                                                                        |
+| Contrast and density **controls** (the user-facing sliders)                                                  | the accessibility pass                                                                                            |
+| Interface size as a token scale instead of page zoom                                                         | a realm that must not scale with the shell                                                                        |
+| An in-app theme editor                                                                                       | never — a theme is a folder a person writes                                                                       |
+| Restyling the landing through a theme                                                                        | a landing design pass, which no plan in this set owns; the theme tokens are shell-scoped                          |

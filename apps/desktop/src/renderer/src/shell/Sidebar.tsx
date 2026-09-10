@@ -1,3 +1,4 @@
+import { SidebarRowMetrics } from '@hearthscale/ui';
 /**
  * The sidebar: the enabled apps, each opening its projects and sessions
  * behind the app row. A project is a folder that holds sessions; loose
@@ -100,10 +101,6 @@ export interface SidebarProps {
   onCreateProjectCancel: () => void;
 }
 
-const SESSION_ROW = 29;
-const SUBAGENT_ROW = 27;
-const PROJECT_ROW = 31;
-const BAR_ROW = 28;
 const DRAG_ARM_PX = 4;
 const SPRING_MS = 600;
 const EDGE_SCROLL_PX = 24;
@@ -144,22 +141,14 @@ function RowAction({
 }) {
   return (
     <span
-      className="hs-rowact hs-hovink hs-inkmut"
+      className="hs-rowact hs-hovink hs-inkmut hs-sidebar-action"
       data-open={open ? 'true' : 'false'}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
         onClick(e);
       }}
-      style={{
-        display: 'grid',
-        placeItems: 'center',
-        width: 24,
-        height: 26,
-        cursor: 'pointer',
-        flex: 'none',
-        marginLeft: tight ? -8 : undefined,
-      }}
+      style={{ marginLeft: tight ? -8 : undefined }}
     >
       {children}
     </span>
@@ -183,7 +172,7 @@ function NameField({
 }) {
   return (
     <input
-      className="hs-in"
+      className="hs-in hs-sidebar-name"
       autoFocus
       defaultValue={initial}
       placeholder={placeholder}
@@ -203,22 +192,19 @@ function NameField({
         else onCancel();
       }}
       style={{
-        flex: 1,
-        minWidth: 0,
-        height: 28,
-        padding: '0 4px',
         fontSize: bold ? 'var(--fs-body)' : 'var(--fs-sm)',
         fontWeight: bold ? 'var(--fw-semi)' : undefined,
-        color: 'var(--text)',
-        background: 'transparent',
-        border: 'none',
-        outline: 'none',
       }}
     />
   );
 }
 
 export function Sidebar(props: SidebarProps) {
+  const [rowHeights, setRowHeights] = useState({
+    session: 0,
+    subagent: 0,
+    project: 0,
+  });
   const byRank = (a: { pinned?: boolean; rank: number }, b: { pinned?: boolean; rank: number }) =>
     Number(b.pinned ?? false) - Number(a.pinned ?? false) || b.rank - a.rank;
 
@@ -251,7 +237,11 @@ export function Sidebar(props: SidebarProps) {
     return rows;
   };
   const heightOf = (row: Row) =>
-    row.kind === 'session' ? SESSION_ROW : row.kind === 'subagent' ? SUBAGENT_ROW : PROJECT_ROW;
+    row.kind === 'session'
+      ? rowHeights.session
+      : row.kind === 'subagent'
+        ? rowHeights.subagent
+        : rowHeights.project;
   const sessionOrder = (rows: Row[]) =>
     rows.flatMap((r) => (r.kind === 'session' ? [r.session.id] : []));
 
@@ -445,36 +435,8 @@ export function Sidebar(props: SidebarProps) {
 
   if (props.collapsed) {
     return (
-      <div
-        style={{
-          width: 60,
-          flex: 1,
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          padding: '6px 0 12px',
-        }}
-      >
-        <div
-          className="hs-scroll"
-          style={{
-            flex: 1,
-            minHeight: 0,
-            alignSelf: 'stretch',
-            overflow: 'hidden auto',
-            scrollbarGutter: 'stable both-edges',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 2,
-            paddingBottom: 64,
-            WebkitMaskImage:
-              'linear-gradient(180deg,#000 calc(100% - 64px),transparent calc(100% - 12px))',
-            maskImage:
-              'linear-gradient(180deg,#000 calc(100% - 64px),transparent calc(100% - 12px))',
-          }}
-        >
+      <div className="hs-sidebar-rail">
+        <div className="hs-scroll hs-sidebar-rail-scroll">
           {props.apps.map((p) => {
             const active = props.selectedApp === p.id;
             return (
@@ -482,17 +444,10 @@ export function Sidebar(props: SidebarProps) {
                 key={p.id}
                 title={p.name}
                 onClick={() => props.onOpenApp(p.id)}
-                className={active ? 'hs-boxact' : 'hs-hovbox'}
-                style={{
-                  display: 'grid',
-                  placeItems: 'center',
-                  width: 38,
-                  height: 29,
-                  borderRadius: 'var(--r-row)',
-                  color: 'var(--text)',
-                  cursor: active ? undefined : 'pointer',
-                  flex: 'none',
-                }}
+                className={[active ? 'hs-boxact' : 'hs-hovbox', 'hs-sidebar-rail-item']
+                  .filter(Boolean)
+                  .join(' ')}
+                style={{ cursor: active ? undefined : 'pointer' }}
               >
                 <span
                   style={{ display: 'grid', placeItems: 'center', transform: 'translateY(-1px)' }}
@@ -505,18 +460,8 @@ export function Sidebar(props: SidebarProps) {
         </div>
         <span
           title="Plugin Marketplace"
-          className="hs-glassbtn"
+          className="hs-glassbtn hs-sidebar-rail-market"
           onClick={props.onMarketplace}
-          style={{
-            display: 'grid',
-            placeItems: 'center',
-            width: 44,
-            height: 40,
-            color: 'var(--text)',
-            marginTop: 4,
-            flex: 'none',
-            cursor: 'pointer',
-          }}
         >
           <MarketGlyph size={18} />
         </span>
@@ -539,9 +484,14 @@ export function Sidebar(props: SidebarProps) {
     const dragged = drag?.ids.includes(s.id) ?? false;
     const ins = drag?.over?.rowId === s.id ? drag.over.ins : undefined;
     return (
-      <div key={s.id} style={{ display: 'flex', height: SESSION_ROW, alignItems: 'flex-start' }}>
+      <div key={s.id} className="hs-session-slot">
         <div
-          className={`hs-sessrow hs-hovbox-ink hs-inkmut${open || picked || sMenuOpen ? ' hs-boxsel' : ''}`}
+          className={[
+            `hs-sessrow hs-hovbox-ink hs-inkmut${open || picked || sMenuOpen ? ' hs-boxsel' : ''}`,
+            'hs-session-row',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           data-drop={`row:${s.id}`}
           data-drop-app={appId}
           data-ins={ins}
@@ -549,30 +499,9 @@ export function Sidebar(props: SidebarProps) {
           onClick={(e) =>
             props.onSessionClick(s.id, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }, order)
           }
-          style={{
-            position: 'relative',
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            fontSize: 'var(--fs-sm)',
-            cursor: 'pointer',
-            userSelect: 'none',
-            minWidth: 0,
-            gap: 2,
-            marginLeft: list ? 14 : 0,
-            opacity: dragged ? 0.45 : undefined,
-          }}
+          style={{ marginLeft: list ? 14 : 0, opacity: dragged ? 0.45 : undefined }}
         >
-          <span
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 20,
-              height: 28,
-              marginLeft: 4,
-              flex: 'none',
-            }}
-          >
+          <span className="hs-session-mark">
             <SessionStatusGlyph
               state={
                 props.running.has(s.id) ? 'working' : props.unread.has(s.id) ? 'unread' : 'rest'
@@ -586,74 +515,36 @@ export function Sidebar(props: SidebarProps) {
               onCancel={props.onRenameCancel}
             />
           ) : (
-            <span
-              className="hs-stitle"
-              style={{ flex: 1, padding: '0 4px', whiteSpace: 'nowrap', overflow: 'hidden' }}
-            >
-              {s.title}
-            </span>
+            <span className="hs-stitle hs-session-label">{s.title}</span>
           )}
           {s.pinned && props.renaming !== s.id && (
-            <span
-              className="hs-pinned"
-              style={{
-                position: 'absolute',
-                right: 8,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                display: 'grid',
-                color: 'var(--dim)',
-              }}
-            >
+            <span className="hs-pinned hs-sidebar-pin">
               <PinGlyph size={12} />
             </span>
           )}
-          <span
-            className="hs-rowact"
-            data-open={sMenuOpen ? 'true' : 'false'}
-            style={{
-              position: 'absolute',
-              right: 4,
-              top: '50%',
-              transform: 'translateY(-50%)',
-              display: 'flex',
-              alignItems: 'center',
-            }}
-          >
+          <span className="hs-rowact hs-session-actions" data-open={sMenuOpen ? 'true' : 'false'}>
             <span
-              className={`hs-hovink ${s.pinned ? 'hs-inktext' : 'hs-inkmut'}`}
+              className={[
+                `hs-hovink ${s.pinned ? 'hs-inktext' : 'hs-inkmut'}`,
+                'hs-session-pin-action',
+              ]
+                .filter(Boolean)
+                .join(' ')}
               title={s.pinned ? 'Unpin' : 'Pin'}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
                 props.onPin(s.id, !s.pinned);
               }}
-              style={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 24,
-                height: 26,
-                cursor: 'pointer',
-                flex: 'none',
-              }}
             >
               <PinGlyph size={15} />
             </span>
             <span
-              className="hs-hovink hs-inkmut"
+              className="hs-hovink hs-inkmut hs-session-menu-action"
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
                 props.onSessionMenu(s.id, e);
-              }}
-              style={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 24,
-                height: 26,
-                cursor: 'pointer',
-                flex: 'none',
-                marginLeft: -8,
               }}
             >
               <DotsGlyph size={16} />
@@ -670,56 +561,26 @@ export function Sidebar(props: SidebarProps) {
   const renderSubagent = (s: SessionSummary, list: string | null) => {
     const open = props.selectedSession === s.id;
     return (
-      <div key={s.id} style={{ display: 'flex', height: SUBAGENT_ROW, alignItems: 'flex-start' }}>
+      <div key={s.id} className="hs-subagent-slot">
         <div
-          className={`hs-sessrow hs-hovbox-ink hs-inkmut${open ? ' hs-boxsel' : ''}`}
+          className={[
+            `hs-sessrow hs-hovbox-ink hs-inkmut${open ? ' hs-boxsel' : ''}`,
+            'hs-subagent-row',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           onClick={() => props.onSessionClick(s.id, { shift: false, ctrl: false }, [s.id])}
-          style={{
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            fontSize: 'var(--fs-sm)',
-            cursor: 'pointer',
-            userSelect: 'none',
-            minWidth: 0,
-            gap: 2,
-            marginLeft: (list ? 14 : 0) + 16,
-          }}
+          style={{ marginLeft: (list ? 14 : 0) + 16 }}
         >
-          <span
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 20,
-              height: 26,
-              marginLeft: 4,
-              flex: 'none',
-            }}
-          >
+          <span className="hs-subagent-mark">
             <SessionStatusGlyph
               state={
                 props.running.has(s.id) ? 'working' : props.unread.has(s.id) ? 'unread' : 'rest'
               }
             />
           </span>
-          <span
-            className="hs-stitle"
-            style={{ flex: 1, padding: '0 4px', whiteSpace: 'nowrap', overflow: 'hidden' }}
-          >
-            {s.title}
-          </span>
-          <span
-            title={s.app}
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 16,
-              height: 16,
-              marginRight: 8,
-              flex: 'none',
-              color: 'var(--mut)',
-            }}
-          >
+          <span className="hs-stitle hs-session-label">{s.title}</span>
+          <span className="hs-subagent-status" title={s.app}>
             {props.markOf(s.app)}
           </span>
         </div>
@@ -732,38 +593,20 @@ export function Sidebar(props: SidebarProps) {
     const pMenuOpen = props.menuProject === project.id;
     const over = overKey === `project:${project.id}`;
     return (
-      <div
-        key={project.id}
-        style={{ display: 'flex', height: PROJECT_ROW, alignItems: 'flex-start' }}
-      >
+      <div key={project.id} className="hs-project-slot">
         <div
-          className={`hs-projrow hs-hovbox-ink hs-inkmut${pMenuOpen || over ? ' hs-boxsel' : ''}`}
+          className={[
+            `hs-projrow hs-hovbox-ink hs-inkmut${pMenuOpen || over ? ' hs-boxsel' : ''}`,
+            'hs-project-row',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           data-drop={`project:${project.id}`}
           data-drop-app={appId}
           onClick={() => props.onToggleProject(project.id)}
-          style={{
-            position: 'relative',
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            fontSize: 'var(--fs-body)',
-            fontWeight: 'var(--fw-semi)',
-            cursor: 'pointer',
-            userSelect: 'none',
-            minWidth: 0,
-            ...(over ? dropOutline : {}),
-          }}
+          style={{ ...(over ? dropOutline : {}) }}
         >
-          <span
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 20,
-              height: 30,
-              marginLeft: 4,
-              flex: 'none',
-            }}
-          >
+          <span className="hs-project-mark">
             <ProjectGlyph open={open} empty={count === 0} size={16} />
           </span>
           {props.renamingProject === project.id ? (
@@ -774,28 +617,12 @@ export function Sidebar(props: SidebarProps) {
               onCancel={props.onRenameProjectCancel}
             />
           ) : (
-            <span
-              className="hs-stitle"
-              style={{ flex: 1, padding: '0 4px', whiteSpace: 'nowrap', overflow: 'hidden' }}
-            >
+            <span className="hs-stitle hs-session-label">
               {project.name}
-              {!open && count > 0 && (
-                <span style={{ fontWeight: 400, color: 'var(--dim)', marginLeft: 6 }}>{count}</span>
-              )}
+              {!open && count > 0 && <span className="hs-project-count">{count}</span>}
             </span>
           )}
-          <span
-            className="hs-rowact"
-            data-open={pMenuOpen ? 'true' : 'false'}
-            style={{
-              position: 'absolute',
-              right: 4,
-              top: '50%',
-              transform: 'translateY(-50%)',
-              display: 'flex',
-              alignItems: 'center',
-            }}
-          >
+          <span className="hs-rowact hs-session-actions" data-open={pMenuOpen ? 'true' : 'false'}>
             <RowAction onClick={(e) => props.onProjectMenu(project.id, e)}>
               <DotsGlyph size={16} />
             </RowAction>
@@ -811,30 +638,9 @@ export function Sidebar(props: SidebarProps) {
   };
 
   const renderNewProject = (appId: string) => (
-    <div
-      key="new-project"
-      style={{ display: 'flex', height: PROJECT_ROW, alignItems: 'flex-start' }}
-    >
-      <div
-        className="hs-projrow"
-        style={{
-          flex: 1,
-          display: 'flex',
-          alignItems: 'center',
-          minWidth: 0,
-        }}
-      >
-        <span
-          style={{
-            display: 'grid',
-            placeItems: 'center',
-            width: 20,
-            height: 30,
-            marginLeft: 4,
-            flex: 'none',
-            color: 'var(--mut)',
-          }}
-        >
+    <div key="new-project" className="hs-project-slot">
+      <div className="hs-projrow hs-project-create">
+        <span className="hs-project-create-mark">
           <ProjectGlyph open={false} empty size={16} />
         </span>
         <NameField
@@ -857,36 +663,21 @@ export function Sidebar(props: SidebarProps) {
       danger?: boolean,
     ) => (
       <span
-        className={`hs-hovink ${danger ? 'hs-inkbad' : 'hs-inkmut'}`}
+        className={[`hs-hovink ${danger ? 'hs-inkbad' : 'hs-inkmut'}`, 'hs-selection-action']
+          .filter(Boolean)
+          .join(' ')}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           onClick(e);
-        }}
-        style={{
-          padding: '0 4px',
-          cursor: 'pointer',
-          userSelect: 'none',
         }}
       >
         {label}
       </span>
     );
     return (
-      <div
-        key="bar"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          height: BAR_ROW,
-          marginTop: 2,
-          padding: '0 0 0 4px',
-          fontSize: 'var(--fs-cap)',
-          color: 'var(--mut)',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        <span style={{ flex: 1, fontWeight: 'var(--fw-semi)' }}>{count} selected</span>
+      <div className="hs-selection-bar" key="bar">
+        <span className="hs-selection-count">{count} selected</span>
         {app.projects && action('Move to', (e) => props.onSelectionMove(app.id, e))}
         {action('Archive', () => props.onSelectionArchive())}
         {action('Delete', () => props.onSelectionDelete(), true)}
@@ -895,34 +686,9 @@ export function Sidebar(props: SidebarProps) {
   };
 
   return (
-    <div
-      style={{
-        width: 236,
-        flex: 1,
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        padding: '6px 0 12px 10px',
-      }}
-    >
-      <div
-        ref={scrollRef}
-        onScroll={onListScroll}
-        className="hs-scroll"
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflow: 'hidden auto',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 2,
-          paddingRight: 4,
-          paddingBottom: 76,
-          WebkitMaskImage:
-            'linear-gradient(180deg,#000 calc(100% - 76px),transparent calc(100% - 14px))',
-          maskImage: 'linear-gradient(180deg,#000 calc(100% - 76px),transparent calc(100% - 14px))',
-        }}
-      >
+    <div className="hs-sidebar-column">
+      <SidebarRowMetrics onChange={setRowHeights} />
+      <div ref={scrollRef} onScroll={onListScroll} className="hs-scroll hs-sidebar-scroll">
         {props.apps.map((p) => {
           const listed = p.sessions === 'many';
           const rows = rowsOf(p);
@@ -935,35 +701,18 @@ export function Sidebar(props: SidebarProps) {
           return (
             <div key={p.id} style={{ display: 'contents' }}>
               <div
-                className={`hs-plugrow hs-hovbox hs-inktext${menuOpen || over ? ' hs-boxsel' : ''}`}
+                className={[
+                  `hs-plugrow hs-hovbox hs-inktext${menuOpen || over ? ' hs-boxsel' : ''}`,
+                  'hs-app-row',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
                 data-drop={`app:${p.id}`}
                 data-drop-app={p.id}
                 onClick={() => (listed ? props.onToggleList(p.id) : props.onOpenApp(p.id))}
-                style={{
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  fontSize: 'var(--fs-body)',
-                  fontWeight: 'var(--fw-semi)',
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                  flex: 'none',
-                  ...(over ? dropOutline : {}),
-                }}
+                style={{ ...(over ? dropOutline : {}) }}
               >
-                <span
-                  style={{
-                    display: 'grid',
-                    placeItems: 'center',
-                    width: 20,
-                    height: 20,
-                    marginRight: -4,
-                    transform: 'translateY(-1px)',
-                    color: 'var(--text)',
-                  }}
-                >
-                  {p.logo}
-                </span>
+                <span className="hs-sidebar-mark">{p.logo}</span>
                 {p.name}
                 <span style={{ flex: 1 }} />
                 <RowAction open={menuOpen} onClick={(e) => props.onAppMenu(p.id, e)}>
@@ -986,15 +735,10 @@ export function Sidebar(props: SidebarProps) {
                 <div className="hs-sess" data-open={open ? 'true' : 'false'}>
                   <div style={{ minHeight: 0, overflow: 'hidden' }}>
                     <div
+                      className="hs-session-block"
                       ref={(el) => {
                         if (el) blockRefs.current.set(p.id, el);
                         else blockRefs.current.delete(p.id);
-                      }}
-                      style={{
-                        position: 'relative',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        padding: '0 0 8px 6px',
                       }}
                     >
                       {(() => {
@@ -1028,64 +772,16 @@ export function Sidebar(props: SidebarProps) {
           );
         })}
       </div>
-      <div
-        style={{ flex: 'none', display: 'flex', flexDirection: 'column', gap: 2, paddingRight: 4 }}
-      >
-        <div
-          className="hs-glassbtn"
-          onClick={props.onMarketplace}
-          style={{
-            position: 'relative',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 10,
-            height: 40,
-            padding: '0 10px',
-            fontSize: 'var(--fs-body)',
-            fontWeight: 'var(--fw-semi)',
-            color: 'var(--text)',
-            userSelect: 'none',
-            marginTop: 2,
-            cursor: 'pointer',
-          }}
-        >
-          <span
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 20,
-              height: 20,
-              marginRight: -4,
-            }}
-          >
+      <div className="hs-sidebar-footer">
+        <div className="hs-glassbtn hs-sidebar-market" onClick={props.onMarketplace}>
+          <span className="hs-sidebar-market-mark">
             <MarketGlyph size={18} />
           </span>
           Plugin Marketplace
         </div>
       </div>
       {drag && (
-        <div
-          style={{
-            position: 'fixed',
-            left: drag.x + 12,
-            top: drag.y + 12,
-            zIndex: 90,
-            pointerEvents: 'none',
-            maxWidth: 220,
-            padding: '5px 10px',
-            borderRadius: 'var(--r-row)',
-            background: 'var(--tipbg)',
-            border: 'var(--bw) solid var(--tipline)',
-            boxShadow: 'var(--shadow-drag)',
-            fontSize: 'var(--fs-sm)',
-            fontWeight: 'var(--fw-semi)',
-            color: 'var(--text)',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-          }}
-        >
+        <div className="hs-sidebar-drag" style={{ left: drag.x + 12, top: drag.y + 12 }}>
           {drag.label}
         </div>
       )}

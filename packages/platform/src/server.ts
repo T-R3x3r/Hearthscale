@@ -1865,20 +1865,22 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       `script-src 'self' 'sha256-${bootHash}'`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:",
-      "font-src 'self'",
+      "font-src 'self' data:",
       `connect-src ${connect}`,
       // An artifact document is served by this platform and framed by the
       // panel that raised it; nothing off this origin may be framed.
       "frame-src 'self'",
     ].join('; ');
-    const styles = record.ui.styles ? `<link rel="stylesheet" href="/app/${id}/ui/ui.css">` : '';
+    const styles = record.ui.styles
+      ? `<style>@import url("/app/${id}/ui/ui.css") layer(hs.base);</style>`
+      : '';
     const html = `<!doctype html>
 <html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <link rel="stylesheet" href="/ui/ui.css">
 ${styles}
-<style>html,body{margin:0;height:100%;background:transparent}#root{height:100%;background:transparent}</style>
-</head><body><div id="root" class="hs-shell"></div>
+<style>@layer hs.base { html,body{margin:0;height:100%;background:transparent}.hs-realm{height:100%;background:var(--win)} }</style>
+</head><body><div id="root" class="hs-shell hs-realm"></div>
 <script type="module">${boot}</script></body></html>`;
     return c.html(html);
   });
