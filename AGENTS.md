@@ -206,11 +206,12 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo check
 3. **Design** — every surface renders from [`packages/ui`](packages/ui/src),
    whose vocabulary is defined in [`.design-sync/`](.design-sync/). **Every UI
    element starts from that package.** Add reusable product UI there, never as
-   a one-off in an app. The brand assets are in `web/brand/`. **Every icon
+   a one-off in an app. The brand assets are in `web/brand/`. **Every interface and transcript icon
    comes from Remix Icon — https://remixicon.com/** (Apache-2.0) — through
    `packages/ui/src/shell-icons.tsx`, where each glyph names its icon by its
    remixicon.com name; a new mark is picked there and named, never drawn by
-   hand.
+   hand. Vendor brand marks are the explicit exception: `BrandMark` in
+   `packages/ui` uses LobeHub and Simple Icons (decided 2026-09-10, plan 09).
 4. **Inference and action are separate concerns**: providing a model never
    makes a device's filesystem, processes or credentials remotely
    controllable. `PLATFORM.md` §2.

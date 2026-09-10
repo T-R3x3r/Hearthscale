@@ -8,7 +8,7 @@ export function FactRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div
       className="hs-setrow"
-      style={{ display: 'flex', alignItems: 'baseline', gap: 16, padding: '9px 2px' }}
+      style={{ display: 'flex', alignItems: 'baseline', gap: 16, padding: '9px 18px' }}
     >
       <span style={{ width: 130, flex: 'none', fontSize: 'var(--fs-body)', color: 'var(--mut)' }}>
         {label}
@@ -34,7 +34,7 @@ export function ToolRow({ name, description }: { name: string; description: stri
   return (
     <div
       className="hs-setrow"
-      style={{ display: 'flex', alignItems: 'baseline', gap: 12, padding: '8px 2px' }}
+      style={{ display: 'flex', alignItems: 'baseline', gap: 12, padding: '8px 18px' }}
     >
       <span
         style={{

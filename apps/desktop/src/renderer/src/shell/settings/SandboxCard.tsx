@@ -41,7 +41,7 @@ export function SandboxCard({
         display: 'flex',
         flexDirection: 'column',
         gap: 6,
-        padding: '10px 2px 14px',
+        padding: '10px 18px 14px',
       }}
     >
       <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

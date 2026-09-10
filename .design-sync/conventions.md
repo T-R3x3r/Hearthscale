@@ -299,7 +299,7 @@ Four places do not read a token, and none of them is an oversight:
   admit it is inert.
 - **Desktop dialog, phone sheet.** `<Modal>` on desktop; `<Sheet>` below `md`.
   The sheet has no close button on purpose — drag it down or tap the backdrop.
-- **Icons come from Remix Icon only**, and there are two vocabularies (below).
+- **Interface and transcript icons come from Remix Icon only**, and there are two vocabularies (below).
   Never mix in another icon set; a missing mark is picked and named on
   remixicon.com, never drawn by hand.
 - **Brand geometry is fixed.** Use `<Lockup>` for mark + wordmark on a row, and
@@ -336,7 +336,7 @@ Four places do not read a token, and none of them is an oversight:
 
 ## 5. Icons: two vocabularies, one source
 
-Every icon in the product is a **Remix Icon** — https://remixicon.com/
+Every interface and transcript icon is a **Remix Icon** — https://remixicon.com/
 (Apache-2.0). One source of glyph data, two role namespaces. Each glyph names
 its Remix icon by the name shown on remixicon.com; the paths come from the
 `remixicon` package. A drop-in icon set is a folder of monochrome SVGs named
@@ -415,3 +415,10 @@ a square box, so no layout moves when an app brings an icon of its own.
 Read `styles.css` and its imports before styling anything unusual — the
 compiled theme is the authority, and each component's `.prompt.md` carries its
 real props.
+
+### Vendor brand marks - 2026-09-10
+
+Vendor logos use `BrandMark` from `packages/ui`, generated from LobeHub
+(`@lobehub/icons-static-svg`, MIT) and Simple Icons (CC0). This exception is
+limited to identifying model makers, runtimes, providers and connector services;
+interface and transcript action glyphs continue to use Remix Icon.

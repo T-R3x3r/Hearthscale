@@ -2020,3 +2020,22 @@ slice 1 and whose icon rule loses its undeclared exception in slice 2.
 | Interface size as a token scale instead of page zoom | a realm that must not scale with the shell |
 | An in-app theme editor | never — a theme is a folder a person writes |
 | Restyling the landing through a theme | a landing design pass, which no plan in this set owns; the theme tokens are shell-scoped |
+
+## Settings cards, unified switch and vendor marks - decided 2026-09-10
+
+Settings navigation group headings have no icon, align to row labels, use the
+row text size and separate groups with extra space. Adjacent settings rows form
+one bordered card under a muted heading, with 18px horizontal content insets.
+`Toggle` is the single switch on desktop and server surfaces, with a fixed
+thumb offset and horizontal movement. Its colours and shape remain themeable.
+Static presentation lives in `packages/ui` class rules; themes retain their
+styling hooks. Explore's shared browsing primitives belong to that package.
+
+Vendor logos are an explicit exception to the Remix-only icon rule. `BrandMark`
+in `packages/ui` uses generated LobeHub (`@lobehub/icons-static-svg`, MIT) and
+Simple Icons (CC0) assets for model makers, runtimes, providers and connector
+services. Interface and transcript action glyphs continue to use Remix Icon.
+
+Verification note, 2026-09-10: the revised desktop and Server UI still require
+a real-machine pass; the Windows Computer Use native pipe was unavailable.
+The remaining checks are recorded in `NOT-BUILT.md`.

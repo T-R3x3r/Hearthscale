@@ -134,7 +134,7 @@ export function GrantGroups({
     if (rows.length === 0 && (!empty || q)) return null;
     return (
       <div key={key} style={{ display: 'flex', flexDirection: 'column' }}>
-        <span style={{ padding: '12px 2px 4px', fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+        <span style={{ padding: '12px 18px 4px', fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
           {caption}
         </span>
         {rows.length === 0 && (
@@ -155,7 +155,7 @@ export function GrantGroups({
             onClick={() => setShowAll((m) => ({ ...m, [key]: true }))}
             style={{
               fontSize: 'var(--fs-sm)',
-              padding: '6px 2px',
+              padding: '6px 18px',
               cursor: 'pointer',
             }}
           >
@@ -230,7 +230,7 @@ export function GrantGroups({
         {action}
       </div>
       {groups.length === 0 && (
-        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)', padding: '10px 2px' }}>
+        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)', padding: '10px 18px' }}>
           {q ? `Nothing matches “${filter.trim()}”.` : 'Nothing granted yet.'}
         </span>
       )}

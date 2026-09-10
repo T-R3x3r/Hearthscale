@@ -50,7 +50,7 @@ whose styling branches on an enum prop mirror it as a `data-*` attribute.
 | MonoLabel / SectionLabel / PageTitle / Avatar           | `hs-mono-label` / `hs-section-label` / `hs-page-title` / `hs-avatar`       |                                |
 | TextField                                               | `hs-text-field`                                                            | `data-variant`                 |
 | SegmentedControl                                        | `hs-segmented-control`                                                     |                                |
-| Toggle                                                  | `hs-toggle`                                                                |                                |
+| Toggle                                                  | `hs-tog`                                                                   |                                |
 | SettingRow                                              | `hs-setting-row`                                                           |                                |
 | Modal                                                   | `hs-modal`, backdrop `hs-modal-backdrop`                                   |                                |
 | Sheet                                                   | `hs-sheet`, backdrop `hs-sheet-backdrop`                                   |                                |
@@ -169,3 +169,8 @@ updates the sidebar's prefix sums when a theme changes density.
 
 [Cupertino](https://github.com/T-R3x3r/hearthscale-cupertino) is the installable
 example. Its source and release tooling live in that repository.
+
+`ModelBrowser`, `ModelBrowserRow`, `ModelHeader`, `ModelTile` and `ModelStat`
+provide the shared model browsing layout. The rows are keyboard-operable buttons;
+static presentation lives in `shell.css`. `BrandMark` uses generated vendor logos
+from LobeHub and Simple Icons; action glyphs remain Remix Icon.

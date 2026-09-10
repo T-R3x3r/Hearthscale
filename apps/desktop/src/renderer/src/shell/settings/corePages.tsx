@@ -1,8 +1,7 @@
 /**
  * The fixed settings pages, in nav order, and the name of any page id —
  * an app's page is `p-<app id>` and takes the app's name. `group` holds
- * the words of the nav header a run of equal values draws, and those
- * words lowercased name the header's own mark.
+ * the words of the nav header a run of equal values draws.
  */
 import type { ReactNode } from 'react';
 import type { AppCatalogEntry } from '@hearthscale/contract';

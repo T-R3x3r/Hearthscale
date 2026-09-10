@@ -79,6 +79,11 @@ pub fn local_router(state: SharedState) -> Router {
         )
         .route("/local/discover", get(local_discover))
         .route("/local/discover/{owner}/{repo}", get(local_discover_repo))
+        .route(
+            "/local/discover/{owner}/{repo}/readme",
+            get(local_discover_readme),
+        )
+        .route("/local/open", post(local_open))
         .route("/local/hf-token", post(local_hf_token))
         .route("/local/surfaces", get(local_surfaces))
         .route("/local/settings", get(local_settings).patch(local_settings_patch))
@@ -879,18 +884,59 @@ async fn local_settings_patch(
 
 #[derive(serde::Deserialize)]
 struct DiscoverQuery {
+    #[serde(default)]
     q: String,
+    #[serde(default)]
+    sort: String,
 }
 
-/// The repositories a Hugging Face search names. The query is the user's
-/// own keystroke: nothing on this host searches on a timer.
+/// The repositories a Hugging Face listing names: a search where `q` has
+/// text, the whole set otherwise, in the order `sort` asks for. Every
+/// read here answers the user's own keystroke or click: nothing on this
+/// host reads Hugging Face on a timer.
 async fn local_discover(
     State(state): State<SharedState>,
     axum::extract::Query(query): axum::extract::Query<DiscoverQuery>,
 ) -> Response {
-    match crate::huggingface::search(&state.http, &query.q).await {
+    match crate::huggingface::search(&state.http, query.q.trim(), &query.sort).await {
         Ok(found) => Json(found).into_response(),
         Err(e) => error(refusal_status(&e), e),
+    }
+}
+
+/// One repository's model card, as markdown.
+async fn local_discover_readme(
+    State(state): State<SharedState>,
+    axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
+) -> Response {
+    match crate::huggingface::readme(&state.http, &format!("{owner}/{repo}")).await {
+        Ok(text) => (
+            [(axum::http::header::CONTENT_TYPE, "text/markdown; charset=utf-8")],
+            text,
+        )
+            .into_response(),
+        Err(e) => error(refusal_status(&e), e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct OpenBody {
+    url: String,
+}
+
+/// Opens a web page in the user's browser, for the dashboard, which has
+/// no browser of its own. Only an `https:` address is opened.
+async fn local_open(Json(body): Json<OpenBody>) -> Response {
+    let url = match reqwest::Url::parse(&body.url) {
+        Ok(url) if url.scheme() == "https" && url.host_str().is_some() => url,
+        _ => return error(
+            StatusCode::BAD_REQUEST,
+            anyhow::anyhow!("only an https: address is opened"),
+        ),
+    };
+    match open::that(url.as_str()) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
     }
 }
 

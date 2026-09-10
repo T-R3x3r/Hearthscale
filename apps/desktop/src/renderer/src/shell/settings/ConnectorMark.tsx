@@ -1,10 +1,11 @@
 /**
- * A connector's mark: its initial on the shell's own plate, since an MCP
- * server ships no image; one an app publishes takes the plug. Square, so it
- * spans a row's text block from name to sub-line.
+ * A connector's mark: the logo of the service its id or its URL names,
+ * else its initial on the shell's own plate, since an MCP server ships no
+ * image; one an app publishes takes the plug. Square, so it spans a row's
+ * text block from name to sub-line.
  */
 import type { ConnectorInfo } from '@hearthscale/contract';
-import { UiIcon } from '@hearthscale/ui';
+import { BrandMark, brandOfService, UiIcon } from '@hearthscale/ui';
 
 export function ConnectorMark({
   connector,
@@ -13,6 +14,11 @@ export function ConnectorMark({
   connector: ConnectorInfo;
   size?: number;
 }) {
+  const transport = connector.config.transport;
+  const brand = brandOfService(
+    connector.config.id,
+    transport.kind === 'http' ? transport.url : undefined,
+  );
   return (
     <span
       style={{
@@ -30,7 +36,9 @@ export function ConnectorMark({
         flex: 'none',
       }}
     >
-      {connector.config.transport.kind === 'app' ? (
+      {brand ? (
+        <BrandMark brand={brand} size={Math.round(size * 0.55)} />
+      ) : transport.kind === 'app' ? (
         <UiIcon name="publishes" size={Math.round(size * 0.55)} />
       ) : (
         connector.config.id.slice(0, 1)

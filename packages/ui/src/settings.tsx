@@ -6,13 +6,12 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { HelpGlyph, ChevronDownGlyph, SearchGlyph } from './shell-icons.js';
 import { MenuSurface, MItem, Tip, type MenuAnchor } from './ShellMenu.js';
+import { Toggle } from './Toggle.js';
 
-/** A section label in the settings nav: the group's own mark, then its
- *  words. @category Settings */
-export function NavHeader({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+/** A settings navigation group label. @category Settings */
+export function NavHeader({ children, first }: { children: ReactNode; first?: boolean }) {
   return (
-    <span className="hs-navhead">
-      <span className="hs-nav-icon">{icon}</span>
+    <span className="hs-navhead" data-first={first ? 'true' : 'false'}>
       {children}
     </span>
   );
@@ -72,9 +71,7 @@ export function SettingsHeader({
   );
 }
 
-/** A section heading inside a page, with the rule that separates it from
- *  the section above. `action` sits at its end, on the heading's line.
- *  @category Settings */
+/** A muted heading above a settings card. @category Settings */
 export function SettingsSection({
   children,
   first,
@@ -205,34 +202,6 @@ export function SettingsSelect<T extends string>({
   );
 }
 
-/** The shell's switch: the settings surface's toggle, on its own, for a row
- *  whose shape is not a settings row. Without `onFlip` it is inert.
- *  @category Settings */
-export function ShellToggle({
-  on,
-  label,
-  onFlip,
-}: {
-  on: boolean;
-  /** What the switch turns, where nothing beside it says so. */
-  label?: string;
-  onFlip?: () => void;
-}) {
-  return (
-    <span
-      className="hs-tog"
-      role="switch"
-      aria-checked={on}
-      {...(label && { 'aria-label': label })}
-      data-on={on ? 'true' : 'false'}
-      onClick={onFlip}
-      style={onFlip ? undefined : { pointerEvents: 'none' }}
-    >
-      <i />
-    </span>
-  );
-}
-
 /** A labelled row with a toggle at its end. `comingSoon` dims the row and
  *  disarms the toggle: a designed control with nothing behind it yet.
  *  @category Settings */
@@ -268,7 +237,12 @@ export function ToggleRow({
         </span>
         {sub && <span className="hs-setting-sub">{sub}</span>}
       </span>
-      <ShellToggle on={on} {...(comingSoon ? {} : { onFlip })} />
+      <Toggle
+        checked={on}
+        aria-label={title}
+        disabled={comingSoon || !onFlip}
+        {...(onFlip && { onChange: onFlip })}
+      />
     </div>
   );
 }

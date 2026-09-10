@@ -80,7 +80,7 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
         <span data-row="access">Access</span>
       </SettingsSection>
       {picking && (
-        <div style={{ padding: '10px 2px 4px' }}>
+        <div style={{ padding: '10px 18px 4px' }}>
           <FolderPicker
             apps={apps}
             onDone={() => {
@@ -152,7 +152,7 @@ function LeftoverSection({ onRemoved }: { onRemoved: () => void }) {
               display: 'flex',
               alignItems: 'center',
               gap: 14,
-              padding: '12px 2px',
+              padding: '12px 18px',
             }}
           >
             <span
@@ -215,7 +215,7 @@ function ReadersSection() {
             display: 'flex',
             alignItems: 'center',
             gap: 14,
-            padding: '11px 2px',
+            padding: '11px 18px',
           }}
         >
           <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>

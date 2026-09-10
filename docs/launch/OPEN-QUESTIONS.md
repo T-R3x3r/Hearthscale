@@ -3942,3 +3942,33 @@ Cupertino, including blue selection and consistent role-specific corners; remove
 inline presentation barriers and expose switch/dialog styling. Preserve colourway,
 font and icon composition and approval operability. Plan 09 owns the implementation;
 plan 07 maps theme marketplace support, which is not implemented in this slice.
+
+## Settings surfaces
+
+### Settings cards, unified switch and Explore - answered 2026-09-10
+
+**Why it matters.** The client's settings and the dashboard are one design:
+both draw `packages/ui`'s settings vocabulary, so a change to a row, a switch or
+a nav header lands in both. The dashboard's model browsing page was named
+Discover by plan 01 slice 7.
+
+**Decided 2026-09-10.** Simon, from the T3 Code and LM Studio settings and model
+browsers he attached: the nav's group labels (General, Integrations, Apps,
+Plugins; Models, Server) carry no mark, sit on the rows' own text line at the
+rows' own size, with more space between one group and the next; a page's rows
+form cards — a run of adjacent rows shares one bordered plate, under a muted
+section heading — in place of a hairline list; there is one switch, `Toggle`,
+everywhere, with the same gloss line on and off and a knob that moves only along
+the track; the dashboard's Discover is renamed **Explore** and browses Hugging
+Face as a list of models with the maker's mark or the publisher's picture, a
+line of the card and the facts, beside the picked repository's files, header
+facts and model card; and a model's maker, a provider's runtime or vendor and a
+connector's service each wear their own logo everywhere the interface names
+them — the model chip and picker beside the place mark, the Providers page, the
+connector plate, the dashboard's library — from `packages/ui`'s `BrandMark`.
+
+## Vendor brand marks - answered 2026-09-10
+
+Keep the vendor logos from LobeHub and Simple Icons as an explicit exception to
+the Remix-only icon rule. Plan 09 owns the exception and settings presentation;
+plan 01 owns Explore.

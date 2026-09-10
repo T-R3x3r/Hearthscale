@@ -488,7 +488,7 @@ function Stepper({
   return (
     <span className="hs-size-picker">
       {button('−', value - step, value - step >= min)}
-      <span className="hs-setrow hs-size-value">
+      <span className="hs-size-value">
         {value}
         {unit}
       </span>
