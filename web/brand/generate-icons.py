@@ -1,39 +1,44 @@
 #!/usr/bin/env python3
-"""Regenerate the Hearthscale icon set (PNGs + favicon.ico).
+"""Regenerate every raster icon from the brand's two vector sources.
 
-The constants below mirror `icon.svg` exactly — viewBox 0 0 64 64, tile corner
-radius 14, five round-capped bars at stroke-width 5.5. If you change the mark or
+`icon.svg` is the tile: the mark on a white rounded square in Apple's icon
+grid. It becomes the macOS .icns, the Linux PNG sets, the web app icons and
+the tile PNGs here. `mark.svg` is the bare mark; scaled to the width of a
+transparent square less one pixel each side, it becomes the Windows icons —
+gold for the client, white for Hearthscale Server — and the site's favicons.
+
+The constants below mirror the two SVGs exactly. If you change the mark or
 the palette, change the tokens in `.design-sync/conventions.md` first, then
-`icon.svg`, then the constants here, then re-run:
+the SVGs, then the constants here, then re-run:
 
     python web/brand/generate-icons.py
 
-Renders at 8x supersample and downsamples with LANCZOS. Corners are genuinely
-transparent, so the tile sits correctly on a dock, tab bar, or light page.
-
-Requires Pillow.
+Renders at a supersample and downsamples with LANCZOS; the .ico files hold
+one exact rendering per size as 32-bit bitmaps. Requires Pillow.
 """
 from PIL import Image, ImageDraw
 import pathlib
 
 BRAND = pathlib.Path(__file__).resolve().parent
-WEB = BRAND.parent
+REPO = BRAND.parent.parent
+LANDING = REPO / "apps" / "landing" / "public"
+DESKTOP = REPO / "apps" / "desktop" / "resources"
+SERVER = REPO / "apps" / "inference" / "shell" / "icons"
+INSTALLER = REPO / "apps" / "installer" / "icons"
 
-# --- geometry (mirrors icon.svg) ---
-VB = 64                                                     # viewBox size
-RX = 14                                                     # tile corner radius
-SW = 5.5                                                    # bar stroke width
-BARS = [(18, 33), (25, 27), (32, 21), (39, 27), (46, 33)]   # (x, top)
-BASE = 46                                                   # bar bottom
-G_Y0, G_Y1 = 21, 46                                         # gradient span
+# --- the tile (mirrors icon.svg, on its 1024 canvas) ---
+TILE_INSET, TILE_RX = 100, 185
+TILE_BARS = [(269, 491.5), (390.5, 397), (512, 330), (633.5, 397), (755, 491.5)]  # (x, top)
+TILE_BASE, TILE_SW = 694, 81
+
+# --- the bare mark (mirrors mark.svg): stroke 6, five bars up from the baseline ---
+MARK = [(14, 15), (23, 22), (32, 27), (41, 22), (50, 15)]   # (x, length)
+MARK_SW = 6
 
 # --- palette (the accent tokens in .design-sync/conventions.md) ---
-NAVY = (12, 22, 43)         # #0c162b  tile background
 GOLD_TOP = (255, 208, 116)  # #ffd074  gradient top
 GOLD_BOT = (255, 157, 46)   # #ff9d2e  gradient base
-BONE = (234, 239, 247)      # #eaeff7  monochrome bars
-
-SS = 8  # supersample factor
+WHITE = (255, 255, 255)
 
 
 def _capsule(draw, x, top, bottom, r, fill):
@@ -43,47 +48,87 @@ def _capsule(draw, x, top, bottom, r, fill):
     draw.ellipse([x - r, bottom - r, x + r, bottom + r], fill=fill)
 
 
-def render(size, mono=False):
-    S = VB * SS
-    s = lambda v: v * SS  # viewBox units -> supersampled px
+def _paint(size, colour, y0, y1):
+    """A square of one colour, or of the Molten Gold gradient from y0 to y1,
+    clamped outside the span (SVG spreadMethod="pad")."""
+    if colour:
+        return Image.new("RGBA", (size, size), colour + (255,))
+    paint = Image.new("RGBA", (size, size))
+    d = ImageDraw.Draw(paint)
+    for y in range(size):
+        t = 0.0 if y <= y0 else 1.0 if y >= y1 else (y - y0) / (y1 - y0)
+        d.line([(0, y), (size, y)], fill=tuple(round(a + (b - a) * t) for a, b in zip(GOLD_TOP, GOLD_BOT)) + (255,))
+    return paint
 
+
+def render_tile(size):
+    ss = 2
+    S = 1024 * ss
+    u = lambda v: v * ss
     tile = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     ImageDraw.Draw(tile).rounded_rectangle(
-        [0, 0, S - 1, S - 1], radius=s(RX), fill=NAVY + (255,)
+        [u(TILE_INSET), u(TILE_INSET), u(1024 - TILE_INSET) - 1, u(1024 - TILE_INSET) - 1],
+        radius=u(TILE_RX), fill=WHITE + (255,),
     )
-
     mask = Image.new("L", (S, S), 0)
     md = ImageDraw.Draw(mask)
-    for x, top in BARS:
-        _capsule(md, s(x), s(top), s(BASE), s(SW / 2), 255)
-
-    if mono:
-        bars = Image.new("RGBA", (S, S), BONE + (255,))
-    else:
-        # Vertical gradient, clamped outside the span (SVG spreadMethod="pad").
-        bars = Image.new("RGBA", (S, S))
-        px = bars.load()
-        y0, y1 = s(G_Y0), s(G_Y1)
-        for y in range(S):
-            t = 0.0 if y <= y0 else 1.0 if y >= y1 else (y - y0) / (y1 - y0)
-            row = tuple(round(a + (b - a) * t) for a, b in zip(GOLD_TOP, GOLD_BOT)) + (255,)
-            for x in range(S):
-                px[x, y] = row
-
-    tile.paste(bars, (0, 0), mask)
+    for x, top in TILE_BARS:
+        _capsule(md, u(x), u(top), u(TILE_BASE), u(TILE_SW / 2), 255)
+    tile.paste(_paint(S, None, u(TILE_BARS[2][1]), u(TILE_BASE)), (0, 0), mask)
     return tile.resize((size, size), Image.LANCZOS)
 
 
+def render_mark(size, colour=None):
+    ss = max(4, -(-1024 // size))
+    S = size * ss
+    scale = (S - 2 * ss) / (50 - 14 + MARK_SW)      # the bars with their caps fill the width, one pixel in
+    r = MARK_SW / 2 * scale
+    bottom = (S + (27 + MARK_SW) * scale) / 2 - r   # the tallest bar centred vertically
+
+    mask = Image.new("L", (S, S), 0)
+    md = ImageDraw.Draw(mask)
+    for x, length in MARK:
+        _capsule(md, S / 2 + (x - 32) * scale, bottom - length * scale, bottom, r, 255)
+
+    out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    out.paste(_paint(S, colour, bottom - 27 * scale, bottom), (0, 0), mask)
+    return out.resize((size, size), Image.LANCZOS)
+
+
+def write_ico(path, frames):
+    # Largest first: Pillow keeps only the sizes the first frame covers.
+    frames = sorted(frames, key=lambda f: -f.size[0])
+    frames[0].save(path, format="ICO", sizes=[f.size for f in frames],
+                   append_images=frames[1:], bitmap_format="bmp")
+
+
 if __name__ == "__main__":
-    for n in [16, 32, 48, 64, 128, 180, 192, 256, 512, 1024]:
-        render(n).save(BRAND / f"icon-{n}.png")
+    tiles = {n: render_tile(n) for n in [16, 32, 48, 64, 128, 180, 192, 256, 512, 1024]}
+    for n, tile in tiles.items():
+        tile.save(BRAND / f"icon-{n}.png")
+    for n in [180, 192, 512]:
+        tiles[n].save(LANDING / f"icon-{n}.png")
+    for n in [16, 32, 48, 64, 128, 256, 512]:
+        tiles[n].save(DESKTOP / "icons" / f"{n}x{n}.png")
+    tiles[32].save(SERVER / "32x32.png")
+    tiles[128].save(SERVER / "128x128.png")
+    tiles[256].save(SERVER / "128x128@2x.png")
+    tiles[512].save(SERVER / "icon.png")
+    for path in [SERVER / "icon.icns", DESKTOP / "icon.icns"]:
+        tiles[1024].save(path, format="ICNS")
 
-    for n in [16, 32, 512]:
-        render(n, mono=True).save(BRAND / f"icon-mono-{n}.png")
+    app = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
+    tray = [16, 20, 24, 32, 40, 48, 64]
+    write_ico(DESKTOP / "icon.ico", [render_mark(n) for n in app])
+    write_ico(INSTALLER / "icon.ico", [render_mark(n) for n in app])
+    write_ico(DESKTOP / "tray.ico", [render_mark(n) for n in tray])
+    render_mark(256).save(DESKTOP / "icon.png")
+    write_ico(SERVER / "icon.ico", [render_mark(n, WHITE) for n in app])
+    render_mark(256, WHITE).save(SERVER / "icon-win-256.png")
+    render_mark(32, WHITE).save(SERVER / "tray.png")
 
-    render(256).save(
-        WEB / "favicon.ico",
-        format="ICO",
-        sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
-    )
-    print("Wrote icon set to web/brand/ and web/favicon.ico")
+    favicons = [render_mark(n) for n in [16, 32, 48]]
+    for f in favicons:
+        f.save(LANDING / f"favicon-{f.size[0]}.png")
+    write_ico(LANDING / "favicon.ico", favicons)
+    print("Wrote the tiles, the Windows icons of both programs and the site's favicons")

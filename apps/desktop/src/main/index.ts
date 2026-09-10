@@ -717,9 +717,7 @@ async function start(): Promise<void> {
   };
   const quit = (): Promise<void> => shutdown({ after: () => app.exit(0) });
 
-  const tray = new Tray(
-    nativeImage.createFromPath(join(RESOURCES, 'icon.png')).resize({ width: 16, height: 16 }),
-  );
+  const tray = new Tray(nativeImage.createFromPath(join(RESOURCES, 'tray.ico')));
   tray.setToolTip('Hearthscale');
   tray.setContextMenu(
     Menu.buildFromTemplate([

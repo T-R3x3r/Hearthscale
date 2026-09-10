@@ -72,7 +72,7 @@ export function TitleBar() {
       <span
         style={{ display: 'flex', alignItems: 'center', paddingLeft: 1, pointerEvents: 'none' }}
       >
-        <Lockup />
+        <Lockup server />
       </span>
       <span style={{ flex: 1 }} />
       <span style={{ position: 'relative', display: 'flex' }}>

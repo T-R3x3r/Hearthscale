@@ -339,7 +339,7 @@ Four places do not read a token, and none of them is an oversight:
   remixicon.com, never drawn by hand.
 - **Brand geometry is fixed.** Use `<Lockup>` for mark + wordmark on a row, and
   `<StackedLockup>` where the surface has height rather than width. Never place
-  a bare `<Mark>` beside hand-set text.
+  a bare `<Mark>` beside hand-set text. Hearthscale Server wears `<Lockup server>`.
 - **One kind of tooltip.** Every hoverable control that needs a label hosts a
   `<Tip>` inside an `hs-tipwrap` element, or uses `<HelpTip>` where a whole
   sentence is needed. Never set a `title` attribute: the browser draws that one

@@ -1,17 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Hearthscale">
-  <title>Hearthscale</title>
-  <rect width="64" height="64" rx="14" fill="#0c162b"/>
-  <g stroke="url(#hs)" stroke-width="5.5" stroke-linecap="round" fill="none">
-    <path d="M18 46V33"/>
-    <path d="M25 46V27"/>
-    <path d="M32 46V21"/>
-    <path d="M39 46V27"/>
-    <path d="M46 46V33"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Hearthscale">
+  <title>Hearthscale — app icon</title>
+  <!-- The one tile: the five-bar mark, large, on a white rounded square.
+       Geometry follows Apple's icon grid: an 824px tile centered on a 1024
+       canvas (100px transparent margin), corner radius 185px. The mark is
+       mark.svg scaled 13.5× (bar centers x=14…50, baseline y=46 → 269…755,
+       694), so the bars span 55% of the tile width. Every raster tile —
+       macOS, Linux, the web — comes from generate-icons.py, which mirrors
+       these numbers. -->
   <defs>
-    <linearGradient id="hs" x1="32" y1="21" x2="32" y2="46" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#ffd074"/>
-      <stop offset="1" stop-color="#ff9d2e"/>
+    <linearGradient id="hs" x1="512" y1="330" x2="512" y2="694" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffd074" />
+      <stop offset="1" stop-color="#ff9d2e" />
     </linearGradient>
   </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#ffffff" />
+  <g stroke="url(#hs)" stroke-width="81" stroke-linecap="round" fill="none">
+    <path d="M269 694V491.5" />
+    <path d="M390.5 694V397" />
+    <path d="M512 694V330" />
+    <path d="M633.5 694V397" />
+    <path d="M755 694V491.5" />
+  </g>
 </svg>
