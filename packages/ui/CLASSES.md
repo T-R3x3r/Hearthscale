@@ -111,7 +111,7 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 `hs-segmented-control`, `hs-setting-row`, `hs-sheet`, `hs-sheet-backdrop`,
 `hs-sidebar-item`, `hs-terminal`, `hs-text-field`,
 `hs-timeline-entry`, `hs-timeline-stub`, `hs-timeline-collapse`,
-`hs-timeline-collapse-strip`, `hs-toggle`, `hs-tool-chip`,
+`hs-timeline-collapse-strip`, `hs-tool-chip`,
 `hs-web-search-card`, `hs-working-status`, `hs-gold-text`, `hs-gold-link`,
 `hs-gold-action-button`, `hs-relay-indicator`, `hs-avatar`, `hs-eye`,
 `hs-blink`.

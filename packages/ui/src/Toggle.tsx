@@ -1,13 +1,16 @@
 export interface ToggleProps {
   checked: boolean;
   onChange?: (checked: boolean) => void;
+  /** Inert: the switch states a fact and takes no press. The row around
+   *  it dims where the setting is unavailable; the switch stays plain. */
   disabled?: boolean;
   'aria-label'?: string;
 }
 
 /**
- * The switch used by settings rows. It is a squared-off track, not a pill —
- * the product has no circular knobs.
+ * The switch: the one `.hs-tog` every surface draws, a squared-off track
+ * with a knob that moves along it — the product has no circular knobs.
+ * Its shape is pinned by the theme guard, so a theme never restyles it.
  * @category Forms
  */
 export function Toggle({ checked, onChange, disabled = false, ...rest }: ToggleProps) {
@@ -18,18 +21,11 @@ export function Toggle({ checked, onChange, disabled = false, ...rest }: ToggleP
       role="switch"
       aria-checked={checked}
       disabled={disabled}
+      className="hs-tog"
+      data-on={checked ? 'true' : 'false'}
       onClick={() => onChange?.(!checked)}
-      className="hs-toggle flex h-[23px] w-10 shrink-0 cursor-pointer items-center rounded-md border p-0.5 disabled:cursor-default"
-      style={{
-        background: checked ? 'var(--grad)' : 'var(--bubble)',
-        borderColor: checked ? 'transparent' : 'var(--line2)',
-        justifyContent: checked ? 'flex-end' : 'flex-start',
-      }}
     >
-      <span
-        className="size-[19px] rounded"
-        style={{ background: checked ? 'var(--goldink)' : 'var(--fg3)' }}
-      />
+      <i />
     </button>
   );
 }

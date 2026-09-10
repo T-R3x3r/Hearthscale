@@ -72,12 +72,25 @@ export interface SurfaceRow {
   models: string[];
 }
 
-/** One repository a Hugging Face search named. */
+/** One repository a Hugging Face listing named, with what the hub states
+ *  about it and what its GGUF header says. */
 export interface Found {
   repo: string;
+  author: string;
+  /** The repository the weights were quantised from, where the card
+   *  names one. */
+  baseModel: string | null;
   downloads: number;
   likes: number;
   gated: boolean;
+  updatedAt: string | null;
+  pipeline: string | null;
+  architecture: string | null;
+  params: number | null;
+  contextLength: number | null;
+  vision: boolean;
+  tools: boolean;
+  reasoning: boolean;
 }
 
 /** One file of a repository a pull can name. */

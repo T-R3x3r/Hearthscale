@@ -7,26 +7,26 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { HelpGlyph, ChevronDownGlyph, SearchGlyph } from './shell-icons.js';
 import { MenuSurface, MItem, Tip, type MenuAnchor } from './ShellMenu.js';
+import { Toggle } from './Toggle.js';
 
-/** A section label in the settings nav: the group's own mark, then its
- *  words. @category Settings */
-export function NavHeader({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+/** A group's label in the settings nav: its words alone, set at the rows'
+ *  own size and left on their text line, with the space above it that
+ *  parts one group from the last. `first` drops that space at the top of
+ *  the column. @category Settings */
+export function NavHeader({ children, first }: { children: ReactNode; first?: boolean }) {
   return (
     <span
       className="hs-navhead"
       style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '10px 10px 5px',
-        fontSize: 'var(--fs-sm)',
+        display: 'block',
+        padding: first ? '4px 10px 6px' : '22px 10px 6px',
+        fontSize: 'var(--fs-md)',
         fontWeight: 'var(--fw-strong)',
         color: 'var(--text)',
+        whiteSpace: 'nowrap',
+        userSelect: 'none',
       }}
     >
-      <span style={{ display: 'grid', placeItems: 'center', width: 14, height: 14, flex: 'none' }}>
-        {icon}
-      </span>
       {children}
     </span>
   );
@@ -77,7 +77,7 @@ export function SettingsTitle({ title }: { title: string }) {
         fontSize: 'var(--fs-title)',
         fontWeight: 'var(--fw-strong)',
         color: 'var(--text)',
-        marginBottom: 14,
+        marginBottom: 18,
       }}
     >
       {title}
@@ -130,9 +130,11 @@ export function SettingsHeader({
   );
 }
 
-/** A section heading inside a page, with the rule that separates it from
- *  the section above. `action` sits at its end, on the heading's line.
- *  @category Settings */
+/** A section heading inside a page: the muted words over the card of rows
+ *  it names, set in from the page's edge by the card's own inset so the
+ *  words stand over the rows' text, with the space above that parts it
+ *  from the card before. `first` drops that space; `action` sits at the
+ *  heading's end, on its line. @category Settings */
 export function SettingsSection({
   children,
   first,
@@ -144,22 +146,29 @@ export function SettingsSection({
 }) {
   return (
     <div
+      className="hs-setsec"
       style={{
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 12,
-        fontSize: 'var(--fs-lead)',
-        fontWeight: 'var(--fw-strong)',
-        color: 'var(--text)',
-        margin: first ? '4px 0 6px' : '40px 0 6px',
-        paddingTop: first ? undefined : 24,
-        borderTop: first ? undefined : 'var(--bw) solid var(--cardb)',
+        fontSize: 'var(--fs-md)',
+        fontWeight: 'var(--fw-semi)',
+        color: 'var(--mut)',
+        margin: first ? '0 0 8px 18px' : '30px 0 8px 18px',
       }}
     >
       <span>{children}</span>
       {action && (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 400 }}>
+        <span
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            fontWeight: 400,
+            color: 'var(--text)',
+          }}
+        >
           {action}
         </span>
       )}
@@ -305,34 +314,6 @@ export function SettingsSelect<T extends string>({
   );
 }
 
-/** The shell's switch: the settings surface's toggle, on its own, for a row
- *  whose shape is not a settings row. Without `onFlip` it is inert.
- *  @category Settings */
-export function ShellToggle({
-  on,
-  label,
-  onFlip,
-}: {
-  on: boolean;
-  /** What the switch turns, where nothing beside it says so. */
-  label?: string;
-  onFlip?: () => void;
-}) {
-  return (
-    <span
-      className="hs-tog"
-      role="switch"
-      aria-checked={on}
-      {...(label && { 'aria-label': label })}
-      data-on={on ? 'true' : 'false'}
-      onClick={onFlip}
-      style={onFlip ? undefined : { pointerEvents: 'none' }}
-    >
-      <i />
-    </span>
-  );
-}
-
 /** A labelled row with a toggle at its end. `comingSoon` dims the row and
  *  disarms the toggle: a designed control with nothing behind it yet.
  *  @category Settings */
@@ -363,7 +344,7 @@ export function ToggleRow({
         display: 'flex',
         alignItems: 'center',
         gap: 14,
-        padding: '13px 2px',
+        padding: '13px 18px',
         opacity: comingSoon ? 0.45 : undefined,
       }}
     >
@@ -374,7 +355,12 @@ export function ToggleRow({
         </span>
         {sub && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>{sub}</span>}
       </span>
-      <ShellToggle on={on} {...(comingSoon ? {} : { onFlip })} />
+      <Toggle
+        checked={on}
+        aria-label={title}
+        disabled={comingSoon || !onFlip}
+        {...(onFlip && { onChange: onFlip })}
+      />
     </div>
   );
 }
@@ -408,7 +394,7 @@ export function InfoRow({
         display: 'flex',
         alignItems: 'center',
         gap: 14,
-        padding: '13px 2px',
+        padding: '13px 18px',
       }}
     >
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -476,7 +462,7 @@ export function SettingsButton({
         display: 'inline-flex',
         alignItems: 'center',
         gap: 7,
-        padding: '5px 14px',
+        padding: '5px 18px',
         fontSize: 'var(--fs-body)',
         fontWeight: strong ? 'var(--fw-semi)' : undefined,
         cursor: 'pointer',

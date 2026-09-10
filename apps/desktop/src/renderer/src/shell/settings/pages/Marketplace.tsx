@@ -17,6 +17,8 @@ import {
   SettingsSearch,
   SettingsSection,
   SettingsTitle,
+  BrandMark,
+  brandOfService,
   UiIcon,
   type UiIconName,
 } from '@hearthscale/ui';
@@ -194,7 +196,7 @@ export function MarketplacePage({
                 <div
                   key={entry.id}
                   className="hs-setrow"
-                  style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '10px 2px' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '10px 18px' }}
                 >
                   <EntryMark entry={entry} size={32} />
                   <span
@@ -288,16 +290,14 @@ export function MarketplacePage({
             {rows.map((entry) => (
               <div
                 key={entry.id}
-                className="hs-hovbox"
+                className="hs-hovbox hs-setrow"
                 data-row={`m-${entry.id}`}
                 onClick={() => onOpen(entry.id)}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
-                  padding: '11px 8px',
-                  margin: '0 -8px',
-                  borderRadius: 'var(--r-row)',
+                  padding: '11px 18px',
                   cursor: 'pointer',
                   userSelect: 'none',
                 }}
@@ -380,6 +380,15 @@ function EntryMark({ entry, size }: { entry: MarketEntry; size: number }) {
   const src = drawableIcon(entry);
   const role: UiIconName =
     entry.kind === 'connector' ? 'connectors' : entry.kind === 'plugin' ? 'plugin' : 'app';
+  // A connector's mark is the logo of the service it reaches, since the
+  // catalogue carries no picture for one.
+  const brand =
+    entry.kind === 'connector'
+      ? brandOfService(
+          entry.id,
+          entry.config.transport.kind === 'http' ? entry.config.transport.url : undefined,
+        )
+      : null;
   return (
     <span
       style={{
@@ -394,7 +403,9 @@ function EntryMark({ entry, size }: { entry: MarketEntry; size: number }) {
         flex: 'none',
       }}
     >
-      {src ? (
+      {brand ? (
+        <BrandMark brand={brand} size={Math.round(size * 0.55)} />
+      ) : src ? (
         <img
           src={src}
           alt=""

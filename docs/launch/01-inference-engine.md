@@ -444,7 +444,7 @@ table for both.
 **A missing engine arm is stated, never discovered.** The catalogue refuses to
 offer a model whose engine does not exist on this machine: `GET /control/models`
 marks the row `state: "unavailable"` with `reason: "engine_absent"` and the
-engine kind, `POST /local/models/pull` refuses it with the same code, Discover
+engine kind, `POST /local/models/pull` refuses it with the same code, Explore
 greys it with the reason, and the Runtime page lists the roles this platform has
 and the roles it does not. This is the repair for today's defect 10, where a
 Vulkan machine downloads a CUDA-only image model.
@@ -574,7 +574,7 @@ and by nothing else: `*.gguf` → `llama.cpp`; a sibling whose name starts with
 pulls the whole shard set; `*.safetensors` and `*.ckpt` →
 `stable-diffusion.cpp`. Every other extension names no engine this machine has.
 A repository that holds no file this machine's engines can run is shown in
-Discover with that sentence and no download button — not hidden, because a user
+Explore with that sentence and no download button — not hidden, because a user
 who searched for it deserves the reason. A new engine kind adds one line to this
 rule and nothing else.
 
@@ -729,7 +729,7 @@ not a second name for it; it does not exist.
 | `GET /local/engines` · `POST /local/engines/install` · `POST /local/engines/select` | the engine set and the engine-kind→engine selection |
 | `GET /local/discover?q=` · `GET /local/discover/:repo` | Hugging Face search and the file/quantisation list for one repo |
 | `POST /local/hf-token` | write-only into the keychain, for gated repos |
-| `POST /local/models/pull` | `{ catalogue: id }` or `{ hf: { repo, file } }`; answers 507 with bytes needed and free. The platform's `POST /inference/models/pull` relays the `{ catalogue: id }` form for the client (D13); the Hugging Face form stays here, where Discover is |
+| `POST /local/models/pull` | `{ catalogue: id }` or `{ hf: { repo, file } }`; answers 507 with bytes needed and free. The platform's `POST /inference/models/pull` relays the `{ catalogue: id }` form for the client (D13); the Hugging Face form stays here, where Explore is |
 | `POST /local/models/cancel` · `DELETE /local/models/:id` | cancel a download; delete weights from disk |
 | `POST /local/models/load` | `{ id, config? }` → the **resolved** config (LM Studio's `echo_load_config`) |
 | `POST /local/models/unload` | `{ id, force? }`; refuses while busy without `force` |
@@ -1014,7 +1014,7 @@ Pages, drawn from `packages/ui`:
 
 | Page | Contents |
 | --- | --- |
-| **Discover** | A Hugging Face search field, results with size and quantisation, a paste-a-URL path, and the curated set shown first. Search runs only on a keystroke the user made; nothing polls a third party in the background. |
+| **Explore** | Two columns. The left lists the curated set first and then Hugging Face's GGUF repositories — a search's matches, or with no query the whole set in a chosen order (trending, downloads, likes, recently updated) — each with its maker's mark or the publisher's picture, a line of its card and its facts; a pasted repository URL opens that repository. The right is the one repository picked: its files with size and quantisation and a download each, what its header states, and its model card. Every read answers a keystroke or a click; nothing polls a third party in the background. |
 | **My models** | The library: name, publisher, size, quantisation, context, capabilities, state dot, disk path, Delete, a per-model **Defaults** gear holding the five load settings and the advanced disclosure — which calls `POST /local/models/estimate` as the five fields change and prints one line, `fits`, the device bytes and the total, labelled an estimate and never a promise — and the one control that sets `visionModel`, a select over the rows whose role is `vision`, and None. |
 | **Loaded** | What is resident now, with its resolved load config, the context length the engine allocated, the engine's own tokens per second, a keep-alive countdown, a pin toggle and Stop (which refuses while busy). Any render holding the device is a row here too, with its progress and a cancel. |
 | **Runtime** | The engine set with the root each engine lives in and the build each carries, the hardware survey with reasons, the engine-kind→engine selection, and the optional CUDA or ROCm pack. There is no update control here: an engine moves with the app version, and the update card is the client's. |
@@ -1459,7 +1459,7 @@ Changes: `apps/inference/shell` keeps its Tauri main process, its tray and the
 knock dialog of D7, and gains the window D12 describes — `decorations: false`, a
 drag region, the lockup, caption buttons from `packages/ui`'s window glyphs
 wired to minimize, maximize/restore and close, and the client's glass;
-`apps/inference/shell/ui` rebuilt as Discover, My models, Loaded,
+`apps/inference/shell/ui` rebuilt as Explore, My models, Loaded,
 Runtime, Local API, Surfaces, Account; `GET /local/discover*`,
 `GET /local/surfaces`, `GET|PATCH /local/settings`, `POST /local/hf-token` for
 gated repositories, written into the keychain and never read back; the library
@@ -1474,7 +1474,7 @@ title bar's optical size beside Help. Category 09's slice 2 lands that role with
 its `.design-sync/config.json` entry, its `packages/ui/CLASSES.md` row and the
 regenerated `remix-paths.ts`, in phase 1; this slice draws it and adds no role,
 and category 08 draws the title-bar button that opens this window.
-Verify: search "qwen3" in Discover, download a quantisation, see it in My
+Verify: search "qwen3" in Explore, download a quantisation, see it in My
 models, load it, see it in Loaded with its keep-alive counting down and the
 engine's tokens per second moving while a turn runs, use it in the desktop chat,
 and see the desktop appear in Surfaces holding it; drop a GGUF and a `model.json`
@@ -1538,9 +1538,9 @@ stays as an `absent` row until the next start: the same re-read carries a
 cancelled pull's row, which must survive so its download can be resumed.
 **The Hugging Face token rides every request to Hugging Face**, not only a
 gated one — a public search and a public listing answer the same either way,
-including with a token that is not valid. **`packages/ui` gains one component**,
-`ShellToggle`: the settings switch on its own, for a row whose shape is not a
-settings row, and `ToggleRow` draws it now. The dashboard's own line to the
+including with a token that is not valid. **`packages/ui` has one switch**,
+`Toggle`: drawn on its own for a row whose shape is not a settings row, and by
+`ToggleRow` for one that is. The dashboard's own line to the
 daemon refetches when an event stream opens as well as on every frame, which is
 what stops a window that painted before the daemon's listener from sitting on
 "Waiting for the local daemon…", and it re-reads `/local/appearance` every five

@@ -29,7 +29,7 @@ export function LevelRow({
     <div
       className="hs-setrow"
       data-row={app ? `level-${app}` : 'level'}
-      style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 2px' }}
+      style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 18px' }}
     >
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

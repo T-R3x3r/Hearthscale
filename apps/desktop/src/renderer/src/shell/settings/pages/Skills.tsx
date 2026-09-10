@@ -66,16 +66,14 @@ export function SkillsPage({
       {index.skills.map((s) => (
         <div
           key={`${owner(s)}/${s.name}`}
-          className="hs-hovbox"
+          className="hs-hovbox hs-setrow"
           data-row={`sk-${s.name}`}
           onClick={() => onOpen(s.name)}
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: 12,
-            padding: '11px 8px',
-            margin: '0 -8px',
-            borderRadius: 'var(--r-row)',
+            padding: '11px 18px',
             cursor: 'pointer',
             userSelect: 'none',
           }}

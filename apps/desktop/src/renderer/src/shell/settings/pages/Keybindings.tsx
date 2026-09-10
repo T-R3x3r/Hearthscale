@@ -100,7 +100,7 @@ export function KeybindingsPage() {
               flexDirection: 'column',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 2px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 18px' }}>
               <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
                 {c.title}
               </span>
@@ -186,7 +186,7 @@ export function KeybindingsPage() {
                   display: 'flex',
                   alignItems: 'center',
                   gap: 10,
-                  padding: '0 2px 10px',
+                  padding: '0 18px 10px',
                   fontSize: 'var(--fs-sm)',
                   color: 'var(--warn)',
                 }}

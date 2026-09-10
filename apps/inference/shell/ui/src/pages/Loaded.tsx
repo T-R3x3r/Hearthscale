@@ -7,15 +7,10 @@
  * render holding the device is a row here too.
  */
 import { useEffect, useRef, useState } from 'react';
-import {
-  InfoRow,
-  SettingsButton,
-  SettingsSection,
-  SettingsTitle,
-  ShellToggle,
-} from '@hearthscale/ui';
+import { InfoRow, SettingsButton, SettingsSection, SettingsTitle, Toggle } from '@hearthscale/ui';
 import type { CatalogModel } from '@hearthscale/contract';
 import { post } from '../daemon.ts';
+import { ModelMark } from '../ModelMark.tsx';
 import { StateDot } from '../StateDot.tsx';
 import { countdown, renderLabel, tokens, type DaemonSettings, type RenderRow } from '../types.ts';
 
@@ -82,18 +77,17 @@ export function LoadedPage({
           title={
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <StateDot state={m.state} />
+              <ModelMark model={m} />
               {m.name}
             </span>
           }
           sub={refused?.id === m.id ? refused.message : `${life(m)} · ${instanceFacts(m)}`}
           value={
             <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <ShellToggle
-                label={`Keep ${m.name} loaded`}
-                on={m.instance?.pinned ?? false}
-                onFlip={() =>
-                  void post(`/local/models/${m.id}/pin`, { pinned: !m.instance?.pinned })
-                }
+              <Toggle
+                aria-label={`Keep ${m.name} loaded`}
+                checked={m.instance?.pinned ?? false}
+                onChange={(pinned) => void post(`/local/models/${m.id}/pin`, { pinned })}
               />
               <SettingsButton
                 label="Stop"

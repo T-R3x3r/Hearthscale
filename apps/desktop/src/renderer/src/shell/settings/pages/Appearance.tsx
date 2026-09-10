@@ -619,7 +619,6 @@ function Stepper({
     <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       {button('−', value - step, value - step >= min)}
       <span
-        className="hs-setrow"
         style={{
           minWidth: 46,
           textAlign: 'center',
@@ -640,7 +639,7 @@ const rowStyle = {
   display: 'flex',
   alignItems: 'center',
   gap: 14,
-  padding: '13px 2px',
+  padding: '13px 18px',
 } as const;
 
 const gridStyle = {

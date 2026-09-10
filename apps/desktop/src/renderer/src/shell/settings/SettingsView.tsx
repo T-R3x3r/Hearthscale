@@ -326,7 +326,6 @@ export function SettingsView(props: {
             margin: '0 auto',
             display: 'flex',
             flexDirection: 'column',
-            gap: 2,
           }}
         >
           {body}

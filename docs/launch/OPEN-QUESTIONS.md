@@ -1363,9 +1363,9 @@ about the dashboard moving off tauri? is that the tray icon?"* — and it deserv
 its own entry, because it names a change three plans make and none of them puts
 to him.
 
-**What the dashboard is.** It is `hearthd`'s own window: Discover, My models,
+**What the dashboard is.** It is `hearthd`'s own window: Explore, My models,
 Loaded, Runtime, Local API, Surfaces and Account
-(`01-inference-engine.md:981-989`). It is the only surface with Discover, so
+(`01-inference-engine.md:981-989`). It is the only surface with Explore, so
 without it an installed product has no way to obtain a model at all
 (`10-distribution-updates-performance.md:532`). **The tray icon is part of
 that same shell and not a separate thing:** `apps/inference/shell/src/main.rs:1-3`
@@ -3931,3 +3931,30 @@ is running it if wanted by that app.” The transcript’s marks become Remix li
 variants in their own role table; `chat-icons.tsx` survives with
 `setChatIconSet` and a `chat/` subfolder in an icon set, an app may name its
 own marks through `AppToolDecl.icon`, and `lucide-react` is deleted.
+
+---
+
+## Settings surfaces
+
+### Q103. What do the settings surfaces look like, in the client and in the dashboard?
+
+**Why it matters.** The client's settings and the dashboard are one design:
+both draw `packages/ui`'s settings vocabulary, so a change to a row, a switch or
+a nav header lands in both. The dashboard's model browsing page was named
+Discover by plan 01 slice 7.
+
+**Decided 2026-09-10.** Simon, from the T3 Code and LM Studio settings and model
+browsers he attached: the nav's group labels (General, Integrations, Apps,
+Plugins; Models, Server) carry no mark, sit on the rows' own text line at the
+rows' own size, with more space between one group and the next; a page's rows
+form cards — a run of adjacent rows shares one bordered plate, under a muted
+section heading — in place of a hairline list; there is one switch, `Toggle`,
+everywhere, with the same gloss line on and off and a knob that moves only along
+the track; the dashboard's Discover is renamed **Explore** and browses Hugging
+Face as a list of models with the maker's mark or the publisher's picture, a
+line of the card and the facts, beside the picked repository's files, header
+facts and model card; and a model's maker, a provider's runtime or vendor and a
+connector's service each wear their own logo everywhere the interface names
+them — the model chip and picker beside the place mark, the Providers page, the
+connector plate, the dashboard's library — from `packages/ui`'s `BrandMark`.
+

@@ -1,7 +1,7 @@
 import { NavHeader, NavRow, UiIcon } from '@hearthscale/ui';
 
-// A section label in the settings nav. The mark is required: a group is named by its icon and its
-// words together, so the rows under it read as one topic.
+// A group's label in the settings nav: its words alone, at the rows' own size, on the rows' text
+// line. The space above it is what parts one group from the last; `first` drops it at the top.
 
 const stage: React.CSSProperties = {
   width: 220,
@@ -12,13 +12,13 @@ const stage: React.CSSProperties = {
   color: 'var(--text)',
 };
 
-/** The three groups the settings nav opens with. */
+/** Three groups in a row: the first without the space above, the rest with it. */
 export function Groups() {
   return (
     <div className="hs-shell" style={stage}>
-      <NavHeader icon={<UiIcon name="general" size={14} />}>Client</NavHeader>
-      <NavHeader icon={<UiIcon name="app" size={14} />}>Apps</NavHeader>
-      <NavHeader icon={<UiIcon name="connectors" size={14} />}>Connectors</NavHeader>
+      <NavHeader first>General</NavHeader>
+      <NavHeader>Integrations</NavHeader>
+      <NavHeader>Apps</NavHeader>
     </div>
   );
 }
@@ -27,10 +27,13 @@ export function Groups() {
 export function OverItsRows() {
   return (
     <div className="hs-shell" style={stage}>
-      <NavHeader icon={<UiIcon name="general" size={14} />}>Client</NavHeader>
+      <NavHeader first>General</NavHeader>
       <NavRow icon={<UiIcon name="general" size={14} />} name="General" selected onClick={() => {}} />
       <NavRow icon={<UiIcon name="appearance" size={14} />} name="Appearance" selected={false} onClick={() => {}} />
       <NavRow icon={<UiIcon name="permissions" size={14} />} name="Permissions" selected={false} onClick={() => {}} />
+      <NavHeader>Integrations</NavHeader>
+      <NavRow icon={<UiIcon name="connectors" size={14} />} name="Connectors" selected={false} onClick={() => {}} />
+      <NavRow icon={<UiIcon name="skills" size={14} />} name="Skills" selected={false} onClick={() => {}} />
     </div>
   );
 }

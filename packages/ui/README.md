@@ -50,7 +50,7 @@ whose styling branches on an enum prop mirror it as a `data-*` attribute.
 | MonoLabel / SectionLabel / PageTitle / Avatar           | `hs-mono-label` / `hs-section-label` / `hs-page-title` / `hs-avatar`       |                                |
 | TextField                                               | `hs-text-field`                                                            | `data-variant`                 |
 | SegmentedControl                                        | `hs-segmented-control`                                                     |                                |
-| Toggle                                                  | `hs-toggle`                                                                |                                |
+| Toggle                                                  | `hs-tog`                                                                   |                                |
 | SettingRow                                              | `hs-setting-row`                                                           |                                |
 | Modal                                                   | `hs-modal`, backdrop `hs-modal-backdrop`                                   |                                |
 | Sheet                                                   | `hs-sheet`, backdrop `hs-sheet-backdrop`                                   |                                |

@@ -221,34 +221,87 @@ fn engine_of(path: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// One repository the search found.
+/// One repository the listing names, with what Hugging Face states about
+/// it: who published it, the model it quantises, how it is used, and what
+/// its GGUF header says about its size, its architecture and its window.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Found {
     pub repo: String,
+    pub author: String,
+    /// The repository the weights were quantised from, where the card
+    /// names one; the maker's own repository more often than not.
+    pub base_model: Option<String>,
     pub downloads: u64,
     pub likes: u64,
     /// A gated repository needs the stored token before its files are read.
     pub gated: bool,
+    pub updated_at: Option<String>,
+    pub pipeline: Option<String>,
+    pub architecture: Option<String>,
+    pub params: Option<u64>,
+    pub context_length: Option<u64>,
+    pub vision: bool,
+    pub tools: bool,
+    pub reasoning: bool,
+}
+
+#[derive(Deserialize)]
+struct Gguf {
+    #[serde(default)]
+    total: Option<u64>,
+    #[serde(default)]
+    architecture: Option<String>,
+    #[serde(default)]
+    context_length: Option<u64>,
+    #[serde(default)]
+    chat_template: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct SearchRow {
     id: String,
     #[serde(default)]
+    author: Option<String>,
+    #[serde(default)]
     downloads: u64,
     #[serde(default)]
     likes: u64,
     #[serde(default)]
     gated: serde_json::Value,
+    #[serde(default, rename = "lastModified")]
+    last_modified: Option<String>,
+    #[serde(default, rename = "pipeline_tag")]
+    pipeline_tag: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    gguf: Option<Gguf>,
 }
 
-/// The repositories a search names, most downloaded first. The query is
-/// the user's own keystroke; nothing here runs on a timer.
-pub async fn search(http: &reqwest::Client, query: &str) -> Result<Vec<Found>> {
+/// What an `expand[]` query names, so the answer carries the fields the
+/// listing shows and nothing the default answer would add.
+const EXPAND: &str = "expand[]=author&expand[]=downloads&expand[]=likes&expand[]=gated\
+&expand[]=lastModified&expand[]=pipeline_tag&expand[]=tags&expand[]=gguf";
+
+/// The GGUF repositories a listing names: the ones a query matches, or
+/// with no query the whole set, in the order `sort` asks for — `trending`,
+/// `downloads`, `likes` or `updated`. The query is the user's own
+/// keystroke; nothing here runs on a timer.
+pub async fn search(http: &reqwest::Client, query: &str, sort: &str) -> Result<Vec<Found>> {
+    let sort = match sort {
+        "downloads" => "downloads",
+        "likes" => "likes",
+        "updated" => "lastModified",
+        _ => "trendingScore",
+    };
+    let search = if query.is_empty() {
+        String::new()
+    } else {
+        format!("&search={}", urlencoding(query))
+    };
     let url = format!(
-        "https://huggingface.co/api/models?search={}&limit=24&sort=downloads&direction=-1",
-        urlencoding(query)
+        "https://huggingface.co/api/models?filter=gguf{search}&limit=30&sort={sort}&direction=-1&{EXPAND}"
     );
     let resp = authorized(http, &url)
         .send()
@@ -263,13 +316,74 @@ pub async fn search(http: &reqwest::Client, query: &str) -> Result<Vec<Found>> {
     let rows: Vec<SearchRow> = resp.json().await.context("parsing the search answer")?;
     Ok(rows
         .into_iter()
-        .map(|r| Found {
-            repo: r.id,
-            downloads: r.downloads,
-            likes: r.likes,
-            gated: r.gated.as_bool() != Some(false) && !r.gated.is_null(),
+        .map(|r| {
+            let author = r
+                .author
+                .unwrap_or_else(|| r.id.split('/').next().unwrap_or_default().to_string());
+            // A `base_model:<repo>` tag names the source; the relation
+            // tags (`base_model:quantized:<repo>`) repeat it with a verb.
+            let base_model = r
+                .tags
+                .iter()
+                .filter_map(|t| t.strip_prefix("base_model:"))
+                .find(|rest| !rest.contains(':'))
+                .map(str::to_string);
+            let template = r
+                .gguf
+                .as_ref()
+                .and_then(|g| g.chat_template.as_deref())
+                .unwrap_or_default();
+            let tagged = |word: &str| r.tags.iter().any(|t| t.eq_ignore_ascii_case(word));
+            Found {
+                vision: r.pipeline_tag.as_deref() == Some("image-text-to-text")
+                    || tagged("vision")
+                    || tagged("multimodal"),
+                tools: template.contains("tool"),
+                reasoning: template.contains("think")
+                    || tagged("thinking")
+                    || tagged("reasoning"),
+                repo: r.id,
+                author,
+                base_model,
+                downloads: r.downloads,
+                likes: r.likes,
+                gated: r.gated.as_bool() != Some(false) && !r.gated.is_null(),
+                updated_at: r.last_modified,
+                pipeline: r.pipeline_tag,
+                architecture: r.gguf.as_ref().and_then(|g| g.architecture.clone()),
+                params: r.gguf.as_ref().and_then(|g| g.total),
+                context_length: r.gguf.as_ref().and_then(|g| g.context_length),
+            }
         })
         .collect())
+}
+
+/// A repository's model card, as the markdown after its front matter.
+pub async fn readme(http: &reqwest::Client, repo: &str) -> Result<String> {
+    let url = format!("https://huggingface.co/{repo}/raw/{REVISION}/README.md");
+    let resp = authorized(http, &url)
+        .send()
+        .await
+        .with_context(|| format!("reading the card of {repo}"))?;
+    if !resp.status().is_success() {
+        return Err(fail(
+            "model_unknown",
+            format!("{repo} answered {} for its card", resp.status()),
+        ));
+    }
+    let text = resp.text().await.context("reading the card")?;
+    Ok(strip_front_matter(&text).to_string())
+}
+
+/// The text after a leading `---` block, or the whole text without one.
+fn strip_front_matter(text: &str) -> &str {
+    let Some(rest) = text.strip_prefix("---") else {
+        return text;
+    };
+    match rest.find("\n---") {
+        Some(end) => rest[end + 4..].trim_start_matches(['-', '\r', '\n']),
+        None => text,
+    }
 }
 
 /// Percent-encodes what a query string cannot carry raw.
@@ -322,7 +436,10 @@ pub async fn candidates(http: &reqwest::Client, repo: &str) -> Result<Listing> {
         let Some((engine, _)) = engine_of(&entry.path) else {
             continue;
         };
-        if name_of(&entry.path).starts_with("mmproj") {
+        // A projector rides with its weights, and an importance matrix is
+        // a quantiser's input, not a model.
+        let name = name_of(&entry.path);
+        if name.starts_with("mmproj") || name.starts_with("imatrix") {
             continue;
         }
         let set = shard_stem(&entry.path);
